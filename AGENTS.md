@@ -6,7 +6,9 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 
 - Keep everything async: routes, dependencies, database sessions, model runs and migrations. Never block the event loop; use an async client or library, not a sync one wrapped in a thread.
 - Use full words for names and keyword arguments for every call except `self`. Separate validation, setup, work and error handling with blank lines.
+- Exceptions live in `tanuki/errors`, one module per feature, and subclass `TanukiError`. Map them to status codes in `tanuki/routers/errors.py`.
 - Parse data that crosses a process boundary (HTTP, WebSocket, model output, environment) into Pydantic models in `tanuki/schema`. Never use raw dicts or Any, everything must be typed.
+- Name schemas `<Resource><Role>`: `Create` for creation input, `Update` for full updates, `Patch` for partial updates, `Detail` for one resource out, `ListItem` for list entries, as in `BotCreate` and `BotDetail`.
 
 ## Layers
 
@@ -14,17 +16,24 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 - Services in `tanuki/services` hold business logic and call queries. They never build statements or import other services.
 - Services are classes with constructor-injected dependencies. They inherit the Protocols in `tanuki/proto` they implement, whose methods are `@abstractmethod`. Name a Protocol for the capability its consumer needs, not for the service behind it, and inject other services as Protocols.
 - Routers get services through `Depends`, annotated with the Protocol. A router may call a query directly for simple logic.
-- Only routers commit, once, at the end. Queries flush after writing.
+- Only entry points commit, once, at the end: routers, tools and the background loops in `tanuki/lib/reconciler.py` and `tanuki/lib/dreamer.py`. Queries flush after writing.
+- Tools in `tanuki/tools` are the harness's endpoints. They subclass `Tool`, get the session and services through the constructor, and every public async method is a tool the model sees. Describe each with `@describe`; it takes at most one schema plus an optional `ToolContext` and returns a schema. `tanuki/tools/toolbox.py` is the only translation to the harness, and `tanuki/lib/builtins.py` decides which tools each bot gets.
 
 ## Health probes
 
-- `/livez` checks nothing but the process. `/readyz` checks only infrastructure the service owns, never model providers or other bots. `/startupz` also checks that the database schema matches the migration heads.
+- `/livez` checks nothing but the process. `/readyz` checks only infrastructure the service owns, never AgentCore or model providers. `/startupz` also checks that the database schema matches the migration heads.
 
 ## Database
 
-- The controller and each bot own separate databases. Controller models live in `tanuki/models/controller` and subclass `ControllerBase`; bot models live in `tanuki/models/bot` and subclass `BotBase`. Each has its own migration history.
+- Models live in `tanuki/models` and subclass `TanukiBase`.
 - Relationships declare `lazy="raise"`. Queries load what the caller reads with explicit loader options.
-- After changing models, generate a migration with `make migration name=<controller|bot> message="<change>"` and review it. Never edit a migration that has reached `main`; add a new one.
+- After changing models, generate a migration with `make migration message="<change>"` and review it. Never edit a migration that has reached `main`; add a new one.
+
+## Bots
+
+- Bots are rows in the `bots` table. Tanuki creates, updates and deletes each bot's AgentCore harness through the control API; never define harnesses in files or CDK. Built-in bots live in `tanuki/lib/builtins.py`, with prompts in `tanuki/prompts`.
+- Tanuki composes a bot's system prompt on every turn from its soul, its dreamt `instructions` and the instructions saved since it last dreamt, and passes it as an override. Never put instructions in the harness.
+- `infra/` holds only shared AWS resources: the harness execution role and Tanuki's IAM policy.
 
 ## Dependencies
 

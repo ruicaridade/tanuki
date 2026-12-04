@@ -1,16 +1,17 @@
 # Tanuki
 
-Tanuki runs AI bots as independent services. The controller receives external events and relays messages between bots. Each bot owns its model, tools and private database.
+Tanuki runs AI bots on Amazon Bedrock AgentCore. Each bot is a row in Tanuki's database backed by an AgentCore harness that Tanuki creates and updates. The built-in `builder` bot creates bots through conversation. Bots save the corrections people give them as instructions and consolidate them every night. Tanuki also receives external events and relays messages between bots.
 
 ## Setup
 
-Install [uv](https://docs.astral.sh/uv/), then:
+Install [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/), configure AWS credentials, then:
 
 ```sh
 make setup
+make infra
 ```
 
-Export the API key for the provider named in `TANUKI_BOT_MODEL`, such as `ANTHROPIC_API_KEY`.
+`make infra` deploys the harness execution role and the IAM policy Tanuki needs. Set `TANUKI_HARNESS_ROLE_ARN` in `.env` to the `HarnessRoleArn` it prints, and attach `TanukiPolicyArn` to the identity Tanuki runs as.
 
 ## Build
 
@@ -23,14 +24,17 @@ make images
 
 ```sh
 make migrate
-make controller
-make bot
+make run
 ```
 
-The controller listens on <http://127.0.0.1:7434> and the bot on <http://127.0.0.1:7435>.
+Tanuki listens on <http://127.0.0.1:7434>. Once `GET /bots/builder` reports `ready`, talk to it:
+
+```sh
+curl -X POST http://127.0.0.1:7434/bots/builder/messages -H 'Content-Type: application/json' -d '{"text": "I need a bot that reviews launch invites"}'
+```
 
 On Kubernetes:
 
 ```sh
-helm install tanuki charts/tanuki --set 'bots[0].name=verifier' --set 'bots[0].model=anthropic:claude-sonnet-5-5'
+helm install tanuki charts/tanuki --set-json 'env=[{"name":"TANUKI_HARNESS_ROLE_ARN","value":"<harness-role-arn>"}]'
 ```
