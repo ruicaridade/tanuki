@@ -6,7 +6,7 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 
 - Keep everything async: routes, dependencies, database sessions, model runs and migrations. Never block the event loop; use an async client or library, not a sync one wrapped in a thread.
 - Use full words for names and keyword arguments for every call except `self`. Separate validation, setup, work and error handling with blank lines.
-- Exceptions live in `tanuki/errors`, one module per feature, and subclass `TanukiError`. Map them to status codes in `tanuki/routers/errors.py`.
+- Exceptions live in `tanuki/errors`, one module per feature, and subclass `TanukiError`. Errors that reach HTTP clients subclass `HttpError` and override `status_code` and `detail`; `tanuki/routers/errors.py` has the only handler.
 - Parse data that crosses a process boundary (HTTP, WebSocket, model output, environment) into Pydantic models in `tanuki/schema`. Never use raw dicts or Any, everything must be typed.
 - Name schemas `<Resource><Role>`: `Create` for creation input, `Update` for full updates, `Patch` for partial updates, `Detail` for one resource out, `ListItem` for list entries, as in `BotCreate` and `BotDetail`.
 

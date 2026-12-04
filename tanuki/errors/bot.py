@@ -1,31 +1,37 @@
-from tanuki.errors.base import TanukiError
+from fastapi import status
+
+from tanuki.errors.base import HttpError
 from tanuki.schema.bot import BotStatus
 
 
-class BotError(TanukiError):
-    pass
+class BotNotFoundError(HttpError):
+    status_code = status.HTTP_404_NOT_FOUND
 
-
-class BotNotFoundError(BotError):
     def __init__(self, name: str) -> None:
-        super().__init__(f"no bot is named {name!r}")
+        super().__init__(detail=f"no bot is named {name!r}")
         self.name = name
 
 
-class BotExistsError(BotError):
+class BotExistsError(HttpError):
+    status_code = status.HTTP_409_CONFLICT
+
     def __init__(self, name: str) -> None:
-        super().__init__(f"a bot named {name!r} already exists")
+        super().__init__(detail=f"a bot named {name!r} already exists")
         self.name = name
 
 
-class BuiltinBotError(BotError):
+class BuiltinBotError(HttpError):
+    status_code = status.HTTP_403_FORBIDDEN
+
     def __init__(self, name: str) -> None:
-        super().__init__(f"bot {name!r} is built in and can't be changed or deleted")
+        super().__init__(detail=f"bot {name!r} is built in and can't be changed or deleted")
         self.name = name
 
 
-class BotNotReadyError(BotError):
+class BotNotReadyError(HttpError):
+    status_code = status.HTTP_409_CONFLICT
+
     def __init__(self, name: str, status: BotStatus) -> None:
-        super().__init__(f"bot {name!r} is {status.value}, not ready")
+        super().__init__(detail=f"bot {name!r} is {status.value}, not ready")
         self.name = name
         self.status = status
