@@ -6,6 +6,7 @@ trap 'rm -rf "$workspace"' EXIT
 
 export TANUKI_CONTROLLER_DATABASE_URL="sqlite+aiosqlite:///$workspace/controller.db"
 export TANUKI_BOT_DATABASE_URL="sqlite+aiosqlite:///$workspace/bot.db"
+export TANUKI_BOT_MODEL=test
 
 for name in controller bot; do
   uv run --frozen alembic --name "$name" upgrade head
