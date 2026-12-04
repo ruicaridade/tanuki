@@ -1,6 +1,5 @@
-import asyncio
 from collections.abc import AsyncGenerator
-from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from contextlib import AsyncExitStack, asynccontextmanager
 
 import uvicorn
 from aiobotocore.session import AioSession
@@ -9,7 +8,6 @@ from fastapi import FastAPI
 from tanuki.lib.database import create_engine, create_session_factory
 from tanuki.lib.harness import TanukiState
 from tanuki.lib.migrations import read_migration_heads
-from tanuki.lib.reconciler import run_reconciler
 from tanuki.lib.settings import TanukiSettings
 from tanuki.routers import bots, health, instructions
 from tanuki.routers.errors import register_error_handlers
@@ -40,13 +38,8 @@ def create_app(settings: TanukiSettings | None = None) -> FastAPI:
                 "harness_client": harness_client,
                 "control_client": control_client,
             }
-            reconciler = asyncio.create_task(run_reconciler(state=state))
 
             yield state
-
-            reconciler.cancel()
-            with suppress(asyncio.CancelledError):
-                await reconciler
 
         await engine.dispose()
 

@@ -1,0 +1,19 @@
+services:
+  postgres:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: tanuki
+      POSTGRES_PASSWORD: tanuki
+      POSTGRES_DB: tanuki
+    ports:
+      - 127.0.0.1:5432:5432
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      test: [CMD, pg_isready, --username, tanuki, --dbname, tanuki, --host, 127.0.0.1]
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
+volumes:
+  postgres:

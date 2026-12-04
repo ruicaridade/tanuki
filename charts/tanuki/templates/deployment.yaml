@@ -27,8 +27,8 @@ spec:
       {{- end }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
-      {{- if .Values.migrations.enabled }}
       initContainers:
+        {{- if .Values.migrations.enabled }}
         - name: migrate
           image: {{ include "tanuki.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
@@ -43,10 +43,21 @@ spec:
             {{- toYaml .Values.securityContext | nindent 12 }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
-          volumeMounts:
-            - name: data
-              mountPath: /data
-      {{- end }}
+        {{- end }}
+        - name: sync
+          image: {{ include "tanuki.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: [python, -m, tanuki.sync]
+          env:
+            {{- include "tanuki.environment" . | nindent 12 }}
+          {{- with .Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
       containers:
         - name: tanuki
           image: {{ include "tanuki.image" . }}
@@ -84,14 +95,9 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
-            - name: data
-              mountPath: /data
             - name: tmp
               mountPath: /tmp
       volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: {{ include "tanuki.fullname" . }}
         - name: tmp
           emptyDir: {}
       {{- with .Values.nodeSelector }}

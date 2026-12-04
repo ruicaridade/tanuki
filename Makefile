@@ -1,10 +1,13 @@
-.PHONY: setup build images run dream infra migrate migration lint format typecheck check
+.PHONY: setup db build images run sync dream infra migrate migration lint format typecheck check
 
 setup:
 	uv sync
 	npm ci --prefix infra
 	uv run prek install
 	test -f .env || cp .env.example .env
+
+db:
+	docker compose up --detach --wait postgres
 
 build:
 	uv build
@@ -15,6 +18,9 @@ images:
 
 run:
 	uv run tanuki
+
+sync:
+	uv run tanuki-sync
 
 dream:
 	uv run tanuki-dream

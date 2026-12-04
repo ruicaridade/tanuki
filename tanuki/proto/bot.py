@@ -37,9 +37,6 @@ class BotRegistryProtocol(Protocol):
     @abstractmethod
     async def sync_builtins(self) -> None: ...
 
-    @abstractmethod
-    async def refresh_pending(self) -> None: ...
-
 
 class BotToolProtocol(Protocol):
     @abstractmethod

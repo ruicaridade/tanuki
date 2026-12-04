@@ -30,13 +30,27 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) -}}
 {{- end -}}
 
+{{- define "tanuki.postgresql.fullname" -}}
+{{- printf "%s-postgresql" (include "tanuki.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "tanuki.postgresql.selectorLabels" -}}
+app.kubernetes.io/name: postgresql
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
 {{- define "tanuki.environment" -}}
-- name: TANUKI_DATABASE_URL
-  value: sqlite+aiosqlite:////data/tanuki.db
 - name: TANUKI_HOST
   value: 0.0.0.0
 - name: TANUKI_PORT
   value: {{ .Values.port | quote }}
+{{- if .Values.postgresql.enabled }}
+- name: TANUKI_DATABASE_URL
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "tanuki.postgresql.fullname" . }}
+      key: database-url
+{{- end }}
 {{- with .Values.env }}
 {{ toYaml . }}
 {{- end }}

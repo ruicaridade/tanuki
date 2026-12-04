@@ -17,8 +17,10 @@ router = APIRouter(prefix="/bots", tags=["bots"])
 
 
 @router.get("")
-async def list_bots(registry: BotRegistryDep) -> list[BotListItem]:
-    return [BotListItem.model_validate(bot) for bot in await registry.list_bots()]
+async def list_bots(registry: BotRegistryDep, db: Database) -> list[BotListItem]:
+    found = await registry.list_bots()
+    await db.commit()
+    return [BotListItem.model_validate(bot) for bot in found]
 
 
 @router.post(
@@ -33,7 +35,8 @@ async def create_bot(draft: BotCreate, registry: BotRegistryDep, db: Database) -
 
 
 @router.get("/{name}", responses={status.HTTP_404_NOT_FOUND: {"model": ErrorDetail}})
-async def read_bot(bot: CurrentBot) -> BotDetail:
+async def read_bot(bot: CurrentBot, db: Database) -> BotDetail:
+    await db.commit()
     return BotDetail.model_validate(bot)
 
 

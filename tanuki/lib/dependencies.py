@@ -5,12 +5,12 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.database import CurrentDatabaseState, Database
-from tanuki.lib.harness import CurrentTanukiState, TanukiState
+from tanuki.lib.harness import CurrentTanukiState
 from tanuki.lib.settings import TanukiSettings
 from tanuki.models.bot import Bot
 from tanuki.models.instruction import Instruction
 from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol, BotToolProtocol
-from tanuki.proto.harness import HarnessProvisionProtocol, HarnessTurnProtocol
+from tanuki.proto.harness import HarnessTurnProtocol
 from tanuki.proto.health import HealthProbeProtocol
 from tanuki.proto.instruction import BotDreamProtocol, BotPromptProtocol, InstructionLogProtocol
 from tanuki.schema.bot import BotName
@@ -29,6 +29,7 @@ from tanuki.tools.profile import ProfileTool
 from tanuki.tools.toolbox import Toolbox
 
 if TYPE_CHECKING:
+    from types_aiobotocore_bedrock_agentcore_control import BedrockAgentCoreControlClient
     from types_aiobotocore_bedrock_runtime import BedrockRuntimeClient
 
 
@@ -40,19 +41,13 @@ def get_harness_turns(state: CurrentTanukiState) -> HarnessTurnProtocol:
     return HarnessTurnService(client=state["harness_client"])
 
 
-def get_harness_provisioner(state: CurrentTanukiState) -> HarnessProvisionProtocol:
-    return HarnessControlService(
-        client=state["control_client"],
-        execution_role_arn=state["settings"].harness_role_arn,
-    )
-
-
-def build_bot_registry(db: AsyncSession, state: TanukiState) -> BotRegistryProtocol:
-    return BotService(
-        db=db,
-        provisioner=get_harness_provisioner(state=state),
-        default_model_id=state["settings"].default_model_id,
-    )
+def build_bot_registry(
+    db: AsyncSession,
+    control_client: BedrockAgentCoreControlClient,
+    settings: TanukiSettings,
+) -> BotRegistryProtocol:
+    provisioner = HarnessControlService(client=control_client, execution_role_arn=settings.harness_role_arn)
+    return BotService(db=db, provisioner=provisioner, default_model_id=settings.default_model_id)
 
 
 def build_dreamer(
@@ -66,7 +61,7 @@ def build_dreamer(
 
 
 def get_bot_registry(db: Database, state: CurrentTanukiState) -> BotRegistryProtocol:
-    return build_bot_registry(db=db, state=state)
+    return build_bot_registry(db=db, control_client=state["control_client"], settings=state["settings"])
 
 
 def get_instruction_log(db: Database) -> InstructionLogProtocol:

@@ -37,14 +37,21 @@ class BotService(BotRegistryProtocol):
 
     @override
     async def list_bots(self) -> list[Bot]:
-        return list(await bots.list_bots(db=self.db))
+        found = list(await bots.list_bots(db=self.db))
+
+        for bot in found:
+            await self._refresh_pending(bot=bot)
+
+        return found
 
     @override
     async def get_bot(self, name: str) -> Bot:
         if not await bots.exists_bot(db=self.db, name=name):
             raise BotNotFoundError(name=name)
 
-        return await bots.get_bot(db=self.db, name=name)
+        bot = await bots.get_bot(db=self.db, name=name)
+        await self._refresh_pending(bot=bot)
+        return bot
 
     @override
     async def create_bot(self, draft: BotCreate) -> Bot:
@@ -118,8 +125,7 @@ class BotService(BotRegistryProtocol):
 
     @override
     async def ensure_ready(self, bot: Bot) -> None:
-        if bot.status in PENDING_STATUSES:
-            await self._refresh(bot=bot)
+        await self._refresh_pending(bot=bot)
 
         if bot.status is not BotStatus.READY or bot.harness_arn is None:
             raise BotNotReadyError(name=bot.name, status=bot.status)
@@ -128,11 +134,6 @@ class BotService(BotRegistryProtocol):
     async def sync_builtins(self) -> None:
         for builtin in BUILTIN_BOTS.values():
             await self._sync_builtin(builtin=builtin)
-
-    @override
-    async def refresh_pending(self) -> None:
-        for bot in await bots.list_bots_by_status(db=self.db, statuses=PENDING_STATUSES):
-            await self._refresh(bot=bot)
 
     async def _sync_builtin(self, builtin: BuiltinBot) -> None:
         draft = builtin.draft
@@ -204,8 +205,8 @@ class BotService(BotRegistryProtocol):
 
         await self._record(bot=bot, state=state)
 
-    async def _refresh(self, bot: Bot) -> None:
-        if bot.harness_id is None:
+    async def _refresh_pending(self, bot: Bot) -> None:
+        if bot.status not in PENDING_STATUSES or bot.harness_id is None:
             return
 
         try:

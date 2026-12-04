@@ -1,10 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-workspace=$(mktemp -d)
-trap 'rm -rf "$workspace"' EXIT
+if [[ -n "${TANUKI_CHECK_DATABASE_URL:-}" ]]; then
+  export TANUKI_DATABASE_URL="$TANUKI_CHECK_DATABASE_URL"
+else
+  container=$(docker run --detach --rm --publish 127.0.0.1::5432 \
+    --env POSTGRES_USER=tanuki --env POSTGRES_PASSWORD=tanuki --env POSTGRES_DB=tanuki \
+    postgres:19-alpine)
+  trap 'docker stop "$container" >/dev/null' EXIT
 
-export TANUKI_DATABASE_URL="sqlite+aiosqlite:///$workspace/tanuki.db"
+  until docker exec "$container" pg_isready --username tanuki --dbname tanuki --host 127.0.0.1 >/dev/null 2>&1; do
+    sleep 0.5
+  done
+
+  port=$(docker port "$container" 5432/tcp | head -n 1 | cut -d : -f 2)
+  export TANUKI_DATABASE_URL="postgresql+asyncpg://tanuki:tanuki@127.0.0.1:$port/tanuki"
+fi
 
 uv run --frozen alembic upgrade head
 uv run --frozen alembic check

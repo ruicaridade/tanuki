@@ -12,7 +12,9 @@ class BotTool(Tool):
 
     @describe("List every bot with its name, description, tools and status.")
     async def list_bots(self) -> list[BotListItem]:
-        return [BotListItem.model_validate(bot) for bot in await self.registry.list_bots()]
+        found = await self.registry.list_bots()
+        await self.db.commit()
+        return [BotListItem.model_validate(bot) for bot in found]
 
     @describe("Create a bot. Call it only after the person confirms the full definition.")
     async def create_bot(self, draft: BotCreate) -> BotDetail:

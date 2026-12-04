@@ -16,6 +16,20 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_USER: tanuki
+          POSTGRES_PASSWORD: tanuki
+          POSTGRES_DB: tanuki
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready --username tanuki --dbname tanuki"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -36,5 +50,7 @@ jobs:
       - run: uv run --frozen prek run --all-files --show-diff-on-failure --skip ruff-check --skip ruff-format --skip ty
 
       - run: scripts/check-migrations
+        env:
+          TANUKI_CHECK_DATABASE_URL: postgresql+asyncpg://tanuki:tanuki@127.0.0.1:5432/tanuki
 
       - run: helm lint --strict charts/tanuki

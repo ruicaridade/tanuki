@@ -3,6 +3,7 @@ import importlib
 import pkgutil
 
 from alembic import context
+from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 import tanuki.models
@@ -10,14 +11,17 @@ from tanuki.lib.database import create_engine
 from tanuki.lib.settings import TanukiSettings
 from tanuki.models.base import TanukiBase
 
+MIGRATION_LOCK_KEY = 7434001
+
 for module in pkgutil.iter_modules(tanuki.models.__path__):
     importlib.import_module(f"tanuki.models.{module.name}")
 
 
 def run_migrations(connection: Connection) -> None:
-    context.configure(connection=connection, target_metadata=TanukiBase.metadata, render_as_batch=True)
+    context.configure(connection=connection, target_metadata=TanukiBase.metadata)
 
     with context.begin_transaction():
+        connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": MIGRATION_LOCK_KEY})
         context.run_migrations()
 
 
@@ -34,7 +38,6 @@ def run_migrations_offline() -> None:
     context.configure(
         url=TanukiSettings().database_url,
         target_metadata=TanukiBase.metadata,
-        render_as_batch=True,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
     )

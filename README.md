@@ -4,10 +4,11 @@ Tanuki runs AI bots on Amazon Bedrock AgentCore. Each bot is a row in Tanuki's d
 
 ## Setup
 
-Install [uv](https://docs.astral.sh/uv/) and [Node.js](https://nodejs.org/), configure AWS credentials, then:
+Install [uv](https://docs.astral.sh/uv/), [Node.js](https://nodejs.org/) and Docker, configure AWS credentials, then:
 
 ```sh
 make setup
+make db
 make infra
 ```
 
@@ -24,6 +25,7 @@ make images
 
 ```sh
 make migrate
+make sync
 make run
 ```
 

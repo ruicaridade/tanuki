@@ -48,23 +48,11 @@ spec:
               resources:
                 {{- toYaml .Values.dream.resources | nindent 16 }}
               volumeMounts:
-                - name: data
-                  mountPath: /data
                 - name: tmp
                   mountPath: /tmp
           volumes:
-            - name: data
-              persistentVolumeClaim:
-                claimName: {{ include "tanuki.fullname" . }}
             - name: tmp
               emptyDir: {}
-          affinity:
-            podAffinity:
-              requiredDuringSchedulingIgnoredDuringExecution:
-                - labelSelector:
-                    matchLabels:
-                      {{- include "tanuki.selectorLabels" . | nindent 22 }}
-                  topologyKey: kubernetes.io/hostname
           {{- with .Values.nodeSelector }}
           nodeSelector:
             {{- toYaml . | nindent 12 }}

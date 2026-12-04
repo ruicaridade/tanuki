@@ -23,11 +23,6 @@ async def list_bots(db: AsyncSession) -> Sequence[Bot]:
     return result.scalars().all()
 
 
-async def list_bots_by_status(db: AsyncSession, statuses: Sequence[BotStatus]) -> Sequence[Bot]:
-    result = await db.execute(select(Bot).where(Bot.status.in_(statuses)).order_by(Bot.name))
-    return result.scalars().all()
-
-
 async def create_bot(
     db: AsyncSession,
     *,
