@@ -26,7 +26,9 @@ dream:
 	uv run tanuki-dream
 
 infra:
-	cd infra && npm run cdk -- deploy
+	npm run --prefix infra cdk -- synth --quiet
+	aws cloudformation deploy --stack-name Tanuki --template-file infra/cdk.out/Tanuki.template.json --capabilities CAPABILITY_IAM
+	aws cloudformation describe-stacks --stack-name Tanuki --query 'Stacks[0].Outputs' --output table
 
 migrate:
 	uv run alembic upgrade head
