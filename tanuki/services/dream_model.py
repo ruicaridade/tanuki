@@ -1,7 +1,7 @@
 from typing import TYPE_CHECKING, override
 
 from botocore.exceptions import BotoCoreError, ClientError
-from pydantic import ValidationError
+from pydantic import JsonValue, ValidationError
 
 from tanuki.errors.dream import DreamSynthesisError
 from tanuki.lib.builtins import DREAM_FUNCTION
@@ -15,9 +15,15 @@ if TYPE_CHECKING:
 
 
 class DreamModelService(DreamSynthesisProtocol):
-    def __init__(self, client: BedrockRuntimeClient, model_id: str) -> None:
+    def __init__(
+        self,
+        client: BedrockRuntimeClient,
+        model_id: str,
+        model_params: dict[str, JsonValue] | None,
+    ) -> None:
         self.client = client
         self.model_id = model_id
+        self.model_params = model_params
 
     @override
     async def synthesize(
@@ -55,6 +61,7 @@ class DreamModelService(DreamSynthesisProtocol):
                     ],
                     "toolChoice": {"tool": {"name": DREAM_FUNCTION.name}},
                 },
+                additionalModelRequestFields=self.model_params or {},
             )
         except (BotoCoreError, ClientError) as error:
             raise DreamSynthesisError(reason=str(error)) from error

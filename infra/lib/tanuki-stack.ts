@@ -145,7 +145,14 @@ export class TanukiStack extends Stack {
       ],
     });
 
+    const tanukiRole = new Role(this, 'TanukiRole', {
+      assumedBy: new ServicePrincipal('pods.eks.amazonaws.com').withSessionTags(),
+      description: 'Role Tanuki pods assume through EKS Pod Identity',
+      managedPolicies: [tanukiPolicy],
+    });
+
     new CfnOutput(this, 'HarnessRoleArn', { value: harnessRole.roleArn });
     new CfnOutput(this, 'TanukiPolicyArn', { value: tanukiPolicy.managedPolicyArn });
+    new CfnOutput(this, 'TanukiRoleArn', { value: tanukiRole.roleArn });
   }
 }

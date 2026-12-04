@@ -1,6 +1,7 @@
 from typing import TYPE_CHECKING, override
 
 from botocore.exceptions import BotoCoreError, ClientError
+from pydantic import JsonValue
 
 from tanuki.errors.harness import HarnessProvisionError
 from tanuki.models.bot import Bot
@@ -11,16 +12,27 @@ from tanuki.tools.toolbox import describe_tools
 
 if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore_control import BedrockAgentCoreControlClient
-    from types_aiobotocore_bedrock_agentcore_control.type_defs import HarnessToolTypeDef
+    from types_aiobotocore_bedrock_agentcore_control.type_defs import (
+        HarnessModelConfigurationTypeDef,
+        HarnessToolTypeDef,
+    )
 
 HARNESS_PREFIX = "tanuki_"
 MISSING_RESOURCE = "ResourceNotFoundException"
 
 
 class HarnessControlService(HarnessProvisionProtocol):
-    def __init__(self, client: BedrockAgentCoreControlClient, execution_role_arn: str | None) -> None:
+    def __init__(
+        self,
+        client: BedrockAgentCoreControlClient,
+        execution_role_arn: str | None,
+        default_model_id: str,
+        default_model_params: dict[str, JsonValue] | None,
+    ) -> None:
         self.client = client
         self.execution_role_arn = execution_role_arn
+        self.default_model_id = default_model_id
+        self.default_model_params = default_model_params
 
     @override
     async def create_harness(self, bot: Bot) -> HarnessState:
@@ -30,7 +42,7 @@ class HarnessControlService(HarnessProvisionProtocol):
             response = await self.client.create_harness(
                 harnessName=f"{HARNESS_PREFIX}{bot.id.hex}",
                 executionRoleArn=execution_role_arn,
-                model={"bedrockModelConfig": {"modelId": bot.model_id}},
+                model=self._model_config(bot=bot),
                 systemPrompt=[{"text": bot.soul}],
                 tools=_build_tools(bot=bot),
                 allowedTools=["*"],
@@ -50,7 +62,7 @@ class HarnessControlService(HarnessProvisionProtocol):
             response = await self.client.update_harness(
                 harnessId=harness_id,
                 executionRoleArn=execution_role_arn,
-                model={"bedrockModelConfig": {"modelId": bot.model_id}},
+                model=self._model_config(bot=bot),
                 systemPrompt=[{"text": bot.soul}],
                 tools=_build_tools(bot=bot),
                 allowedTools=["*"],
@@ -83,6 +95,14 @@ class HarnessControlService(HarnessProvisionProtocol):
             raise HarnessProvisionError(reason=str(error)) from error
         except BotoCoreError as error:
             raise HarnessProvisionError(reason=str(error)) from error
+
+    def _model_config(self, bot: Bot) -> HarnessModelConfigurationTypeDef:
+        if bot.model_id == self.default_model_id and self.default_model_params is not None:
+            return {
+                "bedrockModelConfig": {"modelId": bot.model_id, "additionalParams": self.default_model_params}
+            }
+
+        return {"bedrockModelConfig": {"modelId": bot.model_id}}
 
     def _require_role(self) -> str:
         if self.execution_role_arn is None:
