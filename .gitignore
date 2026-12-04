@@ -8,3 +8,5 @@ dist/
 *.sqlite
 *.sqlite-*
 *.db
+node_modules/
+infra/cdk.out/

@@ -1,9 +1,0 @@
-{{- include "tanuki.workload" (dict
-  "root" .
-  "component" "controller"
-  "name" (printf "%s-controller" (include "tanuki.fullname" .))
-  "port" 7434
-  "image" .Values.image.controller
-  "config" .Values.controller
-  "settings" dict
-) }}

@@ -1,31 +1,19 @@
 image:
-  controller:
-    repository: tanuki-controller
-    tag: ""
-  bot:
-    repository: tanuki-bot
-    tag: ""
+  repository: tanuki
+  tag: ""
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
 
-controller:
-  resources: {}
-  env: []
-  envFrom: []
-  persistence:
-    size: 1Gi
-    storageClassName: ""
+port: 7434
 
-bots: []
+resources: {}
+env: []
+envFrom: []
 
-botDefaults:
-  resources: {}
-  env: []
-  envFrom: []
-  persistence:
-    size: 1Gi
-    storageClassName: ""
+persistence:
+  size: 1Gi
+  storageClassName: ""
 
 migrations:
   enabled: true
@@ -51,6 +39,7 @@ lifecycle:
 serviceAccount:
   create: true
   name: ""
+  annotations: {}
 
 podSecurityContext:
   runAsNonRoot: true

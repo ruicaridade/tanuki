@@ -27,7 +27,7 @@ COPY tanuki ./tanuki
 
 RUN .venv/bin/python -m compileall -q --invalidation-mode unchecked-hash tanuki
 
-FROM gcr.io/distroless/cc-debian13:nonroot AS runtime
+FROM gcr.io/distroless/cc-debian13:nonroot
 
 ENV PATH=/app/.venv/bin:$PATH \
     PYTHONPATH=/app \
@@ -42,18 +42,8 @@ COPY alembic.ini ./
 COPY migrations ./migrations
 COPY --from=builder /app/tanuki ./tanuki
 
-FROM runtime AS controller
-
-ENV TANUKI_CONTROLLER_HOST=0.0.0.0
+ENV TANUKI_HOST=0.0.0.0
 
 EXPOSE 7434
 
-ENTRYPOINT ["python", "-m", "tanuki.api.controller"]
-
-FROM runtime AS bot
-
-ENV TANUKI_BOT_HOST=0.0.0.0
-
-EXPOSE 7435
-
-ENTRYPOINT ["python", "-m", "tanuki.api.bot"]
+ENTRYPOINT ["python", "-m", "tanuki.app"]

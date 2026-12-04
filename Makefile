@@ -1,30 +1,30 @@
-.PHONY: setup build images controller bot migrate migration lint format typecheck check
+.PHONY: setup build images run infra migrate migration lint format typecheck check
 
 setup:
 	uv sync
+	npm ci --prefix infra
 	uv run prek install
 	test -f .env || cp .env.example .env
 
 build:
 	uv build
+	npm run --prefix infra build
 
 images:
-	docker build --target controller -t tanuki-controller .
-	docker build --target bot -t tanuki-bot .
+	docker build -t tanuki .
 
-controller:
-	uv run tanuki-controller
+run:
+	uv run tanuki
 
-bot:
-	uv run tanuki-bot
+infra:
+	cd infra && npm run cdk -- deploy
 
 migrate:
-	uv run alembic --name controller upgrade head
-	uv run alembic --name bot upgrade head
+	uv run alembic upgrade head
 
 migration:
-	@test -n "$(name)" -a -n "$(message)" || (echo 'usage: make migration name=<controller|bot> message="<change>"' && exit 1)
-	uv run alembic --name $(name) revision --autogenerate -m "$(message)"
+	@test -n "$(message)" || (echo 'usage: make migration message="<change>"' && exit 1)
+	uv run alembic revision --autogenerate -m "$(message)"
 
 lint:
 	uv run ruff check .
