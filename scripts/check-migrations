@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+workspace=$(mktemp -d)
+trap 'rm -rf "$workspace"' EXIT
+
+export TANUKI_CONTROLLER_DATABASE_URL="sqlite+aiosqlite:///$workspace/controller.db"
+export TANUKI_BOT_DATABASE_URL="sqlite+aiosqlite:///$workspace/bot.db"
+
+for name in controller bot; do
+  uv run --frozen alembic --name "$name" upgrade head
+  uv run --frozen alembic --name "$name" check
+done

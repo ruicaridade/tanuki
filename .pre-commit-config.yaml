@@ -1,0 +1,56 @@
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: builtin
+    hooks:
+      - id: check-added-large-files
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+        exclude: ^charts/tanuki/templates/
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: local
+    hooks:
+      - id: uv-lock
+        name: uv lock
+        entry: uv lock --check
+        language: system
+        files: (^|/)(pyproject\.toml|uv\.lock)$
+        pass_filenames: false
+
+      - id: ruff-check
+        name: ruff check
+        entry: uv run --frozen ruff check --fix --exit-non-zero-on-fix
+        language: system
+        types: [python]
+
+      - id: ruff-format
+        name: ruff format
+        entry: uv run --frozen ruff format
+        language: system
+        types: [python]
+
+      - id: ty
+        name: ty check
+        entry: uv run --frozen ty check
+        language: system
+        types_or: [python, toml]
+        pass_filenames: false
+
+      - id: helm-lint
+        name: helm lint
+        entry: helm lint --strict charts/tanuki
+        language: system
+        files: ^charts/
+        pass_filenames: false
+
+      - id: migrations
+        name: alembic check
+        entry: scripts/check-migrations
+        language: system
+        files: ^(tanuki|migrations)/|^alembic\.ini$
+        pass_filenames: false
+        stages: [pre-push]

@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+        with:
+          enable-cache: true
+
+      - run: uv sync --locked
+
+      - run: uv run --frozen ruff check --output-format=github .
+
+      - run: uv run --frozen ruff format --check .
+
+      - run: uv run --frozen ty check --output-format=github
+
+      - run: uv run --frozen prek run --all-files --show-diff-on-failure --skip ruff-check --skip ruff-format --skip ty
+
+      - run: scripts/check-migrations
+
+      - run: helm lint --strict charts/tanuki
