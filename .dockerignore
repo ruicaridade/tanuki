@@ -1,0 +1,8 @@
+*
+!.python-version
+!alembic.ini
+!migrations/
+!pyproject.toml
+!tanuki/
+!uv.lock
+**/__pycache__
