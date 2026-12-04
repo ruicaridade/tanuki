@@ -1,0 +1,19 @@
+{{- range .Values.bots }}
+{{- if not .name }}
+{{- fail "every bot needs a name" }}
+{{- end }}
+{{- if not .model }}
+{{- fail (printf "bot %s needs a model" .name) }}
+{{- end }}
+---
+{{ include "tanuki.workload" (dict
+  "root" $
+  "component" "bot"
+  "bot" .name
+  "name" (printf "%s-bot-%s" (include "tanuki.fullname" $) .name | trunc 63 | trimSuffix "-")
+  "port" 7435
+  "image" $.Values.image.bot
+  "config" (mergeOverwrite (deepCopy $.Values.botDefaults) (omit . "name" "model"))
+  "settings" (dict "model" .model)
+) }}
+{{- end }}

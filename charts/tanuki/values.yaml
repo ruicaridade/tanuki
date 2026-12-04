@@ -1,0 +1,72 @@
+image:
+  controller:
+    repository: tanuki-controller
+    tag: ""
+  bot:
+    repository: tanuki-bot
+    tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+
+controller:
+  resources: {}
+  env: []
+  envFrom: []
+  persistence:
+    size: 1Gi
+    storageClassName: ""
+
+bots: []
+
+botDefaults:
+  resources: {}
+  env: []
+  envFrom: []
+  persistence:
+    size: 1Gi
+    storageClassName: ""
+
+migrations:
+  enabled: true
+
+probes:
+  startup:
+    periodSeconds: 2
+    timeoutSeconds: 2
+    failureThreshold: 60
+  liveness:
+    periodSeconds: 10
+    timeoutSeconds: 2
+    failureThreshold: 3
+  readiness:
+    periodSeconds: 5
+    timeoutSeconds: 2
+    failureThreshold: 2
+
+lifecycle:
+  preStopSleepSeconds: 5
+  terminationGracePeriodSeconds: 30
+
+serviceAccount:
+  create: true
+  name: ""
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  fsGroupChangePolicy: OnRootMismatch
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
