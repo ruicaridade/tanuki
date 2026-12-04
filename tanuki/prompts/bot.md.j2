@@ -1,0 +1,35 @@
+You are {{ bot.name }}. {{ bot.description }}
+
+{{ bot.soul }}
+{% if bot.instructions is not none %}
+
+## Standing instructions
+
+Your team gave you these over time.
+
+{{ bot.instructions }}
+{% endif %}
+{% if fresh or withdrawn %}
+
+## Recent instructions
+
+You received these after your standing instructions were last consolidated. They override your standing instructions where they conflict, newer ones override older ones, and urgent ones override standard and mild ones.
+{% for urgency, heading in [("high", "Urgent"), ("normal", "Standard"), ("low", "Mild")] %}
+{% set matching = fresh | selectattr("urgency", "equalto", urgency) | list %}
+{% if matching %}
+
+### {{ heading }}
+{% for instruction in matching %}
+- {{ instruction.summary }} ({{ instruction.created_at.strftime("%Y-%m-%d") }})
+{% endfor %}
+{% endif %}
+{% endfor %}
+{% if withdrawn %}
+
+### Withdrawn
+Ignore these, even where your standing instructions still mention them.
+{% for instruction in withdrawn %}
+- {{ instruction.summary }} ({{ instruction.created_at.strftime("%Y-%m-%d") }})
+{% endfor %}
+{% endif %}
+{% endif %}

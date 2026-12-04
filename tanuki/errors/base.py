@@ -1,0 +1,2 @@
+class TanukiError(Exception):
+    pass

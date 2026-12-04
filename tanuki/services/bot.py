@@ -1,0 +1,228 @@
+import logging
+from typing import override
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from tanuki.errors.bot import BotExistsError, BotNotFoundError, BotNotReadyError, BuiltinBotError
+from tanuki.errors.harness import HarnessProvisionError
+from tanuki.lib.builtins import BUILTIN_BOTS, BuiltinBot
+from tanuki.models.bot import Bot
+from tanuki.proto.bot import BotRegistryProtocol
+from tanuki.proto.harness import HarnessProvisionProtocol
+from tanuki.queries import bot as bots
+from tanuki.schema.bot import BotCreate, BotPatch, BotProfilePatch, BotStatus
+from tanuki.schema.harness import HarnessState, HarnessStatus
+
+PENDING_STATUSES = (BotStatus.CREATING, BotStatus.UPDATING)
+HARNESS_STATUSES = {
+    HarnessStatus.CREATING: BotStatus.CREATING,
+    HarnessStatus.UPDATING: BotStatus.UPDATING,
+    HarnessStatus.READY: BotStatus.READY,
+    HarnessStatus.CREATE_FAILED: BotStatus.FAILED,
+    HarnessStatus.UPDATE_FAILED: BotStatus.FAILED,
+    HarnessStatus.DELETING: BotStatus.FAILED,
+    HarnessStatus.DELETE_FAILED: BotStatus.FAILED,
+}
+
+logger = logging.getLogger(__name__)
+
+
+class BotService(BotRegistryProtocol):
+    def __init__(
+        self, db: AsyncSession, provisioner: HarnessProvisionProtocol, default_model_id: str
+    ) -> None:
+        self.db = db
+        self.provisioner = provisioner
+        self.default_model_id = default_model_id
+
+    @override
+    async def list_bots(self) -> list[Bot]:
+        return list(await bots.list_bots(db=self.db))
+
+    @override
+    async def get_bot(self, name: str) -> Bot:
+        if not await bots.exists_bot(db=self.db, name=name):
+            raise BotNotFoundError(name=name)
+
+        return await bots.get_bot(db=self.db, name=name)
+
+    @override
+    async def create_bot(self, draft: BotCreate) -> Bot:
+        if draft.name in BUILTIN_BOTS or await bots.exists_bot(db=self.db, name=draft.name):
+            raise BotExistsError(name=draft.name)
+
+        bot = await bots.create_bot(
+            db=self.db,
+            name=draft.name,
+            description=draft.description,
+            soul=draft.soul,
+            model_id=draft.model_id or self.default_model_id,
+            tools=[tool.value for tool in draft.tools],
+            builtin=False,
+        )
+
+        await self._provision(bot=bot)
+        return bot
+
+    @override
+    async def update_bot(self, bot: Bot, changes: BotPatch) -> Bot:
+        if bot.builtin:
+            raise BuiltinBotError(name=bot.name)
+
+        await self._require_free_name(bot=bot, name=changes.name)
+        model_id = bot.model_id if changes.model_id is None else changes.model_id
+        tools = bot.tools if changes.tools is None else [tool.value for tool in changes.tools]
+        harness_changed = (model_id, tools) != (bot.model_id, bot.tools)
+
+        await bots.update_bot_definition(
+            db=self.db,
+            bot=bot,
+            name=bot.name if changes.name is None else changes.name,
+            description=bot.description if changes.description is None else changes.description,
+            soul=bot.soul if changes.soul is None else changes.soul,
+            model_id=model_id,
+            tools=tools,
+        )
+
+        if harness_changed:
+            await self._provision(bot=bot)
+
+        return bot
+
+    @override
+    async def update_profile(self, bot: Bot, profile: BotProfilePatch) -> Bot:
+        if bot.builtin:
+            raise BuiltinBotError(name=bot.name)
+
+        await self._require_free_name(bot=bot, name=profile.name)
+
+        return await bots.update_bot_definition(
+            db=self.db,
+            bot=bot,
+            name=bot.name if profile.name is None else profile.name,
+            description=bot.description if profile.description is None else profile.description,
+            soul=bot.soul,
+            model_id=bot.model_id,
+            tools=bot.tools,
+        )
+
+    @override
+    async def delete_bot(self, bot: Bot) -> None:
+        if bot.builtin:
+            raise BuiltinBotError(name=bot.name)
+
+        if bot.harness_id is not None:
+            await self.provisioner.delete_harness(bot=bot)
+
+        await bots.delete_bot(db=self.db, bot=bot)
+
+    @override
+    async def ensure_ready(self, bot: Bot) -> None:
+        if bot.status in PENDING_STATUSES:
+            await self._refresh(bot=bot)
+
+        if bot.status is not BotStatus.READY or bot.harness_arn is None:
+            raise BotNotReadyError(name=bot.name, status=bot.status)
+
+    @override
+    async def sync_builtins(self) -> None:
+        for builtin in BUILTIN_BOTS.values():
+            await self._sync_builtin(builtin=builtin)
+
+    @override
+    async def refresh_pending(self) -> None:
+        for bot in await bots.list_bots_by_status(db=self.db, statuses=PENDING_STATUSES):
+            await self._refresh(bot=bot)
+
+    async def _sync_builtin(self, builtin: BuiltinBot) -> None:
+        draft = builtin.draft
+        model_id = draft.model_id or self.default_model_id
+        tools = [tool.value for tool in draft.tools]
+
+        if not await bots.exists_bot(db=self.db, name=draft.name):
+            bot = await bots.create_bot(
+                db=self.db,
+                name=draft.name,
+                description=draft.description,
+                soul=draft.soul,
+                model_id=model_id,
+                tools=tools,
+                builtin=True,
+            )
+            await self._provision(bot=bot)
+            return
+
+        bot = await bots.get_bot(db=self.db, name=draft.name)
+        harness_unchanged = (bot.model_id, bot.tools) == (model_id, tools)
+        definition_unchanged = harness_unchanged and (bot.description, bot.soul) == (
+            draft.description,
+            draft.soul,
+        )
+        harness_healthy = bot.harness_id is not None and bot.status is not BotStatus.FAILED
+
+        if definition_unchanged and harness_healthy:
+            return
+
+        await bots.update_bot_definition(
+            db=self.db,
+            bot=bot,
+            name=draft.name,
+            description=draft.description,
+            soul=draft.soul,
+            model_id=model_id,
+            tools=tools,
+        )
+
+        if not harness_unchanged or not harness_healthy:
+            await self._provision(bot=bot)
+
+    async def _require_free_name(self, bot: Bot, name: str | None) -> None:
+        if name is None or name == bot.name:
+            return
+
+        if name in BUILTIN_BOTS or await bots.exists_bot(db=self.db, name=name):
+            raise BotExistsError(name=name)
+
+    async def _provision(self, bot: Bot) -> None:
+        try:
+            if bot.harness_id is None:
+                state = await self.provisioner.create_harness(bot=bot)
+            else:
+                state = await self.provisioner.update_harness(bot=bot)
+        except HarnessProvisionError as error:
+            logger.warning("bot harness provisioning failed", extra={"bot": bot.name, "reason": error.reason})
+            await bots.update_bot_harness(
+                db=self.db,
+                bot=bot,
+                status=BotStatus.FAILED,
+                failure_reason=error.reason,
+                harness_id=bot.harness_id,
+                harness_arn=bot.harness_arn,
+                harness_version=bot.harness_version,
+            )
+            return
+
+        await self._record(bot=bot, state=state)
+
+    async def _refresh(self, bot: Bot) -> None:
+        if bot.harness_id is None:
+            return
+
+        try:
+            state = await self.provisioner.get_harness(bot=bot)
+        except HarnessProvisionError as error:
+            logger.warning("bot harness status check failed", extra={"bot": bot.name, "reason": error.reason})
+            return
+
+        await self._record(bot=bot, state=state)
+
+    async def _record(self, bot: Bot, state: HarnessState) -> None:
+        await bots.update_bot_harness(
+            db=self.db,
+            bot=bot,
+            status=HARNESS_STATUSES[state.status],
+            failure_reason=state.failure_reason,
+            harness_id=state.harness_id,
+            harness_arn=state.arn,
+            harness_version=state.harness_version,
+        )

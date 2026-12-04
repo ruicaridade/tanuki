@@ -5,5 +5,5 @@ from sqlalchemy.orm import DeclarativeBase
 from tanuki.lib.database import NAMING_CONVENTION
 
 
-class ControllerBase(AsyncAttrs, DeclarativeBase):
+class TanukiBase(AsyncAttrs, DeclarativeBase):
     metadata = MetaData(naming_convention=NAMING_CONVENTION)

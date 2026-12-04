@@ -1,14 +1,122 @@
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.database import CurrentDatabaseState, Database
+from tanuki.lib.harness import CurrentTanukiState, TanukiState
+from tanuki.models.bot import Bot
+from tanuki.models.instruction import Instruction
+from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol, BotToolProtocol
+from tanuki.proto.harness import HarnessProvisionProtocol, HarnessTurnProtocol
 from tanuki.proto.health import HealthProbeProtocol
+from tanuki.proto.instruction import BotDreamProtocol, BotPromptProtocol, InstructionLogProtocol
+from tanuki.schema.bot import BotName
+from tanuki.services.bot import BotService
+from tanuki.services.bot_conversation import BotConversationService
+from tanuki.services.bot_prompt import BotPromptService
+from tanuki.services.dream import DreamService
+from tanuki.services.dream_model import DreamModelService
+from tanuki.services.harness_control import HarnessControlService
+from tanuki.services.harness_turn import HarnessTurnService
 from tanuki.services.health import HealthService
+from tanuki.services.instruction import InstructionService
+from tanuki.tools.bot import BotTool
+from tanuki.tools.instruction import InstructionTool
+from tanuki.tools.profile import ProfileTool
+from tanuki.tools.toolbox import Toolbox
 
 
 def get_health_service(db: Database, state: CurrentDatabaseState) -> HealthProbeProtocol:
     return HealthService(db=db, migration_heads=state["migration_heads"])
 
 
+def get_harness_turns(state: CurrentTanukiState) -> HarnessTurnProtocol:
+    return HarnessTurnService(client=state["harness_client"])
+
+
+def get_harness_provisioner(state: CurrentTanukiState) -> HarnessProvisionProtocol:
+    return HarnessControlService(
+        client=state["control_client"],
+        execution_role_arn=state["settings"].harness_role_arn,
+    )
+
+
+def build_bot_registry(db: AsyncSession, state: TanukiState) -> BotRegistryProtocol:
+    return BotService(
+        db=db,
+        provisioner=get_harness_provisioner(state=state),
+        default_model_id=state["settings"].default_model_id,
+    )
+
+
+def build_dreamer(db: AsyncSession, state: TanukiState) -> BotDreamProtocol:
+    settings = state["settings"]
+    synthesizer = DreamModelService(
+        client=state["runtime_client"],
+        model_id=settings.dream_model_id or settings.default_model_id,
+    )
+    return DreamService(db=db, synthesizer=synthesizer)
+
+
+def get_bot_registry(db: Database, state: CurrentTanukiState) -> BotRegistryProtocol:
+    return build_bot_registry(db=db, state=state)
+
+
+def get_instruction_log(db: Database) -> InstructionLogProtocol:
+    return InstructionService(db=db)
+
+
+def get_bot_prompts(db: Database) -> BotPromptProtocol:
+    return BotPromptService(db=db)
+
+
 HealthProbeDep = Annotated[HealthProbeProtocol, Depends(get_health_service)]
+BotRegistryDep = Annotated[BotRegistryProtocol, Depends(get_bot_registry)]
+HarnessTurnDep = Annotated[HarnessTurnProtocol, Depends(get_harness_turns)]
+InstructionLogDep = Annotated[InstructionLogProtocol, Depends(get_instruction_log)]
+BotPromptDep = Annotated[BotPromptProtocol, Depends(get_bot_prompts)]
+
+
+def get_bot_tools(db: Database, registry: BotRegistryDep, instructions: InstructionLogDep) -> BotToolProtocol:
+    return Toolbox(
+        tools=[
+            BotTool(db=db, registry=registry),
+            ProfileTool(db=db, registry=registry),
+            InstructionTool(db=db, instructions=instructions),
+        ],
+    )
+
+
+BotToolDep = Annotated[BotToolProtocol, Depends(get_bot_tools)]
+
+
+async def get_current_bot(name: BotName, registry: BotRegistryDep) -> Bot:
+    return await registry.get_bot(name=name)
+
+
+CurrentBot = Annotated[Bot, Depends(get_current_bot)]
+
+
+async def get_current_instruction(
+    instruction_id: UUID,
+    bot: CurrentBot,
+    instructions: InstructionLogDep,
+) -> Instruction:
+    return await instructions.get_instruction(bot=bot, instruction_id=instruction_id)
+
+
+CurrentInstruction = Annotated[Instruction, Depends(get_current_instruction)]
+
+
+def get_bot_conversation(
+    registry: BotRegistryDep,
+    turns: HarnessTurnDep,
+    tools: BotToolDep,
+    prompts: BotPromptDep,
+) -> BotConversationProtocol:
+    return BotConversationService(registry=registry, turns=turns, tools=tools, prompts=prompts)
+
+
+BotConversationDep = Annotated[BotConversationProtocol, Depends(get_bot_conversation)]

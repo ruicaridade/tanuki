@@ -1,0 +1,68 @@
+from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING, override
+
+from tanuki.errors.bot import BotNotReadyError
+from tanuki.models.bot import Bot
+from tanuki.proto.harness import HarnessTurnProtocol
+from tanuki.schema.harness import HarnessStreamEvent, HarnessToolResult
+
+if TYPE_CHECKING:
+    from types_aiobotocore_bedrock_agentcore import BedrockAgentCoreClient
+    from types_aiobotocore_bedrock_agentcore.type_defs import HarnessContentBlockTypeDef
+
+
+class HarnessTurnService(HarnessTurnProtocol):
+    def __init__(self, client: BedrockAgentCoreClient) -> None:
+        self.client = client
+
+    @override
+    def send_text(
+        self,
+        bot: Bot,
+        session_id: str,
+        system_prompt: str,
+        text: str,
+    ) -> AsyncIterator[HarnessStreamEvent]:
+        return self._invoke(
+            bot=bot, session_id=session_id, system_prompt=system_prompt, content=[{"text": text}]
+        )
+
+    @override
+    def send_tool_results(
+        self,
+        bot: Bot,
+        session_id: str,
+        system_prompt: str,
+        results: list[HarnessToolResult],
+    ) -> AsyncIterator[HarnessStreamEvent]:
+        content: list[HarnessContentBlockTypeDef] = [
+            {
+                "toolResult": {
+                    "toolUseId": result.tool_use_id,
+                    "content": [{"text": result.text}],
+                    "status": "error" if result.failed else "success",
+                },
+            }
+            for result in results
+        ]
+        return self._invoke(bot=bot, session_id=session_id, system_prompt=system_prompt, content=content)
+
+    async def _invoke(
+        self,
+        bot: Bot,
+        session_id: str,
+        system_prompt: str,
+        content: list[HarnessContentBlockTypeDef],
+    ) -> AsyncIterator[HarnessStreamEvent]:
+        if bot.harness_arn is None:
+            raise BotNotReadyError(name=bot.name, status=bot.status)
+
+        response = await self.client.invoke_harness(
+            harnessArn=bot.harness_arn,
+            runtimeSessionId=session_id,
+            systemPrompt=[{"text": system_prompt}],
+            messages=[{"role": "user", "content": content}],
+        )
+
+        async for event in response["stream"]:
+            yield HarnessStreamEvent.model_validate(event)

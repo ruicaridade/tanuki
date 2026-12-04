@@ -1,0 +1,15 @@
+# Bot: {{ bot.name }}
+
+## Soul
+
+{{ bot.soul }}
+
+## Standing instructions
+
+{{ standing or "None yet." }}
+
+## Instructions to fold in
+
+{% for instruction in instructions %}
+- [{{ instruction.urgency.value }}, {{ instruction.created_at.strftime("%Y-%m-%d") }}, score {{ instruction.score }}] {{ instruction.summary }}
+{% endfor %}
