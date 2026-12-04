@@ -1,6 +1,6 @@
 # Tanuki
 
-Tanuki runs AI bots on Amazon Bedrock AgentCore. Each bot is a row in Tanuki's database backed by an AgentCore harness that Tanuki creates and updates. The built-in `builder` bot creates bots through conversation. Bots save the corrections people give them as instructions and consolidate them every night. Tanuki also receives external events and relays messages between bots.
+Tanuki runs AI bots on Amazon Bedrock AgentCore. Each bot is a row in Tanuki's database backed by an AgentCore harness that Tanuki creates and updates. The built-in `builder` bot creates bots through conversation. Bots save the corrections people give them as instructions and consolidate them every night in a dream job (`make dream`, or the chart's CronJob). Tanuki also receives external events and relays messages between bots.
 
 ## Setup
 

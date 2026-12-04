@@ -18,6 +18,15 @@ persistence:
 migrations:
   enabled: true
 
+dream:
+  enabled: true
+  schedule: "0 3 * * *"
+  timeZone: Etc/UTC
+  startingDeadlineSeconds: 3600
+  activeDeadlineSeconds: 3600
+  backoffLimit: 2
+  resources: {}
+
 probes:
   startup:
     periodSeconds: 2

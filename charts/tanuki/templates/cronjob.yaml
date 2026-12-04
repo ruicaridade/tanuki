@@ -1,0 +1,76 @@
+{{- if .Values.dream.enabled }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ include "tanuki.fullname" . }}-dream
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+    app.kubernetes.io/component: dream
+spec:
+  schedule: {{ .Values.dream.schedule | quote }}
+  timeZone: {{ .Values.dream.timeZone | quote }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: {{ .Values.dream.startingDeadlineSeconds }}
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: {{ .Values.dream.backoffLimit }}
+      activeDeadlineSeconds: {{ .Values.dream.activeDeadlineSeconds }}
+      template:
+        metadata:
+          labels:
+            {{- include "tanuki.commonLabels" . | nindent 12 }}
+            app.kubernetes.io/component: dream
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ include "tanuki.serviceAccountName" . }}
+          automountServiceAccountToken: false
+          {{- with .Values.imagePullSecrets }}
+          imagePullSecrets:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          securityContext:
+            {{- toYaml .Values.podSecurityContext | nindent 12 }}
+          containers:
+            - name: dream
+              image: {{ include "tanuki.image" . }}
+              imagePullPolicy: {{ .Values.image.pullPolicy }}
+              command: [python, -m, tanuki.dream]
+              env:
+                {{- include "tanuki.environment" . | nindent 16 }}
+              {{- with .Values.envFrom }}
+              envFrom:
+                {{- toYaml . | nindent 16 }}
+              {{- end }}
+              securityContext:
+                {{- toYaml .Values.securityContext | nindent 16 }}
+              resources:
+                {{- toYaml .Values.dream.resources | nindent 16 }}
+              volumeMounts:
+                - name: data
+                  mountPath: /data
+                - name: tmp
+                  mountPath: /tmp
+          volumes:
+            - name: data
+              persistentVolumeClaim:
+                claimName: {{ include "tanuki.fullname" . }}
+            - name: tmp
+              emptyDir: {}
+          affinity:
+            podAffinity:
+              requiredDuringSchedulingIgnoredDuringExecution:
+                - labelSelector:
+                    matchLabels:
+                      {{- include "tanuki.selectorLabels" . | nindent 22 }}
+                  topologyKey: kubernetes.io/hostname
+          {{- with .Values.nodeSelector }}
+          nodeSelector:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.tolerations }}
+          tolerations:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

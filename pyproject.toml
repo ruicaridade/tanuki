@@ -16,6 +16,7 @@ dependencies = [
 
 [project.scripts]
 tanuki = "tanuki.app:run"
+tanuki-dream = "tanuki.dream:run"
 
 [dependency-groups]
 dev = [

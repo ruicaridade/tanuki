@@ -1,4 +1,4 @@
-.PHONY: setup build images run infra migrate migration lint format typecheck check
+.PHONY: setup build images run dream infra migrate migration lint format typecheck check
 
 setup:
 	uv sync
@@ -15,6 +15,9 @@ images:
 
 run:
 	uv run tanuki
+
+dream:
+	uv run tanuki-dream
 
 infra:
 	cd infra && npm run cdk -- deploy

@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 from uuid import UUID
 
 from fastapi import Depends
@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.database import CurrentDatabaseState, Database
 from tanuki.lib.harness import CurrentTanukiState, TanukiState
+from tanuki.lib.settings import TanukiSettings
 from tanuki.models.bot import Bot
 from tanuki.models.instruction import Instruction
 from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol, BotToolProtocol
@@ -26,6 +27,9 @@ from tanuki.tools.bot import BotTool
 from tanuki.tools.instruction import InstructionTool
 from tanuki.tools.profile import ProfileTool
 from tanuki.tools.toolbox import Toolbox
+
+if TYPE_CHECKING:
+    from types_aiobotocore_bedrock_runtime import BedrockRuntimeClient
 
 
 def get_health_service(db: Database, state: CurrentDatabaseState) -> HealthProbeProtocol:
@@ -51,10 +55,11 @@ def build_bot_registry(db: AsyncSession, state: TanukiState) -> BotRegistryProto
     )
 
 
-def build_dreamer(db: AsyncSession, state: TanukiState) -> BotDreamProtocol:
-    settings = state["settings"]
+def build_dreamer(
+    db: AsyncSession, client: BedrockRuntimeClient, settings: TanukiSettings
+) -> BotDreamProtocol:
     synthesizer = DreamModelService(
-        client=state["runtime_client"],
+        client=client,
         model_id=settings.dream_model_id or settings.default_model_id,
     )
     return DreamService(db=db, synthesizer=synthesizer)

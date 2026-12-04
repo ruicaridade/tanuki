@@ -30,11 +30,12 @@ class DreamService(BotDreamProtocol):
         self.synthesizer = synthesizer
 
     @override
-    async def dream(self, scheduled_at: datetime) -> None:
-        for bot in await bots.list_bots_due_for_dream(db=self.db, before=scheduled_at):
-            await self._dream_bot(bot=bot, now=utc_now())
+    async def list_due_bots(self, before: datetime) -> list[Bot]:
+        return list(await bots.list_bots_due_for_dream(db=self.db, before=before))
 
-    async def _dream_bot(self, bot: Bot, now: datetime) -> None:
+    @override
+    async def dream(self, bot: Bot) -> None:
+        now = utc_now()
         fresh = await instructions.list_undreamt_instructions(db=self.db, bot=bot, until=now)
         withdrawn = await instructions.list_withdrawn_instructions(db=self.db, bot=bot)
 

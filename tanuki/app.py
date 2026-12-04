@@ -7,7 +7,6 @@ from aiobotocore.session import AioSession
 from fastapi import FastAPI
 
 from tanuki.lib.database import create_engine, create_session_factory
-from tanuki.lib.dreamer import run_dreamer
 from tanuki.lib.harness import TanukiState
 from tanuki.lib.migrations import read_migration_heads
 from tanuki.lib.reconciler import run_reconciler
@@ -34,30 +33,20 @@ def create_app(settings: TanukiSettings | None = None) -> FastAPI:
                     "bedrock-agentcore-control", region_name=resolved_settings.aws_region
                 ),
             )
-            runtime_client = await stack.enter_async_context(
-                aws_session.create_client("bedrock-runtime", region_name=resolved_settings.aws_region),
-            )
             state: TanukiState = {
                 "session_factory": create_session_factory(engine=engine),
                 "migration_heads": migration_heads,
                 "settings": resolved_settings,
                 "harness_client": harness_client,
                 "control_client": control_client,
-                "runtime_client": runtime_client,
             }
-            loops = [
-                asyncio.create_task(run_reconciler(state=state)),
-                asyncio.create_task(run_dreamer(state=state)),
-            ]
+            reconciler = asyncio.create_task(run_reconciler(state=state))
 
             yield state
 
-            for loop in loops:
-                loop.cancel()
-
-            for loop in loops:
-                with suppress(asyncio.CancelledError):
-                    await loop
+            reconciler.cancel()
+            with suppress(asyncio.CancelledError):
+                await reconciler
 
         await engine.dispose()
 

@@ -31,7 +31,10 @@ class BotPromptProtocol(Protocol):
 
 class BotDreamProtocol(Protocol):
     @abstractmethod
-    async def dream(self, scheduled_at: datetime) -> None: ...
+    async def list_due_bots(self, before: datetime) -> list[Bot]: ...
+
+    @abstractmethod
+    async def dream(self, bot: Bot) -> None: ...
 
 
 class DreamSynthesisProtocol(Protocol):
