@@ -1,0 +1,14 @@
+{{- if gt (int .Values.replicaCount) 1 }}
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "tanuki.fullname" . }}
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+    {{- include "tanuki.selectorLabels" . | nindent 4 }}
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      {{- include "tanuki.selectorLabels" . | nindent 6 }}
+{{- end }}

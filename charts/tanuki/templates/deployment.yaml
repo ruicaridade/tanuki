@@ -6,9 +6,9 @@ metadata:
     {{- include "tanuki.commonLabels" . | nindent 4 }}
     {{- include "tanuki.selectorLabels" . | nindent 4 }}
 spec:
-  replicas: 1
+  replicas: {{ .Values.replicaCount }}
   strategy:
-    type: Recreate
+    {{- toYaml .Values.updateStrategy | nindent 4 }}
   selector:
     matchLabels:
       {{- include "tanuki.selectorLabels" . | nindent 6 }}
