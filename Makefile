@@ -20,8 +20,9 @@ images:
 
 push:
 	repository=$$(aws cloudformation describe-stacks --stack-name Tanuki --query "Stacks[0].Outputs[?OutputKey=='RepositoryUri'].OutputValue" --output text) && \
+	(docker buildx inspect tanuki > /dev/null 2>&1 || docker buildx create --name tanuki --driver docker-container) && \
 	aws ecr get-login-password | docker login --username AWS --password-stdin "$${repository%%/*}" && \
-	docker buildx build --platform linux/amd64,linux/arm64 --tag "$$repository:$(TAG)" --push .
+	docker buildx build --builder tanuki --platform linux/amd64,linux/arm64 --tag "$$repository:$(TAG)" --push .
 
 run:
 	uv run tanuki
