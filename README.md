@@ -30,7 +30,7 @@ make run
 make worker
 ```
 
-Tanuki listens on <http://127.0.0.1:7434>, and the worker answers the Slack messages it receives. Once `GET /bots/builder` reports `ready`, talk to it:
+Tanuki listens on <http://127.0.0.1:7434>. Once `GET /bots/builder` reports `ready`, talk to it:
 
 ```sh
 curl -X POST http://127.0.0.1:7434/bots/builder/messages -H 'Content-Type: application/json' -d '{"text": "I need a bot that reviews launch invites"}'
