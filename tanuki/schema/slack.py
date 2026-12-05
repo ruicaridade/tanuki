@@ -1,0 +1,191 @@
+from datetime import datetime
+from enum import StrEnum
+from typing import Annotated, Literal
+
+from pydantic import ConfigDict, Field, StringConstraints, TypeAdapter
+
+from tanuki.schema.base import Schema
+
+SlackRefreshToken = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, max_length=2048, pattern=r"^xoxe-[\w.-]+$"),
+]
+SlackTeamId = Annotated[str, StringConstraints(max_length=32, pattern=r"^[TE][A-Z0-9]+$")]
+
+
+class SlackSchema(Schema):
+    model_config = ConfigDict(extra="ignore")
+
+
+class SlackAppStatus(StrEnum):
+    PENDING = "pending"
+    CREATED = "created"
+    INSTALLED = "installed"
+    FAILED = "failed"
+
+
+class SlackWorkspaceCreate(Schema):
+    refresh_token: SlackRefreshToken
+
+
+class SlackWorkspaceDetail(Schema):
+    model_config = ConfigDict(from_attributes=True)
+
+    team_id: str
+    user_id: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class SlackWorkspaceListItem(Schema):
+    model_config = ConfigDict(from_attributes=True)
+
+    team_id: str
+    user_id: str
+    created_at: datetime
+
+
+class SlackAppCreate(Schema):
+    team_id: SlackTeamId
+
+
+class SlackAppDetail(Schema):
+    team_id: str
+    status: SlackAppStatus
+    failure_reason: str | None
+    app_id: str | None
+    bot_user_id: str | None
+    install_url: str | None
+    updated_at: datetime
+
+
+class SlackManifestDisplay(Schema):
+    name: str
+    description: str
+
+
+class SlackManifestBotUser(Schema):
+    display_name: str
+    always_online: bool
+
+
+class SlackManifestAppHome(Schema):
+    messages_tab_enabled: bool
+    messages_tab_read_only_enabled: bool
+
+
+class SlackManifestFeatures(Schema):
+    bot_user: SlackManifestBotUser
+    app_home: SlackManifestAppHome
+
+
+class SlackManifestScopes(Schema):
+    bot: list[str]
+
+
+class SlackManifestOauth(Schema):
+    redirect_urls: list[str]
+    scopes: SlackManifestScopes
+
+
+class SlackManifestEvents(Schema):
+    request_url: str
+    bot_events: list[str]
+
+
+class SlackManifestSettings(Schema):
+    event_subscriptions: SlackManifestEvents
+    org_deploy_enabled: bool
+    socket_mode_enabled: bool
+    token_rotation_enabled: bool
+
+
+class SlackManifest(Schema):
+    display_information: SlackManifestDisplay
+    features: SlackManifestFeatures
+    oauth_config: SlackManifestOauth
+    settings: SlackManifestSettings
+
+
+class SlackErrorItem(SlackSchema):
+    message: str
+    pointer: str | None = None
+
+
+class SlackErrorDetail(SlackSchema):
+    error: str
+    errors: list[SlackErrorItem] = Field(default_factory=list)
+
+
+class SlackTokenRotation(SlackSchema):
+    token: str
+    refresh_token: str
+    team_id: str
+    user_id: str
+    exp: int
+
+
+class SlackAppCredentials(SlackSchema):
+    client_id: str
+    client_secret: str
+    signing_secret: str
+
+
+class SlackAppCreation(SlackSchema):
+    app_id: str
+    credentials: SlackAppCredentials
+
+
+class SlackManifestUpdate(SlackSchema):
+    permissions_updated: bool = False
+
+
+class SlackTeam(SlackSchema):
+    id: str
+    name: str | None = None
+
+
+class SlackAuthedUser(SlackSchema):
+    id: str
+
+
+class SlackInstallation(SlackSchema):
+    access_token: str
+    bot_user_id: str
+    app_id: str
+    team: SlackTeam
+    authed_user: SlackAuthedUser
+
+
+class SlackUrlVerification(SlackSchema):
+    type: Literal["url_verification"]
+    challenge: str
+
+
+class SlackEventBody(SlackSchema):
+    type: str
+
+
+class SlackEventCallback(SlackSchema):
+    type: Literal["event_callback"]
+    api_app_id: str
+    team_id: str
+    event_id: str
+    event: SlackEventBody
+
+
+class SlackAppRateLimited(SlackSchema):
+    type: Literal["app_rate_limited"]
+    api_app_id: str
+    team_id: str
+
+
+SlackEnvelope = Annotated[
+    SlackUrlVerification | SlackEventCallback | SlackAppRateLimited,
+    Field(discriminator="type"),
+]
+SLACK_ENVELOPE: TypeAdapter[SlackEnvelope] = TypeAdapter(SlackEnvelope)
+
+
+class SlackChallengeDetail(Schema):
+    challenge: str

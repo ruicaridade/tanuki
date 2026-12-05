@@ -1,0 +1,92 @@
+from collections.abc import Awaitable
+from typing import override
+
+from aiohttp import ClientError
+from pydantic import ValidationError
+from slack_sdk.errors import SlackApiError, SlackClientError
+from slack_sdk.web.async_client import AsyncWebClient
+from slack_sdk.web.async_slack_response import AsyncSlackResponse
+
+from tanuki.errors.slack import SlackApiCallError
+from tanuki.proto.slack import SlackApiProtocol
+from tanuki.schema.slack import (
+    SlackAppCreation,
+    SlackErrorDetail,
+    SlackInstallation,
+    SlackManifest,
+    SlackManifestUpdate,
+    SlackTokenRotation,
+)
+
+
+class SlackApiService(SlackApiProtocol):
+    def __init__(self, client: AsyncWebClient) -> None:
+        self.client = client
+
+    @override
+    async def rotate_token(self, refresh_token: str) -> SlackTokenRotation:
+        data = await _call(request=self.client.tooling_tokens_rotate(refresh_token=refresh_token))
+        return _parse(schema=SlackTokenRotation, data=data)
+
+    @override
+    async def create_app(self, token: str, manifest: SlackManifest) -> SlackAppCreation:
+        request = self.client.apps_manifest_create(token=token, manifest=manifest.model_dump_json())
+        return _parse(schema=SlackAppCreation, data=await _call(request=request))
+
+    @override
+    async def update_app(self, token: str, app_id: str, manifest: SlackManifest) -> SlackManifestUpdate:
+        request = self.client.apps_manifest_update(
+            token=token,
+            app_id=app_id,
+            manifest=manifest.model_dump_json(),
+        )
+        return _parse(schema=SlackManifestUpdate, data=await _call(request=request))
+
+    @override
+    async def delete_app(self, token: str, app_id: str) -> None:
+        await _call(request=self.client.apps_manifest_delete(token=token, app_id=app_id))
+
+    @override
+    async def exchange_code(
+        self, client_id: str, client_secret: str, code: str, redirect_uri: str
+    ) -> SlackInstallation:
+        request = self.client.oauth_v2_access(
+            client_id=client_id,
+            client_secret=client_secret,
+            code=code,
+            redirect_uri=redirect_uri,
+        )
+        return _parse(schema=SlackInstallation, data=await _call(request=request))
+
+
+async def _call(request: Awaitable[AsyncSlackResponse]) -> object:
+    try:
+        response = await request
+    except SlackApiError as error:
+        raise SlackApiCallError(reason=_describe_error(data=error.response.data)) from error
+    except (SlackClientError, ClientError, TimeoutError) as error:
+        raise SlackApiCallError(reason=str(error) or type(error).__name__) from error
+
+    return response.data
+
+
+def _parse[Parsed: SlackTokenRotation | SlackAppCreation | SlackManifestUpdate | SlackInstallation](
+    schema: type[Parsed], data: object
+) -> Parsed:
+    try:
+        return schema.model_validate(data)
+    except ValidationError as error:
+        raise SlackApiCallError(reason=f"Slack returned an unexpected response: {error}") from error
+
+
+def _describe_error(data: object) -> str:
+    try:
+        detail = SlackErrorDetail.model_validate(data)
+    except ValidationError:
+        return "Slack returned an error"
+
+    messages = [
+        f"{item.message} ({item.pointer})" if item.pointer is not None else item.message
+        for item in detail.errors
+    ]
+    return f"{detail.error}: {'; '.join(messages)}" if messages else detail.error

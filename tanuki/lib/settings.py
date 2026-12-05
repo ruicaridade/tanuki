@@ -1,4 +1,4 @@
-from pydantic import JsonValue
+from pydantic import AnyHttpUrl, JsonValue, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,5 +11,7 @@ class TanukiSettings(BaseSettings):
     default_model_id: str = "global.anthropic.claude-sonnet-5-5"
     default_model_request_fields: dict[str, JsonValue] | None = None
     dream_model_id: str | None = None
+    public_url: AnyHttpUrl | None = None
+    secret_key: SecretStr | None = None
     host: str = "127.0.0.1"
     port: int = 7434

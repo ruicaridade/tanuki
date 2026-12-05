@@ -9,6 +9,7 @@ from tanuki.lib.builtins import BUILTIN_BOTS, BuiltinBot
 from tanuki.models.bot import Bot
 from tanuki.proto.bot import BotRegistryProtocol
 from tanuki.proto.harness import HarnessProvisionProtocol
+from tanuki.proto.slack import BotSlackProtocol
 from tanuki.queries import bot as bots
 from tanuki.schema.bot import BotCreate, BotPatch, BotProfilePatch, BotStatus
 from tanuki.schema.harness import HarnessState, HarnessStatus
@@ -29,10 +30,15 @@ logger = logging.getLogger(__name__)
 
 class BotService(BotRegistryProtocol):
     def __init__(
-        self, db: AsyncSession, provisioner: HarnessProvisionProtocol, default_model_id: str
+        self,
+        db: AsyncSession,
+        provisioner: HarnessProvisionProtocol,
+        slack: BotSlackProtocol,
+        default_model_id: str,
     ) -> None:
         self.db = db
         self.provisioner = provisioner
+        self.slack = slack
         self.default_model_id = default_model_id
 
     @override
@@ -90,6 +96,7 @@ class BotService(BotRegistryProtocol):
             model_id=model_id,
             tools=tools,
         )
+        await self.slack.update_bot_apps(bot=bot)
 
         if harness_changed:
             await self._provision(bot=bot)
@@ -103,7 +110,7 @@ class BotService(BotRegistryProtocol):
 
         await self._require_free_name(bot=bot, name=profile.name)
 
-        return await bots.update_bot_definition(
+        updated = await bots.update_bot_definition(
             db=self.db,
             bot=bot,
             name=bot.name if profile.name is None else profile.name,
@@ -112,11 +119,15 @@ class BotService(BotRegistryProtocol):
             model_id=bot.model_id,
             tools=bot.tools,
         )
+        await self.slack.update_bot_apps(bot=updated)
+        return updated
 
     @override
     async def delete_bot(self, bot: Bot) -> None:
         if bot.builtin:
             raise BuiltinBotError(name=bot.name)
+
+        await self.slack.delete_bot_apps(bot=bot)
 
         if bot.harness_id is not None:
             await self.provisioner.delete_harness(bot=bot)

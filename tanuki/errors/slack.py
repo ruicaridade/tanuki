@@ -1,0 +1,48 @@
+from fastapi import status
+
+from tanuki.errors.base import HttpError, TanukiError
+
+
+class SlackNotConfiguredError(HttpError):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    detail = "Slack isn't configured: set TANUKI_PUBLIC_URL and TANUKI_SECRET_KEY"
+
+
+class SlackWorkspaceNotFoundError(HttpError):
+    status_code = status.HTTP_404_NOT_FOUND
+
+    def __init__(self, team_id: str) -> None:
+        super().__init__(detail=f"no Slack workspace {team_id!r} has been granted")
+        self.team_id = team_id
+
+
+class SlackGrantError(HttpError):
+    status_code = status.HTTP_400_BAD_REQUEST
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(detail=f"Slack refused the configuration token: {reason}")
+        self.reason = reason
+
+
+class SlackInstallError(HttpError):
+    status_code = status.HTTP_400_BAD_REQUEST
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(detail=reason)
+        self.reason = reason
+
+
+class SlackEventError(HttpError):
+    status_code = status.HTTP_400_BAD_REQUEST
+    detail = "the request isn't a Slack event Tanuki understands"
+
+
+class SlackSignatureError(HttpError):
+    status_code = status.HTTP_401_UNAUTHORIZED
+    detail = "the request's Slack signature is missing or invalid"
+
+
+class SlackApiCallError(TanukiError):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason

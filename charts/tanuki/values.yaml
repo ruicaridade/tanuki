@@ -7,6 +7,15 @@ imagePullSecrets: []
 
 port: 7434
 
+publicUrl: ""
+
+ingress:
+  enabled: false
+  className: ""
+  annotations: {}
+  host: ""
+  tls: []
+
 replicaCount: 1
 
 updateStrategy:

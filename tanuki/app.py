@@ -3,13 +3,15 @@ from contextlib import AsyncExitStack, asynccontextmanager
 
 import uvicorn
 from aiobotocore.session import AioSession
+from aiohttp import ClientSession
 from fastapi import FastAPI
 
 from tanuki.lib.database import create_engine, create_session_factory
 from tanuki.lib.harness import TanukiState
 from tanuki.lib.migrations import read_migration_heads
 from tanuki.lib.settings import TanukiSettings
-from tanuki.routers import bots, health, instructions
+from tanuki.lib.slack import create_slack_client
+from tanuki.routers import bot_slack, bots, health, instructions, slack
 from tanuki.routers.errors import register_error_handlers
 
 
@@ -31,12 +33,14 @@ def create_app(settings: TanukiSettings | None = None) -> FastAPI:
                     "bedrock-agentcore-control", region_name=resolved_settings.aws_region
                 ),
             )
+            http_session = await stack.enter_async_context(ClientSession())
             state: TanukiState = {
                 "session_factory": create_session_factory(engine=engine),
                 "migration_heads": migration_heads,
                 "settings": resolved_settings,
                 "harness_client": harness_client,
                 "control_client": control_client,
+                "slack_client": create_slack_client(session=http_session),
             }
 
             yield state
@@ -47,6 +51,8 @@ def create_app(settings: TanukiSettings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(bots.router)
     app.include_router(instructions.router)
+    app.include_router(bot_slack.router)
+    app.include_router(slack.router)
     register_error_handlers(app=app)
     return app
 

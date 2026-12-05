@@ -44,6 +44,15 @@ app.kubernetes.io/instance: {{ .Release.Name }}
   value: 0.0.0.0
 - name: TANUKI_PORT
   value: {{ .Values.port | quote }}
+- name: TANUKI_SECRET_KEY
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "tanuki.fullname" . }}
+      key: secret-key
+{{- with .Values.publicUrl }}
+- name: TANUKI_PUBLIC_URL
+  value: {{ . | quote }}
+{{- end }}
 {{- if .Values.postgresql.enabled }}
 - name: TANUKI_DATABASE_URL
   valueFrom:

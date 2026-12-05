@@ -2,6 +2,7 @@ from typing import TYPE_CHECKING, Annotated
 from uuid import UUID
 
 from fastapi import Depends
+from slack_sdk.web.async_client import AsyncWebClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.database import CurrentDatabaseState, Database
@@ -13,6 +14,7 @@ from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol, BotTo
 from tanuki.proto.harness import HarnessTurnProtocol
 from tanuki.proto.health import HealthProbeProtocol
 from tanuki.proto.instruction import BotDreamProtocol, BotPromptProtocol, InstructionLogProtocol
+from tanuki.proto.slack import SlackAppProtocol, SlackSyncProtocol, SlackWorkspaceProtocol
 from tanuki.schema.bot import BotName
 from tanuki.services.bot import BotService
 from tanuki.services.bot_conversation import BotConversationService
@@ -23,6 +25,9 @@ from tanuki.services.harness_control import HarnessControlService
 from tanuki.services.harness_turn import HarnessTurnService
 from tanuki.services.health import HealthService
 from tanuki.services.instruction import InstructionService
+from tanuki.services.secret import SecretService
+from tanuki.services.slack import SlackService
+from tanuki.services.slack_api import SlackApiService
 from tanuki.tools.bot import BotTool
 from tanuki.tools.instruction import InstructionTool
 from tanuki.tools.profile import ProfileTool
@@ -41,9 +46,23 @@ def get_harness_turns(state: CurrentTanukiState) -> HarnessTurnProtocol:
     return HarnessTurnService(client=state["harness_client"])
 
 
+def build_slack(db: AsyncSession, client: AsyncWebClient, settings: TanukiSettings) -> SlackService:
+    return SlackService(
+        db=db,
+        api=SlackApiService(client=client),
+        secrets=SecretService(key=settings.secret_key),
+        public_url=settings.public_url,
+    )
+
+
+def build_slack_sync(db: AsyncSession, client: AsyncWebClient, settings: TanukiSettings) -> SlackSyncProtocol:
+    return build_slack(db=db, client=client, settings=settings)
+
+
 def build_bot_registry(
     db: AsyncSession,
     control_client: BedrockAgentCoreControlClient,
+    slack_client: AsyncWebClient,
     settings: TanukiSettings,
 ) -> BotRegistryProtocol:
     provisioner = HarnessControlService(
@@ -52,7 +71,12 @@ def build_bot_registry(
         default_model_id=settings.default_model_id,
         default_model_request_fields=settings.default_model_request_fields,
     )
-    return BotService(db=db, provisioner=provisioner, default_model_id=settings.default_model_id)
+    return BotService(
+        db=db,
+        provisioner=provisioner,
+        slack=build_slack(db=db, client=slack_client, settings=settings),
+        default_model_id=settings.default_model_id,
+    )
 
 
 def build_dreamer(
@@ -70,7 +94,20 @@ def build_dreamer(
 
 
 def get_bot_registry(db: Database, state: CurrentTanukiState) -> BotRegistryProtocol:
-    return build_bot_registry(db=db, control_client=state["control_client"], settings=state["settings"])
+    return build_bot_registry(
+        db=db,
+        control_client=state["control_client"],
+        slack_client=state["slack_client"],
+        settings=state["settings"],
+    )
+
+
+def get_slack_workspaces(db: Database, state: CurrentTanukiState) -> SlackWorkspaceProtocol:
+    return build_slack(db=db, client=state["slack_client"], settings=state["settings"])
+
+
+def get_slack_apps(db: Database, state: CurrentTanukiState) -> SlackAppProtocol:
+    return build_slack(db=db, client=state["slack_client"], settings=state["settings"])
 
 
 def get_instruction_log(db: Database) -> InstructionLogProtocol:
@@ -86,6 +123,8 @@ BotRegistryDep = Annotated[BotRegistryProtocol, Depends(get_bot_registry)]
 HarnessTurnDep = Annotated[HarnessTurnProtocol, Depends(get_harness_turns)]
 InstructionLogDep = Annotated[InstructionLogProtocol, Depends(get_instruction_log)]
 BotPromptDep = Annotated[BotPromptProtocol, Depends(get_bot_prompts)]
+SlackWorkspaceDep = Annotated[SlackWorkspaceProtocol, Depends(get_slack_workspaces)]
+SlackAppDep = Annotated[SlackAppProtocol, Depends(get_slack_apps)]
 
 
 def get_bot_tools(db: Database, registry: BotRegistryDep, instructions: InstructionLogDep) -> BotToolProtocol:
