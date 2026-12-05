@@ -76,28 +76,12 @@ class HarnessFunction(Schema):
     input_schema: dict[str, JsonValue]
 
 
-class HarnessManagedMemory(HarnessSchema):
-    arn: str | None = None
-
-
-class HarnessMemory(HarnessSchema):
-    managed_memory_configuration: HarnessManagedMemory | None = None
-
-
 class HarnessState(HarnessSchema):
     harness_id: str
     arn: str
     harness_version: str | None = None
     status: HarnessStatus
     failure_reason: str | None = None
-    memory: HarnessMemory | None = None
-
-    @property
-    def memory_arn(self) -> str | None:
-        if self.memory is None or self.memory.managed_memory_configuration is None:
-            return None
-
-        return self.memory.managed_memory_configuration.arn
 
 
 class HarnessNoInput(Schema):
