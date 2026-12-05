@@ -16,6 +16,8 @@ ingress:
   host: ""
   tls: []
 
+extraManifests: []
+
 replicaCount: 1
 
 updateStrategy:
