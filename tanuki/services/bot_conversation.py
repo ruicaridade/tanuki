@@ -2,11 +2,18 @@ from collections.abc import AsyncIterator
 from typing import override
 from uuid import uuid7
 
+from tanuki.lib.builtins import STAY_SILENT
 from tanuki.models.bot import Bot
-from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol, BotToolProtocol
+from tanuki.proto.bot import (
+    BotConversationProtocol,
+    BotEventConversationProtocol,
+    BotRegistryProtocol,
+    BotToolProtocol,
+)
 from tanuki.proto.harness import HarnessTurnProtocol
 from tanuki.proto.instruction import BotPromptProtocol
-from tanuki.schema.bot import BotMessageCreate, BotMessageDetail
+from tanuki.schema.bot import BotChannel, BotMessageCreate, BotMessageDetail
+from tanuki.schema.delivery import EventReply
 from tanuki.schema.harness import (
     HarnessRole,
     HarnessStopReason,
@@ -18,7 +25,7 @@ from tanuki.schema.harness import (
 MAX_TOOL_ROUNDS = 8
 
 
-class BotConversationService(BotConversationProtocol):
+class BotConversationService(BotConversationProtocol, BotEventConversationProtocol):
     def __init__(
         self,
         registry: BotRegistryProtocol,
@@ -33,15 +40,32 @@ class BotConversationService(BotConversationProtocol):
 
     @override
     async def send_message(self, bot: Bot, message: BotMessageCreate) -> BotMessageDetail:
-        await self.registry.ensure_ready(bot=bot)
         session_id = message.session_id or f"tanuki-{uuid7().hex}"
+        turn, _ = await self._converse(
+            bot=bot, session_id=session_id, channel=BotChannel.API, text=message.text
+        )
+        return BotMessageDetail(session_id=session_id, text=turn.text, stop_reason=turn.stop_reason)
+
+    @override
+    async def answer_event(self, bot: Bot, session_id: str, text: str) -> EventReply:
+        turn, called = await self._converse(
+            bot=bot, session_id=session_id, channel=BotChannel.EVENT, text=text
+        )
+        return EventReply(text=turn.text, silent=STAY_SILENT in called)
+
+    async def _converse(
+        self, bot: Bot, session_id: str, channel: BotChannel, text: str
+    ) -> tuple[HarnessTurn, set[str]]:
+        await self.registry.ensure_ready(bot=bot)
+        called: set[str] = set()
 
         turn = await _collect(
             events=self.turns.send_text(
                 bot=bot,
                 session_id=session_id,
                 system_prompt=await self.prompts.compose_prompt(bot=bot),
-                text=message.text,
+                channel=channel,
+                text=text,
             ),
         )
 
@@ -49,8 +73,9 @@ class BotConversationService(BotConversationProtocol):
             if turn.stop_reason is not HarnessStopReason.TOOL_USE or not turn.tool_calls:
                 break
 
+            called.update(call.name for call in turn.tool_calls)
             results = [
-                await self.tools.run_tool(bot=bot, session_id=session_id, call=call)
+                await self.tools.run_tool(bot=bot, session_id=session_id, channel=channel, call=call)
                 for call in turn.tool_calls
             ]
 
@@ -59,11 +84,12 @@ class BotConversationService(BotConversationProtocol):
                     bot=bot,
                     session_id=session_id,
                     system_prompt=await self.prompts.compose_prompt(bot=bot),
+                    channel=channel,
                     results=results,
                 ),
             )
 
-        return BotMessageDetail(session_id=session_id, text=turn.text, stop_reason=turn.stop_reason)
+        return turn, called
 
 
 async def _collect(events: AsyncIterator[HarnessStreamEvent]) -> HarnessTurn:

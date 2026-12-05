@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import AsyncExitStack, asynccontextmanager
 
@@ -6,6 +7,7 @@ from aiobotocore.session import AioSession
 from aiohttp import ClientSession
 from fastapi import FastAPI
 
+from tanuki.lib.access_log import SecretQueryFilter
 from tanuki.lib.database import create_engine, create_session_factory
 from tanuki.lib.harness import TanukiState
 from tanuki.lib.migrations import read_migration_heads
@@ -59,6 +61,7 @@ def create_app(settings: TanukiSettings | None = None) -> FastAPI:
 
 def run() -> None:
     settings = TanukiSettings()
+    logging.getLogger("uvicorn.access").addFilter(SecretQueryFilter())
     uvicorn.run(create_app(settings=settings), host=settings.host, port=settings.port, loop="uvloop")
 
 

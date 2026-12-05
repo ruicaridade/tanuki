@@ -13,5 +13,7 @@ class TanukiSettings(BaseSettings):
     dream_model_id: str | None = None
     public_url: AnyHttpUrl | None = None
     secret_key: SecretStr | None = None
+    worker_concurrency: int = 4
+    worker_bot_concurrency: int = 2
     host: str = "127.0.0.1"
     port: int = 7434

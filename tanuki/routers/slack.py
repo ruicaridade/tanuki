@@ -4,10 +4,11 @@ from fastapi import APIRouter, Header, Request, Response, status
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from tanuki.lib.database import Database
-from tanuki.lib.dependencies import SlackAppDep, SlackWorkspaceDep
+from tanuki.lib.dependencies import EventIntakeDep, SlackAppDep, SlackWorkspaceDep
 from tanuki.schema.error import ErrorDetail
 from tanuki.schema.slack import (
     SlackChallengeDetail,
+    SlackEventCallback,
     SlackTeamId,
     SlackUrlVerification,
     SlackWorkspaceCreate,
@@ -79,7 +80,10 @@ async def finish_install(
 )
 async def receive_event(
     request: Request,
+    *,
     apps: SlackAppDep,
+    events: EventIntakeDep,
+    db: Database,
     timestamp: Annotated[str | None, Header(alias="X-Slack-Request-Timestamp")] = None,
     signature: Annotated[str | None, Header(alias="X-Slack-Signature")] = None,
 ) -> Response:
@@ -87,5 +91,9 @@ async def receive_event(
 
     if isinstance(envelope, SlackUrlVerification):
         return JSONResponse(content=SlackChallengeDetail(challenge=envelope.challenge).model_dump())
+
+    if isinstance(envelope, SlackEventCallback):
+        await events.record_slack_event(callback=envelope)
+        await db.commit()
 
     return Response(status_code=status.HTTP_200_OK)

@@ -6,7 +6,7 @@ from pydantic import JsonValue
 from tanuki.errors.harness import HarnessProvisionError
 from tanuki.models.bot import Bot
 from tanuki.proto.harness import HarnessProvisionProtocol
-from tanuki.schema.bot import BotTool
+from tanuki.schema.bot import BotChannel, BotTool
 from tanuki.schema.harness import HarnessState
 from tanuki.tools.toolbox import describe_tools
 
@@ -129,7 +129,7 @@ def _build_tools(bot: Bot) -> list[HarnessToolTypeDef]:
                 },
             },
         }
-        for function in describe_tools(bot=bot)
+        for function in describe_tools(bot=bot, channel=BotChannel.API)
     ]
 
     if BotTool.BROWSER.value in bot.tools:

@@ -20,6 +20,11 @@ class BotStatus(StrEnum):
     FAILED = "failed"
 
 
+class BotChannel(StrEnum):
+    API = "api"
+    EVENT = "event"
+
+
 class BotTool(StrEnum):
     BROWSER = "browser"
     CODE_INTERPRETER = "code_interpreter"

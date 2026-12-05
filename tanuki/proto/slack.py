@@ -2,7 +2,7 @@ from abc import abstractmethod
 from typing import Protocol
 
 from tanuki.models.bot import Bot
-from tanuki.models.slack import SlackWorkspace
+from tanuki.models.slack import SlackApp, SlackWorkspace
 from tanuki.schema.slack import (
     SlackAppCreation,
     SlackAppDetail,
@@ -10,6 +10,7 @@ from tanuki.schema.slack import (
     SlackInstallation,
     SlackManifest,
     SlackManifestUpdate,
+    SlackThreadMessage,
     SlackTokenRotation,
     SlackWorkspaceCreate,
 )
@@ -32,6 +33,20 @@ class SlackApiProtocol(Protocol):
     async def exchange_code(
         self, client_id: str, client_secret: str, code: str, redirect_uri: str
     ) -> SlackInstallation: ...
+
+    @abstractmethod
+    async def post_message(self, token: str, channel: str, thread_ts: str | None, text: str) -> str: ...
+
+    @abstractmethod
+    async def add_reaction(self, token: str, channel: str, ts: str, name: str) -> None: ...
+
+    @abstractmethod
+    async def remove_reaction(self, token: str, channel: str, ts: str, name: str) -> None: ...
+
+    @abstractmethod
+    async def list_replies(
+        self, token: str, channel: str, ts: str, limit: int
+    ) -> list[SlackThreadMessage]: ...
 
 
 class SlackWorkspaceProtocol(Protocol):
@@ -75,3 +90,21 @@ class BotSlackProtocol(Protocol):
 class SlackSyncProtocol(Protocol):
     @abstractmethod
     async def sync_apps(self) -> None: ...
+
+
+class SlackMessengerProtocol(Protocol):
+    @abstractmethod
+    async def post_reply(
+        self, slack_app: SlackApp, channel: str, thread_ts: str | None, text: str
+    ) -> str: ...
+
+    @abstractmethod
+    async def mark_working(self, slack_app: SlackApp, channel: str, ts: str) -> None: ...
+
+    @abstractmethod
+    async def clear_working(self, slack_app: SlackApp, channel: str, ts: str) -> None: ...
+
+    @abstractmethod
+    async def read_thread(
+        self, slack_app: SlackApp, channel: str, thread_ts: str, before_ts: str
+    ) -> list[SlackThreadMessage]: ...

@@ -21,6 +21,7 @@ dependencies = [
 tanuki = "tanuki.app:run"
 tanuki-dream = "tanuki.dream:run"
 tanuki-sync = "tanuki.sync:run"
+tanuki-worker = "tanuki.worker:run"
 
 [dependency-groups]
 dev = [

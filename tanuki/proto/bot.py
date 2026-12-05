@@ -3,12 +3,14 @@ from typing import Protocol
 
 from tanuki.models.bot import Bot
 from tanuki.schema.bot import (
+    BotChannel,
     BotCreate,
     BotMessageCreate,
     BotMessageDetail,
     BotPatch,
     BotProfilePatch,
 )
+from tanuki.schema.delivery import EventReply
 from tanuki.schema.harness import HarnessToolCall, HarnessToolResult
 
 
@@ -40,9 +42,16 @@ class BotRegistryProtocol(Protocol):
 
 class BotToolProtocol(Protocol):
     @abstractmethod
-    async def run_tool(self, bot: Bot, session_id: str, call: HarnessToolCall) -> HarnessToolResult: ...
+    async def run_tool(
+        self, bot: Bot, session_id: str, channel: BotChannel, call: HarnessToolCall
+    ) -> HarnessToolResult: ...
 
 
 class BotConversationProtocol(Protocol):
     @abstractmethod
     async def send_message(self, bot: Bot, message: BotMessageCreate) -> BotMessageDetail: ...
+
+
+class BotEventConversationProtocol(Protocol):
+    @abstractmethod
+    async def answer_event(self, bot: Bot, session_id: str, text: str) -> EventReply: ...

@@ -7,7 +7,9 @@ from tanuki.errors.bot import BotNotReadyError
 from tanuki.errors.harness import HarnessInvokeError
 from tanuki.models.bot import Bot
 from tanuki.proto.harness import HarnessTurnProtocol
+from tanuki.schema.bot import BotChannel
 from tanuki.schema.harness import HarnessStreamEvent, HarnessToolResult
+from tanuki.tools.toolbox import harness_tools
 
 if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore import BedrockAgentCoreClient
@@ -24,10 +26,15 @@ class HarnessTurnService(HarnessTurnProtocol):
         bot: Bot,
         session_id: str,
         system_prompt: str,
+        channel: BotChannel,
         text: str,
     ) -> AsyncIterator[HarnessStreamEvent]:
         return self._invoke(
-            bot=bot, session_id=session_id, system_prompt=system_prompt, content=[{"text": text}]
+            bot=bot,
+            session_id=session_id,
+            system_prompt=system_prompt,
+            channel=channel,
+            content=[{"text": text}],
         )
 
     @override
@@ -36,6 +43,7 @@ class HarnessTurnService(HarnessTurnProtocol):
         bot: Bot,
         session_id: str,
         system_prompt: str,
+        channel: BotChannel,
         results: list[HarnessToolResult],
     ) -> AsyncIterator[HarnessStreamEvent]:
         content: list[HarnessContentBlockTypeDef] = [
@@ -48,13 +56,16 @@ class HarnessTurnService(HarnessTurnProtocol):
             }
             for result in results
         ]
-        return self._invoke(bot=bot, session_id=session_id, system_prompt=system_prompt, content=content)
+        return self._invoke(
+            bot=bot, session_id=session_id, system_prompt=system_prompt, channel=channel, content=content
+        )
 
     async def _invoke(
         self,
         bot: Bot,
         session_id: str,
         system_prompt: str,
+        channel: BotChannel,
         content: list[HarnessContentBlockTypeDef],
     ) -> AsyncIterator[HarnessStreamEvent]:
         if bot.harness_arn is None:
@@ -65,6 +76,8 @@ class HarnessTurnService(HarnessTurnProtocol):
                 harnessArn=bot.harness_arn,
                 runtimeSessionId=session_id,
                 systemPrompt=[{"text": system_prompt}],
+                tools=harness_tools(bot=bot, channel=channel),
+                allowedTools=["*"],
                 messages=[{"role": "user", "content": content}],
             )
 

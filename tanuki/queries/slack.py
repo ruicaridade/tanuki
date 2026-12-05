@@ -101,6 +101,11 @@ async def exists_slack_app_for_app_id(db: AsyncSession, app_id: str) -> bool:
     return result.scalar_one()
 
 
+async def exists_slack_app_for_bot_user(db: AsyncSession, bot_user_id: str) -> bool:
+    result = await db.execute(select(exists().where(SlackApp.bot_user_id == bot_user_id)))
+    return result.scalar_one()
+
+
 async def get_bot_slack_app(db: AsyncSession, bot: Bot, workspace: SlackWorkspace) -> SlackApp:
     result = await db.execute(
         select(SlackApp)

@@ -14,6 +14,7 @@ environment = Environment(
 
 BOT_TEMPLATE = environment.get_template("bot.md.j2")
 DREAM_INPUT_TEMPLATE = environment.get_template("dream_input.md.j2")
+SLACK_MESSAGE_TEMPLATE = environment.get_template("slack_message.md.j2")
 
 
 def render(template: Template, **context: object) -> str:

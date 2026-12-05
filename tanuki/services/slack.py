@@ -27,6 +27,7 @@ from tanuki.proto.slack import (
     BotSlackProtocol,
     SlackApiProtocol,
     SlackAppProtocol,
+    SlackMessengerProtocol,
     SlackSyncProtocol,
     SlackWorkspaceProtocol,
 )
@@ -45,6 +46,7 @@ from tanuki.schema.slack import (
     SlackManifestOauth,
     SlackManifestScopes,
     SlackManifestSettings,
+    SlackThreadMessage,
     SlackTokenRotation,
     SlackUrlVerification,
     SlackWorkspaceCreate,
@@ -72,12 +74,60 @@ BOT_SCOPES = (
     "reactions:write",
     "users:read",
 )
+WORKING_REACTION = "eyes"
+THREAD_LIMIT = 30
 BOT_EVENTS = ("app_mention", "message.channels", "message.groups", "message.im", "message.mpim")
 
 logger = logging.getLogger(__name__)
 
 
-class SlackService(SlackWorkspaceProtocol, SlackAppProtocol, BotSlackProtocol, SlackSyncProtocol):
+class SlackService(
+    SlackWorkspaceProtocol, SlackAppProtocol, BotSlackProtocol, SlackSyncProtocol, SlackMessengerProtocol
+):
+    @override
+    async def post_reply(self, slack_app: SlackApp, channel: str, thread_ts: str | None, text: str) -> str:
+        return await self.api.post_message(
+            token=self._bot_token(slack_app=slack_app), channel=channel, thread_ts=thread_ts, text=text
+        )
+
+    @override
+    async def mark_working(self, slack_app: SlackApp, channel: str, ts: str) -> None:
+        try:
+            await self.api.add_reaction(
+                token=self._bot_token(slack_app=slack_app), channel=channel, ts=ts, name=WORKING_REACTION
+            )
+        except SlackApiCallError as error:
+            logger.warning(
+                "slack reaction failed", extra={"app_id": slack_app.app_id, "reason": error.reason}
+            )
+
+    @override
+    async def clear_working(self, slack_app: SlackApp, channel: str, ts: str) -> None:
+        try:
+            await self.api.remove_reaction(
+                token=self._bot_token(slack_app=slack_app), channel=channel, ts=ts, name=WORKING_REACTION
+            )
+        except SlackApiCallError as error:
+            logger.warning(
+                "slack reaction failed", extra={"app_id": slack_app.app_id, "reason": error.reason}
+            )
+
+    @override
+    async def read_thread(
+        self, slack_app: SlackApp, channel: str, thread_ts: str, before_ts: str
+    ) -> list[SlackThreadMessage]:
+        try:
+            messages = await self.api.list_replies(
+                token=self._bot_token(slack_app=slack_app), channel=channel, ts=thread_ts, limit=THREAD_LIMIT
+            )
+        except SlackApiCallError as error:
+            logger.warning(
+                "slack thread read failed", extra={"app_id": slack_app.app_id, "reason": error.reason}
+            )
+            return []
+
+        return [message for message in messages if float(message.ts) < float(before_ts)]
+
     def __init__(
         self,
         db: AsyncSession,
@@ -376,6 +426,12 @@ class SlackService(SlackWorkspaceProtocol, SlackAppProtocol, BotSlackProtocol, S
                 token_rotation_enabled=False,
             ),
         )
+
+    def _bot_token(self, slack_app: SlackApp) -> str:
+        if slack_app.bot_token_sealed is None:
+            raise SlackApiCallError(reason="the bot's Slack app isn't installed")
+
+        return self.secrets.open(sealed=slack_app.bot_token_sealed)
 
     def _url(self, path: str) -> str:
         if self.public_url is None:

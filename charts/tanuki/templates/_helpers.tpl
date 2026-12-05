@@ -26,6 +26,11 @@ app.kubernetes.io/name: tanuki
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
+{{- define "tanuki.worker.selectorLabels" -}}
+app.kubernetes.io/name: tanuki-worker
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
 {{- define "tanuki.image" -}}
 {{- printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) -}}
 {{- end -}}

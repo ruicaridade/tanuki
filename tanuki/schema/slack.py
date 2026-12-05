@@ -164,6 +164,14 @@ class SlackUrlVerification(SlackSchema):
 
 class SlackEventBody(SlackSchema):
     type: str
+    subtype: str | None = None
+    user: str | None = None
+    bot_id: str | None = None
+    text: str = ""
+    ts: str | None = None
+    thread_ts: str | None = None
+    channel: str | None = None
+    channel_type: str | None = None
 
 
 class SlackEventCallback(SlackSchema):
@@ -189,3 +197,18 @@ SLACK_ENVELOPE: TypeAdapter[SlackEnvelope] = TypeAdapter(SlackEnvelope)
 
 class SlackChallengeDetail(Schema):
     challenge: str
+
+
+class SlackPostedMessage(SlackSchema):
+    ts: str
+
+
+class SlackThreadMessage(SlackSchema):
+    ts: str
+    user: str | None = None
+    bot_id: str | None = None
+    text: str = ""
+
+
+class SlackReplies(SlackSchema):
+    messages: list[SlackThreadMessage]

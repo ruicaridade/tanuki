@@ -1,4 +1,4 @@
-.PHONY: setup db build images push run sync dream infra migrate migration lint format typecheck check
+.PHONY: setup db build images push run worker sync dream infra migrate migration lint format typecheck check
 
 TAG ?= $(shell git rev-parse --short HEAD)
 
@@ -26,6 +26,9 @@ push:
 
 run:
 	uv run tanuki
+
+worker:
+	uv run tanuki-worker
 
 sync:
 	uv run tanuki-sync

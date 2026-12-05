@@ -15,6 +15,9 @@ from tanuki.schema.slack import (
     SlackInstallation,
     SlackManifest,
     SlackManifestUpdate,
+    SlackPostedMessage,
+    SlackReplies,
+    SlackThreadMessage,
     SlackTokenRotation,
 )
 
@@ -58,6 +61,33 @@ class SlackApiService(SlackApiProtocol):
         )
         return _parse(schema=SlackInstallation, data=await _call(request=request))
 
+    @override
+    async def post_message(self, token: str, channel: str, thread_ts: str | None, text: str) -> str:
+        request = self.client.chat_postMessage(
+            token=token,
+            channel=channel,
+            thread_ts=thread_ts,
+            markdown_text=text,
+            unfurl_links=False,
+            unfurl_media=False,
+        )
+        return _parse(schema=SlackPostedMessage, data=await _call(request=request)).ts
+
+    @override
+    async def add_reaction(self, token: str, channel: str, ts: str, name: str) -> None:
+        await _call(request=self.client.reactions_add(token=token, channel=channel, timestamp=ts, name=name))
+
+    @override
+    async def remove_reaction(self, token: str, channel: str, ts: str, name: str) -> None:
+        await _call(
+            request=self.client.reactions_remove(token=token, channel=channel, timestamp=ts, name=name)
+        )
+
+    @override
+    async def list_replies(self, token: str, channel: str, ts: str, limit: int) -> list[SlackThreadMessage]:
+        request = self.client.conversations_replies(token=token, channel=channel, ts=ts, limit=limit)
+        return _parse(schema=SlackReplies, data=await _call(request=request)).messages
+
 
 async def _call(request: Awaitable[AsyncSlackResponse]) -> object:
     try:
@@ -70,9 +100,14 @@ async def _call(request: Awaitable[AsyncSlackResponse]) -> object:
     return response.data
 
 
-def _parse[Parsed: SlackTokenRotation | SlackAppCreation | SlackManifestUpdate | SlackInstallation](
-    schema: type[Parsed], data: object
-) -> Parsed:
+def _parse[
+    Parsed: SlackTokenRotation
+    | SlackAppCreation
+    | SlackManifestUpdate
+    | SlackInstallation
+    | SlackPostedMessage
+    | SlackReplies
+](schema: type[Parsed], data: object) -> Parsed:
     try:
         return schema.model_validate(data)
     except ValidationError as error:

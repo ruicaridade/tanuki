@@ -7,6 +7,7 @@ from pydantic import BaseModel, TypeAdapter
 
 from tanuki.errors.tool import ToolDefinitionError, ToolNotFoundError
 from tanuki.models.bot import Bot
+from tanuki.schema.bot import BotChannel
 from tanuki.schema.harness import HarnessFunction, HarnessNoInput, HarnessToolCall
 
 type ToolMethod = Callable[..., Awaitable[object]]
@@ -18,6 +19,7 @@ DESCRIPTIONS: dict[ToolMethod, str] = {}
 class ToolContext:
     bot: Bot
     session_id: str
+    channel: BotChannel
 
 
 @dataclass(frozen=True)

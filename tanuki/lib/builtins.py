@@ -2,17 +2,20 @@ from dataclasses import dataclass
 
 from tanuki.lib.prompts import BUILDER_SOUL
 from tanuki.models.bot import Bot
-from tanuki.schema.bot import BotCreate
+from tanuki.schema.bot import BotChannel, BotCreate
 from tanuki.schema.harness import HarnessFunction
 from tanuki.schema.instruction import DreamDetail
 from tanuki.tools.base import Tool
 from tanuki.tools.bot import BotTool
+from tanuki.tools.event import EventTool
 from tanuki.tools.instruction import InstructionTool
 from tanuki.tools.profile import ProfileTool
 
 RECORD_DREAM = "record_dream"
+STAY_SILENT = "stay_silent"
 
 SHARED_TOOLS: tuple[type[Tool], ...] = (InstructionTool, ProfileTool)
+CHANNEL_TOOLS: dict[BotChannel, tuple[type[Tool], ...]] = {BotChannel.API: (), BotChannel.EVENT: (EventTool,)}
 
 
 @dataclass(frozen=True)
@@ -39,6 +42,7 @@ BUILDER = BuiltinBot(
 BUILTIN_BOTS = {BUILDER.draft.name: BUILDER}
 
 
-def bot_tools(bot: Bot) -> tuple[type[Tool], ...]:
+def bot_tools(bot: Bot, channel: BotChannel) -> tuple[type[Tool], ...]:
     builtin = BUILTIN_BOTS.get(bot.name) if bot.builtin else None
-    return SHARED_TOOLS if builtin is None else (*SHARED_TOOLS, *builtin.tools)
+    own = () if builtin is None else builtin.tools
+    return (*SHARED_TOOLS, *own, *CHANNEL_TOOLS[channel])

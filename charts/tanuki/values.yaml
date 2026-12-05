@@ -54,6 +54,14 @@ postgresql:
 migrations:
   enabled: true
 
+worker:
+  enabled: true
+  replicaCount: 1
+  concurrency: 4
+  botConcurrency: 2
+  terminationGracePeriodSeconds: 300
+  resources: {}
+
 dream:
   enabled: true
   schedule: "0 3 * * *"
