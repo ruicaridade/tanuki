@@ -1,24 +1,9 @@
 {% macro person(user_id) %}{{ "<@" ~ user_id ~ ">" if user_id else "A bot" }}{% endmacro %}
-{% if reason == "mention" %}
-{{ person(message.user_id) }} mentioned you in Slack.
-{% elif reason == "direct" %}
-{{ person(message.user_id) }} sent you a direct message in Slack.
-{% else %}
-{{ person(message.user_id) }} posted in a Slack thread you're part of.
-{% endif %}
-You are <@{{ bot_user_id }}> in Slack. Mention people the same way, as <@USER_ID>.
-{% if thread %}
-
+{% if earlier %}
 Earlier in the thread:
-{% for earlier in thread %}
-- {{ person(earlier.user) }}: {{ earlier.text }}
+{% for previous in earlier %}
+{{ person(previous.user) }}: {{ previous.text }}
 {% endfor %}
-{% endif %}
 
-Message:
-{{ message.text }}
-
-Your reply is posted to Slack as you write it, in Markdown.
-{% if reason == "thread" %}
-The message may not be meant for you. If it isn't, or it needs nothing from you, call stay_silent and write no reply.
 {% endif %}
+{{ person(message.user_id) }}{{ " in a direct message" if reason == "direct" else " in <#" ~ message.channel_id ~ ">" }}: {{ message.text }}

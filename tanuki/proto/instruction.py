@@ -26,7 +26,7 @@ class InstructionLogProtocol(Protocol):
 
 class BotPromptProtocol(Protocol):
     @abstractmethod
-    async def compose_prompt(self, bot: Bot) -> str: ...
+    async def compose_prompt(self, bot: Bot, context: str | None = None) -> str: ...
 
 
 class BotDreamProtocol(Protocol):

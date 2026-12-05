@@ -14,8 +14,8 @@ class BotPromptService(BotPromptProtocol):
         self.db = db
 
     @override
-    async def compose_prompt(self, bot: Bot) -> str:
+    async def compose_prompt(self, bot: Bot, context: str | None = None) -> str:
         fresh = await instructions.list_undreamt_instructions(db=self.db, bot=bot, until=utc_now())
         withdrawn = await instructions.list_withdrawn_instructions(db=self.db, bot=bot)
 
-        return render(template=BOT_TEMPLATE, bot=bot, fresh=fresh, withdrawn=withdrawn)
+        return render(template=BOT_TEMPLATE, bot=bot, fresh=fresh, withdrawn=withdrawn, context=context)

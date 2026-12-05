@@ -38,6 +38,7 @@ class Delivery(TanukiBase):
     reason: Mapped[DeliveryReason] = mapped_column(Enum(DeliveryReason, native_enum=False, length=16))
     status: Mapped[DeliveryStatus] = mapped_column(Enum(DeliveryStatus, native_enum=False, length=16))
     conversation_key: Mapped[str] = mapped_column(String(128))
+    actor_id: Mapped[str] = mapped_column(String(100))
     from_bot: Mapped[bool]
     attempts: Mapped[int] = mapped_column(default=0)
     available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

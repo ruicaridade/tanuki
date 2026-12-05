@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from tanuki.lib.database import create_engine, create_session_factory
 from tanuki.lib.dependencies import build_delivery_runner
+from tanuki.lib.logs import configure_logging
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.slack import create_slack_client
 from tanuki.proto.event import DeliveryRunProtocol
@@ -124,7 +125,7 @@ async def _run(
 
 
 def run() -> None:
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     asyncio.run(work(settings=TanukiSettings()))
 
 

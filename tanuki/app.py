@@ -10,6 +10,7 @@ from fastapi import FastAPI
 from tanuki.lib.access_log import SecretQueryFilter
 from tanuki.lib.database import create_engine, create_session_factory
 from tanuki.lib.harness import TanukiState
+from tanuki.lib.logs import configure_logging
 from tanuki.lib.migrations import read_migration_heads
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.slack import create_slack_client
@@ -61,6 +62,7 @@ def create_app(settings: TanukiSettings | None = None) -> FastAPI:
 
 def run() -> None:
     settings = TanukiSettings()
+    configure_logging()
     logging.getLogger("uvicorn.access").addFilter(SecretQueryFilter())
     uvicorn.run(create_app(settings=settings), host=settings.host, port=settings.port, loop="uvloop")
 

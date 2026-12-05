@@ -54,4 +54,6 @@ class BotConversationProtocol(Protocol):
 
 class BotEventConversationProtocol(Protocol):
     @abstractmethod
-    async def answer_event(self, bot: Bot, session_id: str, text: str) -> EventReply: ...
+    async def answer_event(
+        self, bot: Bot, session_id: str, actor_id: str, context: str, text: str
+    ) -> EventReply: ...

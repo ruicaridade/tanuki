@@ -1,11 +1,11 @@
 import asyncio
-import logging
 
 from aiobotocore.session import AioSession
 from aiohttp import ClientSession
 
 from tanuki.lib.database import create_engine, create_session_factory
 from tanuki.lib.dependencies import build_bot_registry, build_slack_sync
+from tanuki.lib.logs import configure_logging
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.slack import create_slack_client
 from tanuki.queries import lock as locks
@@ -36,7 +36,7 @@ async def sync(settings: TanukiSettings) -> None:
 
 
 def run() -> None:
-    logging.basicConfig(level=logging.INFO)
+    configure_logging()
     asyncio.run(sync(settings=TanukiSettings()))
 
 

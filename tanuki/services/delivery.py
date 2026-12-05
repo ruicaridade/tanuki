@@ -13,7 +13,7 @@ from tanuki.errors.base import TanukiError
 from tanuki.errors.bot import BotNotReadyError
 from tanuki.errors.slack import SlackApiCallError
 from tanuki.lib.clock import utc_now
-from tanuki.lib.prompts import SLACK_MESSAGE_TEMPLATE, render
+from tanuki.lib.prompts import SLACK_CONTEXT_TEMPLATE, SLACK_MESSAGE_TEMPLATE, render
 from tanuki.models.event import Delivery
 from tanuki.proto.bot import BotEventConversationProtocol
 from tanuki.proto.event import DeliveryRunProtocol
@@ -22,6 +22,7 @@ from tanuki.queries import event as deliveries
 from tanuki.queries import lock as locks
 from tanuki.schema.delivery import DeliveryStatus, EventReply
 from tanuki.schema.events.slack import SlackMessageEvent
+from tanuki.schema.slack import SlackThreadMessage
 
 CLAIM_LOCK_KEY = 7434003
 LEASE = timedelta(minutes=15)
@@ -81,7 +82,11 @@ class DeliveryService(DeliveryRunProtocol):
                 reply = await self.conversation.answer_event(
                     bot=delivery.bot,
                     session_id=_session_id(delivery=delivery),
-                    text=await self._prompt(delivery=delivery, message=message),
+                    actor_id=delivery.actor_id,
+                    context=render(
+                        template=SLACK_CONTEXT_TEMPLATE, bot_user_id=delivery.slack_app.bot_user_id
+                    ),
+                    text=await self._message(delivery=delivery, message=message),
                 )
         except BotNotReadyError as error:
             await self._retry(delivery=delivery, message=message, reason=error.detail)
@@ -138,35 +143,38 @@ class DeliveryService(DeliveryRunProtocol):
 
         await self._finish(delivery=delivery, status=DeliveryStatus.ANSWERED, reply_ts=reply_ts)
 
-    async def _prompt(self, delivery: Delivery, message: SlackMessageEvent) -> str:
-        thread = []
-        joined = await deliveries.exists_finished_conversation_delivery(
-            db=self.db, bot_id=delivery.bot_id, conversation_key=delivery.conversation_key
-        )
+    async def _message(self, delivery: Delivery, message: SlackMessageEvent) -> str:
+        earlier: list[SlackThreadMessage] = []
 
-        if message.thread_ts is not None and not joined:
-            thread = await self.messenger.read_thread(
+        if message.thread_ts is not None:
+            previous = await deliveries.list_finished_actor_deliveries(
+                db=self.db,
+                bot_id=delivery.bot_id,
+                conversation_key=delivery.conversation_key,
+                actor_id=delivery.actor_id,
+                limit=1,
+            )
+            earlier = await self.messenger.read_thread(
                 slack_app=delivery.slack_app,
                 channel=message.channel_id,
                 thread_ts=message.thread_ts,
+                after_ts=previous[0].event.payload.ts if previous else None,
                 before_ts=message.ts,
             )
 
         return render(
-            template=SLACK_MESSAGE_TEMPLATE,
-            message=message,
-            reason=delivery.reason.value,
-            bot_user_id=delivery.slack_app.bot_user_id,
-            thread=thread,
+            template=SLACK_MESSAGE_TEMPLATE, message=message, reason=delivery.reason.value, earlier=earlier
         )
 
     async def _retry(self, delivery: Delivery, message: SlackMessageEvent, reason: str) -> None:
         if delivery.attempts < MAX_ATTEMPTS:
+            delay = RETRY_DELAYS[delivery.attempts - 1]
             await deliveries.update_delivery_retry(
-                db=self.db,
-                delivery=delivery,
-                available_at=utc_now() + RETRY_DELAYS[delivery.attempts - 1],
-                failure_reason=reason,
+                db=self.db, delivery=delivery, available_at=utc_now() + delay, failure_reason=reason
+            )
+            logger.info(
+                "delivery retrying",
+                extra={"delivery": str(delivery.id), "attempts": delivery.attempts, "delay": str(delay)},
             )
             return
 
@@ -193,6 +201,17 @@ class DeliveryService(DeliveryRunProtocol):
     ) -> None:
         await deliveries.update_delivery_result(
             db=self.db, delivery=delivery, status=status, reply_ts=reply_ts, failure_reason=failure_reason
+        )
+        logger.info(
+            "delivery finished",
+            extra={
+                "delivery": str(delivery.id),
+                "bot": delivery.bot.name,
+                "reason": delivery.reason.value,
+                "status": status.value,
+                "attempts": delivery.attempts,
+                "failure": failure_reason,
+            },
         )
 
 

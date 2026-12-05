@@ -33,3 +33,9 @@ Ignore these, even where your standing instructions still mention them.
 {% endfor %}
 {% endif %}
 {% endif %}
+{% if context is not none %}
+
+## Where you are
+
+{{ context }}
+{% endif %}

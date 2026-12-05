@@ -69,6 +69,7 @@ class EventService(EventIntakeProtocol):
             slack_app_id=slack_app.id,
             reason=reason,
             conversation_key=message.conversation_key,
+            actor_id=message.actor_id,
             from_bot=message.author_is_bot,
         )
 

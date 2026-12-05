@@ -12,6 +12,11 @@ HarnessSessionId = Annotated[
 ]
 
 
+HarnessActorId = Annotated[
+    str, StringConstraints(min_length=1, max_length=100, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
+]
+
+
 class HarnessSchema(Schema):
     model_config = ConfigDict(
         extra="ignore",

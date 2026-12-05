@@ -42,19 +42,38 @@ class BotConversationService(BotConversationProtocol, BotEventConversationProtoc
     async def send_message(self, bot: Bot, message: BotMessageCreate) -> BotMessageDetail:
         session_id = message.session_id or f"tanuki-{uuid7().hex}"
         turn, _ = await self._converse(
-            bot=bot, session_id=session_id, channel=BotChannel.API, text=message.text
+            bot=bot,
+            session_id=session_id,
+            actor_id=message.actor_id,
+            channel=BotChannel.API,
+            context=None,
+            text=message.text,
         )
         return BotMessageDetail(session_id=session_id, text=turn.text, stop_reason=turn.stop_reason)
 
     @override
-    async def answer_event(self, bot: Bot, session_id: str, text: str) -> EventReply:
+    async def answer_event(
+        self, bot: Bot, session_id: str, actor_id: str, context: str, text: str
+    ) -> EventReply:
         turn, called = await self._converse(
-            bot=bot, session_id=session_id, channel=BotChannel.EVENT, text=text
+            bot=bot,
+            session_id=session_id,
+            actor_id=actor_id,
+            channel=BotChannel.EVENT,
+            context=context,
+            text=text,
         )
         return EventReply(text=turn.text, silent=STAY_SILENT in called)
 
     async def _converse(
-        self, bot: Bot, session_id: str, channel: BotChannel, text: str
+        self,
+        *,
+        bot: Bot,
+        session_id: str,
+        actor_id: str,
+        channel: BotChannel,
+        context: str | None,
+        text: str,
     ) -> tuple[HarnessTurn, set[str]]:
         await self.registry.ensure_ready(bot=bot)
         called: set[str] = set()
@@ -63,7 +82,8 @@ class BotConversationService(BotConversationProtocol, BotEventConversationProtoc
             events=self.turns.send_text(
                 bot=bot,
                 session_id=session_id,
-                system_prompt=await self.prompts.compose_prompt(bot=bot),
+                actor_id=actor_id,
+                system_prompt=await self.prompts.compose_prompt(bot=bot, context=context),
                 channel=channel,
                 text=text,
             ),
@@ -83,7 +103,8 @@ class BotConversationService(BotConversationProtocol, BotEventConversationProtoc
                 events=self.turns.send_tool_results(
                     bot=bot,
                     session_id=session_id,
-                    system_prompt=await self.prompts.compose_prompt(bot=bot),
+                    actor_id=actor_id,
+                    system_prompt=await self.prompts.compose_prompt(bot=bot, context=context),
                     channel=channel,
                     results=results,
                 ),

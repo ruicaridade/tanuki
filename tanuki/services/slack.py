@@ -102,7 +102,7 @@ class SlackService(
 
     @override
     async def read_thread(
-        self, slack_app: SlackApp, channel: str, thread_ts: str, before_ts: str
+        self, slack_app: SlackApp, channel: str, thread_ts: str, after_ts: str | None, before_ts: str
     ) -> list[SlackThreadMessage]:
         try:
             messages = await self.api.list_replies(
@@ -114,7 +114,12 @@ class SlackService(
             )
             return []
 
-        return [message for message in messages if float(message.ts) < float(before_ts)]
+        return [
+            message
+            for message in messages
+            if float(message.ts) < float(before_ts)
+            and (after_ts is None or float(message.ts) > float(after_ts))
+        ]
 
     def __init__(
         self,

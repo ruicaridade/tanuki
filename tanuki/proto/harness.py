@@ -11,8 +11,10 @@ class HarnessTurnProtocol(Protocol):
     @abstractmethod
     def send_text(
         self,
+        *,
         bot: Bot,
         session_id: str,
+        actor_id: str,
         system_prompt: str,
         channel: BotChannel,
         text: str,
@@ -21,8 +23,10 @@ class HarnessTurnProtocol(Protocol):
     @abstractmethod
     def send_tool_results(
         self,
+        *,
         bot: Bot,
         session_id: str,
+        actor_id: str,
         system_prompt: str,
         channel: BotChannel,
         results: list[HarnessToolResult],

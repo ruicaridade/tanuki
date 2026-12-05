@@ -37,6 +37,7 @@ async def create_delivery(
     slack_app_id: UUID,
     reason: DeliveryReason,
     conversation_key: str,
+    actor_id: str,
     from_bot: bool,
 ) -> None:
     statement = (
@@ -48,6 +49,7 @@ async def create_delivery(
             reason=reason,
             status=DeliveryStatus.PENDING,
             conversation_key=conversation_key,
+            actor_id=actor_id,
             from_bot=from_bot,
         )
         .on_conflict_do_nothing(index_elements=["event_id", "bot_id"])
@@ -64,19 +66,22 @@ async def exists_conversation_delivery(db: AsyncSession, bot_id: UUID, conversat
     return result.scalar_one()
 
 
-async def exists_finished_conversation_delivery(
-    db: AsyncSession, bot_id: UUID, conversation_key: str
-) -> bool:
+async def list_finished_actor_deliveries(
+    db: AsyncSession, bot_id: UUID, conversation_key: str, actor_id: str, limit: int
+) -> Sequence[Delivery]:
     result = await db.execute(
-        select(
-            exists().where(
-                Delivery.bot_id == bot_id,
-                Delivery.conversation_key == conversation_key,
-                Delivery.status.in_(FINISHED_STATUSES),
-            ),
-        ),
+        select(Delivery)
+        .options(joinedload(Delivery.event))
+        .where(
+            Delivery.bot_id == bot_id,
+            Delivery.conversation_key == conversation_key,
+            Delivery.actor_id == actor_id,
+            Delivery.status.in_(FINISHED_STATUSES),
+        )
+        .order_by(Delivery.created_at.desc())
+        .limit(limit),
     )
-    return result.scalar_one()
+    return result.scalars().all()
 
 
 async def list_bot_authored_deliveries(

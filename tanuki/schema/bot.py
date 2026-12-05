@@ -5,7 +5,7 @@ from typing import Annotated
 from pydantic import ConfigDict, Field, StringConstraints
 
 from tanuki.schema.base import Schema
-from tanuki.schema.harness import HarnessSessionId, HarnessStopReason
+from tanuki.schema.harness import HarnessActorId, HarnessSessionId, HarnessStopReason
 
 BotName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,31}$")]
 BotDescription = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
@@ -88,6 +88,7 @@ class BotPromptDetail(Schema):
 
 class BotMessageCreate(Schema):
     session_id: HarnessSessionId | None = None
+    actor_id: HarnessActorId = "api"
     text: Annotated[str, StringConstraints(min_length=1, max_length=50000)]
 
 

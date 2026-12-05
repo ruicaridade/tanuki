@@ -103,5 +103,5 @@ class SlackMessengerProtocol(Protocol):
 
     @abstractmethod
     async def read_thread(
-        self, slack_app: SlackApp, channel: str, thread_ts: str, before_ts: str
+        self, slack_app: SlackApp, channel: str, thread_ts: str, after_ts: str | None, before_ts: str
     ) -> list[SlackThreadMessage]: ...

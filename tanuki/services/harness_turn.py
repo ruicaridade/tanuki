@@ -23,8 +23,10 @@ class HarnessTurnService(HarnessTurnProtocol):
     @override
     def send_text(
         self,
+        *,
         bot: Bot,
         session_id: str,
+        actor_id: str,
         system_prompt: str,
         channel: BotChannel,
         text: str,
@@ -32,6 +34,7 @@ class HarnessTurnService(HarnessTurnProtocol):
         return self._invoke(
             bot=bot,
             session_id=session_id,
+            actor_id=actor_id,
             system_prompt=system_prompt,
             channel=channel,
             content=[{"text": text}],
@@ -40,8 +43,10 @@ class HarnessTurnService(HarnessTurnProtocol):
     @override
     def send_tool_results(
         self,
+        *,
         bot: Bot,
         session_id: str,
+        actor_id: str,
         system_prompt: str,
         channel: BotChannel,
         results: list[HarnessToolResult],
@@ -57,13 +62,20 @@ class HarnessTurnService(HarnessTurnProtocol):
             for result in results
         ]
         return self._invoke(
-            bot=bot, session_id=session_id, system_prompt=system_prompt, channel=channel, content=content
+            bot=bot,
+            session_id=session_id,
+            actor_id=actor_id,
+            system_prompt=system_prompt,
+            channel=channel,
+            content=content,
         )
 
     async def _invoke(
         self,
+        *,
         bot: Bot,
         session_id: str,
+        actor_id: str,
         system_prompt: str,
         channel: BotChannel,
         content: list[HarnessContentBlockTypeDef],
@@ -75,6 +87,7 @@ class HarnessTurnService(HarnessTurnProtocol):
             response = await self.client.invoke_harness(
                 harnessArn=bot.harness_arn,
                 runtimeSessionId=session_id,
+                actorId=actor_id,
                 systemPrompt=[{"text": system_prompt}],
                 tools=harness_tools(bot=bot, channel=channel),
                 allowedTools=["*"],
