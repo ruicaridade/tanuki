@@ -95,20 +95,28 @@ class DeliveryService(DeliveryRunProtocol):
 
     @asynccontextmanager
     async def _typing(self, delivery: Delivery, message: SlackMessageEvent) -> AsyncGenerator[None]:
-        keepalive = asyncio.create_task(self._keep_typing(delivery=delivery, message=message))
+        thread_root = message.thread_root
+
+        if thread_root is None:
+            yield
+            return
+
+        keepalive = asyncio.create_task(
+            self._keep_typing(delivery=delivery, channel=message.channel_id, thread_ts=thread_root)
+        )
 
         try:
             yield
         finally:
             keepalive.cancel()
             await self.messenger.clear_typing(
-                slack_app=delivery.slack_app, channel=message.channel_id, thread_ts=message.thread_root
+                slack_app=delivery.slack_app, channel=message.channel_id, thread_ts=thread_root
             )
 
-    async def _keep_typing(self, delivery: Delivery, message: SlackMessageEvent) -> None:
+    async def _keep_typing(self, delivery: Delivery, channel: str, thread_ts: str) -> None:
         while True:
             await self.messenger.show_typing(
-                slack_app=delivery.slack_app, channel=message.channel_id, thread_ts=message.thread_root
+                slack_app=delivery.slack_app, channel=channel, thread_ts=thread_ts
             )
             await asyncio.sleep(TYPING_REFRESH.total_seconds())
 

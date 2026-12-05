@@ -21,9 +21,11 @@ class SlackMessageEvent(Schema):
         return f"{self.type}:{self.team_id}:{self.channel_id}:{self.ts}"
 
     @property
-    def thread_root(self) -> str:
-        return self.thread_ts or self.ts
+    def thread_root(self) -> str | None:
+        return self.thread_ts or (None if self.channel_type == DIRECT_CHANNEL else self.ts)
 
     @property
     def conversation_key(self) -> str:
-        return f"slack:{self.team_id}:{self.channel_id}:{self.thread_root}"
+        return ":".join(
+            part for part in ("slack", self.team_id, self.channel_id, self.thread_root) if part is not None
+        )
