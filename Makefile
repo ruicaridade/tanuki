@@ -1,4 +1,6 @@
-.PHONY: setup db build images run sync dream infra migrate migration lint format typecheck check
+.PHONY: setup db build images push run sync dream infra migrate migration lint format typecheck check
+
+TAG ?= $(shell git rev-parse --short HEAD)
 
 setup:
 	uv sync
@@ -16,6 +18,11 @@ build:
 images:
 	docker build -t tanuki .
 
+push:
+	repository=$$(aws cloudformation describe-stacks --stack-name Tanuki --query "Stacks[0].Outputs[?OutputKey=='RepositoryUri'].OutputValue" --output text) && \
+	aws ecr get-login-password | docker login --username AWS --password-stdin "$${repository%%/*}" && \
+	docker buildx build --platform linux/amd64,linux/arm64 --tag "$$repository:$(TAG)" --push .
+
 run:
 	uv run tanuki
 
@@ -26,7 +33,7 @@ dream:
 	uv run tanuki-dream
 
 infra:
-	npm run --prefix infra cdk -- synth --quiet
+	npm run --prefix infra cdk -- synth --quiet $(if $(CLUSTER),--context clusterName=$(CLUSTER))
 	aws cloudformation deploy --stack-name Tanuki --template-file infra/cdk.out/Tanuki.template.json --capabilities CAPABILITY_IAM
 	aws cloudformation describe-stacks --stack-name Tanuki --query 'Stacks[0].Outputs' --output table
 

@@ -1,4 +1,6 @@
-import { CfnOutput, Stack, type StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, Stack, type StackProps } from 'aws-cdk-lib';
+import { Repository, TagStatus } from 'aws-cdk-lib/aws-ecr';
+import { CfnPodIdentityAssociation } from 'aws-cdk-lib/aws-eks';
 import { Effect, ManagedPolicy, PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import { Construct } from 'constructs';
 
@@ -151,8 +153,29 @@ export class TanukiStack extends Stack {
       managedPolicies: [tanukiPolicy],
     });
 
+    const repository = new Repository(this, 'Repository', {
+      repositoryName: 'tanuki',
+      imageScanOnPush: true,
+      lifecycleRules: [
+        { tagStatus: TagStatus.UNTAGGED, maxImageAge: Duration.days(7) },
+        { tagStatus: TagStatus.ANY, maxImageCount: 30 },
+      ],
+    });
+
+    const clusterName: string | undefined = this.node.tryGetContext('clusterName');
+
+    if (clusterName) {
+      new CfnPodIdentityAssociation(this, 'PodIdentityAssociation', {
+        clusterName,
+        namespace: this.node.tryGetContext('namespace') ?? 'tanuki',
+        serviceAccount: this.node.tryGetContext('serviceAccount') ?? 'tanuki',
+        roleArn: tanukiRole.roleArn,
+      });
+    }
+
     new CfnOutput(this, 'HarnessRoleArn', { value: harnessRole.roleArn });
     new CfnOutput(this, 'TanukiPolicyArn', { value: tanukiPolicy.managedPolicyArn });
     new CfnOutput(this, 'TanukiRoleArn', { value: tanukiRole.roleArn });
+    new CfnOutput(this, 'RepositoryUri', { value: repository.repositoryUri });
   }
 }
