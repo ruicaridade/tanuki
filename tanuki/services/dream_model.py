@@ -19,11 +19,11 @@ class DreamModelService(DreamSynthesisProtocol):
         self,
         client: BedrockRuntimeClient,
         model_id: str,
-        model_params: dict[str, JsonValue] | None,
+        model_request_fields: dict[str, JsonValue] | None,
     ) -> None:
         self.client = client
         self.model_id = model_id
-        self.model_params = model_params
+        self.model_request_fields = model_request_fields
 
     @override
     async def synthesize(
@@ -61,7 +61,7 @@ class DreamModelService(DreamSynthesisProtocol):
                     ],
                     "toolChoice": {"tool": {"name": DREAM_FUNCTION.name}},
                 },
-                additionalModelRequestFields=self.model_params or {},
+                additionalModelRequestFields=self.model_request_fields or {},
             )
         except (BotoCoreError, ClientError) as error:
             raise DreamSynthesisError(reason=str(error)) from error

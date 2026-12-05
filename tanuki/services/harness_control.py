@@ -27,12 +27,12 @@ class HarnessControlService(HarnessProvisionProtocol):
         client: BedrockAgentCoreControlClient,
         execution_role_arn: str | None,
         default_model_id: str,
-        default_model_params: dict[str, JsonValue] | None,
+        default_model_request_fields: dict[str, JsonValue] | None,
     ) -> None:
         self.client = client
         self.execution_role_arn = execution_role_arn
         self.default_model_id = default_model_id
-        self.default_model_params = default_model_params
+        self.default_model_request_fields = default_model_request_fields
 
     @override
     async def create_harness(self, bot: Bot) -> HarnessState:
@@ -97,10 +97,9 @@ class HarnessControlService(HarnessProvisionProtocol):
             raise HarnessProvisionError(reason=str(error)) from error
 
     def _model_config(self, bot: Bot) -> HarnessModelConfigurationTypeDef:
-        if bot.model_id == self.default_model_id and self.default_model_params is not None:
-            return {
-                "bedrockModelConfig": {"modelId": bot.model_id, "additionalParams": self.default_model_params}
-            }
+        if bot.model_id == self.default_model_id and self.default_model_request_fields is not None:
+            additional = {"additionalModelRequestFields": self.default_model_request_fields}
+            return {"bedrockModelConfig": {"modelId": bot.model_id, "additionalParams": additional}}
 
         return {"bedrockModelConfig": {"modelId": bot.model_id}}
 

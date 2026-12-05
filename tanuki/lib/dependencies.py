@@ -50,7 +50,7 @@ def build_bot_registry(
         client=control_client,
         execution_role_arn=settings.harness_role_arn,
         default_model_id=settings.default_model_id,
-        default_model_params=settings.default_model_params,
+        default_model_request_fields=settings.default_model_request_fields,
     )
     return BotService(db=db, provisioner=provisioner, default_model_id=settings.default_model_id)
 
@@ -62,7 +62,9 @@ def build_dreamer(
     synthesizer = DreamModelService(
         client=client,
         model_id=model_id,
-        model_params=settings.default_model_params if model_id == settings.default_model_id else None,
+        model_request_fields=settings.default_model_request_fields
+        if model_id == settings.default_model_id
+        else None,
     )
     return DreamService(db=db, synthesizer=synthesizer)
 

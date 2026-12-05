@@ -1,7 +1,10 @@
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, override
 
+from botocore.exceptions import BotoCoreError, ClientError
+
 from tanuki.errors.bot import BotNotReadyError
+from tanuki.errors.harness import HarnessInvokeError
 from tanuki.models.bot import Bot
 from tanuki.proto.harness import HarnessTurnProtocol
 from tanuki.schema.harness import HarnessStreamEvent, HarnessToolResult
@@ -57,12 +60,15 @@ class HarnessTurnService(HarnessTurnProtocol):
         if bot.harness_arn is None:
             raise BotNotReadyError(name=bot.name, status=bot.status)
 
-        response = await self.client.invoke_harness(
-            harnessArn=bot.harness_arn,
-            runtimeSessionId=session_id,
-            systemPrompt=[{"text": system_prompt}],
-            messages=[{"role": "user", "content": content}],
-        )
+        try:
+            response = await self.client.invoke_harness(
+                harnessArn=bot.harness_arn,
+                runtimeSessionId=session_id,
+                systemPrompt=[{"text": system_prompt}],
+                messages=[{"role": "user", "content": content}],
+            )
 
-        async for event in response["stream"]:
-            yield HarnessStreamEvent.model_validate(event)
+            async for event in response["stream"]:
+                yield HarnessStreamEvent.model_validate(event)
+        except (BotoCoreError, ClientError) as error:
+            raise HarnessInvokeError(reason=str(error)) from error
