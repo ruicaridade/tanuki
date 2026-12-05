@@ -19,7 +19,9 @@ spec:
     {{- toYaml . | nindent 4 }}
   {{- end }}
   rules:
-    - host: {{ required "ingress.host is required when the ingress is enabled" .Values.ingress.host | quote }}
+    - {{- with .Values.ingress.host }}
+      host: {{ . | quote }}
+      {{- end }}
       http:
         paths:
           {{- range list "/slack/events" "/slack/oauth/callback" }}
