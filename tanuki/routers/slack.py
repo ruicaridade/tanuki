@@ -1,7 +1,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Header, Request, Response, status
-from fastapi.responses import JSONResponse, PlainTextResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 
 from tanuki.lib.database import Database
 from tanuki.lib.dependencies import SlackAppDep, SlackWorkspaceDep
@@ -54,7 +54,8 @@ async def delete_workspace(team_id: SlackTeamId, workspaces: SlackWorkspaceDep, 
 
 @router.get(
     "/oauth/callback",
-    response_class=PlainTextResponse,
+    response_class=RedirectResponse,
+    status_code=status.HTTP_303_SEE_OTHER,
     responses={status.HTTP_400_BAD_REQUEST: {"model": ErrorDetail}},
 )
 async def finish_install(
@@ -63,10 +64,10 @@ async def finish_install(
     db: Database,
     code: str | None = None,
     error: str | None = None,
-) -> PlainTextResponse:
-    slack_app = await apps.install_app(state=state, code=code, error=error)
+) -> RedirectResponse:
+    messages_url = await apps.install_app(state=state, code=code, error=error)
     await db.commit()
-    return PlainTextResponse(f"{slack_app.bot.name} is installed in Slack. You can close this tab.")
+    return RedirectResponse(url=messages_url, status_code=status.HTTP_303_SEE_OTHER)
 
 
 @router.post(

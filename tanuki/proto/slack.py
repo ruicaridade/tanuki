@@ -2,7 +2,7 @@ from abc import abstractmethod
 from typing import Protocol
 
 from tanuki.models.bot import Bot
-from tanuki.models.slack import SlackApp, SlackWorkspace
+from tanuki.models.slack import SlackWorkspace
 from tanuki.schema.slack import (
     SlackAppCreation,
     SlackAppDetail,
@@ -56,7 +56,7 @@ class SlackAppProtocol(Protocol):
     async def connect_app(self, bot: Bot, team_id: str) -> SlackAppDetail: ...
 
     @abstractmethod
-    async def install_app(self, state: str, code: str | None, error: str | None) -> SlackApp: ...
+    async def install_app(self, state: str, code: str | None, error: str | None) -> str: ...
 
     @abstractmethod
     async def verify_event(

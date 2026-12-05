@@ -53,6 +53,7 @@ from tanuki.schema.slack import (
 EVENTS_PATH = "/slack/events"
 CALLBACK_PATH = "/slack/oauth/callback"
 AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize"
+APP_REDIRECT_URL = "https://slack.com/app_redirect"
 INSTALL_LINK_LIFETIME = timedelta(minutes=30)
 CONFIG_TOKEN_MARGIN = timedelta(minutes=5)
 APP_NAME_LIMIT = 35
@@ -152,7 +153,7 @@ class SlackService(SlackWorkspaceProtocol, SlackAppProtocol, BotSlackProtocol, S
         return self._describe(slack_app=slack_app)
 
     @override
-    async def install_app(self, state: str, code: str | None, error: str | None) -> SlackApp:
+    async def install_app(self, state: str, code: str | None, error: str | None) -> str:
         if error is not None or code is None:
             raise SlackInstallError(reason=f"Slack didn't install the app: {error or 'no code was returned'}")
 
@@ -179,13 +180,14 @@ class SlackService(SlackWorkspaceProtocol, SlackAppProtocol, BotSlackProtocol, S
         if installation.app_id != slack_app.app_id or installation.team.id != slack_app.workspace.team_id:
             raise SlackInstallError(reason="Slack installed a different app or workspace")
 
-        return await slack.update_slack_app_installation(
+        await slack.update_slack_app_installation(
             db=self.db,
             slack_app=slack_app,
             bot_token_sealed=self.secrets.seal(value=installation.access_token),
             bot_user_id=installation.bot_user_id,
             installer_user_id=installation.authed_user.id,
         )
+        return _messages_url(app_id=installation.app_id, team_id=installation.team.id)
 
     @override
     async def verify_event(self, body: bytes, timestamp: str | None, signature: str | None) -> SlackEnvelope:
@@ -387,6 +389,10 @@ class SlackService(SlackWorkspaceProtocol, SlackAppProtocol, BotSlackProtocol, S
     def _require_configured(self) -> None:
         if not self._configured():
             raise SlackNotConfiguredError
+
+
+def _messages_url(app_id: str, team_id: str) -> str:
+    return f"{APP_REDIRECT_URL}?{urlencode({'app': app_id, 'team': team_id})}"
 
 
 def _digest(manifest: SlackManifest) -> str:
