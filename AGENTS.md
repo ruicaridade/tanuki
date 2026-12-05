@@ -17,7 +17,7 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 - Services in `tanuki/services` hold business logic and call queries. They never build statements or import other services.
 - Services are classes with constructor-injected dependencies. They inherit the Protocols in `tanuki/proto` they implement, whose methods are `@abstractmethod`. Name a Protocol for the capability its consumer needs, not for the service behind it, and inject other services as Protocols.
 - Routers get services through `Depends`, annotated with the Protocol. A router may call a query directly for simple logic.
-- Only entry points commit, once, at the end: routers, tools, `tanuki/sync.py`, the dream job in `tanuki/dream.py`, which commits once per bot, and the worker in `tanuki/worker.py`, which commits once per claim and once per delivery. Never run background loops in the API process; use the worker or a job. Queries flush after writing.
+- Only entry points commit, once, at the end: routers, tools, `tanuki/sync.py` and the worker in `tanuki/worker.py`, which commits once per claim and once per delivery. Never run background loops in the API process; use the worker or a job. Queries flush after writing.
 - Tools in `tanuki/tools` are the harness's endpoints. They subclass `Tool`, get the session and services through the constructor, and every public async method is a tool the model sees. Describe each with `@describe`; it takes at most one schema plus an optional `ToolContext` and returns a schema. `tanuki/tools/toolbox.py` is the only translation to the harness, and `tanuki/lib/builtins.py` decides which tools each bot gets on each channel.
 
 ## Health probes
@@ -33,7 +33,7 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 ## Bots
 
 - Bots are rows in the `bots` table. Tanuki creates, updates and deletes each bot's AgentCore harness through the control API; never define harnesses in files or CDK. Built-in bots live in `tanuki/lib/builtins.py`, with prompts in `tanuki/prompts`, and `tanuki/sync.py` syncs them on every deploy. A pending bot's harness status is refreshed when the bot is read.
-- Tanuki composes a bot's system prompt on every turn from its soul, its dreamt `instructions` and the instructions saved since it last dreamt, and passes it with the bot's tools as overrides on every turn. Never put instructions in the harness.
+- Tanuki composes a bot's system prompt from its soul on every turn and passes it with the bot's tools as overrides. Personal preferences live in AgentCore Memory under each person's actor id; never store them in Tanuki.
 - `infra/` holds only shared AWS resources: the harness execution role and Tanuki's IAM policy.
 
 ## Dependencies

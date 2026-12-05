@@ -3,18 +3,14 @@ from dataclasses import dataclass
 from tanuki.lib.prompts import BUILDER_SOUL
 from tanuki.models.bot import Bot
 from tanuki.schema.bot import BotChannel, BotCreate
-from tanuki.schema.harness import HarnessFunction
-from tanuki.schema.instruction import DreamDetail
 from tanuki.tools.base import Tool
 from tanuki.tools.bot import BotTool
 from tanuki.tools.event import EventTool
-from tanuki.tools.instruction import InstructionTool
 from tanuki.tools.profile import ProfileTool
 
-RECORD_DREAM = "record_dream"
 STAY_SILENT = "stay_silent"
 
-SHARED_TOOLS: tuple[type[Tool], ...] = (InstructionTool, ProfileTool)
+SHARED_TOOLS: tuple[type[Tool], ...] = (ProfileTool,)
 CHANNEL_TOOLS: dict[BotChannel, tuple[type[Tool], ...]] = {BotChannel.API: (), BotChannel.EVENT: (EventTool,)}
 
 
@@ -23,12 +19,6 @@ class BuiltinBot:
     draft: BotCreate
     tools: tuple[type[Tool], ...]
 
-
-DREAM_FUNCTION = HarnessFunction(
-    name=RECORD_DREAM,
-    description="Record the consolidated standing instructions.",
-    input_schema=DreamDetail.model_json_schema(),
-)
 
 BUILDER = BuiltinBot(
     draft=BotCreate(

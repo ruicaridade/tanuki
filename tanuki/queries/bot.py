@@ -1,7 +1,6 @@
 from collections.abc import Sequence
-from datetime import datetime
 
-from sqlalchemy import exists, or_, select
+from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.bot import Bot
@@ -83,27 +82,6 @@ async def update_bot_harness(
     bot.harness_id = harness_id
     bot.harness_arn = harness_arn
     bot.harness_version = harness_version
-    await db.flush()
-    await db.refresh(bot)
-    return bot
-
-
-async def list_bots_due_for_dream(db: AsyncSession, before: datetime) -> Sequence[Bot]:
-    result = await db.execute(
-        select(Bot).where(or_(Bot.dreamed_at.is_(None), Bot.dreamed_at < before)).order_by(Bot.name),
-    )
-    return result.scalars().all()
-
-
-async def update_bot_dream(
-    db: AsyncSession,
-    bot: Bot,
-    *,
-    instructions: str | None,
-    dreamed_at: datetime,
-) -> Bot:
-    bot.instructions = instructions
-    bot.dreamed_at = dreamed_at
     await db.flush()
     await db.refresh(bot)
     return bot

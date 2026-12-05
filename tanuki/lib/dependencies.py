@@ -1,5 +1,4 @@
 from typing import TYPE_CHECKING, Annotated
-from uuid import UUID
 
 from fastapi import Depends
 from slack_sdk.web.async_client import AsyncWebClient
@@ -9,38 +8,36 @@ from tanuki.lib.database import CurrentDatabaseState, Database
 from tanuki.lib.harness import CurrentTanukiState
 from tanuki.lib.settings import TanukiSettings
 from tanuki.models.bot import Bot
-from tanuki.models.instruction import Instruction
-from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol, BotToolProtocol
+from tanuki.proto.bot import (
+    BotConversationProtocol,
+    BotPromptProtocol,
+    BotRegistryProtocol,
+    BotToolProtocol,
+)
 from tanuki.proto.event import DeliveryRunProtocol, EventIntakeProtocol
 from tanuki.proto.harness import HarnessTurnProtocol
 from tanuki.proto.health import HealthProbeProtocol
-from tanuki.proto.instruction import BotDreamProtocol, BotPromptProtocol, InstructionLogProtocol
 from tanuki.proto.slack import SlackAppProtocol, SlackSyncProtocol, SlackWorkspaceProtocol
 from tanuki.schema.bot import BotName
 from tanuki.services.bot import BotService
 from tanuki.services.bot_conversation import BotConversationService
 from tanuki.services.bot_prompt import BotPromptService
 from tanuki.services.delivery import DeliveryService
-from tanuki.services.dream import DreamService
-from tanuki.services.dream_model import DreamModelService
 from tanuki.services.event import EventService
 from tanuki.services.harness_control import HarnessControlService
 from tanuki.services.harness_turn import HarnessTurnService
 from tanuki.services.health import HealthService
-from tanuki.services.instruction import InstructionService
 from tanuki.services.secret import SecretService
 from tanuki.services.slack import SlackService
 from tanuki.services.slack_api import SlackApiService
 from tanuki.tools.bot import BotTool
 from tanuki.tools.event import EventTool
-from tanuki.tools.instruction import InstructionTool
 from tanuki.tools.profile import ProfileTool
 from tanuki.tools.toolbox import Toolbox
 
 if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore import BedrockAgentCoreClient
     from types_aiobotocore_bedrock_agentcore_control import BedrockAgentCoreControlClient
-    from types_aiobotocore_bedrock_runtime import BedrockRuntimeClient
 
 
 def get_health_service(db: Database, state: CurrentDatabaseState) -> HealthProbeProtocol:
@@ -98,7 +95,6 @@ def build_delivery_runner(
         tools=[
             BotTool(db=db, registry=registry),
             ProfileTool(db=db, registry=registry),
-            InstructionTool(db=db, instructions=InstructionService(db=db)),
             EventTool(),
         ],
     )
@@ -106,7 +102,7 @@ def build_delivery_runner(
         registry=registry,
         turns=HarnessTurnService(client=harness_client),
         tools=toolbox,
-        prompts=BotPromptService(db=db),
+        prompts=BotPromptService(),
     )
     return DeliveryService(
         db=db,
@@ -114,20 +110,6 @@ def build_delivery_runner(
         messenger=build_slack(db=db, client=slack_client, settings=settings),
         bot_limit=settings.worker_bot_concurrency,
     )
-
-
-def build_dreamer(
-    db: AsyncSession, client: BedrockRuntimeClient, settings: TanukiSettings
-) -> BotDreamProtocol:
-    model_id = settings.dream_model_id or settings.default_model_id
-    synthesizer = DreamModelService(
-        client=client,
-        model_id=model_id,
-        model_request_fields=settings.default_model_request_fields
-        if model_id == settings.default_model_id
-        else None,
-    )
-    return DreamService(db=db, synthesizer=synthesizer)
 
 
 def get_bot_registry(db: Database, state: CurrentTanukiState) -> BotRegistryProtocol:
@@ -151,30 +133,24 @@ def get_event_intake(db: Database) -> EventIntakeProtocol:
     return EventService(db=db)
 
 
-def get_instruction_log(db: Database) -> InstructionLogProtocol:
-    return InstructionService(db=db)
-
-
-def get_bot_prompts(db: Database) -> BotPromptProtocol:
-    return BotPromptService(db=db)
+def get_bot_prompts() -> BotPromptProtocol:
+    return BotPromptService()
 
 
 HealthProbeDep = Annotated[HealthProbeProtocol, Depends(get_health_service)]
 BotRegistryDep = Annotated[BotRegistryProtocol, Depends(get_bot_registry)]
 HarnessTurnDep = Annotated[HarnessTurnProtocol, Depends(get_harness_turns)]
-InstructionLogDep = Annotated[InstructionLogProtocol, Depends(get_instruction_log)]
 BotPromptDep = Annotated[BotPromptProtocol, Depends(get_bot_prompts)]
 SlackWorkspaceDep = Annotated[SlackWorkspaceProtocol, Depends(get_slack_workspaces)]
 SlackAppDep = Annotated[SlackAppProtocol, Depends(get_slack_apps)]
 EventIntakeDep = Annotated[EventIntakeProtocol, Depends(get_event_intake)]
 
 
-def get_bot_tools(db: Database, registry: BotRegistryDep, instructions: InstructionLogDep) -> BotToolProtocol:
+def get_bot_tools(db: Database, registry: BotRegistryDep) -> BotToolProtocol:
     return Toolbox(
         tools=[
             BotTool(db=db, registry=registry),
             ProfileTool(db=db, registry=registry),
-            InstructionTool(db=db, instructions=instructions),
         ],
     )
 
@@ -187,17 +163,6 @@ async def get_current_bot(name: BotName, registry: BotRegistryDep) -> Bot:
 
 
 CurrentBot = Annotated[Bot, Depends(get_current_bot)]
-
-
-async def get_current_instruction(
-    instruction_id: UUID,
-    bot: CurrentBot,
-    instructions: InstructionLogDep,
-) -> Instruction:
-    return await instructions.get_instruction(bot=bot, instruction_id=instruction_id)
-
-
-CurrentInstruction = Annotated[Instruction, Depends(get_current_instruction)]
 
 
 def get_bot_conversation(

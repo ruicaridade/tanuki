@@ -7,11 +7,11 @@ from tanuki.models.bot import Bot
 from tanuki.proto.bot import (
     BotConversationProtocol,
     BotEventConversationProtocol,
+    BotPromptProtocol,
     BotRegistryProtocol,
     BotToolProtocol,
 )
 from tanuki.proto.harness import HarnessTurnProtocol
-from tanuki.proto.instruction import BotPromptProtocol
 from tanuki.schema.bot import BotChannel, BotMessageCreate, BotMessageDetail
 from tanuki.schema.delivery import EventReply
 from tanuki.schema.harness import (

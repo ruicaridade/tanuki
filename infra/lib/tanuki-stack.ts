@@ -112,7 +112,7 @@ export class TanukiStack extends Stack {
     );
 
     const tanukiPolicy = new ManagedPolicy(this, 'TanukiPolicy', {
-      description: 'Lets Tanuki manage and invoke its bot harnesses and call models for dreaming',
+      description: 'Lets Tanuki manage and invoke its bot harnesses',
       statements: [
         new PolicyStatement({
           actions: [
@@ -140,13 +140,6 @@ export class TanukiStack extends Stack {
             'bedrock-agentcore:GetWorkloadIdentity',
           ],
           resources: [`${agentCore}:*`],
-        }),
-        new PolicyStatement({
-          actions: ['bedrock:InvokeModel'],
-          resources: [
-            `arn:${this.partition}:bedrock:*::foundation-model/*`,
-            `arn:${this.partition}:bedrock:${this.region}:${this.account}:inference-profile/*`,
-          ],
         }),
         new PolicyStatement({
           effect: Effect.ALLOW,

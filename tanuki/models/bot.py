@@ -15,8 +15,6 @@ class Bot(TanukiBase):
     name: Mapped[str] = mapped_column(String(32), unique=True)
     description: Mapped[str] = mapped_column(Text)
     soul: Mapped[str] = mapped_column(Text)
-    instructions: Mapped[str | None] = mapped_column(Text)
-    dreamed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     model_id: Mapped[str] = mapped_column(String(200))
     tools: Mapped[list[str]] = mapped_column(JSON)
     builtin: Mapped[bool]

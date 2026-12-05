@@ -61,8 +61,6 @@ class BotDetail(Schema):
     name: str
     description: str
     soul: str
-    instructions: str | None
-    dreamed_at: datetime | None
     model_id: str
     tools: list[BotTool]
     builtin: bool

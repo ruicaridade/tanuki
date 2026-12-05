@@ -14,7 +14,7 @@ from tanuki.lib.logs import configure_logging
 from tanuki.lib.migrations import read_migration_heads
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.slack import create_slack_client
-from tanuki.routers import bot_slack, bots, health, instructions, slack
+from tanuki.routers import bot_slack, bots, health, slack
 from tanuki.routers.errors import register_error_handlers
 
 
@@ -53,7 +53,6 @@ def create_app(settings: TanukiSettings | None = None) -> FastAPI:
     app = FastAPI(title="Tanuki", lifespan=lifespan)
     app.include_router(health.router)
     app.include_router(bots.router)
-    app.include_router(instructions.router)
     app.include_router(bot_slack.router)
     app.include_router(slack.router)
     register_error_handlers(app=app)

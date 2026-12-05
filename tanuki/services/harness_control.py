@@ -12,13 +12,20 @@ from tanuki.tools.toolbox import describe_tools
 
 if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore_control import BedrockAgentCoreControlClient
+    from types_aiobotocore_bedrock_agentcore_control.literals import HarnessManagedMemoryStrategyTypeType
     from types_aiobotocore_bedrock_agentcore_control.type_defs import (
+        HarnessMemoryConfigurationTypeDef,
         HarnessModelConfigurationTypeDef,
         HarnessToolTypeDef,
     )
 
 HARNESS_PREFIX = "tanuki_"
 MISSING_RESOURCE = "ResourceNotFoundException"
+MEMORY_STRATEGIES: list[HarnessManagedMemoryStrategyTypeType] = [
+    "SEMANTIC",
+    "SUMMARIZATION",
+    "USER_PREFERENCE",
+]
 
 
 class HarnessControlService(HarnessProvisionProtocol):
@@ -46,7 +53,7 @@ class HarnessControlService(HarnessProvisionProtocol):
                 systemPrompt=[{"text": bot.soul}],
                 tools=_build_tools(bot=bot),
                 allowedTools=["*"],
-                memory={"managedMemoryConfiguration": {"strategies": ["SEMANTIC", "SUMMARIZATION"]}},
+                memory=_memory_config(arn=None),
             )
         except (BotoCoreError, ClientError) as error:
             raise HarnessProvisionError(reason=str(error)) from error
@@ -57,6 +64,7 @@ class HarnessControlService(HarnessProvisionProtocol):
     async def update_harness(self, bot: Bot) -> HarnessState:
         execution_role_arn = self._require_role()
         harness_id = _require_harness(bot=bot)
+        current = await self.get_harness(bot=bot)
 
         try:
             response = await self.client.update_harness(
@@ -66,6 +74,7 @@ class HarnessControlService(HarnessProvisionProtocol):
                 systemPrompt=[{"text": bot.soul}],
                 tools=_build_tools(bot=bot),
                 allowedTools=["*"],
+                memory={"optionalValue": _memory_config(arn=current.memory_arn)},
             )
         except (BotoCoreError, ClientError) as error:
             raise HarnessProvisionError(reason=str(error)) from error
@@ -115,6 +124,13 @@ def _require_harness(bot: Bot) -> str:
         raise HarnessProvisionError(reason=f"bot {bot.name!r} has no harness")
 
     return bot.harness_id
+
+
+def _memory_config(arn: str | None) -> HarnessMemoryConfigurationTypeDef:
+    if arn is None:
+        return {"managedMemoryConfiguration": {"strategies": MEMORY_STRATEGIES}}
+
+    return {"managedMemoryConfiguration": {"arn": arn, "strategies": MEMORY_STRATEGIES}}
 
 
 def _build_tools(bot: Bot) -> list[HarnessToolTypeDef]:

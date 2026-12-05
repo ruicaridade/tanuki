@@ -866,7 +866,7 @@ dev = [
     { name = "prek" },
     { name = "ruff" },
     { name = "ty" },
-    { name = "types-aiobotocore", extra = ["bedrock-agentcore", "bedrock-agentcore-control", "bedrock-runtime"] },
+    { name = "types-aiobotocore", extra = ["bedrock-agentcore", "bedrock-agentcore-control"] },
 ]
 
 [package.metadata]
@@ -890,7 +890,7 @@ dev = [
     { name = "prek", specifier = ">=0.6" },
     { name = "ruff", specifier = ">=0.17" },
     { name = "ty", specifier = ">=1.1" },
-    { name = "types-aiobotocore", extras = ["bedrock-agentcore", "bedrock-agentcore-control", "bedrock-runtime"], specifier = ">=3.10" },
+    { name = "types-aiobotocore", extras = ["bedrock-agentcore", "bedrock-agentcore-control"], specifier = ">=3.10" },
 ]
 
 [[package]]
@@ -937,9 +937,6 @@ bedrock-agentcore = [
 bedrock-agentcore-control = [
     { name = "types-aiobotocore-bedrock-agentcore-control" },
 ]
-bedrock-runtime = [
-    { name = "types-aiobotocore-bedrock-runtime" },
-]
 
 [[package]]
 name = "types-aiobotocore-bedrock-agentcore"
@@ -957,15 +954,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/49/0a/60acbd4db20d72e29d16f0e8acfc5c1fd72f3f66a60b44e7d8d132cf1e26/types_aiobotocore_bedrock_agentcore_control-3.10.0.tar.gz", hash = "sha256:0a73c08f0d7ccf7d253427eb574d1aa268a1bbef6d0fc05e5929679913f881a8", size = 102095, upload-time = "2026-10-24T03:45:06.288Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/29/e1/d9e0edbe08e9b2e1a852da01fe3ab994fa05de9c8c3deb294ab0b921c33d/types_aiobotocore_bedrock_agentcore_control-3.10.0-py3-none-any.whl", hash = "sha256:73497d3cb6422355f77585856edb5902fbfcbf48c68da20173dd5ba503616221", size = 111952, upload-time = "2026-10-24T03:45:04.175Z" },
-]
-
-[[package]]
-name = "types-aiobotocore-bedrock-runtime"
-version = "3.10.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a5/03/2ed9d60830bf34d4cfd838377e8711640174d98f0d860de098f5e6983426/types_aiobotocore_bedrock_runtime-3.10.0.tar.gz", hash = "sha256:fd27ce48ebfeb02afce10e4b225b2300dac0860e93b1d1dcef658b47c70fbc74", size = 31813, upload-time = "2026-10-24T03:45:13.516Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/1d/06/ea481d28e397c64009457bc7c59e954f06cfed68e063e6b72565fe1ef31e/types_aiobotocore_bedrock_runtime-3.10.0-py3-none-any.whl", hash = "sha256:56ba8c3529c8e70a791c21a995a0d9098943f2cef405788f32bd645636b53046", size = 38499, upload-time = "2026-10-24T03:45:10.729Z" },
 ]
 
 [[package]]

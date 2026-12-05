@@ -10,7 +10,6 @@ class TanukiSettings(BaseSettings):
     harness_role_arn: str | None = None
     default_model_id: str = "global.anthropic.claude-sonnet-5-5"
     default_model_request_fields: dict[str, JsonValue] | None = None
-    dream_model_id: str | None = None
     public_url: AnyHttpUrl | None = None
     secret_key: SecretStr | None = None
     worker_concurrency: int = 4

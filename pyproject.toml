@@ -19,7 +19,6 @@ dependencies = [
 
 [project.scripts]
 tanuki = "tanuki.app:run"
-tanuki-dream = "tanuki.dream:run"
 tanuki-sync = "tanuki.sync:run"
 tanuki-worker = "tanuki.worker:run"
 
@@ -28,7 +27,7 @@ dev = [
   "prek>=0.6",
   "ruff>=0.17",
   "ty>=1.1",
-  "types-aiobotocore[bedrock-agentcore,bedrock-agentcore-control,bedrock-runtime]>=3.10",
+  "types-aiobotocore[bedrock-agentcore,bedrock-agentcore-control]>=3.10",
 ]
 
 [build-system]
