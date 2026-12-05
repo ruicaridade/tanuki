@@ -1,5 +1,8 @@
+import asyncio
 import hashlib
 import logging
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from typing import override
 from uuid import UUID
@@ -24,6 +27,7 @@ CLAIM_LOCK_KEY = 7434003
 LEASE = timedelta(minutes=15)
 RETRY_DELAYS = (timedelta(seconds=30), timedelta(minutes=2), timedelta(minutes=10))
 MAX_ATTEMPTS = len(RETRY_DELAYS) + 1
+TYPING_REFRESH = timedelta(seconds=90)
 FAILURE_REPLY = "Sorry, I couldn't answer that. Something went wrong on my side."
 
 logger = logging.getLogger(__name__)
@@ -72,15 +76,13 @@ class DeliveryService(DeliveryRunProtocol):
         await self._answer_slack(delivery=delivery, message=delivery.event.payload)
 
     async def _answer_slack(self, delivery: Delivery, message: SlackMessageEvent) -> None:
-        slack_app = delivery.slack_app
-        await self.messenger.mark_working(slack_app=slack_app, channel=message.channel_id, ts=message.ts)
-
         try:
-            reply = await self.conversation.answer_event(
-                bot=delivery.bot,
-                session_id=_session_id(delivery=delivery),
-                text=await self._prompt(delivery=delivery, message=message),
-            )
+            async with self._typing(delivery=delivery, message=message):
+                reply = await self.conversation.answer_event(
+                    bot=delivery.bot,
+                    session_id=_session_id(delivery=delivery),
+                    text=await self._prompt(delivery=delivery, message=message),
+                )
         except BotNotReadyError as error:
             await self._retry(delivery=delivery, message=message, reason=error.detail)
             return
@@ -88,10 +90,27 @@ class DeliveryService(DeliveryRunProtocol):
             logger.warning("delivery turn failed", extra={"delivery": str(delivery.id), "reason": str(error)})
             await self._retry(delivery=delivery, message=message, reason=str(error))
             return
-        finally:
-            await self.messenger.clear_working(slack_app=slack_app, channel=message.channel_id, ts=message.ts)
 
         await self._post(delivery=delivery, message=message, reply=reply)
+
+    @asynccontextmanager
+    async def _typing(self, delivery: Delivery, message: SlackMessageEvent) -> AsyncGenerator[None]:
+        keepalive = asyncio.create_task(self._keep_typing(delivery=delivery, message=message))
+
+        try:
+            yield
+        finally:
+            keepalive.cancel()
+            await self.messenger.clear_typing(
+                slack_app=delivery.slack_app, channel=message.channel_id, thread_ts=message.thread_root
+            )
+
+    async def _keep_typing(self, delivery: Delivery, message: SlackMessageEvent) -> None:
+        while True:
+            await self.messenger.show_typing(
+                slack_app=delivery.slack_app, channel=message.channel_id, thread_ts=message.thread_root
+            )
+            await asyncio.sleep(TYPING_REFRESH.total_seconds())
 
     async def _post(self, delivery: Delivery, message: SlackMessageEvent, reply: EventReply) -> None:
         if reply.silent or not reply.text.strip():

@@ -74,7 +74,7 @@ BOT_SCOPES = (
     "reactions:write",
     "users:read",
 )
-WORKING_REACTION = "eyes"
+TYPING_STATUS = "is typing..."
 THREAD_LIMIT = 30
 BOT_EVENTS = ("app_mention", "message.channels", "message.groups", "message.im", "message.mpim")
 
@@ -91,26 +91,14 @@ class SlackService(
         )
 
     @override
-    async def mark_working(self, slack_app: SlackApp, channel: str, ts: str) -> None:
-        try:
-            await self.api.add_reaction(
-                token=self._bot_token(slack_app=slack_app), channel=channel, ts=ts, name=WORKING_REACTION
-            )
-        except SlackApiCallError as error:
-            logger.warning(
-                "slack reaction failed", extra={"app_id": slack_app.app_id, "reason": error.reason}
-            )
+    async def show_typing(self, slack_app: SlackApp, channel: str, thread_ts: str) -> None:
+        await self._set_status(
+            slack_app=slack_app, channel=channel, thread_ts=thread_ts, status=TYPING_STATUS
+        )
 
     @override
-    async def clear_working(self, slack_app: SlackApp, channel: str, ts: str) -> None:
-        try:
-            await self.api.remove_reaction(
-                token=self._bot_token(slack_app=slack_app), channel=channel, ts=ts, name=WORKING_REACTION
-            )
-        except SlackApiCallError as error:
-            logger.warning(
-                "slack reaction failed", extra={"app_id": slack_app.app_id, "reason": error.reason}
-            )
+    async def clear_typing(self, slack_app: SlackApp, channel: str, thread_ts: str) -> None:
+        await self._set_status(slack_app=slack_app, channel=channel, thread_ts=thread_ts, status="")
 
     @override
     async def read_thread(
@@ -426,6 +414,17 @@ class SlackService(
                 token_rotation_enabled=False,
             ),
         )
+
+    async def _set_status(self, slack_app: SlackApp, channel: str, thread_ts: str, status: str) -> None:
+        try:
+            await self.api.set_status(
+                token=self._bot_token(slack_app=slack_app),
+                channel=channel,
+                thread_ts=thread_ts,
+                status=status,
+            )
+        except SlackApiCallError as error:
+            logger.warning("slack status failed", extra={"app_id": slack_app.app_id, "reason": error.reason})
 
     def _bot_token(self, slack_app: SlackApp) -> str:
         if slack_app.bot_token_sealed is None:

@@ -74,14 +74,11 @@ class SlackApiService(SlackApiProtocol):
         return _parse(schema=SlackPostedMessage, data=await _call(request=request)).ts
 
     @override
-    async def add_reaction(self, token: str, channel: str, ts: str, name: str) -> None:
-        await _call(request=self.client.reactions_add(token=token, channel=channel, timestamp=ts, name=name))
-
-    @override
-    async def remove_reaction(self, token: str, channel: str, ts: str, name: str) -> None:
-        await _call(
-            request=self.client.reactions_remove(token=token, channel=channel, timestamp=ts, name=name)
+    async def set_status(self, token: str, channel: str, thread_ts: str, status: str) -> None:
+        request = self.client.assistant_threads_setStatus(
+            token=token, channel_id=channel, thread_ts=thread_ts, status=status
         )
+        await _call(request=request)
 
     @override
     async def list_replies(self, token: str, channel: str, ts: str, limit: int) -> list[SlackThreadMessage]:
