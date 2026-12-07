@@ -94,6 +94,9 @@ class SlackAppSyncProtocol(Protocol):
     @abstractmethod
     async def delete_bot_apps(self, bot_id: UUID) -> None: ...
 
+    @abstractmethod
+    async def subscribe_defaults(self, bot_id: UUID, team_id: str, bot_user_id: str) -> None: ...
+
 
 class SlackIntakeProtocol(Protocol):
     @abstractmethod

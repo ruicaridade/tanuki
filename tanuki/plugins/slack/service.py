@@ -67,6 +67,7 @@ from tanuki.plugins.slack.schema import (
 )
 from tanuki.proto.event import EventLookupProtocol, EventSinkProtocol
 from tanuki.proto.secret import SecretSealProtocol
+from tanuki.proto.subscription import SubscriptionManageProtocol
 from tanuki.queries import bot as bots
 from tanuki.queries import subscription as subscriptions
 from tanuki.schema.events.base import Event
@@ -103,6 +104,7 @@ TYPING_STATUS = "is typing..."
 THREAD_LIMIT = 30
 TEAM_FIELD = "team_id"
 CHANNEL_FIELD = "channel_id"
+SUBSCRIPTION_CREATOR = "slack"
 
 templates = template_environment(directory=Path(__file__).resolve().parent / "prompts")
 CONTEXT_TEMPLATE = templates.get_template("context.md.j2")
@@ -128,6 +130,7 @@ class SlackService(
         events: EventSinkProtocol,
         lookup: EventLookupProtocol,
         hop_limit: int,
+        subscriptions: SubscriptionManageProtocol,
     ) -> None:
         self.db = db
         self.api = api
@@ -136,6 +139,7 @@ class SlackService(
         self.events = events
         self.lookup = lookup
         self.hop_limit = hop_limit
+        self.subscriptions = subscriptions
 
     @override
     async def grant_workspace(self, grant: SlackWorkspaceCreate) -> SlackWorkspace:
@@ -249,6 +253,25 @@ class SlackService(
 
             bot = await bots.get_bot_by_id(db=self.db, bot_id=slack_app.bot_id)
             await self._update_app(slack_app=slack_app, bot=bot)
+
+            if slack_app.bot_user_id is not None and slack_app.bot_token_sealed is not None:
+                await self.subscribe_defaults(
+                    bot_id=slack_app.bot_id,
+                    team_id=slack_app.workspace.team_id,
+                    bot_user_id=slack_app.bot_user_id,
+                )
+
+    @override
+    async def subscribe_defaults(self, bot_id: UUID, team_id: str, bot_user_id: str) -> None:
+        if not await bots.exists_bot_id(db=self.db, bot_id=bot_id):
+            return
+
+        bot = await bots.get_bot_by_id(db=self.db, bot_id=bot_id)
+
+        for draft in self.default_subscriptions(team_id=team_id, bot_user_id=bot_user_id):
+            await self.subscriptions.ensure_subscription(
+                bot=bot, draft=draft, created_by=SUBSCRIPTION_CREATOR
+            )
 
     @override
     async def update_bot_apps(self, bot_id: UUID) -> None:

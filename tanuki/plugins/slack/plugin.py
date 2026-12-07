@@ -31,7 +31,6 @@ from tanuki.plugins.slack.schema import SlackChallengeDetail, SlackEventCallback
 from tanuki.plugins.slack.service import SlackService
 from tanuki.plugins.slack.tools import SlackTool
 from tanuki.proto.event import EventSinkProtocol
-from tanuki.queries import bot as bots
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import (
     BotDeleted,
@@ -57,7 +56,6 @@ TYPING_REFRESH = timedelta(seconds=90)
 TYPING_REFRESHES = 20
 FAILURE_REPLY = "Sorry, I couldn't answer that. Something went wrong on my side."
 HOP_LIMIT_REACTION = "octagonal_sign"
-SUBSCRIPTION_CREATOR = "slack"
 TURN_ENDINGS = (BotTurnCompleted.type, BotTurnSkipped.type, BotTurnFailed.type)
 
 
@@ -109,6 +107,7 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
             events=events,
             lookup=self.runtime.lookup,
             hop_limit=settings.hop_limit,
+            subscriptions=build_subscriptions(db=db, runtime=self.runtime),
         )
 
     @override
@@ -158,16 +157,9 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
 
     @hook(SlackAppInstalled)
     async def subscribe_defaults(self, event: SlackAppInstalled, context: HookContext) -> None:
-        slack = self.service(db=context.db, events=context)
-        subscriptions = build_subscriptions(db=context.db, runtime=self.runtime)
-
-        if not await bots.exists_bot_id(db=context.db, bot_id=event.bot_id):
-            return
-
-        bot = await bots.get_bot_by_id(db=context.db, bot_id=event.bot_id)
-
-        for draft in slack.default_subscriptions(team_id=event.team_id, bot_user_id=event.bot_user_id):
-            await subscriptions.ensure_subscription(bot=bot, draft=draft, created_by=SUBSCRIPTION_CREATOR)
+        await self.service(db=context.db, events=context).subscribe_defaults(
+            bot_id=event.bot_id, team_id=event.team_id, bot_user_id=event.bot_user_id
+        )
 
     @hook(BotTurnRequested, when=_answers_slack, attempts=1)
     async def show_typing(self, event: BotTurnRequested, context: HookContext) -> None:
