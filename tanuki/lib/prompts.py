@@ -22,4 +22,4 @@ def render(template: Template, **context: object) -> str:
 environment = template_environment(directory=PROMPTS)
 BOT_TEMPLATE = environment.get_template("bot.md.j2")
 TURN_CONTEXT_TEMPLATE = environment.get_template("turn_context.md.j2")
-BUILDER_SOUL = render(template=environment.get_template("builder.md.j2"))
+GEPPETTO_SOUL = render(template=environment.get_template("geppetto.md.j2"))

@@ -1,6 +1,6 @@
 from dataclasses import dataclass
 
-from tanuki.lib.prompts import BUILDER_SOUL
+from tanuki.lib.prompts import GEPPETTO_SOUL
 from tanuki.models.bot import Bot
 from tanuki.schema.bot import BotCreate
 from tanuki.tools.base import Tool
@@ -13,16 +13,16 @@ class BuiltinBot:
     tools: tuple[type[Tool], ...]
 
 
-BUILDER = BuiltinBot(
+GEPPETTO = BuiltinBot(
     draft=BotCreate(
-        name="builder",
+        name="geppetto",
         description="Interviews people about the bot they want, then creates or changes it.",
-        soul=BUILDER_SOUL,
+        soul=GEPPETTO_SOUL,
     ),
     tools=(BotTool,),
 )
 
-BUILTIN_BOTS = {BUILDER.draft.name: BUILDER}
+BUILTIN_BOTS = {GEPPETTO.draft.name: GEPPETTO}
 
 
 def builtin_tools(bot: Bot) -> tuple[type[Tool], ...]:

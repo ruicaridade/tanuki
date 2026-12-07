@@ -1,6 +1,6 @@
 # Tanuki
 
-Tanuki runs AI bots on Amazon Bedrock AgentCore. Each bot is a row in Tanuki's database backed by an AgentCore harness that Tanuki creates and updates. The built-in `builder` bot creates bots through conversation. Tanuki records what happens as events and lets bots subscribe to them, with Slack as the first plugin.
+Tanuki runs AI bots on Amazon Bedrock AgentCore. Each bot is a row in Tanuki's database backed by an AgentCore harness that Tanuki creates and updates. The built-in `geppetto` bot creates bots through conversation. Tanuki records what happens as events and lets bots subscribe to them, with Slack as the first plugin.
 
 ## Setup
 
@@ -28,10 +28,10 @@ make migrate
 make run
 ```
 
-Tanuki listens on <http://127.0.0.1:7434>. Once `GET /bots/builder` reports `ready`, talk to it:
+Tanuki listens on <http://127.0.0.1:7434>. Once `GET /bots/geppetto` reports `ready`, talk to it:
 
 ```sh
-curl -X POST http://127.0.0.1:7434/bots/builder/messages -H 'Content-Type: application/json' -d '{"text": "I need a bot that reviews launch invites"}'
+curl -X POST http://127.0.0.1:7434/bots/geppetto/messages -H 'Content-Type: application/json' -d '{"text": "I need a bot that reviews launch invites"}'
 ```
 
 On Kubernetes:
