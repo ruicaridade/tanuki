@@ -1,0 +1,34 @@
+{
+  "tangerine": {
+    "body": "#FF8A3D",
+    "background": "#FFE6D3"
+  },
+  "lemon": {
+    "body": "#F7C531",
+    "background": "#FFF5CF"
+  },
+  "lime": {
+    "body": "#8BD346",
+    "background": "#ECF8DD"
+  },
+  "mint": {
+    "body": "#2FC79A",
+    "background": "#D5F5EA"
+  },
+  "sky": {
+    "body": "#4C9BFF",
+    "background": "#DCEBFF"
+  },
+  "grape": {
+    "body": "#9B6BFF",
+    "background": "#ECE3FF"
+  },
+  "rose": {
+    "body": "#FF6B95",
+    "background": "#FFDDE7"
+  },
+  "cocoa": {
+    "body": "#B07A52",
+    "background": "#F3E6DA"
+  }
+}

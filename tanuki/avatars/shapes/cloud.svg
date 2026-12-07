@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" data-crown="146">
+  <circle cx="180" cy="290" r="84" fill="currentColor"/>
+  <circle cx="256" cy="246" r="100" fill="currentColor"/>
+  <circle cx="332" cy="290" r="84" fill="currentColor"/>
+  <rect x="132" y="280" width="248" height="128" rx="64" fill="currentColor"/>
+</svg>

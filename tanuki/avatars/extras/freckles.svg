@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <g fill="#2A2238" opacity="0.35">
+  <circle cx="168" cy="290" r="3.5"/>
+  <circle cx="180" cy="284" r="3.5"/>
+  <circle cx="186" cy="296" r="3.5"/>
+  <circle cx="326" cy="296" r="3.5"/>
+  <circle cx="332" cy="284" r="3.5"/>
+  <circle cx="344" cy="290" r="3.5"/>
+  </g>
+</svg>
