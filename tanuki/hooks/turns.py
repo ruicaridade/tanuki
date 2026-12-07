@@ -20,9 +20,11 @@ from tanuki.schema.events.bot import (
     TurnSkipReason,
 )
 from tanuki.schema.invocation import ConcurrencyKey
+from tanuki.schema.turn import SILENT_REPLY
 from tanuki.tools.base import ToolContext
 
 NOT_READY_DELAY = timedelta(seconds=30)
+EMPTY_REPLY = "the bot returned an empty reply"
 
 
 def _turn_keys(event: BotTurnRequested) -> list[ConcurrencyKey]:
@@ -112,6 +114,7 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
                     instruction=event.instruction,
                     hops=origin.hops,
                     hop_limit=hop_limit,
+                    silent_reply=SILENT_REPLY,
                 ),
                 text=turn.text,
             )
@@ -124,6 +127,10 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
             await self._retry_or_fail(event=event, context=context, reason=str(error), delay=None)
             return
 
+        if not reply.silent and not reply.text.strip():
+            await self._retry_or_fail(event=event, context=context, reason=EMPTY_REPLY, delay=None)
+            return
+
         await context.emit(
             event=BotTurnCompleted(
                 bot_id=event.bot_id,
@@ -132,7 +139,7 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
                 conversation_key=event.conversation_key,
                 delivery=event.delivery,
                 text=reply.text,
-                silent=reply.silent or not reply.text.strip(),
+                silent=reply.silent,
                 hops=origin.hops + 1,
             ),
         )

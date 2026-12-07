@@ -21,7 +21,6 @@ from tanuki.services.health import HealthService
 from tanuki.services.subscription import SubscriptionService
 from tanuki.tools.base import Tool
 from tanuki.tools.bot import BotTool
-from tanuki.tools.event import EventTool
 from tanuki.tools.profile import ProfileTool
 from tanuki.tools.subscription import SubscriptionTool
 from tanuki.tools.toolbox import Toolbox
@@ -52,7 +51,6 @@ def build_conversation(
     core: list[Tool] = [
         BotTool(db=db, registry=registry),
         ProfileTool(db=db, registry=registry),
-        EventTool(),
         SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.registry),
     ]
     plugins = [

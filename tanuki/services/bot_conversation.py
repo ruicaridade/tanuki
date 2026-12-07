@@ -2,7 +2,6 @@ from collections.abc import AsyncIterator
 from typing import override
 from uuid import uuid7
 
-from tanuki.lib.builtins import STAY_SILENT
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.models.bot import Bot
 from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol, BotToolProtocol, BotTurnProtocol
@@ -17,7 +16,7 @@ from tanuki.schema.harness import (
     HarnessToolCall,
     HarnessTurn,
 )
-from tanuki.schema.turn import TurnReply
+from tanuki.schema.turn import TurnReply, parse_turn_reply
 from tanuki.tools.base import ToolContext
 
 MAX_TOOL_ROUNDS = 8
@@ -50,22 +49,19 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             connected=await self.subscriptions.connected_plugins(bot=bot),
             events=self.events,
         )
-        turn, _ = await self._converse(context=context, system_context=None, text=message.text)
+        turn = await self._converse(context=context, system_context=None, text=message.text)
         return BotMessageDetail(session_id=session_id, text=turn.text, stop_reason=turn.stop_reason)
 
     @override
     async def take_turn(self, context: ToolContext, system_context: str, text: str) -> TurnReply:
-        turn, called = await self._converse(context=context, system_context=system_context, text=text)
-        return TurnReply(text=turn.text, silent=STAY_SILENT in called)
+        turn = await self._converse(context=context, system_context=system_context, text=text)
+        return parse_turn_reply(text=turn.text)
 
-    async def _converse(
-        self, context: ToolContext, system_context: str | None, text: str
-    ) -> tuple[HarnessTurn, set[str]]:
+    async def _converse(self, context: ToolContext, system_context: str | None, text: str) -> HarnessTurn:
         bot = context.bot
         await self.registry.ensure_ready(bot=bot)
         system_prompt = render(template=BOT_TEMPLATE, bot=bot, context=system_context)
         functions = self.tools.describe(context=context)
-        called: set[str] = set()
 
         turn = await _collect(
             events=self.turns.send_text(
@@ -82,7 +78,6 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             if turn.stop_reason is not HarnessStopReason.TOOL_USE or not turn.tool_calls:
                 break
 
-            called.update(call.name for call in turn.tool_calls)
             results = [await self.tools.run_tool(context=context, call=call) for call in turn.tool_calls]
 
             turn = await _collect(
@@ -96,7 +91,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 ),
             )
 
-        return turn, called
+        return turn
 
 
 async def _collect(events: AsyncIterator[HarnessStreamEvent]) -> HarnessTurn:

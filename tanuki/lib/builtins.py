@@ -6,8 +6,6 @@ from tanuki.schema.bot import BotCreate
 from tanuki.tools.base import Tool
 from tanuki.tools.bot import BotTool
 
-STAY_SILENT = "stay_silent"
-
 
 @dataclass(frozen=True)
 class BuiltinBot:
