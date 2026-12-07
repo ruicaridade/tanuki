@@ -1,5 +1,6 @@
 import logging
 from typing import override
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -7,11 +8,12 @@ from tanuki.errors.bot import BotExistsError, BotNotFoundError, BotNotReadyError
 from tanuki.errors.harness import HarnessProvisionError
 from tanuki.lib.builtins import BUILTIN_BOTS, BuiltinBot
 from tanuki.models.bot import Bot
-from tanuki.proto.bot import BotRegistryProtocol
+from tanuki.proto.bot import BotProvisionProtocol, BotRegistryProtocol
+from tanuki.proto.event import EventSinkProtocol
 from tanuki.proto.harness import HarnessProvisionProtocol
-from tanuki.proto.slack import BotSlackProtocol
 from tanuki.queries import bot as bots
 from tanuki.schema.bot import BotCreate, BotPatch, BotProfilePatch, BotStatus
+from tanuki.schema.events.bot import BotCreated, BotDeleted, BotUpdated
 from tanuki.schema.harness import HarnessState, HarnessStatus
 
 PENDING_STATUSES = (BotStatus.CREATING, BotStatus.UPDATING)
@@ -28,17 +30,17 @@ HARNESS_STATUSES = {
 logger = logging.getLogger(__name__)
 
 
-class BotService(BotRegistryProtocol):
+class BotService(BotRegistryProtocol, BotProvisionProtocol):
     def __init__(
         self,
         db: AsyncSession,
         provisioner: HarnessProvisionProtocol,
-        slack: BotSlackProtocol,
+        events: EventSinkProtocol,
         default_model_id: str,
     ) -> None:
         self.db = db
         self.provisioner = provisioner
-        self.slack = slack
+        self.events = events
         self.default_model_id = default_model_id
 
     @override
@@ -60,6 +62,15 @@ class BotService(BotRegistryProtocol):
         return bot
 
     @override
+    async def find_bot(self, bot_id: UUID) -> Bot | None:
+        if not await bots.exists_bot_id(db=self.db, bot_id=bot_id):
+            return None
+
+        bot = await bots.get_bot_by_id(db=self.db, bot_id=bot_id)
+        await self._refresh_pending(bot=bot)
+        return bot
+
+    @override
     async def create_bot(self, draft: BotCreate) -> Bot:
         if draft.name in BUILTIN_BOTS or await bots.exists_bot(db=self.db, name=draft.name):
             raise BotExistsError(name=draft.name)
@@ -74,8 +85,7 @@ class BotService(BotRegistryProtocol):
             config=draft.config,
             builtin=False,
         )
-
-        await self._provision(bot=bot)
+        await self.events.emit(event=BotCreated(bot_id=bot.id, name=bot.name))
         return bot
 
     @override
@@ -87,7 +97,7 @@ class BotService(BotRegistryProtocol):
         model_id = bot.model_id if changes.model_id is None else changes.model_id
         model_changed = model_id != bot.model_id
 
-        await bots.update_bot_definition(
+        updated = await bots.update_bot_definition(
             db=self.db,
             bot=bot,
             name=bot.name if changes.name is None else changes.name,
@@ -97,12 +107,10 @@ class BotService(BotRegistryProtocol):
             tools=bot.tools if changes.tools is None else [tool.value for tool in changes.tools],
             config=bot.config if changes.config is None else changes.config,
         )
-        await self.slack.update_bot_apps(bot=bot)
-
-        if model_changed:
-            await self._provision(bot=bot)
-
-        return bot
+        await self.events.emit(
+            event=BotUpdated(bot_id=bot.id, name=updated.name, harness_changed=model_changed)
+        )
+        return updated
 
     @override
     async def update_profile(self, bot: Bot, profile: BotProfilePatch) -> Bot:
@@ -121,7 +129,7 @@ class BotService(BotRegistryProtocol):
             tools=bot.tools,
             config=bot.config if profile.config is None else profile.config,
         )
-        await self.slack.update_bot_apps(bot=updated)
+        await self.events.emit(event=BotUpdated(bot_id=bot.id, name=updated.name, harness_changed=False))
         return updated
 
     @override
@@ -129,12 +137,9 @@ class BotService(BotRegistryProtocol):
         if bot.builtin:
             raise BuiltinBotError(name=bot.name)
 
-        await self.slack.delete_bot_apps(bot=bot)
-
-        if bot.harness_id is not None:
-            await self.provisioner.delete_harness(bot=bot)
-
+        deleted = BotDeleted(bot_id=bot.id, name=bot.name, harness_id=bot.harness_id)
         await bots.delete_bot(db=self.db, bot=bot)
+        await self.events.emit(event=deleted)
 
     @override
     async def ensure_ready(self, bot: Bot) -> None:
@@ -147,6 +152,31 @@ class BotService(BotRegistryProtocol):
     async def sync_builtins(self) -> None:
         for builtin in BUILTIN_BOTS.values():
             await self._sync_builtin(builtin=builtin)
+
+    @override
+    async def provision(self, bot: Bot) -> None:
+        try:
+            if bot.harness_id is None:
+                state = await self.provisioner.create_harness(bot=bot)
+            else:
+                state = await self.provisioner.update_harness(bot=bot)
+        except HarnessProvisionError as error:
+            logger.warning("bot harness provisioning failed", extra={"bot": bot.name, "reason": error.reason})
+            await bots.update_bot_harness(
+                db=self.db,
+                bot=bot,
+                status=BotStatus.FAILED,
+                failure_reason=error.reason,
+                harness_id=bot.harness_id,
+                harness_arn=bot.harness_arn,
+            )
+            return
+
+        await self._record(bot=bot, state=state)
+
+    @override
+    async def remove_harness(self, harness_id: str) -> None:
+        await self.provisioner.delete_harness(harness_id=harness_id)
 
     async def _sync_builtin(self, builtin: BuiltinBot) -> None:
         draft = builtin.draft
@@ -164,7 +194,7 @@ class BotService(BotRegistryProtocol):
                 config=draft.config,
                 builtin=True,
             )
-            await self._provision(bot=bot)
+            await self.events.emit(event=BotCreated(bot_id=bot.id, name=bot.name))
             return
 
         bot = await bots.get_bot(db=self.db, name=draft.name)
@@ -190,9 +220,11 @@ class BotService(BotRegistryProtocol):
             tools=tools,
             config=draft.config,
         )
-
-        if not model_unchanged or not harness_healthy:
-            await self._provision(bot=bot)
+        await self.events.emit(
+            event=BotUpdated(
+                bot_id=bot.id, name=bot.name, harness_changed=not model_unchanged or not harness_healthy
+            ),
+        )
 
     async def _require_free_name(self, bot: Bot, name: str | None) -> None:
         if name is None or name == bot.name:
@@ -200,26 +232,6 @@ class BotService(BotRegistryProtocol):
 
         if name in BUILTIN_BOTS or await bots.exists_bot(db=self.db, name=name):
             raise BotExistsError(name=name)
-
-    async def _provision(self, bot: Bot) -> None:
-        try:
-            if bot.harness_id is None:
-                state = await self.provisioner.create_harness(bot=bot)
-            else:
-                state = await self.provisioner.update_harness(bot=bot)
-        except HarnessProvisionError as error:
-            logger.warning("bot harness provisioning failed", extra={"bot": bot.name, "reason": error.reason})
-            await bots.update_bot_harness(
-                db=self.db,
-                bot=bot,
-                status=BotStatus.FAILED,
-                failure_reason=error.reason,
-                harness_id=bot.harness_id,
-                harness_arn=bot.harness_arn,
-            )
-            return
-
-        await self._record(bot=bot, state=state)
 
     async def _refresh_pending(self, bot: Bot) -> None:
         if bot.status not in PENDING_STATUSES or bot.harness_id is None:

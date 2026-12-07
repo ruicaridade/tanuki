@@ -1,0 +1,48 @@
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from tanuki.proto.subscription import SubscriptionCatalogProtocol, SubscriptionManageProtocol
+from tanuki.schema.subscription import (
+    SubscriptionCreate,
+    SubscriptionDelete,
+    SubscriptionDetail,
+    SubscriptionTypeListItem,
+)
+from tanuki.tools.base import Tool, ToolContext, tool
+
+
+class SubscriptionTool(Tool):
+    def __init__(
+        self,
+        db: AsyncSession,
+        subscriptions: SubscriptionManageProtocol,
+        catalog: SubscriptionCatalogProtocol,
+    ) -> None:
+        self.db = db
+        self.subscriptions = subscriptions
+        self.catalog = catalog
+
+    @tool("List the kinds of events you can subscribe to, with the fields a filter can use.")
+    async def list_event_types(self) -> list[SubscriptionTypeListItem]:
+        return self.catalog.subscribable_types()
+
+    @tool("List your subscriptions: the events that start a turn for you without anyone mentioning you.")
+    async def list_subscriptions(self, context: ToolContext) -> list[SubscriptionDetail]:
+        found = await self.subscriptions.list_subscriptions(bot=context.bot)
+        return [SubscriptionDetail.model_validate(subscription) for subscription in found]
+
+    @tool(
+        "Subscribe to events, so each matching event starts a turn for you. Filter on the event's fields, "
+        "for example channel_id equals the channel you were asked about, and put what to do in instruction. "
+        "Set delivery to none when your reply shouldn't be posted where the event happened."
+    )
+    async def subscribe(self, context: ToolContext, draft: SubscriptionCreate) -> SubscriptionDetail:
+        created = await self.subscriptions.subscribe(
+            bot=context.bot, draft=draft, created_by=context.actor_id
+        )
+        return SubscriptionDetail.model_validate(created)
+
+    @tool("Remove one of your subscriptions.")
+    async def unsubscribe(self, context: ToolContext, target: SubscriptionDelete) -> list[SubscriptionDetail]:
+        await self.subscriptions.unsubscribe(bot=context.bot, subscription_id=target.subscription_id)
+        found = await self.subscriptions.list_subscriptions(bot=context.bot)
+        return [SubscriptionDetail.model_validate(subscription) for subscription in found]

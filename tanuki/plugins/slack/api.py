@@ -7,9 +7,9 @@ from slack_sdk.errors import SlackApiError, SlackClientError
 from slack_sdk.web.async_client import AsyncWebClient
 from slack_sdk.web.async_slack_response import AsyncSlackResponse
 
-from tanuki.errors.slack import SlackApiCallError
-from tanuki.proto.slack import SlackApiProtocol
-from tanuki.schema.slack import (
+from tanuki.plugins.slack.errors import SlackApiCallError
+from tanuki.plugins.slack.proto import SlackApiProtocol
+from tanuki.plugins.slack.schema import (
     SlackAppCreation,
     SlackErrorDetail,
     SlackInstallation,
@@ -79,6 +79,14 @@ class SlackApiService(SlackApiProtocol):
             token=token, channel_id=channel, thread_ts=thread_ts, status=status
         )
         await _call(request=request)
+
+    @override
+    async def add_reaction(self, token: str, channel: str, ts: str, name: str) -> None:
+        await _call(request=self.client.reactions_add(token=token, channel=channel, timestamp=ts, name=name))
+
+    @override
+    async def read_history(self, token: str, channel: str) -> None:
+        await _call(request=self.client.conversations_history(token=token, channel=channel, limit=1))
 
     @override
     async def list_replies(self, token: str, channel: str, ts: str, limit: int) -> list[SlackThreadMessage]:

@@ -1,147 +1,101 @@
-from typing import TYPE_CHECKING, Annotated
+from typing import Annotated
 
 from fastapi import Depends
-from slack_sdk.web.async_client import AsyncWebClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.database import CurrentDatabaseState, Database
-from tanuki.lib.harness import CurrentTanukiState
-from tanuki.lib.settings import TanukiSettings
+from tanuki.lib.harness import CurrentRuntime
+from tanuki.lib.runtime import TanukiRuntime
 from tanuki.models.bot import Bot
-from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol, BotToolProtocol
-from tanuki.proto.event import DeliveryRunProtocol, EventIntakeProtocol
-from tanuki.proto.harness import HarnessTurnProtocol
+from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol
+from tanuki.proto.event import EventSinkProtocol
 from tanuki.proto.health import HealthProbeProtocol
-from tanuki.proto.slack import SlackAppProtocol, SlackSyncProtocol, SlackWorkspaceProtocol
+from tanuki.proto.subscription import SubscriptionManageProtocol
 from tanuki.schema.bot import BotName
 from tanuki.services.bot import BotService
 from tanuki.services.bot_conversation import BotConversationService
-from tanuki.services.delivery import DeliveryService
-from tanuki.services.event import EventService
+from tanuki.services.event_sink import StoreEventSink
 from tanuki.services.harness_control import HarnessControlService
 from tanuki.services.harness_turn import HarnessTurnService
 from tanuki.services.health import HealthService
-from tanuki.services.secret import SecretService
-from tanuki.services.slack import SlackService
-from tanuki.services.slack_api import SlackApiService
+from tanuki.services.subscription import SubscriptionService
+from tanuki.tools.base import Tool
 from tanuki.tools.bot import BotTool
 from tanuki.tools.event import EventTool
 from tanuki.tools.profile import ProfileTool
+from tanuki.tools.subscription import SubscriptionTool
 from tanuki.tools.toolbox import Toolbox
 
-if TYPE_CHECKING:
-    from types_aiobotocore_bedrock_agentcore import BedrockAgentCoreClient
-    from types_aiobotocore_bedrock_agentcore_control import BedrockAgentCoreControlClient
+
+def build_bot_service(db: AsyncSession, runtime: TanukiRuntime, events: EventSinkProtocol) -> BotService:
+    settings = runtime.settings
+    provisioner = HarnessControlService(
+        client=runtime.control_client,
+        execution_role_arn=settings.harness_role_arn,
+        default_model_id=settings.default_model_id,
+        default_model_request_fields=settings.default_model_request_fields,
+    )
+    return BotService(
+        db=db, provisioner=provisioner, events=events, default_model_id=settings.default_model_id
+    )
+
+
+def build_subscriptions(db: AsyncSession, runtime: TanukiRuntime) -> SubscriptionService:
+    return SubscriptionService(db=db, catalog=runtime.registry)
+
+
+def build_conversation(
+    db: AsyncSession, runtime: TanukiRuntime, events: EventSinkProtocol
+) -> BotConversationService:
+    registry = build_bot_service(db=db, runtime=runtime, events=events)
+    subscriptions = build_subscriptions(db=db, runtime=runtime)
+    core: list[Tool] = [
+        BotTool(db=db, registry=registry),
+        ProfileTool(db=db, registry=registry),
+        EventTool(),
+        SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.registry),
+    ]
+    plugins = [
+        tool for plugin in runtime.registry.plugins.values() for tool in plugin.tools(db=db, runtime=runtime)
+    ]
+    return BotConversationService(
+        registry=registry,
+        turns=HarnessTurnService(client=runtime.harness_client),
+        tools=Toolbox(tools=[*core, *plugins]),
+        subscriptions=subscriptions,
+        events=events,
+    )
 
 
 def get_health_service(db: Database, state: CurrentDatabaseState) -> HealthProbeProtocol:
     return HealthService(db=db, migration_heads=state["migration_heads"])
 
 
-def get_harness_turns(state: CurrentTanukiState) -> HarnessTurnProtocol:
-    return HarnessTurnService(client=state["harness_client"])
-
-
-def build_slack(db: AsyncSession, client: AsyncWebClient, settings: TanukiSettings) -> SlackService:
-    return SlackService(
-        db=db,
-        api=SlackApiService(client=client),
-        secrets=SecretService(key=settings.secret_key),
-        public_url=settings.public_url,
-    )
-
-
-def build_slack_sync(db: AsyncSession, client: AsyncWebClient, settings: TanukiSettings) -> SlackSyncProtocol:
-    return build_slack(db=db, client=client, settings=settings)
-
-
-def build_bot_registry(
-    db: AsyncSession,
-    control_client: BedrockAgentCoreControlClient,
-    slack_client: AsyncWebClient,
-    settings: TanukiSettings,
-) -> BotRegistryProtocol:
-    provisioner = HarnessControlService(
-        client=control_client,
-        execution_role_arn=settings.harness_role_arn,
-        default_model_id=settings.default_model_id,
-        default_model_request_fields=settings.default_model_request_fields,
-    )
-    return BotService(
-        db=db,
-        provisioner=provisioner,
-        slack=build_slack(db=db, client=slack_client, settings=settings),
-        default_model_id=settings.default_model_id,
-    )
-
-
-def build_toolbox(db: AsyncSession, registry: BotRegistryProtocol) -> BotToolProtocol:
-    return Toolbox(
-        tools=[
-            BotTool(db=db, registry=registry),
-            ProfileTool(db=db, registry=registry),
-            EventTool(),
-        ],
-    )
-
-
-def build_delivery_runner(
-    db: AsyncSession,
-    harness_client: BedrockAgentCoreClient,
-    control_client: BedrockAgentCoreControlClient,
-    slack_client: AsyncWebClient,
-    settings: TanukiSettings,
-) -> DeliveryRunProtocol:
-    registry = build_bot_registry(
-        db=db, control_client=control_client, slack_client=slack_client, settings=settings
-    )
-    conversation = BotConversationService(
-        registry=registry,
-        turns=HarnessTurnService(client=harness_client),
-        tools=build_toolbox(db=db, registry=registry),
-    )
-    return DeliveryService(
-        db=db,
-        conversation=conversation,
-        messenger=build_slack(db=db, client=slack_client, settings=settings),
-        bot_limit=settings.worker_bot_concurrency,
-    )
-
-
-def get_bot_registry(db: Database, state: CurrentTanukiState) -> BotRegistryProtocol:
-    return build_bot_registry(
-        db=db,
-        control_client=state["control_client"],
-        slack_client=state["slack_client"],
-        settings=state["settings"],
-    )
-
-
-def get_slack_workspaces(db: Database, state: CurrentTanukiState) -> SlackWorkspaceProtocol:
-    return build_slack(db=db, client=state["slack_client"], settings=state["settings"])
-
-
-def get_slack_apps(db: Database, state: CurrentTanukiState) -> SlackAppProtocol:
-    return build_slack(db=db, client=state["slack_client"], settings=state["settings"])
-
-
-def get_event_intake(db: Database) -> EventIntakeProtocol:
-    return EventService(db=db)
+def get_event_sink(db: Database, runtime: CurrentRuntime) -> EventSinkProtocol:
+    return StoreEventSink(db=db, store=runtime.store)
 
 
 HealthProbeDep = Annotated[HealthProbeProtocol, Depends(get_health_service)]
+EventSinkDep = Annotated[EventSinkProtocol, Depends(get_event_sink)]
+
+
+def get_bot_registry(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> BotRegistryProtocol:
+    return build_bot_service(db=db, runtime=runtime, events=events)
+
+
+def get_subscriptions(db: Database, runtime: CurrentRuntime) -> SubscriptionManageProtocol:
+    return build_subscriptions(db=db, runtime=runtime)
+
+
+def get_bot_conversation(
+    db: Database, runtime: CurrentRuntime, events: EventSinkDep
+) -> BotConversationProtocol:
+    return build_conversation(db=db, runtime=runtime, events=events)
+
+
 BotRegistryDep = Annotated[BotRegistryProtocol, Depends(get_bot_registry)]
-HarnessTurnDep = Annotated[HarnessTurnProtocol, Depends(get_harness_turns)]
-SlackWorkspaceDep = Annotated[SlackWorkspaceProtocol, Depends(get_slack_workspaces)]
-SlackAppDep = Annotated[SlackAppProtocol, Depends(get_slack_apps)]
-EventIntakeDep = Annotated[EventIntakeProtocol, Depends(get_event_intake)]
-
-
-def get_bot_tools(db: Database, registry: BotRegistryDep) -> BotToolProtocol:
-    return build_toolbox(db=db, registry=registry)
-
-
-BotToolDep = Annotated[BotToolProtocol, Depends(get_bot_tools)]
+SubscriptionDep = Annotated[SubscriptionManageProtocol, Depends(get_subscriptions)]
+BotConversationDep = Annotated[BotConversationProtocol, Depends(get_bot_conversation)]
 
 
 async def get_current_bot(name: BotName, registry: BotRegistryDep) -> Bot:
@@ -149,14 +103,3 @@ async def get_current_bot(name: BotName, registry: BotRegistryDep) -> Bot:
 
 
 CurrentBot = Annotated[Bot, Depends(get_current_bot)]
-
-
-def get_bot_conversation(
-    registry: BotRegistryDep,
-    turns: HarnessTurnDep,
-    tools: BotToolDep,
-) -> BotConversationProtocol:
-    return BotConversationService(registry=registry, turns=turns, tools=tools)
-
-
-BotConversationDep = Annotated[BotConversationProtocol, Depends(get_bot_conversation)]

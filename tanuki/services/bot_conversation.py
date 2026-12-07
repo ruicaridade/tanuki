@@ -5,15 +5,11 @@ from uuid import uuid7
 from tanuki.lib.builtins import STAY_SILENT
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.models.bot import Bot
-from tanuki.proto.bot import (
-    BotConversationProtocol,
-    BotEventConversationProtocol,
-    BotRegistryProtocol,
-    BotToolProtocol,
-)
+from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol, BotToolProtocol, BotTurnProtocol
+from tanuki.proto.event import EventSinkProtocol
 from tanuki.proto.harness import HarnessTurnProtocol
-from tanuki.schema.bot import BotChannel, BotMessageCreate, BotMessageDetail
-from tanuki.schema.delivery import EventReply
+from tanuki.proto.subscription import SubscriptionManageProtocol
+from tanuki.schema.bot import BotMessageCreate, BotMessageDetail
 from tanuki.schema.harness import (
     HarnessRole,
     HarnessStopReason,
@@ -21,69 +17,63 @@ from tanuki.schema.harness import (
     HarnessToolCall,
     HarnessTurn,
 )
+from tanuki.schema.turn import TurnReply
+from tanuki.tools.base import ToolContext
 
 MAX_TOOL_ROUNDS = 8
 
 
-class BotConversationService(BotConversationProtocol, BotEventConversationProtocol):
+class BotConversationService(BotConversationProtocol, BotTurnProtocol):
     def __init__(
         self,
         registry: BotRegistryProtocol,
         turns: HarnessTurnProtocol,
         tools: BotToolProtocol,
+        subscriptions: SubscriptionManageProtocol,
+        events: EventSinkProtocol,
     ) -> None:
         self.registry = registry
         self.turns = turns
         self.tools = tools
+        self.subscriptions = subscriptions
+        self.events = events
 
     @override
     async def send_message(self, bot: Bot, message: BotMessageCreate) -> BotMessageDetail:
         session_id = message.session_id or f"tanuki-{uuid7().hex}"
-        turn, _ = await self._converse(
+        context = ToolContext(
             bot=bot,
             session_id=session_id,
             actor_id=message.actor_id,
-            channel=BotChannel.API,
-            context=None,
-            text=message.text,
+            origin=None,
+            origin_plugin=None,
+            connected=await self.subscriptions.connected_plugins(bot=bot),
+            events=self.events,
         )
+        turn, _ = await self._converse(context=context, system_context=None, text=message.text)
         return BotMessageDetail(session_id=session_id, text=turn.text, stop_reason=turn.stop_reason)
 
     @override
-    async def answer_event(
-        self, bot: Bot, session_id: str, actor_id: str, context: str, text: str
-    ) -> EventReply:
-        turn, called = await self._converse(
-            bot=bot,
-            session_id=session_id,
-            actor_id=actor_id,
-            channel=BotChannel.EVENT,
-            context=context,
-            text=text,
-        )
-        return EventReply(text=turn.text, silent=STAY_SILENT in called)
+    async def take_turn(self, context: ToolContext, system_context: str, text: str) -> TurnReply:
+        turn, called = await self._converse(context=context, system_context=system_context, text=text)
+        return TurnReply(text=turn.text, silent=STAY_SILENT in called)
 
     async def _converse(
-        self,
-        *,
-        bot: Bot,
-        session_id: str,
-        actor_id: str,
-        channel: BotChannel,
-        context: str | None,
-        text: str,
+        self, context: ToolContext, system_context: str | None, text: str
     ) -> tuple[HarnessTurn, set[str]]:
+        bot = context.bot
         await self.registry.ensure_ready(bot=bot)
-        system_prompt = render(template=BOT_TEMPLATE, bot=bot, context=context)
+        system_prompt = render(template=BOT_TEMPLATE, bot=bot, context=system_context)
+        functions = self.tools.describe(context=context)
         called: set[str] = set()
 
         turn = await _collect(
             events=self.turns.send_text(
                 bot=bot,
-                session_id=session_id,
-                actor_id=actor_id,
+                session_id=context.session_id,
+                actor_id=context.actor_id,
                 system_prompt=system_prompt,
-                channel=channel,
+                functions=functions,
                 text=text,
             ),
         )
@@ -93,18 +83,15 @@ class BotConversationService(BotConversationProtocol, BotEventConversationProtoc
                 break
 
             called.update(call.name for call in turn.tool_calls)
-            results = [
-                await self.tools.run_tool(bot=bot, session_id=session_id, channel=channel, call=call)
-                for call in turn.tool_calls
-            ]
+            results = [await self.tools.run_tool(context=context, call=call) for call in turn.tool_calls]
 
             turn = await _collect(
                 events=self.turns.send_tool_results(
                     bot=bot,
-                    session_id=session_id,
-                    actor_id=actor_id,
+                    session_id=context.session_id,
+                    actor_id=context.actor_id,
                     system_prompt=system_prompt,
-                    channel=channel,
+                    functions=functions,
                     results=results,
                 ),
             )

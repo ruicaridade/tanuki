@@ -7,7 +7,6 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 - Keep everything async: routes, dependencies, database sessions, model runs and migrations. Never block the event loop; use an async client or library, not a sync one wrapped in a thread.
 - Use full words for names and keyword arguments for every call except `self`. Separate validation, setup, work and error handling with blank lines.
 - Exceptions live in `tanuki/errors`, one module per feature, and subclass `TanukiError`. Errors that reach HTTP clients subclass `HttpError` and override `status_code` and `detail`; `tanuki/routers/errors.py` has the only handler.
-- Events live in `tanuki/schema/events`, one module per source; `Event` in `base.py` is the discriminated union of them all.
 - Parse data that crosses a process boundary (HTTP, WebSocket, model output, environment) into Pydantic models in `tanuki/schema`. Never use raw dicts or Any, everything must be typed.
 - Name schemas `<Resource><Role>`: `Create` for creation input, `Update` for full updates, `Patch` for partial updates, `Detail` for one resource out, `ListItem` for list entries, as in `BotCreate` and `BotDetail`.
 
@@ -17,8 +16,25 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 - Services in `tanuki/services` hold business logic and call queries. They never build statements or import other services.
 - Services are classes with constructor-injected dependencies. They inherit the Protocols in `tanuki/proto` they implement, whose methods are `@abstractmethod`. Name a Protocol for the capability its consumer needs, not for the service behind it, and inject other services as Protocols.
 - Routers get services through `Depends`, annotated with the Protocol. A router may call a query directly for simple logic.
-- Only entry points commit, once, at the end: routers, tools, `tanuki/sync.py` and the worker in `tanuki/worker.py`, which commits once per claim and once per delivery. Never run background loops in the API process; use the worker or a job. Queries flush after writing.
-- Tools in `tanuki/tools` are the harness's endpoints. They subclass `Tool`, get the session and services through the constructor, and every public async method is a tool the model sees. Describe each with `@describe`; it takes at most one schema plus an optional `ToolContext` and returns a schema. `tanuki/tools/toolbox.py` is the only translation to the harness, and `tanuki/lib/builtins.py` decides which tools each bot gets on each channel.
+- Only entry points commit, once, at the end: routers and the dispatcher, which commits once per invocation. Hooks, tools and services never commit. Queries flush after writing.
+
+## Events
+
+- Everything that happens is an `Event` appended to the event store; `tanuki/lib/dispatcher.py` runs the hooks that match it inside the API process. Never start other background loops; react to an event or a `Schedule` instead.
+- Name event types `<source>.<noun>.<past participle>`, as in `bot.turn.completed`. Events are frozen; give an event a `key` when a retry or a second replica could emit it twice.
+- Hooks are `@hook(EventType, when=..., keys=..., attempts=...)` methods on a plugin taking `(event, context)`. Delivery is at least once, so hooks must tolerate running twice. Emit follow-ups with `context.emit` so they commit with the hook and carry its causation, correlation and trace; raise `Retry` or `Fail` to control what happens next.
+- Bots react to `Conversational` events through subscriptions, data-defined hooks that start a turn. Plugins never start turns themselves.
+
+## Plugins
+
+- A plugin is a `Plugin` subclass registered as an instance in `tanuki/main.py`. Core never imports a plugin. Core hooks are plugins too, in `tanuki/hooks`.
+- An integration lives entirely in `tanuki/plugins/<name>/`: its models, queries, schema, events, errors, protos, services, prompts, router and tools. Its tables join the shared migration tree and never hold a foreign key to core tables.
+- Ingress goes through `POST /events/<plugin>` to the plugin's `EventSource.receive`, which only verifies and parses. Other routes go under `/plugins/<name>`.
+
+## Tools
+
+- Tools in `tanuki/tools` and in plugins are the harness's endpoints. They subclass `Tool`, get services through the constructor, and every public async method is a tool the model sees. Declare each with `@tool(description, scope=...)`; it takes at most one schema plus an optional `ToolContext` and returns a schema.
+- `tanuki/tools/toolbox.py` is the only translation to the harness. `restricted` tools reach only the bots `tanuki/lib/builtins.py` grants them to.
 
 ## Health probes
 
@@ -26,15 +42,15 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 
 ## Database
 
-- Models live in `tanuki/models` and subclass `TanukiBase`.
+- Models live in `tanuki/models` or a plugin's `models.py` and subclass `TanukiBase`.
 - Relationships declare `lazy="raise"`. Queries load what the caller reads with explicit loader options.
 - After changing models, generate a migration with `make migration message="<change>"` and review it. Never edit a migration that has reached `main`; add a new one.
 
 ## Bots
 
-- Bots are rows in the `bots` table. Tanuki creates, updates and deletes each bot's AgentCore harness through the control API; never define harnesses in files or CDK. Built-in bots live in `tanuki/lib/builtins.py`, with prompts in `tanuki/prompts`, and `tanuki/sync.py` syncs them on every deploy. A pending bot's harness status is refreshed when the bot is read.
+- Bots are rows in the `bots` table. Hooks on bot events create, update and delete each bot's AgentCore harness through the control API; never define harnesses in files or CDK. Built-in bots live in `tanuki/lib/builtins.py`, with prompts in `tanuki/prompts`, and are synced on `tanuki.started`, which each deploy emits once.
 - Tanuki composes a bot's system prompt from its soul on every turn and passes it with the bot's tools and `allowedTools` as overrides; the harness itself holds only the model and memory. A bot's `config` column is parsed by `BotConfig`, and its `builtin_tools` are the only built-in harness tools the bot gets. Personal preferences live in AgentCore Memory under each person's actor id; never store them in Tanuki.
-- `infra/` holds only shared AWS resources: the harness execution role and Tanuki's IAM policy.
+- `infra/` holds only shared AWS resources: the harness execution role, the event archive bucket and Tanuki's IAM policy.
 
 ## Dependencies
 

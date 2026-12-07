@@ -1,17 +1,12 @@
 from abc import abstractmethod
 from typing import Protocol
+from uuid import UUID
 
 from tanuki.models.bot import Bot
-from tanuki.schema.bot import (
-    BotChannel,
-    BotCreate,
-    BotMessageCreate,
-    BotMessageDetail,
-    BotPatch,
-    BotProfilePatch,
-)
-from tanuki.schema.delivery import EventReply
-from tanuki.schema.harness import HarnessToolCall, HarnessToolResult
+from tanuki.schema.bot import BotCreate, BotMessageCreate, BotMessageDetail, BotPatch, BotProfilePatch
+from tanuki.schema.harness import HarnessFunction, HarnessToolCall, HarnessToolResult
+from tanuki.schema.turn import TurnReply
+from tanuki.tools.base import ToolContext
 
 
 class BotRegistryProtocol(Protocol):
@@ -20,6 +15,9 @@ class BotRegistryProtocol(Protocol):
 
     @abstractmethod
     async def get_bot(self, name: str) -> Bot: ...
+
+    @abstractmethod
+    async def find_bot(self, bot_id: UUID) -> Bot | None: ...
 
     @abstractmethod
     async def create_bot(self, draft: BotCreate) -> Bot: ...
@@ -36,15 +34,24 @@ class BotRegistryProtocol(Protocol):
     @abstractmethod
     async def ensure_ready(self, bot: Bot) -> None: ...
 
+
+class BotProvisionProtocol(Protocol):
     @abstractmethod
     async def sync_builtins(self) -> None: ...
+
+    @abstractmethod
+    async def provision(self, bot: Bot) -> None: ...
+
+    @abstractmethod
+    async def remove_harness(self, harness_id: str) -> None: ...
 
 
 class BotToolProtocol(Protocol):
     @abstractmethod
-    async def run_tool(
-        self, bot: Bot, session_id: str, channel: BotChannel, call: HarnessToolCall
-    ) -> HarnessToolResult: ...
+    def describe(self, context: ToolContext) -> list[HarnessFunction]: ...
+
+    @abstractmethod
+    async def run_tool(self, context: ToolContext, call: HarnessToolCall) -> HarnessToolResult: ...
 
 
 class BotConversationProtocol(Protocol):
@@ -52,8 +59,6 @@ class BotConversationProtocol(Protocol):
     async def send_message(self, bot: Bot, message: BotMessageCreate) -> BotMessageDetail: ...
 
 
-class BotEventConversationProtocol(Protocol):
+class BotTurnProtocol(Protocol):
     @abstractmethod
-    async def answer_event(
-        self, bot: Bot, session_id: str, actor_id: str, context: str, text: str
-    ) -> EventReply: ...
+    async def take_turn(self, context: ToolContext, system_context: str, text: str) -> TurnReply: ...

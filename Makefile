@@ -1,4 +1,4 @@
-.PHONY: setup db build images push run worker sync infra migrate migration lint format typecheck check
+.PHONY: setup db build images push run infra migrate migration lint format typecheck check
 
 TAG ?= $(shell git rev-parse --short HEAD)
 
@@ -26,12 +26,6 @@ push:
 
 run:
 	uv run tanuki
-
-worker:
-	uv run tanuki-worker
-
-sync:
-	uv run tanuki-sync
 
 infra:
 	npm run --prefix infra cdk -- synth --quiet $(if $(CLUSTER),--context clusterName=$(CLUSTER))

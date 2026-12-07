@@ -11,6 +11,8 @@ SlackRefreshToken = Annotated[
     StringConstraints(strip_whitespace=True, max_length=2048, pattern=r"^xoxe-[\w.-]+$"),
 ]
 SlackTeamId = Annotated[str, StringConstraints(max_length=32, pattern=r"^[TE][A-Z0-9]+$")]
+SlackChannelId = Annotated[str, StringConstraints(max_length=32, pattern=r"^[CDG][A-Z0-9]+$")]
+SlackTimestamp = Annotated[str, StringConstraints(max_length=32, pattern=r"^\d+\.\d+$")]
 
 
 class SlackSchema(Schema):
@@ -207,3 +209,16 @@ class SlackThreadMessage(SlackSchema):
 
 class SlackReplies(SlackSchema):
     messages: list[SlackThreadMessage]
+
+
+class SlackMessageCreate(Schema):
+    team_id: SlackTeamId | None = None
+    channel_id: SlackChannelId
+    thread_ts: SlackTimestamp | None = None
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=12000)]
+
+
+class SlackMessageQueued(Schema):
+    team_id: str
+    channel_id: str
+    thread_ts: str | None

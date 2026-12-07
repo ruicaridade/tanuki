@@ -1,0 +1,26 @@
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+
+from tanuki.lib.registry import PluginRegistry
+from tanuki.lib.settings import TanukiSettings
+from tanuki.proto.event import ColdStorageProtocol, EventLookupProtocol, EventStoreProtocol
+
+if TYPE_CHECKING:
+    from types_aiobotocore_bedrock_agentcore import BedrockAgentCoreClient
+    from types_aiobotocore_bedrock_agentcore_control import BedrockAgentCoreControlClient
+
+
+@dataclass(frozen=True)
+class TanukiRuntime:
+    version: str
+    settings: TanukiSettings
+    engine: AsyncEngine
+    session_factory: async_sessionmaker[AsyncSession]
+    harness_client: BedrockAgentCoreClient
+    control_client: BedrockAgentCoreControlClient
+    cold_storage: ColdStorageProtocol | None
+    store: EventStoreProtocol
+    lookup: EventLookupProtocol
+    registry: PluginRegistry

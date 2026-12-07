@@ -1,7 +1,8 @@
-import { CfnOutput, Duration, Stack, type StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import { Repository, TagStatus } from 'aws-cdk-lib/aws-ecr';
 import { CfnPodIdentityAssociation } from 'aws-cdk-lib/aws-eks';
 import { Effect, ManagedPolicy, PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
+import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
 import { Construct } from 'constructs';
 
 const HARNESS_PREFIX = 'tanuki_';
@@ -111,6 +112,13 @@ export class TanukiStack extends Stack {
       }),
     );
 
+    const archive = new Bucket(this, 'ArchiveBucket', {
+      blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+      encryption: BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+
     const tanukiPolicy = new ManagedPolicy(this, 'TanukiPolicy', {
       description: 'Lets Tanuki manage and invoke its bot harnesses',
       statements: [
@@ -140,6 +148,10 @@ export class TanukiStack extends Stack {
             'bedrock-agentcore:GetWorkloadIdentity',
           ],
           resources: [`${agentCore}:*`],
+        }),
+        new PolicyStatement({
+          actions: ['s3:PutObject'],
+          resources: [archive.arnForObjects('events/*')],
         }),
         new PolicyStatement({
           effect: Effect.ALLOW,
@@ -180,5 +192,6 @@ export class TanukiStack extends Stack {
     new CfnOutput(this, 'TanukiPolicyArn', { value: tanukiPolicy.managedPolicyArn });
     new CfnOutput(this, 'TanukiRoleArn', { value: tanukiRole.roleArn });
     new CfnOutput(this, 'RepositoryUri', { value: repository.repositoryUri });
+    new CfnOutput(this, 'ArchiveBucketName', { value: archive.bucketName });
   }
 }

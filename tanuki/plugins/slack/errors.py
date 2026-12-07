@@ -42,6 +42,18 @@ class SlackSignatureError(HttpError):
     detail = "the request's Slack signature is missing or invalid"
 
 
+class SlackAppMissingError(TanukiError):
+    def __init__(self, team_id: str) -> None:
+        super().__init__(f"the bot has no installed Slack app in workspace {team_id}")
+        self.team_id = team_id
+
+
+class SlackTargetError(TanukiError):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
 class SlackApiCallError(TanukiError):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)

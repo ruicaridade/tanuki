@@ -46,4 +46,4 @@ ENV TANUKI_HOST=0.0.0.0
 
 EXPOSE 7434
 
-ENTRYPOINT ["python", "-m", "tanuki.app"]
+ENTRYPOINT ["python", "-m", "tanuki.main"]

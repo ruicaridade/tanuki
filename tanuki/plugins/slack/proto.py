@@ -1,19 +1,26 @@
 from abc import abstractmethod
 from typing import Protocol
+from uuid import UUID
 
 from tanuki.models.bot import Bot
-from tanuki.models.slack import SlackApp, SlackWorkspace
-from tanuki.schema.slack import (
+from tanuki.plugins.slack.events import SlackMessageReceived, SlackMessageRequested
+from tanuki.plugins.slack.models import SlackWorkspace
+from tanuki.plugins.slack.schema import (
     SlackAppCreation,
     SlackAppDetail,
     SlackEnvelope,
+    SlackEventCallback,
     SlackInstallation,
     SlackManifest,
     SlackManifestUpdate,
+    SlackMessageCreate,
     SlackThreadMessage,
     SlackTokenRotation,
     SlackWorkspaceCreate,
 )
+from tanuki.schema.events.base import Event
+from tanuki.schema.subscription import SubscriptionCreate, SubscriptionFilter
+from tanuki.schema.turn import TurnInput
 
 
 class SlackApiProtocol(Protocol):
@@ -39,6 +46,12 @@ class SlackApiProtocol(Protocol):
 
     @abstractmethod
     async def set_status(self, token: str, channel: str, thread_ts: str, status: str) -> None: ...
+
+    @abstractmethod
+    async def add_reaction(self, token: str, channel: str, ts: str, name: str) -> None: ...
+
+    @abstractmethod
+    async def read_history(self, token: str, channel: str) -> None: ...
 
     @abstractmethod
     async def list_replies(
@@ -70,38 +83,53 @@ class SlackAppProtocol(Protocol):
     @abstractmethod
     async def install_app(self, state: str, code: str | None, error: str | None) -> str: ...
 
+
+class SlackAppSyncProtocol(Protocol):
+    @abstractmethod
+    async def sync_apps(self) -> None: ...
+
+    @abstractmethod
+    async def update_bot_apps(self, bot_id: UUID) -> None: ...
+
+    @abstractmethod
+    async def delete_bot_apps(self, bot_id: UUID) -> None: ...
+
+
+class SlackIntakeProtocol(Protocol):
     @abstractmethod
     async def verify_event(
         self, body: bytes, timestamp: str | None, signature: str | None
     ) -> SlackEnvelope: ...
 
-
-class BotSlackProtocol(Protocol):
     @abstractmethod
-    async def update_bot_apps(self, bot: Bot) -> None: ...
+    async def read_message(self, callback: SlackEventCallback) -> SlackMessageReceived | None: ...
 
     @abstractmethod
-    async def delete_bot_apps(self, bot: Bot) -> None: ...
+    async def compose_turn(self, message: SlackMessageReceived, bot: Bot) -> TurnInput: ...
 
-
-class SlackSyncProtocol(Protocol):
     @abstractmethod
-    async def sync_apps(self) -> None: ...
+    async def check_observation(self, bot: Bot, event_filter: SubscriptionFilter) -> str | None: ...
+
+    @abstractmethod
+    def default_subscriptions(self, team_id: str, bot_user_id: str) -> list[SubscriptionCreate]: ...
 
 
 class SlackMessengerProtocol(Protocol):
     @abstractmethod
-    async def post_reply(
-        self, slack_app: SlackApp, channel: str, thread_ts: str | None, text: str
-    ) -> str: ...
+    async def post_message(
+        self, bot_id: UUID, team_id: str, channel_id: str, thread_ts: str | None, text: str
+    ) -> None: ...
 
     @abstractmethod
-    async def show_typing(self, slack_app: SlackApp, channel: str, thread_ts: str) -> None: ...
+    async def show_typing(self, bot_id: UUID, team_id: str, channel_id: str, thread_ts: str) -> bool: ...
 
     @abstractmethod
-    async def clear_typing(self, slack_app: SlackApp, channel: str, thread_ts: str) -> None: ...
+    async def clear_typing(self, bot_id: UUID, team_id: str, channel_id: str, thread_ts: str) -> None: ...
 
     @abstractmethod
-    async def read_thread(
-        self, slack_app: SlackApp, channel: str, thread_ts: str, after_ts: str | None, before_ts: str
-    ) -> list[SlackThreadMessage]: ...
+    async def add_reaction(self, bot_id: UUID, team_id: str, channel_id: str, ts: str, name: str) -> None: ...
+
+    @abstractmethod
+    async def plan_message(
+        self, bot: Bot, draft: SlackMessageCreate, origin: Event | None
+    ) -> SlackMessageRequested: ...

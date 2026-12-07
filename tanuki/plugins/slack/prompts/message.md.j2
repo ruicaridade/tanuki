@@ -6,4 +6,4 @@ Earlier in the thread:
 {% endfor %}
 
 {% endif %}
-{{ person(message.user_id) }}{{ " in a direct message" if reason == "direct" else " in <#" ~ message.channel_id ~ ">" }}: {{ message.text }}
+{{ person(message.user_id) }}{{ " in a direct message" if message.channel_type == "im" else " in <#" ~ message.channel_id ~ ">" }}: {{ message.text }}

@@ -1,0 +1,9 @@
+{{ source_context }}
+{% if instruction %}
+
+You subscribed to these events with this instruction: {{ instruction }}
+{% endif %}
+{% if hops > 0 %}
+
+This exchange between bots has used {{ hops }} of {{ hop_limit }} turns.{{ " This is your last reply in it, so wrap up instead of asking anything back." if hop_limit - hops == 1 else "" }}
+{% endif %}

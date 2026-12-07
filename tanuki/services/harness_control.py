@@ -80,9 +80,7 @@ class HarnessControlService(HarnessProvisionProtocol):
         return HarnessState.model_validate(response["harness"])
 
     @override
-    async def delete_harness(self, bot: Bot) -> None:
-        harness_id = _require_harness(bot=bot)
-
+    async def delete_harness(self, harness_id: str) -> None:
         try:
             await self.client.delete_harness(harnessId=harness_id)
         except ClientError as error:

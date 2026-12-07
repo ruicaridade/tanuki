@@ -1,6 +1,6 @@
 # Tanuki
 
-Tanuki runs AI bots on Amazon Bedrock AgentCore. Each bot is a row in Tanuki's database backed by an AgentCore harness that Tanuki creates and updates. The built-in `builder` bot creates bots through conversation. Tanuki also receives external events and relays messages between bots.
+Tanuki runs AI bots on Amazon Bedrock AgentCore. Each bot is a row in Tanuki's database backed by an AgentCore harness that Tanuki creates and updates. The built-in `builder` bot creates bots through conversation. Tanuki records what happens as events and lets bots subscribe to them, with Slack as the first plugin.
 
 ## Setup
 
@@ -12,7 +12,7 @@ make db
 make infra
 ```
 
-`make infra` deploys the harness execution role and the IAM policy Tanuki needs. Set `TANUKI_HARNESS_ROLE_ARN` in `.env` to the `HarnessRoleArn` it prints, and attach `TanukiPolicyArn` to the identity Tanuki runs as.
+`make infra` deploys the harness execution role, the event archive bucket and the IAM policy Tanuki needs. Set `TANUKI_HARNESS_ROLE_ARN` in `.env` to the `HarnessRoleArn` it prints and `TANUKI_ARCHIVE_BUCKET` to `ArchiveBucketName`, and attach `TanukiPolicyArn` to the identity Tanuki runs as.
 
 ## Build
 
@@ -25,9 +25,7 @@ make images
 
 ```sh
 make migrate
-make sync
 make run
-make worker
 ```
 
 Tanuki listens on <http://127.0.0.1:7434>. Once `GET /bots/builder` reports `ready`, talk to it:

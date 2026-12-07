@@ -7,8 +7,7 @@ from tanuki.errors.bot import BotNotReadyError
 from tanuki.errors.harness import HarnessInvokeError
 from tanuki.models.bot import Bot
 from tanuki.proto.harness import HarnessTurnProtocol
-from tanuki.schema.bot import BotChannel
-from tanuki.schema.harness import HarnessStreamEvent, HarnessToolResult
+from tanuki.schema.harness import HarnessFunction, HarnessStreamEvent, HarnessToolResult
 from tanuki.tools.toolbox import allowed_tools, harness_tools
 
 if TYPE_CHECKING:
@@ -28,7 +27,7 @@ class HarnessTurnService(HarnessTurnProtocol):
         session_id: str,
         actor_id: str,
         system_prompt: str,
-        channel: BotChannel,
+        functions: list[HarnessFunction],
         text: str,
     ) -> AsyncIterator[HarnessStreamEvent]:
         return self._invoke(
@@ -36,7 +35,7 @@ class HarnessTurnService(HarnessTurnProtocol):
             session_id=session_id,
             actor_id=actor_id,
             system_prompt=system_prompt,
-            channel=channel,
+            functions=functions,
             content=[{"text": text}],
         )
 
@@ -48,7 +47,7 @@ class HarnessTurnService(HarnessTurnProtocol):
         session_id: str,
         actor_id: str,
         system_prompt: str,
-        channel: BotChannel,
+        functions: list[HarnessFunction],
         results: list[HarnessToolResult],
     ) -> AsyncIterator[HarnessStreamEvent]:
         content: list[HarnessContentBlockTypeDef] = [
@@ -66,7 +65,7 @@ class HarnessTurnService(HarnessTurnProtocol):
             session_id=session_id,
             actor_id=actor_id,
             system_prompt=system_prompt,
-            channel=channel,
+            functions=functions,
             content=content,
         )
 
@@ -77,13 +76,13 @@ class HarnessTurnService(HarnessTurnProtocol):
         session_id: str,
         actor_id: str,
         system_prompt: str,
-        channel: BotChannel,
+        functions: list[HarnessFunction],
         content: list[HarnessContentBlockTypeDef],
     ) -> AsyncIterator[HarnessStreamEvent]:
         if bot.harness_arn is None:
             raise BotNotReadyError(name=bot.name, status=bot.status)
 
-        tools = harness_tools(bot=bot, channel=channel)
+        tools = harness_tools(bot=bot, functions=functions)
 
         try:
             response = await self.client.invoke_harness(

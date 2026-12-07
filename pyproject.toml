@@ -10,6 +10,9 @@ dependencies = [
   "cryptography>=51.0.1",
   "fastapi>=0.165",
   "jinja2>=3.1.6",
+  "opentelemetry-api>=1.45.3",
+  "opentelemetry-exporter-otlp-proto-http>=1.45.3",
+  "opentelemetry-sdk>=1.45.3",
   "pydantic>=2.12",
   "pydantic-settings>=2.16",
   "slack-sdk>=3.49.0",
@@ -18,16 +21,14 @@ dependencies = [
 ]
 
 [project.scripts]
-tanuki = "tanuki.app:run"
-tanuki-sync = "tanuki.sync:run"
-tanuki-worker = "tanuki.worker:run"
+tanuki = "tanuki.main:run"
 
 [dependency-groups]
 dev = [
   "prek>=0.6",
   "ruff>=0.17",
   "ty>=1.1",
-  "types-aiobotocore[bedrock-agentcore,bedrock-agentcore-control]>=3.10",
+  "types-aiobotocore[bedrock-agentcore,bedrock-agentcore-control,s3]>=3.10",
 ]
 
 [build-system]
@@ -61,6 +62,8 @@ ban-relative-imports = "all"
 "migrations/env.py" = ["E402"]
 "migrations/versions/*.py" = ["ERA001"]
 "tanuki/routers/*.py" = ["FAST003"]
+"tanuki/plugins/*/router.py" = ["FAST003"]
+"tanuki/lib/plugin.py" = ["N818"]
 
 [tool.ty.environment]
 python-version = "3.15"
@@ -69,7 +72,7 @@ python-version = "3.15"
 all = "error"
 
 [[tool.ty.overrides]]
-include = ["tanuki/models/**"]
+include = ["tanuki/models/**", "tanuki/plugins/*/models.py"]
 
 [tool.ty.overrides.rules]
 unsound-assignment = "ignore"

@@ -54,13 +54,11 @@ postgresql:
 migrations:
   enabled: true
 
-worker:
-  enabled: true
-  replicaCount: 1
-  concurrency: 4
+dispatch:
+  concurrency: 8
   botConcurrency: 2
-  terminationGracePeriodSeconds: 300
-  resources: {}
+
+archiveBucket: ""
 
 probes:
   startup:
@@ -78,7 +76,7 @@ probes:
 
 lifecycle:
   preStopSleepSeconds: 5
-  terminationGracePeriodSeconds: 30
+  terminationGracePeriodSeconds: 600
 
 serviceAccount:
   create: true

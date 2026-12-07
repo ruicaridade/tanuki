@@ -2,177 +2,211 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import and_, exists, func, or_, select
+from pydantic import JsonValue
+from sqlalchemy import and_, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, joinedload
 
-from tanuki.models.event import Delivery, EventRecord
-from tanuki.models.slack import SlackApp
-from tanuki.schema.delivery import DeliveryReason, DeliveryStatus
-from tanuki.schema.events.base import Event
+from tanuki.models.event import EventRecord, Invocation, InvocationKey
+from tanuki.schema.invocation import ConcurrencyKey, InvocationStatus
 
-FINISHED_STATUSES = (DeliveryStatus.ANSWERED, DeliveryStatus.SILENT)
+NOTIFY_CHANNEL = "tanuki_events"
+FINISHED_STATUSES = (InvocationStatus.DONE, InvocationStatus.FAILED)
 
 
-async def create_event(db: AsyncSession, *, key: str, payload: Event) -> None:
+async def create_event(
+    db: AsyncSession,
+    *,
+    event_id: UUID,
+    event_type: str,
+    key: str,
+    payload: dict[str, JsonValue],
+    occurred_at: datetime,
+    causation_id: UUID | None,
+    correlation_id: UUID,
+    trace_parent: str | None,
+    hops: int,
+) -> bool:
     statement = (
         insert(EventRecord)
-        .values(type=payload.type, key=key, payload=payload)
-        .on_conflict_do_nothing(index_elements=["key"])
+        .values(
+            id=event_id,
+            type=event_type,
+            key=key,
+            payload=payload,
+            occurred_at=occurred_at,
+            causation_id=causation_id,
+            correlation_id=correlation_id,
+            trace_parent=trace_parent,
+            hops=hops,
+        )
+        .on_conflict_do_nothing(index_elements=[EventRecord.key])
+        .returning(EventRecord.id)
     )
-    await db.execute(statement)
+    result = await db.execute(statement)
+    await db.flush()
+    return result.scalar_one_or_none() is not None
 
 
-async def get_event_for_key(db: AsyncSession, key: str) -> EventRecord:
+async def create_invocation(
+    db: AsyncSession,
+    *,
+    invocation_id: UUID,
+    event_id: UUID,
+    handler: str,
+    max_attempts: int,
+    available_at: datetime,
+    keys: Sequence[ConcurrencyKey],
+) -> None:
+    db.add(
+        Invocation(
+            id=invocation_id,
+            event_id=event_id,
+            handler=handler,
+            status=InvocationStatus.PENDING,
+            attempts=0,
+            max_attempts=max_attempts,
+            available_at=available_at,
+        ),
+    )
+    await db.flush()
+    db.add_all([InvocationKey(invocation_id=invocation_id, key=key.key, limit=key.limit) for key in keys])
+    await db.flush()
+
+
+async def create_notification(db: AsyncSession) -> None:
+    await db.execute(select(func.pg_notify(NOTIFY_CHANNEL, "")))
+
+
+async def get_event_record(db: AsyncSession, event_id: UUID) -> EventRecord:
+    result = await db.execute(select(EventRecord).where(EventRecord.id == event_id))
+    return result.scalar_one()
+
+
+async def exists_event_record(db: AsyncSession, event_id: UUID) -> bool:
+    result = await db.execute(select(exists().where(EventRecord.id == event_id)))
+    return result.scalar_one()
+
+
+async def get_event_record_for_key(db: AsyncSession, key: str) -> EventRecord:
     result = await db.execute(select(EventRecord).where(EventRecord.key == key))
     return result.scalar_one()
 
 
-async def create_delivery(
-    db: AsyncSession,
-    *,
-    event: EventRecord,
-    bot_id: UUID,
-    slack_app_id: UUID,
-    reason: DeliveryReason,
-    conversation_key: str,
-    actor_id: str,
-    from_bot: bool,
-) -> None:
-    statement = (
-        insert(Delivery)
-        .values(
-            event_id=event.id,
-            bot_id=bot_id,
-            slack_app_id=slack_app_id,
-            reason=reason,
-            status=DeliveryStatus.PENDING,
-            conversation_key=conversation_key,
-            actor_id=actor_id,
-            from_bot=from_bot,
-        )
-        .on_conflict_do_nothing(index_elements=["event_id", "bot_id"])
+async def exists_event_record_for_key(db: AsyncSession, key: str) -> bool:
+    result = await db.execute(select(exists().where(EventRecord.key == key)))
+    return result.scalar_one()
+
+
+async def exists_caused_event(db: AsyncSession, causation_id: UUID, event_types: Sequence[str]) -> bool:
+    result = await db.execute(
+        select(exists().where(EventRecord.causation_id == causation_id, EventRecord.type.in_(event_types))),
     )
-    await db.execute(statement)
+    return result.scalar_one()
 
 
-async def exists_conversation_delivery(db: AsyncSession, bot_id: UUID, conversation_key: str) -> bool:
+async def exists_bot_turn(db: AsyncSession, event_type: str, bot_id: UUID, conversation_key: str) -> bool:
     result = await db.execute(
         select(
-            exists().where(Delivery.bot_id == bot_id, Delivery.conversation_key == conversation_key),
+            exists().where(
+                EventRecord.type == event_type,
+                EventRecord.payload["bot_id"].astext == str(bot_id),
+                EventRecord.payload["conversation_key"].astext == conversation_key,
+            ),
         ),
     )
     return result.scalar_one()
 
 
-async def list_finished_actor_deliveries(
-    db: AsyncSession, bot_id: UUID, conversation_key: str, actor_id: str, limit: int
-) -> Sequence[Delivery]:
-    result = await db.execute(
-        select(Delivery)
-        .options(joinedload(Delivery.event))
-        .where(
-            Delivery.bot_id == bot_id,
-            Delivery.conversation_key == conversation_key,
-            Delivery.actor_id == actor_id,
-            Delivery.status.in_(FINISHED_STATUSES),
-        )
-        .order_by(Delivery.created_at.desc())
-        .limit(limit),
-    )
-    return result.scalars().all()
-
-
-async def list_bot_authored_deliveries(
-    db: AsyncSession, conversation_key: str, limit: int
-) -> Sequence[Delivery]:
-    result = await db.execute(
-        select(Delivery)
-        .where(Delivery.conversation_key == conversation_key, Delivery.from_bot.is_(True))
-        .limit(limit),
-    )
-    return result.scalars().all()
-
-
-async def list_claimable_deliveries(
-    db: AsyncSession, now: datetime, bot_limit: int, limit: int
-) -> Sequence[Delivery]:
-    running = aliased(Delivery)
-    active = and_(running.status == DeliveryStatus.RUNNING, running.lease_expires_at > now)
-    thread_busy = (
-        exists()
-        .where(
-            active, running.bot_id == Delivery.bot_id, running.conversation_key == Delivery.conversation_key
-        )
-        .correlate(Delivery)
-    )
-    bot_load = (
+async def list_claimable_invocations(db: AsyncSession, now: datetime, limit: int) -> Sequence[Invocation]:
+    candidate_key = aliased(InvocationKey)
+    running_key = aliased(InvocationKey)
+    running = aliased(Invocation)
+    busy = (
         select(func.count())
-        .where(active, running.bot_id == Delivery.bot_id)
-        .correlate(Delivery)
+        .select_from(running_key)
+        .join(running, running.id == running_key.invocation_id)
+        .where(
+            running_key.key == candidate_key.key,
+            running.id != Invocation.id,
+            running.status == InvocationStatus.RUNNING,
+            running.lease_expires_at > now,
+        )
         .scalar_subquery()
     )
+    saturated = exists().where(candidate_key.invocation_id == Invocation.id, busy >= candidate_key.limit)
     claimable = or_(
-        and_(Delivery.status == DeliveryStatus.PENDING, Delivery.available_at <= now),
-        and_(Delivery.status == DeliveryStatus.RUNNING, Delivery.lease_expires_at <= now),
+        and_(Invocation.status == InvocationStatus.PENDING, Invocation.available_at <= now),
+        and_(Invocation.status == InvocationStatus.RUNNING, Invocation.lease_expires_at <= now),
     )
     result = await db.execute(
-        select(Delivery)
-        .where(claimable, ~thread_busy, bot_load < bot_limit)
-        .order_by(Delivery.created_at)
+        select(Invocation)
+        .options(joinedload(Invocation.event))
+        .where(claimable, ~saturated)
+        .order_by(Invocation.available_at)
         .limit(limit)
-        .with_for_update(skip_locked=True, of=Delivery),
+        .with_for_update(skip_locked=True, of=Invocation),
     )
     return result.scalars().all()
 
 
-async def get_delivery(db: AsyncSession, delivery_id: UUID) -> Delivery:
-    result = await db.execute(
-        select(Delivery)
-        .where(Delivery.id == delivery_id)
-        .options(
-            joinedload(Delivery.event),
-            joinedload(Delivery.bot),
-            joinedload(Delivery.slack_app).joinedload(SlackApp.workspace),
-            joinedload(Delivery.slack_app).joinedload(SlackApp.bot),
-        ),
-    )
+async def get_invocation(db: AsyncSession, invocation_id: UUID) -> Invocation:
+    result = await db.execute(select(Invocation).where(Invocation.id == invocation_id))
     return result.scalar_one()
 
 
-async def update_delivery_claim(
-    db: AsyncSession, *, delivery: Delivery, lease_expires_at: datetime, attempts: int
-) -> Delivery:
-    delivery.status = DeliveryStatus.RUNNING
-    delivery.lease_expires_at = lease_expires_at
-    delivery.attempts = attempts
+async def update_invocation_claim(
+    db: AsyncSession, invocation: Invocation, *, lease_expires_at: datetime
+) -> Invocation:
+    invocation.status = InvocationStatus.RUNNING
+    invocation.attempts += 1
+    invocation.lease_expires_at = lease_expires_at
     await db.flush()
-    return delivery
+    return invocation
 
 
-async def update_delivery_retry(
-    db: AsyncSession, *, delivery: Delivery, available_at: datetime, failure_reason: str
-) -> Delivery:
-    delivery.status = DeliveryStatus.PENDING
-    delivery.available_at = available_at
-    delivery.lease_expires_at = None
-    delivery.failure_reason = failure_reason
-    await db.flush()
-    return delivery
-
-
-async def update_delivery_result(
+async def update_invocation_result(
     db: AsyncSession,
+    invocation: Invocation,
     *,
-    delivery: Delivery,
-    status: DeliveryStatus,
-    reply_ts: str | None,
+    status: InvocationStatus,
+    available_at: datetime | None,
     failure_reason: str | None,
-) -> Delivery:
-    delivery.status = status
-    delivery.reply_ts = reply_ts
-    delivery.failure_reason = failure_reason
-    delivery.lease_expires_at = None
+) -> Invocation:
+    invocation.status = status
+    invocation.lease_expires_at = None
+    invocation.failure_reason = failure_reason
+
+    if available_at is not None:
+        invocation.available_at = available_at
+
     await db.flush()
-    return delivery
+    return invocation
+
+
+async def list_archivable_event_records(
+    db: AsyncSession, before: datetime, limit: int
+) -> Sequence[EventRecord]:
+    unfinished = exists().where(
+        Invocation.event_id == EventRecord.id, Invocation.status.not_in(FINISHED_STATUSES)
+    )
+    result = await db.execute(
+        select(EventRecord)
+        .where(EventRecord.occurred_at < before, ~unfinished)
+        .order_by(EventRecord.occurred_at)
+        .limit(limit),
+    )
+    return result.scalars().all()
+
+
+async def list_event_invocations(db: AsyncSession, event_ids: Sequence[UUID]) -> Sequence[Invocation]:
+    result = await db.execute(
+        select(Invocation).where(Invocation.event_id.in_(event_ids)).order_by(Invocation.created_at)
+    )
+    return result.scalars().all()
+
+
+async def delete_event_records(db: AsyncSession, event_ids: Sequence[UUID]) -> None:
+    await db.execute(delete(EventRecord).where(EventRecord.id.in_(event_ids)))
+    await db.flush()

@@ -1,0 +1,92 @@
+from collections.abc import Sequence
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import exists, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from tanuki.models.subscription import Subscription
+from tanuki.schema.events.bot import TurnDelivery
+from tanuki.schema.subscription import SubscriptionFilter
+
+
+async def list_active_subscriptions(
+    db: AsyncSession, event_type: str, now: datetime
+) -> Sequence[Subscription]:
+    result = await db.execute(
+        select(Subscription)
+        .where(
+            Subscription.event_type == event_type,
+            or_(Subscription.expires_at.is_(None), Subscription.expires_at > now),
+        )
+        .order_by(Subscription.created_at),
+    )
+    return result.scalars().all()
+
+
+async def list_bot_subscriptions(db: AsyncSession, bot_id: UUID) -> Sequence[Subscription]:
+    result = await db.execute(
+        select(Subscription).where(Subscription.bot_id == bot_id).order_by(Subscription.created_at)
+    )
+    return result.scalars().all()
+
+
+async def list_bot_event_types(db: AsyncSession, bot_id: UUID) -> Sequence[str]:
+    result = await db.execute(select(Subscription.event_type).where(Subscription.bot_id == bot_id).distinct())
+    return result.scalars().all()
+
+
+async def get_subscription(db: AsyncSession, subscription_id: UUID) -> Subscription:
+    result = await db.execute(select(Subscription).where(Subscription.id == subscription_id))
+    return result.scalar_one()
+
+
+async def exists_subscription(db: AsyncSession, subscription_id: UUID) -> bool:
+    result = await db.execute(select(exists().where(Subscription.id == subscription_id)))
+    return result.scalar_one()
+
+
+async def exists_matching_subscription(
+    db: AsyncSession, bot_id: UUID, event_type: str, event_filter: SubscriptionFilter
+) -> bool:
+    result = await db.execute(
+        select(
+            exists().where(
+                Subscription.bot_id == bot_id,
+                Subscription.event_type == event_type,
+                Subscription.filter == event_filter,
+            ),
+        ),
+    )
+    return result.scalar_one()
+
+
+async def create_subscription(
+    db: AsyncSession,
+    *,
+    bot_id: UUID,
+    event_type: str,
+    event_filter: SubscriptionFilter,
+    instruction: str | None,
+    delivery: TurnDelivery,
+    created_by: str,
+    expires_at: datetime | None,
+) -> Subscription:
+    subscription = Subscription(
+        bot_id=bot_id,
+        event_type=event_type,
+        filter=event_filter,
+        instruction=instruction,
+        delivery=delivery,
+        created_by=created_by,
+        expires_at=expires_at,
+    )
+    db.add(subscription)
+    await db.flush()
+    await db.refresh(subscription)
+    return subscription
+
+
+async def delete_subscription(db: AsyncSession, subscription: Subscription) -> None:
+    await db.delete(subscription)
+    await db.flush()

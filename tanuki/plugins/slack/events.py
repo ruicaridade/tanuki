@@ -1,0 +1,97 @@
+import re
+from typing import ClassVar, override
+from uuid import UUID
+
+from tanuki.schema.events.base import Conversational, Event
+
+PLUGIN_NAME = "slack"
+DIRECT_CHANNEL = "im"
+MENTION_PATTERN = re.compile(r"<@([UW][A-Z0-9]+)(?:\|[^>]*)?>")
+
+
+class SlackMessageReceived(Conversational):
+    type: ClassVar[str] = "slack.message.received"
+    store_unmatched: ClassVar[bool] = False
+
+    team_id: str
+    channel_id: str
+    channel_type: str | None
+    ts: str
+    thread_ts: str | None
+    user_id: str | None
+    author_is_bot: bool
+    posted_by_bot_id: UUID | None
+    direct_to_user_id: str | None
+    mentioned_user_ids: list[str]
+    is_thread_reply: bool
+    text: str
+
+    @property
+    def thread_root(self) -> str | None:
+        return self.thread_ts or (None if self.channel_type == DIRECT_CHANNEL else self.ts)
+
+    @property
+    @override
+    def conversation_key(self) -> str:
+        return ":".join(
+            part
+            for part in (PLUGIN_NAME, self.team_id, self.channel_id, self.thread_root)
+            if part is not None
+        )
+
+    @property
+    @override
+    def actor_id(self) -> str:
+        return f"slack-{self.team_id}-{self.user_id or 'unknown'}"
+
+    @property
+    @override
+    def author_bot_id(self) -> UUID | None:
+        return self.posted_by_bot_id
+
+
+class SlackMessagePosted(Event):
+    type: ClassVar[str] = "slack.message.posted"
+
+    bot_id: UUID
+    team_id: str
+    channel_id: str
+    ts: str
+    thread_ts: str | None
+
+
+class SlackMessageRequested(Event):
+    type: ClassVar[str] = "slack.message.requested"
+
+    bot_id: UUID
+    team_id: str
+    channel_id: str
+    thread_ts: str | None
+    text: str
+
+
+class SlackAppInstalled(Event):
+    type: ClassVar[str] = "slack.app.installed"
+
+    bot_id: UUID
+    team_id: str
+    bot_user_id: str
+
+
+class SlackTypingExpired(Event):
+    type: ClassVar[str] = "slack.typing.expired"
+
+    request_id: UUID
+    bot_id: UUID
+    team_id: str
+    channel_id: str
+    thread_ts: str
+    refreshes: int
+
+
+def message_key(event_type: str, team_id: str, channel_id: str, ts: str) -> str:
+    return f"{event_type}:{team_id}:{channel_id}:{ts}"
+
+
+def mentioned_users(text: str) -> list[str]:
+    return list(dict.fromkeys(MENTION_PATTERN.findall(text)))

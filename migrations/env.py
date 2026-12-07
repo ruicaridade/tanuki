@@ -1,5 +1,6 @@
 import asyncio
 import importlib
+import importlib.util
 import pkgutil
 
 from alembic import context
@@ -7,6 +8,7 @@ from sqlalchemy import text
 from sqlalchemy.engine import Connection
 
 import tanuki.models
+import tanuki.plugins
 from tanuki.lib.database import create_engine
 from tanuki.lib.settings import TanukiSettings
 from tanuki.models.base import TanukiBase
@@ -15,6 +17,10 @@ MIGRATION_LOCK_KEY = 7434001
 
 for module in pkgutil.iter_modules(tanuki.models.__path__):
     importlib.import_module(f"tanuki.models.{module.name}")
+
+for plugin in pkgutil.iter_modules(tanuki.plugins.__path__):
+    if importlib.util.find_spec(f"tanuki.plugins.{plugin.name}.models") is not None:
+        importlib.import_module(f"tanuki.plugins.{plugin.name}.models")
 
 
 def run_migrations(connection: Connection) -> None:

@@ -6,8 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from tanuki.lib.clock import utc_now
 from tanuki.models.base import TanukiBase
-from tanuki.models.bot import Bot
-from tanuki.schema.slack import SlackAppStatus
+from tanuki.plugins.slack.schema import SlackAppStatus
 
 
 class SlackWorkspace(TanukiBase):
@@ -28,7 +27,7 @@ class SlackApp(TanukiBase):
     __table_args__ = (UniqueConstraint("bot_id", "workspace_id"),)
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
-    bot_id: Mapped[UUID] = mapped_column(ForeignKey("bots.id", ondelete="CASCADE"))
+    bot_id: Mapped[UUID]
     workspace_id: Mapped[UUID] = mapped_column(ForeignKey("slack_workspaces.id", ondelete="CASCADE"))
     status: Mapped[SlackAppStatus] = mapped_column(Enum(SlackAppStatus, native_enum=False, length=16))
     failure_reason: Mapped[str | None] = mapped_column(Text)
@@ -43,5 +42,4 @@ class SlackApp(TanukiBase):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
-    bot: Mapped[Bot] = relationship(lazy="raise")
     workspace: Mapped[SlackWorkspace] = relationship(lazy="raise")

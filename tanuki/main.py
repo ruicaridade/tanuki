@@ -1,0 +1,16 @@
+from tanuki.app import Tanuki
+from tanuki.plugins.slack.plugin import SlackPlugin
+
+
+def build_tanuki() -> Tanuki:
+    tanuki = Tanuki()
+    tanuki.register(plugin=SlackPlugin())
+    return tanuki
+
+
+def run() -> None:
+    build_tanuki().run()
+
+
+if __name__ == "__main__":
+    run()

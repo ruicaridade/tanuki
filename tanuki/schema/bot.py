@@ -43,6 +43,7 @@ class BotBuiltinTool(StrEnum):
 
 class BotConfig(Schema):
     builtin_tools: Annotated[list[BotBuiltinTool], Field(default_factory=list)]
+    max_concurrency: Annotated[int, Field(ge=1, le=50)] | None = None
 
 
 class BotCreate(Schema):

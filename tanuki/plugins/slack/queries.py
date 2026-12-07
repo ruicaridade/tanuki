@@ -6,11 +6,10 @@ from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from tanuki.models.bot import Bot
-from tanuki.models.slack import SlackApp, SlackWorkspace
-from tanuki.schema.slack import SlackAppStatus
+from tanuki.plugins.slack.models import SlackApp, SlackWorkspace
+from tanuki.plugins.slack.schema import SlackAppStatus
 
-APP_RELATIONS = (joinedload(SlackApp.bot), joinedload(SlackApp.workspace))
+APP_RELATIONS = (joinedload(SlackApp.workspace),)
 
 
 async def get_slack_workspace(db: AsyncSession, team_id: str) -> SlackWorkspace:
@@ -101,32 +100,53 @@ async def exists_slack_app_for_app_id(db: AsyncSession, app_id: str) -> bool:
     return result.scalar_one()
 
 
-async def exists_slack_app_for_bot_user(db: AsyncSession, bot_user_id: str) -> bool:
-    result = await db.execute(select(exists().where(SlackApp.bot_user_id == bot_user_id)))
-    return result.scalar_one()
-
-
-async def get_bot_slack_app(db: AsyncSession, bot: Bot, workspace: SlackWorkspace) -> SlackApp:
+async def get_slack_app_for_bot_user(db: AsyncSession, team_id: str, bot_user_id: str) -> SlackApp:
     result = await db.execute(
         select(SlackApp)
         .options(*APP_RELATIONS)
-        .where(SlackApp.bot_id == bot.id, SlackApp.workspace_id == workspace.id),
+        .join(SlackApp.workspace)
+        .where(SlackWorkspace.team_id == team_id, SlackApp.bot_user_id == bot_user_id),
     )
     return result.scalar_one()
 
 
-async def exists_bot_slack_app(db: AsyncSession, bot: Bot, workspace: SlackWorkspace) -> bool:
+async def exists_slack_app_for_bot_user(db: AsyncSession, team_id: str, bot_user_id: str) -> bool:
     result = await db.execute(
-        select(exists().where(SlackApp.bot_id == bot.id, SlackApp.workspace_id == workspace.id)),
+        select(
+            exists()
+            .where(SlackApp.workspace_id == SlackWorkspace.id)
+            .where(SlackWorkspace.team_id == team_id, SlackApp.bot_user_id == bot_user_id),
+        ),
     )
     return result.scalar_one()
 
 
-async def list_bot_slack_apps(db: AsyncSession, bot: Bot) -> Sequence[SlackApp]:
+async def get_bot_slack_app(db: AsyncSession, bot_id: UUID, team_id: str) -> SlackApp:
     result = await db.execute(
         select(SlackApp)
         .options(*APP_RELATIONS)
-        .where(SlackApp.bot_id == bot.id)
+        .join(SlackApp.workspace)
+        .where(SlackApp.bot_id == bot_id, SlackWorkspace.team_id == team_id),
+    )
+    return result.scalar_one()
+
+
+async def exists_bot_slack_app(db: AsyncSession, bot_id: UUID, team_id: str) -> bool:
+    result = await db.execute(
+        select(
+            exists()
+            .where(SlackApp.workspace_id == SlackWorkspace.id)
+            .where(SlackApp.bot_id == bot_id, SlackWorkspace.team_id == team_id),
+        ),
+    )
+    return result.scalar_one()
+
+
+async def list_bot_slack_apps(db: AsyncSession, bot_id: UUID) -> Sequence[SlackApp]:
+    result = await db.execute(
+        select(SlackApp)
+        .options(*APP_RELATIONS)
+        .where(SlackApp.bot_id == bot_id)
         .order_by(SlackApp.created_at),
     )
     return result.scalars().all()
@@ -147,8 +167,8 @@ async def list_slack_apps(db: AsyncSession) -> Sequence[SlackApp]:
     return result.scalars().all()
 
 
-async def create_slack_app(db: AsyncSession, *, bot: Bot, workspace: SlackWorkspace) -> SlackApp:
-    slack_app = SlackApp(bot=bot, workspace=workspace, status=SlackAppStatus.PENDING)
+async def create_slack_app(db: AsyncSession, *, bot_id: UUID, workspace: SlackWorkspace) -> SlackApp:
+    slack_app = SlackApp(bot_id=bot_id, workspace=workspace, status=SlackAppStatus.PENDING)
     db.add(slack_app)
     await db.flush()
     return slack_app

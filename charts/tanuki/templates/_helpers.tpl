@@ -26,11 +26,6 @@ app.kubernetes.io/name: tanuki
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
-{{- define "tanuki.worker.selectorLabels" -}}
-app.kubernetes.io/name: tanuki-worker
-app.kubernetes.io/instance: {{ .Release.Name }}
-{{- end -}}
-
 {{- define "tanuki.image" -}}
 {{- printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) -}}
 {{- end -}}
@@ -49,6 +44,16 @@ app.kubernetes.io/instance: {{ .Release.Name }}
   value: 0.0.0.0
 - name: TANUKI_PORT
   value: {{ .Values.port | quote }}
+- name: TANUKI_VERSION
+  value: {{ default .Chart.AppVersion .Values.image.tag | quote }}
+- name: TANUKI_DISPATCH_CONCURRENCY
+  value: {{ .Values.dispatch.concurrency | quote }}
+- name: TANUKI_DEFAULT_BOT_CONCURRENCY
+  value: {{ .Values.dispatch.botConcurrency | quote }}
+{{- with .Values.archiveBucket }}
+- name: TANUKI_ARCHIVE_BUCKET
+  value: {{ . | quote }}
+{{- end }}
 - name: TANUKI_SECRET_KEY
   valueFrom:
     secretKeyRef:

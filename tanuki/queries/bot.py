@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from uuid import UUID
 
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,6 +10,16 @@ from tanuki.schema.bot import BotConfig, BotStatus
 
 async def get_bot(db: AsyncSession, name: str) -> Bot:
     result = await db.execute(select(Bot).where(Bot.name == name))
+    return result.scalar_one()
+
+
+async def get_bot_by_id(db: AsyncSession, bot_id: UUID) -> Bot:
+    result = await db.execute(select(Bot).where(Bot.id == bot_id))
+    return result.scalar_one()
+
+
+async def exists_bot_id(db: AsyncSession, bot_id: UUID) -> bool:
+    result = await db.execute(select(exists().where(Bot.id == bot_id)))
     return result.scalar_one()
 
 
