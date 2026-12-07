@@ -28,8 +28,8 @@ from tanuki.proto.event import ColdStorageProtocol
 from tanuki.routers import bots, events, health, subscriptions
 from tanuki.routers.errors import register_error_handlers
 from tanuki.schema.events.tanuki import TanukiStarted
-from tanuki.services.cold_storage import S3ColdStorage
-from tanuki.services.event_store import PostgresEventStore
+from tanuki.services.cold_storages.s3 import S3ColdStorage
+from tanuki.services.event_stores.postgres import PostgresEventStore
 
 INVOCATION_LEASE = timedelta(minutes=30)
 

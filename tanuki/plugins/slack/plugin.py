@@ -46,8 +46,8 @@ from tanuki.schema.events.bot import (
 from tanuki.schema.events.tanuki import TanukiStarted
 from tanuki.schema.subscription import SubscriptionFilter
 from tanuki.schema.turn import TurnInput
-from tanuki.services.event_sink import StoreEventSink
-from tanuki.services.secret import SecretService
+from tanuki.services.event_sinks.store import StoreEventSink
+from tanuki.services.secret_seals.fernet import FernetSecretSeal
 from tanuki.tools.base import Tool
 
 TIMESTAMP_HEADER = "X-Slack-Request-Timestamp"
@@ -102,7 +102,7 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
         return SlackService(
             db=db,
             api=SlackApiService(client=self.client),
-            secrets=SecretService(key=settings.secret_key),
+            secrets=FernetSecretSeal(key=settings.secret_key),
             public_url=settings.public_url,
             events=events,
             lookup=self.runtime.lookup,

@@ -22,7 +22,7 @@ MEMORY: HarnessMemoryConfigurationTypeDef = {
 }
 
 
-class HarnessControlService(HarnessProvisionProtocol):
+class AgentCoreHarnessProvisioner(HarnessProvisionProtocol):
     def __init__(
         self,
         client: BedrockAgentCoreControlClient,

@@ -14,9 +14,9 @@ from tanuki.proto.subscription import SubscriptionManageProtocol
 from tanuki.schema.bot import BotName
 from tanuki.services.bot import BotService
 from tanuki.services.bot_conversation import BotConversationService
-from tanuki.services.event_sink import StoreEventSink
-from tanuki.services.harness_control import HarnessControlService
-from tanuki.services.harness_turn import HarnessTurnService
+from tanuki.services.event_sinks.store import StoreEventSink
+from tanuki.services.harness_provisioners.agentcore import AgentCoreHarnessProvisioner
+from tanuki.services.harness_runners.agentcore import AgentCoreHarnessRunner
 from tanuki.services.health import HealthService
 from tanuki.services.subscription import SubscriptionService
 from tanuki.tools.base import Tool
@@ -28,7 +28,7 @@ from tanuki.tools.toolbox import Toolbox
 
 def build_bot_service(db: AsyncSession, runtime: TanukiRuntime, events: EventSinkProtocol) -> BotService:
     settings = runtime.settings
-    provisioner = HarnessControlService(
+    provisioner = AgentCoreHarnessProvisioner(
         client=runtime.control_client,
         execution_role_arn=settings.harness_role_arn,
         default_model_id=settings.default_model_id,
@@ -58,7 +58,7 @@ def build_conversation(
     ]
     return BotConversationService(
         registry=registry,
-        turns=HarnessTurnService(client=runtime.harness_client),
+        turns=AgentCoreHarnessRunner(client=runtime.harness_client),
         tools=Toolbox(tools=[*core, *plugins]),
         subscriptions=subscriptions,
         events=events,

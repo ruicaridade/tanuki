@@ -10,7 +10,7 @@ from tanuki.errors.secret import SecretKeyMissingError, SecretUnreadableError
 from tanuki.proto.secret import SecretSealProtocol
 
 
-class SecretService(SecretSealProtocol):
+class FernetSecretSeal(SecretSealProtocol):
     def __init__(self, key: SecretStr | None) -> None:
         self.fernet = None if key is None else Fernet(key=_derive_key(key=key))
 

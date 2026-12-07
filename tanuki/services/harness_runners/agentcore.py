@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore.type_defs import HarnessContentBlockTypeDef
 
 
-class HarnessTurnService(HarnessTurnProtocol):
+class AgentCoreHarnessRunner(HarnessTurnProtocol):
     def __init__(self, client: BedrockAgentCoreClient) -> None:
         self.client = client
 
