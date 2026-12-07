@@ -215,6 +215,12 @@ async def update_slack_app_manifest(
     return slack_app
 
 
+async def update_slack_app_icon(db: AsyncSession, slack_app: SlackApp, *, icon_digest: str) -> SlackApp:
+    slack_app.icon_digest = icon_digest
+    await db.flush()
+    return slack_app
+
+
 async def update_slack_app_installation(
     db: AsyncSession,
     slack_app: SlackApp,

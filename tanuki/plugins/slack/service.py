@@ -11,6 +11,7 @@ from slack_sdk.signature import SignatureVerifier
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.secret import SecretUnreadableError
+from tanuki.lib.avatars import avatar_digest
 from tanuki.lib.clock import utc_now
 from tanuki.lib.prompts import render, template_environment
 from tanuki.models.bot import Bot
@@ -302,6 +303,7 @@ class SlackService(
 
             bot = await bots.get_bot_by_id(db=self.db, bot_id=slack_app.bot_id)
             await self._update_app(slack_app=slack_app, bot=bot)
+            await self._set_icon(slack_app=slack_app, avatar=bot.avatar)
 
             if slack_app.bot_user_id is not None and slack_app.bot_token_sealed is not None:
                 await self.subscribe_defaults(
@@ -334,19 +336,8 @@ class SlackService(
 
     @override
     async def update_bot_icons(self, bot_id: UUID, avatar: BotAvatar) -> None:
-        apps = [
-            slack_app
-            for slack_app in await slack.list_bot_slack_apps(db=self.db, bot_id=bot_id)
-            if slack_app.app_id is not None
-        ]
-
-        if not apps or not self._configured():
-            return
-
-        image = await self.renderer.render(avatar=avatar, size=ICON_SIZE)
-
-        for slack_app in apps:
-            await self._set_icon(slack_app=slack_app, image=image)
+        for slack_app in await slack.list_bot_slack_apps(db=self.db, bot_id=bot_id):
+            await self._set_icon(slack_app=slack_app, avatar=avatar)
 
     @override
     async def delete_bot_apps(self, bot_id: UUID) -> None:
@@ -716,13 +707,15 @@ class SlackService(
             signing_secret_sealed=self.secrets.seal(value=creation.credentials.signing_secret),
             manifest_digest=_digest(manifest=manifest),
         )
-        await self._set_icon(
-            slack_app=slack_app, image=await self.renderer.render(avatar=bot.avatar, size=ICON_SIZE)
-        )
+        await self._set_icon(slack_app=slack_app, avatar=bot.avatar)
 
-    async def _set_icon(self, slack_app: SlackApp, image: bytes) -> None:
-        if slack_app.app_id is None:
+    async def _set_icon(self, slack_app: SlackApp, avatar: BotAvatar) -> None:
+        digest = avatar_digest(avatar=avatar)
+
+        if slack_app.app_id is None or digest == slack_app.icon_digest or not self._configured():
             return
+
+        image = await self.renderer.render(avatar=avatar, size=ICON_SIZE)
 
         try:
             token = await self._config_token(workspace=slack_app.workspace)
@@ -731,6 +724,9 @@ class SlackService(
             logger.warning(
                 "slack app icon update failed", extra={"app": slack_app.app_id, "reason": error.reason}
             )
+            return
+
+        await slack.update_slack_app_icon(db=self.db, slack_app=slack_app, icon_digest=digest)
 
     async def _update_app(self, slack_app: SlackApp, bot: Bot) -> None:
         if slack_app.app_id is None or not self._configured():

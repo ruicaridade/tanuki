@@ -26,6 +26,7 @@ tanuki = "tanuki.main:run"
 
 [dependency-groups]
 dev = [
+  "pillow>=13.0.0",
   "prek>=0.6",
   "ruff>=0.17",
   "ty>=1.1",
@@ -65,6 +66,7 @@ ban-relative-imports = "all"
 "tanuki/routers/*.py" = ["FAST003"]
 "tanuki/plugins/*/router.py" = ["FAST003"]
 "tanuki/lib/plugin.py" = ["N818"]
+"scripts/*.py" = ["E501"]
 
 [tool.ty.environment]
 python-version = "3.15"

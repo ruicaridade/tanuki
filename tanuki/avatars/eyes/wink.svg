@@ -2,5 +2,4 @@
   <ellipse cx="212" cy="322" rx="19" ry="28" fill="#241F31"/>
   <circle cx="218" cy="311" r="7" fill="#FFFFFF"/>
   <path d="M281 332 C287 307 313 307 319 332" fill="none" stroke="#241F31" stroke-width="12" stroke-linecap="round"/>
-  <path d="M242 362 C249 371 263 371 270 362" fill="none" stroke="#241F31" stroke-width="8" stroke-linecap="round"/>
 </svg>

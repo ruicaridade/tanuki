@@ -3,5 +3,4 @@
   <circle cx="218" cy="311" r="7" fill="#FFFFFF"/>
   <ellipse cx="300" cy="322" rx="19" ry="28" fill="#241F31"/>
   <circle cx="306" cy="311" r="7" fill="#FFFFFF"/>
-  <path d="M242 362 C249 371 263 371 270 362" fill="none" stroke="#241F31" stroke-width="8" stroke-linecap="round"/>
 </svg>

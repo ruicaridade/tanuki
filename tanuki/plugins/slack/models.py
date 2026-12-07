@@ -36,6 +36,7 @@ class SlackApp(TanukiBase):
     client_secret_sealed: Mapped[str | None] = mapped_column(Text)
     signing_secret_sealed: Mapped[str | None] = mapped_column(Text)
     manifest_digest: Mapped[str | None] = mapped_column(String(64))
+    icon_digest: Mapped[str | None] = mapped_column(String(64))
     bot_token_sealed: Mapped[str | None] = mapped_column(Text)
     bot_user_id: Mapped[str | None] = mapped_column(String(32))
     installer_user_id: Mapped[str | None] = mapped_column(String(32))

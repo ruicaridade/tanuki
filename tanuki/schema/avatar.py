@@ -30,13 +30,34 @@ class AvatarColor(StrEnum):
     SLATE = "slate"
 
 
-class AvatarFace(StrEnum):
-    CONTENT = "content"
-    JOYFUL = "joyful"
-    SLEEPY = "sleepy"
+class AvatarEyes(StrEnum):
+    OPEN = "open"
+    WIDE = "wide"
+    SPARKLE = "sparkle"
+    HAPPY = "happy"
+    CLOSED = "closed"
     WINK = "wink"
-    SURPRISED = "surprised"
-    SMUG = "smug"
+    LIDDED = "lidded"
+    DOTS = "dots"
+
+
+class AvatarMouth(StrEnum):
+    SMILE = "smile"
+    GRIN = "grin"
+    OH = "oh"
+    SMIRK = "smirk"
+    FLAT = "flat"
+    CAT = "cat"
+    BLEP = "blep"
+    FANG = "fang"
+
+
+class AvatarEars(StrEnum):
+    CAT = "cat"
+    FOX = "fox"
+    BUNNY = "bunny"
+    BEAR = "bear"
+    MOUSE = "mouse"
 
 
 class AvatarGlasses(StrEnum):
@@ -89,23 +110,45 @@ class BotAvatar(Schema):
             )
         ),
     ]
-    face: Annotated[
-        AvatarFace,
+    eyes: Annotated[
+        AvatarEyes,
         Field(
             description=(
-                "The expression. content: open eyes and a small smile; joyful: closed happy eyes and an "
-                "open laugh; sleepy: closed drowsy eyes and a small round mouth; wink: one eye open, one "
-                "winking, and a smile; surprised: round wide eyes and a round mouth; smug: half-closed "
-                "eyes and a lopsided smirk."
+                "The eyes. open: tall ovals with a highlight; wide: big round eyes; sparkle: shiny eyes "
+                "with two highlights; happy: closed upward arcs, like laughing; closed: closed downward "
+                "arcs, sleeping or calm; wink: one open, one winking; lidded: half-closed, knowing; "
+                "dots: small plain dots."
             )
         ),
     ]
+    mouth: Annotated[
+        AvatarMouth | None,
+        Field(
+            description=(
+                "Optional mouth; leave it out for a quiet, mouthless look. smile: a small smile; grin: "
+                "an open laugh with a tongue; oh: a small round mouth; smirk: a lopsided smirk; flat: a "
+                "neutral line; cat: a cat-like w; blep: a smile with the tongue poking out; fang: a "
+                "smile with one little fang."
+            )
+        ),
+    ] = None
     glasses: Annotated[
         AvatarGlasses | None,
         Field(
             description=(
                 "Optional glasses. round: thin round frames; square: soft rectangular frames; shades: "
                 "dark sunglasses; hearts: pink heart-shaped lenses."
+            )
+        ),
+    ] = None
+    ears: Annotated[
+        AvatarEars | None,
+        Field(
+            description=(
+                "Optional ears in the body color, growing from the top of the head. cat: pointed with "
+                "pink insides; fox: tall and pointed; bunny: long upright ears; bear: small round ears; "
+                "mouse: big round ears with pink insides. Ears and a hat can be worn together, but one "
+                "topper usually reads better."
             )
         ),
     ] = None
