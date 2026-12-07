@@ -6,6 +6,7 @@ from datetime import timedelta
 from uuid import uuid7
 
 import uvicorn
+from aiobotocore.config import AioConfig
 from aiobotocore.session import AioSession
 from fastapi import FastAPI
 
@@ -80,7 +81,11 @@ class Tanuki:
 
         async with AsyncExitStack() as stack:
             harness_client = await stack.enter_async_context(
-                aws_session.create_client("bedrock-agentcore", region_name=settings.aws_region),
+                aws_session.create_client(
+                    "bedrock-agentcore",
+                    region_name=settings.aws_region,
+                    config=AioConfig(read_timeout=settings.harness_read_timeout),
+                ),
             )
             control_client = await stack.enter_async_context(
                 aws_session.create_client("bedrock-agentcore-control", region_name=settings.aws_region),

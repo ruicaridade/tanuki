@@ -16,6 +16,7 @@ class TanukiSettings(BaseSettings):
     dispatch_concurrency: int = 8
     default_bot_concurrency: int = 2
     hop_limit: int = 4
+    harness_read_timeout: int = 900
     archive_bucket: str | None = None
     skills_bucket: str | None = None
     archive_after_days: int = 30
