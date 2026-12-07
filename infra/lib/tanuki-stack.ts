@@ -119,6 +119,26 @@ export class TanukiStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
     });
 
+    const skills = new Bucket(this, 'SkillsBucket', {
+      blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+      encryption: BucketEncryption.S3_MANAGED,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+
+    harnessRole.addToPolicy(
+      new PolicyStatement({
+        actions: ['s3:GetObject'],
+        resources: [skills.arnForObjects('skills/*')],
+      }),
+    );
+    harnessRole.addToPolicy(
+      new PolicyStatement({
+        actions: ['s3:ListBucket'],
+        resources: [skills.bucketArn],
+      }),
+    );
+
     const tanukiPolicy = new ManagedPolicy(this, 'TanukiPolicy', {
       description: 'Lets Tanuki manage and invoke its bot harnesses',
       statements: [
@@ -152,6 +172,10 @@ export class TanukiStack extends Stack {
         new PolicyStatement({
           actions: ['s3:PutObject'],
           resources: [archive.arnForObjects('events/*')],
+        }),
+        new PolicyStatement({
+          actions: ['s3:PutObject'],
+          resources: [skills.arnForObjects('skills/*')],
         }),
         new PolicyStatement({
           actions: ['logs:DeleteLogGroup'],
@@ -197,5 +221,6 @@ export class TanukiStack extends Stack {
     new CfnOutput(this, 'TanukiRoleArn', { value: tanukiRole.roleArn });
     new CfnOutput(this, 'RepositoryUri', { value: repository.repositoryUri });
     new CfnOutput(this, 'ArchiveBucketName', { value: archive.bucketName });
+    new CfnOutput(this, 'SkillsBucketName', { value: skills.bucketName });
   }
 }

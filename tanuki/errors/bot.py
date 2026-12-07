@@ -35,3 +35,11 @@ class BotNotReadyError(HttpError):
         super().__init__(detail=f"bot {name!r} is {status.value}, not ready")
         self.name = name
         self.status = status
+
+
+class BotModelError(HttpError):
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+
+    def __init__(self, model_id: str) -> None:
+        super().__init__(detail=f"{model_id!r} isn't one of the models bots can use; list the models first")
+        self.model_id = model_id

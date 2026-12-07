@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
-from tanuki.lib.dependencies import build_subscriptions
+from tanuki.lib.dependencies import build_bot_service, build_subscriptions
 from tanuki.lib.plugin import EventSource, Fail, HookContext, Ingress, Observer, Plugin, TurnSource, hook
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.models.bot import Bot
@@ -29,7 +29,7 @@ from tanuki.plugins.slack.events import (
 from tanuki.plugins.slack.router import create_router
 from tanuki.plugins.slack.schema import SlackChallengeDetail, SlackEventCallback, SlackUrlVerification
 from tanuki.plugins.slack.service import SlackService
-from tanuki.plugins.slack.tools import SlackTool
+from tanuki.plugins.slack.tools import SlackAppTool, SlackTool
 from tanuki.proto.event import EventSinkProtocol
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import (
@@ -91,8 +91,11 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
 
     @override
     def tools(self, db: AsyncSession, runtime: TanukiRuntime) -> list[Tool]:
+        events = StoreEventSink(db=db, store=runtime.event_store)
+        slack = self.service(db=db, events=events)
         return [
-            SlackTool(messenger=self.service(db=db, events=StoreEventSink(db=db, store=runtime.event_store)))
+            SlackTool(messenger=slack),
+            SlackAppTool(registry=build_bot_service(db=db, runtime=runtime, events=events), apps=slack),
         ]
 
     def service(self, db: AsyncSession, events: EventSinkProtocol) -> SlackService:

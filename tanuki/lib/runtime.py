@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from tanuki.lib.registry import PluginRegistry
 from tanuki.lib.settings import TanukiSettings
 from tanuki.proto.event import ColdStorageProtocol, EventLookupProtocol, EventStoreProtocol
+from tanuki.proto.skill import SkillStoreProtocol
 
 if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore import BedrockAgentCoreClient
@@ -23,6 +24,7 @@ class TanukiRuntime:
     control_client: BedrockAgentCoreControlClient
     logs_client: CloudWatchLogsClient
     cold_storage: ColdStorageProtocol | None
+    skill_store: SkillStoreProtocol | None
     event_store: EventStoreProtocol
     event_lookup: EventLookupProtocol
     plugin_registry: PluginRegistry

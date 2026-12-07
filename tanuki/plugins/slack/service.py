@@ -24,6 +24,7 @@ from tanuki.plugins.slack.errors import (
     SlackNotConfiguredError,
     SlackSignatureError,
     SlackTargetError,
+    SlackTeamRequiredError,
     SlackWorkspaceNotFoundError,
 )
 from tanuki.plugins.slack.events import (
@@ -202,6 +203,21 @@ class SlackService(
             await self._create_app(slack_app=slack_app, bot=bot)
 
         return self._describe(slack_app=slack_app)
+
+    @override
+    async def choose_team(self, team_id: str | None, origin: Event | None) -> str:
+        if team_id is not None:
+            return team_id
+
+        if isinstance(origin, SlackMessageReceived):
+            return origin.team_id
+
+        workspaces = await self.list_workspaces()
+
+        if len(workspaces) != 1:
+            raise SlackTeamRequiredError(workspaces=len(workspaces))
+
+        return workspaces[0].team_id
 
     @override
     async def install_app(self, state: str, code: str | None, error: str | None) -> str:

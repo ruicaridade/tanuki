@@ -25,13 +25,16 @@ MAX_TOOL_ROUNDS = 8
 class BotConversationService(BotConversationProtocol, BotTurnProtocol):
     def __init__(
         self,
+        *,
         registry: BotRegistryProtocol,
         turns: HarnessTurnProtocol,
         tools: BotToolProtocol,
         subscriptions: SubscriptionManageProtocol,
         events: EventSinkProtocol,
+        skills: list[str],
     ) -> None:
         self.registry = registry
+        self.skills = skills
         self.turns = turns
         self.tools = tools
         self.subscriptions = subscriptions
@@ -60,7 +63,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
     async def _converse(self, context: ToolContext, system_context: str | None, text: str) -> HarnessTurn:
         bot = context.bot
         await self.registry.ensure_ready(bot=bot)
-        system_prompt = render(template=BOT_TEMPLATE, bot=bot, context=system_context)
+        system_prompt = render(template=BOT_TEMPLATE, bot=bot, context=system_context, skills=self.skills)
         functions = self.tools.describe(context=context)
 
         turn = await _collect(

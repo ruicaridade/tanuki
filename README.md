@@ -12,7 +12,7 @@ make db
 make infra
 ```
 
-`make infra` deploys the harness execution role, the event archive bucket and the IAM policy Tanuki needs. Set `TANUKI_HARNESS_ROLE_ARN` in `.env` to the `HarnessRoleArn` it prints and `TANUKI_ARCHIVE_BUCKET` to `ArchiveBucketName`, and attach `TanukiPolicyArn` to the identity Tanuki runs as.
+`make infra` deploys the harness execution role, the event archive and skills buckets and the IAM policy Tanuki needs. Set `TANUKI_HARNESS_ROLE_ARN` in `.env` to the `HarnessRoleArn` it prints, `TANUKI_ARCHIVE_BUCKET` to `ArchiveBucketName` and `TANUKI_SKILLS_BUCKET` to `SkillsBucketName`, and attach `TanukiPolicyArn` to the identity Tanuki runs as.
 
 ## Build
 

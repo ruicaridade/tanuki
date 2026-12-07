@@ -58,3 +58,15 @@ class SlackApiCallError(TanukiError):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+class SlackTeamRequiredError(HttpError):
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+
+    def __init__(self, workspaces: int) -> None:
+        super().__init__(
+            detail=f"Tanuki has {workspaces} Slack workspaces; say which one by its team id"
+            if workspaces
+            else "no Slack workspace has been granted to Tanuki yet"
+        )
+        self.workspaces = workspaces

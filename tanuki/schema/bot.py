@@ -41,9 +41,15 @@ class BotBuiltinTool(StrEnum):
     WEB_FETCH = "web_fetch"
 
 
+class BotThinking(StrEnum):
+    FAST = "fast"
+    DEEP = "deep"
+
+
 class BotConfig(Schema):
     builtin_tools: Annotated[list[BotBuiltinTool], Field(default_factory=list)]
     max_concurrency: Annotated[int, Field(ge=1, le=50)] | None = None
+    thinking: BotThinking = BotThinking.FAST
 
 
 class BotCreate(Schema):
@@ -96,8 +102,17 @@ class BotListItem(Schema):
 
     name: str
     description: str
+    model_id: str
     tools: list[BotTool]
+    config: BotConfig
     status: BotStatus
+
+
+class BotModelListItem(Schema):
+    name: str
+    model_id: str
+    summary: str
+    default: bool
 
 
 class BotMessageCreate(Schema):

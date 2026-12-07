@@ -16,8 +16,9 @@ if TYPE_CHECKING:
 
 
 class AgentCoreHarnessRunner(HarnessTurnProtocol):
-    def __init__(self, client: BedrockAgentCoreClient) -> None:
+    def __init__(self, client: BedrockAgentCoreClient, skills: list[str]) -> None:
         self.client = client
+        self.skills = skills
 
     @override
     def send_text(
@@ -92,6 +93,7 @@ class AgentCoreHarnessRunner(HarnessTurnProtocol):
                 systemPrompt=[{"text": system_prompt}],
                 tools=tools,
                 allowedTools=allowed_tools(bot=bot, tools=tools),
+                skills=[{"s3": {"uri": location}} for location in self.skills],
                 messages=[{"role": "user", "content": content}],
             )
 

@@ -1,9 +1,15 @@
 from typing import ClassVar
 
 from tanuki.plugins.slack.events import PLUGIN_NAME
-from tanuki.plugins.slack.proto import SlackMessengerProtocol
-from tanuki.plugins.slack.schema import SlackMessageCreate, SlackMessageQueued
-from tanuki.tools.base import Tool, ToolContext, ToolScope, tool
+from tanuki.plugins.slack.proto import SlackAppProtocol, SlackMessengerProtocol
+from tanuki.plugins.slack.schema import (
+    SlackAppDetail,
+    SlackBotAppCreate,
+    SlackMessageCreate,
+    SlackMessageQueued,
+)
+from tanuki.proto.bot import BotRegistryProtocol
+from tanuki.tools.base import Tool, ToolContext, ToolGrant, ToolScope, tool
 
 
 class SlackTool(Tool):
@@ -23,3 +29,23 @@ class SlackTool(Tool):
         return SlackMessageQueued(
             team_id=requested.team_id, channel_id=requested.channel_id, thread_ts=requested.thread_ts
         )
+
+
+class SlackAppTool(Tool):
+    plugin: ClassVar[str] = PLUGIN_NAME
+    grant: ClassVar[ToolGrant | None] = ToolGrant.BOT_BUILDER
+
+    def __init__(self, registry: BotRegistryProtocol, apps: SlackAppProtocol) -> None:
+        self.registry = registry
+        self.apps = apps
+
+    @tool(
+        "Create a bot's own Slack app, or return the one it already has, in a workspace Tanuki has "
+        "been granted. Leave team_id out to use the workspace this conversation is in. The result's "
+        "install_url is a link a Slack admin must open and approve within 30 minutes; until then the "
+        "bot can't read or post in Slack."
+    )
+    async def connect_slack_app(self, context: ToolContext, request: SlackBotAppCreate) -> SlackAppDetail:
+        bot = await self.registry.get_bot(name=request.bot)
+        team_id = await self.apps.choose_team(team_id=request.team_id, origin=context.origin)
+        return await self.apps.connect_app(bot=bot, team_id=team_id)

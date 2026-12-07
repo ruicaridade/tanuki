@@ -4,9 +4,16 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.errors.bot import BotExistsError, BotNotFoundError, BotNotReadyError, BuiltinBotError
+from tanuki.errors.bot import (
+    BotExistsError,
+    BotModelError,
+    BotNotFoundError,
+    BotNotReadyError,
+    BuiltinBotError,
+)
 from tanuki.errors.harness import HarnessBusyError, HarnessProvisionError
 from tanuki.lib.builtins import BUILTIN_BOTS, BuiltinBot
+from tanuki.lib.models import MODEL_CHOICES
 from tanuki.models.bot import Bot
 from tanuki.proto.bot import BotProvisionProtocol, BotRegistryProtocol
 from tanuki.proto.event import EventSinkProtocol
@@ -75,12 +82,15 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
         if draft.name in BUILTIN_BOTS or await bots.exists_bot(db=self.db, name=draft.name):
             raise BotExistsError(name=draft.name)
 
+        model_id = draft.model_id or self.default_model_id
+        self._require_model(model_id=model_id)
+
         bot = await bots.create_bot(
             db=self.db,
             name=draft.name,
             description=draft.description,
             soul=draft.soul,
-            model_id=draft.model_id or self.default_model_id,
+            model_id=model_id,
             tools=[tool.value for tool in draft.tools],
             config=draft.config,
             builtin=False,
@@ -95,7 +105,11 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
 
         await self._require_free_name(bot=bot, name=changes.name)
         model_id = bot.model_id if changes.model_id is None else changes.model_id
-        model_changed = model_id != bot.model_id
+        config = bot.config if changes.config is None else changes.config
+        harness_changed = model_id != bot.model_id or config.thinking is not bot.config.thinking
+
+        if model_id != bot.model_id:
+            self._require_model(model_id=model_id)
 
         updated = await bots.update_bot_definition(
             db=self.db,
@@ -105,10 +119,10 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
             soul=bot.soul if changes.soul is None else changes.soul,
             model_id=model_id,
             tools=bot.tools if changes.tools is None else [tool.value for tool in changes.tools],
-            config=bot.config if changes.config is None else changes.config,
+            config=config,
         )
         await self.events.emit(
-            event=BotUpdated(bot_id=bot.id, name=updated.name, harness_changed=model_changed)
+            event=BotUpdated(bot_id=bot.id, name=updated.name, harness_changed=harness_changed)
         )
         return updated
 
@@ -118,6 +132,8 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
             raise BuiltinBotError(name=bot.name)
 
         await self._require_free_name(bot=bot, name=profile.name)
+        config = bot.config if profile.config is None else profile.config
+        harness_changed = config.thinking is not bot.config.thinking
 
         updated = await bots.update_bot_definition(
             db=self.db,
@@ -127,9 +143,11 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
             soul=bot.soul,
             model_id=bot.model_id,
             tools=bot.tools,
-            config=bot.config if profile.config is None else profile.config,
+            config=config,
         )
-        await self.events.emit(event=BotUpdated(bot_id=bot.id, name=updated.name, harness_changed=False))
+        await self.events.emit(
+            event=BotUpdated(bot_id=bot.id, name=updated.name, harness_changed=harness_changed)
+        )
         return updated
 
     @override
@@ -226,7 +244,7 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
             return
 
         bot = await bots.get_bot(db=self.db, name=draft.name)
-        model_unchanged = bot.model_id == model_id
+        model_unchanged = bot.model_id == model_id and bot.config.thinking is draft.config.thinking
         definition_unchanged = model_unchanged and (bot.description, bot.soul, bot.tools, bot.config) == (
             draft.description,
             draft.soul,
@@ -253,6 +271,10 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
                 bot_id=bot.id, name=bot.name, harness_changed=not model_unchanged or not harness_healthy
             ),
         )
+
+    def _require_model(self, model_id: str) -> None:
+        if model_id not in MODEL_CHOICES and model_id != self.default_model_id:
+            raise BotModelError(model_id=model_id)
 
     async def _require_free_name(self, bot: Bot, name: str | None) -> None:
         if name is None or name == bot.name:

@@ -17,6 +17,10 @@ CORE_PLUGIN = "tanuki"
 type ToolMethod = Callable[..., Awaitable[object]]
 
 
+class ToolGrant(StrEnum):
+    BOT_BUILDER = "bot_builder"
+
+
 class ToolScope(StrEnum):
     ALWAYS = "always"
     EVENT = "event"
@@ -64,7 +68,7 @@ class ToolSpec:
 
 class Tool:
     plugin: ClassVar[str] = CORE_PLUGIN
-    restricted: ClassVar[bool] = False
+    grant: ClassVar[ToolGrant | None] = None
     specs: ClassVar[dict[str, ToolSpec]] = {}
 
     def __init_subclass__(cls) -> None:

@@ -11,6 +11,7 @@ from fastapi import FastAPI
 
 from tanuki.hooks.archive import ArchivePlugin
 from tanuki.hooks.bots import BotsPlugin
+from tanuki.hooks.skills import SkillsPlugin
 from tanuki.hooks.turns import TurnsPlugin
 from tanuki.lib.access_log import SecretQueryFilter
 from tanuki.lib.database import create_engine, create_session_factory
@@ -25,11 +26,13 @@ from tanuki.lib.scheduler import Scheduler
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.tracing import configure_tracing
 from tanuki.proto.event import ColdStorageProtocol
+from tanuki.proto.skill import SkillStoreProtocol
 from tanuki.routers import bots, events, health, subscriptions
 from tanuki.routers.errors import register_error_handlers
 from tanuki.schema.events.tanuki import TanukiStarted
 from tanuki.services.cold_storages.s3 import S3ColdStorage
 from tanuki.services.event_stores.postgres import PostgresEventStore
+from tanuki.services.skill_stores.s3 import S3SkillStore
 
 INVOCATION_LEASE = timedelta(minutes=30)
 
@@ -42,7 +45,7 @@ class Tanuki:
         self.version = self.settings.version or f"dev-{uuid7().hex}"
         self.registry = PluginRegistry()
 
-        for plugin in (BotsPlugin(), TurnsPlugin(), ArchivePlugin()):
+        for plugin in (BotsPlugin(), TurnsPlugin(), ArchivePlugin(), SkillsPlugin()):
             self.register(plugin=plugin)
 
     def register(self, plugin: Plugin) -> None:
@@ -85,13 +88,17 @@ class Tanuki:
             logs_client = await stack.enter_async_context(
                 aws_session.create_client("logs", region_name=settings.aws_region),
             )
+            s3_client = await stack.enter_async_context(
+                aws_session.create_client("s3", region_name=settings.aws_region),
+            )
             cold_storage: ColdStorageProtocol | None = None
+            skill_store: SkillStoreProtocol | None = None
 
             if settings.archive_bucket is not None:
-                s3_client = await stack.enter_async_context(
-                    aws_session.create_client("s3", region_name=settings.aws_region),
-                )
                 cold_storage = S3ColdStorage(client=s3_client, bucket=settings.archive_bucket)
+
+            if settings.skills_bucket is not None:
+                skill_store = S3SkillStore(client=s3_client, bucket=settings.skills_bucket)
 
             store = PostgresEventStore(matcher=self.registry, lease=INVOCATION_LEASE)
             runtime = TanukiRuntime(
@@ -103,6 +110,7 @@ class Tanuki:
                 control_client=control_client,
                 logs_client=logs_client,
                 cold_storage=cold_storage,
+                skill_store=skill_store,
                 event_store=store,
                 event_lookup=store,
                 plugin_registry=self.registry,

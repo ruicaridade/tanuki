@@ -81,6 +81,9 @@ class SlackAppProtocol(Protocol):
     async def connect_app(self, bot: Bot, team_id: str) -> SlackAppDetail: ...
 
     @abstractmethod
+    async def choose_team(self, team_id: str | None, origin: Event | None) -> str: ...
+
+    @abstractmethod
     async def install_app(self, state: str, code: str | None, error: str | None) -> str: ...
 
 

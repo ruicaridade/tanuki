@@ -35,7 +35,7 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 ## Tools
 
 - Tools in `tanuki/tools` and in plugins are the harness's endpoints. They subclass `Tool`, get services through the constructor, and every public async method is a tool the model sees. Declare each with `@tool(description, scope=...)`; it takes at most one schema plus an optional `ToolContext` and returns a schema.
-- `tanuki/tools/toolbox.py` is the only translation to the harness. `restricted` tools reach only the bots `tanuki/lib/builtins.py` grants them to.
+- `tanuki/tools/toolbox.py` is the only translation to the harness. A tool with a `grant` reaches only the built-in bots `tanuki/lib/builtins.py` give that grant, as bot building reaches only `geppetto`.
 
 ## Health probes
 
@@ -50,8 +50,9 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 ## Bots
 
 - Bots are rows in the `bots` table. Hooks on bot events create, update and delete each bot's AgentCore harness through the control API; never define harnesses in files or CDK. Built-in bots live in `tanuki/lib/builtins.py`, with prompts in `tanuki/prompts`, and are synced on `tanuki.started`, which each deploy emits once.
-- Tanuki composes a bot's system prompt from its soul on every turn and passes it with the bot's tools and `allowedTools` as overrides; the harness itself holds only the model and memory. A bot's `config` column is parsed by `BotConfig`, and its `builtin_tools` are the only built-in harness tools the bot gets. Personal preferences live in AgentCore Memory under each person's actor id; never store them in Tanuki.
-- `infra/` holds only shared AWS resources: the harness execution role, the event archive bucket and Tanuki's IAM policy.
+- Tanuki composes a bot's system prompt from its soul on every turn and passes it with the bot's tools and `allowedTools` as overrides; the harness itself holds only the model and memory, and startup reconciles any drift. Models a bot may pick, with their friendly names and the request fields for fast and deep thinking, live in `tanuki/lib/models.py`; add a model only after checking those fields against Bedrock. A bot's `config` column is parsed by `BotConfig`, and its `builtin_tools` are the only built-in harness tools the bot gets. Personal preferences live in AgentCore Memory under each person's actor id; never store them in Tanuki.
+- `infra/` holds only shared AWS resources: the harness execution role, the event archive and skills buckets and Tanuki's IAM policy.
+- Skills every bot gets are vendored in `tanuki/skills/<name>/` from a pinned upstream commit with their license, published to the skills bucket on `tanuki.started` and passed to the harness on every turn.
 
 ## Dependencies
 

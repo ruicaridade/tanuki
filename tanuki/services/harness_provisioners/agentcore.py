@@ -4,6 +4,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 from pydantic import JsonValue
 
 from tanuki.errors.harness import HarnessBusyError, HarnessProvisionError
+from tanuki.lib.models import MODEL_CHOICES
 from tanuki.models.bot import Bot
 from tanuki.proto.harness import HarnessProvisionProtocol
 from tanuki.schema.harness import HarnessState
@@ -150,11 +151,20 @@ class AgentCoreHarnessProvisioner(HarnessProvisionProtocol):
             raise HarnessProvisionError(reason=str(error)) from error
 
     def _model_config(self, bot: Bot) -> HarnessModelConfigurationTypeDef:
-        if bot.model_id == self.default_model_id and self.default_model_request_fields is not None:
-            additional = {"additionalModelRequestFields": self.default_model_request_fields}
-            return {"bedrockModelConfig": {"modelId": bot.model_id, "additionalParams": additional}}
+        choice = MODEL_CHOICES.get(bot.model_id)
+        fields = (
+            choice.request_fields(thinking=bot.config.thinking)
+            if choice is not None
+            else self.default_model_request_fields
+            if bot.model_id == self.default_model_id
+            else None
+        )
 
-        return {"bedrockModelConfig": {"modelId": bot.model_id}}
+        if fields is None:
+            return {"bedrockModelConfig": {"modelId": bot.model_id}}
+
+        additional = {"additionalModelRequestFields": fields}
+        return {"bedrockModelConfig": {"modelId": bot.model_id, "additionalParams": additional}}
 
     def _require_role(self) -> str:
         if self.execution_role_arn is None:

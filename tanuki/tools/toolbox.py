@@ -4,7 +4,7 @@ from pydantic import ValidationError
 
 from tanuki.errors.base import TanukiError
 from tanuki.errors.tool import ToolDefinitionError, ToolNotFoundError
-from tanuki.lib.builtins import builtin_tools
+from tanuki.lib.builtins import builtin_grants
 from tanuki.models.bot import Bot
 from tanuki.proto.bot import BotToolProtocol
 from tanuki.schema.bot import BotTool
@@ -46,8 +46,8 @@ class Toolbox(BotToolProtocol):
         return HarnessToolResult(tool_use_id=call.tool_use_id, text=text)
 
     def _allowed(self, bot: Bot) -> list[Tool]:
-        own = builtin_tools(bot=bot)
-        return [tool for tool in self.tools if not tool.restricted or type(tool) in own]
+        grants = builtin_grants(bot=bot)
+        return [tool for tool in self.tools if tool.grant is None or tool.grant in grants]
 
     def _find(self, context: ToolContext, name: str) -> Tool:
         tool = next(

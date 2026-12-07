@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.lib.database import CurrentDatabaseState, Database
 from tanuki.lib.harness import CurrentRuntime
 from tanuki.lib.runtime import TanukiRuntime
+from tanuki.lib.skills import SKILL_NAMES
 from tanuki.models.bot import Bot
 from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol
 from tanuki.proto.event import EventSinkProtocol
@@ -20,7 +21,7 @@ from tanuki.services.harness_runners.agentcore import AgentCoreHarnessRunner
 from tanuki.services.health import HealthService
 from tanuki.services.subscription import SubscriptionService
 from tanuki.tools.base import Tool
-from tanuki.tools.bot import BotTool
+from tanuki.tools.bot_builder import BotBuilderTool
 from tanuki.tools.profile import ProfileTool
 from tanuki.tools.subscription import SubscriptionTool
 from tanuki.tools.toolbox import Toolbox
@@ -50,7 +51,7 @@ def build_conversation(
     registry = build_bot_service(db=db, runtime=runtime, events=events)
     subscriptions = build_subscriptions(db=db, runtime=runtime)
     core: list[Tool] = [
-        BotTool(db=db, registry=registry),
+        BotBuilderTool(db=db, registry=registry, default_model_id=runtime.settings.default_model_id),
         ProfileTool(db=db, registry=registry),
         SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.plugin_registry),
     ]
@@ -59,12 +60,16 @@ def build_conversation(
         for plugin in runtime.plugin_registry.plugins.values()
         for tool in plugin.tools(db=db, runtime=runtime)
     ]
+    skill_store = runtime.skill_store
     return BotConversationService(
         registry=registry,
-        turns=AgentCoreHarnessRunner(client=runtime.harness_client),
+        turns=AgentCoreHarnessRunner(
+            client=runtime.harness_client, skills=[] if skill_store is None else skill_store.locations()
+        ),
         tools=Toolbox(tools=[*core, *plugins]),
         subscriptions=subscriptions,
         events=events,
+        skills=[] if skill_store is None else list(SKILL_NAMES),
     )
 
 

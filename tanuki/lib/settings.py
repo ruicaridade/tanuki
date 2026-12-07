@@ -17,6 +17,7 @@ class TanukiSettings(BaseSettings):
     default_bot_concurrency: int = 2
     hop_limit: int = 4
     archive_bucket: str | None = None
+    skills_bucket: str | None = None
     archive_after_days: int = 30
     host: str = "127.0.0.1"
     port: int = 7434
