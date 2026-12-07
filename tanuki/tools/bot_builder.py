@@ -49,6 +49,8 @@ class BotBuilderTool(Tool):
             BotModelListItem(
                 name=choice.name,
                 summary=choice.summary,
+                best_for=choice.best_for,
+                alternatives=list(choice.alternatives),
                 default=choice.model_id == self.default_model_id,
             )
             for choice in MODELS

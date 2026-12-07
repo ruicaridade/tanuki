@@ -52,7 +52,11 @@ class BotModelName(StrEnum):
     CLAUDE_SONNET = "Claude Sonnet 5.5"
     CLAUDE_HAIKU = "Claude Haiku 5.5"
     AMAZON_ERGO = "Amazon Ergo"
-    GPT_SOL = "GPT-6.1 Sol"
+    GPT_ASTRA = "GPT-6.2 Astra"
+    GPT_SOL = "GPT-6.2 Sol"
+    GROK = "Grok 4.7"
+    GLM = "GLM 5.4"
+    KIMI = "Kimi K3.1"
 
 
 class BotConfig(Schema):
@@ -153,9 +157,16 @@ class BotBuilderListItem(Schema):
     status: BotStatus
 
 
+class BotModelAlternative(Schema):
+    name: BotModelName
+    difference: str
+
+
 class BotModelListItem(Schema):
     name: BotModelName
     summary: str
+    best_for: str
+    alternatives: list[BotModelAlternative]
     default: bool
 
 
