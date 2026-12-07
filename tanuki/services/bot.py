@@ -37,6 +37,10 @@ HARNESS_STATUSES = {
 logger = logging.getLogger(__name__)
 
 
+def default_display_name(name: str) -> str:
+    return name.replace("_", " ").title()
+
+
 class BotService(BotRegistryProtocol, BotProvisionProtocol):
     def __init__(
         self,
@@ -88,6 +92,7 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
         bot = await bots.create_bot(
             db=self.db,
             name=draft.name,
+            display_name=draft.display_name or default_display_name(name=draft.name),
             description=draft.description,
             soul=draft.soul,
             model_id=model_id,
@@ -115,6 +120,7 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
             db=self.db,
             bot=bot,
             name=bot.name if changes.name is None else changes.name,
+            display_name=bot.display_name if changes.display_name is None else changes.display_name,
             description=bot.description if changes.description is None else changes.description,
             soul=bot.soul if changes.soul is None else changes.soul,
             model_id=model_id,
@@ -139,6 +145,7 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
             db=self.db,
             bot=bot,
             name=bot.name if profile.name is None else profile.name,
+            display_name=bot.display_name if profile.display_name is None else profile.display_name,
             description=bot.description if profile.description is None else profile.description,
             soul=bot.soul,
             model_id=bot.model_id,
@@ -228,11 +235,13 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
         draft = builtin.draft
         model_id = draft.model_id or self.default_model_id
         tools = [tool.value for tool in draft.tools]
+        display_name = draft.display_name or default_display_name(name=draft.name)
 
         if not await bots.exists_bot(db=self.db, name=draft.name):
             bot = await bots.create_bot(
                 db=self.db,
                 name=draft.name,
+                display_name=display_name,
                 description=draft.description,
                 soul=draft.soul,
                 model_id=model_id,
@@ -245,7 +254,14 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
 
         bot = await bots.get_bot(db=self.db, name=draft.name)
         model_unchanged = bot.model_id == model_id and bot.config.thinking is draft.config.thinking
-        definition_unchanged = model_unchanged and (bot.description, bot.soul, bot.tools, bot.config) == (
+        definition_unchanged = model_unchanged and (
+            bot.display_name,
+            bot.description,
+            bot.soul,
+            bot.tools,
+            bot.config,
+        ) == (
+            display_name,
             draft.description,
             draft.soul,
             tools,
@@ -260,6 +276,7 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
             db=self.db,
             bot=bot,
             name=draft.name,
+            display_name=display_name,
             description=draft.description,
             soul=draft.soul,
             model_id=model_id,

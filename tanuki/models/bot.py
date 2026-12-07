@@ -14,6 +14,7 @@ class Bot(TanukiBase):
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
     name: Mapped[str] = mapped_column(String(32), unique=True)
+    display_name: Mapped[str] = mapped_column(String(35))
     description: Mapped[str] = mapped_column(Text)
     soul: Mapped[str] = mapped_column(Text)
     model_id: Mapped[str] = mapped_column(String(200))

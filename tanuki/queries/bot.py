@@ -37,6 +37,7 @@ async def create_bot(
     db: AsyncSession,
     *,
     name: str,
+    display_name: str,
     description: str,
     soul: str,
     model_id: str,
@@ -46,6 +47,7 @@ async def create_bot(
 ) -> Bot:
     bot = Bot(
         name=name,
+        display_name=display_name,
         description=description,
         soul=soul,
         model_id=model_id,
@@ -65,6 +67,7 @@ async def update_bot_definition(
     *,
     bot: Bot,
     name: str,
+    display_name: str,
     description: str,
     soul: str,
     model_id: str,
@@ -72,6 +75,7 @@ async def update_bot_definition(
     config: BotConfig,
 ) -> Bot:
     bot.name = name
+    bot.display_name = display_name
     bot.description = description
     bot.soul = soul
     bot.model_id = model_id

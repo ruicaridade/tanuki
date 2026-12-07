@@ -11,7 +11,7 @@ class ProfileTool(Tool):
         self.registry = registry
 
     @tool(
-        "Change your own name, description or config when someone asks you to. "
+        "Change your own display name, handle, description or config when someone asks you to. "
         "Omit fields that stay the same; a config you send replaces the whole config."
     )
     async def update_profile(self, context: ToolContext, profile: BotProfilePatch) -> BotDetail:

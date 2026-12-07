@@ -762,15 +762,13 @@ class SlackService(
             raise SlackInstallError(reason="the install link is invalid or has expired") from error
 
     def _manifest(self, bot: Bot) -> SlackManifest:
-        display_name = bot.name.replace("_", " ").title()
-
         return SlackManifest(
             display_information=SlackManifestDisplay(
-                name=display_name[:APP_NAME_LIMIT],
+                name=bot.display_name[:APP_NAME_LIMIT],
                 description=_shorten(text=bot.description, limit=APP_DESCRIPTION_LIMIT),
             ),
             features=SlackManifestFeatures(
-                bot_user=SlackManifestBotUser(display_name=display_name, always_online=True),
+                bot_user=SlackManifestBotUser(display_name=bot.display_name, always_online=True),
                 app_home=SlackManifestAppHome(
                     messages_tab_enabled=True, messages_tab_read_only_enabled=False
                 ),

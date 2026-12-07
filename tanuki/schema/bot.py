@@ -8,6 +8,7 @@ from tanuki.schema.base import Schema
 from tanuki.schema.harness import HarnessActorId, HarnessSessionId, HarnessStopReason
 
 BotName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,31}$")]
+BotDisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=35)]
 BotDescription = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 BotSoul = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20000)]
 BotModelId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -62,6 +63,7 @@ class BotConfig(Schema):
 
 class BotCreate(Schema):
     name: BotName
+    display_name: BotDisplayName | None = None
     description: BotDescription
     soul: BotSoul
     model_id: BotModelId | None = None
@@ -71,6 +73,7 @@ class BotCreate(Schema):
 
 class BotBuilderCreate(Schema):
     name: BotName
+    display_name: BotDisplayName
     description: BotDescription
     soul: BotSoul
     model: BotModelName
@@ -81,6 +84,7 @@ class BotBuilderCreate(Schema):
 class BotBuilderUpdate(Schema):
     bot: BotName
     name: BotName | None = None
+    display_name: BotDisplayName | None = None
     description: BotDescription | None = None
     soul: BotSoul | None = None
     model: BotModelName | None = None
@@ -90,6 +94,7 @@ class BotBuilderUpdate(Schema):
 
 class BotPatch(Schema):
     name: BotName | None = None
+    display_name: BotDisplayName | None = None
     description: BotDescription | None = None
     soul: BotSoul | None = None
     model_id: BotModelId | None = None
@@ -103,6 +108,7 @@ class BotUpdate(BotPatch):
 
 class BotProfilePatch(Schema):
     name: BotName | None = None
+    display_name: BotDisplayName | None = None
     description: BotDescription | None = None
     config: BotConfig | None = None
 
@@ -111,6 +117,7 @@ class BotDetail(Schema):
     model_config = ConfigDict(from_attributes=True)
 
     name: str
+    display_name: str
     description: str
     soul: str
     model_id: str
@@ -128,6 +135,7 @@ class BotListItem(Schema):
     model_config = ConfigDict(from_attributes=True)
 
     name: str
+    display_name: str
     description: str
     model_id: str
     tools: list[BotTool]
@@ -137,6 +145,7 @@ class BotListItem(Schema):
 
 class BotBuilderListItem(Schema):
     name: str
+    display_name: str
     description: str
     model: str
     tools: list[BotTool]

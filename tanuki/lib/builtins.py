@@ -15,6 +15,7 @@ class BuiltinBot:
 GEPPETTO = BuiltinBot(
     draft=BotCreate(
         name="geppetto",
+        display_name="Geppetto",
         description="Interviews people about the bot they want, then creates or changes it.",
         soul=GEPPETTO_SOUL,
     ),
