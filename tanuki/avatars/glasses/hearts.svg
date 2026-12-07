@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <path d="M216 300 C186 280 176 264 176 252 C176 238 188 230 198 230 C206 230 212 234 216 241 C220 234 226 230 234 230 C244 230 256 238 256 252 C256 264 246 280 216 300 Z" fill="#FF4F7B" stroke="#2A2238" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M296 300 C266 280 256 264 256 252 C256 238 268 230 278 230 C286 230 292 234 296 241 C300 234 306 230 314 230 C324 230 336 238 336 252 C336 264 326 280 296 300 Z" fill="#FF4F7B" stroke="#2A2238" stroke-width="6" stroke-linejoin="round"/>
-  <path d="M190 248 Q194 240 202 240 M270 248 Q274 240 282 240" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-linecap="round" opacity="0.8"/>
+  <path d="M174 314 C166 311 158 310 152 310 M338 314 C346 311 354 310 360 310" fill="none" stroke="#241F31" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M242 316 C246 306 266 306 270 316" fill="none" stroke="#241F31" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M212 306 C220.8 306 226 285.2 234 286 C242 286.8 252 298.8 252 310 C252 321.2 242 331.6 234 342 C226 352.4 220.8 362 212 362 C203.2 362 198 352.4 190 342 C182 331.6 172 321.2 172 310 C172 298.8 182 286.8 190 286 C198 285.2 203.2 306 212 306Z" fill="#FF6F91" fill-opacity="0.85" stroke="#241F31" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M300 306 C308.8 306 314 285.2 322 286 C330 286.8 340 298.8 340 310 C340 321.2 330 331.6 322 342 C314 352.4 308.8 362 300 362 C291.2 362 286 352.4 278 342 C270 331.6 260 321.2 260 310 C260 298.8 270 286.8 278 286 C286 285.2 291.2 306 300 306Z" fill="#FF6F91" fill-opacity="0.85" stroke="#241F31" stroke-width="8" stroke-linejoin="round"/>
 </svg>

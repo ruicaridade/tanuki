@@ -1,34 +1,38 @@
 {
   "tangerine": {
-    "body": "#FF8A3D",
-    "background": "#FFE6D3"
+    "body": "#FF8548",
+    "background": "#FFEADD"
   },
   "lemon": {
-    "body": "#F7C531",
-    "background": "#FFF5CF"
+    "body": "#FFC53D",
+    "background": "#FFF5D9"
   },
   "lime": {
-    "body": "#8BD346",
-    "background": "#ECF8DD"
+    "body": "#8FCB5C",
+    "background": "#EDF7E3"
   },
   "mint": {
-    "body": "#2FC79A",
-    "background": "#D5F5EA"
+    "body": "#3CC4A0",
+    "background": "#DEF5EC"
   },
   "sky": {
-    "body": "#4C9BFF",
-    "background": "#DCEBFF"
+    "body": "#5B9BFF",
+    "background": "#E2EDFF"
   },
   "grape": {
-    "body": "#9B6BFF",
-    "background": "#ECE3FF"
+    "body": "#9B7BF4",
+    "background": "#EEE9FF"
   },
   "rose": {
-    "body": "#FF6B95",
-    "background": "#FFDDE7"
+    "body": "#FF7BA3",
+    "background": "#FFE6ED"
   },
   "cocoa": {
-    "body": "#B07A52",
-    "background": "#F3E6DA"
+    "body": "#B9825F",
+    "background": "#F5EBE2"
+  },
+  "slate": {
+    "body": "#64708A",
+    "background": "#E7EAF0"
   }
 }
