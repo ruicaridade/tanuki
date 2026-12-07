@@ -23,4 +23,4 @@ class TanukiRuntime:
     cold_storage: ColdStorageProtocol | None
     event_store: EventStoreProtocol
     event_lookup: EventLookupProtocol
-    registry: PluginRegistry
+    plugin_registry: PluginRegistry

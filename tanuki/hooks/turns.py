@@ -55,7 +55,7 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
         bot = await build_bot_service(db=context.db, runtime=self.runtime, events=context).find_bot(
             bot_id=subscription.bot_id
         )
-        origin_plugin = self.runtime.registry.owner(event_type=event.type)
+        origin_plugin = self.runtime.plugin_registry.owner(event_type=event.type)
 
         if bot is None or origin_plugin is None:
             return
@@ -79,7 +79,7 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
         conversation = build_conversation(db=context.db, runtime=self.runtime, events=context)
         bot = await conversation.registry.find_bot(bot_id=event.bot_id)
         origin = await context.events.get_event(db=context.db, event_id=event.origin_event_id)
-        source = self.runtime.registry.turn_source(name=event.origin_plugin)
+        source = self.runtime.plugin_registry.turn_source(name=event.origin_plugin)
         hop_limit = self.runtime.settings.hop_limit
 
         if bot is None:

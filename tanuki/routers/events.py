@@ -15,7 +15,7 @@ router = APIRouter(tags=["events"])
 async def receive_events(
     plugin: str, request: Request, runtime: CurrentRuntime, sink: EventSinkDep, db: Database
 ) -> Response:
-    source = runtime.registry.event_source(name=plugin)
+    source = runtime.plugin_registry.event_source(name=plugin)
 
     if source is None:
         raise PluginNotFoundError(name=plugin)

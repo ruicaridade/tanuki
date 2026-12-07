@@ -40,7 +40,7 @@ def build_bot_service(db: AsyncSession, runtime: TanukiRuntime, events: EventSin
 
 
 def build_subscriptions(db: AsyncSession, runtime: TanukiRuntime) -> SubscriptionService:
-    return SubscriptionService(db=db, catalog=runtime.registry)
+    return SubscriptionService(db=db, catalog=runtime.plugin_registry)
 
 
 def build_conversation(
@@ -51,10 +51,12 @@ def build_conversation(
     core: list[Tool] = [
         BotTool(db=db, registry=registry),
         ProfileTool(db=db, registry=registry),
-        SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.registry),
+        SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.plugin_registry),
     ]
     plugins = [
-        tool for plugin in runtime.registry.plugins.values() for tool in plugin.tools(db=db, runtime=runtime)
+        tool
+        for plugin in runtime.plugin_registry.plugins.values()
+        for tool in plugin.tools(db=db, runtime=runtime)
     ]
     return BotConversationService(
         registry=registry,

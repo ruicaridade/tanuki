@@ -31,7 +31,7 @@ class Scheduler:
                 slot=int(now.timestamp() // every.total_seconds()),
                 key=f"{ScheduleFired.type}:{name}:{int(now.timestamp() // every.total_seconds())}",
             )
-            for name, every in self.runtime.registry.schedules.items()
+            for name, every in self.runtime.plugin_registry.schedules.items()
         ]
 
         if not fired:

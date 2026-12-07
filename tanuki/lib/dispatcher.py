@@ -90,7 +90,7 @@ class Dispatcher:
             slots.release()
 
     async def _invoke(self, claim: InvocationClaim) -> None:
-        handler = self.runtime.registry.resolve(handler=claim.handler)
+        handler = self.runtime.plugin_registry.resolve(handler=claim.handler)
         linked = claim.attempt > 1 or utc_now() - claim.event.occurred_at > LINK_AFTER
         reason: str
         retry_at: datetime | None = None

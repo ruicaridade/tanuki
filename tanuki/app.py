@@ -101,7 +101,7 @@ class Tanuki:
                 cold_storage=cold_storage,
                 event_store=store,
                 event_lookup=store,
-                registry=self.registry,
+                plugin_registry=self.registry,
             )
 
             for plugin in self.registry.plugins.values():
