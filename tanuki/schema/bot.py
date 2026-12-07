@@ -46,6 +46,14 @@ class BotThinking(StrEnum):
     DEEP = "deep"
 
 
+class BotModelName(StrEnum):
+    CLAUDE_OPUS = "Claude Opus 5.5"
+    CLAUDE_SONNET = "Claude Sonnet 5.5"
+    CLAUDE_HAIKU = "Claude Haiku 5.5"
+    AMAZON_ERGO = "Amazon Ergo"
+    GPT_SOL = "GPT-6.1 Sol"
+
+
 class BotConfig(Schema):
     builtin_tools: Annotated[list[BotBuiltinTool], Field(default_factory=list)]
     max_concurrency: Annotated[int, Field(ge=1, le=50)] | None = None
@@ -59,6 +67,25 @@ class BotCreate(Schema):
     model_id: BotModelId | None = None
     tools: Annotated[list[BotTool], Field(default_factory=list)]
     config: Annotated[BotConfig, Field(default_factory=BotConfig)]
+
+
+class BotBuilderCreate(Schema):
+    name: BotName
+    description: BotDescription
+    soul: BotSoul
+    model: BotModelName
+    tools: Annotated[list[BotTool], Field(default_factory=list)]
+    config: Annotated[BotConfig, Field(default_factory=BotConfig)]
+
+
+class BotBuilderUpdate(Schema):
+    bot: BotName
+    name: BotName | None = None
+    description: BotDescription | None = None
+    soul: BotSoul | None = None
+    model: BotModelName | None = None
+    tools: list[BotTool] | None = None
+    config: BotConfig | None = None
 
 
 class BotPatch(Schema):
@@ -108,9 +135,17 @@ class BotListItem(Schema):
     status: BotStatus
 
 
-class BotModelListItem(Schema):
+class BotBuilderListItem(Schema):
     name: str
-    model_id: str
+    description: str
+    model: str
+    tools: list[BotTool]
+    config: BotConfig
+    status: BotStatus
+
+
+class BotModelListItem(Schema):
+    name: BotModelName
     summary: str
     default: bool
 
