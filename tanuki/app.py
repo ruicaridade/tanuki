@@ -82,6 +82,9 @@ class Tanuki:
             control_client = await stack.enter_async_context(
                 aws_session.create_client("bedrock-agentcore-control", region_name=settings.aws_region),
             )
+            logs_client = await stack.enter_async_context(
+                aws_session.create_client("logs", region_name=settings.aws_region),
+            )
             cold_storage: ColdStorageProtocol | None = None
 
             if settings.archive_bucket is not None:
@@ -98,6 +101,7 @@ class Tanuki:
                 session_factory=create_session_factory(engine=engine),
                 harness_client=harness_client,
                 control_client=control_client,
+                logs_client=logs_client,
                 cold_storage=cold_storage,
                 event_store=store,
                 event_lookup=store,

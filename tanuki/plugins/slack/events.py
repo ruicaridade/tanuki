@@ -1,4 +1,5 @@
 import re
+from datetime import UTC, datetime
 from typing import ClassVar, override
 from uuid import UUID
 
@@ -33,11 +34,11 @@ class SlackMessageReceived(Conversational):
     @property
     @override
     def conversation_key(self) -> str:
-        return ":".join(
-            part
-            for part in (PLUGIN_NAME, self.team_id, self.channel_id, self.thread_root)
-            if part is not None
-        )
+        return ":".join((PLUGIN_NAME, self.team_id, self.channel_id, self.thread_root or self.direct_day))
+
+    @property
+    def direct_day(self) -> str:
+        return datetime.fromtimestamp(float(self.ts), tz=UTC).date().isoformat()
 
     @property
     @override

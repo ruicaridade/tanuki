@@ -1077,7 +1077,7 @@ dev = [
     { name = "prek" },
     { name = "ruff" },
     { name = "ty" },
-    { name = "types-aiobotocore", extra = ["bedrock-agentcore", "bedrock-agentcore-control", "s3"] },
+    { name = "types-aiobotocore", extra = ["bedrock-agentcore", "bedrock-agentcore-control", "logs", "s3"] },
 ]
 
 [package.metadata]
@@ -1104,7 +1104,7 @@ dev = [
     { name = "prek", specifier = ">=0.6" },
     { name = "ruff", specifier = ">=0.17" },
     { name = "ty", specifier = ">=1.1" },
-    { name = "types-aiobotocore", extras = ["bedrock-agentcore", "bedrock-agentcore-control", "s3"], specifier = ">=3.10" },
+    { name = "types-aiobotocore", extras = ["bedrock-agentcore", "bedrock-agentcore-control", "logs", "s3"], specifier = ">=3.10" },
 ]
 
 [[package]]
@@ -1151,6 +1151,9 @@ bedrock-agentcore = [
 bedrock-agentcore-control = [
     { name = "types-aiobotocore-bedrock-agentcore-control" },
 ]
+logs = [
+    { name = "types-aiobotocore-logs" },
+]
 s3 = [
     { name = "types-aiobotocore-s3" },
 ]
@@ -1171,6 +1174,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/49/0a/60acbd4db20d72e29d16f0e8acfc5c1fd72f3f66a60b44e7d8d132cf1e26/types_aiobotocore_bedrock_agentcore_control-3.10.0.tar.gz", hash = "sha256:0a73c08f0d7ccf7d253427eb574d1aa268a1bbef6d0fc05e5929679913f881a8", size = 102095, upload-time = "2026-10-24T03:45:06.288Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/29/e1/d9e0edbe08e9b2e1a852da01fe3ab994fa05de9c8c3deb294ab0b921c33d/types_aiobotocore_bedrock_agentcore_control-3.10.0-py3-none-any.whl", hash = "sha256:73497d3cb6422355f77585856edb5902fbfcbf48c68da20173dd5ba503616221", size = 111952, upload-time = "2026-10-24T03:45:04.175Z" },
+]
+
+[[package]]
+name = "types-aiobotocore-logs"
+version = "3.10.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/97/ab/12a3ea1ba0828b8cb5481e95d5a3db23160a90b23ba6f286bdaed04e1733/types_aiobotocore_logs-3.10.0.tar.gz", hash = "sha256:6dc36b757dbbe395595d9e9a0d1695cc6f8bde643ac22ed1e77e5d1e3411bb35", size = 58490, upload-time = "2026-10-24T03:49:18.41Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/0a/dc/db5de243bcdfe628cfd1c16f53aa1a95c2e10ca747fecda1499f3354b079/types_aiobotocore_logs-3.10.0-py3-none-any.whl", hash = "sha256:57597bdb46ba2f3db331bb1be7b418193c3d72e412a998307b261f9253a9680c", size = 64200, upload-time = "2026-10-24T03:49:16.074Z" },
 ]
 
 [[package]]

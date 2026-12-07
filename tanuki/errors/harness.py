@@ -17,3 +17,11 @@ class HarnessInvokeError(HttpError):
     def __init__(self, reason: str) -> None:
         super().__init__(detail=reason)
         self.reason = reason
+
+
+class HarnessBusyError(HttpError):
+    status_code = status.HTTP_409_CONFLICT
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(detail=reason)
+        self.reason = reason

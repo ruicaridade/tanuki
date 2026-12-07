@@ -154,6 +154,10 @@ export class TanukiStack extends Stack {
           resources: [archive.arnForObjects('events/*')],
         }),
         new PolicyStatement({
+          actions: ['logs:DeleteLogGroup'],
+          resources: [`${logGroups}:/aws/bedrock-agentcore/runtimes/harness_${HARNESS_PREFIX}*`],
+        }),
+        new PolicyStatement({
           effect: Effect.ALLOW,
           actions: ['iam:PassRole'],
           resources: [harnessRole.roleArn],

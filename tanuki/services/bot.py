@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.bot import BotExistsError, BotNotFoundError, BotNotReadyError, BuiltinBotError
-from tanuki.errors.harness import HarnessProvisionError
+from tanuki.errors.harness import HarnessBusyError, HarnessProvisionError
 from tanuki.lib.builtins import BUILTIN_BOTS, BuiltinBot
 from tanuki.models.bot import Bot
 from tanuki.proto.bot import BotProvisionProtocol, BotRegistryProtocol
@@ -13,7 +13,7 @@ from tanuki.proto.event import EventSinkProtocol
 from tanuki.proto.harness import HarnessProvisionProtocol
 from tanuki.queries import bot as bots
 from tanuki.schema.bot import BotCreate, BotPatch, BotProfilePatch, BotStatus
-from tanuki.schema.events.bot import BotCreated, BotDeleted, BotUpdated
+from tanuki.schema.events.bot import BotCreated, BotDeleted, BotHarnessRequested, BotUpdated
 from tanuki.schema.harness import HarnessState, HarnessStatus
 
 PENDING_STATUSES = (BotStatus.CREATING, BotStatus.UPDATING)
@@ -174,9 +174,37 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
 
         await self._record(bot=bot, state=state)
 
+        if bot.status in PENDING_STATUSES:
+            await self.events.emit(event=BotHarnessRequested(bot_id=bot.id, name=bot.name))
+
     @override
     async def remove_harness(self, harness_id: str) -> None:
         await self.provisioner.delete_harness(harness_id=harness_id)
+
+    @override
+    async def reconcile_harnesses(self) -> None:
+        for bot in await bots.list_bots(db=self.db):
+            if bot.harness_id is None or bot.status is not BotStatus.READY:
+                continue
+
+            try:
+                stale = await self.provisioner.needs_update(bot=bot)
+            except HarnessProvisionError as error:
+                logger.warning("bot harness check failed", extra={"bot": bot.name, "reason": error.reason})
+                continue
+
+            if not stale:
+                continue
+
+            try:
+                await self.provision(bot=bot)
+            except HarnessBusyError:
+                logger.info("bot harness is busy, leaving it to its update", extra={"bot": bot.name})
+
+    @override
+    async def refresh_harness(self, bot_id: UUID) -> bool:
+        bot = await self.find_bot(bot_id=bot_id)
+        return bot is not None and bot.status in PENDING_STATUSES
 
     async def _sync_builtin(self, builtin: BuiltinBot) -> None:
         draft = builtin.draft

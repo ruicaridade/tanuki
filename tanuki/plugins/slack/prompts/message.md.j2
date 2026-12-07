@@ -1,9 +1,11 @@
-{% macro person(user_id) %}{{ "<@" ~ user_id ~ ">" if user_id else "A bot" }}{% endmacro %}
+{% macro author(user_id, is_bot) %}{{ ("<@" ~ user_id ~ "> (" ~ ("a bot" if is_bot else "a person") ~ ")") if user_id else "a bot" }}{% endmacro %}
 {% if earlier %}
 Earlier in the thread:
 {% for previous in earlier %}
-{{ person(previous.user) }}: {{ previous.text }}
+- From {{ author(previous.user, previous.bot_id is not none) }}: {{ previous.text }}
 {% endfor %}
 
 {% endif %}
-{{ person(message.user_id) }}{{ " in a direct message" if message.channel_type == "im" else " in <#" ~ message.channel_id ~ ">" }}: {{ message.text }}
+New message from {{ author(message.user_id, message.author_is_bot) }}{{ ", sent to you in a direct message" if message.channel_type == "im" else " in <#" ~ message.channel_id ~ ">" }}:
+
+{{ message.text }}

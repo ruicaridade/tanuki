@@ -10,6 +10,7 @@ from tanuki.proto.event import ColdStorageProtocol, EventLookupProtocol, EventSt
 if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore import BedrockAgentCoreClient
     from types_aiobotocore_bedrock_agentcore_control import BedrockAgentCoreControlClient
+    from types_aiobotocore_logs import CloudWatchLogsClient
 
 
 @dataclass(frozen=True)
@@ -20,6 +21,7 @@ class TanukiRuntime:
     session_factory: async_sessionmaker[AsyncSession]
     harness_client: BedrockAgentCoreClient
     control_client: BedrockAgentCoreControlClient
+    logs_client: CloudWatchLogsClient
     cold_storage: ColdStorageProtocol | None
     event_store: EventStoreProtocol
     event_lookup: EventLookupProtocol

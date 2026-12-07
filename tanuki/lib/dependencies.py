@@ -30,6 +30,7 @@ def build_bot_service(db: AsyncSession, runtime: TanukiRuntime, events: EventSin
     settings = runtime.settings
     provisioner = AgentCoreHarnessProvisioner(
         client=runtime.control_client,
+        logs=runtime.logs_client,
         execution_role_arn=settings.harness_role_arn,
         default_model_id=settings.default_model_id,
         default_model_request_fields=settings.default_model_request_fields,
