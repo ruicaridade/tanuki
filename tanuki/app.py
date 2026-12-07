@@ -99,8 +99,8 @@ class Tanuki:
                 harness_client=harness_client,
                 control_client=control_client,
                 cold_storage=cold_storage,
-                store=store,
-                lookup=store,
+                event_store=store,
+                event_lookup=store,
                 registry=self.registry,
             )
 

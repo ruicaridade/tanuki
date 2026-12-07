@@ -39,7 +39,7 @@ class Scheduler:
 
         try:
             async with self.runtime.session_factory() as db:
-                await self.runtime.store.append(db=db, events=fired)
+                await self.runtime.event_store.append(db=db, events=fired)
                 await db.commit()
         except Exception:
             logger.exception("schedule tick failed")

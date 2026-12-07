@@ -21,6 +21,6 @@ class TanukiRuntime:
     harness_client: BedrockAgentCoreClient
     control_client: BedrockAgentCoreControlClient
     cold_storage: ColdStorageProtocol | None
-    store: EventStoreProtocol
-    lookup: EventLookupProtocol
+    event_store: EventStoreProtocol
+    event_lookup: EventLookupProtocol
     registry: PluginRegistry

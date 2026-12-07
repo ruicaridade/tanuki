@@ -17,7 +17,7 @@ class ArchivePlugin(Plugin):
     @hook(ScheduleFired, when=lambda event: event.name == ARCHIVE_SCHEDULE, attempts=1)
     async def archive_events(self, event: ScheduleFired, context: HookContext) -> None:
         storage = self.runtime.cold_storage
-        store = self.runtime.store
+        store = self.runtime.event_store
         before = utc_now() - timedelta(days=self.runtime.settings.archive_after_days)
 
         if storage is None:

@@ -70,7 +70,7 @@ def get_health_service(db: Database, state: CurrentDatabaseState) -> HealthProbe
 
 
 def get_event_sink(db: Database, runtime: CurrentRuntime) -> EventSinkProtocol:
-    return StoreEventSink(db=db, store=runtime.store)
+    return StoreEventSink(db=db, store=runtime.event_store)
 
 
 HealthProbeDep = Annotated[HealthProbeProtocol, Depends(get_health_service)]

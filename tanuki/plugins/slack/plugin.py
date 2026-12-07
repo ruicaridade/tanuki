@@ -91,7 +91,9 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
 
     @override
     def tools(self, db: AsyncSession, runtime: TanukiRuntime) -> list[Tool]:
-        return [SlackTool(messenger=self.service(db=db, events=StoreEventSink(db=db, store=runtime.store)))]
+        return [
+            SlackTool(messenger=self.service(db=db, events=StoreEventSink(db=db, store=runtime.event_store)))
+        ]
 
     def service(self, db: AsyncSession, events: EventSinkProtocol) -> SlackService:
         settings = self.runtime.settings
@@ -105,14 +107,14 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
             secrets=FernetSecretSeal(key=settings.secret_key),
             public_url=settings.public_url,
             events=events,
-            lookup=self.runtime.lookup,
+            lookup=self.runtime.event_lookup,
             hop_limit=settings.hop_limit,
             subscriptions=build_subscriptions(db=db, runtime=self.runtime),
         )
 
     @override
     async def receive(self, request: Request, db: AsyncSession) -> Ingress:
-        slack = self.service(db=db, events=StoreEventSink(db=db, store=self.runtime.store))
+        slack = self.service(db=db, events=StoreEventSink(db=db, store=self.runtime.event_store))
         envelope = await slack.verify_event(
             body=await request.body(),
             timestamp=request.headers.get(TIMESTAMP_HEADER),
@@ -135,12 +137,12 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
         if not isinstance(event, SlackMessageReceived):
             raise SlackEventError
 
-        slack = self.service(db=db, events=StoreEventSink(db=db, store=self.runtime.store))
+        slack = self.service(db=db, events=StoreEventSink(db=db, store=self.runtime.event_store))
         return await slack.compose_turn(message=event, bot=bot)
 
     @override
     async def can_observe(self, db: AsyncSession, bot: Bot, event_filter: SubscriptionFilter) -> str | None:
-        slack = self.service(db=db, events=StoreEventSink(db=db, store=self.runtime.store))
+        slack = self.service(db=db, events=StoreEventSink(db=db, store=self.runtime.event_store))
         return await slack.check_observation(bot=bot, event_filter=event_filter)
 
     @hook(TanukiStarted)

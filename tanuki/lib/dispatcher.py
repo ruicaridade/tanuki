@@ -76,7 +76,7 @@ class Dispatcher:
     async def _claim(self) -> InvocationClaim | None:
         try:
             async with self.runtime.session_factory() as db:
-                claim = await self.runtime.store.claim(db=db)
+                claim = await self.runtime.event_store.claim(db=db)
                 await db.commit()
                 return claim
         except Exception:
@@ -110,7 +110,7 @@ class Dispatcher:
                     event=claim.event,
                     attempt=claim.attempt,
                     max_attempts=claim.max_attempts,
-                    events=self.runtime.lookup,
+                    events=self.runtime.event_lookup,
                 )
 
                 try:
@@ -120,9 +120,11 @@ class Dispatcher:
                     await handler(claim.event, context)
 
                     for event, available_at in context.emitted:
-                        await self.runtime.store.append(db=db, events=[event], available_at=available_at)
+                        await self.runtime.event_store.append(
+                            db=db, events=[event], available_at=available_at
+                        )
 
-                    await self.runtime.store.complete(db=db, claim=claim)
+                    await self.runtime.event_store.complete(db=db, claim=claim)
                     await db.commit()
                     return
                 except Retry as retry:
@@ -147,11 +149,11 @@ class Dispatcher:
         try:
             async with self.runtime.session_factory() as db:
                 if exhausted:
-                    await self.runtime.store.fail(db=db, claim=claim, reason=reason)
+                    await self.runtime.event_store.fail(db=db, claim=claim, reason=reason)
                 else:
                     delay = RETRY_DELAYS[min(claim.attempt, len(RETRY_DELAYS)) - 1]
                     available_at = retry_at or utc_now() + delay
-                    await self.runtime.store.retry(
+                    await self.runtime.event_store.retry(
                         db=db, claim=claim, reason=reason, available_at=available_at
                     )
 
