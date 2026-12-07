@@ -74,6 +74,25 @@ class SlackApiService(SlackApiProtocol):
         return _parse(schema=SlackPostedMessage, data=await _call(request=request)).ts
 
     @override
+    async def set_icon(self, token: str, app_id: str, image: bytes) -> None:
+        await _call(request=self.client.apps_icon_set(token=token, app_id=app_id, file=image))
+
+    @override
+    async def upload_image(
+        self, *, token: str, channel: str, thread_ts: str | None, image: bytes, filename: str, title: str
+    ) -> None:
+        request = self.client.files_upload_v2(
+            token=token,
+            channel=channel,
+            thread_ts=thread_ts,
+            file=image,
+            filename=filename,
+            title=title,
+            alt_txt=title,
+        )
+        await _call(request=request)
+
+    @override
     async def set_status(self, token: str, channel: str, thread_ts: str, status: str) -> None:
         request = self.client.assistant_threads_setStatus(
             token=token, channel_id=channel, thread_ts=thread_ts, status=status

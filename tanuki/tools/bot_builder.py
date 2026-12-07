@@ -25,7 +25,9 @@ class BotBuilderTool(Tool):
         self.registry = registry
         self.default_model_id = default_model_id
 
-    @tool("List every bot with its handle, display name, description, model, tools, config and status.")
+    @tool(
+        "List every bot with its handle, display name, description, model, tools, config, avatar and status."
+    )
     async def list_bots(self) -> list[BotBuilderListItem]:
         found = await self.registry.list_bots()
         return [
@@ -36,6 +38,7 @@ class BotBuilderTool(Tool):
                 model=self._model_name(model_id=bot.model_id),
                 tools=[BotTool(item) for item in bot.tools],
                 config=bot.config,
+                avatar=bot.avatar,
                 status=bot.status,
             )
             for bot in found
@@ -70,6 +73,7 @@ class BotBuilderTool(Tool):
                 model_id=MODEL_NAMES[draft.model].model_id,
                 tools=draft.tools,
                 config=draft.config,
+                avatar=draft.avatar,
             )
         )
         return BotDetail.model_validate(created)
@@ -88,6 +92,7 @@ class BotBuilderTool(Tool):
             model_id=None if update.model is None else MODEL_NAMES[update.model].model_id,
             tools=update.tools,
             config=update.config,
+            avatar=update.avatar,
         )
         updated = await self.registry.update_bot(bot=target, changes=changes)
         return BotDetail.model_validate(updated)

@@ -8,6 +8,7 @@ from tanuki.plugins.slack.models import SlackWorkspace
 from tanuki.plugins.slack.schema import (
     SlackAppCreation,
     SlackAppDetail,
+    SlackAvatarPreview,
     SlackEnvelope,
     SlackEventCallback,
     SlackInstallation,
@@ -18,6 +19,7 @@ from tanuki.plugins.slack.schema import (
     SlackTokenRotation,
     SlackWorkspaceCreate,
 )
+from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.events.base import Event
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionFilter
 from tanuki.schema.turn import TurnInput
@@ -43,6 +45,14 @@ class SlackApiProtocol(Protocol):
 
     @abstractmethod
     async def post_message(self, token: str, channel: str, thread_ts: str | None, text: str) -> str: ...
+
+    @abstractmethod
+    async def set_icon(self, token: str, app_id: str, image: bytes) -> None: ...
+
+    @abstractmethod
+    async def upload_image(
+        self, *, token: str, channel: str, thread_ts: str | None, image: bytes, filename: str, title: str
+    ) -> None: ...
 
     @abstractmethod
     async def set_status(self, token: str, channel: str, thread_ts: str, status: str) -> None: ...
@@ -86,6 +96,11 @@ class SlackAppProtocol(Protocol):
     @abstractmethod
     async def install_app(self, state: str, code: str | None, error: str | None) -> str: ...
 
+    @abstractmethod
+    async def preview_avatar(
+        self, bot: Bot, avatar: BotAvatar, title: str, origin: Event | None
+    ) -> SlackAvatarPreview: ...
+
 
 class SlackAppSyncProtocol(Protocol):
     @abstractmethod
@@ -99,6 +114,9 @@ class SlackAppSyncProtocol(Protocol):
 
     @abstractmethod
     async def subscribe_defaults(self, bot_id: UUID, team_id: str, bot_user_id: str) -> None: ...
+
+    @abstractmethod
+    async def update_bot_icons(self, bot_id: UUID, avatar: BotAvatar) -> None: ...
 
 
 class SlackIntakeProtocol(Protocol):

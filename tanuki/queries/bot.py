@@ -5,6 +5,7 @@ from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.bot import Bot
+from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.bot import BotConfig, BotStatus
 
 
@@ -43,6 +44,7 @@ async def create_bot(
     model_id: str,
     tools: list[str],
     config: BotConfig,
+    avatar: BotAvatar,
     builtin: bool,
 ) -> Bot:
     bot = Bot(
@@ -53,6 +55,7 @@ async def create_bot(
         model_id=model_id,
         tools=tools,
         config=config,
+        avatar=avatar,
         builtin=builtin,
         status=BotStatus.CREATING,
     )
@@ -73,6 +76,7 @@ async def update_bot_definition(
     model_id: str,
     tools: list[str],
     config: BotConfig,
+    avatar: BotAvatar,
 ) -> Bot:
     bot.name = name
     bot.display_name = display_name
@@ -81,6 +85,7 @@ async def update_bot_definition(
     bot.model_id = model_id
     bot.tools = tools
     bot.config = config
+    bot.avatar = avatar
     await db.flush()
     await db.refresh(bot)
     return bot

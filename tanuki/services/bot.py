@@ -12,6 +12,7 @@ from tanuki.errors.bot import (
     BuiltinBotError,
 )
 from tanuki.errors.harness import HarnessBusyError, HarnessProvisionError
+from tanuki.lib.avatars import default_avatar
 from tanuki.lib.builtins import BUILTIN_BOTS, BuiltinBot
 from tanuki.lib.models import MODEL_CHOICES
 from tanuki.models.bot import Bot
@@ -20,7 +21,13 @@ from tanuki.proto.event import EventSinkProtocol
 from tanuki.proto.harness import HarnessProvisionProtocol
 from tanuki.queries import bot as bots
 from tanuki.schema.bot import BotCreate, BotPatch, BotProfilePatch, BotStatus
-from tanuki.schema.events.bot import BotCreated, BotDeleted, BotHarnessRequested, BotUpdated
+from tanuki.schema.events.bot import (
+    BotAvatarChanged,
+    BotCreated,
+    BotDeleted,
+    BotHarnessRequested,
+    BotUpdated,
+)
 from tanuki.schema.harness import HarnessState, HarnessStatus
 
 PENDING_STATUSES = (BotStatus.CREATING, BotStatus.UPDATING)
@@ -98,9 +105,11 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
             model_id=model_id,
             tools=[tool.value for tool in draft.tools],
             config=draft.config,
+            avatar=draft.avatar or default_avatar(name=draft.name),
             builtin=False,
         )
         await self.events.emit(event=BotCreated(bot_id=bot.id, name=bot.name))
+        await self._announce_avatar(bot=bot)
         return bot
 
     @override
@@ -112,6 +121,8 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
         model_id = bot.model_id if changes.model_id is None else changes.model_id
         config = bot.config if changes.config is None else changes.config
         harness_changed = model_id != bot.model_id or config.thinking is not bot.config.thinking
+        avatar = bot.avatar if changes.avatar is None else changes.avatar
+        avatar_changed = avatar != bot.avatar
 
         if model_id != bot.model_id:
             self._require_model(model_id=model_id)
@@ -126,10 +137,15 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
             model_id=model_id,
             tools=bot.tools if changes.tools is None else [tool.value for tool in changes.tools],
             config=config,
+            avatar=avatar,
         )
         await self.events.emit(
             event=BotUpdated(bot_id=bot.id, name=updated.name, harness_changed=harness_changed)
         )
+
+        if avatar_changed:
+            await self._announce_avatar(bot=updated)
+
         return updated
 
     @override
@@ -140,6 +156,8 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
         await self._require_free_name(bot=bot, name=profile.name)
         config = bot.config if profile.config is None else profile.config
         harness_changed = config.thinking is not bot.config.thinking
+        avatar = bot.avatar if profile.avatar is None else profile.avatar
+        avatar_changed = avatar != bot.avatar
 
         updated = await bots.update_bot_definition(
             db=self.db,
@@ -151,10 +169,15 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
             model_id=bot.model_id,
             tools=bot.tools,
             config=config,
+            avatar=avatar,
         )
         await self.events.emit(
             event=BotUpdated(bot_id=bot.id, name=updated.name, harness_changed=harness_changed)
         )
+
+        if avatar_changed:
+            await self._announce_avatar(bot=updated)
+
         return updated
 
     @override
@@ -236,6 +259,7 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
         model_id = draft.model_id or self.default_model_id
         tools = [tool.value for tool in draft.tools]
         display_name = draft.display_name or default_display_name(name=draft.name)
+        avatar = draft.avatar or default_avatar(name=draft.name)
 
         if not await bots.exists_bot(db=self.db, name=draft.name):
             bot = await bots.create_bot(
@@ -247,9 +271,11 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
                 model_id=model_id,
                 tools=tools,
                 config=draft.config,
+                avatar=avatar,
                 builtin=True,
             )
             await self.events.emit(event=BotCreated(bot_id=bot.id, name=bot.name))
+            await self._announce_avatar(bot=bot)
             return
 
         bot = await bots.get_bot(db=self.db, name=draft.name)
@@ -268,8 +294,9 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
             draft.config,
         )
         harness_healthy = bot.harness_id is not None and bot.status is not BotStatus.FAILED
+        avatar_changed = avatar != bot.avatar
 
-        if definition_unchanged and harness_healthy:
+        if definition_unchanged and harness_healthy and not avatar_changed:
             return
 
         await bots.update_bot_definition(
@@ -282,12 +309,19 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
             model_id=model_id,
             tools=tools,
             config=draft.config,
+            avatar=avatar,
         )
         await self.events.emit(
             event=BotUpdated(
                 bot_id=bot.id, name=bot.name, harness_changed=not model_unchanged or not harness_healthy
             ),
         )
+
+        if avatar_changed:
+            await self._announce_avatar(bot=bot)
+
+    async def _announce_avatar(self, bot: Bot) -> None:
+        await self.events.emit(event=BotAvatarChanged(bot_id=bot.id, name=bot.name, avatar=bot.avatar))
 
     def _require_model(self, model_id: str) -> None:
         if model_id not in MODEL_CHOICES and model_id != self.default_model_id:

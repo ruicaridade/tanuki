@@ -4,8 +4,9 @@ from typing import Annotated, Literal
 
 from pydantic import ConfigDict, Field, StringConstraints, TypeAdapter
 
+from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.base import Schema
-from tanuki.schema.bot import BotName
+from tanuki.schema.bot import BotDisplayName, BotName
 
 SlackRefreshToken = Annotated[
     str,
@@ -55,6 +56,16 @@ class SlackAppCreate(Schema):
 class SlackBotAppCreate(Schema):
     bot: BotName
     team_id: SlackTeamId | None = None
+
+
+class SlackAvatarPreviewCreate(Schema):
+    display_name: BotDisplayName
+    avatar: BotAvatar
+
+
+class SlackAvatarPreview(Schema):
+    channel_id: str
+    thread_ts: str | None
 
 
 class SlackAppDetail(Schema):

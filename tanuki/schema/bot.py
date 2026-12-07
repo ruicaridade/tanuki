@@ -4,6 +4,7 @@ from typing import Annotated
 
 from pydantic import ConfigDict, Field, StringConstraints
 
+from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.base import Schema
 from tanuki.schema.harness import HarnessActorId, HarnessSessionId, HarnessStopReason
 
@@ -73,6 +74,7 @@ class BotCreate(Schema):
     model_id: BotModelId | None = None
     tools: Annotated[list[BotTool], Field(default_factory=list)]
     config: Annotated[BotConfig, Field(default_factory=BotConfig)]
+    avatar: BotAvatar | None = None
 
 
 class BotBuilderCreate(Schema):
@@ -83,6 +85,7 @@ class BotBuilderCreate(Schema):
     model: BotModelName
     tools: Annotated[list[BotTool], Field(default_factory=list)]
     config: Annotated[BotConfig, Field(default_factory=BotConfig)]
+    avatar: BotAvatar
 
 
 class BotBuilderUpdate(Schema):
@@ -94,6 +97,7 @@ class BotBuilderUpdate(Schema):
     model: BotModelName | None = None
     tools: list[BotTool] | None = None
     config: BotConfig | None = None
+    avatar: BotAvatar | None = None
 
 
 class BotPatch(Schema):
@@ -104,6 +108,7 @@ class BotPatch(Schema):
     model_id: BotModelId | None = None
     tools: list[BotTool] | None = None
     config: BotConfig | None = None
+    avatar: BotAvatar | None = None
 
 
 class BotUpdate(BotPatch):
@@ -115,6 +120,7 @@ class BotProfilePatch(Schema):
     display_name: BotDisplayName | None = None
     description: BotDescription | None = None
     config: BotConfig | None = None
+    avatar: BotAvatar | None = None
 
 
 class BotDetail(Schema):
@@ -127,6 +133,7 @@ class BotDetail(Schema):
     model_id: str
     tools: list[BotTool]
     config: BotConfig
+    avatar: BotAvatar
     builtin: bool
     status: BotStatus
     failure_reason: str | None
@@ -144,6 +151,7 @@ class BotListItem(Schema):
     model_id: str
     tools: list[BotTool]
     config: BotConfig
+    avatar: BotAvatar
     status: BotStatus
 
 
@@ -154,6 +162,7 @@ class BotBuilderListItem(Schema):
     model: str
     tools: list[BotTool]
     config: BotConfig
+    avatar: BotAvatar
     status: BotStatus
 
 

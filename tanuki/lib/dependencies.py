@@ -51,7 +51,11 @@ def build_conversation(
     registry = build_bot_service(db=db, runtime=runtime, events=events)
     subscriptions = build_subscriptions(db=db, runtime=runtime)
     core: list[Tool] = [
-        BotBuilderTool(db=db, registry=registry, default_model_id=runtime.settings.default_model_id),
+        BotBuilderTool(
+            db=db,
+            registry=registry,
+            default_model_id=runtime.settings.default_model_id,
+        ),
         ProfileTool(db=db, registry=registry),
         SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.plugin_registry),
     ]

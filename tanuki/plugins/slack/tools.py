@@ -4,6 +4,8 @@ from tanuki.plugins.slack.events import PLUGIN_NAME
 from tanuki.plugins.slack.proto import SlackAppProtocol, SlackMessengerProtocol
 from tanuki.plugins.slack.schema import (
     SlackAppDetail,
+    SlackAvatarPreview,
+    SlackAvatarPreviewCreate,
     SlackBotAppCreate,
     SlackMessageCreate,
     SlackMessageQueued,
@@ -49,3 +51,15 @@ class SlackAppTool(Tool):
         bot = await self.registry.get_bot(name=request.bot)
         team_id = await self.apps.choose_team(team_id=request.team_id, origin=context.origin)
         return await self.apps.connect_app(bot=bot, team_id=team_id)
+
+    @tool(
+        "Draw an avatar from preset parts and post the picture into this Slack conversation, under the "
+        "bot's display name. Nothing is saved until create_bot or update_bot gets the avatar.",
+        scope=ToolScope.ORIGIN,
+    )
+    async def preview_avatar(
+        self, context: ToolContext, preview: SlackAvatarPreviewCreate
+    ) -> SlackAvatarPreview:
+        return await self.apps.preview_avatar(
+            bot=context.bot, avatar=preview.avatar, title=preview.display_name, origin=context.origin
+        )

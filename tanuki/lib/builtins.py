@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from tanuki.lib.prompts import GEPPETTO_SOUL
 from tanuki.models.bot import Bot
+from tanuki.schema.avatar import AvatarColor, AvatarFace, AvatarGlasses, AvatarHat, AvatarShape, BotAvatar
 from tanuki.schema.bot import BotCreate
 from tanuki.tools.base import ToolGrant
 
@@ -18,6 +19,13 @@ GEPPETTO = BuiltinBot(
         display_name="Geppetto",
         description="Interviews people about the bot they want, then creates or changes it.",
         soul=GEPPETTO_SOUL,
+        avatar=BotAvatar(
+            shape=AvatarShape.ROUND,
+            color=AvatarColor.COCOA,
+            face=AvatarFace.CONTENT,
+            glasses=AvatarGlasses.ROUND,
+            hat=AvatarHat.BERET,
+        ),
     ),
     grants=frozenset({ToolGrant.BOT_BUILDER}),
 )

@@ -33,6 +33,7 @@ from tanuki.plugins.slack.tools import SlackAppTool, SlackTool
 from tanuki.proto.event import EventSinkProtocol
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import (
+    BotAvatarChanged,
     BotDeleted,
     BotTurnCompleted,
     BotTurnEvent,
@@ -46,6 +47,7 @@ from tanuki.schema.events.bot import (
 from tanuki.schema.events.tanuki import TanukiStarted
 from tanuki.schema.subscription import SubscriptionFilter
 from tanuki.schema.turn import TurnInput
+from tanuki.services.avatar_renderers.resvg import ResvgAvatarRenderer
 from tanuki.services.event_sinks.store import StoreEventSink
 from tanuki.services.secret_seals.fernet import FernetSecretSeal
 from tanuki.tools.base import Tool
@@ -113,6 +115,7 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
             lookup=self.runtime.event_lookup,
             hop_limit=settings.hop_limit,
             subscriptions=build_subscriptions(db=db, runtime=self.runtime),
+            renderer=ResvgAvatarRenderer(),
         )
 
     @override
@@ -155,6 +158,11 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
     @hook(BotUpdated)
     async def update_apps(self, event: BotUpdated, context: HookContext) -> None:
         await self.service(db=context.db, events=context).update_bot_apps(bot_id=event.bot_id)
+
+    @hook(BotAvatarChanged)
+    async def update_icons(self, event: BotAvatarChanged, context: HookContext) -> None:
+        slack = self.service(db=context.db, events=context)
+        await slack.update_bot_icons(bot_id=event.bot_id, avatar=event.avatar)
 
     @hook(BotDeleted)
     async def delete_apps(self, event: BotDeleted, context: HookContext) -> None:

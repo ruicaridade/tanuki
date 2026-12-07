@@ -2,6 +2,7 @@ from enum import StrEnum
 from typing import ClassVar
 from uuid import UUID
 
+from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.events.base import Event
 
 
@@ -35,6 +36,14 @@ class BotHarnessRequested(Event):
 
     bot_id: UUID
     name: str
+
+
+class BotAvatarChanged(Event):
+    type: ClassVar[str] = "bot.avatar.changed"
+
+    bot_id: UUID
+    name: str
+    avatar: BotAvatar
 
 
 class BotDeleted(Event):

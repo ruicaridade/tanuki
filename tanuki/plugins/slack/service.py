@@ -49,6 +49,7 @@ from tanuki.plugins.slack.schema import (
     SLACK_ENVELOPE,
     SlackAppDetail,
     SlackAppStatus,
+    SlackAvatarPreview,
     SlackEnvelope,
     SlackEventCallback,
     SlackManifest,
@@ -66,11 +67,13 @@ from tanuki.plugins.slack.schema import (
     SlackUrlVerification,
     SlackWorkspaceCreate,
 )
+from tanuki.proto.avatar import AvatarRenderProtocol
 from tanuki.proto.event import EventLookupProtocol, EventSinkProtocol
 from tanuki.proto.secret import SecretSealProtocol
 from tanuki.proto.subscription import SubscriptionManageProtocol
 from tanuki.queries import bot as bots
 from tanuki.queries import subscription as subscriptions
+from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.events.base import Event
 from tanuki.schema.subscription import (
     SubscriptionCondition,
@@ -92,6 +95,7 @@ BOT_SCOPES = (
     "app_mentions:read",
     "channels:history",
     "chat:write",
+    "files:write",
     "groups:history",
     "im:history",
     "mpim:history",
@@ -106,6 +110,9 @@ THREAD_LIMIT = 30
 TEAM_FIELD = "team_id"
 CHANNEL_FIELD = "channel_id"
 SUBSCRIPTION_CREATOR = "slack"
+ICON_SIZE = 1024
+PREVIEW_SIZE = 512
+PREVIEW_FILENAME = "avatar.png"
 
 templates = template_environment(directory=Path(__file__).resolve().parent / "prompts")
 CONTEXT_TEMPLATE = templates.get_template("context.md.j2")
@@ -132,6 +139,7 @@ class SlackService(
         lookup: EventLookupProtocol,
         hop_limit: int,
         subscriptions: SubscriptionManageProtocol,
+        renderer: AvatarRenderProtocol,
     ) -> None:
         self.db = db
         self.api = api
@@ -141,6 +149,7 @@ class SlackService(
         self.lookup = lookup
         self.hop_limit = hop_limit
         self.subscriptions = subscriptions
+        self.renderer = renderer
 
     @override
     async def grant_workspace(self, grant: SlackWorkspaceCreate) -> SlackWorkspace:
@@ -218,6 +227,30 @@ class SlackService(
             raise SlackTeamRequiredError(workspaces=len(workspaces))
 
         return workspaces[0].team_id
+
+    @override
+    async def preview_avatar(
+        self, bot: Bot, avatar: BotAvatar, title: str, origin: Event | None
+    ) -> SlackAvatarPreview:
+        if not isinstance(origin, SlackMessageReceived):
+            raise SlackTargetError(reason="avatar previews can only be shown in a Slack conversation")
+
+        slack_app = await self._require_app(bot_id=bot.id, team_id=origin.team_id)
+        image = await self.renderer.render(avatar=avatar, size=PREVIEW_SIZE)
+
+        try:
+            await self.api.upload_image(
+                token=self._bot_token(slack_app=slack_app),
+                channel=origin.channel_id,
+                thread_ts=origin.thread_root,
+                image=image,
+                filename=PREVIEW_FILENAME,
+                title=title,
+            )
+        except SlackApiCallError as error:
+            raise SlackTargetError(reason=f"Slack didn't accept the picture: {error.reason}") from error
+
+        return SlackAvatarPreview(channel_id=origin.channel_id, thread_ts=origin.thread_root)
 
     @override
     async def install_app(self, state: str, code: str | None, error: str | None) -> str:
@@ -298,6 +331,22 @@ class SlackService(
 
         for slack_app in await slack.list_bot_slack_apps(db=self.db, bot_id=bot_id):
             await self._update_app(slack_app=slack_app, bot=bot)
+
+    @override
+    async def update_bot_icons(self, bot_id: UUID, avatar: BotAvatar) -> None:
+        apps = [
+            slack_app
+            for slack_app in await slack.list_bot_slack_apps(db=self.db, bot_id=bot_id)
+            if slack_app.app_id is not None
+        ]
+
+        if not apps or not self._configured():
+            return
+
+        image = await self.renderer.render(avatar=avatar, size=ICON_SIZE)
+
+        for slack_app in apps:
+            await self._set_icon(slack_app=slack_app, image=image)
 
     @override
     async def delete_bot_apps(self, bot_id: UUID) -> None:
@@ -667,6 +716,21 @@ class SlackService(
             signing_secret_sealed=self.secrets.seal(value=creation.credentials.signing_secret),
             manifest_digest=_digest(manifest=manifest),
         )
+        await self._set_icon(
+            slack_app=slack_app, image=await self.renderer.render(avatar=bot.avatar, size=ICON_SIZE)
+        )
+
+    async def _set_icon(self, slack_app: SlackApp, image: bytes) -> None:
+        if slack_app.app_id is None:
+            return
+
+        try:
+            token = await self._config_token(workspace=slack_app.workspace)
+            await self.api.set_icon(token=token, app_id=slack_app.app_id, image=image)
+        except SlackApiCallError as error:
+            logger.warning(
+                "slack app icon update failed", extra={"app": slack_app.app_id, "reason": error.reason}
+            )
 
     async def _update_app(self, slack_app: SlackApp, bot: Bot) -> None:
         if slack_app.app_id is None or not self._configured():
