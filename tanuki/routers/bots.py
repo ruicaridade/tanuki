@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Response, status
 
 from tanuki.lib.database import Database
-from tanuki.lib.dependencies import BotConversationDep, BotPromptDep, BotRegistryDep, CurrentBot
+from tanuki.lib.dependencies import BotConversationDep, BotRegistryDep, CurrentBot
 from tanuki.schema.bot import (
     BotCreate,
     BotDetail,
@@ -9,7 +9,6 @@ from tanuki.schema.bot import (
     BotMessageCreate,
     BotMessageDetail,
     BotPatch,
-    BotPromptDetail,
 )
 from tanuki.schema.error import ErrorDetail
 
@@ -38,11 +37,6 @@ async def create_bot(draft: BotCreate, registry: BotRegistryDep, db: Database) -
 async def read_bot(bot: CurrentBot, db: Database) -> BotDetail:
     await db.commit()
     return BotDetail.model_validate(bot)
-
-
-@router.get("/{name}/prompt", responses={status.HTTP_404_NOT_FOUND: {"model": ErrorDetail}})
-async def read_bot_prompt(bot: CurrentBot, prompts: BotPromptDep) -> BotPromptDetail:
-    return BotPromptDetail(prompt=await prompts.compose_prompt(bot=bot))
 
 
 @router.patch(

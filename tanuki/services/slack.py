@@ -19,7 +19,7 @@ from tanuki.errors.slack import (
     SlackSignatureError,
     SlackWorkspaceNotFoundError,
 )
-from tanuki.lib.clock import as_utc, utc_now
+from tanuki.lib.clock import utc_now
 from tanuki.models.bot import Bot
 from tanuki.models.slack import SlackApp, SlackWorkspace
 from tanuki.proto.secret import SecretSealProtocol
@@ -63,16 +63,10 @@ APP_DESCRIPTION_LIMIT = 140
 BOT_SCOPES = (
     "app_mentions:read",
     "channels:history",
-    "channels:read",
     "chat:write",
     "groups:history",
-    "groups:read",
     "im:history",
-    "im:read",
-    "im:write",
     "mpim:history",
-    "reactions:write",
-    "users:read",
 )
 TYPING_STATUS = "is typing..."
 THREAD_LIMIT = 30
@@ -228,7 +222,6 @@ class SlackService(
             slack_app=slack_app,
             bot_token_sealed=self.secrets.seal(value=installation.access_token),
             bot_user_id=installation.bot_user_id,
-            installer_user_id=installation.authed_user.id,
         )
         return _messages_url(app_id=installation.app_id, team_id=installation.team.id)
 
@@ -337,7 +330,7 @@ class SlackService(
     async def _config_token(self, workspace: SlackWorkspace) -> str:
         locked = await slack.get_slack_workspace_for_update(db=self.db, workspace_id=workspace.id)
 
-        if as_utc(moment=locked.access_expires_at) - CONFIG_TOKEN_MARGIN > utc_now():
+        if locked.access_expires_at - CONFIG_TOKEN_MARGIN > utc_now():
             return self.secrets.open(sealed=locked.access_token_sealed)
 
         rotation = await self.api.rotate_token(

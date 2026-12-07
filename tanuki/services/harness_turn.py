@@ -9,7 +9,7 @@ from tanuki.models.bot import Bot
 from tanuki.proto.harness import HarnessTurnProtocol
 from tanuki.schema.bot import BotChannel
 from tanuki.schema.harness import HarnessStreamEvent, HarnessToolResult
-from tanuki.tools.toolbox import harness_tools
+from tanuki.tools.toolbox import allowed_tools, harness_tools
 
 if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore import BedrockAgentCoreClient
@@ -83,14 +83,16 @@ class HarnessTurnService(HarnessTurnProtocol):
         if bot.harness_arn is None:
             raise BotNotReadyError(name=bot.name, status=bot.status)
 
+        tools = harness_tools(bot=bot, channel=channel)
+
         try:
             response = await self.client.invoke_harness(
                 harnessArn=bot.harness_arn,
                 runtimeSessionId=session_id,
                 actorId=actor_id,
                 systemPrompt=[{"text": system_prompt}],
-                tools=harness_tools(bot=bot, channel=channel),
-                allowedTools=["*"],
+                tools=tools,
+                allowedTools=allowed_tools(bot=bot, tools=tools),
                 messages=[{"role": "user", "content": content}],
             )
 

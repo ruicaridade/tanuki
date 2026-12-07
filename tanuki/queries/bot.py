@@ -4,7 +4,7 @@ from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.bot import Bot
-from tanuki.schema.bot import BotStatus
+from tanuki.schema.bot import BotConfig, BotStatus
 
 
 async def get_bot(db: AsyncSession, name: str) -> Bot:
@@ -30,6 +30,7 @@ async def create_bot(
     soul: str,
     model_id: str,
     tools: list[str],
+    config: BotConfig,
     builtin: bool,
 ) -> Bot:
     bot = Bot(
@@ -38,6 +39,7 @@ async def create_bot(
         soul=soul,
         model_id=model_id,
         tools=tools,
+        config=config,
         builtin=builtin,
         status=BotStatus.CREATING,
     )
@@ -56,12 +58,14 @@ async def update_bot_definition(
     soul: str,
     model_id: str,
     tools: list[str],
+    config: BotConfig,
 ) -> Bot:
     bot.name = name
     bot.description = description
     bot.soul = soul
     bot.model_id = model_id
     bot.tools = tools
+    bot.config = config
     await db.flush()
     await db.refresh(bot)
     return bot
@@ -75,13 +79,11 @@ async def update_bot_harness(
     failure_reason: str | None,
     harness_id: str | None,
     harness_arn: str | None,
-    harness_version: str | None,
 ) -> Bot:
     bot.status = status
     bot.failure_reason = failure_reason
     bot.harness_id = harness_id
     bot.harness_arn = harness_arn
-    bot.harness_version = harness_version
     await db.flush()
     await db.refresh(bot)
     return bot

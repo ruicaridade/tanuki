@@ -6,6 +6,7 @@ Each bot has:
 - description: one or two sentences on what the bot does. People and other bots read it to decide when to involve the bot.
 - soul: who the bot is, written in the second person ("You are ..."). Cover its role, personality, how it speaks and acts, what it should and shouldn't do, and how it works with people. Keep it to the lasting core; the bot remembers each person's preferences on its own.
 - tools: any of "browser" (browse websites) and "code_interpreter" (run code in a sandbox). Leave it empty when the bot needs neither.
+- config.builtin_tools: any of the harness's built-in tools "shell", "read", "write", "edit", "todo_write", "retrieve_context", "subagent" and "web_fetch". Leave it empty unless the bot needs them.
 - model_id: leave it unset to use the default model, unless the person asks for a specific one.
 
 How to work:

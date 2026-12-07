@@ -114,7 +114,7 @@ class SlackErrorItem(SlackSchema):
 
 class SlackErrorDetail(SlackSchema):
     error: str
-    errors: list[SlackErrorItem] = Field(default_factory=list)
+    errors: Annotated[list[SlackErrorItem], Field(default_factory=list)]
 
 
 class SlackTokenRotation(SlackSchema):
@@ -145,16 +145,11 @@ class SlackTeam(SlackSchema):
     name: str | None = None
 
 
-class SlackAuthedUser(SlackSchema):
-    id: str
-
-
 class SlackInstallation(SlackSchema):
     access_token: str
     bot_user_id: str
     app_id: str
     team: SlackTeam
-    authed_user: SlackAuthedUser
 
 
 class SlackUrlVerification(SlackSchema):

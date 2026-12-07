@@ -41,17 +41,6 @@ class HarnessRole(StrEnum):
     ASSISTANT = "assistant"
 
 
-class HarnessToolUseKind(StrEnum):
-    TOOL_USE = "tool_use"
-    SERVER_TOOL_USE = "server_tool_use"
-    MCP_TOOL_USE = "mcp_tool_use"
-
-
-class HarnessToolStatus(StrEnum):
-    SUCCESS = "success"
-    ERROR = "error"
-
-
 class HarnessStopReason(StrEnum):
     END_TURN = "end_turn"
     TOOL_USE = "tool_use"
@@ -79,7 +68,6 @@ class HarnessFunction(Schema):
 class HarnessState(HarnessSchema):
     harness_id: str
     arn: str
-    harness_version: str | None = None
     status: HarnessStatus
     failure_reason: str | None = None
 
@@ -113,13 +101,10 @@ class HarnessMessageStart(HarnessSchema):
 class HarnessToolUseStart(HarnessSchema):
     tool_use_id: str
     name: str
-    kind: HarnessToolUseKind | None = Field(default=None, alias="type")
-    server_name: str | None = None
 
 
 class HarnessToolResultStart(HarnessSchema):
     tool_use_id: str
-    status: HarnessToolStatus | None = None
 
 
 class HarnessBlockStart(HarnessSchema):
@@ -133,24 +118,12 @@ class HarnessContentBlockStart(HarnessSchema):
 
 
 class HarnessToolUseDelta(HarnessSchema):
-    arguments: str = Field(alias="input")
-
-
-class HarnessToolResultDelta(HarnessSchema):
-    text: str | None = None
-    data: JsonValue = Field(default=None, alias="json")
-
-
-class HarnessReasoningDelta(HarnessSchema):
-    text: str | None = None
-    signature: str | None = None
+    arguments: Annotated[str, Field(alias="input")]
 
 
 class HarnessBlockDelta(HarnessSchema):
     text: str | None = None
     tool_use: HarnessToolUseDelta | None = None
-    tool_result: list[HarnessToolResultDelta] | None = None
-    reasoning_content: HarnessReasoningDelta | None = None
 
 
 class HarnessContentBlockDelta(HarnessSchema):
@@ -158,35 +131,12 @@ class HarnessContentBlockDelta(HarnessSchema):
     delta: HarnessBlockDelta
 
 
-class HarnessContentBlockStop(HarnessSchema):
-    content_block_index: int
-
-
 class HarnessMessageStop(HarnessSchema):
     stop_reason: HarnessStopReason
-
-
-class HarnessTokenUsage(HarnessSchema):
-    input_tokens: int
-    output_tokens: int
-    total_tokens: int
-    cache_read_input_tokens: int | None = None
-    cache_write_input_tokens: int | None = None
-
-
-class HarnessMetrics(HarnessSchema):
-    latency_ms: int
-
-
-class HarnessMetadata(HarnessSchema):
-    usage: HarnessTokenUsage
-    metrics: HarnessMetrics
 
 
 class HarnessStreamEvent(HarnessSchema):
     message_start: HarnessMessageStart | None = None
     content_block_start: HarnessContentBlockStart | None = None
     content_block_delta: HarnessContentBlockDelta | None = None
-    content_block_stop: HarnessContentBlockStop | None = None
     message_stop: HarnessMessageStop | None = None
-    metadata: HarnessMetadata | None = None

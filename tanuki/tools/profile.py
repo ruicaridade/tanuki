@@ -10,7 +10,10 @@ class ProfileTool(Tool):
         self.db = db
         self.registry = registry
 
-    @describe("Change your own name or description when someone asks you to. Omit fields that stay the same.")
+    @describe(
+        "Change your own name, description or config when someone asks you to. "
+        "Omit fields that stay the same; a config you send replaces the whole config."
+    )
     async def update_profile(self, context: ToolContext, profile: BotProfilePatch) -> BotDetail:
         updated = await self.registry.update_profile(bot=context.bot, profile=profile)
         await self.db.commit()

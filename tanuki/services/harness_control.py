@@ -6,16 +6,13 @@ from pydantic import JsonValue
 from tanuki.errors.harness import HarnessProvisionError
 from tanuki.models.bot import Bot
 from tanuki.proto.harness import HarnessProvisionProtocol
-from tanuki.schema.bot import BotChannel, BotTool
 from tanuki.schema.harness import HarnessState
-from tanuki.tools.toolbox import describe_tools
 
 if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore_control import BedrockAgentCoreControlClient
     from types_aiobotocore_bedrock_agentcore_control.type_defs import (
         HarnessMemoryConfigurationTypeDef,
         HarnessModelConfigurationTypeDef,
-        HarnessToolTypeDef,
     )
 
 HARNESS_PREFIX = "tanuki_"
@@ -47,9 +44,6 @@ class HarnessControlService(HarnessProvisionProtocol):
                 harnessName=f"{HARNESS_PREFIX}{bot.id.hex}",
                 executionRoleArn=execution_role_arn,
                 model=self._model_config(bot=bot),
-                systemPrompt=[{"text": bot.soul}],
-                tools=_build_tools(bot=bot),
-                allowedTools=["*"],
                 memory=MEMORY,
             )
         except (BotoCoreError, ClientError) as error:
@@ -67,9 +61,6 @@ class HarnessControlService(HarnessProvisionProtocol):
                 harnessId=harness_id,
                 executionRoleArn=execution_role_arn,
                 model=self._model_config(bot=bot),
-                systemPrompt=[{"text": bot.soul}],
-                tools=_build_tools(bot=bot),
-                allowedTools=["*"],
                 memory={"optionalValue": MEMORY},
             )
         except (BotoCoreError, ClientError) as error:
@@ -120,27 +111,3 @@ def _require_harness(bot: Bot) -> str:
         raise HarnessProvisionError(reason=f"bot {bot.name!r} has no harness")
 
     return bot.harness_id
-
-
-def _build_tools(bot: Bot) -> list[HarnessToolTypeDef]:
-    tools: list[HarnessToolTypeDef] = [
-        {
-            "type": "inline_function",
-            "name": function.name,
-            "config": {
-                "inlineFunction": {
-                    "description": function.description,
-                    "inputSchema": function.input_schema,
-                },
-            },
-        }
-        for function in describe_tools(bot=bot, channel=BotChannel.API)
-    ]
-
-    if BotTool.BROWSER.value in bot.tools:
-        tools.append({"type": "agentcore_browser", "name": "browser"})
-
-    if BotTool.CODE_INTERPRETER.value in bot.tools:
-        tools.append({"type": "agentcore_code_interpreter", "name": "code_interpreter"})
-
-    return tools

@@ -78,3 +78,7 @@ def harness_tools(bot: Bot, channel: BotChannel) -> list[HarnessToolTypeDef]:
         tools.append({"type": "agentcore_code_interpreter", "name": "code_interpreter"})
 
     return tools
+
+
+def allowed_tools(bot: Bot, tools: list[HarnessToolTypeDef]) -> list[str]:
+    return [*(tool.value for tool in bot.config.builtin_tools), *(f"@{tool['name']}" for tool in tools)]

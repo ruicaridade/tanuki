@@ -71,6 +71,7 @@ class BotService(BotRegistryProtocol):
             soul=draft.soul,
             model_id=draft.model_id or self.default_model_id,
             tools=[tool.value for tool in draft.tools],
+            config=draft.config,
             builtin=False,
         )
 
@@ -84,8 +85,7 @@ class BotService(BotRegistryProtocol):
 
         await self._require_free_name(bot=bot, name=changes.name)
         model_id = bot.model_id if changes.model_id is None else changes.model_id
-        tools = bot.tools if changes.tools is None else [tool.value for tool in changes.tools]
-        harness_changed = (model_id, tools) != (bot.model_id, bot.tools)
+        model_changed = model_id != bot.model_id
 
         await bots.update_bot_definition(
             db=self.db,
@@ -94,11 +94,12 @@ class BotService(BotRegistryProtocol):
             description=bot.description if changes.description is None else changes.description,
             soul=bot.soul if changes.soul is None else changes.soul,
             model_id=model_id,
-            tools=tools,
+            tools=bot.tools if changes.tools is None else [tool.value for tool in changes.tools],
+            config=bot.config if changes.config is None else changes.config,
         )
         await self.slack.update_bot_apps(bot=bot)
 
-        if harness_changed:
+        if model_changed:
             await self._provision(bot=bot)
 
         return bot
@@ -118,6 +119,7 @@ class BotService(BotRegistryProtocol):
             soul=bot.soul,
             model_id=bot.model_id,
             tools=bot.tools,
+            config=bot.config if profile.config is None else profile.config,
         )
         await self.slack.update_bot_apps(bot=updated)
         return updated
@@ -159,16 +161,19 @@ class BotService(BotRegistryProtocol):
                 soul=draft.soul,
                 model_id=model_id,
                 tools=tools,
+                config=draft.config,
                 builtin=True,
             )
             await self._provision(bot=bot)
             return
 
         bot = await bots.get_bot(db=self.db, name=draft.name)
-        harness_unchanged = (bot.model_id, bot.tools) == (model_id, tools)
-        definition_unchanged = harness_unchanged and (bot.description, bot.soul) == (
+        model_unchanged = bot.model_id == model_id
+        definition_unchanged = model_unchanged and (bot.description, bot.soul, bot.tools, bot.config) == (
             draft.description,
             draft.soul,
+            tools,
+            draft.config,
         )
         harness_healthy = bot.harness_id is not None and bot.status is not BotStatus.FAILED
 
@@ -183,9 +188,10 @@ class BotService(BotRegistryProtocol):
             soul=draft.soul,
             model_id=model_id,
             tools=tools,
+            config=draft.config,
         )
 
-        if not harness_unchanged or not harness_healthy:
+        if not model_unchanged or not harness_healthy:
             await self._provision(bot=bot)
 
     async def _require_free_name(self, bot: Bot, name: str | None) -> None:
@@ -210,7 +216,6 @@ class BotService(BotRegistryProtocol):
                 failure_reason=error.reason,
                 harness_id=bot.harness_id,
                 harness_arn=bot.harness_arn,
-                harness_version=bot.harness_version,
             )
             return
 
@@ -236,5 +241,4 @@ class BotService(BotRegistryProtocol):
             failure_reason=state.failure_reason,
             harness_id=state.harness_id,
             harness_arn=state.arn,
-            harness_version=state.harness_version,
         )

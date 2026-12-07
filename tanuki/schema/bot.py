@@ -30,12 +30,28 @@ class BotTool(StrEnum):
     CODE_INTERPRETER = "code_interpreter"
 
 
+class BotBuiltinTool(StrEnum):
+    SHELL = "shell"
+    READ = "read"
+    WRITE = "write"
+    EDIT = "edit"
+    TODO_WRITE = "todo_write"
+    RETRIEVE_CONTEXT = "retrieve_context"
+    SUBAGENT = "subagent"
+    WEB_FETCH = "web_fetch"
+
+
+class BotConfig(Schema):
+    builtin_tools: Annotated[list[BotBuiltinTool], Field(default_factory=list)]
+
+
 class BotCreate(Schema):
     name: BotName
     description: BotDescription
     soul: BotSoul
     model_id: BotModelId | None = None
-    tools: list[BotTool] = Field(default_factory=list)
+    tools: Annotated[list[BotTool], Field(default_factory=list)]
+    config: Annotated[BotConfig, Field(default_factory=BotConfig)]
 
 
 class BotPatch(Schema):
@@ -44,6 +60,7 @@ class BotPatch(Schema):
     soul: BotSoul | None = None
     model_id: BotModelId | None = None
     tools: list[BotTool] | None = None
+    config: BotConfig | None = None
 
 
 class BotUpdate(BotPatch):
@@ -53,6 +70,7 @@ class BotUpdate(BotPatch):
 class BotProfilePatch(Schema):
     name: BotName | None = None
     description: BotDescription | None = None
+    config: BotConfig | None = None
 
 
 class BotDetail(Schema):
@@ -63,6 +81,7 @@ class BotDetail(Schema):
     soul: str
     model_id: str
     tools: list[BotTool]
+    config: BotConfig
     builtin: bool
     status: BotStatus
     failure_reason: str | None
@@ -78,10 +97,6 @@ class BotListItem(Schema):
     description: str
     tools: list[BotTool]
     status: BotStatus
-
-
-class BotPromptDetail(Schema):
-    prompt: str
 
 
 class BotMessageCreate(Schema):

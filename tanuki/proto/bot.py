@@ -40,11 +40,6 @@ class BotRegistryProtocol(Protocol):
     async def sync_builtins(self) -> None: ...
 
 
-class BotPromptProtocol(Protocol):
-    @abstractmethod
-    async def compose_prompt(self, bot: Bot, context: str | None = None) -> str: ...
-
-
 class BotToolProtocol(Protocol):
     @abstractmethod
     async def run_tool(

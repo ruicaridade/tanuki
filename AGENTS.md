@@ -33,7 +33,7 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 ## Bots
 
 - Bots are rows in the `bots` table. Tanuki creates, updates and deletes each bot's AgentCore harness through the control API; never define harnesses in files or CDK. Built-in bots live in `tanuki/lib/builtins.py`, with prompts in `tanuki/prompts`, and `tanuki/sync.py` syncs them on every deploy. A pending bot's harness status is refreshed when the bot is read.
-- Tanuki composes a bot's system prompt from its soul on every turn and passes it with the bot's tools as overrides. Personal preferences live in AgentCore Memory under each person's actor id; never store them in Tanuki.
+- Tanuki composes a bot's system prompt from its soul on every turn and passes it with the bot's tools and `allowedTools` as overrides; the harness itself holds only the model and memory. A bot's `config` column is parsed by `BotConfig`, and its `builtin_tools` are the only built-in harness tools the bot gets. Personal preferences live in AgentCore Memory under each person's actor id; never store them in Tanuki.
 - `infra/` holds only shared AWS resources: the harness execution role and Tanuki's IAM policy.
 
 ## Dependencies

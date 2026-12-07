@@ -3,11 +3,11 @@ from typing import override
 from uuid import uuid7
 
 from tanuki.lib.builtins import STAY_SILENT
+from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.models.bot import Bot
 from tanuki.proto.bot import (
     BotConversationProtocol,
     BotEventConversationProtocol,
-    BotPromptProtocol,
     BotRegistryProtocol,
     BotToolProtocol,
 )
@@ -31,12 +31,10 @@ class BotConversationService(BotConversationProtocol, BotEventConversationProtoc
         registry: BotRegistryProtocol,
         turns: HarnessTurnProtocol,
         tools: BotToolProtocol,
-        prompts: BotPromptProtocol,
     ) -> None:
         self.registry = registry
         self.turns = turns
         self.tools = tools
-        self.prompts = prompts
 
     @override
     async def send_message(self, bot: Bot, message: BotMessageCreate) -> BotMessageDetail:
@@ -76,6 +74,7 @@ class BotConversationService(BotConversationProtocol, BotEventConversationProtoc
         text: str,
     ) -> tuple[HarnessTurn, set[str]]:
         await self.registry.ensure_ready(bot=bot)
+        system_prompt = render(template=BOT_TEMPLATE, bot=bot, context=context)
         called: set[str] = set()
 
         turn = await _collect(
@@ -83,7 +82,7 @@ class BotConversationService(BotConversationProtocol, BotEventConversationProtoc
                 bot=bot,
                 session_id=session_id,
                 actor_id=actor_id,
-                system_prompt=await self.prompts.compose_prompt(bot=bot, context=context),
+                system_prompt=system_prompt,
                 channel=channel,
                 text=text,
             ),
@@ -104,7 +103,7 @@ class BotConversationService(BotConversationProtocol, BotEventConversationProtoc
                     bot=bot,
                     session_id=session_id,
                     actor_id=actor_id,
-                    system_prompt=await self.prompts.compose_prompt(bot=bot, context=context),
+                    system_prompt=system_prompt,
                     channel=channel,
                     results=results,
                 ),

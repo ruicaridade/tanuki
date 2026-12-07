@@ -201,12 +201,10 @@ async def update_slack_app_installation(
     *,
     bot_token_sealed: str,
     bot_user_id: str,
-    installer_user_id: str,
 ) -> SlackApp:
     slack_app.status = SlackAppStatus.INSTALLED
     slack_app.bot_token_sealed = bot_token_sealed
     slack_app.bot_user_id = bot_user_id
-    slack_app.installer_user_id = installer_user_id
     await db.flush()
     return slack_app
 

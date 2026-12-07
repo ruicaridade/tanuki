@@ -8,12 +8,7 @@ from tanuki.lib.database import CurrentDatabaseState, Database
 from tanuki.lib.harness import CurrentTanukiState
 from tanuki.lib.settings import TanukiSettings
 from tanuki.models.bot import Bot
-from tanuki.proto.bot import (
-    BotConversationProtocol,
-    BotPromptProtocol,
-    BotRegistryProtocol,
-    BotToolProtocol,
-)
+from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol, BotToolProtocol
 from tanuki.proto.event import DeliveryRunProtocol, EventIntakeProtocol
 from tanuki.proto.harness import HarnessTurnProtocol
 from tanuki.proto.health import HealthProbeProtocol
@@ -21,7 +16,6 @@ from tanuki.proto.slack import SlackAppProtocol, SlackSyncProtocol, SlackWorkspa
 from tanuki.schema.bot import BotName
 from tanuki.services.bot import BotService
 from tanuki.services.bot_conversation import BotConversationService
-from tanuki.services.bot_prompt import BotPromptService
 from tanuki.services.delivery import DeliveryService
 from tanuki.services.event import EventService
 from tanuki.services.harness_control import HarnessControlService
@@ -81,6 +75,16 @@ def build_bot_registry(
     )
 
 
+def build_toolbox(db: AsyncSession, registry: BotRegistryProtocol) -> BotToolProtocol:
+    return Toolbox(
+        tools=[
+            BotTool(db=db, registry=registry),
+            ProfileTool(db=db, registry=registry),
+            EventTool(),
+        ],
+    )
+
+
 def build_delivery_runner(
     db: AsyncSession,
     harness_client: BedrockAgentCoreClient,
@@ -91,18 +95,10 @@ def build_delivery_runner(
     registry = build_bot_registry(
         db=db, control_client=control_client, slack_client=slack_client, settings=settings
     )
-    toolbox = Toolbox(
-        tools=[
-            BotTool(db=db, registry=registry),
-            ProfileTool(db=db, registry=registry),
-            EventTool(),
-        ],
-    )
     conversation = BotConversationService(
         registry=registry,
         turns=HarnessTurnService(client=harness_client),
-        tools=toolbox,
-        prompts=BotPromptService(),
+        tools=build_toolbox(db=db, registry=registry),
     )
     return DeliveryService(
         db=db,
@@ -133,26 +129,16 @@ def get_event_intake(db: Database) -> EventIntakeProtocol:
     return EventService(db=db)
 
 
-def get_bot_prompts() -> BotPromptProtocol:
-    return BotPromptService()
-
-
 HealthProbeDep = Annotated[HealthProbeProtocol, Depends(get_health_service)]
 BotRegistryDep = Annotated[BotRegistryProtocol, Depends(get_bot_registry)]
 HarnessTurnDep = Annotated[HarnessTurnProtocol, Depends(get_harness_turns)]
-BotPromptDep = Annotated[BotPromptProtocol, Depends(get_bot_prompts)]
 SlackWorkspaceDep = Annotated[SlackWorkspaceProtocol, Depends(get_slack_workspaces)]
 SlackAppDep = Annotated[SlackAppProtocol, Depends(get_slack_apps)]
 EventIntakeDep = Annotated[EventIntakeProtocol, Depends(get_event_intake)]
 
 
 def get_bot_tools(db: Database, registry: BotRegistryDep) -> BotToolProtocol:
-    return Toolbox(
-        tools=[
-            BotTool(db=db, registry=registry),
-            ProfileTool(db=db, registry=registry),
-        ],
-    )
+    return build_toolbox(db=db, registry=registry)
 
 
 BotToolDep = Annotated[BotToolProtocol, Depends(get_bot_tools)]
@@ -169,9 +155,8 @@ def get_bot_conversation(
     registry: BotRegistryDep,
     turns: HarnessTurnDep,
     tools: BotToolDep,
-    prompts: BotPromptDep,
 ) -> BotConversationProtocol:
-    return BotConversationService(registry=registry, turns=turns, tools=tools, prompts=prompts)
+    return BotConversationService(registry=registry, turns=turns, tools=tools)
 
 
 BotConversationDep = Annotated[BotConversationProtocol, Depends(get_bot_conversation)]

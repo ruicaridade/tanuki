@@ -1,11 +1,12 @@
 from datetime import datetime
 from uuid import UUID, uuid7
 
-from sqlalchemy import JSON, DateTime, Enum, String, Text, func
+from sqlalchemy import JSON, DateTime, Enum, String, Text, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from tanuki.models.base import TanukiBase
-from tanuki.schema.bot import BotStatus
+from tanuki.models.types import BotConfigPayload
+from tanuki.schema.bot import BotConfig, BotStatus
 
 
 class Bot(TanukiBase):
@@ -17,6 +18,7 @@ class Bot(TanukiBase):
     soul: Mapped[str] = mapped_column(Text)
     model_id: Mapped[str] = mapped_column(String(200))
     tools: Mapped[list[str]] = mapped_column(JSON)
+    config: Mapped[BotConfig] = mapped_column(BotConfigPayload, server_default=text("'{}'::jsonb"))
     builtin: Mapped[bool]
     status: Mapped[BotStatus] = mapped_column(Enum(BotStatus, native_enum=False, length=16))
     failure_reason: Mapped[str | None] = mapped_column(Text)
