@@ -2,10 +2,18 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 
 from pydantic import JsonValue
+from pydantic_ai.models import Model
+from pydantic_ai.settings import ModelSettings
 
 from tanuki.schema.bot import BotModelAlternative, BotModelName, BotThinking
 
 DEFAULT_EFFORTS = {BotThinking.FAST: "medium", BotThinking.DEEP: "xhigh"}
+
+
+@dataclass(frozen=True)
+class BotModel:
+    model: Model
+    settings: ModelSettings
 
 
 class ReasoningStyle(StrEnum):

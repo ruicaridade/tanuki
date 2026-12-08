@@ -1,0 +1,203 @@
+import asyncio
+import base64
+import re
+import shlex
+from collections.abc import Mapping
+from typing import TYPE_CHECKING, override
+
+from botocore.exceptions import ClientError
+from pydantic_ai.workspaces import (
+    CommandResult,
+    SupportsCommands,
+    SupportsPlatform,
+    WorkspaceBackend,
+    WorkspaceCommand,
+    WorkspaceError,
+    WorkspacePlatform,
+    WorkspaceRef,
+    WorkspaceTimeoutError,
+    WorkspaceUnavailableError,
+)
+from pydantic_ai.workspaces.protocol import validate_timeout
+
+from tanuki.proto.agent import SandboxProtocol
+
+if TYPE_CHECKING:
+    from types_aiobotocore_bedrock_agentcore import BedrockAgentCoreClient
+    from types_aiobotocore_bedrock_agentcore.type_defs import CodeInterpreterResultTypeDef
+
+PROVIDER = "agentcore-code-interpreter"
+WORKING_DIR = "/opt/amazon/genesis1p-tools/var"
+MISSING_RESOURCE = "ResourceNotFoundException"
+READY = "READY"
+TIMED_OUT = 124
+KILL_AFTER_SECONDS = 2
+CLIENT_GRACE_SECONDS = 30
+FRAME = re.compile(r"TANUKI:(\d+):([A-Za-z0-9+/=]*):([A-Za-z0-9+/=]*)")
+ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+class CodeInterpreterWorkspace(WorkspaceBackend, SupportsCommands, SupportsPlatform):
+    def __init__(
+        self, client: BedrockAgentCoreClient, identifier: str, timeout: int, session_id: str | None
+    ) -> None:
+        self.client = client
+        self.identifier = identifier
+        self.timeout = timeout
+        self.session_id = session_id
+        self.lock = asyncio.Lock()
+
+    @property
+    @override
+    def ref(self) -> WorkspaceRef | None:
+        return None if self.session_id is None else WorkspaceRef(provider=PROVIDER, id=self.session_id)
+
+    @property
+    @override
+    def workspace_platform(self) -> WorkspacePlatform:
+        return "posix"
+
+    @override
+    async def working_dir(self) -> str:
+        return WORKING_DIR
+
+    @override
+    async def run(
+        self,
+        command: WorkspaceCommand,
+        *,
+        shell: bool = False,
+        env: Mapping[str, str] | None = None,
+        timeout: float | None = None,
+    ) -> CommandResult:
+        validate_timeout(timeout)
+        script = _script(command=command, shell=shell)
+        framed = _frame(script=script, env=env or {}, timeout=timeout)
+        session_id = await self._session()
+
+        try:
+            async with asyncio.timeout(None if timeout is None else timeout + CLIENT_GRACE_SECONDS):
+                output = await self._execute(session_id=session_id, command=framed)
+        except TimeoutError as error:
+            raise WorkspaceTimeoutError(f"the command ran longer than {timeout} seconds") from error
+
+        match = FRAME.search(output)
+
+        if match is None:
+            raise WorkspaceError(f"the sandbox returned no command result: {output[-500:]!r}")
+
+        exit_code = int(match.group(1))
+        stdout = _decode(text=match.group(2))
+        stderr = _decode(text=match.group(3))
+
+        if timeout is not None and exit_code == TIMED_OUT:
+            raise WorkspaceTimeoutError(
+                f"the command ran longer than {timeout} seconds", stdout=stdout, stderr=stderr
+            )
+
+        return CommandResult(exit_code=exit_code, stdout=stdout, stderr=stderr)
+
+    async def _session(self) -> str:
+        async with self.lock:
+            if self.session_id is None:
+                response = await self.client.start_code_interpreter_session(
+                    codeInterpreterIdentifier=self.identifier, sessionTimeoutSeconds=self.timeout
+                )
+                self.session_id = response["sessionId"]
+
+            return self.session_id
+
+    async def _execute(self, session_id: str, command: str) -> str:
+        try:
+            response = await self.client.invoke_code_interpreter(
+                codeInterpreterIdentifier=self.identifier,
+                sessionId=session_id,
+                name="executeCommand",
+                arguments={"command": command},
+            )
+            results: list[CodeInterpreterResultTypeDef] = []
+
+            async for event in response["stream"]:
+                if "resourceNotFoundException" in event:
+                    raise WorkspaceUnavailableError(f"sandbox session {session_id} is gone")
+
+                result = event.get("result")
+
+                if result is not None:
+                    results.append(result)
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") == MISSING_RESOURCE:
+                raise WorkspaceUnavailableError(f"sandbox session {session_id} is gone") from error
+            raise
+
+        return "\n".join(_result_text(result=result) for result in results)
+
+
+class CodeInterpreterSandbox(SandboxProtocol):
+    def __init__(self, client: BedrockAgentCoreClient, identifier: str, timeout: int) -> None:
+        self.client = client
+        self.identifier = identifier
+        self.timeout = timeout
+
+    @override
+    async def attach(self, workspace_id: str | None) -> WorkspaceBackend:
+        live = workspace_id is not None and await self._alive(session_id=workspace_id)
+        return CodeInterpreterWorkspace(
+            client=self.client,
+            identifier=self.identifier,
+            timeout=self.timeout,
+            session_id=workspace_id if live else None,
+        )
+
+    @override
+    def workspace_id(self, backend: WorkspaceBackend) -> str | None:
+        ref = backend.ref
+        return None if ref is None or ref.provider != PROVIDER else ref.id
+
+    async def _alive(self, session_id: str) -> bool:
+        try:
+            response = await self.client.get_code_interpreter_session(
+                codeInterpreterIdentifier=self.identifier, sessionId=session_id
+            )
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") == MISSING_RESOURCE:
+                return False
+            raise
+
+        return response["status"] == READY
+
+
+def _script(command: WorkspaceCommand, shell: bool) -> str:
+    if shell and not isinstance(command, str):
+        raise TypeError("a shell command must be a string")
+
+    if not shell and isinstance(command, str):
+        raise TypeError("a command without shell=True must be an argv sequence")
+
+    return command if isinstance(command, str) else shlex.join(command)
+
+
+def _frame(script: str, env: Mapping[str, str], timeout: float | None) -> str:
+    if any(ENV_NAME.match(name) is None for name in env):
+        raise ValueError("environment variable names must be shell identifiers")
+
+    assignments = " ".join(shlex.quote(f"{name}={value}") for name, value in env.items())
+    limit = "" if timeout is None else f"timeout -k {KILL_AFTER_SECONDS} {timeout} "
+    run = f"{limit}env {assignments} sh -c {shlex.quote(script)}"
+    return (
+        "out=$(mktemp) && err=$(mktemp) || exit 1; "
+        f'cd {WORKING_DIR} && {run} >"$out" 2>"$err" </dev/null; code=$?; '
+        'printf "TANUKI:%s:%s:%s\\n" "$code" "$(base64 -w0 "$out")" "$(base64 -w0 "$err")"; '
+        'rm -f "$out" "$err"; exit 0'
+    )
+
+
+def _decode(text: str) -> str:
+    return base64.b64decode(text).decode(errors="replace")
+
+
+def _result_text(result: CodeInterpreterResultTypeDef) -> str:
+    structured = result.get("structuredContent", {})
+    streams = [structured.get("stdout", ""), structured.get("stderr", "")]
+    content = [block.get("text", "") for block in result.get("content", [])]
+    return "\n".join([*streams, *content])

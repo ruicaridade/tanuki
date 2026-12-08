@@ -9,6 +9,7 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import Link, Span, SpanKind
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
+from pydantic_ai import Agent
 
 SERVICE_NAME = "tanuki"
 TRACE_HEADER = "traceparent"
@@ -27,6 +28,7 @@ def configure_tracing(version: str) -> TracerProvider | None:
     )
     provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
     trace.set_tracer_provider(provider)
+    Agent.instrument_all()
     return provider
 
 

@@ -6,20 +6,16 @@ from pydantic import ConfigDict, Field, StringConstraints
 
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.base import Schema
-from tanuki.schema.harness import HarnessActorId, HarnessSessionId, HarnessStopReason
+from tanuki.schema.transcript import BotSessionId
 
 BotName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,31}$")]
 BotDisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=35)]
 BotDescription = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 BotSoul = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20000)]
 BotModelId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-
-
-class BotStatus(StrEnum):
-    CREATING = "creating"
-    UPDATING = "updating"
-    READY = "ready"
-    FAILED = "failed"
+BotActorId = Annotated[
+    str, StringConstraints(min_length=1, max_length=100, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
+]
 
 
 class BotChannel(StrEnum):
@@ -28,7 +24,6 @@ class BotChannel(StrEnum):
 
 
 class BotTool(StrEnum):
-    BROWSER = "browser"
     CODE_INTERPRETER = "code_interpreter"
 
 
@@ -38,7 +33,6 @@ class BotBuiltinTool(StrEnum):
     WRITE = "write"
     EDIT = "edit"
     TODO_WRITE = "todo_write"
-    RETRIEVE_CONTEXT = "retrieve_context"
     SUBAGENT = "subagent"
     WEB_FETCH = "web_fetch"
 
@@ -135,9 +129,6 @@ class BotDetail(Schema):
     config: BotConfig
     avatar: BotAvatar
     builtin: bool
-    status: BotStatus
-    failure_reason: str | None
-    harness_arn: str | None
     created_at: datetime
     updated_at: datetime
 
@@ -152,7 +143,6 @@ class BotListItem(Schema):
     tools: list[BotTool]
     config: BotConfig
     avatar: BotAvatar
-    status: BotStatus
 
 
 class BotBuilderListItem(Schema):
@@ -163,7 +153,6 @@ class BotBuilderListItem(Schema):
     tools: list[BotTool]
     config: BotConfig
     avatar: BotAvatar
-    status: BotStatus
 
 
 class BotModelAlternative(Schema):
@@ -180,12 +169,11 @@ class BotModelListItem(Schema):
 
 
 class BotMessageCreate(Schema):
-    session_id: HarnessSessionId | None = None
-    actor_id: HarnessActorId = "api"
+    session_id: BotSessionId | None = None
+    actor_id: BotActorId = "api"
     text: Annotated[str, StringConstraints(min_length=1, max_length=50000)]
 
 
 class BotMessageDetail(Schema):
     session_id: str
     text: str
-    stop_reason: HarnessStopReason | None

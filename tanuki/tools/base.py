@@ -6,11 +6,11 @@ from typing import ClassVar, get_type_hints
 
 from pydantic import BaseModel, TypeAdapter
 
-from tanuki.errors.tool import ToolDefinitionError, ToolNotFoundError
+from tanuki.errors.tool import ToolDefinitionError
 from tanuki.models.bot import Bot
 from tanuki.proto.event import EventSinkProtocol
 from tanuki.schema.events.base import Event
-from tanuki.schema.harness import HarnessFunction, HarnessNoInput, HarnessToolCall
+from tanuki.schema.tool import ToolNoInput
 
 CORE_PLUGIN = "tanuki"
 
@@ -59,13 +59,6 @@ class ToolSpec:
     context_parameter: str | None
     output: TypeAdapter[object]
 
-    def to_function(self) -> HarnessFunction:
-        return HarnessFunction(
-            name=self.name,
-            description=self.description,
-            input_schema=self.input_model.model_json_schema(),
-        )
-
 
 class Tool:
     plugin: ClassVar[str] = CORE_PLUGIN
@@ -87,22 +80,17 @@ class Tool:
             if _in_scope(plugin=self.plugin, scope=spec.scope, context=context)
         ]
 
-    async def run(self, context: ToolContext, call: HarnessToolCall) -> str:
-        spec = next((spec for spec in self.available(context=context) if spec.name == call.name), None)
-
-        if spec is None:
-            raise ToolNotFoundError(bot=context.bot.name, name=call.name)
-
-        parsed = spec.input_model.model_validate_json(call.arguments or "{}")
-        arguments: dict[str, object] = {}
+    async def run(self, context: ToolContext, spec: ToolSpec, arguments: dict[str, object]) -> str:
+        parsed = spec.input_model.model_validate(arguments)
+        call: dict[str, object] = {}
 
         if spec.input_parameter is not None:
-            arguments[spec.input_parameter] = parsed
+            call[spec.input_parameter] = parsed
 
         if spec.context_parameter is not None:
-            arguments[spec.context_parameter] = context
+            call[spec.context_parameter] = context
 
-        result = await getattr(self, spec.name)(**arguments)
+        result = await getattr(self, spec.name)(**call)
         return spec.output.dump_json(result).decode()
 
 
@@ -146,7 +134,7 @@ def _read_method(tool_type: type[Tool], name: str, method: ToolMethod) -> ToolSp
             f"{tool_type.__name__}.{name} must take at most one schema besides ToolContext"
         )
 
-    input_parameter, input_model = inputs[0] if inputs else (None, HarnessNoInput)
+    input_parameter, input_model = inputs[0] if inputs else (None, ToolNoInput)
 
     return ToolSpec(
         name=name,

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.bot import Bot
 from tanuki.schema.avatar import BotAvatar
-from tanuki.schema.bot import BotConfig, BotStatus
+from tanuki.schema.bot import BotConfig
 
 
 async def get_bot(db: AsyncSession, name: str) -> Bot:
@@ -57,7 +57,6 @@ async def create_bot(
         config=config,
         avatar=avatar,
         builtin=builtin,
-        status=BotStatus.CREATING,
     )
     db.add(bot)
     await db.flush()
@@ -86,32 +85,6 @@ async def update_bot_definition(
     bot.tools = tools
     bot.config = config
     bot.avatar = avatar
-    await db.flush()
-    await db.refresh(bot)
-    return bot
-
-
-async def update_bot_harness(
-    db: AsyncSession,
-    *,
-    bot: Bot,
-    status: BotStatus,
-    failure_reason: str | None,
-    harness_id: str | None,
-    harness_arn: str | None,
-) -> Bot:
-    bot.status = status
-    bot.failure_reason = failure_reason
-    bot.harness_id = harness_id
-    bot.harness_arn = harness_arn
-    await db.flush()
-    await db.refresh(bot)
-    return bot
-
-
-async def update_bot_memory(db: AsyncSession, *, bot: Bot, memory_id: str, memory_arn: str) -> Bot:
-    bot.memory_id = memory_id
-    bot.memory_arn = memory_arn
     await db.flush()
     await db.refresh(bot)
     return bot

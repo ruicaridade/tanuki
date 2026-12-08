@@ -4,7 +4,7 @@ from opentelemetry.trace import SpanKind
 from tanuki.errors.plugin import PluginNotFoundError
 from tanuki.lib.database import Database
 from tanuki.lib.dependencies import EventSinkDep
-from tanuki.lib.harness import CurrentRuntime
+from tanuki.lib.state import CurrentRuntime
 from tanuki.lib.tracing import event_span
 from tanuki.schema.error import ErrorDetail
 

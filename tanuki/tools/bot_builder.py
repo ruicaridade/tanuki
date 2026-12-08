@@ -25,9 +25,7 @@ class BotBuilderTool(Tool):
         self.registry = registry
         self.default_model_id = default_model_id
 
-    @tool(
-        "List every bot with its handle, display name, description, model, tools, config, avatar and status."
-    )
+    @tool("List every bot with its handle, display name, description, model, tools, config and avatar.")
     async def list_bots(self) -> list[BotBuilderListItem]:
         found = await self.registry.list_bots()
         return [
@@ -39,7 +37,6 @@ class BotBuilderTool(Tool):
                 tools=[BotTool(item) for item in bot.tools],
                 config=bot.config,
                 avatar=bot.avatar,
-                status=bot.status,
             )
             for bot in found
         ]

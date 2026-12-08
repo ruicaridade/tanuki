@@ -1,11 +1,8 @@
 import hashlib
-from datetime import timedelta
 from typing import ClassVar, override
 from uuid import UUID
 
 from tanuki.errors.base import TanukiError
-from tanuki.errors.bot import BotNotReadyError
-from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import build_bot_service, build_conversation
 from tanuki.lib.plugin import Fail, HookContext, Plugin, Retry, hook
 from tanuki.lib.prompts import TURN_CONTEXT_TEMPLATE, render
@@ -23,7 +20,6 @@ from tanuki.schema.invocation import ConcurrencyKey
 from tanuki.schema.turn import SILENT_REPLY
 from tanuki.tools.base import ToolContext
 
-NOT_READY_DELAY = timedelta(seconds=30)
 EMPTY_REPLY = "the bot returned an empty reply"
 
 
@@ -78,7 +74,9 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
     @hook(BotTurnRequested, keys=_turn_keys)
     async def run_turn(self, event: BotTurnRequested, context: HookContext) -> None:
         conversation = build_conversation(db=context.db, runtime=self.runtime, events=context)
-        bot = await conversation.registry.find_bot(bot_id=event.bot_id)
+        bot = await build_bot_service(db=context.db, runtime=self.runtime, events=context).find_bot(
+            bot_id=event.bot_id
+        )
         origin = await context.events.get_event(db=context.db, event_id=event.origin_event_id)
         source = self.runtime.plugin_registry.turn_source(name=event.origin_plugin)
         hop_limit = self.runtime.settings.hop_limit
@@ -95,7 +93,6 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
             return
 
         try:
-            await conversation.registry.ensure_ready(bot=bot)
             turn = await source.compose_turn(db=context.db, event=origin, bot=bot)
             reply = await conversation.take_turn(
                 context=ToolContext(
@@ -120,17 +117,12 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
                 ),
                 text=turn.text,
             )
-        except BotNotReadyError as error:
-            await self._retry_or_fail(
-                event=event, context=context, reason=error.detail, delay=NOT_READY_DELAY
-            )
-            return
         except TanukiError as error:
-            await self._retry_or_fail(event=event, context=context, reason=str(error), delay=None)
+            await self._retry_or_fail(event=event, context=context, reason=str(error))
             return
 
         if not reply.silent and not reply.text.strip():
-            await self._retry_or_fail(event=event, context=context, reason=EMPTY_REPLY, delay=None)
+            await self._retry_or_fail(event=event, context=context, reason=EMPTY_REPLY)
             return
 
         await context.emit(
@@ -158,11 +150,9 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
             ),
         )
 
-    async def _retry_or_fail(
-        self, event: BotTurnRequested, context: HookContext, reason: str, delay: timedelta | None
-    ) -> None:
+    async def _retry_or_fail(self, event: BotTurnRequested, context: HookContext, reason: str) -> None:
         if not context.final_attempt:
-            raise Retry(reason=reason, at=None if delay is None else utc_now() + delay)
+            raise Retry(reason=reason)
 
         await context.emit(
             event=BotTurnFailed(

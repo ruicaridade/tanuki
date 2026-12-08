@@ -1,18 +1,19 @@
-from typing import TYPE_CHECKING, override
+from collections.abc import Awaitable, Callable
+from typing import override
 
 from pydantic import ValidationError
+from pydantic_ai import Tool as AgentTool
+from pydantic_ai.exceptions import ModelRetry, ToolFailed
+from pydantic_ai.toolsets import FunctionToolset
 
 from tanuki.errors.base import TanukiError
-from tanuki.errors.tool import ToolDefinitionError, ToolNotFoundError
+from tanuki.errors.tool import ToolDefinitionError
 from tanuki.lib.builtins import builtin_grants
 from tanuki.models.bot import Bot
 from tanuki.proto.bot import BotToolProtocol
-from tanuki.schema.bot import BotTool
-from tanuki.schema.harness import HarnessFunction, HarnessToolCall, HarnessToolResult
-from tanuki.tools.base import Tool, ToolContext
+from tanuki.tools.base import Tool, ToolContext, ToolSpec
 
-if TYPE_CHECKING:
-    from types_aiobotocore_bedrock_agentcore.type_defs import HarnessToolTypeDef
+type ToolRunner = Callable[..., Awaitable[str]]
 
 
 class Toolbox(BotToolProtocol):
@@ -20,74 +21,38 @@ class Toolbox(BotToolProtocol):
         self.tools = tools
 
     @override
-    def describe(self, context: ToolContext) -> list[HarnessFunction]:
-        functions = [
-            spec.to_function()
+    def toolset(self, context: ToolContext) -> FunctionToolset[None]:
+        tools = [
+            AgentTool[None].from_schema(
+                function=_runner(tool=tool, spec=spec, context=context),
+                name=spec.name,
+                description=spec.description,
+                json_schema=spec.input_model.model_json_schema(),
+            )
             for tool in self._allowed(bot=context.bot)
             for spec in tool.available(context=context)
         ]
-        names = [function.name for function in functions]
+        names = [agent_tool.name for agent_tool in tools]
 
         if len(names) != len(set(names)):
             raise ToolDefinitionError(
                 f"bot {context.bot.name!r} has tools with the same name: {sorted(names)}"
             )
 
-        return functions
-
-    @override
-    async def run_tool(self, context: ToolContext, call: HarnessToolCall) -> HarnessToolResult:
-        try:
-            tool = self._find(context=context, name=call.name)
-            text = await tool.run(context=context, call=call)
-        except (ValidationError, TanukiError) as error:
-            return HarnessToolResult(tool_use_id=call.tool_use_id, text=str(error), failed=True)
-
-        return HarnessToolResult(tool_use_id=call.tool_use_id, text=text)
+        return FunctionToolset[None](tools=tools)
 
     def _allowed(self, bot: Bot) -> list[Tool]:
         grants = builtin_grants(bot=bot)
         return [tool for tool in self.tools if tool.grant is None or tool.grant in grants]
 
-    def _find(self, context: ToolContext, name: str) -> Tool:
-        tool = next(
-            (
-                tool
-                for tool in self._allowed(bot=context.bot)
-                if any(spec.name == name for spec in tool.available(context=context))
-            ),
-            None,
-        )
 
-        if tool is None:
-            raise ToolNotFoundError(bot=context.bot.name, name=name)
+def _runner(tool: Tool, spec: ToolSpec, context: ToolContext) -> ToolRunner:
+    async def run(**arguments: object) -> str:
+        try:
+            return await tool.run(context=context, spec=spec, arguments=arguments)
+        except ValidationError as error:
+            raise ModelRetry(str(error)) from error
+        except TanukiError as error:
+            raise ToolFailed(str(error)) from error
 
-        return tool
-
-
-def harness_tools(bot: Bot, functions: list[HarnessFunction]) -> list[HarnessToolTypeDef]:
-    tools: list[HarnessToolTypeDef] = [
-        {
-            "type": "inline_function",
-            "name": function.name,
-            "config": {
-                "inlineFunction": {
-                    "description": function.description,
-                    "inputSchema": function.input_schema,
-                },
-            },
-        }
-        for function in functions
-    ]
-
-    if BotTool.BROWSER.value in bot.tools:
-        tools.append({"type": "agentcore_browser", "name": "browser"})
-
-    if BotTool.CODE_INTERPRETER.value in bot.tools:
-        tools.append({"type": "agentcore_code_interpreter", "name": "code_interpreter"})
-
-    return tools
-
-
-def allowed_tools(bot: Bot, tools: list[HarnessToolTypeDef]) -> list[str]:
-    return [*(tool.value for tool in bot.config.builtin_tools), *(f"@{tool['name']}" for tool in tools)]
+    return run
