@@ -20,6 +20,7 @@ from tanuki.services.subscription import SubscriptionService
 from tanuki.services.transcript_stores.postgres import PostgresTranscriptStore
 from tanuki.tools.base import Tool
 from tanuki.tools.bot_builder import BotBuilderTool
+from tanuki.tools.browser import BrowserTool
 from tanuki.tools.memory import MemoryTool
 from tanuki.tools.profile import ProfileTool
 from tanuki.tools.subscription import SubscriptionTool
@@ -49,6 +50,7 @@ def build_conversation(
         ProfileTool(db=db, registry=registry),
         SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.plugin_registry),
         MemoryTool(transcripts=transcripts),
+        BrowserTool(),
     ]
     plugins = [
         tool
@@ -58,6 +60,7 @@ def build_conversation(
     return BotConversationService(
         models=runtime.models,
         sandbox=runtime.sandbox,
+        browser=runtime.browser,
         transcripts=transcripts,
         tools=Toolbox(tools=[*core, *plugins]),
         subscriptions=subscriptions,

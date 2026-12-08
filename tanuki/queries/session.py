@@ -46,10 +46,12 @@ async def update_session(
     context: list[ModelMessage],
     message_count: int,
     workspace_id: str | None,
+    browser_id: str | None,
 ) -> BotSession:
     session.context = context
     session.message_count = message_count
     session.workspace_id = workspace_id
+    session.browser_id = browser_id
     await db.flush()
     return session
 

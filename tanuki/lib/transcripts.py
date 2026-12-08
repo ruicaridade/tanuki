@@ -1,4 +1,5 @@
 from pydantic_ai.messages import (
+    BinaryContent,
     ModelMessage,
     ModelRequest,
     ModelResponse,
@@ -32,6 +33,8 @@ def _request_line(part: object) -> str:
             return content
         case UserPromptPart(content=content):
             return "\n".join(item if isinstance(item, str) else "[attachment]" for item in content)
+        case ToolReturnPart(content=BinaryContent()) if part.tool_name not in RECALL_TOOLS:
+            return f"[{part.tool_name} returned] [image]"
         case ToolReturnPart() if part.tool_name not in RECALL_TOOLS:
             return f"[{part.tool_name} returned] {part.model_response_str()}"
         case _:

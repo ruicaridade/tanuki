@@ -25,6 +25,7 @@ class BotChannel(StrEnum):
 
 class BotTool(StrEnum):
     CODE_INTERPRETER = "code_interpreter"
+    BROWSER = "browser"
 
 
 class BotBuiltinTool(StrEnum):
@@ -43,7 +44,8 @@ class BotThinking(StrEnum):
 
 
 BOT_TOOLS = {
-    BotTool.CODE_INTERPRETER: "a sandbox with a shell and every file tool, to run code and work with files"
+    BotTool.CODE_INTERPRETER: "a sandbox with a shell and every file tool, to run code and work with files",
+    BotTool.BROWSER: "a web browser to open pages, click, type and take screenshots",
 }
 BUILTIN_TOOLS = {
     BotBuiltinTool.SHELL: "run commands in the sandbox",

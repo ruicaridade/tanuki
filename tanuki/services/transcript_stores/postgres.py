@@ -38,6 +38,7 @@ class PostgresTranscriptStore(TranscriptStoreProtocol, TranscriptSearchProtocol)
         messages: list[ModelMessage],
         context: list[ModelMessage],
         workspace_id: str | None,
+        browser_id: str | None,
     ) -> None:
         entries = [(*render_message(message=message), message) for message in messages]
 
@@ -50,6 +51,7 @@ class PostgresTranscriptStore(TranscriptStoreProtocol, TranscriptSearchProtocol)
             context=context,
             message_count=session.message_count + len(entries),
             workspace_id=workspace_id,
+            browser_id=browser_id,
         )
 
     @override

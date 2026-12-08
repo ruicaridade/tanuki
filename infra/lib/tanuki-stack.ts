@@ -17,7 +17,7 @@ export class TanukiStack extends Stack {
     });
 
     const tanukiPolicy = new ManagedPolicy(this, 'TanukiPolicy', {
-      description: 'Lets Tanuki invoke Bedrock models and run code interpreter sessions',
+      description: 'Lets Tanuki invoke Bedrock models and run code interpreter and browser sessions',
       statements: [
         new PolicyStatement({
           actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
@@ -34,6 +34,15 @@ export class TanukiStack extends Stack {
             'bedrock-agentcore:InvokeCodeInterpreter',
           ],
           resources: [`arn:${this.partition}:bedrock-agentcore:${this.region}:aws:code-interpreter/*`],
+        }),
+        new PolicyStatement({
+          actions: [
+            'bedrock-agentcore:StartBrowserSession',
+            'bedrock-agentcore:StopBrowserSession',
+            'bedrock-agentcore:GetBrowserSession',
+            'bedrock-agentcore:ConnectBrowserAutomationStream',
+          ],
+          resources: [`arn:${this.partition}:bedrock-agentcore:${this.region}:aws:browser/*`],
         }),
         new PolicyStatement({
           actions: ['s3:PutObject'],

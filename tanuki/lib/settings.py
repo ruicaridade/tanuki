@@ -15,6 +15,8 @@ class TanukiSettings(BaseSettings):
     turn_request_limit: int = 50
     code_interpreter_id: str = "aws.codeinterpreter.v1"
     sandbox_timeout: int = 3600
+    browser_id: str = "aws.browser.v1"
+    browser_timeout: int = 3600
     public_url: AnyHttpUrl | None = None
     secret_key: SecretStr | None = None
     dispatch_concurrency: int = 8

@@ -30,6 +30,7 @@ from tanuki.proto.event import ColdStorageProtocol
 from tanuki.routers import bots, events, health, subscriptions
 from tanuki.routers.errors import register_error_handlers
 from tanuki.schema.events.tanuki import TanukiStarted
+from tanuki.services.browsers.agentcore import AgentCoreBrowser
 from tanuki.services.cold_storages.s3 import S3ColdStorage
 from tanuki.services.event_stores.postgres import PostgresEventStore
 from tanuki.services.model_catalogs.bedrock import BedrockModelCatalog
@@ -107,6 +108,12 @@ class Tanuki:
                 identifier=settings.code_interpreter_id,
                 timeout=settings.sandbox_timeout,
             )
+            browser = AgentCoreBrowser(
+                client=agentcore_client,
+                aws=aws_session,
+                identifier=settings.browser_id,
+                timeout=settings.browser_timeout,
+            )
             store = PostgresEventStore(matcher=self.registry, lease=INVOCATION_LEASE)
             runtime = TanukiRuntime(
                 version=self.version,
@@ -115,6 +122,7 @@ class Tanuki:
                 session_factory=create_session_factory(engine=engine),
                 models=models,
                 sandbox=sandbox,
+                browser=browser,
                 cold_storage=cold_storage,
                 event_store=store,
                 event_lookup=store,

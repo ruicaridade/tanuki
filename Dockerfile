@@ -27,6 +27,12 @@ COPY tanuki ./tanuki
 
 RUN .venv/bin/python -m compileall -q --invalidation-mode unchecked-hash tanuki
 
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends libatomic1 \
+    && mkdir /runtime-libs \
+    && cp -L "$(dpkg -L libatomic1 | grep 'libatomic.so.1$')" /runtime-libs/ \
+    && rm -rf /var/lib/apt/lists/*
+
 FROM gcr.io/distroless/cc-debian13:nonroot
 
 ENV PATH=/app/.venv/bin:$PATH \
@@ -36,6 +42,7 @@ ENV PATH=/app/.venv/bin:$PATH \
 
 WORKDIR /app
 
+COPY --from=builder /runtime-libs/ /usr/lib/
 COPY --from=builder /python /python
 COPY --from=builder /app/.venv ./.venv
 COPY alembic.ini ./
