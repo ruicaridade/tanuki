@@ -4,9 +4,8 @@ from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.database import CurrentDatabaseState, Database
-from tanuki.lib.harness import CurrentRuntime
 from tanuki.lib.runtime import TanukiRuntime
-from tanuki.lib.skills import SKILL_NAMES
+from tanuki.lib.state import CurrentRuntime
 from tanuki.models.bot import Bot
 from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol
 from tanuki.proto.event import EventSinkProtocol
@@ -16,29 +15,19 @@ from tanuki.schema.bot import BotName
 from tanuki.services.bot import BotService
 from tanuki.services.bot_conversation import BotConversationService
 from tanuki.services.event_sinks.store import StoreEventSink
-from tanuki.services.harness_provisioners.agentcore import AgentCoreHarnessProvisioner
-from tanuki.services.harness_runners.agentcore import AgentCoreHarnessRunner
 from tanuki.services.health import HealthService
 from tanuki.services.subscription import SubscriptionService
+from tanuki.services.transcript_stores.postgres import PostgresTranscriptStore
 from tanuki.tools.base import Tool
 from tanuki.tools.bot_builder import BotBuilderTool
+from tanuki.tools.memory import MemoryTool
 from tanuki.tools.profile import ProfileTool
 from tanuki.tools.subscription import SubscriptionTool
 from tanuki.tools.toolbox import Toolbox
 
 
 def build_bot_service(db: AsyncSession, runtime: TanukiRuntime, events: EventSinkProtocol) -> BotService:
-    settings = runtime.settings
-    provisioner = AgentCoreHarnessProvisioner(
-        client=runtime.control_client,
-        logs=runtime.logs_client,
-        execution_role_arn=settings.harness_role_arn,
-        default_model_id=settings.default_model_id,
-        default_model_request_fields=settings.default_model_request_fields,
-    )
-    return BotService(
-        db=db, provisioner=provisioner, events=events, default_model_id=settings.default_model_id
-    )
+    return BotService(db=db, events=events, default_model_id=runtime.settings.default_model_id)
 
 
 def build_subscriptions(db: AsyncSession, runtime: TanukiRuntime) -> SubscriptionService:
@@ -50,6 +39,7 @@ def build_conversation(
 ) -> BotConversationService:
     registry = build_bot_service(db=db, runtime=runtime, events=events)
     subscriptions = build_subscriptions(db=db, runtime=runtime)
+    transcripts = PostgresTranscriptStore(db=db)
     core: list[Tool] = [
         BotBuilderTool(
             db=db,
@@ -58,22 +48,22 @@ def build_conversation(
         ),
         ProfileTool(db=db, registry=registry),
         SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.plugin_registry),
+        MemoryTool(transcripts=transcripts),
     ]
     plugins = [
         tool
         for plugin in runtime.plugin_registry.plugins.values()
         for tool in plugin.tools(db=db, runtime=runtime)
     ]
-    skill_store = runtime.skill_store
     return BotConversationService(
-        registry=registry,
-        turns=AgentCoreHarnessRunner(
-            client=runtime.harness_client, skills=[] if skill_store is None else skill_store.locations()
-        ),
+        models=runtime.models,
+        sandbox=runtime.sandbox,
+        transcripts=transcripts,
         tools=Toolbox(tools=[*core, *plugins]),
         subscriptions=subscriptions,
         events=events,
-        skills=[] if skill_store is None else list(SKILL_NAMES),
+        turn_timeout=runtime.settings.turn_timeout,
+        request_limit=runtime.settings.turn_request_limit,
     )
 
 

@@ -28,14 +28,6 @@ class BotUpdated(Event):
 
     bot_id: UUID
     name: str
-    harness_changed: bool
-
-
-class BotHarnessRequested(Event):
-    type: ClassVar[str] = "bot.harness.requested"
-
-    bot_id: UUID
-    name: str
 
 
 class BotAvatarChanged(Event):
@@ -46,20 +38,11 @@ class BotAvatarChanged(Event):
     avatar: BotAvatar
 
 
-class BotMemoryRequested(Event):
-    type: ClassVar[str] = "bot.memory.requested"
-
-    bot_id: UUID
-    name: str
-
-
 class BotDeleted(Event):
     type: ClassVar[str] = "bot.deleted"
 
     bot_id: UUID
     name: str
-    harness_id: str | None
-    memory_id: str | None = None
 
 
 class BotTurnEvent(Event):

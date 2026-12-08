@@ -72,6 +72,7 @@ async def delete_bot(bot: CurrentBot, registry: BotRegistryDep, db: Database) ->
     responses={
         status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
         status.HTTP_409_CONFLICT: {"model": ErrorDetail},
+        status.HTTP_502_BAD_GATEWAY: {"model": ErrorDetail},
     },
 )
 async def send_message(

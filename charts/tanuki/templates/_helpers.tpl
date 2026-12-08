@@ -54,10 +54,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 - name: TANUKI_ARCHIVE_BUCKET
   value: {{ . | quote }}
 {{- end }}
-{{- with .Values.skillsBucket }}
-- name: TANUKI_SKILLS_BUCKET
-  value: {{ . | quote }}
-{{- end }}
 - name: TANUKI_SECRET_KEY
   valueFrom:
     secretKeyRef:

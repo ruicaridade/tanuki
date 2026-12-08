@@ -9,15 +9,14 @@ import uvicorn
 from aiobotocore.config import AioConfig
 from aiobotocore.session import AioSession
 from fastapi import FastAPI
+from pydantic_ai.providers.bedrock import BedrockProvider
 
 from tanuki.hooks.archive import ArchivePlugin
 from tanuki.hooks.bots import BotsPlugin
-from tanuki.hooks.skills import SkillsPlugin
 from tanuki.hooks.turns import TurnsPlugin
 from tanuki.lib.access_log import SecretQueryFilter
 from tanuki.lib.database import create_engine, create_session_factory
 from tanuki.lib.dispatcher import Dispatcher
-from tanuki.lib.harness import TanukiState
 from tanuki.lib.logs import configure_logging
 from tanuki.lib.migrations import read_migration_heads
 from tanuki.lib.plugin import Plugin
@@ -25,15 +24,16 @@ from tanuki.lib.registry import PluginRegistry
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.scheduler import Scheduler
 from tanuki.lib.settings import TanukiSettings
+from tanuki.lib.state import TanukiState
 from tanuki.lib.tracing import configure_tracing
 from tanuki.proto.event import ColdStorageProtocol
-from tanuki.proto.skill import SkillStoreProtocol
 from tanuki.routers import bots, events, health, subscriptions
 from tanuki.routers.errors import register_error_handlers
 from tanuki.schema.events.tanuki import TanukiStarted
 from tanuki.services.cold_storages.s3 import S3ColdStorage
 from tanuki.services.event_stores.postgres import PostgresEventStore
-from tanuki.services.skill_stores.s3 import S3SkillStore
+from tanuki.services.model_catalogs.bedrock import BedrockModelCatalog
+from tanuki.services.sandboxes.code_interpreter import CodeInterpreterSandbox
 
 INVOCATION_LEASE = timedelta(minutes=30)
 
@@ -46,7 +46,7 @@ class Tanuki:
         self.version = self.settings.version or f"dev-{uuid7().hex}"
         self.registry = PluginRegistry()
 
-        for plugin in (BotsPlugin(), TurnsPlugin(), ArchivePlugin(), SkillsPlugin()):
+        for plugin in (BotsPlugin(), TurnsPlugin(), ArchivePlugin()):
             self.register(plugin=plugin)
 
     def register(self, plugin: Plugin) -> None:
@@ -80,42 +80,42 @@ class Tanuki:
         stopping = asyncio.Event()
 
         async with AsyncExitStack() as stack:
-            harness_client = await stack.enter_async_context(
+            agentcore_client = await stack.enter_async_context(
                 aws_session.create_client(
                     "bedrock-agentcore",
                     region_name=settings.aws_region,
-                    config=AioConfig(read_timeout=settings.harness_read_timeout),
+                    config=AioConfig(read_timeout=settings.turn_timeout),
                 ),
-            )
-            control_client = await stack.enter_async_context(
-                aws_session.create_client("bedrock-agentcore-control", region_name=settings.aws_region),
-            )
-            logs_client = await stack.enter_async_context(
-                aws_session.create_client("logs", region_name=settings.aws_region),
             )
             s3_client = await stack.enter_async_context(
                 aws_session.create_client("s3", region_name=settings.aws_region),
             )
             cold_storage: ColdStorageProtocol | None = None
-            skill_store: SkillStoreProtocol | None = None
 
             if settings.archive_bucket is not None:
                 cold_storage = S3ColdStorage(client=s3_client, bucket=settings.archive_bucket)
 
-            if settings.skills_bucket is not None:
-                skill_store = S3SkillStore(client=s3_client, bucket=settings.skills_bucket)
-
+            models = BedrockModelCatalog(
+                provider=BedrockProvider(
+                    region_name=settings.aws_region, aws_read_timeout=settings.model_read_timeout
+                ),
+                default_model_id=settings.default_model_id,
+                default_request_fields=settings.default_model_request_fields,
+            )
+            sandbox = CodeInterpreterSandbox(
+                client=agentcore_client,
+                identifier=settings.code_interpreter_id,
+                timeout=settings.sandbox_timeout,
+            )
             store = PostgresEventStore(matcher=self.registry, lease=INVOCATION_LEASE)
             runtime = TanukiRuntime(
                 version=self.version,
                 settings=settings,
                 engine=engine,
                 session_factory=create_session_factory(engine=engine),
-                harness_client=harness_client,
-                control_client=control_client,
-                logs_client=logs_client,
+                models=models,
+                sandbox=sandbox,
                 cold_storage=cold_storage,
-                skill_store=skill_store,
                 event_store=store,
                 event_lookup=store,
                 plugin_registry=self.registry,

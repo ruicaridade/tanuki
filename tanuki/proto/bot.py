@@ -2,9 +2,10 @@ from abc import abstractmethod
 from typing import Protocol
 from uuid import UUID
 
+from pydantic_ai.toolsets import AbstractToolset
+
 from tanuki.models.bot import Bot
 from tanuki.schema.bot import BotCreate, BotMessageCreate, BotMessageDetail, BotPatch, BotProfilePatch
-from tanuki.schema.harness import HarnessFunction, HarnessToolCall, HarnessToolResult
 from tanuki.schema.turn import TurnReply
 from tanuki.tools.base import ToolContext
 
@@ -31,39 +32,15 @@ class BotRegistryProtocol(Protocol):
     @abstractmethod
     async def delete_bot(self, bot: Bot) -> None: ...
 
-    @abstractmethod
-    async def ensure_ready(self, bot: Bot) -> None: ...
 
-
-class BotProvisionProtocol(Protocol):
+class BotSyncProtocol(Protocol):
     @abstractmethod
     async def sync_builtins(self) -> None: ...
-
-    @abstractmethod
-    async def provision(self, bot: Bot) -> None: ...
-
-    @abstractmethod
-    async def remove_harness(self, harness_id: str) -> None: ...
-
-    @abstractmethod
-    async def remove_memory(self, memory_id: str) -> None: ...
-
-    @abstractmethod
-    async def reconcile_harnesses(self) -> None: ...
-
-    @abstractmethod
-    async def refresh_harness(self, bot_id: UUID) -> bool: ...
-
-    @abstractmethod
-    async def refresh_memory(self, bot_id: UUID) -> bool: ...
 
 
 class BotToolProtocol(Protocol):
     @abstractmethod
-    def describe(self, context: ToolContext) -> list[HarnessFunction]: ...
-
-    @abstractmethod
-    async def run_tool(self, context: ToolContext, call: HarnessToolCall) -> HarnessToolResult: ...
+    def toolset(self, context: ToolContext) -> AbstractToolset[None]: ...
 
 
 class BotConversationProtocol(Protocol):
