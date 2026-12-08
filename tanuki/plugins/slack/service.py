@@ -256,7 +256,7 @@ class SlackService(
     @override
     async def install_app(self, state: str, code: str | None, error: str | None) -> str:
         if error is not None or code is None:
-            raise SlackInstallError(reason=f"Slack didn't install the app: {error or 'no code was returned'}")
+            raise SlackInstallError(reason="Slack didn't install the app")
 
         slack_app_id = self._read_state(state=state)
 
@@ -354,7 +354,7 @@ class SlackService(
         if isinstance(envelope, SlackUrlVerification):
             return envelope
 
-        if timestamp is None or signature is None:
+        if timestamp is None or signature is None or not timestamp.isdigit():
             raise SlackSignatureError
 
         if not await slack.exists_slack_app_for_app_id(db=self.db, app_id=envelope.api_app_id):

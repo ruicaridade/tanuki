@@ -15,6 +15,7 @@ SlackRefreshToken = Annotated[
 SlackTeamId = Annotated[str, StringConstraints(max_length=32, pattern=r"^[TE][A-Z0-9]+$")]
 SlackChannelId = Annotated[str, StringConstraints(max_length=32, pattern=r"^[CDG][A-Z0-9]+$")]
 SlackTimestamp = Annotated[str, StringConstraints(max_length=32, pattern=r"^\d+\.\d+$")]
+SlackChallenge = Annotated[str, StringConstraints(max_length=128, pattern=r"^[A-Za-z0-9_-]+$")]
 
 
 class SlackSchema(Schema):
@@ -173,7 +174,7 @@ class SlackInstallation(SlackSchema):
 
 class SlackUrlVerification(SlackSchema):
     type: Literal["url_verification"]
-    challenge: str
+    challenge: SlackChallenge
 
 
 class SlackEventBody(SlackSchema):

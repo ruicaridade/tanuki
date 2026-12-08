@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, ClassVar, Protocol, override, runtime_checkabl
 from fastapi import APIRouter, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.errors.plugin import HookDefinitionError, PluginRegistrationError
+from tanuki.errors.plugin import HookDefinitionError, PayloadTooLargeError, PluginRegistrationError
 from tanuki.lib.tracing import current_trace_parent
 from tanuki.models.bot import Bot
 from tanuki.proto.event import EventLookupProtocol, EventSinkProtocol
@@ -185,6 +185,23 @@ class Plugin:
 class Ingress:
     response: Response
     events: list[Event]
+
+
+async def read_body(request: Request, limit: int) -> bytes:
+    declared = request.headers.get("content-length")
+
+    if declared is not None and declared.isdigit() and int(declared) > limit:
+        raise PayloadTooLargeError(limit=limit)
+
+    body = bytearray()
+
+    async for chunk in request.stream():
+        body.extend(chunk)
+
+        if len(body) > limit:
+            raise PayloadTooLargeError(limit=limit)
+
+    return bytes(body)
 
 
 @runtime_checkable

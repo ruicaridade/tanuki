@@ -12,7 +12,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import build_bot_service, build_subscriptions
-from tanuki.lib.plugin import EventSource, Fail, HookContext, Ingress, Observer, Plugin, TurnSource, hook
+from tanuki.lib.plugin import (
+    EventSource,
+    Fail,
+    HookContext,
+    Ingress,
+    Observer,
+    Plugin,
+    TurnSource,
+    hook,
+    read_body,
+)
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.models.bot import Bot
 from tanuki.plugins.slack.api import SlackApiService
@@ -54,6 +64,7 @@ from tanuki.tools.base import Tool
 
 TIMESTAMP_HEADER = "X-Slack-Request-Timestamp"
 SIGNATURE_HEADER = "X-Slack-Signature"
+BODY_LIMIT = 1024 * 1024
 TYPING_REFRESH = timedelta(seconds=90)
 TYPING_REFRESHES = 20
 FAILURE_REPLY = "Sorry, I couldn't answer that. Something went wrong on my side."
@@ -122,7 +133,7 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
     async def receive(self, request: Request, db: AsyncSession) -> Ingress:
         slack = self.service(db=db, events=StoreEventSink(db=db, store=self.runtime.event_store))
         envelope = await slack.verify_event(
-            body=await request.body(),
+            body=await read_body(request=request, limit=BODY_LIMIT),
             timestamp=request.headers.get(TIMESTAMP_HEADER),
             signature=request.headers.get(SIGNATURE_HEADER),
         )

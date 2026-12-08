@@ -17,3 +17,11 @@ class PluginNotFoundError(HttpError):
 
 class PluginRegistrationError(TanukiError):
     pass
+
+
+class PayloadTooLargeError(HttpError):
+    status_code = status.HTTP_413_CONTENT_TOO_LARGE
+
+    def __init__(self, limit: int) -> None:
+        super().__init__(detail=f"the request body is larger than {limit} bytes")
+        self.limit = limit
