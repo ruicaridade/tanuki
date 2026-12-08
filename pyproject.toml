@@ -13,6 +13,7 @@ dependencies = [
   "opentelemetry-api>=1.45.3",
   "opentelemetry-exporter-otlp-proto-http>=1.45.3",
   "opentelemetry-sdk>=1.45.3",
+  "playwright>=1.65.3",
   "pydantic>=2.12",
   "pydantic-ai-harness>=0.79",
   "pydantic-ai-slim[bedrock,web-fetch]>=2.79",

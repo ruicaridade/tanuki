@@ -5,12 +5,14 @@ from enum import StrEnum
 from typing import ClassVar, get_type_hints
 
 from pydantic import BaseModel, TypeAdapter
+from pydantic_ai.messages import BinaryContent
 
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.models.bot import Bot
+from tanuki.proto.agent import BrowserSessionProtocol
 from tanuki.proto.event import EventSinkProtocol
 from tanuki.schema.events.base import Event
-from tanuki.schema.tool import ToolNoInput
+from tanuki.schema.tool import ToolImage, ToolNoInput
 
 CORE_PLUGIN = "tanuki"
 
@@ -26,6 +28,7 @@ class ToolScope(StrEnum):
     EVENT = "event"
     ORIGIN = "origin"
     CONNECTED = "connected"
+    BROWSER = "browser"
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,7 @@ class ToolContext:
     origin_plugin: str | None
     connected: frozenset[str]
     events: EventSinkProtocol
+    browser: BrowserSessionProtocol | None = None
 
 
 @dataclass(frozen=True)
@@ -80,7 +84,9 @@ class Tool:
             if _in_scope(plugin=self.plugin, scope=spec.scope, context=context)
         ]
 
-    async def run(self, context: ToolContext, spec: ToolSpec, arguments: dict[str, object]) -> str:
+    async def run(
+        self, context: ToolContext, spec: ToolSpec, arguments: dict[str, object]
+    ) -> str | BinaryContent:
         parsed = spec.input_model.model_validate(arguments)
         call: dict[str, object] = {}
 
@@ -91,6 +97,10 @@ class Tool:
             call[spec.context_parameter] = context
 
         result = await getattr(self, spec.name)(**call)
+
+        if isinstance(result, ToolImage):
+            return BinaryContent(data=result.data, media_type=result.media_type)
+
         return spec.output.dump_json(result).decode()
 
 
@@ -114,6 +124,8 @@ def _in_scope(plugin: str, scope: ToolScope, context: ToolContext) -> bool:
             return context.origin_plugin == plugin
         case ToolScope.CONNECTED:
             return plugin in context.connected
+        case ToolScope.BROWSER:
+            return context.browser is not None
 
 
 def _read_method(tool_type: type[Tool], name: str, method: ToolMethod) -> ToolSpec:

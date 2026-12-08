@@ -30,6 +30,7 @@ def upgrade() -> None:
         sa.Column("context", postgresql.JSONB(), server_default=sa.text("'[]'::jsonb"), nullable=False),
         sa.Column("message_count", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("workspace_id", sa.String(length=100), nullable=True),
+        sa.Column("browser_id", sa.String(length=100), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.ForeignKeyConstraint(
@@ -82,10 +83,6 @@ def upgrade() -> None:
     op.drop_column("bots", "memory_arn")
     op.drop_column("bots", "harness_arn")
     op.drop_column("bots", "harness_version")
-    op.execute(
-        "UPDATE bots SET tools = (SELECT coalesce(json_agg(tool), '[]'::json) "
-        "FROM json_array_elements_text(tools) AS tool WHERE tool <> 'browser')"
-    )
     op.execute(
         "UPDATE bots SET config = jsonb_set(config, '{builtin_tools}', (SELECT coalesce(jsonb_agg(tool), "
         "'[]'::jsonb) FROM jsonb_array_elements_text(config -> 'builtin_tools') AS tool "

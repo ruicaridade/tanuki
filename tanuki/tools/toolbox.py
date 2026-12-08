@@ -4,6 +4,7 @@ from typing import override
 from pydantic import ValidationError
 from pydantic_ai import Tool as AgentTool
 from pydantic_ai.exceptions import ModelRetry, ToolFailed
+from pydantic_ai.messages import BinaryContent
 from pydantic_ai.toolsets import FunctionToolset
 
 from tanuki.errors.base import TanukiError
@@ -13,7 +14,7 @@ from tanuki.models.bot import Bot
 from tanuki.proto.bot import BotToolProtocol
 from tanuki.tools.base import Tool, ToolContext, ToolSpec
 
-type ToolRunner = Callable[..., Awaitable[str]]
+type ToolRunner = Callable[..., Awaitable[str | BinaryContent]]
 
 
 class Toolbox(BotToolProtocol):
@@ -47,7 +48,7 @@ class Toolbox(BotToolProtocol):
 
 
 def _runner(tool: Tool, spec: ToolSpec, context: ToolContext) -> ToolRunner:
-    async def run(**arguments: object) -> str:
+    async def run(**arguments: object) -> str | BinaryContent:
         try:
             return await tool.run(context=context, spec=spec, arguments=arguments)
         except ValidationError as error:

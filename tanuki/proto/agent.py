@@ -7,6 +7,8 @@ from pydantic_ai.workspaces import WorkspaceBackend
 from tanuki.lib.models import BotModel
 from tanuki.models.bot import Bot
 from tanuki.models.session import BotSession
+from tanuki.schema.browser import BrowserPage
+from tanuki.schema.tool import ToolImage
 from tanuki.schema.transcript import TranscriptExcerpt, TranscriptMatch
 
 
@@ -26,6 +28,43 @@ class SandboxProtocol(Protocol):
     def facts(self) -> list[str]: ...
 
 
+class BrowserSessionProtocol(Protocol):
+    @abstractmethod
+    def browser_id(self) -> str | None: ...
+
+    @abstractmethod
+    async def navigate(self, url: str) -> BrowserPage: ...
+
+    @abstractmethod
+    async def read(self) -> BrowserPage: ...
+
+    @abstractmethod
+    async def click(self, ref: str) -> BrowserPage: ...
+
+    @abstractmethod
+    async def type(self, ref: str, text: str, submit: bool) -> BrowserPage: ...
+
+    @abstractmethod
+    async def press(self, key: str) -> BrowserPage: ...
+
+    @abstractmethod
+    async def back(self) -> BrowserPage: ...
+
+    @abstractmethod
+    async def screenshot(self) -> ToolImage: ...
+
+    @abstractmethod
+    async def close(self) -> None: ...
+
+
+class BrowserProtocol(Protocol):
+    @abstractmethod
+    def attach(self, browser_id: str | None) -> BrowserSessionProtocol: ...
+
+    @abstractmethod
+    def facts(self) -> list[str]: ...
+
+
 class TranscriptStoreProtocol(Protocol):
     @abstractmethod
     async def open_session(self, bot: Bot, session_id: str, memory_actor_id: str) -> BotSession: ...
@@ -37,6 +76,7 @@ class TranscriptStoreProtocol(Protocol):
         messages: list[ModelMessage],
         context: list[ModelMessage],
         workspace_id: str | None,
+        browser_id: str | None,
     ) -> None: ...
 
 

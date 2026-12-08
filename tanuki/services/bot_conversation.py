@@ -1,3 +1,4 @@
+from dataclasses import replace
 from typing import override
 from uuid import uuid7
 
@@ -22,7 +23,7 @@ from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.lib.skills import PACKAGE, SKILL_NAMES, SKILLS
 from tanuki.models.bot import Bot
-from tanuki.proto.agent import ModelCatalogProtocol, SandboxProtocol, TranscriptStoreProtocol
+from tanuki.proto.agent import BrowserProtocol, ModelCatalogProtocol, SandboxProtocol, TranscriptStoreProtocol
 from tanuki.proto.bot import BotConversationProtocol, BotToolProtocol, BotTurnProtocol
 from tanuki.proto.event import EventSinkProtocol
 from tanuki.proto.subscription import SubscriptionManageProtocol
@@ -49,6 +50,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         *,
         models: ModelCatalogProtocol,
         sandbox: SandboxProtocol,
+        browser: BrowserProtocol,
         transcripts: TranscriptStoreProtocol,
         tools: BotToolProtocol,
         subscriptions: SubscriptionManageProtocol,
@@ -58,6 +60,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
     ) -> None:
         self.models = models
         self.sandbox = sandbox
+        self.browser = browser
         self.transcripts = transcripts
         self.tools = tools
         self.subscriptions = subscriptions
@@ -94,6 +97,9 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         )
         sandboxed = bool(_file_tools(bot=bot)) or _shell(bot=bot)
         workspace = await self.sandbox.attach(workspace_id=session.workspace_id) if sandboxed else None
+        browsing = BotTool.BROWSER.value in bot.tools
+        browser = self.browser.attach(browser_id=session.browser_id) if browsing else None
+        context = replace(context, browser=browser)
         selected = self.models.model(bot=bot)
         agent = Agent[None, str](
             model=selected.model,
@@ -107,6 +113,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 memory_read=MemoryTool.read_conversation.__name__,
                 public_memory=context.memory_actor_id == PUBLIC_MEMORY_ACTOR,
                 sandbox=self.sandbox.facts() if sandboxed else [],
+                browser=self.browser.facts() if browsing else [],
             ),
             toolsets=[self.tools.toolset(context=context)],
             capabilities=_capabilities(bot=bot),
@@ -122,12 +129,18 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             )
         except AgentRunError as error:
             raise BotTurnError(reason=str(error)) from error
+        finally:
+            if browser is not None:
+                await browser.close()
 
         await self.transcripts.record(
             session=session,
             messages=result.new_messages(),
             context=result.all_messages(),
-            workspace_id=None if workspace is None else self.sandbox.workspace_id(backend=workspace),
+            workspace_id=session.workspace_id
+            if workspace is None
+            else self.sandbox.workspace_id(backend=workspace),
+            browser_id=session.browser_id if browser is None else browser.browser_id(),
         )
         return result.output
 
