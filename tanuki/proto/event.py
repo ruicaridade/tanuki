@@ -7,6 +7,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.schema.events.base import Event
+from tanuki.schema.events.bot import BotTurnCompleted
 from tanuki.schema.invocation import ArchivedEvent, InvocationClaim, InvocationPlan
 
 
@@ -53,6 +54,11 @@ class EventLookupProtocol(Protocol):
 
     @abstractmethod
     async def exists_bot_turn(self, db: AsyncSession, bot_id: UUID, conversation_key: str) -> bool: ...
+
+    @abstractmethod
+    async def find_last_turn(
+        self, db: AsyncSession, bot_id: UUID, conversation_key: str
+    ) -> BotTurnCompleted | None: ...
 
 
 class EventMatchProtocol(Protocol):

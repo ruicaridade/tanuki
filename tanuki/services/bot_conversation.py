@@ -47,6 +47,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             bot=bot,
             session_id=session_id,
             actor_id=message.actor_id,
+            memory_actor_id=message.actor_id,
             origin=None,
             origin_plugin=None,
             connected=await self.subscriptions.connected_plugins(bot=bot),
@@ -70,7 +71,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             events=self.turns.send_text(
                 bot=bot,
                 session_id=context.session_id,
-                actor_id=context.actor_id,
+                actor_id=context.memory_actor_id,
                 system_prompt=system_prompt,
                 functions=functions,
                 text=text,
@@ -87,7 +88,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 events=self.turns.send_tool_results(
                     bot=bot,
                     session_id=context.session_id,
-                    actor_id=context.actor_id,
+                    actor_id=context.memory_actor_id,
                     system_prompt=system_prompt,
                     functions=functions,
                     results=results,

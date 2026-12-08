@@ -648,9 +648,21 @@ class SlackService(
             )
             return []
 
-        earlier = [reply for reply in replies if float(reply.ts) < float(message.ts)]
+        seen = await self._last_seen(bot_id=slack_app.bot_id, message=message)
+        earlier = [reply for reply in replies if seen < float(reply.ts) < float(message.ts)]
         own = [index for index, reply in enumerate(earlier) if reply.user == slack_app.bot_user_id]
         return earlier[own[-1] + 1 :] if own else earlier
+
+    async def _last_seen(self, bot_id: UUID, message: SlackMessageReceived) -> float:
+        turn = await self.lookup.find_last_turn(
+            db=self.db, bot_id=bot_id, conversation_key=message.conversation_key
+        )
+
+        if turn is None:
+            return 0.0
+
+        origin = await self.lookup.get_event(db=self.db, event_id=turn.origin_event_id)
+        return float(origin.ts) if isinstance(origin, SlackMessageReceived) else 0.0
 
     async def _has_app(self, bot_id: UUID, team_id: str) -> bool:
         return await slack.exists_bot_slack_app(db=self.db, bot_id=bot_id, team_id=team_id)

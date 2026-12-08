@@ -47,6 +47,11 @@ class SlackMessageReceived(Conversational):
 
     @property
     @override
+    def memory_actor_id(self) -> str:
+        return f"slack-{self.team_id}-{self.channel_id}"
+
+    @property
+    @override
     def author_bot_id(self) -> UUID | None:
         return self.posted_by_bot_id
 

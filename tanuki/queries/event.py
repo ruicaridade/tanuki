@@ -119,6 +119,22 @@ async def exists_bot_turn(db: AsyncSession, event_type: str, bot_id: UUID, conve
     return result.scalar_one()
 
 
+async def get_last_bot_turn(
+    db: AsyncSession, event_type: str, bot_id: UUID, conversation_key: str
+) -> EventRecord:
+    result = await db.execute(
+        select(EventRecord)
+        .where(
+            EventRecord.type == event_type,
+            EventRecord.payload["bot_id"].astext == str(bot_id),
+            EventRecord.payload["conversation_key"].astext == conversation_key,
+        )
+        .order_by(EventRecord.occurred_at.desc())
+        .limit(1),
+    )
+    return result.scalar_one()
+
+
 async def list_claimable_invocations(db: AsyncSession, now: datetime, limit: int) -> Sequence[Invocation]:
     candidate_key = aliased(InvocationKey)
     running_key = aliased(InvocationKey)

@@ -52,6 +52,10 @@ class Conversational(Event):
 
     @property
     @abstractmethod
+    def memory_actor_id(self) -> str: ...
+
+    @property
+    @abstractmethod
     def author_bot_id(self) -> UUID | None: ...
 
 

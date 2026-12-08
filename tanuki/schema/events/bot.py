@@ -67,6 +67,7 @@ class BotTurnRequested(BotTurnEvent):
 
     subscription_id: UUID
     actor_id: str
+    memory_actor_id: str
     instruction: str | None
     max_concurrency: int
 

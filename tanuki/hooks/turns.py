@@ -69,6 +69,7 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
                 delivery=subscription.delivery,
                 subscription_id=subscription.id,
                 actor_id=event.actor_id,
+                memory_actor_id=event.memory_actor_id,
                 instruction=subscription.instruction,
                 max_concurrency=bot.config.max_concurrency or self.runtime.settings.default_bot_concurrency,
             ),
@@ -103,6 +104,7 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
                         plugin=event.origin_plugin, bot_id=bot.id, key=event.conversation_key
                     ),
                     actor_id=event.actor_id,
+                    memory_actor_id=event.memory_actor_id,
                     origin=origin,
                     origin_plugin=event.origin_plugin,
                     connected=await conversation.subscriptions.connected_plugins(bot=bot),

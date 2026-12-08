@@ -42,6 +42,7 @@ class ToolContext:
     bot: Bot
     session_id: str
     actor_id: str
+    memory_actor_id: str
     origin: Event | None
     origin_plugin: str | None
     connected: frozenset[str]

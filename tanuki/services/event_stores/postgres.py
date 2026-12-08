@@ -168,6 +168,19 @@ class PostgresEventStore(EventStoreProtocol, EventLookupProtocol):
             db=db, event_type=BotTurnCompleted.type, bot_id=bot_id, conversation_key=conversation_key
         )
 
+    @override
+    async def find_last_turn(
+        self, db: AsyncSession, bot_id: UUID, conversation_key: str
+    ) -> BotTurnCompleted | None:
+        if not await self.exists_bot_turn(db=db, bot_id=bot_id, conversation_key=conversation_key):
+            return None
+
+        record = await records.get_last_bot_turn(
+            db=db, event_type=BotTurnCompleted.type, bot_id=bot_id, conversation_key=conversation_key
+        )
+        turn = _parse(record=record)
+        return turn if isinstance(turn, BotTurnCompleted) else None
+
 
 async def _store_event(db: AsyncSession, event: Event) -> bool:
     return await records.create_event(

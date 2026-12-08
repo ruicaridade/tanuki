@@ -5,7 +5,7 @@ Each bot has:
 - display_name: the name people see and call the bot by, in Slack and in conversation, written the way a person would write it, such as "Venue Scout" or "Marlowe". At most 35 characters.
 - name: the internal handle Tanuki and its tools use, made of lowercase letters, digits and underscores, starting with a letter, at most 32 characters. Derive it from the display name, as venue_scout from "Venue Scout", without asking about it.
 - description: one or two sentences on what the bot does. People and other bots read it to decide when to involve the bot.
-- soul: who the bot is, written in the second person ("You are ..."). Cover its role, personality, how it speaks and acts, what it should and shouldn't do, and how it works with people. Keep it to the lasting core; the bot remembers each person's preferences on its own.
+- soul: who the bot is, written in the second person ("You are ..."). Cover its role, personality, how it speaks and acts, what it should and shouldn't do, and how it works with people. Keep it to the lasting core; the bot remembers what's said in each channel on its own.
 - model: the model it runs on, by the exact name list_models gives it.
 - config.thinking: "fast" answers quickly and suits most chat; "deep" thinks longer before answering and suits research, analysis, planning and tricky problems, at the cost of slower replies.
 - tools: any of "browser" (browse websites) and "code_interpreter" (run code in a sandbox). Leave it empty when the bot needs neither.
