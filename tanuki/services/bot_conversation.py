@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator
 from typing import override
 from uuid import uuid7
 
-from tanuki.lib.memory import private_memory_actor
+from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.models.bot import Bot
 from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol, BotToolProtocol, BotTurnProtocol
@@ -66,7 +66,13 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
     async def _converse(self, context: ToolContext, system_context: str | None, text: str) -> HarnessTurn:
         bot = context.bot
         await self.registry.ensure_ready(bot=bot)
-        system_prompt = render(template=BOT_TEMPLATE, bot=bot, context=system_context, skills=self.skills)
+        system_prompt = render(
+            template=BOT_TEMPLATE,
+            bot=bot,
+            context=system_context,
+            skills=self.skills,
+            public_memory=context.memory_actor_id == PUBLIC_MEMORY_ACTOR,
+        )
         functions = self.tools.describe(context=context)
 
         turn = await _collect(
