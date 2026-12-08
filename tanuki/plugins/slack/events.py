@@ -3,10 +3,12 @@ from datetime import UTC, datetime
 from typing import ClassVar, override
 from uuid import UUID
 
+from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
 from tanuki.schema.events.base import Conversational, Event
 
 PLUGIN_NAME = "slack"
 DIRECT_CHANNEL = "im"
+PUBLIC_CHANNEL = "channel"
 MENTION_PATTERN = re.compile(r"<@([UW][A-Z0-9]+)(?:\|[^>]*)?>")
 
 
@@ -48,7 +50,10 @@ class SlackMessageReceived(Conversational):
     @property
     @override
     def memory_actor_id(self) -> str:
-        return f"slack-{self.team_id}-{self.channel_id}"
+        if self.channel_type == PUBLIC_CHANNEL:
+            return PUBLIC_MEMORY_ACTOR
+
+        return private_memory_actor(PLUGIN_NAME, self.team_id, self.channel_id)
 
     @property
     @override

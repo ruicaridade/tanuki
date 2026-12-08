@@ -65,6 +65,21 @@ class HarnessFunction(Schema):
     input_schema: dict[str, JsonValue]
 
 
+class HarnessMemoryStatus(StrEnum):
+    CREATING = "CREATING"
+    ACTIVE = "ACTIVE"
+    UPDATING = "UPDATING"
+    FAILED = "FAILED"
+    DELETING = "DELETING"
+
+
+class HarnessMemoryState(HarnessSchema):
+    memory_id: str = Field(alias="id")
+    arn: str
+    status: HarnessMemoryStatus
+    failure_reason: str | None = None
+
+
 class HarnessState(HarnessSchema):
     harness_id: str
     arn: str

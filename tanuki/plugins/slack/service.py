@@ -103,7 +103,6 @@ BOT_SCOPES = (
     "reactions:write",
 )
 BOT_EVENTS = ("app_mention", "message.channels", "message.groups", "message.im", "message.mpim")
-MENTION_EVENT = "app_mention"
 MESSAGE_EVENT = "message"
 MESSAGE_SUBTYPES = (None, "thread_broadcast", "file_share")
 TYPING_STATUS = "is typing..."
@@ -376,7 +375,7 @@ class SlackService(
     async def read_message(self, callback: SlackEventCallback) -> SlackMessageReceived | None:
         body = callback.event
 
-        if body.type not in (MENTION_EVENT, MESSAGE_EVENT) or body.subtype not in MESSAGE_SUBTYPES:
+        if body.type != MESSAGE_EVENT or body.subtype not in MESSAGE_SUBTYPES:
             return None
 
         if body.ts is None or body.channel is None:

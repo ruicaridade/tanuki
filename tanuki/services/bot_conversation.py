@@ -2,6 +2,7 @@ from collections.abc import AsyncIterator
 from typing import override
 from uuid import uuid7
 
+from tanuki.lib.memory import private_memory_actor
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.models.bot import Bot
 from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol, BotToolProtocol, BotTurnProtocol
@@ -20,6 +21,7 @@ from tanuki.schema.turn import TurnReply, parse_turn_reply
 from tanuki.tools.base import ToolContext
 
 MAX_TOOL_ROUNDS = 8
+API_MEMORY_SCOPE = "api"
 
 
 class BotConversationService(BotConversationProtocol, BotTurnProtocol):
@@ -47,7 +49,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             bot=bot,
             session_id=session_id,
             actor_id=message.actor_id,
-            memory_actor_id=message.actor_id,
+            memory_actor_id=private_memory_actor(API_MEMORY_SCOPE, message.actor_id),
             origin=None,
             origin_plugin=None,
             connected=await self.subscriptions.connected_plugins(bot=bot),

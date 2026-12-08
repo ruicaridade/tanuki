@@ -28,6 +28,8 @@ class Bot(TanukiBase):
     harness_id: Mapped[str | None] = mapped_column(String(64))
     harness_arn: Mapped[str | None] = mapped_column(String(200))
     harness_version: Mapped[str | None] = mapped_column(String(8))
+    memory_id: Mapped[str | None] = mapped_column(String(100))
+    memory_arn: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),

@@ -3,7 +3,13 @@ from collections.abc import AsyncIterator
 from typing import Protocol
 
 from tanuki.models.bot import Bot
-from tanuki.schema.harness import HarnessFunction, HarnessState, HarnessStreamEvent, HarnessToolResult
+from tanuki.schema.harness import (
+    HarnessFunction,
+    HarnessMemoryState,
+    HarnessState,
+    HarnessStreamEvent,
+    HarnessToolResult,
+)
 
 
 class HarnessTurnProtocol(Protocol):
@@ -47,3 +53,12 @@ class HarnessProvisionProtocol(Protocol):
 
     @abstractmethod
     async def delete_harness(self, harness_id: str) -> None: ...
+
+    @abstractmethod
+    async def create_memory(self, bot: Bot) -> HarnessMemoryState: ...
+
+    @abstractmethod
+    async def get_memory(self, memory_id: str) -> HarnessMemoryState: ...
+
+    @abstractmethod
+    async def delete_memory(self, memory_id: str) -> None: ...

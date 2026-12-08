@@ -26,11 +26,13 @@ from tanuki.schema.events.bot import (
     BotCreated,
     BotDeleted,
     BotHarnessRequested,
+    BotMemoryRequested,
     BotUpdated,
 )
-from tanuki.schema.harness import HarnessState, HarnessStatus
+from tanuki.schema.harness import HarnessMemoryStatus, HarnessState, HarnessStatus
 
 PENDING_STATUSES = (BotStatus.CREATING, BotStatus.UPDATING)
+PENDING_MEMORY = (HarnessMemoryStatus.CREATING, HarnessMemoryStatus.UPDATING)
 HARNESS_STATUSES = {
     HarnessStatus.CREATING: BotStatus.CREATING,
     HarnessStatus.UPDATING: BotStatus.UPDATING,
@@ -185,7 +187,7 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
         if bot.builtin:
             raise BuiltinBotError(name=bot.name)
 
-        deleted = BotDeleted(bot_id=bot.id, name=bot.name, harness_id=bot.harness_id)
+        deleted = BotDeleted(bot_id=bot.id, name=bot.name, harness_id=bot.harness_id, memory_id=bot.memory_id)
         await bots.delete_bot(db=self.db, bot=bot)
         await self.events.emit(event=deleted)
 
@@ -204,6 +206,23 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
     @override
     async def provision(self, bot: Bot) -> None:
         try:
+            if bot.memory_id is None:
+                memory = await self.provisioner.create_memory(bot=bot)
+                await bots.update_bot_memory(
+                    db=self.db, bot=bot, memory_id=memory.memory_id, memory_arn=memory.arn
+                )
+                await self.events.emit(event=BotMemoryRequested(bot_id=bot.id, name=bot.name))
+                return
+
+            memory = await self.provisioner.get_memory(memory_id=bot.memory_id)
+
+            if memory.status in PENDING_MEMORY:
+                await self.events.emit(event=BotMemoryRequested(bot_id=bot.id, name=bot.name))
+                return
+
+            if memory.status is not HarnessMemoryStatus.ACTIVE:
+                raise HarnessProvisionError(reason=memory.failure_reason or f"bot memory is {memory.status}")
+
             if bot.harness_id is None:
                 state = await self.provisioner.create_harness(bot=bot)
             else:
@@ -230,13 +249,17 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
         await self.provisioner.delete_harness(harness_id=harness_id)
 
     @override
+    async def remove_memory(self, memory_id: str) -> None:
+        await self.provisioner.delete_memory(memory_id=memory_id)
+
+    @override
     async def reconcile_harnesses(self) -> None:
         for bot in await bots.list_bots(db=self.db):
             if bot.harness_id is None or bot.status is not BotStatus.READY:
                 continue
 
             try:
-                stale = await self.provisioner.needs_update(bot=bot)
+                stale = bot.memory_id is None or await self.provisioner.needs_update(bot=bot)
             except HarnessProvisionError as error:
                 logger.warning("bot harness check failed", extra={"bot": bot.name, "reason": error.reason})
                 continue
@@ -253,6 +276,21 @@ class BotService(BotRegistryProtocol, BotProvisionProtocol):
     async def refresh_harness(self, bot_id: UUID) -> bool:
         bot = await self.find_bot(bot_id=bot_id)
         return bot is not None and bot.status in PENDING_STATUSES
+
+    @override
+    async def refresh_memory(self, bot_id: UUID) -> bool:
+        bot = await self.find_bot(bot_id=bot_id)
+
+        if bot is None or bot.memory_id is None:
+            return False
+
+        memory = await self.provisioner.get_memory(memory_id=bot.memory_id)
+
+        if memory.status in PENDING_MEMORY:
+            return True
+
+        await self.provision(bot=bot)
+        return False
 
     async def _sync_builtin(self, builtin: BuiltinBot) -> None:
         draft = builtin.draft

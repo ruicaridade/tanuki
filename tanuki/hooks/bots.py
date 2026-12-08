@@ -6,7 +6,13 @@ from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import build_bot_service
 from tanuki.lib.plugin import HookContext, Plugin, Retry, hook
 from tanuki.schema.events.base import Event
-from tanuki.schema.events.bot import BotCreated, BotDeleted, BotHarnessRequested, BotUpdated
+from tanuki.schema.events.bot import (
+    BotCreated,
+    BotDeleted,
+    BotHarnessRequested,
+    BotMemoryRequested,
+    BotUpdated,
+)
 from tanuki.schema.events.tanuki import TanukiStarted
 
 HARNESS_CHECK_DELAY = timedelta(seconds=15)
@@ -20,6 +26,7 @@ class BotsPlugin(Plugin):
         BotCreated,
         BotUpdated,
         BotHarnessRequested,
+        BotMemoryRequested,
         BotDeleted,
     )
 
@@ -48,12 +55,29 @@ class BotsPlugin(Plugin):
                 reason=f"bot {event.name!r} is still provisioning", at=utc_now() + HARNESS_CHECK_DELAY
             )
 
-    @hook(BotDeleted, when=lambda event: event.harness_id is not None)
-    async def delete_harness(self, event: BotDeleted, context: HookContext) -> None:
-        if event.harness_id is not None:
-            await build_bot_service(db=context.db, runtime=self.runtime, events=context).remove_harness(
-                harness_id=event.harness_id
+    @hook(BotMemoryRequested, attempts=HARNESS_CHECKS)
+    async def watch_memory(self, event: BotMemoryRequested, context: HookContext) -> None:
+        bots = build_bot_service(db=context.db, runtime=self.runtime, events=context)
+
+        try:
+            pending = await bots.refresh_memory(bot_id=event.bot_id)
+        except HarnessBusyError as error:
+            raise Retry(reason=error.reason, at=utc_now() + HARNESS_CHECK_DELAY) from error
+
+        if pending:
+            raise Retry(
+                reason=f"bot {event.name!r} memory is still creating", at=utc_now() + HARNESS_CHECK_DELAY
             )
+
+    @hook(BotDeleted, when=lambda event: event.harness_id is not None or event.memory_id is not None)
+    async def delete_harness(self, event: BotDeleted, context: HookContext) -> None:
+        bots = build_bot_service(db=context.db, runtime=self.runtime, events=context)
+
+        if event.harness_id is not None:
+            await bots.remove_harness(harness_id=event.harness_id)
+
+        if event.memory_id is not None:
+            await bots.remove_memory(memory_id=event.memory_id)
 
     async def _provision(self, event: BotCreated | BotUpdated, context: HookContext) -> None:
         bots = build_bot_service(db=context.db, runtime=self.runtime, events=context)

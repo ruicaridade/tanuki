@@ -109,6 +109,14 @@ async def update_bot_harness(
     return bot
 
 
+async def update_bot_memory(db: AsyncSession, *, bot: Bot, memory_id: str, memory_arn: str) -> Bot:
+    bot.memory_id = memory_id
+    bot.memory_arn = memory_arn
+    await db.flush()
+    await db.refresh(bot)
+    return bot
+
+
 async def delete_bot(db: AsyncSession, bot: Bot) -> None:
     await db.delete(bot)
     await db.flush()

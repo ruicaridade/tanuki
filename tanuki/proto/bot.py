@@ -46,10 +46,16 @@ class BotProvisionProtocol(Protocol):
     async def remove_harness(self, harness_id: str) -> None: ...
 
     @abstractmethod
+    async def remove_memory(self, memory_id: str) -> None: ...
+
+    @abstractmethod
     async def reconcile_harnesses(self) -> None: ...
 
     @abstractmethod
     async def refresh_harness(self, bot_id: UUID) -> bool: ...
+
+    @abstractmethod
+    async def refresh_memory(self, bot_id: UUID) -> bool: ...
 
 
 class BotToolProtocol(Protocol):
