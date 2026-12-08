@@ -29,8 +29,10 @@ from tanuki.proto.subscription import SubscriptionManageProtocol
 from tanuki.schema.bot import BotBuiltinTool, BotMessageCreate, BotMessageDetail, BotTool
 from tanuki.schema.turn import TurnReply, parse_turn_reply
 from tanuki.tools.base import ToolContext
+from tanuki.tools.memory import MemoryTool
 
 API_MEMORY_SCOPE = "api"
+HUMANIZER = "humanizer"
 COMPACTION_TARGET = 0.7
 SUBAGENT_DEPTH = 1
 SHELL_TOOLS = ("run_command", "start_command", "check_command", "stop_command")
@@ -100,9 +102,11 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 template=BOT_TEMPLATE,
                 bot=bot,
                 context=system_context,
-                skills=SKILL_NAMES,
+                humanizer=HUMANIZER if HUMANIZER in SKILL_NAMES else None,
+                memory_search=MemoryTool.search_memory.__name__,
+                memory_read=MemoryTool.read_conversation.__name__,
                 public_memory=context.memory_actor_id == PUBLIC_MEMORY_ACTOR,
-                sandboxed=sandboxed,
+                sandbox=self.sandbox.facts() if sandboxed else [],
             ),
             toolsets=[self.tools.toolset(context=context)],
             capabilities=_capabilities(bot=bot),

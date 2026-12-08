@@ -22,6 +22,9 @@ class SandboxProtocol(Protocol):
     @abstractmethod
     def workspace_id(self, backend: WorkspaceBackend) -> str | None: ...
 
+    @abstractmethod
+    def facts(self) -> list[str]: ...
+
 
 class TranscriptStoreProtocol(Protocol):
     @abstractmethod
