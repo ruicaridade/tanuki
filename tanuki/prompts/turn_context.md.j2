@@ -1,11 +1,9 @@
 {{ source_context }}
 
-When no reply is needed, because the message isn't meant for you or needs nothing from you, reply with exactly {{ silent_reply }} as your entire answer, with nothing before or after it. Anything you write besides it is posted.
+- When no reply is needed, because the message isn't for you or asks nothing of you, reply with exactly {{ silent_reply }} and nothing else. Anything else you write is posted.
 {% if instruction %}
-
-You subscribed to these events with this instruction: {{ instruction }}
+- Your subscription's instruction: {{ instruction }}
 {% endif %}
 {% if hops > 0 %}
-
-This exchange between bots has used {{ hops }} of {{ hop_limit }} turns.{{ " This is your last reply in it, so wrap up instead of asking anything back." if hop_limit - hops == 1 else "" }}
+- This exchange between bots has used {{ hops }} of {{ hop_limit }} turns.{{ " This is your last reply in it: wrap up and ask nothing back." if hop_limit - hops == 1 else "" }}
 {% endif %}

@@ -27,6 +27,7 @@ if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore.type_defs import CodeInterpreterResultTypeDef
 
 PROVIDER = "agentcore-code-interpreter"
+SECONDS_PER_MINUTE = 60
 WORKING_DIR = "/opt/amazon/genesis1p-tools/var"
 MISSING_RESOURCE = "ResourceNotFoundException"
 READY = "READY"
@@ -153,6 +154,15 @@ class CodeInterpreterSandbox(SandboxProtocol):
     def workspace_id(self, backend: WorkspaceBackend) -> str | None:
         ref = backend.ref
         return None if ref is None or ref.provider != PROVIDER else ref.id
+
+    @override
+    def facts(self) -> list[str]:
+        return [
+            "Your shell and file tools work in a Linux sandbox of your own for this conversation.",
+            "It has Python 3, Node.js and ripgrep, but no git and no internet access.",
+            f"It ends at most {self.timeout // SECONDS_PER_MINUTE} minutes after it starts, "
+            "and its files go with it.",
+        ]
 
     async def _alive(self, session_id: str) -> bool:
         try:
