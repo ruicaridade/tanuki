@@ -225,8 +225,18 @@ class SlackThreadMessage(SlackSchema):
     text: str = ""
 
 
+class SlackResponseMetadata(SlackSchema):
+    next_cursor: str = ""
+
+
 class SlackReplies(SlackSchema):
     messages: list[SlackThreadMessage]
+    response_metadata: SlackResponseMetadata | None = None
+
+
+class SlackThreadExcerpt(Schema):
+    messages: list[SlackThreadMessage]
+    omitted: int
 
 
 class SlackMessageCreate(Schema):

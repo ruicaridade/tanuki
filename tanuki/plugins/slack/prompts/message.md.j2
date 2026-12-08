@@ -1,6 +1,6 @@
 {% macro author(user_id, is_bot) %}{{ ("<@" ~ user_id ~ "> (" ~ ("a bot" if is_bot else "a person") ~ ")") if user_id else "a bot" }}{% endmacro %}
 {% if earlier %}
-Earlier in the thread:
+Earlier in the thread{{ " (" ~ omitted ~ " older messages left out)" if omitted else "" }}:
 {% for previous in earlier %}
 - From {{ author(previous.user, previous.bot_id is not none) }}: {{ previous.text }}
 {% endfor %}

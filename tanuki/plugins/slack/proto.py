@@ -65,7 +65,7 @@ class SlackApiProtocol(Protocol):
 
     @abstractmethod
     async def list_replies(
-        self, token: str, channel: str, ts: str, limit: int
+        self, token: str, channel: str, ts: str, oldest: str | None, latest: str
     ) -> list[SlackThreadMessage]: ...
 
 

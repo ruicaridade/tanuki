@@ -63,7 +63,7 @@ from tanuki.plugins.slack.schema import (
     SlackManifestScopes,
     SlackManifestSettings,
     SlackMessageCreate,
-    SlackThreadMessage,
+    SlackThreadExcerpt,
     SlackTokenRotation,
     SlackUrlVerification,
     SlackWorkspaceCreate,
@@ -420,13 +420,15 @@ class SlackService(
     @override
     async def compose_turn(self, message: SlackMessageReceived, bot: Bot) -> TurnInput:
         slack_app = await self._require_app(bot_id=bot.id, team_id=message.team_id)
-        earlier = await self._read_thread(slack_app=slack_app, message=message)
+        excerpt = await self._read_thread(slack_app=slack_app, message=message)
 
         return TurnInput(
             context=render(
                 template=CONTEXT_TEMPLATE, team_id=message.team_id, bot_user_id=slack_app.bot_user_id
             ),
-            text=render(template=MESSAGE_TEMPLATE, message=message, earlier=earlier),
+            text=render(
+                template=MESSAGE_TEMPLATE, message=message, earlier=excerpt.messages, omitted=excerpt.omitted
+            ),
         )
 
     @override
@@ -629,40 +631,48 @@ class SlackService(
             },
         )
 
-    async def _read_thread(
-        self, slack_app: SlackApp, message: SlackMessageReceived
-    ) -> list[SlackThreadMessage]:
+    async def _read_thread(self, slack_app: SlackApp, message: SlackMessageReceived) -> SlackThreadExcerpt:
         if not message.is_thread_reply or message.thread_ts is None:
-            return []
+            return SlackThreadExcerpt(messages=[], omitted=0)
+
+        seen = await self._last_seen(bot_id=slack_app.bot_id, message=message)
 
         try:
             replies = await self.api.list_replies(
                 token=self._bot_token(slack_app=slack_app),
                 channel=message.channel_id,
                 ts=message.thread_ts,
-                limit=THREAD_LIMIT,
+                oldest=seen,
+                latest=message.ts,
             )
         except SlackApiCallError as error:
             logger.warning(
                 "slack thread read failed", extra={"app_id": slack_app.app_id, "reason": error.reason}
             )
-            return []
+            return SlackThreadExcerpt(messages=[], omitted=0)
 
-        seen = await self._last_seen(bot_id=slack_app.bot_id, message=message)
-        earlier = [reply for reply in replies if seen < float(reply.ts) < float(message.ts)]
+        floor = 0.0 if seen is None else float(seen)
+        earlier = [reply for reply in replies if floor < float(reply.ts) < float(message.ts)]
         own = [index for index, reply in enumerate(earlier) if reply.user == slack_app.bot_user_id]
-        return earlier[own[-1] + 1 :] if own else earlier
+        unseen = earlier[own[-1] + 1 :] if own else earlier
 
-    async def _last_seen(self, bot_id: UUID, message: SlackMessageReceived) -> float:
+        if len(unseen) <= THREAD_LIMIT:
+            return SlackThreadExcerpt(messages=unseen, omitted=0)
+
+        root = [reply for reply in unseen[:1] if reply.ts == message.thread_ts]
+        recent = unseen[len(unseen) - THREAD_LIMIT + len(root) :]
+        return SlackThreadExcerpt(messages=root + recent, omitted=len(unseen) - len(root) - len(recent))
+
+    async def _last_seen(self, bot_id: UUID, message: SlackMessageReceived) -> str | None:
         turn = await self.lookup.find_last_turn(
             db=self.db, bot_id=bot_id, conversation_key=message.conversation_key
         )
 
         if turn is None:
-            return 0.0
+            return None
 
         origin = await self.lookup.get_event(db=self.db, event_id=turn.origin_event_id)
-        return float(origin.ts) if isinstance(origin, SlackMessageReceived) else 0.0
+        return origin.ts if isinstance(origin, SlackMessageReceived) else None
 
     async def _has_app(self, bot_id: UUID, team_id: str) -> bool:
         return await slack.exists_bot_slack_app(db=self.db, bot_id=bot_id, team_id=team_id)

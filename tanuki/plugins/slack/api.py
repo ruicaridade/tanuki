@@ -21,6 +21,9 @@ from tanuki.plugins.slack.schema import (
     SlackTokenRotation,
 )
 
+REPLIES_PAGE_SIZE = 200
+REPLIES_PAGE_LIMIT = 10
+
 
 class SlackApiService(SlackApiProtocol):
     def __init__(self, client: AsyncWebClient) -> None:
@@ -108,9 +111,30 @@ class SlackApiService(SlackApiProtocol):
         await _call(request=self.client.conversations_history(token=token, channel=channel, limit=1))
 
     @override
-    async def list_replies(self, token: str, channel: str, ts: str, limit: int) -> list[SlackThreadMessage]:
-        request = self.client.conversations_replies(token=token, channel=channel, ts=ts, limit=limit)
-        return _parse(schema=SlackReplies, data=await _call(request=request)).messages
+    async def list_replies(
+        self, token: str, channel: str, ts: str, oldest: str | None, latest: str
+    ) -> list[SlackThreadMessage]:
+        messages: list[SlackThreadMessage] = []
+        cursor: str | None = None
+
+        for _ in range(REPLIES_PAGE_LIMIT):
+            request = self.client.conversations_replies(
+                token=token,
+                channel=channel,
+                ts=ts,
+                oldest=oldest,
+                latest=latest,
+                limit=REPLIES_PAGE_SIZE,
+                cursor=cursor,
+            )
+            page = _parse(schema=SlackReplies, data=await _call(request=request))
+            messages.extend(page.messages)
+            cursor = page.response_metadata.next_cursor if page.response_metadata else ""
+
+            if not cursor:
+                break
+
+        return messages
 
 
 async def _call(request: Awaitable[AsyncSlackResponse]) -> object:
