@@ -4,7 +4,7 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 
 ## Python
 
-- Keep everything async: routes, dependencies, database sessions, model runs and migrations. Never block the event loop; use an async client or library, not a sync one wrapped in a thread.
+- Keep everything async: routes, dependencies, database sessions, model runs and migrations. Never block the event loop; use an async client or library, not a sync one wrapped in a thread. The one exception is PydanticAI's `BedrockConverseModel`, which runs boto3 in worker threads.
 - Use full words for names and keyword arguments for every call except `self`. Separate validation, setup, work and error handling with blank lines.
 - Exceptions live in `tanuki/errors`, one module per feature, and subclass `TanukiError`. Errors that reach HTTP clients subclass `HttpError` and override `status_code` and `detail`; `tanuki/routers/errors.py` has the only handler.
 - Parse data that crosses a process boundary (HTTP, WebSocket, model output, environment) into Pydantic models in `tanuki/schema`. Never use raw dicts or Any, everything must be typed.
@@ -34,8 +34,8 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 
 ## Tools
 
-- Tools in `tanuki/tools` and in plugins are the harness's endpoints. They subclass `Tool`, get services through the constructor, and every public async method is a tool the model sees. Declare each with `@tool(description, scope=...)`; it takes at most one schema plus an optional `ToolContext` and returns a schema.
-- `tanuki/tools/toolbox.py` is the only translation to the harness. A tool with a `grant` reaches only the built-in bots `tanuki/lib/builtins.py` give that grant, as bot building reaches only `geppetto`.
+- Tools in `tanuki/tools` and in plugins are the endpoints bots call. They subclass `Tool`, get services through the constructor, and every public async method is a tool the model sees. Declare each with `@tool(description, scope=...)`; it takes at most one schema plus an optional `ToolContext` and returns a schema.
+- `tanuki/tools/toolbox.py` is the only translation to PydanticAI. A tool with a `grant` reaches only the built-in bots `tanuki/lib/builtins.py` give that grant, as bot building reaches only `geppetto`.
 
 ## Health probes
 
@@ -49,11 +49,12 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 
 ## Bots
 
-- Bots are rows in the `bots` table. Hooks on bot events create, update and delete each bot's AgentCore harness through the control API; never define harnesses in files or CDK. Built-in bots live in `tanuki/lib/builtins.py`, with prompts in `tanuki/prompts`, and are synced on `tanuki.started`, which each deploy emits once.
-- Tanuki composes a bot's system prompt from its soul on every turn and passes it with the bot's tools and `allowedTools` as overrides; the harness itself holds only the model and memory, and startup reconciles any drift. Models a bot may pick, with their friendly names and the request fields for fast and deep thinking, live in `tanuki/lib/models.py`; add a model only after checking those fields against Bedrock. A bot's `config` column is parsed by `BotConfig`, and its `builtin_tools` are the only built-in harness tools the bot gets. Memory lives in AgentCore Memory, never in Tanuki: each bot gets its own memory resource, created before its harness. Short-term memory is the session, so a Slack thread or a PR keeps its own transcript. A conversational event's `memory_actor_id` picks the long-term namespace: public conversations use `PUBLIC_MEMORY_ACTOR` and share one bot-wide memory, while DMs, private channels and the API use `private_memory_actor`, which reads the public memory plus its own and is never read from public conversations. Keep one actor per session, or its history splits.
+- Bots are rows in the `bots` table, run each turn by a PydanticAI `Agent` that `BotConversationService` builds from the row. Built-in bots live in `tanuki/lib/builtins.py`, with prompts in `tanuki/prompts`, and are synced on `tanuki.started`, which each deploy emits once.
+- Tanuki composes a bot's system prompt from its soul on every turn. Models a bot may pick, with their friendly names and the request fields for fast and deep thinking, live in `tanuki/lib/models.py`; add a model only after checking those fields against Bedrock. A bot's `config` column is parsed by `BotConfig`, and its `builtin_tools` pick the pydantic-ai-harness capabilities the bot gets. Shell and file tools run in an AgentCore Code Interpreter session behind `SandboxProtocol`, kept per bot session.
+- Memory is the raw transcript in `bot_session_messages`, never extracted or summarized; bots search it with `search_memory` and `read_conversation`. Compaction only rewrites a session's `context`, never the transcript. A session is a Slack thread, a PR or an API conversation. A conversational event's `memory_actor_id` sets visibility: public conversations use `PUBLIC_MEMORY_ACTOR` and are searchable everywhere, while DMs, private channels and the API use `private_memory_actor`, which sees public sessions plus its own and is never seen from public conversations. Keep one actor per session.
 - A bot's `avatar` names preset SVG parts in `tanuki/avatars/`, generated by `scripts/avatars.py`; change the script and rerun it rather than editing the SVGs. Never store rendered images; rasterize the parts when a PNG is needed, as for Slack app icons and previews.
-- `infra/` holds only shared AWS resources: the harness execution role, the event archive and skills buckets and Tanuki's IAM policy.
-- Skills every bot gets are vendored in `tanuki/skills/<name>/` from a pinned upstream commit with their license, published to the skills bucket on `tanuki.started` and passed to the harness on every turn.
+- `infra/` holds only shared AWS resources: the event archive bucket and Tanuki's IAM policy.
+- Skills every bot gets are vendored in `tanuki/skills/<name>/` from a pinned upstream commit with their license and loaded by the `Skills` capability on every turn.
 
 ## Dependencies
 
