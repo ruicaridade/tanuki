@@ -11,9 +11,9 @@ from botocore.exceptions import ClientError
 from playwright.async_api import Browser, Locator, Page, Playwright, async_playwright
 from playwright.async_api import Error as PlaywrightError
 
-from tanuki.errors.browser import BrowserActionError
-from tanuki.proto import BrowserProtocol, BrowserSessionProtocol
-from tanuki.schema.browser import BrowserPage
+from tanuki.plugins.browser.errors import BrowserActionError
+from tanuki.plugins.browser.proto import BrowserProtocol, BrowserSessionProtocol
+from tanuki.plugins.browser.schema import BrowserPage
 from tanuki.schema.tool import ToolImage
 
 if TYPE_CHECKING:

@@ -1,6 +1,5 @@
 from collections.abc import Sequence
 from contextlib import AsyncExitStack
-from dataclasses import replace
 from pathlib import Path
 from typing import override
 from uuid import uuid7
@@ -31,7 +30,6 @@ from tanuki.models.bot import Bot
 from tanuki.proto import (
     BotConversationProtocol,
     BotTurnProtocol,
-    BrowserProtocol,
     ModelCatalogProtocol,
     SandboxProtocol,
     SubscriptionManageProtocol,
@@ -62,7 +60,6 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         *,
         models: ModelCatalogProtocol,
         sandbox: SandboxProtocol,
-        browser: BrowserProtocol,
         db: AsyncSession,
         transcripts: TranscriptStore,
         tools: list[Tool],
@@ -74,7 +71,6 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
     ) -> None:
         self.models = models
         self.sandbox = sandbox
-        self.browser = browser
         self.db = db
         self.transcripts = transcripts
         self.tools = tools
@@ -113,9 +109,6 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         )
         sandboxed = bool(_file_tools(bot=bot)) or _shell(bot=bot)
         workspace = await self.sandbox.attach(workspace_id=session.workspace_id) if sandboxed else None
-        browsing = BotTool.BROWSER.value in bot.tools
-        browser = self.browser.attach(browser_id=session.browser_id) if browsing else None
-        context = replace(context, browser=browser)
         selected = self.models.model(bot=bot)
 
         async with AsyncExitStack() as stack:
@@ -135,7 +128,6 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                     memory_read=MemoryTool.read_conversation.__name__,
                     public_memory=context.memory_actor_id == PUBLIC_MEMORY_ACTOR,
                     sandbox=self.sandbox.facts() if sandboxed else [],
-                    browser=self.browser.facts() if browsing else [],
                     plugins=[turn.instructions for turn in turns if turn.instructions is not None],
                 ),
                 toolsets=[
@@ -158,9 +150,6 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 )
             except AgentRunError as error:
                 raise BotTurnError(reason=str(error)) from error
-            finally:
-                if browser is not None:
-                    await browser.close()
 
             await self.transcripts.record(
                 session=session,
@@ -169,7 +158,6 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 workspace_id=session.workspace_id
                 if workspace is None
                 else self.sandbox.workspace_id(backend=workspace),
-                browser_id=session.browser_id if browser is None else browser.browser_id(),
             )
 
             for turn in turns:

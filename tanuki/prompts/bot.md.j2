@@ -33,13 +33,6 @@ You are {{ bot.display_name }}. {{ bot.description }}
 {% endfor %}
 - Put anything people need to keep in your reply.
 {% endif %}
-{% if browser %}
-
-## Browser
-{% for fact in browser %}
-- {{ fact }}
-{% endfor %}
-{% endif %}
 {% for section in plugins %}
 
 {{ section }}

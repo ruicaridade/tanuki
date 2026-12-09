@@ -30,7 +30,6 @@ from tanuki.routers import bots, events, health, subscriptions
 from tanuki.routers.errors import register_error_handlers
 from tanuki.schema.events.tanuki import TanukiStarted
 from tanuki.services.archive import EventArchive
-from tanuki.services.browsers.agentcore import AgentCoreBrowser
 from tanuki.services.events import EventStore
 from tanuki.services.model_catalog import BedrockModelCatalog
 from tanuki.services.sandbox import CodeInterpreterSandbox
@@ -108,12 +107,6 @@ class Tanuki:
                 identifier=settings.code_interpreter_id,
                 timeout=settings.sandbox_timeout,
             )
-            browser = AgentCoreBrowser(
-                client=agentcore_client,
-                aws=aws_session,
-                identifier=settings.browser_id,
-                timeout=settings.browser_timeout,
-            )
             store = EventStore(matcher=self.registry, lease=INVOCATION_LEASE)
             runtime = TanukiRuntime(
                 version=self.version,
@@ -122,7 +115,6 @@ class Tanuki:
                 session_factory=create_session_factory(engine=engine),
                 models=models,
                 sandbox=sandbox,
-                browser=browser,
                 archive=archive,
                 event_store=store,
                 plugin_registry=self.registry,

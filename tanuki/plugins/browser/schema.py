@@ -4,6 +4,8 @@ from pydantic import AnyHttpUrl, Field, StringConstraints
 
 from tanuki.schema.base import Schema
 
+PLUGIN_NAME = "browser"
+
 BrowserRef = Annotated[
     str,
     StringConstraints(pattern=r"^[a-z0-9]+$", max_length=32),

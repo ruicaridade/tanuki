@@ -30,7 +30,6 @@ def upgrade() -> None:
         sa.Column("context", postgresql.JSONB(), server_default=sa.text("'[]'::jsonb"), nullable=False),
         sa.Column("message_count", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("workspace_id", sa.String(length=100), nullable=True),
-        sa.Column("browser_id", sa.String(length=100), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.ForeignKeyConstraint(
@@ -76,6 +75,16 @@ def upgrade() -> None:
         unique=False,
         postgresql_using="gin",
     )
+    op.create_table(
+        "browser_sessions",
+        sa.Column("session_id", sa.String(length=100), nullable=False),
+        sa.Column("bot_id", sa.Uuid(), nullable=False),
+        sa.Column("browser_id", sa.String(length=100), nullable=False),
+        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
+        sa.PrimaryKeyConstraint("session_id", name=op.f("pk_browser_sessions")),
+    )
+    op.create_index(op.f("ix_browser_sessions_bot_id"), "browser_sessions", ["bot_id"], unique=False)
     op.drop_column("bots", "failure_reason")
     op.drop_column("bots", "status")
     op.drop_column("bots", "harness_id")
@@ -113,6 +122,8 @@ def downgrade() -> None:
         sa.Column("status", sa.VARCHAR(length=16), server_default=sa.text("'CREATING'"), nullable=False),
     )
     op.add_column("bots", sa.Column("failure_reason", sa.TEXT(), nullable=True))
+    op.drop_index(op.f("ix_browser_sessions_bot_id"), table_name="browser_sessions")
+    op.drop_table("browser_sessions")
     op.drop_index("ix_bot_session_messages_search", table_name="bot_session_messages", postgresql_using="gin")
     op.drop_table("bot_session_messages")
     op.drop_index("ix_bot_sessions_bot_id_memory_actor_id", table_name="bot_sessions")
