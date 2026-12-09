@@ -1,6 +1,6 @@
 # Tanuki
 
-Tanuki runs AI bots with PydanticAI. Models and the sandbox bots run code in come from plugins; this repository ships plugins for Amazon Bedrock and AgentCore Code Interpreter. Without a sandbox plugin, bots' shell and file tools run directly on the host. Each bot is a row in Tanuki's database, and its memory plugin keeps every conversation's transcript in Postgres for bots to search. The built-in `geppetto` bot creates bots through conversation. Tanuki records what happens as events and lets bots subscribe to them, with Slack as the first plugin.
+Tanuki lets your team create AI bots by describing them, and work with them in your communication channels.
 
 ## Setup
 
