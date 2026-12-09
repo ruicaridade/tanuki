@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
-from tanuki.lib.dependencies import build_bot_service, build_subscriptions
+from tanuki.lib.dependencies import build_access, build_bot_service, build_subscriptions
 from tanuki.lib.hooks import Fail, HookContext, hook
 from tanuki.lib.plugin import EventSource, Ingress, Observer, PluginTurn, TurnSource, read_body
 from tanuki.lib.runtime import TanukiRuntime
@@ -20,6 +20,7 @@ from tanuki.plugins.slack.api import SlackApiService
 from tanuki.plugins.slack.client import create_slack_client
 from tanuki.plugins.slack.errors import SlackEventError
 from tanuki.plugins.slack.events import (
+    DIRECT_CHANNEL,
     PLUGIN_NAME,
     SlackAppInstalled,
     SlackMessagePosted,
@@ -31,6 +32,7 @@ from tanuki.plugins.slack.router import create_router
 from tanuki.plugins.slack.schema import SlackChallengeDetail, SlackEventCallback, SlackUrlVerification
 from tanuki.plugins.slack.service import SlackService
 from tanuki.plugins.slack.tools import SlackAppTool, SlackTool
+from tanuki.schema.access import TurnInitiator
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import (
     BotAvatarChanged,
@@ -58,6 +60,8 @@ TYPING_REFRESH = timedelta(seconds=90)
 TYPING_REFRESHES = 20
 FAILURE_REPLY = "Sorry, I couldn't answer that. Something went wrong on my side."
 HOP_LIMIT_REACTION = "octagonal_sign"
+ACCESS_REPLY = "You don't have access to {name} yet. Ask {owners} to share it with you."
+ACCESS_ADMINS = "a Tanuki admin"
 TURN_ENDINGS = (BotTurnCompleted.type, BotTurnSkipped.type, BotTurnFailed.type)
 
 
@@ -96,7 +100,13 @@ class SlackPlugin(EventSource, TurnSource, Observer):
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
         slack = self.service(db=db, events=context.events)
         registry = build_bot_service(db=db, runtime=self.runtime, events=context.events)
-        yield PluginTurn(tools=[SlackTool(messenger=slack), SlackAppTool(registry=registry, apps=slack)])
+        access = build_access(db=db, runtime=self.runtime)
+        yield PluginTurn(
+            tools=[
+                SlackTool(messenger=slack),
+                SlackAppTool(registry=registry, access=access, apps=slack),
+            ],
+        )
 
     def service(self, db: AsyncSession, events: EventSink) -> SlackService:
         settings = self.runtime.settings
@@ -142,6 +152,14 @@ class SlackPlugin(EventSource, TurnSource, Observer):
 
         slack = self.service(db=db, events=EventSink(db=db, store=self.runtime.event_store))
         return await slack.compose_turn(message=event, bot=bot)
+
+    @override
+    async def initiator(self, db: AsyncSession, event: Event) -> TurnInitiator | None:
+        if not isinstance(event, SlackMessageReceived):
+            return None
+
+        slack = self.service(db=db, events=EventSink(db=db, store=self.runtime.event_store))
+        return await slack.find_initiator(message=event)
 
     @override
     async def can_observe(self, db: AsyncSession, bot: Bot, event_filter: SubscriptionFilter) -> str | None:
@@ -239,6 +257,7 @@ class SlackPlugin(EventSource, TurnSource, Observer):
             channel_id=origin.channel_id,
             thread_ts=origin.thread_root,
             text=event.text,
+            initiator_user_id=event.initiator_user_id,
         )
 
     @hook(BotTurnFailed, when=_answers_slack)
@@ -250,6 +269,7 @@ class SlackPlugin(EventSource, TurnSource, Observer):
             channel_id=origin.channel_id,
             thread_ts=origin.thread_root,
             text=FAILURE_REPLY,
+            initiator_user_id=event.initiator_user_id,
         )
 
     @hook(
@@ -269,6 +289,45 @@ class SlackPlugin(EventSource, TurnSource, Observer):
             name=HOP_LIMIT_REACTION,
         )
 
+    @hook(
+        BotTurnSkipped,
+        when=lambda event: _answers_slack(event) and event.reason is TurnSkipReason.ACCESS_DENIED,
+        attempts=1,
+    )
+    async def refuse_access(self, event: BotTurnSkipped, context: HookContext) -> None:
+        origin = await self._origin(event=event, context=context)
+        slack = self.service(db=context.db, events=context.events)
+        bot = await build_bot_service(db=context.db, runtime=self.runtime, events=context.events).find_bot(
+            bot_id=event.bot_id
+        )
+
+        if bot is None or origin.user_id is None:
+            return
+
+        text = ACCESS_REPLY.format(
+            name=bot.display_name,
+            owners=" or ".join(event.owner_emails) if event.owner_emails else ACCESS_ADMINS,
+        )
+
+        if origin.channel_type == DIRECT_CHANNEL:
+            await slack.post_message(
+                bot_id=event.bot_id,
+                team_id=origin.team_id,
+                channel_id=origin.channel_id,
+                thread_ts=origin.thread_root,
+                text=text,
+            )
+            return
+
+        await slack.post_ephemeral(
+            bot_id=event.bot_id,
+            team_id=origin.team_id,
+            channel_id=origin.channel_id,
+            user_id=origin.user_id,
+            thread_ts=origin.thread_root,
+            text=text,
+        )
+
     @hook(SlackMessageRequested)
     async def post_requested(self, event: SlackMessageRequested, context: HookContext) -> None:
         await self.service(db=context.db, events=context.events).post_message(
@@ -277,6 +336,7 @@ class SlackPlugin(EventSource, TurnSource, Observer):
             channel_id=event.channel_id,
             thread_ts=event.thread_ts,
             text=event.text,
+            initiator_user_id=event.initiator_user_id,
         )
 
     async def _origin(self, event: BotTurnEvent, context: HookContext) -> SlackMessageReceived:

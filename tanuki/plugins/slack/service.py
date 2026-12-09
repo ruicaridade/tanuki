@@ -30,10 +30,12 @@ from tanuki.plugins.slack.errors import (
 )
 from tanuki.plugins.slack.events import (
     DIRECT_CHANNEL,
+    PLUGIN_NAME,
     SlackAppInstalled,
     SlackMessagePosted,
     SlackMessageReceived,
     SlackMessageRequested,
+    member_identity,
     mentioned_users,
     message_key,
 )
@@ -71,8 +73,11 @@ from tanuki.plugins.slack.schema import (
 from tanuki.proto import SubscriptionManageProtocol
 from tanuki.queries import bot as bots
 from tanuki.queries import subscription as subscriptions
+from tanuki.queries import user as users
+from tanuki.schema.access import TurnInitiator
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.events.base import Event
+from tanuki.schema.identity import VerifiedIdentity
 from tanuki.schema.subscription import (
     SubscriptionCondition,
     SubscriptionCreate,
@@ -100,6 +105,8 @@ BOT_SCOPES = (
     "im:history",
     "mpim:history",
     "reactions:write",
+    "users:read",
+    "users:read.email",
 )
 BOT_EVENTS = ("app_mention", "message.channels", "message.groups", "message.im", "message.mpim")
 MESSAGE_EVENT = "message"
@@ -317,7 +324,7 @@ class SlackService(
 
         for draft in self.default_subscriptions(team_id=team_id, bot_user_id=bot_user_id):
             await self.subscriptions.ensure_subscription(
-                bot=bot, draft=draft, created_by=SUBSCRIPTION_CREATOR
+                bot=bot, draft=draft, created_by=SUBSCRIPTION_CREATOR, created_by_user_id=None
             )
 
     @override
@@ -502,11 +509,26 @@ class SlackService(
 
     @override
     async def post_message(
-        self, bot_id: UUID, team_id: str, channel_id: str, thread_ts: str | None, text: str
+        self,
+        *,
+        bot_id: UUID,
+        team_id: str,
+        channel_id: str,
+        thread_ts: str | None,
+        text: str,
+        initiator_user_id: UUID | None = None,
     ) -> None:
         slack_app = await self._require_app(bot_id=bot_id, team_id=team_id)
         ts = await self.api.post_message(
             token=self._bot_token(slack_app=slack_app), channel=channel_id, thread_ts=thread_ts, text=text
+        )
+        await slack.create_slack_turn_message(
+            db=self.db,
+            team_id=team_id,
+            channel_id=channel_id,
+            ts=ts,
+            bot_id=bot_id,
+            initiator_user_id=initiator_user_id,
         )
         await self.events.emit(
             event=SlackMessagePosted(
@@ -520,6 +542,94 @@ class SlackService(
                 thread_ts=thread_ts,
             ),
         )
+
+    @override
+    async def post_ephemeral(
+        self,
+        *,
+        bot_id: UUID,
+        team_id: str,
+        channel_id: str,
+        user_id: str,
+        thread_ts: str | None,
+        text: str,
+    ) -> None:
+        if not await self._has_app(bot_id=bot_id, team_id=team_id):
+            return
+
+        slack_app = await slack.get_bot_slack_app(db=self.db, bot_id=bot_id, team_id=team_id)
+
+        try:
+            await self.api.post_ephemeral(
+                token=self._bot_token(slack_app=slack_app),
+                channel=channel_id,
+                user=user_id,
+                thread_ts=thread_ts,
+                text=text,
+            )
+        except SlackApiCallError as error:
+            logger.warning(
+                "slack ephemeral failed", extra={"app_id": slack_app.app_id, "reason": error.reason}
+            )
+
+    @override
+    async def find_initiator(self, message: SlackMessageReceived) -> TurnInitiator | None:
+        if message.user_id is None:
+            return None
+
+        if message.author_is_bot:
+            return await self._posted_initiator(message=message)
+
+        external_id = member_identity(team_id=message.team_id, user_id=message.user_id)
+
+        if await users.exists_identity(db=self.db, plugin=PLUGIN_NAME, external_id=external_id):
+            known = await users.get_identity(db=self.db, plugin=PLUGIN_NAME, external_id=external_id)
+            return TurnInitiator(user_id=known.user_id)
+
+        email = await self._read_member_email(message=message)
+
+        if email is None:
+            return None
+
+        return TurnInitiator(
+            identity=VerifiedIdentity(plugin=PLUGIN_NAME, external_id=external_id, email=email)
+        )
+
+    async def _posted_initiator(self, message: SlackMessageReceived) -> TurnInitiator | None:
+        if not await slack.exists_slack_turn_message(
+            db=self.db, team_id=message.team_id, channel_id=message.channel_id, ts=message.ts
+        ):
+            return None
+
+        posted = await slack.get_slack_turn_message(
+            db=self.db, team_id=message.team_id, channel_id=message.channel_id, ts=message.ts
+        )
+
+        if posted.initiator_user_id is None:
+            return None
+
+        return TurnInitiator(user_id=posted.initiator_user_id)
+
+    async def _read_member_email(self, message: SlackMessageReceived) -> str | None:
+        if message.user_id is None or not await slack.exists_installed_slack_app(
+            db=self.db, team_id=message.team_id
+        ):
+            return None
+
+        reader = await slack.get_installed_slack_app(db=self.db, team_id=message.team_id)
+
+        try:
+            member = await self.api.read_member(
+                token=self._bot_token(slack_app=reader), user_id=message.user_id
+            )
+        except SlackApiCallError as error:
+            logger.warning("slack member lookup failed", extra={"reason": error.reason})
+            return None
+
+        if member.user.is_bot or member.user.deleted:
+            return None
+
+        return member.user.profile.email
 
     @override
     async def show_typing(self, bot_id: UUID, team_id: str, channel_id: str, thread_ts: str) -> bool:
@@ -551,7 +661,11 @@ class SlackService(
 
     @override
     async def plan_message(
-        self, bot: Bot, draft: SlackMessageCreate, origin: Event | None
+        self,
+        bot: Bot,
+        draft: SlackMessageCreate,
+        origin: Event | None,
+        initiator_user_id: UUID | None,
     ) -> SlackMessageRequested:
         source = origin if isinstance(origin, SlackMessageReceived) else None
         team_id = draft.team_id or (None if source is None else source.team_id)
@@ -577,6 +691,7 @@ class SlackService(
             channel_id=draft.channel_id,
             thread_ts=draft.thread_ts,
             text=draft.text,
+            initiator_user_id=initiator_user_id,
             hops=0 if origin is None else origin.hops + 1,
         )
 

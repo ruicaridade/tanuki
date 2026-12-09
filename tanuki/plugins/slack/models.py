@@ -22,6 +22,19 @@ class SlackWorkspace(TanukiBase):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
 
 
+class SlackTurnMessage(TanukiBase):
+    __tablename__ = "slack_turn_messages"
+    __table_args__ = (UniqueConstraint("team_id", "channel_id", "ts"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    team_id: Mapped[str] = mapped_column(String(32))
+    channel_id: Mapped[str] = mapped_column(String(32))
+    ts: Mapped[str] = mapped_column(String(32))
+    bot_id: Mapped[UUID]
+    initiator_user_id: Mapped[UUID | None]
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+
+
 class SlackApp(TanukiBase):
     __tablename__ = "slack_apps"
     __table_args__ = (UniqueConstraint("bot_id", "workspace_id"),)

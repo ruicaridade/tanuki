@@ -250,3 +250,18 @@ class SlackMessageQueued(Schema):
     team_id: str
     channel_id: str
     thread_ts: str | None
+
+
+class SlackMemberProfile(SlackSchema):
+    email: str | None = None
+
+
+class SlackMember(SlackSchema):
+    id: str
+    is_bot: bool = False
+    deleted: bool = False
+    profile: SlackMemberProfile = SlackMemberProfile()
+
+
+class SlackMemberDetail(SlackSchema):
+    user: SlackMember

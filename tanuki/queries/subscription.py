@@ -70,6 +70,7 @@ async def create_subscription(
     instruction: str | None,
     delivery: TurnDelivery,
     created_by: str,
+    created_by_user_id: UUID | None,
     expires_at: datetime | None,
 ) -> Subscription:
     subscription = Subscription(
@@ -79,6 +80,7 @@ async def create_subscription(
         instruction=instruction,
         delivery=delivery,
         created_by=created_by,
+        created_by_user_id=created_by_user_id,
         expires_at=expires_at,
     )
     db.add(subscription)

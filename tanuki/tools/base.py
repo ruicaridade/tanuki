@@ -3,12 +3,14 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import ClassVar, get_type_hints
+from uuid import UUID
 
 from pydantic import BaseModel, TypeAdapter
 from pydantic_ai.messages import BinaryContent
 
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.models.bot import Bot
+from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.events.base import Event
 from tanuki.schema.tool import ToolImage, ToolNoInput
 from tanuki.services.events import EventSink
@@ -33,6 +35,7 @@ class ToolScope(StrEnum):
 class ToolDeclaration:
     description: str
     scope: ToolScope
+    level: BotAccessLevel
 
 
 DECLARATIONS: dict[ToolMethod, ToolDeclaration] = {}
@@ -44,6 +47,7 @@ class ToolContext:
     session_id: str
     actor_id: str
     memory_actor_id: str
+    initiator_user_id: UUID | None
     origin: Event | None
     origin_plugin: str | None
     connected: frozenset[str]
@@ -55,6 +59,7 @@ class ToolSpec:
     name: str
     description: str
     scope: ToolScope
+    level: BotAccessLevel
     input_model: type[BaseModel]
     input_parameter: str | None
     context_parameter: str | None
@@ -102,10 +107,12 @@ class Tool:
 
 
 def tool[Method: ToolMethod](
-    description: str, scope: ToolScope = ToolScope.ALWAYS
+    description: str,
+    scope: ToolScope = ToolScope.ALWAYS,
+    level: BotAccessLevel = BotAccessLevel.USE,
 ) -> Callable[[Method], Method]:
     def register(method: Method) -> Method:
-        DECLARATIONS[method] = ToolDeclaration(description=description, scope=scope)
+        DECLARATIONS[method] = ToolDeclaration(description=description, scope=scope, level=level)
         return method
 
     return register
@@ -147,6 +154,7 @@ def _read_method(tool_type: type[Tool], name: str, method: ToolMethod) -> ToolSp
         name=name,
         description=declaration.description,
         scope=declaration.scope,
+        level=declaration.level,
         input_model=input_model,
         input_parameter=input_parameter,
         context_parameter=context_parameter,

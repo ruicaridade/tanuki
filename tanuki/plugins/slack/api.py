@@ -15,6 +15,7 @@ from tanuki.plugins.slack.schema import (
     SlackInstallation,
     SlackManifest,
     SlackManifestUpdate,
+    SlackMemberDetail,
     SlackPostedMessage,
     SlackReplies,
     SlackThreadMessage,
@@ -75,6 +76,24 @@ class SlackApiService(SlackApiProtocol):
             unfurl_media=False,
         )
         return _parse(schema=SlackPostedMessage, data=await _call(request=request)).ts
+
+    @override
+    async def post_ephemeral(
+        self, token: str, channel: str, user: str, thread_ts: str | None, text: str
+    ) -> None:
+        request = self.client.chat_postEphemeral(
+            token=token,
+            channel=channel,
+            user=user,
+            thread_ts=thread_ts,
+            markdown_text=text,
+        )
+        await _call(request=request)
+
+    @override
+    async def read_member(self, token: str, user_id: str) -> SlackMemberDetail:
+        request = self.client.users_info(token=token, user=user_id)
+        return _parse(schema=SlackMemberDetail, data=await _call(request=request))
 
     @override
     async def set_icon(self, token: str, app_id: str, image: bytes) -> None:
@@ -154,6 +173,7 @@ def _parse[
     | SlackManifestUpdate
     | SlackInstallation
     | SlackPostedMessage
+    | SlackMemberDetail
     | SlackReplies
 ](schema: type[Parsed], data: object) -> Parsed:
     try:

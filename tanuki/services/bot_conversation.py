@@ -32,6 +32,7 @@ from tanuki.models.bot import Bot
 from tanuki.models.session import BotSession
 from tanuki.models.user import User
 from tanuki.proto import (
+    BotAccessProtocol,
     BotConversationProtocol,
     BotTurnProtocol,
     SubscriptionManageProtocol,
@@ -65,6 +66,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         workspace: WorkspaceProtocol,
         db: AsyncSession,
         tools: list[Tool],
+        access: BotAccessProtocol,
         plugins: Sequence[Plugin],
         subscriptions: SubscriptionManageProtocol,
         events: EventSink,
@@ -75,6 +77,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         self.workspace = workspace
         self.db = db
         self.tools = tools
+        self.access = access
         self.plugins = plugins
         self.subscriptions = subscriptions
         self.events = events
@@ -89,6 +92,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             session_id=session_id,
             actor_id=user.actor_id,
             memory_actor_id=private_memory_actor(API_MEMORY_SCOPE, user.actor_id),
+            initiator_user_id=user.id,
             origin=None,
             origin_plugin=None,
             connected=await self.subscriptions.connected_plugins(bot=bot),
@@ -129,9 +133,10 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                     plugins=[turn.instructions for turn in turns if turn.instructions is not None],
                 ),
                 toolsets=[
-                    Toolbox(tools=[*self.tools, *(tool for turn in turns for tool in turn.tools)]).toolset(
-                        context=context
-                    )
+                    Toolbox(
+                        tools=[*self.tools, *(tool for turn in turns for tool in turn.tools)],
+                        access=self.access,
+                    ).toolset(context=context)
                 ],
                 capabilities=[
                     meter,

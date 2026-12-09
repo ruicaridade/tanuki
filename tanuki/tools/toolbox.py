@@ -10,19 +10,22 @@ from tanuki.errors.base import TanukiError
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.lib.builtins import builtin_grants
 from tanuki.models.bot import Bot
+from tanuki.proto import BotAccessProtocol
+from tanuki.schema.access import BotAccessLevel
 from tanuki.tools.base import Tool, ToolContext, ToolSpec
 
 type ToolRunner = Callable[..., Awaitable[str | BinaryContent]]
 
 
 class Toolbox:
-    def __init__(self, tools: list[Tool]) -> None:
+    def __init__(self, tools: list[Tool], access: BotAccessProtocol) -> None:
         self.tools = tools
+        self.access = access
 
     def toolset(self, context: ToolContext) -> FunctionToolset[None]:
         tools = [
             AgentTool[None].from_schema(
-                function=_runner(tool=tool, spec=spec, context=context),
+                function=_runner(tool=tool, spec=spec, context=context, access=self.access),
                 name=spec.name,
                 description=spec.description,
                 json_schema=spec.input_model.model_json_schema(),
@@ -44,9 +47,12 @@ class Toolbox:
         return [tool for tool in self.tools if tool.grant is None or tool.grant in grants]
 
 
-def _runner(tool: Tool, spec: ToolSpec, context: ToolContext) -> ToolRunner:
+def _runner(tool: Tool, spec: ToolSpec, context: ToolContext, access: BotAccessProtocol) -> ToolRunner:
     async def run(**arguments: object) -> str | BinaryContent:
         try:
+            if spec.level is not BotAccessLevel.USE:
+                await access.require(bot=context.bot, user_id=context.initiator_user_id, level=spec.level)
+
             return await tool.run(context=context, spec=spec, arguments=arguments)
         except ValidationError as error:
             raise ModelRetry(str(error)) from error

@@ -14,11 +14,13 @@ from tanuki.plugins.slack.schema import (
     SlackInstallation,
     SlackManifest,
     SlackManifestUpdate,
+    SlackMemberDetail,
     SlackMessageCreate,
     SlackThreadMessage,
     SlackTokenRotation,
     SlackWorkspaceCreate,
 )
+from tanuki.schema.access import TurnInitiator
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.events.base import Event
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionFilter
@@ -45,6 +47,14 @@ class SlackApiProtocol(Protocol):
 
     @abstractmethod
     async def post_message(self, token: str, channel: str, thread_ts: str | None, text: str) -> str: ...
+
+    @abstractmethod
+    async def post_ephemeral(
+        self, token: str, channel: str, user: str, thread_ts: str | None, text: str
+    ) -> None: ...
+
+    @abstractmethod
+    async def read_member(self, token: str, user_id: str) -> SlackMemberDetail: ...
 
     @abstractmethod
     async def set_icon(self, token: str, app_id: str, image: bytes) -> None: ...
@@ -132,6 +142,9 @@ class SlackIntakeProtocol(Protocol):
     async def compose_turn(self, message: SlackMessageReceived, bot: Bot) -> TurnInput: ...
 
     @abstractmethod
+    async def find_initiator(self, message: SlackMessageReceived) -> TurnInitiator | None: ...
+
+    @abstractmethod
     async def check_observation(self, bot: Bot, event_filter: SubscriptionFilter) -> str | None: ...
 
     @abstractmethod
@@ -141,7 +154,26 @@ class SlackIntakeProtocol(Protocol):
 class SlackMessengerProtocol(Protocol):
     @abstractmethod
     async def post_message(
-        self, bot_id: UUID, team_id: str, channel_id: str, thread_ts: str | None, text: str
+        self,
+        *,
+        bot_id: UUID,
+        team_id: str,
+        channel_id: str,
+        thread_ts: str | None,
+        text: str,
+        initiator_user_id: UUID | None = None,
+    ) -> None: ...
+
+    @abstractmethod
+    async def post_ephemeral(
+        self,
+        *,
+        bot_id: UUID,
+        team_id: str,
+        channel_id: str,
+        user_id: str,
+        thread_ts: str | None,
+        text: str,
     ) -> None: ...
 
     @abstractmethod
@@ -155,5 +187,9 @@ class SlackMessengerProtocol(Protocol):
 
     @abstractmethod
     async def plan_message(
-        self, bot: Bot, draft: SlackMessageCreate, origin: Event | None
+        self,
+        bot: Bot,
+        draft: SlackMessageCreate,
+        origin: Event | None,
+        initiator_user_id: UUID | None,
     ) -> SlackMessageRequested: ...

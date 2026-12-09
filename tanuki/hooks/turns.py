@@ -3,10 +3,14 @@ from typing import ClassVar
 from uuid import UUID
 
 from tanuki.errors.base import TanukiError
-from tanuki.lib.dependencies import build_bot_service, build_conversation
+from tanuki.lib.dependencies import build_access, build_bot_service, build_conversation, build_identities
 from tanuki.lib.hooks import Fail, HookContext, Hooks, Retry, hook
+from tanuki.lib.plugin import TurnSource
 from tanuki.lib.prompts import TURN_CONTEXT_TEMPLATE, render
+from tanuki.models.bot import Bot
+from tanuki.models.subscription import Subscription
 from tanuki.queries import subscription as subscriptions
+from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.bot import (
     BotTurnCompleted,
@@ -44,8 +48,26 @@ class TurnHooks(Hooks):
             bot_id=subscription.bot_id
         )
         origin_plugin = self.runtime.plugin_registry.owner(event_type=event.type)
+        source = (
+            None if origin_plugin is None else self.runtime.plugin_registry.turn_source(name=origin_plugin)
+        )
 
-        if bot is None or origin_plugin is None:
+        if bot is None or origin_plugin is None or source is None:
+            return
+
+        initiator_user_id = await self._initiator(source=source, event=event, context=context)
+
+        if not await self._may_start(
+            bot=bot, subscription=subscription, initiator_user_id=initiator_user_id, context=context
+        ):
+            await self._deny(
+                bot=bot,
+                event=event,
+                origin_plugin=origin_plugin,
+                subscription=subscription,
+                initiator_user_id=initiator_user_id,
+                context=context,
+            )
             return
 
         await context.events.emit(
@@ -55,6 +77,7 @@ class TurnHooks(Hooks):
                 origin_plugin=origin_plugin,
                 conversation_key=event.conversation_key,
                 delivery=subscription.delivery,
+                initiator_user_id=initiator_user_id,
                 subscription_id=subscription.id,
                 actor_id=event.actor_id,
                 memory_actor_id=event.memory_actor_id,
@@ -94,6 +117,7 @@ class TurnHooks(Hooks):
                     ),
                     actor_id=event.actor_id,
                     memory_actor_id=event.memory_actor_id,
+                    initiator_user_id=event.initiator_user_id,
                     origin=origin,
                     origin_plugin=event.origin_plugin,
                     connected=await conversation.subscriptions.connected_plugins(bot=bot),
@@ -124,10 +148,70 @@ class TurnHooks(Hooks):
                 origin_plugin=event.origin_plugin,
                 conversation_key=event.conversation_key,
                 delivery=event.delivery,
+                initiator_user_id=event.initiator_user_id,
                 text=reply.text,
                 silent=reply.silent,
                 usage=reply.usage,
                 hops=origin.hops + 1,
+            ),
+        )
+
+    async def _initiator(
+        self, source: TurnSource, event: Conversational, context: HookContext
+    ) -> UUID | None:
+        found = await source.initiator(db=context.db, event=event)
+
+        if found is None:
+            return None
+
+        if found.identity is None:
+            return found.user_id
+
+        linked = await build_identities(db=context.db, runtime=self.runtime).resolve(identity=found.identity)
+        return linked.id
+
+    async def _may_start(
+        self,
+        bot: Bot,
+        subscription: Subscription,
+        initiator_user_id: UUID | None,
+        context: HookContext,
+    ) -> bool:
+        access = build_access(db=context.db, runtime=self.runtime)
+
+        if await access.allows(bot=bot, user_id=initiator_user_id, level=BotAccessLevel.USE):
+            return True
+
+        if subscription.created_by_user_id is None:
+            return False
+
+        return await access.allows(
+            bot=bot, user_id=subscription.created_by_user_id, level=BotAccessLevel.EDIT
+        )
+
+    async def _deny(
+        self,
+        *,
+        bot: Bot,
+        event: Conversational,
+        origin_plugin: str,
+        subscription: Subscription,
+        initiator_user_id: UUID | None,
+        context: HookContext,
+    ) -> None:
+        access = build_access(db=context.db, runtime=self.runtime)
+
+        await context.events.emit(
+            event=BotTurnSkipped(
+                key=f"{BotTurnSkipped.type}:{TurnSkipReason.ACCESS_DENIED}:{event.id}:{bot.id}",
+                bot_id=bot.id,
+                origin_event_id=event.id,
+                origin_plugin=origin_plugin,
+                conversation_key=event.conversation_key,
+                delivery=subscription.delivery,
+                initiator_user_id=initiator_user_id,
+                reason=TurnSkipReason.ACCESS_DENIED,
+                owner_emails=await access.owner_emails(bot=bot),
             ),
         )
 
@@ -139,6 +223,7 @@ class TurnHooks(Hooks):
                 origin_plugin=event.origin_plugin,
                 conversation_key=event.conversation_key,
                 delivery=event.delivery,
+                initiator_user_id=event.initiator_user_id,
                 reason=reason,
             ),
         )
@@ -154,6 +239,7 @@ class TurnHooks(Hooks):
                 origin_plugin=event.origin_plugin,
                 conversation_key=event.conversation_key,
                 delivery=event.delivery,
+                initiator_user_id=event.initiator_user_id,
                 reason=reason,
             ),
         )

@@ -1,6 +1,8 @@
 from enum import StrEnum
-from typing import ClassVar
+from typing import Annotated, ClassVar
 from uuid import UUID
+
+from pydantic import Field
 
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.events.base import Event
@@ -15,6 +17,7 @@ class TurnDelivery(StrEnum):
 class TurnSkipReason(StrEnum):
     HOP_LIMIT = "hop_limit"
     BOT_MISSING = "bot_missing"
+    ACCESS_DENIED = "access_denied"
 
 
 class BotCreated(Event):
@@ -52,6 +55,7 @@ class BotTurnEvent(Event):
     origin_plugin: str
     conversation_key: str
     delivery: TurnDelivery
+    initiator_user_id: UUID | None = None
 
 
 class BotTurnRequested(BotTurnEvent):
@@ -76,6 +80,7 @@ class BotTurnSkipped(BotTurnEvent):
     type: ClassVar[str] = "bot.turn.skipped"
 
     reason: TurnSkipReason
+    owner_emails: Annotated[list[str], Field(default_factory=list)]
 
 
 class BotTurnFailed(BotTurnEvent):

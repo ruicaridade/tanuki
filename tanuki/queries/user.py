@@ -23,6 +23,11 @@ async def exists_user(db: AsyncSession, email: str) -> bool:
     return result.scalar_one()
 
 
+async def exists_user_id(db: AsyncSession, user_id: UUID) -> bool:
+    result = await db.execute(select(exists().where(User.id == user_id)))
+    return result.scalar_one()
+
+
 async def create_user(db: AsyncSession, email: str) -> None:
     statement = insert(User).values(email=email).on_conflict_do_nothing(index_elements=[User.email])
     await db.execute(statement)

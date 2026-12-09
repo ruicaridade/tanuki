@@ -1,13 +1,16 @@
 from abc import abstractmethod
+from collections.abc import Sequence
 from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
 
 from pydantic_ai.workspaces import WorkspaceBackend
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.models.access import BotGrant
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
 from tanuki.models.user import User
+from tanuki.schema.access import BotAccessLevel, BotGrantListItem
 from tanuki.schema.bot import BotCreate, BotMessageCreate, BotMessageDetail, BotPatch, BotProfilePatch
 from tanuki.schema.events.base import Event
 from tanuki.schema.invocation import InvocationPlan
@@ -58,6 +61,37 @@ class BotRegistryProtocol(Protocol):
     async def delete_bot(self, bot: Bot) -> None: ...
 
 
+class BotAccessProtocol(Protocol):
+    @abstractmethod
+    async def level(self, bot: Bot, user_id: UUID | None) -> BotAccessLevel | None: ...
+
+    @abstractmethod
+    async def allows(self, bot: Bot, user_id: UUID | None, level: BotAccessLevel) -> bool: ...
+
+    @abstractmethod
+    async def require(self, bot: Bot, user_id: UUID | None, level: BotAccessLevel) -> None: ...
+
+    @abstractmethod
+    async def owner_emails(self, bot: Bot) -> list[str]: ...
+
+    @abstractmethod
+    async def accessible(self, bots: Sequence[Bot], user_id: UUID | None) -> list[Bot]: ...
+
+    @abstractmethod
+    async def list_grants(self, bot: Bot) -> list[BotGrantListItem]: ...
+
+    @abstractmethod
+    async def grant(
+        self, bot: Bot, email: str, level: BotAccessLevel, granted_by: UUID | None
+    ) -> BotGrant: ...
+
+    @abstractmethod
+    async def grant_owner(self, bot: Bot, user_id: UUID) -> None: ...
+
+    @abstractmethod
+    async def revoke(self, bot: Bot, email: str) -> None: ...
+
+
 class BotSyncProtocol(Protocol):
     @abstractmethod
     async def sync_builtins(self) -> None: ...
@@ -86,10 +120,14 @@ class SubscriptionCatalogProtocol(Protocol):
 
 class SubscriptionManageProtocol(Protocol):
     @abstractmethod
-    async def subscribe(self, bot: Bot, draft: SubscriptionCreate, created_by: str) -> Subscription: ...
+    async def subscribe(
+        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+    ) -> Subscription: ...
 
     @abstractmethod
-    async def ensure_subscription(self, bot: Bot, draft: SubscriptionCreate, created_by: str) -> None: ...
+    async def ensure_subscription(
+        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+    ) -> None: ...
 
     @abstractmethod
     async def list_subscriptions(self, bot: Bot) -> list[Subscription]: ...

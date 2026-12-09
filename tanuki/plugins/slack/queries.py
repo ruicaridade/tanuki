@@ -2,11 +2,12 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import exists, select
+from sqlalchemy import Select, exists, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
-from tanuki.plugins.slack.models import SlackApp, SlackWorkspace
+from tanuki.plugins.slack.models import SlackApp, SlackTurnMessage, SlackWorkspace
 from tanuki.plugins.slack.schema import SlackAppStatus
 
 APP_RELATIONS = (joinedload(SlackApp.workspace),)
@@ -237,4 +238,79 @@ async def update_slack_app_installation(
 
 async def delete_slack_app(db: AsyncSession, slack_app: SlackApp) -> None:
     await db.delete(slack_app)
+    await db.flush()
+
+
+def _installed_in_team(team_id: str) -> Select[SlackApp]:
+    return (
+        select(SlackApp)
+        .join(SlackWorkspace, SlackApp.workspace_id == SlackWorkspace.id)
+        .where(
+            SlackWorkspace.team_id == team_id,
+            SlackApp.status == SlackAppStatus.INSTALLED,
+            SlackApp.bot_token_sealed.is_not(None),
+        )
+        .order_by(SlackApp.created_at)
+    )
+
+
+async def exists_installed_slack_app(db: AsyncSession, team_id: str) -> bool:
+    result = await db.execute(select(_installed_in_team(team_id=team_id).exists()))
+    return result.scalar_one()
+
+
+async def get_installed_slack_app(db: AsyncSession, team_id: str) -> SlackApp:
+    result = await db.execute(_installed_in_team(team_id=team_id).limit(1))
+    return result.scalars().one()
+
+
+async def exists_slack_turn_message(db: AsyncSession, team_id: str, channel_id: str, ts: str) -> bool:
+    result = await db.execute(
+        select(
+            exists().where(
+                SlackTurnMessage.team_id == team_id,
+                SlackTurnMessage.channel_id == channel_id,
+                SlackTurnMessage.ts == ts,
+            ),
+        ),
+    )
+    return result.scalar_one()
+
+
+async def get_slack_turn_message(
+    db: AsyncSession, team_id: str, channel_id: str, ts: str
+) -> SlackTurnMessage:
+    result = await db.execute(
+        select(SlackTurnMessage).where(
+            SlackTurnMessage.team_id == team_id,
+            SlackTurnMessage.channel_id == channel_id,
+            SlackTurnMessage.ts == ts,
+        ),
+    )
+    return result.scalar_one()
+
+
+async def create_slack_turn_message(
+    db: AsyncSession,
+    *,
+    team_id: str,
+    channel_id: str,
+    ts: str,
+    bot_id: UUID,
+    initiator_user_id: UUID | None,
+) -> None:
+    statement = (
+        insert(SlackTurnMessage)
+        .values(
+            team_id=team_id,
+            channel_id=channel_id,
+            ts=ts,
+            bot_id=bot_id,
+            initiator_user_id=initiator_user_id,
+        )
+        .on_conflict_do_nothing(
+            index_elements=[SlackTurnMessage.team_id, SlackTurnMessage.channel_id, SlackTurnMessage.ts]
+        )
+    )
+    await db.execute(statement)
     await db.flush()

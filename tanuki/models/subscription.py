@@ -22,5 +22,6 @@ class Subscription(TanukiBase):
     instruction: Mapped[str | None] = mapped_column(Text)
     delivery: Mapped[TurnDelivery] = mapped_column(Enum(TurnDelivery, native_enum=False, length=16))
     created_by: Mapped[str] = mapped_column(String(100))
+    created_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)

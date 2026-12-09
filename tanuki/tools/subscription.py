@@ -1,6 +1,7 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.proto import SubscriptionCatalogProtocol, SubscriptionManageProtocol
+from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.subscription import (
     SubscriptionCreate,
     SubscriptionDelete,
@@ -33,15 +34,19 @@ class SubscriptionTool(Tool):
     @tool(
         "Subscribe to events, so each matching event starts a turn for you. Filter on the event's fields, "
         "for example channel_id equals the channel you were asked about, and put what to do in instruction. "
-        "Set delivery to none when your reply shouldn't be posted where the event happened."
+        "Set delivery to none when your reply shouldn't be posted where the event happened.",
+        level=BotAccessLevel.EDIT,
     )
     async def subscribe(self, context: ToolContext, draft: SubscriptionCreate) -> SubscriptionDetail:
         created = await self.subscriptions.subscribe(
-            bot=context.bot, draft=draft, created_by=context.actor_id
+            bot=context.bot,
+            draft=draft,
+            created_by=context.actor_id,
+            created_by_user_id=context.initiator_user_id,
         )
         return SubscriptionDetail.model_validate(created)
 
-    @tool("Remove one of your subscriptions.")
+    @tool("Remove one of your subscriptions.", level=BotAccessLevel.EDIT)
     async def unsubscribe(self, context: ToolContext, target: SubscriptionDelete) -> list[SubscriptionDetail]:
         await self.subscriptions.unsubscribe(bot=context.bot, subscription_id=target.subscription_id)
         found = await self.subscriptions.list_subscriptions(bot=context.bot)

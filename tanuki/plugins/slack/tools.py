@@ -10,7 +10,8 @@ from tanuki.plugins.slack.schema import (
     SlackMessageCreate,
     SlackMessageQueued,
 )
-from tanuki.proto import BotRegistryProtocol
+from tanuki.proto import BotAccessProtocol, BotRegistryProtocol
+from tanuki.schema.access import BotAccessLevel
 from tanuki.tools.base import Tool, ToolContext, ToolGrant, ToolScope, tool
 
 
@@ -26,7 +27,12 @@ class SlackTool(Tool):
         scope=ToolScope.CONNECTED,
     )
     async def send_slack_message(self, context: ToolContext, draft: SlackMessageCreate) -> SlackMessageQueued:
-        requested = await self.messenger.plan_message(bot=context.bot, draft=draft, origin=context.origin)
+        requested = await self.messenger.plan_message(
+            bot=context.bot,
+            draft=draft,
+            origin=context.origin,
+            initiator_user_id=context.initiator_user_id,
+        )
         await context.events.emit(event=requested)
         return SlackMessageQueued(
             team_id=requested.team_id, channel_id=requested.channel_id, thread_ts=requested.thread_ts
@@ -37,8 +43,11 @@ class SlackAppTool(Tool):
     plugin: ClassVar[str] = PLUGIN_NAME
     grant: ClassVar[ToolGrant | None] = ToolGrant.BOT_BUILDER
 
-    def __init__(self, registry: BotRegistryProtocol, apps: SlackAppProtocol) -> None:
+    def __init__(
+        self, registry: BotRegistryProtocol, access: BotAccessProtocol, apps: SlackAppProtocol
+    ) -> None:
         self.registry = registry
+        self.access = access
         self.apps = apps
 
     @tool(
@@ -49,6 +58,8 @@ class SlackAppTool(Tool):
     )
     async def connect_slack_app(self, context: ToolContext, request: SlackBotAppCreate) -> SlackAppDetail:
         bot = await self.registry.get_bot(name=request.bot)
+        await self.access.require(bot=bot, user_id=context.initiator_user_id, level=BotAccessLevel.EDIT)
+
         team_id = await self.apps.choose_team(team_id=request.team_id, origin=context.origin)
         return await self.apps.connect_app(bot=bot, team_id=team_id)
 

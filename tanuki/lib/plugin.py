@@ -14,6 +14,7 @@ from tanuki.errors.plugin import PayloadTooLargeError
 from tanuki.lib.hooks import Hooks
 from tanuki.lib.models import BotModel, ModelChoice
 from tanuki.models.bot import Bot
+from tanuki.schema.access import TurnInitiator
 from tanuki.schema.bot import BotThinking
 from tanuki.schema.events.base import Event
 from tanuki.schema.identity import VerifiedIdentity
@@ -85,6 +86,9 @@ class IdentitySource(Plugin, ABC):
 class TurnSource(Plugin, ABC):
     @abstractmethod
     async def compose_turn(self, db: AsyncSession, event: Event, bot: Bot) -> TurnInput: ...
+
+    @abstractmethod
+    async def initiator(self, db: AsyncSession, event: Event) -> TurnInitiator | None: ...
 
 
 class Observer(Plugin, ABC):

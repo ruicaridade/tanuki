@@ -60,7 +60,9 @@ class SubscriptionService(SubscriptionManageProtocol):
         self.catalog = catalog
 
     @override
-    async def subscribe(self, bot: Bot, draft: SubscriptionCreate, created_by: str) -> Subscription:
+    async def subscribe(
+        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+    ) -> Subscription:
         await self._validate(bot=bot, draft=draft)
 
         return await subscriptions.create_subscription(
@@ -71,11 +73,14 @@ class SubscriptionService(SubscriptionManageProtocol):
             instruction=draft.instruction,
             delivery=draft.delivery,
             created_by=created_by,
+            created_by_user_id=created_by_user_id,
             expires_at=draft.expires_at,
         )
 
     @override
-    async def ensure_subscription(self, bot: Bot, draft: SubscriptionCreate, created_by: str) -> None:
+    async def ensure_subscription(
+        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+    ) -> None:
         if await subscriptions.exists_matching_subscription(
             db=self.db, bot_id=bot.id, event_type=draft.event_type, event_filter=draft.filter
         ):
@@ -89,6 +94,7 @@ class SubscriptionService(SubscriptionManageProtocol):
             instruction=draft.instruction,
             delivery=draft.delivery,
             created_by=created_by,
+            created_by_user_id=created_by_user_id,
             expires_at=draft.expires_at,
         )
 

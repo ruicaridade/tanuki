@@ -3,7 +3,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response, status
 
 from tanuki.lib.database import Database
-from tanuki.lib.dependencies import CurrentBot, CurrentUser, SubscriptionDep
+from tanuki.lib.dependencies import CurrentUser, EditableBot, SubscriptionDep, UsableBot
 from tanuki.lib.dependencies import get_current_user as authenticate
 from tanuki.schema.error import ErrorDetail
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionDetail
@@ -16,9 +16,15 @@ router = APIRouter(
 )
 
 
-@router.get("", responses={status.HTTP_404_NOT_FOUND: {"model": ErrorDetail}})
+@router.get(
+    "",
+    responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
+    },
+)
 async def list_subscriptions(
-    bot: CurrentBot, subscriptions: SubscriptionDep, db: Database
+    bot: UsableBot, subscriptions: SubscriptionDep, db: Database
 ) -> list[SubscriptionDetail]:
     found = await subscriptions.list_subscriptions(bot=bot)
     await db.commit()
@@ -35,13 +41,15 @@ async def list_subscriptions(
     },
 )
 async def create_subscription(
-    bot: CurrentBot,
+    bot: EditableBot,
     draft: SubscriptionCreate,
     user: CurrentUser,
     subscriptions: SubscriptionDep,
     db: Database,
 ) -> SubscriptionDetail:
-    created = await subscriptions.subscribe(bot=bot, draft=draft, created_by=user.actor_id)
+    created = await subscriptions.subscribe(
+        bot=bot, draft=draft, created_by=user.actor_id, created_by_user_id=user.id
+    )
     await db.commit()
     return SubscriptionDetail.model_validate(created)
 
@@ -49,10 +57,13 @@ async def create_subscription(
 @router.delete(
     "/{subscription_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    responses={status.HTTP_404_NOT_FOUND: {"model": ErrorDetail}},
+    responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
+    },
 )
 async def delete_subscription(
-    bot: CurrentBot, subscription_id: UUID, subscriptions: SubscriptionDep, db: Database
+    bot: EditableBot, subscription_id: UUID, subscriptions: SubscriptionDep, db: Database
 ) -> Response:
     await subscriptions.unsubscribe(bot=bot, subscription_id=subscription_id)
     await db.commit()

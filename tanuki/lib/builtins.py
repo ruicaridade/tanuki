@@ -2,6 +2,7 @@ from dataclasses import dataclass
 
 from tanuki.lib.prompts import GEPPETTO_TEMPLATE, render
 from tanuki.models.bot import Bot
+from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.avatar import (
     AvatarColor,
     AvatarEyes,
@@ -20,6 +21,7 @@ from tanuki.tools.bot_builder import BotBuilderTool
 class BuiltinBot:
     draft: BotCreate
     grants: frozenset[ToolGrant]
+    open_to_everyone: BotAccessLevel | None = None
 
 
 GEPPETTO = BuiltinBot(
@@ -34,6 +36,9 @@ GEPPETTO = BuiltinBot(
             list_tools=BotBuilderTool.list_tools.__name__,
             create_bot=BotBuilderTool.create_bot.__name__,
             update_bot=BotBuilderTool.update_bot.__name__,
+            list_access=BotBuilderTool.list_access.__name__,
+            grant_access=BotBuilderTool.grant_access.__name__,
+            revoke_access=BotBuilderTool.revoke_access.__name__,
         ),
         avatar=BotAvatar(
             shape=AvatarShape.ROUND,
@@ -45,11 +50,21 @@ GEPPETTO = BuiltinBot(
         ),
     ),
     grants=frozenset({ToolGrant.BOT_BUILDER}),
+    open_to_everyone=BotAccessLevel.USE,
 )
 
 BUILTIN_BOTS = {GEPPETTO.draft.name: GEPPETTO}
 
 
 def builtin_grants(bot: Bot) -> frozenset[ToolGrant]:
-    builtin = BUILTIN_BOTS.get(bot.name) if bot.builtin else None
+    builtin = _builtin(bot=bot)
     return frozenset() if builtin is None else builtin.grants
+
+
+def builtin_open_level(bot: Bot) -> BotAccessLevel | None:
+    builtin = _builtin(bot=bot)
+    return None if builtin is None else builtin.open_to_everyone
+
+
+def _builtin(bot: Bot) -> BuiltinBot | None:
+    return BUILTIN_BOTS.get(bot.name) if bot.builtin else None

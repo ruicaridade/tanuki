@@ -9,8 +9,15 @@ from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.state import CurrentRuntime
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
-from tanuki.proto import BotConversationProtocol, BotRegistryProtocol, SubscriptionManageProtocol
+from tanuki.proto import (
+    BotAccessProtocol,
+    BotConversationProtocol,
+    BotRegistryProtocol,
+    SubscriptionManageProtocol,
+)
+from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.bot import BotName
+from tanuki.services.access import BotAccessService
 from tanuki.services.bot import BotService
 from tanuki.services.bot_conversation import BotConversationService
 from tanuki.services.events import EventSink
@@ -31,12 +38,25 @@ def build_subscriptions(db: AsyncSession, runtime: TanukiRuntime) -> Subscriptio
     return SubscriptionService(db=db, catalog=runtime.plugin_registry)
 
 
+def build_access(db: AsyncSession, runtime: TanukiRuntime) -> BotAccessService:
+    return BotAccessService(db=db, admin_emails=runtime.settings.admin_emails)
+
+
+def build_identities(db: AsyncSession, runtime: TanukiRuntime) -> IdentityService:
+    return IdentityService(db=db, admin_emails=runtime.settings.admin_emails)
+
+
 def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotConversationService:
     registry = build_bot_service(db=db, runtime=runtime, events=events)
     subscriptions = build_subscriptions(db=db, runtime=runtime)
+    access = build_access(db=db, runtime=runtime)
     core: list[Tool] = [
         BotBuilderTool(
-            db=db, registry=registry, models=runtime.models, tools=runtime.plugin_registry.bot_tools
+            db=db,
+            registry=registry,
+            access=access,
+            models=runtime.models,
+            tools=runtime.plugin_registry.bot_tools,
         ),
         ProfileTool(db=db, registry=registry),
         SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.plugin_registry),
@@ -46,6 +66,7 @@ def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSi
         workspace=runtime.workspace,
         db=db,
         tools=core,
+        access=access,
         plugins=list(runtime.plugin_registry.plugins.values()),
         subscriptions=subscriptions,
         events=events,
@@ -65,12 +86,17 @@ def get_event_sink(db: Database, runtime: CurrentRuntime) -> EventSink:
 
 
 def get_identities(db: Database, runtime: CurrentRuntime) -> IdentityService:
-    return IdentityService(db=db, admin_emails=runtime.settings.admin_emails)
+    return build_identities(db=db, runtime=runtime)
+
+
+def get_access(db: Database, runtime: CurrentRuntime) -> BotAccessProtocol:
+    return build_access(db=db, runtime=runtime)
 
 
 HealthDep = Annotated[HealthService, Depends(get_health_service)]
 EventSinkDep = Annotated[EventSink, Depends(get_event_sink)]
 IdentityDep = Annotated[IdentityService, Depends(get_identities)]
+AccessDep = Annotated[BotAccessProtocol, Depends(get_access)]
 
 
 async def get_current_user(request: Request, runtime: CurrentRuntime, identities: IdentityDep) -> User:
@@ -110,3 +136,23 @@ async def get_current_bot(name: BotName, registry: BotRegistryDep) -> Bot:
 
 
 CurrentBot = Annotated[Bot, Depends(get_current_bot)]
+
+
+async def get_usable_bot(bot: CurrentBot, user: CurrentUser, access: AccessDep) -> Bot:
+    await access.require(bot=bot, user_id=user.id, level=BotAccessLevel.USE)
+    return bot
+
+
+async def get_editable_bot(bot: CurrentBot, user: CurrentUser, access: AccessDep) -> Bot:
+    await access.require(bot=bot, user_id=user.id, level=BotAccessLevel.EDIT)
+    return bot
+
+
+async def get_owned_bot(bot: CurrentBot, user: CurrentUser, access: AccessDep) -> Bot:
+    await access.require(bot=bot, user_id=user.id, level=BotAccessLevel.OWNER)
+    return bot
+
+
+UsableBot = Annotated[Bot, Depends(get_usable_bot)]
+EditableBot = Annotated[Bot, Depends(get_editable_bot)]
+OwnedBot = Annotated[Bot, Depends(get_owned_bot)]

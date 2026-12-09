@@ -79,6 +79,7 @@ class SlackMessageRequested(Event):
     channel_id: str
     thread_ts: str | None
     text: str
+    initiator_user_id: UUID | None = None
 
 
 class SlackAppInstalled(Event):
@@ -98,6 +99,10 @@ class SlackTypingExpired(Event):
     channel_id: str
     thread_ts: str
     refreshes: int
+
+
+def member_identity(team_id: str, user_id: str) -> str:
+    return f"{team_id}:{user_id}"
 
 
 def message_key(event_type: str, team_id: str, channel_id: str, ts: str) -> str:
