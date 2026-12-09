@@ -1,4 +1,7 @@
+from collections.abc import Sequence
+from contextlib import AsyncExitStack
 from dataclasses import replace
+from pathlib import Path
 from typing import override
 from uuid import uuid7
 
@@ -17,15 +20,16 @@ from pydantic_ai_harness import (
     SummarizingCompaction,
     TieredCompaction,
 )
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.bot import BotTurnError
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
+from tanuki.lib.plugin import Plugin
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.lib.skills import PACKAGE, SKILL_NAMES, SKILLS
 from tanuki.models.bot import Bot
 from tanuki.proto import (
     BotConversationProtocol,
-    BotToolProtocol,
     BotTurnProtocol,
     BrowserProtocol,
     ModelCatalogProtocol,
@@ -36,8 +40,9 @@ from tanuki.schema.bot import BotBuiltinTool, BotMessageCreate, BotMessageDetail
 from tanuki.schema.turn import TurnReply, parse_turn_reply
 from tanuki.services.events import EventSink
 from tanuki.services.transcripts import TranscriptStore
-from tanuki.tools.base import ToolContext
+from tanuki.tools.base import Tool, ToolContext
 from tanuki.tools.memory import MemoryTool
+from tanuki.tools.toolbox import Toolbox
 
 API_MEMORY_SCOPE = "api"
 HUMANIZER = "humanizer"
@@ -58,8 +63,10 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         models: ModelCatalogProtocol,
         sandbox: SandboxProtocol,
         browser: BrowserProtocol,
+        db: AsyncSession,
         transcripts: TranscriptStore,
-        tools: BotToolProtocol,
+        tools: list[Tool],
+        plugins: Sequence[Plugin],
         subscriptions: SubscriptionManageProtocol,
         events: EventSink,
         turn_timeout: float,
@@ -68,8 +75,10 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         self.models = models
         self.sandbox = sandbox
         self.browser = browser
+        self.db = db
         self.transcripts = transcripts
         self.tools = tools
+        self.plugins = plugins
         self.subscriptions = subscriptions
         self.events = events
         self.turn_timeout = turn_timeout
@@ -108,57 +117,77 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         browser = self.browser.attach(browser_id=session.browser_id) if browsing else None
         context = replace(context, browser=browser)
         selected = self.models.model(bot=bot)
-        agent = Agent[None, str](
-            model=selected.model,
-            model_settings=selected.settings,
-            instructions=render(
-                template=BOT_TEMPLATE,
-                bot=bot,
-                context=system_context,
-                humanizer=HUMANIZER if HUMANIZER in SKILL_NAMES else None,
-                memory_search=MemoryTool.search_memory.__name__,
-                memory_read=MemoryTool.read_conversation.__name__,
-                public_memory=context.memory_actor_id == PUBLIC_MEMORY_ACTOR,
-                sandbox=self.sandbox.facts() if sandboxed else [],
-                browser=self.browser.facts() if browsing else [],
-            ),
-            toolsets=[self.tools.toolset(context=context)],
-            capabilities=_capabilities(bot=bot),
-        )
 
-        try:
-            result = await agent.run(
-                user_prompt=text,
-                message_history=session.context,
-                workspace=workspace,
-                usage_limits=UsageLimits(request_limit=self.request_limit),
-                timeout=self.turn_timeout,
+        async with AsyncExitStack() as stack:
+            turns = [
+                await stack.enter_async_context(plugin.turn(db=self.db, context=context))
+                for plugin in self.plugins
+            ]
+            agent = Agent[None, str](
+                model=selected.model,
+                model_settings=selected.settings,
+                instructions=render(
+                    template=BOT_TEMPLATE,
+                    bot=bot,
+                    context=system_context,
+                    humanizer=HUMANIZER if HUMANIZER in SKILL_NAMES else None,
+                    memory_search=MemoryTool.search_memory.__name__,
+                    memory_read=MemoryTool.read_conversation.__name__,
+                    public_memory=context.memory_actor_id == PUBLIC_MEMORY_ACTOR,
+                    sandbox=self.sandbox.facts() if sandboxed else [],
+                    browser=self.browser.facts() if browsing else [],
+                    plugins=[turn.instructions for turn in turns if turn.instructions is not None],
+                ),
+                toolsets=[
+                    Toolbox(tools=[*self.tools, *(tool for turn in turns for tool in turn.tools)]).toolset(
+                        context=context
+                    )
+                ],
+                capabilities=_capabilities(
+                    bot=bot, skills=[skill for turn in turns for skill in turn.skills]
+                ),
             )
-        except AgentRunError as error:
-            raise BotTurnError(reason=str(error)) from error
-        finally:
-            if browser is not None:
-                await browser.close()
 
-        await self.transcripts.record(
-            session=session,
-            messages=result.new_messages(),
-            context=result.all_messages(),
-            workspace_id=session.workspace_id
-            if workspace is None
-            else self.sandbox.workspace_id(backend=workspace),
-            browser_id=session.browser_id if browser is None else browser.browser_id(),
-        )
+            try:
+                result = await agent.run(
+                    user_prompt=text,
+                    message_history=session.context,
+                    workspace=workspace,
+                    usage_limits=UsageLimits(request_limit=self.request_limit),
+                    timeout=self.turn_timeout,
+                )
+            except AgentRunError as error:
+                raise BotTurnError(reason=str(error)) from error
+            finally:
+                if browser is not None:
+                    await browser.close()
+
+            await self.transcripts.record(
+                session=session,
+                messages=result.new_messages(),
+                context=result.all_messages(),
+                workspace_id=session.workspace_id
+                if workspace is None
+                else self.sandbox.workspace_id(backend=workspace),
+                browser_id=session.browser_id if browser is None else browser.browser_id(),
+            )
+
+            for turn in turns:
+                turn.messages = result.new_messages()
+
         return result.output
 
 
-def _capabilities(bot: Bot) -> list[AbstractCapability[None]]:
+def _capabilities(bot: Bot, skills: list[Path]) -> list[AbstractCapability[None]]:
     builtin = set(bot.config.builtin_tools)
     capabilities: list[AbstractCapability[None]] = [
         TieredCompaction(
             tiers=[ClearToolResults(), SummarizingCompaction()], target_fraction=COMPACTION_TARGET
         ),
-        Skills(SKILLS.name, workspace=LocalWorkspaceBackend(PACKAGE)),
+        Skills(
+            [SKILLS.name, *(str(skill.relative_to(PACKAGE)) for skill in skills)],
+            workspace=LocalWorkspaceBackend(PACKAGE),
+        ),
     ]
 
     if BotBuiltinTool.WEB_FETCH in builtin:

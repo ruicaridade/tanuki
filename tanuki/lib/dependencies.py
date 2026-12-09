@@ -21,7 +21,6 @@ from tanuki.tools.browser import BrowserTool
 from tanuki.tools.memory import MemoryTool
 from tanuki.tools.profile import ProfileTool
 from tanuki.tools.subscription import SubscriptionTool
-from tanuki.tools.toolbox import Toolbox
 
 
 def build_bot_service(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotService:
@@ -47,17 +46,14 @@ def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSi
         MemoryTool(transcripts=transcripts),
         BrowserTool(),
     ]
-    plugins = [
-        tool
-        for plugin in runtime.plugin_registry.plugins.values()
-        for tool in plugin.tools(db=db, runtime=runtime)
-    ]
     return BotConversationService(
         models=runtime.models,
         sandbox=runtime.sandbox,
         browser=runtime.browser,
+        db=db,
         transcripts=transcripts,
-        tools=Toolbox(tools=[*core, *plugins]),
+        tools=core,
+        plugins=list(runtime.plugin_registry.plugins.values()),
         subscriptions=subscriptions,
         events=events,
         turn_timeout=runtime.settings.turn_timeout,

@@ -1,5 +1,4 @@
 from collections.abc import Awaitable, Callable
-from typing import override
 
 from pydantic import ValidationError
 from pydantic_ai import Tool as AgentTool
@@ -11,17 +10,15 @@ from tanuki.errors.base import TanukiError
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.lib.builtins import builtin_grants
 from tanuki.models.bot import Bot
-from tanuki.proto import BotToolProtocol
 from tanuki.tools.base import Tool, ToolContext, ToolSpec
 
 type ToolRunner = Callable[..., Awaitable[str | BinaryContent]]
 
 
-class Toolbox(BotToolProtocol):
+class Toolbox:
     def __init__(self, tools: list[Tool]) -> None:
         self.tools = tools
 
-    @override
     def toolset(self, context: ToolContext) -> FunctionToolset[None]:
         tools = [
             AgentTool[None].from_schema(

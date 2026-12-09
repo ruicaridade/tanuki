@@ -19,6 +19,7 @@ from tanuki.lib.plugin import (
     Ingress,
     Observer,
     Plugin,
+    PluginTurn,
     TurnSource,
     hook,
     read_body,
@@ -58,7 +59,7 @@ from tanuki.schema.subscription import SubscriptionFilter
 from tanuki.schema.turn import TurnInput
 from tanuki.services.events import EventSink
 from tanuki.services.secrets import SecretSeal
-from tanuki.tools.base import Tool
+from tanuki.tools.base import ToolContext
 
 TIMESTAMP_HEADER = "X-Slack-Request-Timestamp"
 SIGNATURE_HEADER = "X-Slack-Signature"
@@ -100,14 +101,12 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
     def routers(self) -> list[APIRouter]:
         return [create_router(services=self.service)]
 
+    @asynccontextmanager
     @override
-    def tools(self, db: AsyncSession, runtime: TanukiRuntime) -> list[Tool]:
-        events = EventSink(db=db, store=runtime.event_store)
-        slack = self.service(db=db, events=events)
-        return [
-            SlackTool(messenger=slack),
-            SlackAppTool(registry=build_bot_service(db=db, runtime=runtime, events=events), apps=slack),
-        ]
+    async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
+        slack = self.service(db=db, events=context.events)
+        registry = build_bot_service(db=db, runtime=self.runtime, events=context.events)
+        yield PluginTurn(tools=[SlackTool(messenger=slack), SlackAppTool(registry=registry, apps=slack)])
 
     def service(self, db: AsyncSession, events: EventSink) -> SlackService:
         settings = self.runtime.settings
