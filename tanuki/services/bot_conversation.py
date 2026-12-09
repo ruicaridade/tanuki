@@ -30,6 +30,7 @@ from tanuki.lib.skills import PACKAGE, SKILL_NAMES, SKILLS
 from tanuki.lib.usage import UsageMeter, record_usage
 from tanuki.models.bot import Bot
 from tanuki.models.session import BotSession
+from tanuki.models.user import User
 from tanuki.proto import (
     BotConversationProtocol,
     BotTurnProtocol,
@@ -81,13 +82,13 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         self.request_limit = request_limit
 
     @override
-    async def send_message(self, bot: Bot, message: BotMessageCreate) -> BotMessageDetail:
+    async def send_message(self, bot: Bot, message: BotMessageCreate, user: User) -> BotMessageDetail:
         session_id = message.session_id or f"tanuki-{uuid7().hex}"
         context = ToolContext(
             bot=bot,
             session_id=session_id,
-            actor_id=message.actor_id,
-            memory_actor_id=private_memory_actor(API_MEMORY_SCOPE, message.actor_id),
+            actor_id=user.actor_id,
+            memory_actor_id=private_memory_actor(API_MEMORY_SCOPE, user.actor_id),
             origin=None,
             origin_plugin=None,
             connected=await self.subscriptions.connected_plugins(bot=bot),

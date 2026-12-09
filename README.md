@@ -14,7 +14,9 @@ make infra
 
 `make infra` deploys the event archive bucket and the IAM policy Tanuki needs; without `TANUKI_ARCHIVE_BUCKET`, Tanuki keeps every event in Postgres. Set `TANUKI_ARCHIVE_BUCKET` in `.env` to the `ArchiveBucketName` it prints and attach `TanukiPolicyArn` to the identity Tanuki runs as.
 
-Installed as a package, the plugins' dependencies are extras: `tanuki[bedrock,code-interpreter,browser]`.
+Set `TANUKI_OIDC_ISSUER` and `TANUKI_OIDC_AUDIENCE` in `.env` to the OpenID Connect provider that signs the access tokens callers send, and `TANUKI_ADMIN_EMAILS` to a comma-separated list of administrators.
+
+Installed as a package, the plugins' dependencies are extras: `tanuki[bedrock,code-interpreter,browser,oidc]`.
 
 ## Build
 
@@ -33,7 +35,7 @@ make run
 Tanuki listens on <http://127.0.0.1:7434>. Talk to `geppetto`:
 
 ```sh
-curl -X POST http://127.0.0.1:7434/bots/geppetto/messages -H 'Content-Type: application/json' -d '{"text": "I need a bot that reviews launch invites"}'
+curl -X POST http://127.0.0.1:7434/bots/geppetto/messages -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"text": "I need a bot that reviews launch invites"}'
 ```
 
 On Kubernetes:

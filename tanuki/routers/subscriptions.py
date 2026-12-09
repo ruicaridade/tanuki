@@ -1,15 +1,19 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Depends, Response, status
 
 from tanuki.lib.database import Database
-from tanuki.lib.dependencies import CurrentBot, SubscriptionDep
+from tanuki.lib.dependencies import CurrentBot, CurrentUser, SubscriptionDep
+from tanuki.lib.dependencies import get_current_user as authenticate
 from tanuki.schema.error import ErrorDetail
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionDetail
 
-router = APIRouter(prefix="/bots/{name}/subscriptions", tags=["subscriptions"])
-
-API_ACTOR = "api"
+router = APIRouter(
+    prefix="/bots/{name}/subscriptions",
+    tags=["subscriptions"],
+    dependencies=[Depends(authenticate)],
+    responses={status.HTTP_401_UNAUTHORIZED: {"model": ErrorDetail}},
+)
 
 
 @router.get("", responses={status.HTTP_404_NOT_FOUND: {"model": ErrorDetail}})
@@ -31,9 +35,13 @@ async def list_subscriptions(
     },
 )
 async def create_subscription(
-    bot: CurrentBot, draft: SubscriptionCreate, subscriptions: SubscriptionDep, db: Database
+    bot: CurrentBot,
+    draft: SubscriptionCreate,
+    user: CurrentUser,
+    subscriptions: SubscriptionDep,
+    db: Database,
 ) -> SubscriptionDetail:
-    created = await subscriptions.subscribe(bot=bot, draft=draft, created_by=API_ACTOR)
+    created = await subscriptions.subscribe(bot=bot, draft=draft, created_by=user.actor_id)
     await db.commit()
     return SubscriptionDetail.model_validate(created)
 

@@ -38,6 +38,9 @@ browser = [
   "aiobotocore>=3.10",
   "playwright>=1.65.3",
 ]
+oidc = [
+  "pyjwt[crypto]>=2.10",
+]
 
 [dependency-groups]
 dev = [

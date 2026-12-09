@@ -2,14 +2,15 @@ import tempfile
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import AnyHttpUrl, Field, PositiveFloat, PositiveInt, SecretStr
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import AnyHttpUrl, Field, PositiveFloat, PositiveInt, SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class TanukiSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TANUKI_", env_file=".env", extra="ignore")
 
     database_url: str
+    admin_emails: Annotated[tuple[str, ...], NoDecode] = ()
     version: str | None = None
     default_model_id: str | None = None
     turn_timeout: int = 900
@@ -32,3 +33,11 @@ class TanukiSettings(BaseSettings):
     archive_batches: PositiveInt = 20
     host: str = "127.0.0.1"
     port: int = 7434
+
+    @field_validator("admin_emails", mode="before")
+    @classmethod
+    def read_admin_emails(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+
+        return tuple(address.strip().lower() for address in value.split(",") if address.strip())

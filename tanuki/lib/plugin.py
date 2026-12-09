@@ -16,6 +16,7 @@ from tanuki.lib.models import BotModel, ModelChoice
 from tanuki.models.bot import Bot
 from tanuki.schema.bot import BotThinking
 from tanuki.schema.events.base import Event
+from tanuki.schema.identity import VerifiedIdentity
 from tanuki.schema.subscription import SubscriptionFilter
 from tanuki.schema.turn import TurnInput
 
@@ -74,6 +75,11 @@ async def read_body(request: Request, limit: int) -> bytes:
 class EventSource(Plugin, ABC):
     @abstractmethod
     async def receive(self, request: Request, db: AsyncSession) -> Ingress: ...
+
+
+class IdentitySource(Plugin, ABC):
+    @abstractmethod
+    async def identify(self, request: Request) -> VerifiedIdentity | None: ...
 
 
 class TurnSource(Plugin, ABC):

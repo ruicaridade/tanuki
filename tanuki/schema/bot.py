@@ -15,9 +15,6 @@ BotDisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_len
 BotDescription = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
 BotSoul = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20000)]
 BotModelId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
-BotActorId = Annotated[
-    str, StringConstraints(min_length=1, max_length=100, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
-]
 
 
 class BotChannel(StrEnum):
@@ -221,7 +218,6 @@ class BotModelListItem(Schema):
 
 class BotMessageCreate(Schema):
     session_id: BotSessionId | None = None
-    actor_id: BotActorId = "api"
     text: Annotated[str, StringConstraints(min_length=1, max_length=50000)]
 
 

@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Depends, Response, status
 
 from tanuki.lib.database import Database
-from tanuki.lib.dependencies import BotConversationDep, BotRegistryDep, CurrentBot
+from tanuki.lib.dependencies import BotConversationDep, BotRegistryDep, CurrentBot, CurrentUser
+from tanuki.lib.dependencies import get_current_user as authenticate
 from tanuki.schema.bot import (
     BotCreate,
     BotDetail,
@@ -12,7 +13,12 @@ from tanuki.schema.bot import (
 )
 from tanuki.schema.error import ErrorDetail
 
-router = APIRouter(prefix="/bots", tags=["bots"])
+router = APIRouter(
+    prefix="/bots",
+    tags=["bots"],
+    dependencies=[Depends(authenticate)],
+    responses={status.HTTP_401_UNAUTHORIZED: {"model": ErrorDetail}},
+)
 
 
 @router.get("")
@@ -78,9 +84,10 @@ async def delete_bot(bot: CurrentBot, registry: BotRegistryDep, db: Database) ->
 async def send_message(
     bot: CurrentBot,
     message: BotMessageCreate,
+    user: CurrentUser,
     conversation: BotConversationDep,
     db: Database,
 ) -> BotMessageDetail:
-    reply = await conversation.send_message(bot=bot, message=message)
+    reply = await conversation.send_message(bot=bot, message=message, user=user)
     await db.commit()
     return reply

@@ -2,7 +2,15 @@ from collections.abc import Sequence
 from typing import override
 
 from tanuki.errors.plugin import PluginRegistrationError
-from tanuki.lib.plugin import EventSource, ModelPlugin, Observer, Plugin, SandboxPlugin, TurnSource
+from tanuki.lib.plugin import (
+    EventSource,
+    IdentitySource,
+    ModelPlugin,
+    Observer,
+    Plugin,
+    SandboxPlugin,
+    TurnSource,
+)
 from tanuki.proto import SubscriptionCatalogProtocol
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.subscription import SubscriptionTypeListItem
@@ -14,6 +22,7 @@ class PluginRegistry(SubscriptionCatalogProtocol):
         self.event_owners: dict[str, str] = {}
         self.sandbox: SandboxPlugin | None = None
         self.model_plugins: list[ModelPlugin] = []
+        self.identity_sources: list[IdentitySource] = []
         self.bot_tools: dict[str, str] = {}
 
     def register(self, plugin: Plugin) -> None:
@@ -40,6 +49,9 @@ class PluginRegistry(SubscriptionCatalogProtocol):
 
         if isinstance(plugin, ModelPlugin):
             self.model_plugins.append(plugin)
+
+        if isinstance(plugin, IdentitySource):
+            self.identity_sources.append(plugin)
 
     def plugin[Kind: Plugin](self, kind: type[Kind]) -> Kind:
         found = next((plugin for plugin in self.plugins.values() if isinstance(plugin, kind)), None)

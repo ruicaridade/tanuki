@@ -63,6 +63,18 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 - name: TANUKI_PUBLIC_URL
   value: {{ . | quote }}
 {{- end }}
+{{- with .Values.adminEmails }}
+- name: TANUKI_ADMIN_EMAILS
+  value: {{ join "," . | quote }}
+{{- end }}
+{{- with .Values.oidc.issuer }}
+- name: TANUKI_OIDC_ISSUER
+  value: {{ . | quote }}
+{{- end }}
+{{- with .Values.oidc.audience }}
+- name: TANUKI_OIDC_AUDIENCE
+  value: {{ . | quote }}
+{{- end }}
 {{- if .Values.postgresql.enabled }}
 - name: TANUKI_DATABASE_URL
   valueFrom:

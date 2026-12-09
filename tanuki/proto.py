@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
+from tanuki.models.user import User
 from tanuki.schema.bot import BotCreate, BotMessageCreate, BotMessageDetail, BotPatch, BotProfilePatch
 from tanuki.schema.events.base import Event
 from tanuki.schema.invocation import InvocationPlan
@@ -64,7 +65,7 @@ class BotSyncProtocol(Protocol):
 
 class BotConversationProtocol(Protocol):
     @abstractmethod
-    async def send_message(self, bot: Bot, message: BotMessageCreate) -> BotMessageDetail: ...
+    async def send_message(self, bot: Bot, message: BotMessageCreate, user: User) -> BotMessageDetail: ...
 
 
 class BotTurnProtocol(Protocol):

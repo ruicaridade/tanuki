@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.database import Database
 from tanuki.lib.dependencies import CurrentBot, EventSinkDep
+from tanuki.lib.dependencies import get_current_user as authenticate
 from tanuki.plugins.slack.proto import SlackAppProtocol, SlackWorkspaceProtocol
 from tanuki.plugins.slack.schema import (
     SlackAppCreate,
@@ -38,6 +39,7 @@ def create_router(services: SlackServiceFactory) -> APIRouter:
 
     @router.put(
         "/workspaces",
+        dependencies=[Depends(authenticate)],
         responses={
             status.HTTP_400_BAD_REQUEST: {"model": ErrorDetail},
             status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ErrorDetail},
@@ -50,16 +52,18 @@ def create_router(services: SlackServiceFactory) -> APIRouter:
         await db.commit()
         return SlackWorkspaceDetail.model_validate(workspace)
 
-    @router.get("/workspaces")
-    async def list_workspaces(workspaces: workspaces_dependency) -> list[SlackWorkspaceListItem]:
-        return [
-            SlackWorkspaceListItem.model_validate(workspace)
-            for workspace in await workspaces.list_workspaces()
-        ]
+    @router.get("/workspaces", dependencies=[Depends(authenticate)])
+    async def list_workspaces(
+        workspaces: workspaces_dependency, db: Database
+    ) -> list[SlackWorkspaceListItem]:
+        found = await workspaces.list_workspaces()
+        await db.commit()
+        return [SlackWorkspaceListItem.model_validate(workspace) for workspace in found]
 
     @router.delete(
         "/workspaces/{team_id}",
         status_code=status.HTTP_204_NO_CONTENT,
+        dependencies=[Depends(authenticate)],
         responses={status.HTTP_404_NOT_FOUND: {"model": ErrorDetail}},
     )
     async def delete_workspace(
@@ -87,12 +91,19 @@ def create_router(services: SlackServiceFactory) -> APIRouter:
         await db.commit()
         return RedirectResponse(url=messages_url, status_code=status.HTTP_303_SEE_OTHER)
 
-    @router.get("/bots/{name}/apps", responses={status.HTTP_404_NOT_FOUND: {"model": ErrorDetail}})
-    async def list_apps(bot: CurrentBot, apps: apps_dependency) -> list[SlackAppDetail]:
-        return await apps.list_apps(bot=bot)
+    @router.get(
+        "/bots/{name}/apps",
+        dependencies=[Depends(authenticate)],
+        responses={status.HTTP_404_NOT_FOUND: {"model": ErrorDetail}},
+    )
+    async def list_apps(bot: CurrentBot, apps: apps_dependency, db: Database) -> list[SlackAppDetail]:
+        found = await apps.list_apps(bot=bot)
+        await db.commit()
+        return found
 
     @router.post(
         "/bots/{name}/apps",
+        dependencies=[Depends(authenticate)],
         responses={
             status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
             status.HTTP_503_SERVICE_UNAVAILABLE: {"model": ErrorDetail},

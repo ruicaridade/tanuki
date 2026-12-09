@@ -1,18 +1,21 @@
 from typing import Annotated
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.errors.identity import UnauthenticatedError
 from tanuki.lib.database import CurrentDatabaseState, Database
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.state import CurrentRuntime
 from tanuki.models.bot import Bot
+from tanuki.models.user import User
 from tanuki.proto import BotConversationProtocol, BotRegistryProtocol, SubscriptionManageProtocol
 from tanuki.schema.bot import BotName
 from tanuki.services.bot import BotService
 from tanuki.services.bot_conversation import BotConversationService
 from tanuki.services.events import EventSink
 from tanuki.services.health import HealthService
+from tanuki.services.identity import IdentityService
 from tanuki.services.subscription import SubscriptionService
 from tanuki.tools.base import Tool
 from tanuki.tools.bot_builder import BotBuilderTool
@@ -61,8 +64,26 @@ def get_event_sink(db: Database, runtime: CurrentRuntime) -> EventSink:
     return EventSink(db=db, store=runtime.event_store)
 
 
+def get_identities(db: Database, runtime: CurrentRuntime) -> IdentityService:
+    return IdentityService(db=db, admin_emails=runtime.settings.admin_emails)
+
+
 HealthDep = Annotated[HealthService, Depends(get_health_service)]
 EventSinkDep = Annotated[EventSink, Depends(get_event_sink)]
+IdentityDep = Annotated[IdentityService, Depends(get_identities)]
+
+
+async def get_current_user(request: Request, runtime: CurrentRuntime, identities: IdentityDep) -> User:
+    for source in runtime.plugin_registry.identity_sources:
+        verified = await source.identify(request=request)
+
+        if verified is not None:
+            return await identities.resolve(identity=verified)
+
+    raise UnauthenticatedError
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 def get_bot_registry(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> BotRegistryProtocol:

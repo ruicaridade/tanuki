@@ -26,7 +26,7 @@ from tanuki.lib.scheduler import Scheduler
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.state import TanukiState
 from tanuki.lib.tracing import configure_telemetry
-from tanuki.routers import bots, events, health, subscriptions
+from tanuki.routers import bots, events, health, subscriptions, users
 from tanuki.routers.errors import register_error_handlers
 from tanuki.schema.events.tanuki import TanukiStarted
 from tanuki.services.archive import EventArchive
@@ -61,6 +61,7 @@ class Tanuki:
     def api(self) -> FastAPI:
         app = FastAPI(title="Tanuki", version=self.version, lifespan=self._lifespan)
         app.include_router(health.router)
+        app.include_router(users.router)
         app.include_router(bots.router)
         app.include_router(subscriptions.router)
         app.include_router(events.router)

@@ -8,6 +8,7 @@ from tanuki.plugins.bedrock.plugin import BedrockPlugin
 from tanuki.plugins.browser.plugin import BrowserPlugin
 from tanuki.plugins.code_interpreter.plugin import CodeInterpreterPlugin
 from tanuki.plugins.memory.plugin import MemoryPlugin
+from tanuki.plugins.oidc.plugin import OidcPlugin
 from tanuki.plugins.slack.plugin import SlackPlugin
 from tanuki.schema.bot import BotModelAlternative, BotThinking
 
@@ -229,6 +230,7 @@ MODELS = (
 
 def build_tanuki() -> Tanuki:
     tanuki = Tanuki()
+    tanuki.register(plugin=OidcPlugin())
     tanuki.register(plugin=BedrockPlugin(models=MODELS))
     tanuki.register(plugin=CodeInterpreterPlugin())
     tanuki.register(plugin=MemoryPlugin())
