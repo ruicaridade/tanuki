@@ -246,5 +246,3 @@ MODELS = (
         ),
     ),
 )
-
-CHOICES = {choice.model_id: choice for choice in MODELS}

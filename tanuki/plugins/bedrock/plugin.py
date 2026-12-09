@@ -9,7 +9,7 @@ from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.models import BotModel, ModelChoice
 from tanuki.lib.plugin import ModelPlugin
 from tanuki.lib.runtime import TanukiRuntime
-from tanuki.plugins.bedrock.choices import CHOICES, MODELS
+from tanuki.plugins.bedrock.choices import BedrockChoice
 from tanuki.plugins.bedrock.settings import BedrockSettings
 from tanuki.schema.bot import BotThinking
 
@@ -17,6 +17,10 @@ from tanuki.schema.bot import BotThinking
 class BedrockPlugin(ModelPlugin):
     name: ClassVar[str] = "bedrock"
     provider: BedrockProvider | None = None
+
+    def __init__(self, models: Sequence[BedrockChoice]) -> None:
+        self.offered = tuple(models)
+        self.choices = {choice.model_id: choice for choice in models}
 
     @asynccontextmanager
     @override
@@ -31,7 +35,7 @@ class BedrockPlugin(ModelPlugin):
 
     @override
     def models(self) -> Sequence[ModelChoice]:
-        return MODELS
+        return self.offered
 
     @override
     def model(self, model_id: str, thinking: BotThinking) -> BotModel:
@@ -41,6 +45,8 @@ class BedrockPlugin(ModelPlugin):
         return BotModel(
             model=BedrockConverseModel(model_name=model_id, provider=self.provider),
             settings=BedrockModelSettings(
-                bedrock_additional_model_requests_fields=CHOICES[model_id].request_fields(thinking=thinking)
+                bedrock_additional_model_requests_fields=self.choices[model_id].request_fields(
+                    thinking=thinking
+                )
             ),
         )

@@ -31,6 +31,13 @@ class ModelCatalog:
         if not self.entries:
             raise PluginRegistrationError("no plugin provides a model; register a model plugin")
 
+        for entry in self.entries.values():
+            for alternative in entry.choice.alternatives:
+                if alternative.name not in self.names:
+                    raise PluginRegistrationError(
+                        f"model {entry.model_id!r} suggests {alternative.name!r}, which no plugin provides"
+                    )
+
         self.default_model_id = default_model_id or next(iter(self.entries))
 
         if self.default_model_id not in self.entries:
