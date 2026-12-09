@@ -6,8 +6,6 @@ from tanuki.lib.plugin import HookContext, Plugin, Schedule, hook
 from tanuki.schema.events.tanuki import ScheduleFired
 
 ARCHIVE_SCHEDULE = "archive"
-ARCHIVE_BATCH = 500
-ARCHIVE_BATCHES = 20
 
 
 class ArchivePlugin(Plugin):
@@ -18,13 +16,16 @@ class ArchivePlugin(Plugin):
     async def archive_events(self, event: ScheduleFired, context: HookContext) -> None:
         storage = self.runtime.archive
         store = self.runtime.event_store
-        before = utc_now() - timedelta(days=self.runtime.settings.archive_after_days)
+        settings = self.runtime.settings
+        before = utc_now() - timedelta(days=settings.archive_after_days)
 
         if storage is None:
             return
 
-        for _batch in range(ARCHIVE_BATCHES):
-            archivable = await store.take_archivable(db=context.db, before=before, limit=ARCHIVE_BATCH)
+        for _batch in range(settings.archive_batches):
+            archivable = await store.take_archivable(
+                db=context.db, before=before, limit=settings.archive_batch_size
+            )
 
             if not archivable:
                 return

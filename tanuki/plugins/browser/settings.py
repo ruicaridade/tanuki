@@ -1,3 +1,4 @@
+from pydantic import PositiveFloat, PositiveInt
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -6,3 +7,6 @@ class BrowserSettings(BaseSettings):
 
     identifier: str = "aws.browser.v1"
     timeout: int = 3600
+    action_timeout: PositiveFloat = 15
+    navigation_timeout: PositiveFloat = 30
+    snapshot_limit: PositiveInt = 40_000

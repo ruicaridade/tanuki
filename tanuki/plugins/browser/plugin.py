@@ -41,7 +41,13 @@ class BrowserPlugin(Plugin):
             config=AioConfig(read_timeout=runtime.settings.turn_timeout),
         ) as client:
             self.backend = AgentCoreBrowser(
-                client=client, aws=aws, identifier=settings.identifier, timeout=settings.timeout
+                client=client,
+                aws=aws,
+                identifier=settings.identifier,
+                timeout=settings.timeout,
+                action_timeout=settings.action_timeout,
+                navigation_timeout=settings.navigation_timeout,
+                snapshot_limit=settings.snapshot_limit,
             )
 
             try:

@@ -12,8 +12,6 @@ from tanuki.queries.event import NOTIFY_CHANNEL
 from tanuki.schema.invocation import InvocationClaim
 from tanuki.services.events import EventSink
 
-RETRY_DELAYS = (timedelta(seconds=30), timedelta(minutes=2), timedelta(minutes=10))
-POLL_INTERVAL = timedelta(seconds=2)
 LINK_AFTER = timedelta(minutes=1)
 
 logger = logging.getLogger(__name__)
@@ -48,7 +46,7 @@ class Dispatcher:
     async def _idle(self, stopping: asyncio.Event) -> None:
         waiters = [asyncio.ensure_future(self.wakeup.wait()), asyncio.ensure_future(stopping.wait())]
         await asyncio.wait(
-            waiters, timeout=POLL_INTERVAL.total_seconds(), return_when=asyncio.FIRST_COMPLETED
+            waiters, timeout=self.runtime.settings.dispatch_poll_interval, return_when=asyncio.FIRST_COMPLETED
         )
 
         for waiter in waiters:
@@ -147,7 +145,8 @@ class Dispatcher:
                 if exhausted:
                     await self.runtime.event_store.fail(db=db, claim=claim, reason=reason)
                 else:
-                    delay = RETRY_DELAYS[min(claim.attempt, len(RETRY_DELAYS)) - 1]
+                    delays = self.runtime.settings.retry_delays
+                    delay = timedelta(seconds=delays[min(claim.attempt, len(delays)) - 1])
                     available_at = retry_at or utc_now() + delay
                     await self.runtime.event_store.retry(
                         db=db, claim=claim, reason=reason, available_at=available_at

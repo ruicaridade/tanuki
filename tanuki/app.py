@@ -34,7 +34,7 @@ from tanuki.services.events import EventStore
 from tanuki.services.model_catalog import BedrockModelCatalog
 from tanuki.services.sandbox import CodeInterpreterSandbox
 
-INVOCATION_LEASE = timedelta(minutes=30)
+LEASE_TURNS = 2
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +108,9 @@ class Tanuki:
                 timeout=settings.sandbox_timeout,
             )
             store = EventStore(
-                matcher=self.registry, lease=INVOCATION_LEASE, claim_lock_key=settings.claim_lock_key
+                matcher=self.registry,
+                lease=timedelta(seconds=settings.turn_timeout * LEASE_TURNS),
+                claim_lock_key=settings.claim_lock_key,
             )
             runtime = TanukiRuntime(
                 version=self.version,

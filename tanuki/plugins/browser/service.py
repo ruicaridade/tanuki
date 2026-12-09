@@ -23,9 +23,7 @@ SIGNING_SERVICE = "bedrock-agentcore"
 MISSING_RESOURCE = "ResourceNotFoundException"
 READY = "READY"
 SECONDS_PER_MINUTE = 60
-ACTION_TIMEOUT_MS = 15_000
-NAVIGATION_TIMEOUT_MS = 30_000
-SNAPSHOT_LIMIT = 40_000
+MILLISECONDS = 1000
 SCREENSHOT_MEDIA_TYPE = "image/png"
 BLANK_PAGE = "about:blank"
 STALE_REF = "Invalid frame in aria-ref"
@@ -35,15 +33,22 @@ SIGNED_HEADERS = ("authorization", "x-amz-date", "x-amz-security-token")
 class AgentCoreBrowser(BrowserProtocol):
     def __init__(
         self,
+        *,
         client: BedrockAgentCoreClient,
         aws: AioSession,
         identifier: str,
         timeout: int,
+        action_timeout: float,
+        navigation_timeout: float,
+        snapshot_limit: int,
     ) -> None:
         self.client = client
         self.aws = aws
         self.identifier = identifier
         self.timeout = timeout
+        self.action_timeout = action_timeout * MILLISECONDS
+        self.navigation_timeout = navigation_timeout * MILLISECONDS
+        self.snapshot_limit = snapshot_limit
 
     @override
     def attach(self, browser_id: str | None) -> BrowserSessionProtocol:
@@ -118,7 +123,9 @@ class AgentCoreBrowserSession(BrowserSessionProtocol):
     async def navigate(self, url: str) -> BrowserPage:
         async with self.lock:
             page = await self._open()
-            await _act(action=page.goto(url, wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS))
+            await _act(
+                action=page.goto(url, wait_until="domcontentloaded", timeout=self.browser.navigation_timeout)
+            )
             return await self._snapshot(page=page)
 
     @override
@@ -165,7 +172,9 @@ class AgentCoreBrowserSession(BrowserSessionProtocol):
             previous = earlier[-1]
             self.visited = earlier[:-1]
             await _act(
-                action=page.goto(previous, wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
+                action=page.goto(
+                    previous, wait_until="domcontentloaded", timeout=self.browser.navigation_timeout
+                )
             )
             return await self._snapshot(page=page)
 
@@ -192,7 +201,7 @@ class AgentCoreBrowserSession(BrowserSessionProtocol):
 
     async def _settled(self, page: Page) -> BrowserPage:
         with suppress(PlaywrightError):
-            await page.wait_for_load_state("domcontentloaded", timeout=ACTION_TIMEOUT_MS)
+            await page.wait_for_load_state("domcontentloaded", timeout=self.browser.action_timeout)
 
         return await self._snapshot(page=page)
 
@@ -200,7 +209,7 @@ class AgentCoreBrowserSession(BrowserSessionProtocol):
         if page.url != BLANK_PAGE and (not self.visited or self.visited[-1] != page.url):
             self.visited.append(page.url)
 
-        return await _snapshot(page=page)
+        return await _snapshot(page=page, limit=self.browser.snapshot_limit)
 
     async def _open(self) -> Page:
         if self.page is not None and not self.page.is_closed():
@@ -220,7 +229,7 @@ class AgentCoreBrowserSession(BrowserSessionProtocol):
         )
         stale = list(context.pages)
         self.page = await context.new_page()
-        self.page.set_default_timeout(ACTION_TIMEOUT_MS)
+        self.page.set_default_timeout(self.browser.action_timeout)
         resume = next((page.url for page in reversed(stale) if page.url != BLANK_PAGE), None)
 
         for page in stale:
@@ -228,7 +237,9 @@ class AgentCoreBrowserSession(BrowserSessionProtocol):
 
         if resume is not None:
             await _act(
-                action=self.page.goto(resume, wait_until="domcontentloaded", timeout=NAVIGATION_TIMEOUT_MS)
+                action=self.page.goto(
+                    resume, wait_until="domcontentloaded", timeout=self.browser.navigation_timeout
+                )
             )
 
         return self.page
@@ -255,11 +266,11 @@ async def _element(page: Page, ref: str) -> Locator:
     return element
 
 
-async def _snapshot(page: Page) -> BrowserPage:
+async def _snapshot(page: Page, limit: int) -> BrowserPage:
     snapshot = await _act(action=page.aria_snapshot(mode="ai"))
     return BrowserPage(
         url=page.url,
         title=await _act(action=page.title()),
-        snapshot=snapshot[:SNAPSHOT_LIMIT],
-        truncated=len(snapshot) > SNAPSHOT_LIMIT,
+        snapshot=snapshot[:limit],
+        truncated=len(snapshot) > limit,
     )

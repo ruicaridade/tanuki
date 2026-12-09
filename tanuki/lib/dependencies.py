@@ -53,8 +53,10 @@ def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSi
     )
 
 
-def get_health_service(db: Database, state: CurrentDatabaseState) -> HealthService:
-    return HealthService(db=db, migration_heads=state["migration_heads"])
+def get_health_service(db: Database, state: CurrentDatabaseState, runtime: CurrentRuntime) -> HealthService:
+    return HealthService(
+        db=db, migration_heads=state["migration_heads"], check_timeout=runtime.settings.health_check_timeout
+    )
 
 
 def get_event_sink(db: Database, runtime: CurrentRuntime) -> EventSink:
