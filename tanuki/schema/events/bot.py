@@ -4,6 +4,7 @@ from uuid import UUID
 
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.events.base import Event
+from tanuki.schema.turn import TurnUsage
 
 
 class TurnDelivery(StrEnum):
@@ -68,6 +69,7 @@ class BotTurnCompleted(BotTurnEvent):
 
     text: str
     silent: bool
+    usage: TurnUsage | None = None
 
 
 class BotTurnSkipped(BotTurnEvent):

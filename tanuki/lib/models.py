@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from decimal import Decimal
 
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
@@ -7,9 +8,18 @@ from tanuki.schema.bot import BotModelAlternative
 
 
 @dataclass(frozen=True)
+class ModelPrice:
+    input: Decimal
+    output: Decimal
+    cache_read: Decimal
+    cache_write: Decimal
+
+
+@dataclass(frozen=True)
 class BotModel:
     model: Model
     settings: ModelSettings
+    price: ModelPrice | None = None
 
 
 @dataclass(frozen=True)
@@ -19,3 +29,4 @@ class ModelChoice:
     summary: str
     best_for: str
     alternatives: tuple[BotModelAlternative, ...]
+    price: ModelPrice | None = field(default=None, kw_only=True)

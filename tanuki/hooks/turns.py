@@ -126,6 +126,7 @@ class TurnHooks(Hooks):
                 delivery=event.delivery,
                 text=reply.text,
                 silent=reply.silent,
+                usage=reply.usage,
                 hops=origin.hops + 1,
             ),
         )

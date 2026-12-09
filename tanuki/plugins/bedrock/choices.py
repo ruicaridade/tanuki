@@ -1,9 +1,10 @@
 from dataclasses import dataclass, field
+from decimal import Decimal
 from enum import StrEnum
 
 from pydantic import JsonValue
 
-from tanuki.lib.models import ModelChoice
+from tanuki.lib.models import ModelChoice, ModelPrice
 from tanuki.schema.bot import BotModelAlternative, BotThinking
 
 DEFAULT_EFFORTS = {BotThinking.FAST: "medium", BotThinking.DEEP: "xhigh"}
@@ -199,6 +200,12 @@ MODELS = (
         name=BedrockModelName.GLM,
         reasoning=ReasoningStyle.REASONING_EFFORT,
         efforts={BotThinking.FAST: "medium", BotThinking.DEEP: "xhigh"},
+        price=ModelPrice(
+            input=Decimal("1.40"),
+            output=Decimal("4.40"),
+            cache_read=Decimal("0.26"),
+            cache_write=Decimal("1.75"),
+        ),
         summary=(
             "Z.AI's newest model, rated the best open-weight coder in early reviews. Cheap "
             "with a 1M-token context, but text only, always reasons and can overthink."

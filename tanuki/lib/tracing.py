@@ -2,8 +2,11 @@ import os
 from collections.abc import Generator
 from contextlib import contextmanager
 
-from opentelemetry import trace
+from opentelemetry import metrics, trace
+from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
@@ -19,17 +22,18 @@ propagator = TraceContextTextMapPropagator()
 tracer = trace.get_tracer("tanuki")
 
 
-def configure_tracing(version: str) -> TracerProvider | None:
+def configure_telemetry(version: str) -> None:
     if os.environ.get(EXPORTER_SETTING) is None:
-        return None
+        return
 
-    provider = TracerProvider(
-        resource=Resource.create({"service.name": SERVICE_NAME, "service.version": version}),
+    resource = Resource.create({"service.name": SERVICE_NAME, "service.version": version})
+    tracer_provider = TracerProvider(resource=resource)
+    tracer_provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
+    trace.set_tracer_provider(tracer_provider)
+    metrics.set_meter_provider(
+        MeterProvider(resource=resource, metric_readers=[PeriodicExportingMetricReader(OTLPMetricExporter())])
     )
-    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
-    trace.set_tracer_provider(provider)
     Agent.instrument_all()
-    return provider
 
 
 def current_trace_parent() -> str | None:

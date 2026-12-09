@@ -27,6 +27,7 @@ from tanuki.lib.memory import private_memory_actor
 from tanuki.lib.plugin import Plugin
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.lib.skills import PACKAGE, SKILL_NAMES, SKILLS
+from tanuki.lib.usage import UsageMeter, record_usage
 from tanuki.models.bot import Bot
 from tanuki.models.session import BotSession
 from tanuki.proto import (
@@ -37,7 +38,7 @@ from tanuki.proto import (
 )
 from tanuki.queries import session as sessions
 from tanuki.schema.bot import BotBuiltinTool, BotMessageCreate, BotMessageDetail
-from tanuki.schema.turn import TurnReply, parse_turn_reply
+from tanuki.schema.turn import TurnReply, TurnUsage, parse_turn_reply
 from tanuki.services.events import EventSink
 from tanuki.services.model_catalog import ModelCatalog
 from tanuki.tools.base import Tool, ToolContext
@@ -92,21 +93,23 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             connected=await self.subscriptions.connected_plugins(bot=bot),
             events=self.events,
         )
-        text = await self._converse(context=context, system_context=None, text=message.text)
+        text, _ = await self._converse(context=context, system_context=None, text=message.text)
         return BotMessageDetail(session_id=session_id, text=text)
 
     @override
     async def take_turn(self, context: ToolContext, system_context: str, text: str) -> TurnReply:
-        return parse_turn_reply(
-            text=await self._converse(context=context, system_context=system_context, text=text)
-        )
+        reply, usage = await self._converse(context=context, system_context=system_context, text=text)
+        return parse_turn_reply(text=reply, usage=usage)
 
-    async def _converse(self, context: ToolContext, system_context: str | None, text: str) -> str:
+    async def _converse(
+        self, context: ToolContext, system_context: str | None, text: str
+    ) -> tuple[str, TurnUsage]:
         bot = context.bot
         session = await self._open_session(context=context)
         working = bool(_file_tools(bot=bot)) or _shell(bot=bot)
         workspace = await self.workspace.attach(workspace_id=session.workspace_id) if working else None
         selected = self.models.model(bot=bot)
+        meter = UsageMeter(price=selected.price)
 
         async with AsyncExitStack() as stack:
             turns = [
@@ -129,9 +132,10 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                         context=context
                     )
                 ],
-                capabilities=_capabilities(
-                    bot=bot, skills=[skill for turn in turns for skill in turn.skills]
-                ),
+                capabilities=[
+                    meter,
+                    *_capabilities(bot=bot, skills=[skill for turn in turns for skill in turn.skills]),
+                ],
             )
 
             try:
@@ -144,6 +148,8 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 )
             except AgentRunError as error:
                 raise BotTurnError(reason=str(error)) from error
+            finally:
+                record_usage(bot=bot, plugin=context.origin_plugin, usage=meter.usage())
 
             await sessions.update_session(
                 db=self.db,
@@ -157,7 +163,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             for turn in turns:
                 turn.messages = result.new_messages()
 
-        return result.output
+        return result.output, meter.usage()
 
     async def _open_session(self, context: ToolContext) -> BotSession:
         if not await sessions.exists_session(db=self.db, session_id=context.session_id):

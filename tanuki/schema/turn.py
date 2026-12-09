@@ -1,5 +1,6 @@
 import re
 import unicodedata
+from decimal import Decimal
 
 from tanuki.schema.base import Schema
 
@@ -13,21 +14,31 @@ class TurnInput(Schema):
     text: str
 
 
+class TurnUsage(Schema):
+    requests: int
+    input_tokens: int
+    cache_read_tokens: int
+    cache_write_tokens: int
+    output_tokens: int
+    cost_usd: Decimal | None
+
+
 class TurnReply(Schema):
     text: str
     silent: bool
+    usage: TurnUsage
 
 
-def parse_turn_reply(text: str) -> TurnReply:
+def parse_turn_reply(text: str, usage: TurnUsage) -> TurnReply:
     if is_silent_reply(text=text):
-        return TurnReply(text="", silent=True)
+        return TurnReply(text="", silent=True, usage=usage)
 
     head, _, tail = text.rstrip().rpartition("\n")
 
     if head.strip() and is_silent_reply(text=tail):
-        return TurnReply(text=head.rstrip(), silent=False)
+        return TurnReply(text=head.rstrip(), silent=False, usage=usage)
 
-    return TurnReply(text=text, silent=False)
+    return TurnReply(text=text, silent=False, usage=usage)
 
 
 def is_silent_reply(text: str) -> bool:

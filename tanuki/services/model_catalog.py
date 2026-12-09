@@ -1,5 +1,5 @@
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from tanuki.errors.bot import BotModelError
 from tanuki.errors.plugin import PluginRegistrationError
@@ -62,7 +62,10 @@ class ModelCatalog:
         if entry is None:
             raise BotModelError(model_id=bot.model_id)
 
-        return entry.plugin.model(model_id=entry.choice.model_id, thinking=bot.config.thinking)
+        return replace(
+            entry.plugin.model(model_id=entry.choice.model_id, thinking=bot.config.thinking),
+            price=entry.choice.price,
+        )
 
     def _add(self, entry: CatalogEntry) -> None:
         if entry.model_id in self.entries:

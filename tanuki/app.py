@@ -25,7 +25,7 @@ from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.scheduler import Scheduler
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.state import TanukiState
-from tanuki.lib.tracing import configure_tracing
+from tanuki.lib.tracing import configure_telemetry
 from tanuki.routers import bots, events, health, subscriptions
 from tanuki.routers.errors import register_error_handlers
 from tanuki.schema.events.tanuki import TanukiStarted
@@ -74,7 +74,7 @@ class Tanuki:
 
     def run(self) -> None:
         configure_logging()
-        configure_tracing(version=self.version)
+        configure_telemetry(version=self.version)
         logging.getLogger("uvicorn.access").addFilter(SecretQueryFilter())
         uvicorn.run(self.api(), host=self.settings.host, port=self.settings.port, loop="uvloop")
 
