@@ -11,7 +11,7 @@ from tanuki.errors.base import TanukiError
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.lib.builtins import builtin_grants
 from tanuki.models.bot import Bot
-from tanuki.proto.bot import BotToolProtocol
+from tanuki.proto import BotToolProtocol
 from tanuki.tools.base import Tool, ToolContext, ToolSpec
 
 type ToolRunner = Callable[..., Awaitable[str | BinaryContent]]

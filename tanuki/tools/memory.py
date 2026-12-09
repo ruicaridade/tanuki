@@ -1,10 +1,10 @@
-from tanuki.proto.agent import TranscriptSearchProtocol
 from tanuki.schema.transcript import TranscriptExcerpt, TranscriptMatch, TranscriptRead, TranscriptSearch
+from tanuki.services.transcripts import TranscriptStore
 from tanuki.tools.base import Tool, ToolContext, tool
 
 
 class MemoryTool(Tool):
-    def __init__(self, transcripts: TranscriptSearchProtocol) -> None:
+    def __init__(self, transcripts: TranscriptStore) -> None:
         self.transcripts = transcripts
 
     @tool(

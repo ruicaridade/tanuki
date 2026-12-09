@@ -4,8 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from tanuki.lib.registry import PluginRegistry
 from tanuki.lib.settings import TanukiSettings
-from tanuki.proto.agent import BrowserProtocol, ModelCatalogProtocol, SandboxProtocol
-from tanuki.proto.event import ColdStorageProtocol, EventLookupProtocol, EventStoreProtocol
+from tanuki.proto import BrowserProtocol, ModelCatalogProtocol, SandboxProtocol
+from tanuki.services.archive import EventArchive
+from tanuki.services.events import EventStore
 
 
 @dataclass(frozen=True)
@@ -17,7 +18,6 @@ class TanukiRuntime:
     models: ModelCatalogProtocol
     sandbox: SandboxProtocol
     browser: BrowserProtocol
-    cold_storage: ColdStorageProtocol | None
-    event_store: EventStoreProtocol
-    event_lookup: EventLookupProtocol
+    archive: EventArchive | None
+    event_store: EventStore
     plugin_registry: PluginRegistry

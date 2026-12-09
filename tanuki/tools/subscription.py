@@ -1,6 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.proto.subscription import SubscriptionCatalogProtocol, SubscriptionManageProtocol
+from tanuki.proto import SubscriptionCatalogProtocol, SubscriptionManageProtocol
 from tanuki.schema.subscription import (
     SubscriptionCreate,
     SubscriptionDelete,

@@ -8,11 +8,11 @@ from tanuki.lib.avatars import default_avatar
 from tanuki.lib.builtins import BUILTIN_BOTS, BuiltinBot
 from tanuki.lib.models import MODEL_CHOICES
 from tanuki.models.bot import Bot
-from tanuki.proto.bot import BotRegistryProtocol, BotSyncProtocol
-from tanuki.proto.event import EventSinkProtocol
+from tanuki.proto import BotRegistryProtocol, BotSyncProtocol
 from tanuki.queries import bot as bots
 from tanuki.schema.bot import BotCreate, BotPatch, BotProfilePatch
 from tanuki.schema.events.bot import BotAvatarChanged, BotCreated, BotDeleted, BotUpdated
+from tanuki.services.events import EventSink
 
 
 def default_display_name(name: str) -> str:
@@ -23,7 +23,7 @@ class BotService(BotRegistryProtocol, BotSyncProtocol):
     def __init__(
         self,
         db: AsyncSession,
-        events: EventSinkProtocol,
+        events: EventSink,
         default_model_id: str,
     ) -> None:
         self.db = db

@@ -8,8 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.plugin import DEFAULT_ATTEMPTS, EventSource, Handler, HandlerRun, Observer, Plugin, TurnSource
-from tanuki.proto.event import EventMatchProtocol
-from tanuki.proto.subscription import SubscriptionCatalogProtocol, SubscriptionRunProtocol
+from tanuki.proto import EventMatchProtocol, SubscriptionCatalogProtocol, SubscriptionRunProtocol
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.invocation import InvocationPlan
 from tanuki.schema.subscription import SubscriptionTypeListItem

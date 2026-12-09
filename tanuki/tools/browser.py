@@ -1,5 +1,5 @@
 from tanuki.errors.browser import BrowserActionError
-from tanuki.proto.agent import BrowserSessionProtocol
+from tanuki.proto import BrowserSessionProtocol
 from tanuki.schema.browser import BrowserClick, BrowserKey, BrowserNavigate, BrowserPage, BrowserType
 from tanuki.schema.tool import ToolImage
 from tanuki.tools.base import Tool, ToolContext, ToolScope, tool

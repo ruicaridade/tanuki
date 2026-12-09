@@ -14,16 +14,16 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 
 - Every SQLAlchemy statement lives in a function in `tanuki/queries`. Queries take the session as `db`, hold no business logic, and call only SQLAlchemy or other queries. Name them `get_` (raises when missing), `list_`, `exists_`, `create_`, `update_` or `delete_`.
 - Services in `tanuki/services` hold business logic and call queries. They never build statements or import other services.
-- Services are classes with constructor-injected dependencies. They inherit the Protocols in `tanuki/proto` they implement, whose methods are `@abstractmethod`. Name a Protocol for the capability its consumer needs, not for the service behind it, and inject other services as Protocols.
-- A service that implements a Protocol for one backend lives in a directory named for what it implements, in a file named for the backend, and its class names both, as in `PostgresEventStore` in `tanuki/services/event_stores/postgres.py`.
-- Routers get services through `Depends`, annotated with the Protocol. A router may call a query directly for simple logic.
+- Services are classes with constructor-injected dependencies, one flat file each in `tanuki/services`. Infrastructure Tanuki owns, such as the event store, event archive and secret seal, is concrete, since a URL or key already configures it.
+- Only swappable backends and the seams plugins and tools depend on get a Protocol, all in `tanuki/proto.py`, with `@abstractmethod` methods. Name a Protocol for the capability its consumer needs, and name a backend's class for both, as in `CodeInterpreterSandbox` in `tanuki/services/sandbox.py`.
+- Routers get services through `Depends`, annotated with the Protocol when there is one. A router may call a query directly for simple logic.
 - Only entry points commit, once, at the end: routers and the dispatcher, which commits once per invocation. Hooks, tools and services never commit. Queries flush after writing.
 
 ## Events
 
 - Everything that happens is an `Event` appended to the event store; `tanuki/lib/dispatcher.py` runs the hooks that match it inside the API process. Never start other background loops; react to an event or a `Schedule` instead.
 - Name event types `<source>.<noun>.<past participle>`, as in `bot.turn.completed`. Events are frozen; give an event a `key` when a retry or a second replica could emit it twice.
-- Hooks are `@hook(EventType, when=..., keys=..., attempts=...)` methods on a plugin taking `(event, context)`. Delivery is at least once, so hooks must tolerate running twice. Emit follow-ups with `context.emit` so they commit with the hook and carry its causation, correlation and trace; raise `Retry` or `Fail` to control what happens next.
+- Hooks are `@hook(EventType, when=..., keys=..., attempts=...)` methods on a plugin taking `(event, context)`. Delivery is at least once, so hooks must tolerate running twice. Emit follow-ups with `context.events.emit` so they commit with the hook and carry its causation, correlation and trace; raise `Retry` or `Fail` to control what happens next.
 - Bots react to `Conversational` events through subscriptions, data-defined hooks that start a turn. Plugins never start turns themselves.
 
 ## Plugins

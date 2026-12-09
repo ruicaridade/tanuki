@@ -11,7 +11,7 @@ from slack_sdk.signature import SignatureVerifier
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.secret import SecretUnreadableError
-from tanuki.lib.avatars import avatar_digest
+from tanuki.lib.avatars import avatar_digest, render_avatar
 from tanuki.lib.clock import utc_now
 from tanuki.lib.prompts import render, template_environment
 from tanuki.models.bot import Bot
@@ -68,10 +68,7 @@ from tanuki.plugins.slack.schema import (
     SlackUrlVerification,
     SlackWorkspaceCreate,
 )
-from tanuki.proto.avatar import AvatarRenderProtocol
-from tanuki.proto.event import EventLookupProtocol, EventSinkProtocol
-from tanuki.proto.secret import SecretSealProtocol
-from tanuki.proto.subscription import SubscriptionManageProtocol
+from tanuki.proto import SubscriptionManageProtocol
 from tanuki.queries import bot as bots
 from tanuki.queries import subscription as subscriptions
 from tanuki.schema.avatar import BotAvatar
@@ -83,6 +80,8 @@ from tanuki.schema.subscription import (
     SubscriptionOperator,
 )
 from tanuki.schema.turn import TurnInput
+from tanuki.services.events import EventSink, EventStore
+from tanuki.services.secrets import SecretSeal
 
 EVENTS_PATH = "/events/slack"
 CALLBACK_PATH = "/plugins/slack/oauth/callback"
@@ -133,23 +132,21 @@ class SlackService(
         *,
         db: AsyncSession,
         api: SlackApiProtocol,
-        secrets: SecretSealProtocol,
+        secrets: SecretSeal,
         public_url: AnyHttpUrl | None,
-        events: EventSinkProtocol,
-        lookup: EventLookupProtocol,
+        events: EventSink,
+        store: EventStore,
         hop_limit: int,
         subscriptions: SubscriptionManageProtocol,
-        renderer: AvatarRenderProtocol,
     ) -> None:
         self.db = db
         self.api = api
         self.secrets = secrets
         self.public_url = public_url
         self.events = events
-        self.lookup = lookup
+        self.store = store
         self.hop_limit = hop_limit
         self.subscriptions = subscriptions
-        self.renderer = renderer
 
     @override
     async def grant_workspace(self, grant: SlackWorkspaceCreate) -> SlackWorkspace:
@@ -236,7 +233,7 @@ class SlackService(
             raise SlackTargetError(reason="avatar previews can only be shown in a Slack conversation")
 
         slack_app = await self._require_app(bot_id=bot.id, team_id=origin.team_id)
-        image = await self.renderer.render(avatar=avatar, size=PREVIEW_SIZE)
+        image = await render_avatar(avatar=avatar, size=PREVIEW_SIZE)
 
         try:
             await self.api.upload_image(
@@ -608,7 +605,7 @@ class SlackService(
         return await slack.get_slack_app_for_bot_user(db=self.db, team_id=team_id, bot_user_id=user_id)
 
     async def _link_echo(self, message: SlackMessageReceived) -> SlackMessageReceived:
-        posted = await self.lookup.find_event(
+        posted = await self.store.find_event(
             db=self.db,
             key=message_key(
                 event_type=SlackMessagePosted.type,
@@ -663,14 +660,14 @@ class SlackService(
         return SlackThreadExcerpt(messages=root + recent, omitted=len(unseen) - len(root) - len(recent))
 
     async def _last_seen(self, bot_id: UUID, message: SlackMessageReceived) -> str | None:
-        turn = await self.lookup.find_last_turn(
+        turn = await self.store.find_last_turn(
             db=self.db, bot_id=bot_id, conversation_key=message.conversation_key
         )
 
         if turn is None:
             return None
 
-        origin = await self.lookup.get_event(db=self.db, event_id=turn.origin_event_id)
+        origin = await self.store.get_event(db=self.db, event_id=turn.origin_event_id)
         return origin.ts if isinstance(origin, SlackMessageReceived) else None
 
     async def _has_app(self, bot_id: UUID, team_id: str) -> bool:
@@ -736,7 +733,7 @@ class SlackService(
         if slack_app.app_id is None or digest == slack_app.icon_digest or not self._configured():
             return
 
-        image = await self.renderer.render(avatar=avatar, size=ICON_SIZE)
+        image = await render_avatar(avatar=avatar, size=ICON_SIZE)
 
         try:
             token = await self._config_token(workspace=slack_app.workspace)

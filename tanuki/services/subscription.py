@@ -12,7 +12,7 @@ from tanuki.errors.subscription import (
 from tanuki.lib.clock import utc_now
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
-from tanuki.proto.subscription import SubscriptionCatalogProtocol, SubscriptionManageProtocol
+from tanuki.proto import SubscriptionCatalogProtocol, SubscriptionManageProtocol
 from tanuki.queries import event as events
 from tanuki.queries import subscription as subscriptions
 from tanuki.schema.events.base import Conversational, Event

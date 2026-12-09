@@ -10,6 +10,7 @@ from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.tracing import event_span
 from tanuki.queries.event import NOTIFY_CHANNEL
 from tanuki.schema.invocation import InvocationClaim
+from tanuki.services.events import EventSink
 
 RETRY_DELAYS = (timedelta(seconds=30), timedelta(minutes=2), timedelta(minutes=10))
 POLL_INTERVAL = timedelta(seconds=2)
@@ -110,7 +111,8 @@ class Dispatcher:
                     event=claim.event,
                     attempt=claim.attempt,
                     max_attempts=claim.max_attempts,
-                    events=self.runtime.event_lookup,
+                    store=self.runtime.event_store,
+                    events=EventSink(db=db, store=self.runtime.event_store, cause=claim.event),
                 )
 
                 try:
@@ -118,12 +120,6 @@ class Dispatcher:
                         raise Fail(reason=f"no handler is registered as {claim.handler!r}")
 
                     await handler(claim.event, context)
-
-                    for event, available_at in context.emitted:
-                        await self.runtime.event_store.append(
-                            db=db, events=[event], available_at=available_at
-                        )
-
                     await self.runtime.event_store.complete(db=db, claim=claim)
                     await db.commit()
                     return

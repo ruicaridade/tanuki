@@ -1,6 +1,6 @@
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.proto.bot import BotRegistryProtocol
+from tanuki.proto import BotRegistryProtocol
 from tanuki.schema.bot import BotDetail, BotProfilePatch
 from tanuki.tools.base import Tool, ToolContext, tool
 

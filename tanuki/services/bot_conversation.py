@@ -23,12 +23,19 @@ from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.lib.skills import PACKAGE, SKILL_NAMES, SKILLS
 from tanuki.models.bot import Bot
-from tanuki.proto.agent import BrowserProtocol, ModelCatalogProtocol, SandboxProtocol, TranscriptStoreProtocol
-from tanuki.proto.bot import BotConversationProtocol, BotToolProtocol, BotTurnProtocol
-from tanuki.proto.event import EventSinkProtocol
-from tanuki.proto.subscription import SubscriptionManageProtocol
+from tanuki.proto import (
+    BotConversationProtocol,
+    BotToolProtocol,
+    BotTurnProtocol,
+    BrowserProtocol,
+    ModelCatalogProtocol,
+    SandboxProtocol,
+    SubscriptionManageProtocol,
+)
 from tanuki.schema.bot import BotBuiltinTool, BotMessageCreate, BotMessageDetail, BotTool
 from tanuki.schema.turn import TurnReply, parse_turn_reply
+from tanuki.services.events import EventSink
+from tanuki.services.transcripts import TranscriptStore
 from tanuki.tools.base import ToolContext
 from tanuki.tools.memory import MemoryTool
 
@@ -51,10 +58,10 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         models: ModelCatalogProtocol,
         sandbox: SandboxProtocol,
         browser: BrowserProtocol,
-        transcripts: TranscriptStoreProtocol,
+        transcripts: TranscriptStore,
         tools: BotToolProtocol,
         subscriptions: SubscriptionManageProtocol,
-        events: EventSinkProtocol,
+        events: EventSink,
         turn_timeout: float,
         request_limit: int,
     ) -> None:

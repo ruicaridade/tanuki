@@ -1,23 +1,30 @@
-from typing import override
-
-from pydantic_ai.messages import ModelMessage
+from pydantic_ai.messages import (
+    BinaryContent,
+    ModelMessage,
+    ModelRequest,
+    ModelResponse,
+    TextPart,
+    ToolCallPart,
+    ToolReturnPart,
+    UserPromptPart,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.session import SessionConflictError, SessionNotFoundError
 from tanuki.lib.memory import visible_memory_actors
-from tanuki.lib.transcripts import render_message
 from tanuki.models.bot import Bot
 from tanuki.models.session import BotSession
-from tanuki.proto.agent import TranscriptSearchProtocol, TranscriptStoreProtocol
 from tanuki.queries import session as sessions
-from tanuki.schema.transcript import TranscriptExcerpt, TranscriptLine, TranscriptMatch
+from tanuki.schema.transcript import TranscriptExcerpt, TranscriptLine, TranscriptMatch, TranscriptRole
+
+MAX_TEXT = 200_000
+RECALL_TOOLS = frozenset({"search_memory", "read_conversation"})
 
 
-class PostgresTranscriptStore(TranscriptStoreProtocol, TranscriptSearchProtocol):
+class TranscriptStore:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    @override
     async def open_session(self, bot: Bot, session_id: str, memory_actor_id: str) -> BotSession:
         if not await sessions.exists_session(db=self.db, session_id=session_id):
             return await sessions.create_session(
@@ -31,7 +38,6 @@ class PostgresTranscriptStore(TranscriptStoreProtocol, TranscriptSearchProtocol)
 
         return session
 
-    @override
     async def record(
         self,
         session: BotSession,
@@ -40,7 +46,7 @@ class PostgresTranscriptStore(TranscriptStoreProtocol, TranscriptSearchProtocol)
         workspace_id: str | None,
         browser_id: str | None,
     ) -> None:
-        entries = [(*render_message(message=message), message) for message in messages]
+        entries = [(*_render_message(message=message), message) for message in messages]
 
         await sessions.create_session_messages(
             db=self.db, session_id=session.id, start=session.message_count, entries=entries
@@ -54,7 +60,6 @@ class PostgresTranscriptStore(TranscriptStoreProtocol, TranscriptSearchProtocol)
             browser_id=browser_id,
         )
 
-    @override
     async def search(self, bot: Bot, memory_actor_id: str, query: str, limit: int) -> list[TranscriptMatch]:
         rows = await sessions.list_session_matches(
             db=self.db,
@@ -74,7 +79,6 @@ class PostgresTranscriptStore(TranscriptStoreProtocol, TranscriptSearchProtocol)
             for session_id, position, role, occurred_at, excerpt in rows
         ]
 
-    @override
     async def read(
         self, bot: Bot, memory_actor_id: str, session_id: str, start: int, count: int
     ) -> TranscriptExcerpt:
@@ -103,3 +107,39 @@ class PostgresTranscriptStore(TranscriptStoreProtocol, TranscriptSearchProtocol)
                 for message in found
             ],
         )
+
+
+def _render_message(message: ModelMessage) -> tuple[TranscriptRole, str]:
+    match message:
+        case ModelRequest():
+            lines = [_request_line(part=part) for part in message.parts]
+            role = TranscriptRole.REQUEST
+        case ModelResponse():
+            lines = [_response_line(part=part) for part in message.parts]
+            role = TranscriptRole.RESPONSE
+
+    return role, "\n".join(line for line in lines if line)[:MAX_TEXT]
+
+
+def _request_line(part: object) -> str:
+    match part:
+        case UserPromptPart(content=str() as content):
+            return content
+        case UserPromptPart(content=content):
+            return "\n".join(item if isinstance(item, str) else "[attachment]" for item in content)
+        case ToolReturnPart(content=BinaryContent()) if part.tool_name not in RECALL_TOOLS:
+            return f"[{part.tool_name} returned] [image]"
+        case ToolReturnPart() if part.tool_name not in RECALL_TOOLS:
+            return f"[{part.tool_name} returned] {part.model_response_str()}"
+        case _:
+            return ""
+
+
+def _response_line(part: object) -> str:
+    match part:
+        case TextPart():
+            return part.content
+        case ToolCallPart() if part.tool_name not in RECALL_TOOLS:
+            return f"[called {part.tool_name}] {part.args_as_json_str()}"
+        case _:
+            return ""

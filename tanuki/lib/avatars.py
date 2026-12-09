@@ -1,12 +1,15 @@
+import asyncio
 import hashlib
 import math
 import re
+import sys
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
 from pydantic import TypeAdapter
 
+from tanuki.errors.avatar import AvatarRenderError
 from tanuki.schema.avatar import (
     AvatarColor,
     AvatarEars,
@@ -22,6 +25,8 @@ from tanuki.schema.avatar import (
 
 ASSETS = Path(__file__).resolve().parents[1] / "avatars"
 REFERENCE_CROWN = 150
+RASTERIZER = "tanuki.lib.rasterize"
+RENDER_TIMEOUT = 30
 CENTER = 256
 CANVAS = 512
 PADDING = 0.06
@@ -230,3 +235,32 @@ def default_avatar(name: str) -> BotAvatar:
         eyes=AvatarEyes.OPEN,
         mouth=AvatarMouth.SMILE,
     )
+
+
+async def render_avatar(avatar: BotAvatar, size: int) -> bytes:
+    svg = compose_avatar(avatar=avatar)
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-m",
+        RASTERIZER,
+        str(size),
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+    )
+
+    try:
+        output, errors = await asyncio.wait_for(
+            process.communicate(input=svg.encode()), timeout=RENDER_TIMEOUT
+        )
+    except TimeoutError as error:
+        process.kill()
+        await process.wait()
+        raise AvatarRenderError(reason="the renderer timed out") from error
+
+    if process.returncode != 0:
+        raise AvatarRenderError(
+            reason=errors.decode(errors="replace").strip() or f"exit {process.returncode}"
+        )
+
+    return output

@@ -7,17 +7,14 @@ from tanuki.lib.database import CurrentDatabaseState, Database
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.state import CurrentRuntime
 from tanuki.models.bot import Bot
-from tanuki.proto.bot import BotConversationProtocol, BotRegistryProtocol
-from tanuki.proto.event import EventSinkProtocol
-from tanuki.proto.health import HealthProbeProtocol
-from tanuki.proto.subscription import SubscriptionManageProtocol
+from tanuki.proto import BotConversationProtocol, BotRegistryProtocol, SubscriptionManageProtocol
 from tanuki.schema.bot import BotName
 from tanuki.services.bot import BotService
 from tanuki.services.bot_conversation import BotConversationService
-from tanuki.services.event_sinks.store import StoreEventSink
+from tanuki.services.events import EventSink
 from tanuki.services.health import HealthService
 from tanuki.services.subscription import SubscriptionService
-from tanuki.services.transcript_stores.postgres import PostgresTranscriptStore
+from tanuki.services.transcripts import TranscriptStore
 from tanuki.tools.base import Tool
 from tanuki.tools.bot_builder import BotBuilderTool
 from tanuki.tools.browser import BrowserTool
@@ -27,7 +24,7 @@ from tanuki.tools.subscription import SubscriptionTool
 from tanuki.tools.toolbox import Toolbox
 
 
-def build_bot_service(db: AsyncSession, runtime: TanukiRuntime, events: EventSinkProtocol) -> BotService:
+def build_bot_service(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotService:
     return BotService(db=db, events=events, default_model_id=runtime.settings.default_model_id)
 
 
@@ -35,12 +32,10 @@ def build_subscriptions(db: AsyncSession, runtime: TanukiRuntime) -> Subscriptio
     return SubscriptionService(db=db, catalog=runtime.plugin_registry)
 
 
-def build_conversation(
-    db: AsyncSession, runtime: TanukiRuntime, events: EventSinkProtocol
-) -> BotConversationService:
+def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotConversationService:
     registry = build_bot_service(db=db, runtime=runtime, events=events)
     subscriptions = build_subscriptions(db=db, runtime=runtime)
-    transcripts = PostgresTranscriptStore(db=db)
+    transcripts = TranscriptStore(db=db)
     core: list[Tool] = [
         BotBuilderTool(
             db=db,
@@ -70,16 +65,16 @@ def build_conversation(
     )
 
 
-def get_health_service(db: Database, state: CurrentDatabaseState) -> HealthProbeProtocol:
+def get_health_service(db: Database, state: CurrentDatabaseState) -> HealthService:
     return HealthService(db=db, migration_heads=state["migration_heads"])
 
 
-def get_event_sink(db: Database, runtime: CurrentRuntime) -> EventSinkProtocol:
-    return StoreEventSink(db=db, store=runtime.event_store)
+def get_event_sink(db: Database, runtime: CurrentRuntime) -> EventSink:
+    return EventSink(db=db, store=runtime.event_store)
 
 
-HealthProbeDep = Annotated[HealthProbeProtocol, Depends(get_health_service)]
-EventSinkDep = Annotated[EventSinkProtocol, Depends(get_event_sink)]
+HealthDep = Annotated[HealthService, Depends(get_health_service)]
+EventSinkDep = Annotated[EventSink, Depends(get_event_sink)]
 
 
 def get_bot_registry(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> BotRegistryProtocol:

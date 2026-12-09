@@ -12,7 +12,7 @@ from playwright.async_api import Browser, Locator, Page, Playwright, async_playw
 from playwright.async_api import Error as PlaywrightError
 
 from tanuki.errors.browser import BrowserActionError
-from tanuki.proto.agent import BrowserProtocol, BrowserSessionProtocol
+from tanuki.proto import BrowserProtocol, BrowserSessionProtocol
 from tanuki.schema.browser import BrowserPage
 from tanuki.schema.tool import ToolImage
 

@@ -13,4 +13,4 @@ class BotsPlugin(Plugin):
 
     @hook(TanukiStarted)
     async def sync_builtins(self, event: TanukiStarted, context: HookContext) -> None:
-        await build_bot_service(db=context.db, runtime=self.runtime, events=context).sync_builtins()
+        await build_bot_service(db=context.db, runtime=self.runtime, events=context.events).sync_builtins()
