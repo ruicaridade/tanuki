@@ -35,7 +35,7 @@ class SecurityTokens:
             response = await self.client.assume_role(
                 RoleArn=role_arn,
                 RoleSessionName=session_name(bot=bot.name, session_id=session_id),
-                SourceIdentity=bot.name,
+                SourceIdentity=str(bot.id),
                 Tags=_tags(bot=bot, session_id=session_id, initiator_user_id=initiator_user_id),
                 DurationSeconds=self.duration,
             )

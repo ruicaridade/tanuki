@@ -3,7 +3,6 @@ from enum import StrEnum
 
 from tanuki.app import Tanuki
 from tanuki.lib.models import ModelPrice
-from tanuki.plugins.aws.plugin import AwsPlugin
 from tanuki.plugins.bedrock.choices import BedrockChoice, ReasoningStyle
 from tanuki.plugins.bedrock.plugin import BedrockPlugin
 from tanuki.plugins.browser.plugin import BrowserPlugin
@@ -234,7 +233,6 @@ def build_tanuki() -> Tanuki:
     tanuki.register(plugin=OidcPlugin())
     tanuki.register(plugin=BedrockPlugin(models=MODELS))
     tanuki.register(plugin=CodeInterpreterPlugin())
-    tanuki.register(plugin=AwsPlugin())
     tanuki.register(plugin=MemoryPlugin())
     tanuki.register(plugin=SlackPlugin())
     tanuki.register(plugin=BrowserPlugin())

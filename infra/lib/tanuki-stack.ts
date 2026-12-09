@@ -16,11 +16,8 @@ export class TanukiStack extends Stack {
       removalPolicy: RemovalPolicy.RETAIN,
     });
 
-    const botRolePath: string = this.node.tryGetContext('botRolePath') ?? '/tanuki-bot/';
-
     const tanukiPolicy = new ManagedPolicy(this, 'TanukiPolicy', {
-      description:
-        'Lets Tanuki invoke Bedrock models, run code interpreter and browser sessions, and assume bot roles',
+      description: 'Lets Tanuki invoke Bedrock models and run code interpreter and browser sessions',
       statements: [
         new PolicyStatement({
           actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
@@ -46,10 +43,6 @@ export class TanukiStack extends Stack {
             'bedrock-agentcore:ConnectBrowserAutomationStream',
           ],
           resources: [`arn:${this.partition}:bedrock-agentcore:${this.region}:aws:browser/*`],
-        }),
-        new PolicyStatement({
-          actions: ['sts:AssumeRole', 'sts:SetSourceIdentity', 'sts:TagSession'],
-          resources: [`arn:${this.partition}:iam::${this.account}:role${botRolePath}*`],
         }),
         new PolicyStatement({
           actions: ['s3:PutObject'],
