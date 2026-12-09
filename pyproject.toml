@@ -41,6 +41,9 @@ browser = [
 oidc = [
   "pyjwt[crypto]>=2.10",
 ]
+aws = [
+  "aiobotocore>=3.10",
+]
 
 [dependency-groups]
 dev = [
@@ -48,7 +51,7 @@ dev = [
   "prek>=0.6",
   "ruff>=0.17",
   "ty>=1.1",
-  "types-aiobotocore[bedrock-agentcore,bedrock-agentcore-control,logs,s3]>=3.10",
+  "types-aiobotocore[bedrock-agentcore,bedrock-agentcore-control,logs,s3,sts]>=3.10",
 ]
 
 [build-system]
