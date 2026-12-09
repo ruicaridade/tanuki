@@ -1,18 +1,25 @@
+from collections.abc import Mapping
 from typing import override
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.errors.bot import BotExistsError, BotModelError, BotNotFoundError, BuiltinBotError
+from tanuki.errors.bot import (
+    BotExistsError,
+    BotModelError,
+    BotNotFoundError,
+    BotToolError,
+    BuiltinBotError,
+)
 from tanuki.lib.avatars import default_avatar
 from tanuki.lib.builtins import BUILTIN_BOTS, BuiltinBot
-from tanuki.lib.models import MODEL_CHOICES
 from tanuki.models.bot import Bot
 from tanuki.proto import BotRegistryProtocol, BotSyncProtocol
 from tanuki.queries import bot as bots
 from tanuki.schema.bot import BotCreate, BotPatch, BotProfilePatch
 from tanuki.schema.events.bot import BotAvatarChanged, BotCreated, BotDeleted, BotUpdated
 from tanuki.services.events import EventSink
+from tanuki.services.model_catalog import ModelCatalog
 
 
 def default_display_name(name: str) -> str:
@@ -24,11 +31,13 @@ class BotService(BotRegistryProtocol, BotSyncProtocol):
         self,
         db: AsyncSession,
         events: EventSink,
-        default_model_id: str,
+        models: ModelCatalog,
+        tools: Mapping[str, str],
     ) -> None:
         self.db = db
         self.events = events
-        self.default_model_id = default_model_id
+        self.models = models
+        self.tools = tools
 
     @override
     async def list_bots(self) -> list[Bot]:
@@ -53,8 +62,9 @@ class BotService(BotRegistryProtocol, BotSyncProtocol):
         if draft.name in BUILTIN_BOTS or await bots.exists_bot(db=self.db, name=draft.name):
             raise BotExistsError(name=draft.name)
 
-        model_id = draft.model_id or self.default_model_id
+        model_id = draft.model_id or self.models.default_model_id
         self._require_model(model_id=model_id)
+        self._require_tools(tools=draft.tools)
 
         bot = await bots.create_bot(
             db=self.db,
@@ -63,7 +73,7 @@ class BotService(BotRegistryProtocol, BotSyncProtocol):
             description=draft.description,
             soul=draft.soul,
             model_id=model_id,
-            tools=[tool.value for tool in draft.tools],
+            tools=list(draft.tools),
             config=draft.config,
             avatar=draft.avatar or default_avatar(name=draft.name),
             builtin=False,
@@ -86,6 +96,9 @@ class BotService(BotRegistryProtocol, BotSyncProtocol):
         if model_id != bot.model_id:
             self._require_model(model_id=model_id)
 
+        if changes.tools is not None:
+            self._require_tools(tools=changes.tools)
+
         updated = await bots.update_bot_definition(
             db=self.db,
             bot=bot,
@@ -94,7 +107,7 @@ class BotService(BotRegistryProtocol, BotSyncProtocol):
             description=bot.description if changes.description is None else changes.description,
             soul=bot.soul if changes.soul is None else changes.soul,
             model_id=model_id,
-            tools=bot.tools if changes.tools is None else [tool.value for tool in changes.tools],
+            tools=bot.tools if changes.tools is None else list(changes.tools),
             config=config,
             avatar=avatar,
         )
@@ -150,8 +163,8 @@ class BotService(BotRegistryProtocol, BotSyncProtocol):
 
     async def _sync_builtin(self, builtin: BuiltinBot) -> None:
         draft = builtin.draft
-        model_id = draft.model_id or self.default_model_id
-        tools = [tool.value for tool in draft.tools]
+        model_id = draft.model_id or self.models.default_model_id
+        tools = list(draft.tools)
         display_name = draft.display_name or default_display_name(name=draft.name)
         avatar = draft.avatar or default_avatar(name=draft.name)
 
@@ -214,8 +227,13 @@ class BotService(BotRegistryProtocol, BotSyncProtocol):
         await self.events.emit(event=BotAvatarChanged(bot_id=bot.id, name=bot.name, avatar=bot.avatar))
 
     def _require_model(self, model_id: str) -> None:
-        if model_id not in MODEL_CHOICES and model_id != self.default_model_id:
+        if not self.models.exists(model_id=model_id):
             raise BotModelError(model_id=model_id)
+
+    def _require_tools(self, tools: list[str]) -> None:
+        for name in tools:
+            if name not in self.tools:
+                raise BotToolError(name=name)
 
     async def _require_free_name(self, bot: Bot, name: str | None) -> None:
         if name is None or name == bot.name:

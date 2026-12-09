@@ -35,6 +35,14 @@ class BotModelError(HttpError):
         self.model_id = model_id
 
 
+class BotToolError(HttpError):
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+
+    def __init__(self, name: str) -> None:
+        super().__init__(detail=f"{name!r} isn't one of the tools bots can use; list the tools first")
+        self.name = name
+
+
 class BotTurnError(HttpError):
     status_code = status.HTTP_502_BAD_GATEWAY
 

@@ -1,11 +1,15 @@
 from tanuki.app import Tanuki
+from tanuki.plugins.bedrock.plugin import BedrockPlugin
 from tanuki.plugins.browser.plugin import BrowserPlugin
+from tanuki.plugins.code_interpreter.plugin import CodeInterpreterPlugin
 from tanuki.plugins.memory.plugin import MemoryPlugin
 from tanuki.plugins.slack.plugin import SlackPlugin
 
 
 def build_tanuki() -> Tanuki:
     tanuki = Tanuki()
+    tanuki.register(plugin=BedrockPlugin())
+    tanuki.register(plugin=CodeInterpreterPlugin())
     tanuki.register(plugin=MemoryPlugin())
     tanuki.register(plugin=SlackPlugin())
     tanuki.register(plugin=BrowserPlugin())

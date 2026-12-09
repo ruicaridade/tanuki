@@ -1,17 +1,20 @@
-from abc import abstractmethod
-from collections.abc import AsyncGenerator
+from abc import ABC, abstractmethod
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, ClassVar
 
 from fastapi import APIRouter, Request, Response
 from pydantic_ai.messages import ModelMessage
+from pydantic_ai.workspaces import WorkspaceBackend
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PayloadTooLargeError
 from tanuki.lib.hooks import Hooks
+from tanuki.lib.models import BotModel, ModelChoice
 from tanuki.models.bot import Bot
+from tanuki.schema.bot import BotThinking
 from tanuki.schema.events.base import Event
 from tanuki.schema.subscription import SubscriptionFilter
 from tanuki.schema.turn import TurnInput
@@ -31,6 +34,7 @@ class PluginTurn:
 
 class Plugin(Hooks):
     events: ClassVar[tuple[type[Event], ...]] = ()
+    bot_tools: ClassVar[Mapping[str, str]] = dict[str, str]()
 
     @asynccontextmanager
     async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
@@ -67,21 +71,37 @@ async def read_body(request: Request, limit: int) -> bytes:
     return bytes(body)
 
 
-@runtime_checkable
-class EventSource(Protocol):
+class EventSource(Plugin, ABC):
     @abstractmethod
     async def receive(self, request: Request, db: AsyncSession) -> Ingress: ...
 
 
-@runtime_checkable
-class TurnSource(Protocol):
+class TurnSource(Plugin, ABC):
     @abstractmethod
     async def compose_turn(self, db: AsyncSession, event: Event, bot: Bot) -> TurnInput: ...
 
 
-@runtime_checkable
-class Observer(Protocol):
+class Observer(Plugin, ABC):
     @abstractmethod
     async def can_observe(
         self, db: AsyncSession, bot: Bot, event_filter: SubscriptionFilter
     ) -> str | None: ...
+
+
+class SandboxPlugin(Plugin, ABC):
+    @abstractmethod
+    async def attach(self, workspace_id: str | None) -> WorkspaceBackend: ...
+
+    @abstractmethod
+    def workspace_id(self, backend: WorkspaceBackend) -> str | None: ...
+
+    @abstractmethod
+    def facts(self) -> list[str]: ...
+
+
+class ModelPlugin(Plugin, ABC):
+    @abstractmethod
+    def models(self) -> Sequence[ModelChoice]: ...
+
+    @abstractmethod
+    def model(self, model_id: str, thinking: BotThinking) -> BotModel: ...

@@ -6,10 +6,8 @@ from datetime import timedelta
 from uuid import uuid7
 
 import uvicorn
-from aiobotocore.config import AioConfig
 from aiobotocore.session import AioSession
 from fastapi import FastAPI
-from pydantic_ai.providers.bedrock import BedrockProvider
 
 from tanuki.hooks.archive import ArchiveHooks
 from tanuki.hooks.bots import BotHooks
@@ -33,8 +31,8 @@ from tanuki.routers.errors import register_error_handlers
 from tanuki.schema.events.tanuki import TanukiStarted
 from tanuki.services.archive import EventArchive
 from tanuki.services.events import EventStore
-from tanuki.services.model_catalog import BedrockModelCatalog
-from tanuki.services.sandbox import CodeInterpreterSandbox
+from tanuki.services.model_catalog import ModelCatalog
+from tanuki.services.workspace import LocalWorkspace
 
 LEASE_TURNS = 2
 
@@ -84,23 +82,15 @@ class Tanuki:
     async def _lifespan(self, _app: FastAPI) -> AsyncGenerator[TanukiState]:
         settings = self.settings
         engine = create_engine(url=settings.database_url)
-        aws_session = AioSession()
         stopping = asyncio.Event()
 
         async with AsyncExitStack() as stack:
-            agentcore_client = await stack.enter_async_context(
-                aws_session.create_client(
-                    "bedrock-agentcore",
-                    region_name=settings.aws_region,
-                    config=AioConfig(read_timeout=settings.turn_timeout),
-                ),
-            )
             archive = (
                 None
                 if settings.archive_bucket is None
                 else EventArchive(
                     client=await stack.enter_async_context(
-                        aws_session.create_client(
+                        AioSession().create_client(
                             "s3",
                             region_name=settings.archive_region,
                             endpoint_url=settings.archive_endpoint_url,
@@ -109,18 +99,8 @@ class Tanuki:
                     bucket=settings.archive_bucket,
                 )
             )
-
-            models = BedrockModelCatalog(
-                provider=BedrockProvider(
-                    region_name=settings.aws_region, aws_read_timeout=settings.model_read_timeout
-                ),
-                default_model_id=settings.default_model_id,
-                default_request_fields=settings.default_model_request_fields,
-            )
-            sandbox = CodeInterpreterSandbox(
-                client=agentcore_client,
-                identifier=settings.code_interpreter_id,
-                timeout=settings.sandbox_timeout,
+            models = ModelCatalog(
+                plugins=self.registry.model_plugins, default_model_id=settings.default_model_id
             )
             store = EventStore(
                 matcher=self.hooks,
@@ -133,7 +113,7 @@ class Tanuki:
                 engine=engine,
                 session_factory=create_session_factory(engine=engine),
                 models=models,
-                sandbox=sandbox,
+                workspace=self.registry.sandbox or LocalWorkspace(root=settings.workspace_dir),
                 archive=archive,
                 event_store=store,
                 plugin_registry=self.registry,

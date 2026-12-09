@@ -1,8 +1,8 @@
+from collections.abc import Mapping
 from typing import ClassVar
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.models import MODEL_CHOICES, MODEL_NAMES, MODELS
 from tanuki.proto import BotRegistryProtocol
 from tanuki.schema.bot import (
     BotBuilderCreate,
@@ -12,18 +12,22 @@ from tanuki.schema.bot import (
     BotDetail,
     BotModelListItem,
     BotPatch,
-    BotTool,
+    BotToolListItem,
 )
+from tanuki.services.model_catalog import ModelCatalog
 from tanuki.tools.base import Tool, ToolGrant, tool
 
 
 class BotBuilderTool(Tool):
     grant: ClassVar[ToolGrant | None] = ToolGrant.BOT_BUILDER
 
-    def __init__(self, db: AsyncSession, registry: BotRegistryProtocol, default_model_id: str) -> None:
+    def __init__(
+        self, db: AsyncSession, registry: BotRegistryProtocol, models: ModelCatalog, tools: Mapping[str, str]
+    ) -> None:
         self.db = db
         self.registry = registry
-        self.default_model_id = default_model_id
+        self.models = models
+        self.tools = tools
 
     @tool("List every bot with its handle, display name, description, model, tools, config and avatar.")
     async def list_bots(self) -> list[BotBuilderListItem]:
@@ -33,8 +37,8 @@ class BotBuilderTool(Tool):
                 name=bot.name,
                 display_name=bot.display_name,
                 description=bot.description,
-                model=self._model_name(model_id=bot.model_id),
-                tools=[BotTool(item) for item in bot.tools],
+                model=self.models.name(model_id=bot.model_id),
+                tools=list(bot.tools),
                 config=bot.config,
                 avatar=bot.avatar,
             )
@@ -47,13 +51,19 @@ class BotBuilderTool(Tool):
     async def list_models(self) -> list[BotModelListItem]:
         return [
             BotModelListItem(
-                name=choice.name,
-                summary=choice.summary,
-                best_for=choice.best_for,
-                alternatives=list(choice.alternatives),
-                default=choice.model_id == self.default_model_id,
+                name=entry.choice.name,
+                summary=entry.choice.summary,
+                best_for=entry.choice.best_for,
+                alternatives=list(entry.choice.alternatives),
+                default=entry.model_id == self.models.default_model_id,
             )
-            for choice in MODELS
+            for entry in self.models.listed()
+        ]
+
+    @tool("List the tools a bot can be given, by name, with what each does.")
+    async def list_tools(self) -> list[BotToolListItem]:
+        return [
+            BotToolListItem(name=name, description=description) for name, description in self.tools.items()
         ]
 
     @tool(
@@ -67,7 +77,7 @@ class BotBuilderTool(Tool):
                 display_name=draft.display_name,
                 description=draft.description,
                 soul=draft.soul,
-                model_id=MODEL_NAMES[draft.model].model_id,
+                model_id=self.models.named(name=draft.model),
                 tools=draft.tools,
                 config=draft.config,
                 avatar=draft.avatar,
@@ -86,14 +96,10 @@ class BotBuilderTool(Tool):
             display_name=update.display_name,
             description=update.description,
             soul=update.soul,
-            model_id=None if update.model is None else MODEL_NAMES[update.model].model_id,
+            model_id=None if update.model is None else self.models.named(name=update.model),
             tools=update.tools,
             config=update.config,
             avatar=update.avatar,
         )
         updated = await self.registry.update_bot(bot=target, changes=changes)
         return BotDetail.model_validate(updated)
-
-    def _model_name(self, model_id: str) -> str:
-        choice = MODEL_CHOICES.get(model_id)
-        return model_id if choice is None else choice.name
