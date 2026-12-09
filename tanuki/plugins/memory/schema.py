@@ -5,10 +5,9 @@ from typing import Annotated
 from pydantic import Field, StringConstraints
 
 from tanuki.schema.base import Schema
+from tanuki.schema.bot import BotSessionId
 
-BotSessionId = Annotated[
-    str, StringConstraints(min_length=1, max_length=100, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
-]
+PLUGIN_NAME = "memory"
 
 
 class TranscriptRole(StrEnum):

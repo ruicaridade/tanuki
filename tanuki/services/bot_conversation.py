@@ -22,11 +22,13 @@ from pydantic_ai_harness import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.bot import BotTurnError
-from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
+from tanuki.errors.session import SessionConflictError
+from tanuki.lib.memory import private_memory_actor
 from tanuki.lib.plugin import Plugin
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.lib.skills import PACKAGE, SKILL_NAMES, SKILLS
 from tanuki.models.bot import Bot
+from tanuki.models.session import BotSession
 from tanuki.proto import (
     BotConversationProtocol,
     BotTurnProtocol,
@@ -34,12 +36,11 @@ from tanuki.proto import (
     SandboxProtocol,
     SubscriptionManageProtocol,
 )
+from tanuki.queries import session as sessions
 from tanuki.schema.bot import BotBuiltinTool, BotMessageCreate, BotMessageDetail, BotTool
 from tanuki.schema.turn import TurnReply, parse_turn_reply
 from tanuki.services.events import EventSink
-from tanuki.services.transcripts import TranscriptStore
 from tanuki.tools.base import Tool, ToolContext
-from tanuki.tools.memory import MemoryTool
 from tanuki.tools.toolbox import Toolbox
 
 API_MEMORY_SCOPE = "api"
@@ -61,7 +62,6 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         models: ModelCatalogProtocol,
         sandbox: SandboxProtocol,
         db: AsyncSession,
-        transcripts: TranscriptStore,
         tools: list[Tool],
         plugins: Sequence[Plugin],
         subscriptions: SubscriptionManageProtocol,
@@ -72,7 +72,6 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         self.models = models
         self.sandbox = sandbox
         self.db = db
-        self.transcripts = transcripts
         self.tools = tools
         self.plugins = plugins
         self.subscriptions = subscriptions
@@ -104,9 +103,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
 
     async def _converse(self, context: ToolContext, system_context: str | None, text: str) -> str:
         bot = context.bot
-        session = await self.transcripts.open_session(
-            bot=bot, session_id=context.session_id, memory_actor_id=context.memory_actor_id
-        )
+        session = await self._open_session(context=context)
         sandboxed = bool(_file_tools(bot=bot)) or _shell(bot=bot)
         workspace = await self.sandbox.attach(workspace_id=session.workspace_id) if sandboxed else None
         selected = self.models.model(bot=bot)
@@ -124,9 +121,6 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                     bot=bot,
                     context=system_context,
                     humanizer=HUMANIZER if HUMANIZER in SKILL_NAMES else None,
-                    memory_search=MemoryTool.search_memory.__name__,
-                    memory_read=MemoryTool.read_conversation.__name__,
-                    public_memory=context.memory_actor_id == PUBLIC_MEMORY_ACTOR,
                     sandbox=self.sandbox.facts() if sandboxed else [],
                     plugins=[turn.instructions for turn in turns if turn.instructions is not None],
                 ),
@@ -151,9 +145,9 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             except AgentRunError as error:
                 raise BotTurnError(reason=str(error)) from error
 
-            await self.transcripts.record(
+            await sessions.update_session(
+                db=self.db,
                 session=session,
-                messages=result.new_messages(),
                 context=result.all_messages(),
                 workspace_id=session.workspace_id
                 if workspace is None
@@ -164,6 +158,22 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 turn.messages = result.new_messages()
 
         return result.output
+
+    async def _open_session(self, context: ToolContext) -> BotSession:
+        if not await sessions.exists_session(db=self.db, session_id=context.session_id):
+            return await sessions.create_session(
+                db=self.db,
+                session_id=context.session_id,
+                bot_id=context.bot.id,
+                memory_actor_id=context.memory_actor_id,
+            )
+
+        session = await sessions.get_session(db=self.db, session_id=context.session_id, lock=True)
+
+        if session.bot_id != context.bot.id or session.memory_actor_id != context.memory_actor_id:
+            raise SessionConflictError(session_id=context.session_id)
+
+        return session
 
 
 def _capabilities(bot: Bot, skills: list[Path]) -> list[AbstractCapability[None]]:

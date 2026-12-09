@@ -1,0 +1,31 @@
+from datetime import datetime
+from uuid import UUID, uuid7
+
+from pydantic_ai.messages import ModelMessage
+from sqlalchemy import Computed, DateTime, Enum, Index, String, Text, UniqueConstraint, func
+from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy.orm import Mapped, mapped_column
+
+from tanuki.models.base import TanukiBase
+from tanuki.models.types import ModelMessagePayload
+from tanuki.plugins.memory.schema import TranscriptRole
+
+
+class MemoryMessage(TanukiBase):
+    __tablename__ = "memory_messages"
+    __table_args__ = (
+        UniqueConstraint("session_id", "position"),
+        Index("ix_memory_messages_bot_id_memory_actor_id", "bot_id", "memory_actor_id"),
+        Index("ix_memory_messages_search", "search", postgresql_using="gin"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    session_id: Mapped[str] = mapped_column(String(100))
+    bot_id: Mapped[UUID]
+    memory_actor_id: Mapped[str] = mapped_column(String(100))
+    position: Mapped[int]
+    role: Mapped[TranscriptRole] = mapped_column(Enum(TranscriptRole, native_enum=False, length=16))
+    text: Mapped[str] = mapped_column(Text)
+    message: Mapped[ModelMessage] = mapped_column(ModelMessagePayload)
+    search: Mapped[str] = mapped_column(TSVECTOR, Computed("to_tsvector('english', text)", persisted=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

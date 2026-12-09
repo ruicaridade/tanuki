@@ -14,10 +14,8 @@ from tanuki.services.bot_conversation import BotConversationService
 from tanuki.services.events import EventSink
 from tanuki.services.health import HealthService
 from tanuki.services.subscription import SubscriptionService
-from tanuki.services.transcripts import TranscriptStore
 from tanuki.tools.base import Tool
 from tanuki.tools.bot_builder import BotBuilderTool
-from tanuki.tools.memory import MemoryTool
 from tanuki.tools.profile import ProfileTool
 from tanuki.tools.subscription import SubscriptionTool
 
@@ -33,7 +31,6 @@ def build_subscriptions(db: AsyncSession, runtime: TanukiRuntime) -> Subscriptio
 def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotConversationService:
     registry = build_bot_service(db=db, runtime=runtime, events=events)
     subscriptions = build_subscriptions(db=db, runtime=runtime)
-    transcripts = TranscriptStore(db=db)
     core: list[Tool] = [
         BotBuilderTool(
             db=db,
@@ -42,13 +39,11 @@ def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSi
         ),
         ProfileTool(db=db, registry=registry),
         SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.plugin_registry),
-        MemoryTool(transcripts=transcripts),
     ]
     return BotConversationService(
         models=runtime.models,
         sandbox=runtime.sandbox,
         db=db,
-        transcripts=transcripts,
         tools=core,
         plugins=list(runtime.plugin_registry.plugins.values()),
         subscriptions=subscriptions,
