@@ -16,14 +16,14 @@ from tanuki.schema.events.base import Event, parse_event
 from tanuki.schema.events.bot import BotTurnCompleted
 from tanuki.schema.invocation import ArchivedEvent, ArchivedInvocation, InvocationClaim, InvocationStatus
 
-CLAIM_LOCK_KEY = 7434003
 PAYLOAD: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
 
 class EventStore:
-    def __init__(self, matcher: EventMatchProtocol, lease: timedelta) -> None:
+    def __init__(self, matcher: EventMatchProtocol, lease: timedelta, claim_lock_key: int) -> None:
         self.matcher = matcher
         self.lease = lease
+        self.claim_lock_key = claim_lock_key
 
     async def append(
         self, db: AsyncSession, events: Sequence[Event], available_at: datetime | None = None
@@ -57,7 +57,7 @@ class EventStore:
             await records.create_notification(db=db)
 
     async def claim(self, db: AsyncSession) -> InvocationClaim | None:
-        await locks.create_transaction_lock(db=db, key=CLAIM_LOCK_KEY)
+        await locks.create_transaction_lock(db=db, key=self.claim_lock_key)
         now = utc_now()
         claimable = await records.list_claimable_invocations(db=db, now=now, limit=1)
 
