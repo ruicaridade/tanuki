@@ -107,7 +107,9 @@ class Tanuki:
                 identifier=settings.code_interpreter_id,
                 timeout=settings.sandbox_timeout,
             )
-            store = EventStore(matcher=self.registry, lease=INVOCATION_LEASE)
+            store = EventStore(
+                matcher=self.registry, lease=INVOCATION_LEASE, claim_lock_key=settings.claim_lock_key
+            )
             runtime = TanukiRuntime(
                 version=self.version,
                 settings=settings,

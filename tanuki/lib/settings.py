@@ -18,6 +18,7 @@ class TanukiSettings(BaseSettings):
     public_url: AnyHttpUrl | None = None
     secret_key: SecretStr | None = None
     dispatch_concurrency: int = 8
+    claim_lock_key: int = 7434003
     default_bot_concurrency: int = 2
     hop_limit: int = 4
     archive_bucket: str | None = None
