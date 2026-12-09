@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import ClassVar, override
@@ -28,6 +28,9 @@ TEMPLATE = template_environment(directory=Path(__file__).resolve().parent / "pro
 
 class BrowserPlugin(Plugin):
     name: ClassVar[str] = PLUGIN_NAME
+    bot_tools: ClassVar[Mapping[str, str]] = {
+        PLUGIN_NAME: "a web browser to open pages, click, type and take screenshots"
+    }
     backend: BrowserProtocol | None = None
 
     @asynccontextmanager
@@ -38,7 +41,6 @@ class BrowserPlugin(Plugin):
 
         async with aws.create_client(
             "bedrock-agentcore",
-            region_name=runtime.settings.aws_region,
             config=AioConfig(read_timeout=runtime.settings.turn_timeout),
         ) as client:
             self.backend = AgentCoreBrowser(

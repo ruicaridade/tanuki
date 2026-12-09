@@ -1,41 +1,75 @@
-from typing import override
+from collections.abc import Sequence
+from dataclasses import dataclass
 
-from pydantic import JsonValue
-from pydantic_ai.models.bedrock import BedrockConverseModel, BedrockModelSettings
-from pydantic_ai.providers.bedrock import BedrockProvider
-
-from tanuki.lib.models import MODEL_CHOICES, BotModel
+from tanuki.errors.bot import BotModelError
+from tanuki.errors.plugin import PluginRegistrationError
+from tanuki.lib.models import BotModel, ModelChoice
+from tanuki.lib.plugin import ModelPlugin
 from tanuki.models.bot import Bot
-from tanuki.proto import ModelCatalogProtocol
 
 
-class BedrockModelCatalog(ModelCatalogProtocol):
-    def __init__(
-        self,
-        provider: BedrockProvider,
-        default_model_id: str,
-        default_request_fields: dict[str, JsonValue] | None,
-    ) -> None:
-        self.provider = provider
-        self.default_model_id = default_model_id
-        self.default_request_fields = default_request_fields
+@dataclass(frozen=True)
+class CatalogEntry:
+    model_id: str
+    plugin: ModelPlugin
+    choice: ModelChoice
 
-    @override
+
+class ModelCatalog:
+    def __init__(self, plugins: Sequence[ModelPlugin], default_model_id: str | None) -> None:
+        self.entries: dict[str, CatalogEntry] = {}
+        self.names: dict[str, str] = {}
+
+        for plugin in plugins:
+            for choice in plugin.models():
+                self._add(
+                    entry=CatalogEntry(
+                        model_id=f"{plugin.name}:{choice.model_id}", plugin=plugin, choice=choice
+                    )
+                )
+
+        if not self.entries:
+            raise PluginRegistrationError("no plugin provides a model; register a model plugin")
+
+        self.default_model_id = default_model_id or next(iter(self.entries))
+
+        if self.default_model_id not in self.entries:
+            raise PluginRegistrationError(
+                f"the default model {self.default_model_id!r} isn't provided by any plugin"
+            )
+
+    def listed(self) -> list[CatalogEntry]:
+        return list(self.entries.values())
+
+    def exists(self, model_id: str) -> bool:
+        return model_id in self.entries
+
+    def name(self, model_id: str) -> str:
+        entry = self.entries.get(model_id)
+        return model_id if entry is None else entry.choice.name
+
+    def named(self, name: str) -> str:
+        model_id = self.names.get(name)
+
+        if model_id is None:
+            raise BotModelError(model_id=name)
+
+        return model_id
+
     def model(self, bot: Bot) -> BotModel:
-        choice = MODEL_CHOICES.get(bot.model_id)
-        fields = (
-            choice.request_fields(thinking=bot.config.thinking)
-            if choice is not None
-            else self.default_request_fields
-            if bot.model_id == self.default_model_id
-            else None
-        )
-        settings = BedrockModelSettings()
+        entry = self.entries.get(bot.model_id)
 
-        if fields is not None:
-            settings["bedrock_additional_model_requests_fields"] = fields
+        if entry is None:
+            raise BotModelError(model_id=bot.model_id)
 
-        return BotModel(
-            model=BedrockConverseModel(model_name=bot.model_id, provider=self.provider),
-            settings=settings,
-        )
+        return entry.plugin.model(model_id=entry.choice.model_id, thinking=bot.config.thinking)
+
+    def _add(self, entry: CatalogEntry) -> None:
+        if entry.model_id in self.entries:
+            raise PluginRegistrationError(f"model {entry.model_id!r} is provided twice")
+
+        if entry.choice.name in self.names:
+            raise PluginRegistrationError(f"two models are named {entry.choice.name!r}")
+
+        self.entries[entry.model_id] = entry
+        self.names[entry.choice.name] = entry.model_id

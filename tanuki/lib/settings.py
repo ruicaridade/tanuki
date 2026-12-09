@@ -1,6 +1,8 @@
+import tempfile
+from pathlib import Path
 from typing import Annotated
 
-from pydantic import AnyHttpUrl, Field, JsonValue, PositiveFloat, PositiveInt, SecretStr
+from pydantic import AnyHttpUrl, Field, PositiveFloat, PositiveInt, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -9,14 +11,10 @@ class TanukiSettings(BaseSettings):
 
     database_url: str
     version: str | None = None
-    aws_region: str | None = None
-    default_model_id: str = "global.anthropic.claude-sonnet-5-5"
-    default_model_request_fields: dict[str, JsonValue] | None = None
-    model_read_timeout: int = 900
+    default_model_id: str | None = None
     turn_timeout: int = 900
     turn_request_limit: int = 50
-    code_interpreter_id: str = "aws.codeinterpreter.v1"
-    sandbox_timeout: int = 3600
+    workspace_dir: Path = Path(tempfile.gettempdir()) / "tanuki-workspaces"
     public_url: AnyHttpUrl | None = None
     secret_key: SecretStr | None = None
     dispatch_concurrency: int = 8

@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from typing import override
 
 from tanuki.errors.plugin import PluginRegistrationError
-from tanuki.lib.plugin import EventSource, Observer, Plugin, TurnSource
+from tanuki.lib.plugin import EventSource, ModelPlugin, Observer, Plugin, SandboxPlugin, TurnSource
 from tanuki.proto import SubscriptionCatalogProtocol
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.subscription import SubscriptionTypeListItem
@@ -12,15 +12,34 @@ class PluginRegistry(SubscriptionCatalogProtocol):
     def __init__(self) -> None:
         self.plugins: dict[str, Plugin] = {}
         self.event_owners: dict[str, str] = {}
+        self.sandbox: SandboxPlugin | None = None
+        self.model_plugins: list[ModelPlugin] = []
+        self.bot_tools: dict[str, str] = {}
 
     def register(self, plugin: Plugin) -> None:
         if plugin.name in self.plugins:
             raise PluginRegistrationError(f"a plugin named {plugin.name!r} is already registered")
 
+        if isinstance(plugin, SandboxPlugin) and self.sandbox is not None:
+            raise PluginRegistrationError(
+                f"plugin {plugin.name!r} provides a sandbox, but {self.sandbox.name!r} already does"
+            )
+
+        for tool_name in plugin.bot_tools:
+            if tool_name in self.bot_tools:
+                raise PluginRegistrationError(f"two plugins offer a bot tool named {tool_name!r}")
+
         self.plugins[plugin.name] = plugin
+        self.bot_tools.update(plugin.bot_tools)
 
         for event_type in plugin.events:
             self.event_owners[event_type.type] = plugin.name
+
+        if isinstance(plugin, SandboxPlugin):
+            self.sandbox = plugin
+
+        if isinstance(plugin, ModelPlugin):
+            self.model_plugins.append(plugin)
 
     def plugin[Kind: Plugin](self, kind: type[Kind]) -> Kind:
         found = next((plugin for plugin in self.plugins.values() if isinstance(plugin, kind)), None)

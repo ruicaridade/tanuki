@@ -32,14 +32,14 @@ from tanuki.models.session import BotSession
 from tanuki.proto import (
     BotConversationProtocol,
     BotTurnProtocol,
-    ModelCatalogProtocol,
-    SandboxProtocol,
     SubscriptionManageProtocol,
+    WorkspaceProtocol,
 )
 from tanuki.queries import session as sessions
-from tanuki.schema.bot import BotBuiltinTool, BotMessageCreate, BotMessageDetail, BotTool
+from tanuki.schema.bot import BotBuiltinTool, BotMessageCreate, BotMessageDetail
 from tanuki.schema.turn import TurnReply, parse_turn_reply
 from tanuki.services.events import EventSink
+from tanuki.services.model_catalog import ModelCatalog
 from tanuki.tools.base import Tool, ToolContext
 from tanuki.tools.toolbox import Toolbox
 
@@ -59,8 +59,8 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
     def __init__(
         self,
         *,
-        models: ModelCatalogProtocol,
-        sandbox: SandboxProtocol,
+        models: ModelCatalog,
+        workspace: WorkspaceProtocol,
         db: AsyncSession,
         tools: list[Tool],
         plugins: Sequence[Plugin],
@@ -70,7 +70,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         request_limit: int,
     ) -> None:
         self.models = models
-        self.sandbox = sandbox
+        self.workspace = workspace
         self.db = db
         self.tools = tools
         self.plugins = plugins
@@ -104,8 +104,8 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
     async def _converse(self, context: ToolContext, system_context: str | None, text: str) -> str:
         bot = context.bot
         session = await self._open_session(context=context)
-        sandboxed = bool(_file_tools(bot=bot)) or _shell(bot=bot)
-        workspace = await self.sandbox.attach(workspace_id=session.workspace_id) if sandboxed else None
+        working = bool(_file_tools(bot=bot)) or _shell(bot=bot)
+        workspace = await self.workspace.attach(workspace_id=session.workspace_id) if working else None
         selected = self.models.model(bot=bot)
 
         async with AsyncExitStack() as stack:
@@ -121,7 +121,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                     bot=bot,
                     context=system_context,
                     humanizer=HUMANIZER if HUMANIZER in SKILL_NAMES else None,
-                    sandbox=self.sandbox.facts() if sandboxed else [],
+                    workspace=self.workspace.facts() if working else [],
                     plugins=[turn.instructions for turn in turns if turn.instructions is not None],
                 ),
                 toolsets=[
@@ -151,7 +151,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 context=result.all_messages(),
                 workspace_id=session.workspace_id
                 if workspace is None
-                else self.sandbox.workspace_id(backend=workspace),
+                else self.workspace.workspace_id(backend=workspace),
             )
 
             for turn in turns:
@@ -208,13 +208,9 @@ def _capabilities(bot: Bot, skills: list[Path]) -> list[AbstractCapability[None]
 
 
 def _shell(bot: Bot) -> bool:
-    return BotTool.CODE_INTERPRETER.value in bot.tools or BotBuiltinTool.SHELL in bot.config.builtin_tools
+    return BotBuiltinTool.SHELL in bot.config.builtin_tools
 
 
 def _file_tools(bot: Bot) -> tuple[str, ...]:
-    granted = (
-        set(FILE_TOOLS)
-        if BotTool.CODE_INTERPRETER.value in bot.tools
-        else set(bot.config.builtin_tools) & set(FILE_TOOLS)
-    )
+    granted = set(bot.config.builtin_tools)
     return tuple(name for builtin, names in FILE_TOOLS.items() if builtin in granted for name in names)

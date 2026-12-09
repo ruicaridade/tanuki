@@ -13,7 +13,7 @@ from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import build_bot_service, build_subscriptions
 from tanuki.lib.hooks import Fail, HookContext, hook
-from tanuki.lib.plugin import EventSource, Ingress, Observer, Plugin, PluginTurn, TurnSource, read_body
+from tanuki.lib.plugin import EventSource, Ingress, Observer, PluginTurn, TurnSource, read_body
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.models.bot import Bot
 from tanuki.plugins.slack.api import SlackApiService
@@ -65,7 +65,7 @@ def _answers_slack(event: BotTurnEvent) -> bool:
     return event.origin_plugin == PLUGIN_NAME and event.delivery is TurnDelivery.ORIGIN
 
 
-class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
+class SlackPlugin(EventSource, TurnSource, Observer):
     name: ClassVar[str] = PLUGIN_NAME
     events: ClassVar[tuple[type[Event], ...]] = (
         SlackMessageReceived,

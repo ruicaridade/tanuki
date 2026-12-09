@@ -13,10 +13,10 @@ You are {{ bot.display_name }}. {{ bot.description }}
 {% if humanizer %}
 - Load the {{ humanizer }} skill before your first long reply in a conversation; check replies longer than a few sentences against it.
 {% endif %}
-{% if sandbox %}
+{% if workspace %}
 
-## Sandbox
-{% for fact in sandbox %}
+## Workspace
+{% for fact in workspace %}
 - {{ fact }}
 {% endfor %}
 - Put anything people need to keep in your reply.

@@ -31,6 +31,7 @@ GEPPETTO = BuiltinBot(
             template=GEPPETTO_TEMPLATE,
             list_bots=BotBuilderTool.list_bots.__name__,
             list_models=BotBuilderTool.list_models.__name__,
+            list_tools=BotBuilderTool.list_tools.__name__,
             create_bot=BotBuilderTool.create_bot.__name__,
             update_bot=BotBuilderTool.update_bot.__name__,
         ),

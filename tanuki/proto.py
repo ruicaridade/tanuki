@@ -5,7 +5,6 @@ from uuid import UUID
 from pydantic_ai.workspaces import WorkspaceBackend
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.models import BotModel
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
 from tanuki.schema.bot import BotCreate, BotMessageCreate, BotMessageDetail, BotPatch, BotProfilePatch
@@ -19,12 +18,7 @@ if TYPE_CHECKING:
     from tanuki.tools.base import ToolContext
 
 
-class ModelCatalogProtocol(Protocol):
-    @abstractmethod
-    def model(self, bot: Bot) -> BotModel: ...
-
-
-class SandboxProtocol(Protocol):
+class WorkspaceProtocol(Protocol):
     @abstractmethod
     async def attach(self, workspace_id: str | None) -> WorkspaceBackend: ...
 

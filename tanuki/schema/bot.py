@@ -25,11 +25,6 @@ class BotChannel(StrEnum):
     EVENT = "event"
 
 
-class BotTool(StrEnum):
-    CODE_INTERPRETER = "code_interpreter"
-    BROWSER = "browser"
-
-
 class BotBuiltinTool(StrEnum):
     SHELL = "shell"
     READ = "read"
@@ -45,15 +40,11 @@ class BotThinking(StrEnum):
     DEEP = "deep"
 
 
-BOT_TOOLS = {
-    BotTool.CODE_INTERPRETER: "a sandbox with a shell and every file tool, to run code and work with files",
-    BotTool.BROWSER: "a web browser to open pages, click, type and take screenshots",
-}
 BUILTIN_TOOLS = {
-    BotBuiltinTool.SHELL: "run commands in the sandbox",
-    BotBuiltinTool.READ: "read, list and search files in the sandbox",
-    BotBuiltinTool.WRITE: "create files and directories in the sandbox",
-    BotBuiltinTool.EDIT: "edit files in the sandbox",
+    BotBuiltinTool.SHELL: "run commands in its workspace, to run code",
+    BotBuiltinTool.READ: "read, list and search files in its workspace",
+    BotBuiltinTool.WRITE: "create files and directories in its workspace",
+    BotBuiltinTool.EDIT: "edit files in its workspace",
     BotBuiltinTool.TODO_WRITE: "keep a plan for long tasks",
     BotBuiltinTool.SUBAGENT: "hand a task to a copy of itself",
     BotBuiltinTool.WEB_FETCH: "read web pages",
@@ -64,20 +55,13 @@ THINKING = {
 }
 
 
-class BotModelName(StrEnum):
-    CLAUDE_OPUS = "Claude Opus 5.5"
-    CLAUDE_SONNET = "Claude Sonnet 5.5"
-    CLAUDE_HAIKU = "Claude Haiku 5.5"
-    AMAZON_ERGO = "Amazon Ergo"
-    GPT_ASTRA = "GPT-6.2 Astra"
-    GPT_SOL = "GPT-6.2 Sol"
-    GROK = "Grok 4.7"
-    GLM = "GLM 5.4"
-    KIMI = "Kimi K3.1"
-
-
+BotToolName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,49}$")]
 BotTools = Annotated[
-    list[BotTool], Field(description=f"Leave empty unless the bot needs them. {describe_choices(BOT_TOOLS)}")
+    list[BotToolName],
+    Field(description="Tool names from list_tools. Leave empty unless the bot needs them"),
+]
+BuilderModel = Annotated[
+    str, StringConstraints(min_length=1, max_length=200), Field(description="A model name from list_models")
 ]
 BuilderHandle = Annotated[
     BotName,
@@ -128,7 +112,7 @@ class BotCreate(Schema):
     description: BotDescription
     soul: BotSoul
     model_id: BotModelId | None = None
-    tools: Annotated[list[BotTool], Field(default_factory=list)]
+    tools: Annotated[list[BotToolName], Field(default_factory=list)]
     config: Annotated[BotConfig, Field(default_factory=BotConfig)]
     avatar: BotAvatar | None = None
 
@@ -138,7 +122,7 @@ class BotBuilderCreate(Schema):
     display_name: BuilderDisplayName
     description: BuilderDescription
     soul: BuilderSoul
-    model: BotModelName
+    model: BuilderModel
     tools: Annotated[BotTools, Field(default_factory=list)]
     config: Annotated[BotConfig, Field(default_factory=BotConfig)]
     avatar: BotAvatar
@@ -150,7 +134,7 @@ class BotBuilderUpdate(Schema):
     display_name: BuilderDisplayName | None = None
     description: BuilderDescription | None = None
     soul: BuilderSoul | None = None
-    model: BotModelName | None = None
+    model: BuilderModel | None = None
     tools: BotTools | None = None
     config: BotConfig | None = None
     avatar: BotAvatar | None = None
@@ -162,7 +146,7 @@ class BotPatch(Schema):
     description: BotDescription | None = None
     soul: BotSoul | None = None
     model_id: BotModelId | None = None
-    tools: list[BotTool] | None = None
+    tools: list[BotToolName] | None = None
     config: BotConfig | None = None
     avatar: BotAvatar | None = None
 
@@ -187,7 +171,7 @@ class BotDetail(Schema):
     description: str
     soul: str
     model_id: str
-    tools: list[BotTool]
+    tools: list[str]
     config: BotConfig
     avatar: BotAvatar
     builtin: bool
@@ -202,7 +186,7 @@ class BotListItem(Schema):
     display_name: str
     description: str
     model_id: str
-    tools: list[BotTool]
+    tools: list[str]
     config: BotConfig
     avatar: BotAvatar
 
@@ -212,18 +196,23 @@ class BotBuilderListItem(Schema):
     display_name: str
     description: str
     model: str
-    tools: list[BotTool]
+    tools: list[str]
     config: BotConfig
     avatar: BotAvatar
 
 
 class BotModelAlternative(Schema):
-    name: BotModelName
+    name: str
     difference: str
 
 
+class BotToolListItem(Schema):
+    name: str
+    description: str
+
+
 class BotModelListItem(Schema):
-    name: BotModelName
+    name: str
     summary: str
     best_for: str
     alternatives: list[BotModelAlternative]

@@ -22,8 +22,6 @@ from pydantic_ai.workspaces import (
 )
 from pydantic_ai.workspaces.protocol import validate_timeout
 
-from tanuki.proto import SandboxProtocol
-
 if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore import BedrockAgentCoreClient
     from types_aiobotocore_bedrock_agentcore.type_defs import CodeInterpreterResultTypeDef
@@ -192,13 +190,12 @@ class CodeInterpreterWorkspace(WorkspaceBackend, SupportsCommands, SupportsPlatf
         return "\n".join(_result_text(result=result) for result in results)
 
 
-class CodeInterpreterSandbox(SandboxProtocol):
+class CodeInterpreterSandbox:
     def __init__(self, client: BedrockAgentCoreClient, identifier: str, timeout: int) -> None:
         self.client = client
         self.identifier = identifier
         self.timeout = timeout
 
-    @override
     async def attach(self, workspace_id: str | None) -> WorkspaceBackend:
         live = workspace_id is not None and await _alive(
             client=self.client, identifier=self.identifier, session_id=workspace_id
@@ -211,12 +208,10 @@ class CodeInterpreterSandbox(SandboxProtocol):
             checked=True,
         )
 
-    @override
     def workspace_id(self, backend: WorkspaceBackend) -> str | None:
         ref = backend.ref
         return None if ref is None or ref.provider != PROVIDER else ref.id
 
-    @override
     def facts(self) -> list[str]:
         return [
             "Your shell and file tools work in a Linux sandbox of your own for this conversation.",

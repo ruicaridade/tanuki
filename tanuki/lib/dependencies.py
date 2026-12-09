@@ -21,7 +21,7 @@ from tanuki.tools.subscription import SubscriptionTool
 
 
 def build_bot_service(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotService:
-    return BotService(db=db, events=events, default_model_id=runtime.settings.default_model_id)
+    return BotService(db=db, events=events, models=runtime.models, tools=runtime.plugin_registry.bot_tools)
 
 
 def build_subscriptions(db: AsyncSession, runtime: TanukiRuntime) -> SubscriptionService:
@@ -33,16 +33,14 @@ def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSi
     subscriptions = build_subscriptions(db=db, runtime=runtime)
     core: list[Tool] = [
         BotBuilderTool(
-            db=db,
-            registry=registry,
-            default_model_id=runtime.settings.default_model_id,
+            db=db, registry=registry, models=runtime.models, tools=runtime.plugin_registry.bot_tools
         ),
         ProfileTool(db=db, registry=registry),
         SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.plugin_registry),
     ]
     return BotConversationService(
         models=runtime.models,
-        sandbox=runtime.sandbox,
+        workspace=runtime.workspace,
         db=db,
         tools=core,
         plugins=list(runtime.plugin_registry.plugins.values()),
