@@ -1,10 +1,12 @@
 from tanuki.app import Tanuki
+from tanuki.plugins.browser.plugin import BrowserPlugin
 from tanuki.plugins.slack.plugin import SlackPlugin
 
 
 def build_tanuki() -> Tanuki:
     tanuki = Tanuki()
     tanuki.register(plugin=SlackPlugin())
+    tanuki.register(plugin=BrowserPlugin())
     return tanuki
 
 

@@ -9,11 +9,9 @@ from tanuki.lib.models import BotModel
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
 from tanuki.schema.bot import BotCreate, BotMessageCreate, BotMessageDetail, BotPatch, BotProfilePatch
-from tanuki.schema.browser import BrowserPage
 from tanuki.schema.events.base import Event
 from tanuki.schema.invocation import InvocationPlan
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionTypeListItem
-from tanuki.schema.tool import ToolImage
 from tanuki.schema.turn import TurnReply
 
 if TYPE_CHECKING:
@@ -32,43 +30,6 @@ class SandboxProtocol(Protocol):
 
     @abstractmethod
     def workspace_id(self, backend: WorkspaceBackend) -> str | None: ...
-
-    @abstractmethod
-    def facts(self) -> list[str]: ...
-
-
-class BrowserSessionProtocol(Protocol):
-    @abstractmethod
-    def browser_id(self) -> str | None: ...
-
-    @abstractmethod
-    async def navigate(self, url: str) -> BrowserPage: ...
-
-    @abstractmethod
-    async def read(self) -> BrowserPage: ...
-
-    @abstractmethod
-    async def click(self, ref: str) -> BrowserPage: ...
-
-    @abstractmethod
-    async def type(self, ref: str, text: str, submit: bool) -> BrowserPage: ...
-
-    @abstractmethod
-    async def press(self, key: str) -> BrowserPage: ...
-
-    @abstractmethod
-    async def back(self) -> BrowserPage: ...
-
-    @abstractmethod
-    async def screenshot(self) -> ToolImage: ...
-
-    @abstractmethod
-    async def close(self) -> None: ...
-
-
-class BrowserProtocol(Protocol):
-    @abstractmethod
-    def attach(self, browser_id: str | None) -> BrowserSessionProtocol: ...
 
     @abstractmethod
     def facts(self) -> list[str]: ...

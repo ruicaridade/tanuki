@@ -44,7 +44,6 @@ class TranscriptStore:
         messages: list[ModelMessage],
         context: list[ModelMessage],
         workspace_id: str | None,
-        browser_id: str | None,
     ) -> None:
         entries = [(*_render_message(message=message), message) for message in messages]
 
@@ -57,7 +56,6 @@ class TranscriptStore:
             context=context,
             message_count=session.message_count + len(entries),
             workspace_id=workspace_id,
-            browser_id=browser_id,
         )
 
     async def search(self, bot: Bot, memory_actor_id: str, query: str, limit: int) -> list[TranscriptMatch]:

@@ -9,7 +9,6 @@ from pydantic_ai.messages import BinaryContent
 
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.models.bot import Bot
-from tanuki.proto import BrowserSessionProtocol
 from tanuki.schema.events.base import Event
 from tanuki.schema.tool import ToolImage, ToolNoInput
 from tanuki.services.events import EventSink
@@ -28,7 +27,6 @@ class ToolScope(StrEnum):
     EVENT = "event"
     ORIGIN = "origin"
     CONNECTED = "connected"
-    BROWSER = "browser"
 
 
 @dataclass(frozen=True)
@@ -50,7 +48,6 @@ class ToolContext:
     origin_plugin: str | None
     connected: frozenset[str]
     events: EventSink
-    browser: BrowserSessionProtocol | None = None
 
 
 @dataclass(frozen=True)
@@ -124,8 +121,6 @@ def _in_scope(plugin: str, scope: ToolScope, context: ToolContext) -> bool:
             return context.origin_plugin == plugin
         case ToolScope.CONNECTED:
             return plugin in context.connected
-        case ToolScope.BROWSER:
-            return context.browser is not None
 
 
 def _read_method(tool_type: type[Tool], name: str, method: ToolMethod) -> ToolSpec:
