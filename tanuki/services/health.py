@@ -8,15 +8,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.queries import health
 from tanuki.schema.health import CheckFailure, CheckName, CheckStatus, HealthCheck, HealthReport
 
-CHECK_TIMEOUT_SECONDS = 0.4
-
 logger = logging.getLogger(__name__)
 
 
 class HealthService:
-    def __init__(self, db: AsyncSession, migration_heads: frozenset[str]) -> None:
+    def __init__(self, db: AsyncSession, migration_heads: frozenset[str], check_timeout: float) -> None:
         self.db = db
         self.migration_heads = migration_heads
+        self.check_timeout = check_timeout
 
     async def check_liveness(self) -> HealthReport:
         return _summarize(checks=[])
@@ -61,7 +60,7 @@ class HealthService:
         probe: Callable[[], Awaitable[CheckFailure | None]],
     ) -> HealthCheck:
         try:
-            async with asyncio.timeout(CHECK_TIMEOUT_SECONDS):
+            async with asyncio.timeout(self.check_timeout):
                 failure = await probe()
         except TimeoutError:
             logger.warning("health check timed out", extra={"check": name})
