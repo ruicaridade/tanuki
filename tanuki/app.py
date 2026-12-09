@@ -48,7 +48,7 @@ class Tanuki:
         self.registry = PluginRegistry()
         self.declared = DeclaredHooks()
         turns = TurnHooks()
-        self.core = (BotHooks(), turns, ArchiveHooks())
+        self.core = (BotHooks(), turns, *(() if self.settings.archive_bucket is None else (ArchiveHooks(),)))
         self.hooks = HookRegistry(
             sources=[self.declared, SubscriptionHooks(catalog=self.registry, turns=turns)]
         )
@@ -95,13 +95,19 @@ class Tanuki:
                     config=AioConfig(read_timeout=settings.turn_timeout),
                 ),
             )
-            s3_client = await stack.enter_async_context(
-                aws_session.create_client("s3", region_name=settings.aws_region),
-            )
             archive = (
                 None
                 if settings.archive_bucket is None
-                else EventArchive(client=s3_client, bucket=settings.archive_bucket)
+                else EventArchive(
+                    client=await stack.enter_async_context(
+                        aws_session.create_client(
+                            "s3",
+                            region_name=settings.archive_region,
+                            endpoint_url=settings.archive_endpoint_url,
+                        ),
+                    ),
+                    bucket=settings.archive_bucket,
+                )
             )
 
             models = BedrockModelCatalog(

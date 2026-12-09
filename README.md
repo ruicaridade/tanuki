@@ -12,7 +12,7 @@ make db
 make infra
 ```
 
-`make infra` deploys the event archive bucket and the IAM policy Tanuki needs. Set `TANUKI_ARCHIVE_BUCKET` in `.env` to the `ArchiveBucketName` it prints and attach `TanukiPolicyArn` to the identity Tanuki runs as.
+`make infra` deploys the event archive bucket and the IAM policy Tanuki needs; without `TANUKI_ARCHIVE_BUCKET`, Tanuki keeps every event in Postgres. Set `TANUKI_ARCHIVE_BUCKET` in `.env` to the `ArchiveBucketName` it prints and attach `TanukiPolicyArn` to the identity Tanuki runs as.
 
 ## Build
 
