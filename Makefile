@@ -3,7 +3,7 @@
 TAG ?= $(shell git rev-parse --short HEAD)
 
 setup:
-	uv sync
+	uv sync --all-extras
 	npm ci --prefix infra
 	uv run prek install
 	test -f .env || cp .env.example .env
