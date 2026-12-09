@@ -3,7 +3,9 @@ import base64
 import re
 import shlex
 from collections.abc import Mapping
+from contextlib import suppress
 from typing import TYPE_CHECKING, override
+from uuid import uuid7
 
 from botocore.exceptions import ClientError
 from pydantic_ai.workspaces import (
@@ -34,19 +36,28 @@ READY = "READY"
 TIMED_OUT = 124
 KILL_AFTER_SECONDS = 2
 CLIENT_GRACE_SECONDS = 30
+WATCH_SECONDS = 5
+MARKER_DIR = "${TMPDIR:-/tmp}"
 FRAME = re.compile(r"TANUKI:(\d+):([A-Za-z0-9+/=]*):([A-Za-z0-9+/=]*)")
 ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class CodeInterpreterWorkspace(WorkspaceBackend, SupportsCommands, SupportsPlatform):
     def __init__(
-        self, client: BedrockAgentCoreClient, identifier: str, timeout: int, session_id: str | None
+        self,
+        client: BedrockAgentCoreClient,
+        identifier: str,
+        timeout: int,
+        session_id: str | None,
+        checked: bool = False,
     ) -> None:
         self.client = client
         self.identifier = identifier
         self.timeout = timeout
         self.session_id = session_id
+        self.checked = checked or session_id is None
         self.lock = asyncio.Lock()
+        self.stopping: set[asyncio.Task[None]] = set()
 
     @property
     @override
@@ -60,6 +71,7 @@ class CodeInterpreterWorkspace(WorkspaceBackend, SupportsCommands, SupportsPlatf
 
     @override
     async def working_dir(self) -> str:
+        await self._session()
         return WORKING_DIR
 
     @override
@@ -73,14 +85,18 @@ class CodeInterpreterWorkspace(WorkspaceBackend, SupportsCommands, SupportsPlatf
     ) -> CommandResult:
         validate_timeout(timeout)
         script = _script(command=command, shell=shell)
-        framed = _frame(script=script, env=env or {}, timeout=timeout)
+        marker = f"{MARKER_DIR}/tanuki-{uuid7().hex}"
+        framed = _frame(script=script, env=env or {}, timeout=timeout, marker=marker)
         session_id = await self._session()
 
         try:
             async with asyncio.timeout(None if timeout is None else timeout + CLIENT_GRACE_SECONDS):
-                output = await self._execute(session_id=session_id, command=framed)
+                output = await self._watched(session_id=session_id, command=framed)
         except TimeoutError as error:
             raise WorkspaceTimeoutError(f"the command ran longer than {timeout} seconds") from error
+        except asyncio.CancelledError:
+            self._stop_later(session_id=session_id, marker=marker)
+            raise
 
         match = FRAME.search(output)
 
@@ -106,7 +122,49 @@ class CodeInterpreterWorkspace(WorkspaceBackend, SupportsCommands, SupportsPlatf
                 )
                 self.session_id = response["sessionId"]
 
+            if not self.checked:
+                if not await _alive(
+                    client=self.client, identifier=self.identifier, session_id=self.session_id
+                ):
+                    raise WorkspaceUnavailableError(f"sandbox session {self.session_id} is gone")
+
+                self.checked = True
+
             return self.session_id
+
+    async def _watched(self, session_id: str, command: str) -> str:
+        execution = asyncio.ensure_future(self._execute(session_id=session_id, command=command))
+        watch = asyncio.ensure_future(self._watch(session_id=session_id))
+
+        try:
+            await asyncio.wait({execution, watch}, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for task in (execution, watch):
+                task.cancel()
+
+        if not execution.done() or execution.cancelled():
+            raise WorkspaceUnavailableError(f"sandbox session {session_id} is gone")
+
+        return execution.result()
+
+    async def _watch(self, session_id: str) -> None:
+        while True:
+            await asyncio.sleep(WATCH_SECONDS)
+
+            if not await _alive(client=self.client, identifier=self.identifier, session_id=session_id):
+                return
+
+    def _stop_later(self, session_id: str, marker: str) -> None:
+        task = asyncio.create_task(self._stop(session_id=session_id, marker=marker))
+        self.stopping.add(task)
+        task.add_done_callback(self.stopping.discard)
+
+    async def _stop(self, session_id: str, marker: str) -> None:
+        with suppress(WorkspaceError, ClientError):
+            await self._execute(
+                session_id=session_id,
+                command=f'kill -KILL -- -"$(cat {marker}.pid)" 2>/dev/null; rm -f {marker}.pid',
+            )
 
     async def _execute(self, session_id: str, command: str) -> str:
         try:
@@ -142,12 +200,15 @@ class CodeInterpreterSandbox(SandboxProtocol):
 
     @override
     async def attach(self, workspace_id: str | None) -> WorkspaceBackend:
-        live = workspace_id is not None and await self._alive(session_id=workspace_id)
+        live = workspace_id is not None and await _alive(
+            client=self.client, identifier=self.identifier, session_id=workspace_id
+        )
         return CodeInterpreterWorkspace(
             client=self.client,
             identifier=self.identifier,
             timeout=self.timeout,
             session_id=workspace_id if live else None,
+            checked=True,
         )
 
     @override
@@ -164,17 +225,18 @@ class CodeInterpreterSandbox(SandboxProtocol):
             "and its files go with it.",
         ]
 
-    async def _alive(self, session_id: str) -> bool:
-        try:
-            response = await self.client.get_code_interpreter_session(
-                codeInterpreterIdentifier=self.identifier, sessionId=session_id
-            )
-        except ClientError as error:
-            if error.response.get("Error", {}).get("Code") == MISSING_RESOURCE:
-                return False
-            raise
 
-        return response["status"] == READY
+async def _alive(client: BedrockAgentCoreClient, identifier: str, session_id: str) -> bool:
+    try:
+        response = await client.get_code_interpreter_session(
+            codeInterpreterIdentifier=identifier, sessionId=session_id
+        )
+    except ClientError as error:
+        if error.response.get("Error", {}).get("Code") == MISSING_RESOURCE:
+            return False
+        raise
+
+    return response["status"] == READY
 
 
 def _script(command: WorkspaceCommand, shell: bool) -> str:
@@ -187,7 +249,7 @@ def _script(command: WorkspaceCommand, shell: bool) -> str:
     return command if isinstance(command, str) else shlex.join(command)
 
 
-def _frame(script: str, env: Mapping[str, str], timeout: float | None) -> str:
+def _frame(script: str, env: Mapping[str, str], timeout: float | None, marker: str) -> str:
     if any(ENV_NAME.match(name) is None for name in env):
         raise ValueError("environment variable names must be shell identifiers")
 
@@ -196,7 +258,8 @@ def _frame(script: str, env: Mapping[str, str], timeout: float | None) -> str:
     run = f"{limit}env {assignments} sh -c {shlex.quote(script)}"
     return (
         "out=$(mktemp) && err=$(mktemp) || exit 1; "
-        f'cd {WORKING_DIR} && {run} >"$out" 2>"$err" </dev/null; code=$?; '
+        f'cd {WORKING_DIR} && {{ setsid {run} >"$out" 2>"$err" </dev/null & '
+        f"echo $! > {marker}.pid; wait $!; }}; code=$?; rm -f {marker}.pid; "
         'printf "TANUKI:%s:%s:%s\\n" "$code" "$(base64 -w0 "$out")" "$(base64 -w0 "$err")"; '
         'rm -f "$out" "$err"; exit 0'
     )
