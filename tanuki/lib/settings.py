@@ -27,6 +27,8 @@ class TanukiSettings(BaseSettings):
     default_bot_concurrency: int = 2
     hop_limit: int = 4
     archive_bucket: str | None = None
+    archive_region: str | None = None
+    archive_endpoint_url: str | None = None
     archive_after_days: int = 30
     archive_batch_size: PositiveInt = 500
     archive_batches: PositiveInt = 20
