@@ -2,11 +2,13 @@ import inspect
 from abc import abstractmethod
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Protocol, runtime_checkable
 
 from fastapi import APIRouter, Request, Response
+from pydantic_ai.messages import ModelMessage
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import HookDefinitionError, PayloadTooLargeError, PluginRegistrationError
@@ -19,7 +21,7 @@ from tanuki.services.events import EventSink, EventStore
 
 if TYPE_CHECKING:
     from tanuki.lib.runtime import TanukiRuntime
-    from tanuki.tools.base import Tool
+    from tanuki.tools.base import Tool, ToolContext
 
 DEFAULT_ATTEMPTS = 4
 
@@ -115,6 +117,14 @@ def hook[Method: HookMethod, Matched: Event](
     return register
 
 
+@dataclass
+class PluginTurn:
+    tools: list[Tool] = field(default_factory=list)
+    instructions: str | None = None
+    skills: list[Path] = field(default_factory=list)
+    messages: list[ModelMessage] = field(default_factory=list)
+
+
 class Plugin:
     name: ClassVar[str]
     events: ClassVar[tuple[type[Event], ...]] = ()
@@ -138,8 +148,9 @@ class Plugin:
     def routers(self) -> list[APIRouter]:
         return []
 
-    def tools(self, db: AsyncSession, runtime: TanukiRuntime) -> list[Tool]:
-        return []
+    @asynccontextmanager
+    async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
+        yield PluginTurn()
 
     def handlers(self) -> list[Handler]:
         found: list[Handler] = []

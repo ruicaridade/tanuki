@@ -40,6 +40,10 @@ You are {{ bot.display_name }}. {{ bot.description }}
 - {{ fact }}
 {% endfor %}
 {% endif %}
+{% for section in plugins %}
+
+{{ section }}
+{% endfor %}
 {% if context is not none %}
 
 ## Where you are

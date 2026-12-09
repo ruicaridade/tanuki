@@ -2,7 +2,6 @@ from abc import abstractmethod
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from uuid import UUID
 
-from pydantic_ai.toolsets import AbstractToolset
 from pydantic_ai.workspaces import WorkspaceBackend
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -106,11 +105,6 @@ class BotRegistryProtocol(Protocol):
 class BotSyncProtocol(Protocol):
     @abstractmethod
     async def sync_builtins(self) -> None: ...
-
-
-class BotToolProtocol(Protocol):
-    @abstractmethod
-    def toolset(self, context: ToolContext) -> AbstractToolset[None]: ...
 
 
 class BotConversationProtocol(Protocol):
