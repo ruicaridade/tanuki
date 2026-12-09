@@ -2,21 +2,20 @@ import inspect
 from abc import abstractmethod
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import TYPE_CHECKING, ClassVar, Protocol, override, runtime_checkable
+from typing import TYPE_CHECKING, ClassVar, Protocol, runtime_checkable
 
 from fastapi import APIRouter, Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import HookDefinitionError, PayloadTooLargeError, PluginRegistrationError
-from tanuki.lib.tracing import current_trace_parent
 from tanuki.models.bot import Bot
-from tanuki.proto.event import EventLookupProtocol, EventSinkProtocol
 from tanuki.schema.events.base import Event
 from tanuki.schema.invocation import ConcurrencyKey
 from tanuki.schema.subscription import SubscriptionFilter
 from tanuki.schema.turn import TurnInput
+from tanuki.services.events import EventSink, EventStore
 
 if TYPE_CHECKING:
     from tanuki.lib.runtime import TanukiRuntime
@@ -60,30 +59,18 @@ class Fail(Exception):
         self.reason = reason
 
 
-@dataclass
-class HookContext(EventSinkProtocol):
+@dataclass(frozen=True)
+class HookContext:
     db: AsyncSession
     event: Event
     attempt: int
     max_attempts: int
-    events: EventLookupProtocol
-    emitted: list[tuple[Event, datetime | None]] = field(default_factory=list)
+    store: EventStore
+    events: EventSink
 
     @property
     def final_attempt(self) -> bool:
         return self.attempt >= self.max_attempts
-
-    @override
-    async def emit(self, event: Event, available_at: datetime | None = None) -> None:
-        linked = event.model_copy(
-            update={
-                "causation_id": event.causation_id or self.event.id,
-                "correlation_id": event.correlation_id or self.event.chain_id,
-                "trace_parent": event.trace_parent or current_trace_parent(),
-                "hops": max(event.hops, self.event.hops),
-            },
-        )
-        self.emitted.append((linked, available_at))
 
 
 @dataclass(frozen=True)

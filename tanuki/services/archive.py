@@ -1,25 +1,23 @@
 import gzip
 from collections import defaultdict
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
 from uuid import uuid7
 
 from botocore.exceptions import BotoCoreError, ClientError
 
 from tanuki.errors.archive import ArchiveError
-from tanuki.proto.event import ColdStorageProtocol
 from tanuki.schema.invocation import ArchivedEvent
 
 if TYPE_CHECKING:
     from types_aiobotocore_s3 import S3Client
 
 
-class S3ColdStorage(ColdStorageProtocol):
+class EventArchive:
     def __init__(self, client: S3Client, bucket: str) -> None:
         self.client = client
         self.bucket = bucket
 
-    @override
     async def archive(self, events: Sequence[ArchivedEvent]) -> None:
         batches: defaultdict[tuple[str, str], list[ArchivedEvent]] = defaultdict(list)
 

@@ -16,12 +16,12 @@ from tanuki.plugins.slack.schema import (
     SlackWorkspaceListItem,
 )
 from tanuki.plugins.slack.service import SlackService
-from tanuki.proto.event import EventSinkProtocol
 from tanuki.schema.error import ErrorDetail
+from tanuki.services.events import EventSink
 
 
 class SlackServiceFactory(Protocol):
-    def __call__(self, db: AsyncSession, events: EventSinkProtocol) -> SlackService: ...
+    def __call__(self, db: AsyncSession, events: EventSink) -> SlackService: ...
 
 
 def create_router(services: SlackServiceFactory) -> APIRouter:

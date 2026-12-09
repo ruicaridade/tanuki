@@ -9,10 +9,10 @@ from pydantic_ai.messages import BinaryContent
 
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.models.bot import Bot
-from tanuki.proto.agent import BrowserSessionProtocol
-from tanuki.proto.event import EventSinkProtocol
+from tanuki.proto import BrowserSessionProtocol
 from tanuki.schema.events.base import Event
 from tanuki.schema.tool import ToolImage, ToolNoInput
+from tanuki.services.events import EventSink
 
 CORE_PLUGIN = "tanuki"
 
@@ -49,7 +49,7 @@ class ToolContext:
     origin: Event | None
     origin_plugin: str | None
     connected: frozenset[str]
-    events: EventSinkProtocol
+    events: EventSink
     browser: BrowserSessionProtocol | None = None
 
 

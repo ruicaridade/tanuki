@@ -10,7 +10,7 @@ from tanuki.plugins.slack.schema import (
     SlackMessageCreate,
     SlackMessageQueued,
 )
-from tanuki.proto.bot import BotRegistryProtocol
+from tanuki.proto import BotRegistryProtocol
 from tanuki.tools.base import Tool, ToolContext, ToolGrant, ToolScope, tool
 
 

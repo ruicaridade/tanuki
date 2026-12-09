@@ -26,15 +26,14 @@ from tanuki.lib.scheduler import Scheduler
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.state import TanukiState
 from tanuki.lib.tracing import configure_tracing
-from tanuki.proto.event import ColdStorageProtocol
 from tanuki.routers import bots, events, health, subscriptions
 from tanuki.routers.errors import register_error_handlers
 from tanuki.schema.events.tanuki import TanukiStarted
+from tanuki.services.archive import EventArchive
 from tanuki.services.browsers.agentcore import AgentCoreBrowser
-from tanuki.services.cold_storages.s3 import S3ColdStorage
-from tanuki.services.event_stores.postgres import PostgresEventStore
-from tanuki.services.model_catalogs.bedrock import BedrockModelCatalog
-from tanuki.services.sandboxes.code_interpreter import CodeInterpreterSandbox
+from tanuki.services.events import EventStore
+from tanuki.services.model_catalog import BedrockModelCatalog
+from tanuki.services.sandbox import CodeInterpreterSandbox
 
 INVOCATION_LEASE = timedelta(minutes=30)
 
@@ -91,10 +90,11 @@ class Tanuki:
             s3_client = await stack.enter_async_context(
                 aws_session.create_client("s3", region_name=settings.aws_region),
             )
-            cold_storage: ColdStorageProtocol | None = None
-
-            if settings.archive_bucket is not None:
-                cold_storage = S3ColdStorage(client=s3_client, bucket=settings.archive_bucket)
+            archive = (
+                None
+                if settings.archive_bucket is None
+                else EventArchive(client=s3_client, bucket=settings.archive_bucket)
+            )
 
             models = BedrockModelCatalog(
                 provider=BedrockProvider(
@@ -114,7 +114,7 @@ class Tanuki:
                 identifier=settings.browser_id,
                 timeout=settings.browser_timeout,
             )
-            store = PostgresEventStore(matcher=self.registry, lease=INVOCATION_LEASE)
+            store = EventStore(matcher=self.registry, lease=INVOCATION_LEASE)
             runtime = TanukiRuntime(
                 version=self.version,
                 settings=settings,
@@ -123,9 +123,8 @@ class Tanuki:
                 models=models,
                 sandbox=sandbox,
                 browser=browser,
-                cold_storage=cold_storage,
+                archive=archive,
                 event_store=store,
-                event_lookup=store,
                 plugin_registry=self.registry,
             )
 

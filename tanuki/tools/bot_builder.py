@@ -3,7 +3,7 @@ from typing import ClassVar
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.models import MODEL_CHOICES, MODEL_NAMES, MODELS
-from tanuki.proto.bot import BotRegistryProtocol
+from tanuki.proto import BotRegistryProtocol
 from tanuki.schema.bot import (
     BotBuilderCreate,
     BotBuilderListItem,

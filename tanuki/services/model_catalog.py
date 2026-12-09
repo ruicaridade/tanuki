@@ -6,7 +6,7 @@ from pydantic_ai.providers.bedrock import BedrockProvider
 
 from tanuki.lib.models import MODEL_CHOICES, BotModel
 from tanuki.models.bot import Bot
-from tanuki.proto.agent import ModelCatalogProtocol
+from tanuki.proto import ModelCatalogProtocol
 
 
 class BedrockModelCatalog(ModelCatalogProtocol):

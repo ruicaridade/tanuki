@@ -40,7 +40,6 @@ from tanuki.plugins.slack.router import create_router
 from tanuki.plugins.slack.schema import SlackChallengeDetail, SlackEventCallback, SlackUrlVerification
 from tanuki.plugins.slack.service import SlackService
 from tanuki.plugins.slack.tools import SlackAppTool, SlackTool
-from tanuki.proto.event import EventSinkProtocol
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import (
     BotAvatarChanged,
@@ -57,9 +56,8 @@ from tanuki.schema.events.bot import (
 from tanuki.schema.events.tanuki import TanukiStarted
 from tanuki.schema.subscription import SubscriptionFilter
 from tanuki.schema.turn import TurnInput
-from tanuki.services.avatar_renderers.resvg import ResvgAvatarRenderer
-from tanuki.services.event_sinks.store import StoreEventSink
-from tanuki.services.secret_seals.fernet import FernetSecretSeal
+from tanuki.services.events import EventSink
+from tanuki.services.secrets import SecretSeal
 from tanuki.tools.base import Tool
 
 TIMESTAMP_HEADER = "X-Slack-Request-Timestamp"
@@ -104,14 +102,14 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
 
     @override
     def tools(self, db: AsyncSession, runtime: TanukiRuntime) -> list[Tool]:
-        events = StoreEventSink(db=db, store=runtime.event_store)
+        events = EventSink(db=db, store=runtime.event_store)
         slack = self.service(db=db, events=events)
         return [
             SlackTool(messenger=slack),
             SlackAppTool(registry=build_bot_service(db=db, runtime=runtime, events=events), apps=slack),
         ]
 
-    def service(self, db: AsyncSession, events: EventSinkProtocol) -> SlackService:
+    def service(self, db: AsyncSession, events: EventSink) -> SlackService:
         settings = self.runtime.settings
 
         if self.client is None:
@@ -120,18 +118,17 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
         return SlackService(
             db=db,
             api=SlackApiService(client=self.client),
-            secrets=FernetSecretSeal(key=settings.secret_key),
+            secrets=SecretSeal(key=settings.secret_key),
             public_url=settings.public_url,
             events=events,
-            lookup=self.runtime.event_lookup,
+            store=self.runtime.event_store,
             hop_limit=settings.hop_limit,
             subscriptions=build_subscriptions(db=db, runtime=self.runtime),
-            renderer=ResvgAvatarRenderer(),
         )
 
     @override
     async def receive(self, request: Request, db: AsyncSession) -> Ingress:
-        slack = self.service(db=db, events=StoreEventSink(db=db, store=self.runtime.event_store))
+        slack = self.service(db=db, events=EventSink(db=db, store=self.runtime.event_store))
         envelope = await slack.verify_event(
             body=await read_body(request=request, limit=BODY_LIMIT),
             timestamp=request.headers.get(TIMESTAMP_HEADER),
@@ -154,34 +151,34 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
         if not isinstance(event, SlackMessageReceived):
             raise SlackEventError
 
-        slack = self.service(db=db, events=StoreEventSink(db=db, store=self.runtime.event_store))
+        slack = self.service(db=db, events=EventSink(db=db, store=self.runtime.event_store))
         return await slack.compose_turn(message=event, bot=bot)
 
     @override
     async def can_observe(self, db: AsyncSession, bot: Bot, event_filter: SubscriptionFilter) -> str | None:
-        slack = self.service(db=db, events=StoreEventSink(db=db, store=self.runtime.event_store))
+        slack = self.service(db=db, events=EventSink(db=db, store=self.runtime.event_store))
         return await slack.check_observation(bot=bot, event_filter=event_filter)
 
     @hook(TanukiStarted)
     async def sync_apps(self, event: TanukiStarted, context: HookContext) -> None:
-        await self.service(db=context.db, events=context).sync_apps()
+        await self.service(db=context.db, events=context.events).sync_apps()
 
     @hook(BotUpdated)
     async def update_apps(self, event: BotUpdated, context: HookContext) -> None:
-        await self.service(db=context.db, events=context).update_bot_apps(bot_id=event.bot_id)
+        await self.service(db=context.db, events=context.events).update_bot_apps(bot_id=event.bot_id)
 
     @hook(BotAvatarChanged)
     async def update_icons(self, event: BotAvatarChanged, context: HookContext) -> None:
-        slack = self.service(db=context.db, events=context)
+        slack = self.service(db=context.db, events=context.events)
         await slack.update_bot_icons(bot_id=event.bot_id, avatar=event.avatar)
 
     @hook(BotDeleted)
     async def delete_apps(self, event: BotDeleted, context: HookContext) -> None:
-        await self.service(db=context.db, events=context).delete_bot_apps(bot_id=event.bot_id)
+        await self.service(db=context.db, events=context.events).delete_bot_apps(bot_id=event.bot_id)
 
     @hook(SlackAppInstalled)
     async def subscribe_defaults(self, event: SlackAppInstalled, context: HookContext) -> None:
-        await self.service(db=context.db, events=context).subscribe_defaults(
+        await self.service(db=context.db, events=context.events).subscribe_defaults(
             bot_id=event.bot_id, team_id=event.team_id, bot_user_id=event.bot_user_id
         )
 
@@ -192,7 +189,7 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
         if origin.thread_root is None:
             return
 
-        shown = await self.service(db=context.db, events=context).show_typing(
+        shown = await self.service(db=context.db, events=context.events).show_typing(
             bot_id=event.bot_id,
             team_id=origin.team_id,
             channel_id=origin.channel_id,
@@ -200,7 +197,7 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
         )
 
         if shown:
-            await context.emit(
+            await context.events.emit(
                 event=SlackTypingExpired(
                     request_id=event.id,
                     bot_id=event.bot_id,
@@ -214,19 +211,19 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
 
     @hook(SlackTypingExpired, attempts=1)
     async def keep_typing(self, event: SlackTypingExpired, context: HookContext) -> None:
-        ended = await context.events.exists_caused(
+        ended = await context.store.exists_caused(
             db=context.db, causation_id=event.request_id, event_types=TURN_ENDINGS
         )
 
         if ended or event.refreshes >= TYPING_REFRESHES:
             return
 
-        shown = await self.service(db=context.db, events=context).show_typing(
+        shown = await self.service(db=context.db, events=context.events).show_typing(
             bot_id=event.bot_id, team_id=event.team_id, channel_id=event.channel_id, thread_ts=event.thread_ts
         )
 
         if shown:
-            await context.emit(
+            await context.events.emit(
                 event=SlackTypingExpired(
                     request_id=event.request_id,
                     bot_id=event.bot_id,
@@ -241,7 +238,7 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
     @hook(BotTurnCompleted, when=_answers_slack)
     async def post_reply(self, event: BotTurnCompleted, context: HookContext) -> None:
         origin = await self._origin(event=event, context=context)
-        slack = self.service(db=context.db, events=context)
+        slack = self.service(db=context.db, events=context.events)
 
         if event.silent:
             await self._clear_typing(slack=slack, event=event, origin=origin)
@@ -258,7 +255,7 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
     @hook(BotTurnFailed, when=_answers_slack)
     async def apologise(self, event: BotTurnFailed, context: HookContext) -> None:
         origin = await self._origin(event=event, context=context)
-        await self.service(db=context.db, events=context).post_message(
+        await self.service(db=context.db, events=context.events).post_message(
             bot_id=event.bot_id,
             team_id=origin.team_id,
             channel_id=origin.channel_id,
@@ -273,7 +270,7 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
     )
     async def mark_hop_limit(self, event: BotTurnSkipped, context: HookContext) -> None:
         origin = await self._origin(event=event, context=context)
-        slack = self.service(db=context.db, events=context)
+        slack = self.service(db=context.db, events=context.events)
         await self._clear_typing(slack=slack, event=event, origin=origin)
         await slack.add_reaction(
             bot_id=event.bot_id,
@@ -285,7 +282,7 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
 
     @hook(SlackMessageRequested)
     async def post_requested(self, event: SlackMessageRequested, context: HookContext) -> None:
-        await self.service(db=context.db, events=context).post_message(
+        await self.service(db=context.db, events=context.events).post_message(
             bot_id=event.bot_id,
             team_id=event.team_id,
             channel_id=event.channel_id,
@@ -294,7 +291,7 @@ class SlackPlugin(Plugin, EventSource, TurnSource, Observer):
         )
 
     async def _origin(self, event: BotTurnEvent, context: HookContext) -> SlackMessageReceived:
-        origin = await context.events.get_event(db=context.db, event_id=event.origin_event_id)
+        origin = await context.store.get_event(db=context.db, event_id=event.origin_event_id)
 
         if not isinstance(origin, SlackMessageReceived):
             raise Fail(reason="the Slack message that started this turn is gone")

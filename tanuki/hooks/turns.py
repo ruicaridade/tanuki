@@ -6,7 +6,7 @@ from tanuki.errors.base import TanukiError
 from tanuki.lib.dependencies import build_bot_service, build_conversation
 from tanuki.lib.plugin import Fail, HookContext, Plugin, Retry, hook
 from tanuki.lib.prompts import TURN_CONTEXT_TEMPLATE, render
-from tanuki.proto.subscription import SubscriptionRunProtocol
+from tanuki.proto import SubscriptionRunProtocol
 from tanuki.queries import subscription as subscriptions
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.bot import (
@@ -48,7 +48,7 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
             return
 
         subscription = await subscriptions.get_subscription(db=context.db, subscription_id=subscription_id)
-        bot = await build_bot_service(db=context.db, runtime=self.runtime, events=context).find_bot(
+        bot = await build_bot_service(db=context.db, runtime=self.runtime, events=context.events).find_bot(
             bot_id=subscription.bot_id
         )
         origin_plugin = self.runtime.plugin_registry.owner(event_type=event.type)
@@ -56,7 +56,7 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
         if bot is None or origin_plugin is None:
             return
 
-        await context.emit(
+        await context.events.emit(
             event=BotTurnRequested(
                 bot_id=bot.id,
                 origin_event_id=event.id,
@@ -73,11 +73,11 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
 
     @hook(BotTurnRequested, keys=_turn_keys)
     async def run_turn(self, event: BotTurnRequested, context: HookContext) -> None:
-        conversation = build_conversation(db=context.db, runtime=self.runtime, events=context)
-        bot = await build_bot_service(db=context.db, runtime=self.runtime, events=context).find_bot(
+        conversation = build_conversation(db=context.db, runtime=self.runtime, events=context.events)
+        bot = await build_bot_service(db=context.db, runtime=self.runtime, events=context.events).find_bot(
             bot_id=event.bot_id
         )
-        origin = await context.events.get_event(db=context.db, event_id=event.origin_event_id)
+        origin = await context.store.get_event(db=context.db, event_id=event.origin_event_id)
         source = self.runtime.plugin_registry.turn_source(name=event.origin_plugin)
         hop_limit = self.runtime.settings.hop_limit
 
@@ -105,7 +105,7 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
                     origin=origin,
                     origin_plugin=event.origin_plugin,
                     connected=await conversation.subscriptions.connected_plugins(bot=bot),
-                    events=context,
+                    events=context.events,
                 ),
                 system_context=render(
                     template=TURN_CONTEXT_TEMPLATE,
@@ -125,7 +125,7 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
             await self._retry_or_fail(event=event, context=context, reason=EMPTY_REPLY)
             return
 
-        await context.emit(
+        await context.events.emit(
             event=BotTurnCompleted(
                 bot_id=event.bot_id,
                 origin_event_id=event.origin_event_id,
@@ -139,7 +139,7 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
         )
 
     async def _skip(self, event: BotTurnRequested, context: HookContext, reason: TurnSkipReason) -> None:
-        await context.emit(
+        await context.events.emit(
             event=BotTurnSkipped(
                 bot_id=event.bot_id,
                 origin_event_id=event.origin_event_id,
@@ -154,7 +154,7 @@ class TurnsPlugin(Plugin, SubscriptionRunProtocol):
         if not context.final_attempt:
             raise Retry(reason=reason)
 
-        await context.emit(
+        await context.events.emit(
             event=BotTurnFailed(
                 bot_id=event.bot_id,
                 origin_event_id=event.origin_event_id,

@@ -20,7 +20,7 @@ from pydantic_ai.workspaces import (
 )
 from pydantic_ai.workspaces.protocol import validate_timeout
 
-from tanuki.proto.agent import SandboxProtocol
+from tanuki.proto import SandboxProtocol
 
 if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore import BedrockAgentCoreClient
