@@ -22,13 +22,14 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 ## Events
 
 - Everything that happens is an `Event` appended to the event store; `tanuki/lib/dispatcher.py` runs the hooks that match it inside the API process. Never start other background loops; react to an event or a `Schedule` instead.
+- A hook binds a function to an event. `tanuki/lib/hooks.py` matches, plans and runs every hook the same way whatever declared it: a `HookSource` yields `Hook`s, from `@hook` methods on a `Hooks` class or from subscriptions, which are hooks declared in data.
 - Name event types `<source>.<noun>.<past participle>`, as in `bot.turn.completed`. Events are frozen; give an event a `key` when a retry or a second replica could emit it twice.
-- Hooks are `@hook(EventType, when=..., keys=..., attempts=...)` methods on a plugin taking `(event, context)`. Delivery is at least once, so hooks must tolerate running twice. Emit follow-ups with `context.events.emit` so they commit with the hook and carry its causation, correlation and trace; raise `Retry` or `Fail` to control what happens next.
+- Declare a hook as an `@hook(EventType, when=..., keys=..., attempts=...)` method taking `(event, context)` on a `Hooks` class: core's in `tanuki/hooks`, registered by `Tanuki`, or a plugin. Delivery is at least once, so hooks must tolerate running twice. Emit follow-ups with `context.events.emit` so they commit with the hook and carry its causation, correlation and trace; raise `Retry` or `Fail` to control what happens next.
 - Bots react to `Conversational` events through subscriptions, data-defined hooks that start a turn. Plugins never start turns themselves.
 
 ## Plugins
 
-- A plugin is a `Plugin` subclass registered as an instance in `tanuki/main.py`. Core never imports a plugin. Core hooks are plugins too, in `tanuki/hooks`.
+- A plugin is a `Plugin` subclass registered as an instance in `tanuki/main.py`: an integration someone running Tanuki adds, drops or swaps. Core never imports a plugin, and core code is never a plugin.
 - An integration lives entirely in `tanuki/plugins/<name>/`: its models, queries, schema, events, errors, protos, services, prompts, router and tools. Its tables join the shared migration tree and never hold a foreign key to core tables.
 - A capability a bot uses through tools, such as Slack, the browser or memory, is a plugin. Its `turn` context manager runs around every turn and yields a `PluginTurn` with that turn's tools, a system prompt section and skill directories; it releases what it opened on exit, and reads `PluginTurn.messages` after the yield to see what the turn added. Only bot building, profiles and subscriptions stay core tools.
 - Ingress goes through `POST /events/<plugin>` to the plugin's `EventSource.receive`, which only verifies and parses. Other routes go under `/plugins/<name>`.

@@ -5,8 +5,9 @@ from typing import ClassVar, override
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.lib.hooks import HookContext, hook
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
-from tanuki.lib.plugin import HookContext, Plugin, PluginTurn, hook
+from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.prompts import render, template_environment
 from tanuki.plugins.memory.schema import PLUGIN_NAME
 from tanuki.plugins.memory.service import MemoryService

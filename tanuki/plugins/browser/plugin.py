@@ -8,7 +8,8 @@ from aiobotocore.session import AioSession
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
-from tanuki.lib.plugin import HookContext, Plugin, PluginTurn, hook
+from tanuki.lib.hooks import HookContext, hook
+from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.plugins.browser import queries
