@@ -22,9 +22,10 @@ from pydantic_ai_harness import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.bot import BotTurnError
+from tanuki.errors.plugin import PluginEnvironmentConflictError
 from tanuki.errors.session import SessionConflictError
 from tanuki.lib.memory import private_memory_actor
-from tanuki.lib.plugin import Plugin
+from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.lib.skills import PACKAGE, SKILL_NAMES, SKILLS
 from tanuki.lib.usage import UsageMeter, record_usage
@@ -121,6 +122,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 await stack.enter_async_context(plugin.turn(db=self.db, context=context))
                 for plugin in self.plugins
             ]
+            environment = _environment(plugins=self.plugins, turns=turns)
             agent = Agent[None, str](
                 model=selected.model,
                 model_settings=selected.settings,
@@ -140,7 +142,11 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 ],
                 capabilities=[
                     meter,
-                    *_capabilities(bot=bot, skills=[skill for turn in turns for skill in turn.skills]),
+                    *_capabilities(
+                        bot=bot,
+                        skills=[skill for turn in turns for skill in turn.skills],
+                        environment=environment,
+                    ),
                 ],
             )
 
@@ -188,7 +194,24 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         return session
 
 
-def _capabilities(bot: Bot, skills: list[Path]) -> list[AbstractCapability[None]]:
+def _environment(plugins: Sequence[Plugin], turns: Sequence[PluginTurn]) -> dict[str, str]:
+    merged: dict[str, str] = {}
+    owners: dict[str, str] = {}
+
+    for plugin, turn in zip(plugins, turns, strict=True):
+        for name, value in turn.environment.items():
+            if name in owners:
+                raise PluginEnvironmentConflictError(name=name, plugins=(owners[name], plugin.name))
+
+            merged[name] = value
+            owners[name] = plugin.name
+
+    return merged
+
+
+def _capabilities(
+    bot: Bot, skills: list[Path], environment: dict[str, str]
+) -> list[AbstractCapability[None]]:
     builtin = set(bot.config.builtin_tools)
     capabilities: list[AbstractCapability[None]] = [
         TieredCompaction(
@@ -207,7 +230,7 @@ def _capabilities(bot: Bot, skills: list[Path]) -> list[AbstractCapability[None]
         capabilities.append(Planning())
 
     if _shell(bot=bot):
-        capabilities.append(Shell(tools=SHELL_TOOLS))
+        capabilities.append(Shell(tools=SHELL_TOOLS, env=environment or None))
 
     if file_tools := _file_tools(bot=bot):
         capabilities.append(FileSystem(tools=file_tools))

@@ -31,6 +31,7 @@ class PluginTurn:
     tools: list[Tool] = field(default_factory=list)
     instructions: str | None = None
     skills: list[Path] = field(default_factory=list)
+    environment: dict[str, str] = field(default_factory=dict)
     messages: list[ModelMessage] = field(default_factory=list)
 
 

@@ -15,6 +15,14 @@ class PluginRegistrationError(TanukiError):
     pass
 
 
+class PluginEnvironmentConflictError(TanukiError):
+    def __init__(self, name: str, plugins: tuple[str, str]) -> None:
+        held, offered = plugins
+        super().__init__(f"plugins {held!r} and {offered!r} both set the environment variable {name!r}")
+        self.name = name
+        self.plugins = plugins
+
+
 class PayloadTooLargeError(HttpError):
     status_code = status.HTTP_413_CONTENT_TOO_LARGE
 

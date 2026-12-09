@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.errors.identity import UnauthenticatedError
+from tanuki.errors.identity import AdminRequiredError, UnauthenticatedError
 from tanuki.lib.database import CurrentDatabaseState, Database
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.state import CurrentRuntime
@@ -110,6 +110,16 @@ async def get_current_user(request: Request, runtime: CurrentRuntime, identities
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]
+
+
+async def get_admin_user(user: CurrentUser, identities: IdentityDep) -> User:
+    if not identities.is_admin(user=user):
+        raise AdminRequiredError(email=user.email)
+
+    return user
+
+
+AdminUser = Annotated[User, Depends(get_admin_user)]
 
 
 def get_bot_registry(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> BotRegistryProtocol:
