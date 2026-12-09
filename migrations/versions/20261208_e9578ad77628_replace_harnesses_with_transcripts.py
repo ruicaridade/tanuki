@@ -28,7 +28,6 @@ def upgrade() -> None:
         sa.Column("bot_id", sa.Uuid(), nullable=False),
         sa.Column("memory_actor_id", sa.String(length=100), nullable=False),
         sa.Column("context", postgresql.JSONB(), server_default=sa.text("'[]'::jsonb"), nullable=False),
-        sa.Column("message_count", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("workspace_id", sa.String(length=100), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
@@ -41,9 +40,11 @@ def upgrade() -> None:
         "ix_bot_sessions_bot_id_memory_actor_id", "bot_sessions", ["bot_id", "memory_actor_id"], unique=False
     )
     op.create_table(
-        "bot_session_messages",
+        "memory_messages",
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column("session_id", sa.String(length=100), nullable=False),
+        sa.Column("bot_id", sa.Uuid(), nullable=False),
+        sa.Column("memory_actor_id", sa.String(length=100), nullable=False),
         sa.Column("position", sa.Integer(), nullable=False),
         sa.Column(
             "role",
@@ -59,21 +60,17 @@ def upgrade() -> None:
             nullable=False,
         ),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.text("now()"), nullable=False),
-        sa.ForeignKeyConstraint(
-            ["session_id"],
-            ["bot_sessions.id"],
-            name=op.f("fk_bot_session_messages_session_id_bot_sessions"),
-            ondelete="CASCADE",
-        ),
-        sa.PrimaryKeyConstraint("id", name=op.f("pk_bot_session_messages")),
-        sa.UniqueConstraint("session_id", "position", name=op.f("uq_bot_session_messages_session_id")),
+        sa.PrimaryKeyConstraint("id", name=op.f("pk_memory_messages")),
+        sa.UniqueConstraint("session_id", "position", name=op.f("uq_memory_messages_session_id")),
     )
     op.create_index(
-        "ix_bot_session_messages_search",
-        "bot_session_messages",
-        ["search"],
+        "ix_memory_messages_bot_id_memory_actor_id",
+        "memory_messages",
+        ["bot_id", "memory_actor_id"],
         unique=False,
-        postgresql_using="gin",
+    )
+    op.create_index(
+        "ix_memory_messages_search", "memory_messages", ["search"], unique=False, postgresql_using="gin"
     )
     op.create_table(
         "browser_sessions",
@@ -124,7 +121,8 @@ def downgrade() -> None:
     op.add_column("bots", sa.Column("failure_reason", sa.TEXT(), nullable=True))
     op.drop_index(op.f("ix_browser_sessions_bot_id"), table_name="browser_sessions")
     op.drop_table("browser_sessions")
-    op.drop_index("ix_bot_session_messages_search", table_name="bot_session_messages", postgresql_using="gin")
-    op.drop_table("bot_session_messages")
+    op.drop_index("ix_memory_messages_search", table_name="memory_messages", postgresql_using="gin")
+    op.drop_index("ix_memory_messages_bot_id_memory_actor_id", table_name="memory_messages")
+    op.drop_table("memory_messages")
     op.drop_index("ix_bot_sessions_bot_id_memory_actor_id", table_name="bot_sessions")
     op.drop_table("bot_sessions")

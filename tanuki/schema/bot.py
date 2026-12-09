@@ -6,8 +6,10 @@ from pydantic import ConfigDict, Field, StringConstraints
 
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.base import Schema, describe_choices
-from tanuki.schema.transcript import BotSessionId
 
+BotSessionId = Annotated[
+    str, StringConstraints(min_length=1, max_length=100, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
+]
 BotName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_]{0,31}$")]
 BotDisplayName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=35)]
 BotDescription = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]

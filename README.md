@@ -1,6 +1,6 @@
 # Tanuki
 
-Tanuki runs AI bots with PydanticAI on Amazon Bedrock. Each bot is a row in Tanuki's database, and Tanuki keeps every conversation's transcript in Postgres for bots to search. The built-in `geppetto` bot creates bots through conversation. Tanuki records what happens as events and lets bots subscribe to them, with Slack as the first plugin.
+Tanuki runs AI bots with PydanticAI on Amazon Bedrock. Each bot is a row in Tanuki's database, and its memory plugin keeps every conversation's transcript in Postgres for bots to search. The built-in `geppetto` bot creates bots through conversation. Tanuki records what happens as events and lets bots subscribe to them, with Slack as the first plugin.
 
 ## Setup
 

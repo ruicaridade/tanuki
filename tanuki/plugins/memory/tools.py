@@ -1,11 +1,21 @@
-from tanuki.schema.transcript import TranscriptExcerpt, TranscriptMatch, TranscriptRead, TranscriptSearch
-from tanuki.services.transcripts import TranscriptStore
+from typing import ClassVar
+
+from tanuki.plugins.memory.schema import (
+    PLUGIN_NAME,
+    TranscriptExcerpt,
+    TranscriptMatch,
+    TranscriptRead,
+    TranscriptSearch,
+)
+from tanuki.plugins.memory.service import MemoryService
 from tanuki.tools.base import Tool, ToolContext, tool
 
 
 class MemoryTool(Tool):
-    def __init__(self, transcripts: TranscriptStore) -> None:
-        self.transcripts = transcripts
+    plugin: ClassVar[str] = PLUGIN_NAME
+
+    def __init__(self, memory: MemoryService) -> None:
+        self.memory = memory
 
     @tool(
         "Search everything you remember: the full transcripts of your past conversations, including this "
@@ -14,7 +24,7 @@ class MemoryTool(Tool):
         "words before deciding you don't know something."
     )
     async def search_memory(self, context: ToolContext, search: TranscriptSearch) -> list[TranscriptMatch]:
-        return await self.transcripts.search(
+        return await self.memory.search(
             bot=context.bot, memory_actor_id=context.memory_actor_id, query=search.query, limit=search.limit
         )
 
@@ -23,7 +33,7 @@ class MemoryTool(Tool):
         "Positions start at 0; total says how many messages the conversation has."
     )
     async def read_conversation(self, context: ToolContext, target: TranscriptRead) -> TranscriptExcerpt:
-        return await self.transcripts.read(
+        return await self.memory.read(
             bot=context.bot,
             memory_actor_id=context.memory_actor_id,
             session_id=target.conversation_id,
