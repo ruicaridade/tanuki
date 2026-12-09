@@ -5,7 +5,7 @@ from datetime import datetime, timedelta
 from opentelemetry.trace import SpanKind, Status, StatusCode
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.plugin import Fail, HookContext, Retry
+from tanuki.lib.hooks import Fail, HookContext, Retry
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.tracing import event_span
 from tanuki.queries.event import NOTIFY_CHANNEL
@@ -89,7 +89,7 @@ class Dispatcher:
             slots.release()
 
     async def _invoke(self, claim: InvocationClaim) -> None:
-        handler = self.runtime.plugin_registry.resolve(handler=claim.handler)
+        found = self.runtime.hooks.resolve(name=claim.handler)
         linked = claim.attempt > 1 or utc_now() - claim.event.occurred_at > LINK_AFTER
         reason: str
         retry_at: datetime | None = None
@@ -114,10 +114,10 @@ class Dispatcher:
                 )
 
                 try:
-                    if handler is None:
-                        raise Fail(reason=f"no handler is registered as {claim.handler!r}")
+                    if found is None:
+                        raise Fail(reason=f"no hook is registered as {claim.handler!r}")
 
-                    await handler(claim.event, context)
+                    await found.run(claim.event, context)
                     await self.runtime.event_store.complete(db=db, claim=claim)
                     await db.commit()
                     return

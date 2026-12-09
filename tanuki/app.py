@@ -11,12 +11,14 @@ from aiobotocore.session import AioSession
 from fastapi import FastAPI
 from pydantic_ai.providers.bedrock import BedrockProvider
 
-from tanuki.hooks.archive import ArchivePlugin
-from tanuki.hooks.bots import BotsPlugin
-from tanuki.hooks.turns import TurnsPlugin
+from tanuki.hooks.archive import ArchiveHooks
+from tanuki.hooks.bots import BotHooks
+from tanuki.hooks.subscriptions import SubscriptionHooks
+from tanuki.hooks.turns import TurnHooks
 from tanuki.lib.access_log import SecretQueryFilter
 from tanuki.lib.database import create_engine, create_session_factory
 from tanuki.lib.dispatcher import Dispatcher
+from tanuki.lib.hooks import DeclaredHooks, HookRegistry
 from tanuki.lib.logs import configure_logging
 from tanuki.lib.migrations import read_migration_heads
 from tanuki.lib.plugin import Plugin
@@ -44,12 +46,19 @@ class Tanuki:
         self.settings = settings or TanukiSettings()
         self.version = self.settings.version or f"dev-{uuid7().hex}"
         self.registry = PluginRegistry()
+        self.declared = DeclaredHooks()
+        turns = TurnHooks()
+        self.core = (BotHooks(), turns, ArchiveHooks())
+        self.hooks = HookRegistry(
+            sources=[self.declared, SubscriptionHooks(catalog=self.registry, turns=turns)]
+        )
 
-        for plugin in (BotsPlugin(), TurnsPlugin(), ArchivePlugin()):
-            self.register(plugin=plugin)
+        for hooks in self.core:
+            self.declared.add(hooks=hooks)
 
     def register(self, plugin: Plugin) -> None:
         self.registry.register(plugin=plugin)
+        self.declared.add(hooks=plugin)
 
     def api(self) -> FastAPI:
         app = FastAPI(title="Tanuki", version=self.version, lifespan=self._lifespan)
@@ -108,7 +117,7 @@ class Tanuki:
                 timeout=settings.sandbox_timeout,
             )
             store = EventStore(
-                matcher=self.registry,
+                matcher=self.hooks,
                 lease=timedelta(seconds=settings.turn_timeout * LEASE_TURNS),
                 claim_lock_key=settings.claim_lock_key,
             )
@@ -122,7 +131,11 @@ class Tanuki:
                 archive=archive,
                 event_store=store,
                 plugin_registry=self.registry,
+                hooks=self.hooks,
             )
+
+            for hooks in self.core:
+                hooks.bind(runtime=runtime)
 
             for plugin in self.registry.plugins.values():
                 plugin.bind(runtime=runtime)
@@ -138,7 +151,9 @@ class Tanuki:
             dispatcher = Dispatcher(runtime=runtime, concurrency=settings.dispatch_concurrency)
             background = [
                 asyncio.create_task(dispatcher.run(stopping=stopping)),
-                asyncio.create_task(Scheduler(runtime=runtime).run(stopping=stopping)),
+                asyncio.create_task(
+                    Scheduler(runtime=runtime, schedules=self.declared.schedules).run(stopping=stopping)
+                ),
             ]
 
             try:

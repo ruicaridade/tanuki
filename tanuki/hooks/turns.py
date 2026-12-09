@@ -1,12 +1,11 @@
 import hashlib
-from typing import ClassVar, override
+from typing import ClassVar
 from uuid import UUID
 
 from tanuki.errors.base import TanukiError
 from tanuki.lib.dependencies import build_bot_service, build_conversation
-from tanuki.lib.plugin import Fail, HookContext, Plugin, Retry, hook
+from tanuki.lib.hooks import Fail, HookContext, Hooks, Retry, hook
 from tanuki.lib.prompts import TURN_CONTEXT_TEMPLATE, render
-from tanuki.proto import SubscriptionRunProtocol
 from tanuki.queries import subscription as subscriptions
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.bot import (
@@ -30,16 +29,9 @@ def _turn_keys(event: BotTurnRequested) -> list[ConcurrencyKey]:
     ]
 
 
-class TurnsPlugin(Plugin, SubscriptionRunProtocol):
+class TurnHooks(Hooks):
     name: ClassVar[str] = "turns"
-    events: ClassVar[tuple[type[Event], ...]] = (
-        BotTurnRequested,
-        BotTurnCompleted,
-        BotTurnSkipped,
-        BotTurnFailed,
-    )
 
-    @override
     async def request_turn(self, subscription_id: UUID, event: Event, context: HookContext) -> None:
         if not isinstance(event, Conversational):
             raise Fail(reason=f"{event.type} can't start a turn")

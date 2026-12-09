@@ -2,13 +2,13 @@ from datetime import timedelta
 from typing import ClassVar
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.plugin import HookContext, Plugin, Schedule, hook
+from tanuki.lib.hooks import HookContext, Hooks, Schedule, hook
 from tanuki.schema.events.tanuki import ScheduleFired
 
 ARCHIVE_SCHEDULE = "archive"
 
 
-class ArchivePlugin(Plugin):
+class ArchiveHooks(Hooks):
     name: ClassVar[str] = "archive"
     schedules: ClassVar[tuple[Schedule, ...]] = (Schedule(name=ARCHIVE_SCHEDULE, every=timedelta(hours=1)),)
 

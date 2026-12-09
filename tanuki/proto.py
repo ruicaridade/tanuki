@@ -1,5 +1,5 @@
 from abc import abstractmethod
-from typing import TYPE_CHECKING, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
 
 from pydantic_ai.workspaces import WorkspaceBackend
@@ -15,7 +15,7 @@ from tanuki.schema.subscription import SubscriptionCreate, SubscriptionTypeListI
 from tanuki.schema.turn import TurnReply
 
 if TYPE_CHECKING:
-    from tanuki.lib.plugin import HookContext, Observer
+    from tanuki.lib.plugin import Observer
     from tanuki.tools.base import ToolContext
 
 
@@ -104,9 +104,3 @@ class SubscriptionManageProtocol(Protocol):
 
     @abstractmethod
     async def connected_plugins(self, bot: Bot) -> frozenset[str]: ...
-
-
-@runtime_checkable
-class SubscriptionRunProtocol(Protocol):
-    @abstractmethod
-    async def request_turn(self, subscription_id: UUID, event: Event, context: HookContext) -> None: ...

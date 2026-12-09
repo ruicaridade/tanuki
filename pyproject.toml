@@ -68,7 +68,7 @@ ban-relative-imports = "all"
 "migrations/versions/*.py" = ["ERA001"]
 "tanuki/routers/*.py" = ["FAST003"]
 "tanuki/plugins/*/router.py" = ["FAST003"]
-"tanuki/lib/plugin.py" = ["N818"]
+"tanuki/lib/hooks.py" = ["N818"]
 "scripts/*.py" = ["E501"]
 
 [tool.ty.environment]

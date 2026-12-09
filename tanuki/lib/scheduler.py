@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import logging
+from collections.abc import Mapping
 from datetime import timedelta
 
 from tanuki.lib.clock import utc_now
@@ -13,8 +14,9 @@ logger = logging.getLogger(__name__)
 
 
 class Scheduler:
-    def __init__(self, runtime: TanukiRuntime) -> None:
+    def __init__(self, runtime: TanukiRuntime, schedules: Mapping[str, timedelta]) -> None:
         self.runtime = runtime
+        self.schedules = schedules
 
     async def run(self, stopping: asyncio.Event) -> None:
         while not stopping.is_set():
@@ -31,7 +33,7 @@ class Scheduler:
                 slot=int(now.timestamp() // every.total_seconds()),
                 key=f"{ScheduleFired.type}:{name}:{int(now.timestamp() // every.total_seconds())}",
             )
-            for name, every in self.runtime.plugin_registry.schedules.items()
+            for name, every in self.schedules.items()
         ]
 
         if not fired:
