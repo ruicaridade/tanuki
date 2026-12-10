@@ -32,10 +32,11 @@ make migrate
 make run
 ```
 
-Tanuki listens on <http://127.0.0.1:7434>. Talk to `geppetto`:
+Tanuki listens on <http://127.0.0.1:7434>. Talk to `geppetto`, then read its reply with the returned `message_id` once `status` is `completed`, and send the returned `session_id` with the next message to continue:
 
 ```sh
 curl -X POST http://127.0.0.1:7434/bots/geppetto/messages -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{"text": "I need a bot that reviews launch invites"}'
+curl http://127.0.0.1:7434/bots/geppetto/messages/$MESSAGE_ID -H "Authorization: Bearer $TOKEN"
 ```
 
 On Kubernetes:

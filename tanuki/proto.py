@@ -101,10 +101,13 @@ class BotConversationProtocol(Protocol):
     @abstractmethod
     async def send_message(self, bot: Bot, message: BotMessageCreate, user: User) -> BotMessageDetail: ...
 
+    @abstractmethod
+    async def read_message(self, bot: Bot, message_id: UUID, user: User) -> BotMessageDetail: ...
+
 
 class BotTurnProtocol(Protocol):
     @abstractmethod
-    async def take_turn(self, context: ToolContext, system_context: str, text: str) -> TurnReply: ...
+    async def take_turn(self, context: ToolContext, system_context: str | None, text: str) -> TurnReply: ...
 
 
 class SubscriptionCatalogProtocol(Protocol):

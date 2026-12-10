@@ -1,6 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
+from uuid import UUID
 
 from pydantic import ConfigDict, Field, StringConstraints
 
@@ -221,6 +222,16 @@ class BotMessageCreate(Schema):
     text: Annotated[str, StringConstraints(min_length=1, max_length=50000)]
 
 
+class BotMessageStatus(StrEnum):
+    PENDING = "pending"
+    COMPLETED = "completed"
+    SKIPPED = "skipped"
+    FAILED = "failed"
+
+
 class BotMessageDetail(Schema):
+    message_id: UUID
     session_id: str
-    text: str
+    status: BotMessageStatus
+    text: str | None = None
+    reason: str | None = None

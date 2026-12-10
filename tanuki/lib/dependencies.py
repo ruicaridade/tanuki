@@ -72,6 +72,7 @@ def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSi
         events=events,
         turn_timeout=runtime.settings.turn_timeout,
         request_limit=runtime.settings.turn_request_limit,
+        default_concurrency=runtime.settings.default_bot_concurrency,
     )
 
 

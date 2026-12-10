@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import APIRouter, Depends, Response, status
 
 from tanuki.lib.database import Database
@@ -144,11 +146,10 @@ async def delete_grant(bot: OwnedBot, email: UserEmail, access: AccessDep, db: D
 
 @router.post(
     "/{name}/messages",
+    status_code=status.HTTP_202_ACCEPTED,
     responses={
         status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
         status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
-        status.HTTP_409_CONFLICT: {"model": ErrorDetail},
-        status.HTTP_502_BAD_GATEWAY: {"model": ErrorDetail},
     },
 )
 async def send_message(
@@ -158,6 +159,25 @@ async def send_message(
     conversation: BotConversationDep,
     db: Database,
 ) -> BotMessageDetail:
-    reply = await conversation.send_message(bot=bot, message=message, user=user)
+    accepted = await conversation.send_message(bot=bot, message=message, user=user)
     await db.commit()
-    return reply
+    return accepted
+
+
+@router.get(
+    "/{name}/messages/{message_id}",
+    responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
+    },
+)
+async def read_message(
+    bot: UsableBot,
+    message_id: UUID,
+    user: CurrentUser,
+    conversation: BotConversationDep,
+    db: Database,
+) -> BotMessageDetail:
+    found = await conversation.read_message(bot=bot, message_id=message_id, user=user)
+    await db.commit()
+    return found

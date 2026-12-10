@@ -11,6 +11,7 @@ from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
 from tanuki.queries import subscription as subscriptions
 from tanuki.schema.access import BotAccessLevel
+from tanuki.schema.events.api import ApiMessageReceived
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.bot import (
     BotTurnCompleted,
@@ -24,6 +25,7 @@ from tanuki.schema.turn import SILENT_REPLY
 from tanuki.tools.base import ToolContext
 
 EMPTY_REPLY = "the bot returned an empty reply"
+API_ORIGIN = "api"
 
 
 def _turn_keys(event: BotTurnRequested) -> list[ConcurrencyKey]:
@@ -93,14 +95,18 @@ class TurnHooks(Hooks):
             bot_id=event.bot_id
         )
         origin = await context.store.get_event(db=context.db, event_id=event.origin_event_id)
-        source = self.runtime.plugin_registry.turn_source(name=event.origin_plugin)
+        source = (
+            None
+            if event.origin_plugin is None
+            else self.runtime.plugin_registry.turn_source(name=event.origin_plugin)
+        )
         hop_limit = self.runtime.settings.hop_limit
 
         if bot is None:
             await self._skip(event=event, context=context, reason=TurnSkipReason.BOT_MISSING)
             return
 
-        if origin is None or source is None:
+        if origin is None:
             raise Fail(reason="the event that started this turn is gone")
 
         if origin.hops >= hop_limit:
@@ -108,30 +114,25 @@ class TurnHooks(Hooks):
             return
 
         try:
-            turn = await source.compose_turn(db=context.db, event=origin, bot=bot)
+            system_context, text = await self._compose(
+                event=event, origin=origin, source=source, bot=bot, context=context
+            )
             reply = await conversation.take_turn(
                 context=ToolContext(
                     bot=bot,
                     session_id=_session_id(
-                        plugin=event.origin_plugin, bot_id=bot.id, key=event.conversation_key
+                        plugin=event.origin_plugin or API_ORIGIN, bot_id=bot.id, key=event.conversation_key
                     ),
                     actor_id=event.actor_id,
                     memory_actor_id=event.memory_actor_id,
                     initiator_user_id=event.initiator_user_id,
-                    origin=origin,
+                    origin=None if isinstance(origin, ApiMessageReceived) else origin,
                     origin_plugin=event.origin_plugin,
                     connected=await conversation.subscriptions.connected_plugins(bot=bot),
                     events=context.events,
                 ),
-                system_context=render(
-                    template=TURN_CONTEXT_TEMPLATE,
-                    source_context=turn.context,
-                    instruction=event.instruction,
-                    hops=origin.hops,
-                    hop_limit=hop_limit,
-                    silent_reply=SILENT_REPLY,
-                ),
-                text=turn.text,
+                system_context=system_context,
+                text=text,
             )
         except TanukiError as error:
             await self._retry_or_fail(event=event, context=context, reason=str(error))
@@ -155,6 +156,31 @@ class TurnHooks(Hooks):
                 hops=origin.hops + 1,
             ),
         )
+
+    async def _compose(
+        self,
+        event: BotTurnRequested,
+        origin: Event,
+        source: TurnSource | None,
+        bot: Bot,
+        context: HookContext,
+    ) -> tuple[str | None, str]:
+        if isinstance(origin, ApiMessageReceived):
+            return None, origin.text
+
+        if source is None:
+            raise Fail(reason="the plugin that started this turn is gone")
+
+        turn = await source.compose_turn(db=context.db, event=origin, bot=bot)
+        system_context = render(
+            template=TURN_CONTEXT_TEMPLATE,
+            source_context=turn.context,
+            instruction=event.instruction,
+            hops=origin.hops,
+            hop_limit=self.runtime.settings.hop_limit,
+            silent_reply=SILENT_REPLY,
+        )
+        return system_context, turn.text
 
     async def _initiator(
         self, source: TurnSource, event: Conversational, context: HookContext

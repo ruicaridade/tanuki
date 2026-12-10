@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import override
-from uuid import uuid7
+from uuid import UUID, uuid7
 
 from pydantic_ai import Agent
 from pydantic_ai.capabilities import AbstractCapability, Caching, WebFetch
@@ -23,7 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.bot import BotTurnError
 from tanuki.errors.plugin import PluginEnvironmentConflictError
-from tanuki.errors.session import SessionConflictError
+from tanuki.errors.session import BotMessageNotFoundError, SessionConflictError
 from tanuki.lib.memory import private_memory_actor
 from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.prompts import BOT_TEMPLATE, render
@@ -40,7 +40,15 @@ from tanuki.proto import (
     WorkspaceProtocol,
 )
 from tanuki.queries import session as sessions
-from tanuki.schema.bot import BotBuiltinTool, BotMessageCreate, BotMessageDetail
+from tanuki.schema.bot import BotBuiltinTool, BotMessageCreate, BotMessageDetail, BotMessageStatus
+from tanuki.schema.events.api import ApiMessageReceived
+from tanuki.schema.events.bot import (
+    BotTurnCompleted,
+    BotTurnFailed,
+    BotTurnRequested,
+    BotTurnSkipped,
+    TurnDelivery,
+)
 from tanuki.schema.turn import TurnReply, TurnUsage, parse_turn_reply
 from tanuki.services.events import EventSink
 from tanuki.services.model_catalog import ModelCatalog
@@ -73,6 +81,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         events: EventSink,
         turn_timeout: float,
         request_limit: int,
+        default_concurrency: int,
     ) -> None:
         self.models = models
         self.workspace = workspace
@@ -84,26 +93,66 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         self.events = events
         self.turn_timeout = turn_timeout
         self.request_limit = request_limit
+        self.default_concurrency = default_concurrency
 
     @override
     async def send_message(self, bot: Bot, message: BotMessageCreate, user: User) -> BotMessageDetail:
-        session_id = message.session_id or f"tanuki-{uuid7().hex}"
-        context = ToolContext(
-            bot=bot,
-            session_id=session_id,
-            actor_id=user.actor_id,
-            memory_actor_id=private_memory_actor(API_MEMORY_SCOPE, user.actor_id),
-            initiator_user_id=user.id,
-            origin=None,
-            origin_plugin=None,
-            connected=await self.subscriptions.connected_plugins(bot=bot),
-            events=self.events,
+        received = ApiMessageReceived(
+            bot_id=bot.id,
+            user_id=user.id,
+            session_id=message.session_id or f"tanuki-{uuid7().hex}",
+            text=message.text,
         )
-        text, _ = await self._converse(context=context, system_context=None, text=message.text)
-        return BotMessageDetail(session_id=session_id, text=text)
+
+        await self.events.emit(event=received)
+        await self.events.emit(
+            event=BotTurnRequested(
+                causation_id=received.id,
+                correlation_id=received.id,
+                bot_id=bot.id,
+                origin_event_id=received.id,
+                origin_plugin=None,
+                conversation_key=received.conversation_key,
+                delivery=TurnDelivery.ORIGIN,
+                initiator_user_id=user.id,
+                subscription_id=None,
+                actor_id=user.actor_id,
+                memory_actor_id=private_memory_actor(API_MEMORY_SCOPE, user.actor_id),
+                instruction=None,
+                max_concurrency=bot.config.max_concurrency or self.default_concurrency,
+            ),
+        )
+        return BotMessageDetail(
+            message_id=received.id, session_id=received.session_id, status=BotMessageStatus.PENDING
+        )
 
     @override
-    async def take_turn(self, context: ToolContext, system_context: str, text: str) -> TurnReply:
+    async def read_message(self, bot: Bot, message_id: UUID, user: User) -> BotMessageDetail:
+        received = await self.events.store.get_event(db=self.db, event_id=message_id)
+
+        if (
+            not isinstance(received, ApiMessageReceived)
+            or received.bot_id != bot.id
+            or received.user_id != user.id
+        ):
+            raise BotMessageNotFoundError(message_id=message_id)
+
+        detail = BotMessageDetail(
+            message_id=received.id, session_id=received.session_id, status=BotMessageStatus.PENDING
+        )
+
+        match await self.events.store.find_turn_outcome(db=self.db, origin_event_id=received.id):
+            case BotTurnCompleted(text=text):
+                return detail.model_copy(update={"status": BotMessageStatus.COMPLETED, "text": text})
+            case BotTurnSkipped(reason=reason):
+                return detail.model_copy(update={"status": BotMessageStatus.SKIPPED, "reason": reason})
+            case BotTurnFailed(reason=reason):
+                return detail.model_copy(update={"status": BotMessageStatus.FAILED, "reason": reason})
+            case _:
+                return detail
+
+    @override
+    async def take_turn(self, context: ToolContext, system_context: str | None, text: str) -> TurnReply:
         reply, usage = await self._converse(context=context, system_context=system_context, text=text)
         return parse_turn_reply(text=reply, usage=usage)
 

@@ -52,7 +52,7 @@ class BotDeleted(Event):
 class BotTurnEvent(Event):
     bot_id: UUID
     origin_event_id: UUID
-    origin_plugin: str
+    origin_plugin: str | None
     conversation_key: str
     delivery: TurnDelivery
     initiator_user_id: UUID | None = None
@@ -61,7 +61,7 @@ class BotTurnEvent(Event):
 class BotTurnRequested(BotTurnEvent):
     type: ClassVar[str] = "bot.turn.requested"
 
-    subscription_id: UUID
+    subscription_id: UUID | None
     actor_id: str
     memory_actor_id: str
     instruction: str | None

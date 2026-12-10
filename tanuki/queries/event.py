@@ -106,6 +106,35 @@ async def exists_caused_event(db: AsyncSession, causation_id: UUID, event_types:
     return result.scalar_one()
 
 
+async def exists_turn_outcome(db: AsyncSession, origin_event_id: UUID, event_types: Sequence[str]) -> bool:
+    result = await db.execute(
+        select(
+            exists().where(
+                EventRecord.correlation_id == origin_event_id,
+                EventRecord.type.in_(event_types),
+                EventRecord.payload["origin_event_id"].astext == str(origin_event_id),
+            ),
+        ),
+    )
+    return result.scalar_one()
+
+
+async def get_turn_outcome(
+    db: AsyncSession, origin_event_id: UUID, event_types: Sequence[str]
+) -> EventRecord:
+    result = await db.execute(
+        select(EventRecord)
+        .where(
+            EventRecord.correlation_id == origin_event_id,
+            EventRecord.type.in_(event_types),
+            EventRecord.payload["origin_event_id"].astext == str(origin_event_id),
+        )
+        .order_by(EventRecord.occurred_at.desc())
+        .limit(1),
+    )
+    return result.scalar_one()
+
+
 async def exists_bot_turn(db: AsyncSession, event_type: str, bot_id: UUID, conversation_key: str) -> bool:
     result = await db.execute(
         select(

@@ -13,9 +13,10 @@ from tanuki.proto import EventMatchProtocol
 from tanuki.queries import event as records
 from tanuki.queries import lock as locks
 from tanuki.schema.events.base import Event, parse_event
-from tanuki.schema.events.bot import BotTurnCompleted
+from tanuki.schema.events.bot import BotTurnCompleted, BotTurnFailed, BotTurnSkipped
 from tanuki.schema.invocation import ArchivedEvent, ArchivedInvocation, InvocationClaim, InvocationStatus
 
+TURN_OUTCOMES = (BotTurnCompleted.type, BotTurnSkipped.type, BotTurnFailed.type)
 PAYLOAD: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
 
@@ -151,6 +152,18 @@ class EventStore:
 
     async def exists_caused(self, db: AsyncSession, causation_id: UUID, event_types: Sequence[str]) -> bool:
         return await records.exists_caused_event(db=db, causation_id=causation_id, event_types=event_types)
+
+    async def find_turn_outcome(self, db: AsyncSession, origin_event_id: UUID) -> Event | None:
+        if not await records.exists_turn_outcome(
+            db=db, origin_event_id=origin_event_id, event_types=TURN_OUTCOMES
+        ):
+            return None
+
+        return _parse(
+            record=await records.get_turn_outcome(
+                db=db, origin_event_id=origin_event_id, event_types=TURN_OUTCOMES
+            )
+        )
 
     async def exists_bot_turn(self, db: AsyncSession, bot_id: UUID, conversation_key: str) -> bool:
         return await records.exists_bot_turn(
