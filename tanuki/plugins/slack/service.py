@@ -365,7 +365,7 @@ class SlackService(
 
         slack_app = await slack.get_slack_app_for_app_id(db=self.db, app_id=envelope.api_app_id)
 
-        if slack_app.signing_secret_sealed is None:
+        if slack_app.signing_secret_sealed is None or slack_app.workspace.team_id != envelope.team_id:
             raise SlackSignatureError
 
         verifier = SignatureVerifier(signing_secret=self.secrets.open(sealed=slack_app.signing_secret_sealed))
