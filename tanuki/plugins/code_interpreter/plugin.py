@@ -9,7 +9,7 @@ from pydantic_ai.workspaces import WorkspaceBackend
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.plugin import SandboxPlugin
 from tanuki.lib.runtime import TanukiRuntime
-from tanuki.plugins.code_interpreter.service import CodeInterpreterSandbox
+from tanuki.plugins.code_interpreter.service import CodeInterpreterProvisioner, CodeInterpreterSandbox
 from tanuki.plugins.code_interpreter.settings import CodeInterpreterSettings
 
 
@@ -17,16 +17,20 @@ class CodeInterpreterPlugin(SandboxPlugin):
     name: ClassVar[str] = "code_interpreter"
     backend: CodeInterpreterSandbox | None = None
 
+    def __init__(self, internet: bool = False) -> None:
+        self.internet = internet
+
     @asynccontextmanager
     @override
     async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
         settings = CodeInterpreterSettings()
+        identifier = await self._identifier(settings=settings)
 
         async with AioSession().create_client(
             "bedrock-agentcore", config=AioConfig(read_timeout=runtime.settings.turn_timeout)
         ) as client:
             self.backend = CodeInterpreterSandbox(
-                client=client, identifier=settings.identifier, timeout=settings.timeout
+                client=client, identifier=identifier, timeout=settings.timeout, internet=self.internet
             )
 
             try:
@@ -45,6 +49,18 @@ class CodeInterpreterPlugin(SandboxPlugin):
     @override
     def facts(self) -> list[str]:
         return self._started().facts()
+
+    async def _identifier(self, settings: CodeInterpreterSettings) -> str:
+        if not self.internet:
+            return settings.identifier
+
+        async with AioSession().create_client("bedrock-agentcore-control") as control:
+            provisioner = CodeInterpreterProvisioner(
+                client=control,
+                ready_timeout=settings.ready_timeout,
+                poll_interval=settings.ready_poll_interval,
+            )
+            return await provisioner.ensure_public(name=settings.public_name)
 
     def _started(self) -> CodeInterpreterSandbox:
         if self.backend is None:

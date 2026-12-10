@@ -22,15 +22,29 @@ from pydantic_ai.workspaces import (
 )
 from pydantic_ai.workspaces.protocol import validate_timeout
 
+from tanuki.plugins.code_interpreter.errors import CodeInterpreterProvisionError
+
 if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore import BedrockAgentCoreClient
     from types_aiobotocore_bedrock_agentcore.type_defs import CodeInterpreterResultTypeDef
+    from types_aiobotocore_bedrock_agentcore_control import BedrockAgentCoreControlClient
 
 PROVIDER = "agentcore-code-interpreter"
 SECONDS_PER_MINUTE = 60
 WORKING_DIR = "/opt/amazon/genesis1p-tools/var"
 MISSING_RESOURCE = "ResourceNotFoundException"
+CONFLICT = "ConflictException"
 READY = "READY"
+CREATE_FAILED = "CREATE_FAILED"
+GONE = ("DELETING", "DELETED")
+PUBLIC_NETWORK = "PUBLIC"
+CUSTOM_INTERPRETERS = "CUSTOM"
+PUBLIC_DESCRIPTION = "Tanuki bot sandboxes with internet access"
+OFFLINE_FACT = "It has Python 3, Node.js and ripgrep, but no git and no internet access."
+INTERNET_FACT = (
+    "It has Python 3, Node.js and ripgrep, and internet access, so install anything else you need "
+    "with pip or npm. It has no git binary: pip install dulwich and run python -m dulwich instead."
+)
 TIMED_OUT = 124
 KILL_AFTER_SECONDS = 2
 CLIENT_GRACE_SECONDS = 30
@@ -191,10 +205,11 @@ class CodeInterpreterWorkspace(WorkspaceBackend, SupportsCommands, SupportsPlatf
 
 
 class CodeInterpreterSandbox:
-    def __init__(self, client: BedrockAgentCoreClient, identifier: str, timeout: int) -> None:
+    def __init__(self, client: BedrockAgentCoreClient, identifier: str, timeout: int, internet: bool) -> None:
         self.client = client
         self.identifier = identifier
         self.timeout = timeout
+        self.internet = internet
 
     async def attach(self, workspace_id: str | None) -> WorkspaceBackend:
         live = workspace_id is not None and await _alive(
@@ -215,10 +230,75 @@ class CodeInterpreterSandbox:
     def facts(self) -> list[str]:
         return [
             "Your shell and file tools work in a Linux sandbox of your own for this conversation.",
-            "It has Python 3, Node.js and ripgrep, but no git and no internet access.",
+            INTERNET_FACT if self.internet else OFFLINE_FACT,
             f"It ends at most {self.timeout // SECONDS_PER_MINUTE} minutes after it starts, "
             "and its files go with it.",
         ]
+
+
+class CodeInterpreterProvisioner:
+    def __init__(
+        self, client: BedrockAgentCoreControlClient, ready_timeout: float, poll_interval: float
+    ) -> None:
+        self.client = client
+        self.ready_timeout = ready_timeout
+        self.poll_interval = poll_interval
+
+    async def ensure_public(self, name: str) -> str:
+        interpreter_id = await self._find(name=name)
+
+        if interpreter_id is None:
+            interpreter_id = await self._create(name=name)
+
+        return await self._ready(name=name, interpreter_id=interpreter_id)
+
+    async def _find(self, name: str) -> str | None:
+        paginator = self.client.get_paginator("list_code_interpreters")
+
+        async for page in paginator.paginate(type=CUSTOM_INTERPRETERS):
+            for summary in page["codeInterpreterSummaries"]:
+                if summary["name"] == name and summary["status"] not in GONE:
+                    return summary["codeInterpreterId"]
+
+        return None
+
+    async def _create(self, name: str) -> str:
+        try:
+            created = await self.client.create_code_interpreter(
+                name=name,
+                description=PUBLIC_DESCRIPTION,
+                networkConfiguration={"networkMode": PUBLIC_NETWORK},
+            )
+        except ClientError as error:
+            if error.response.get("Error", {}).get("Code") != CONFLICT:
+                raise CodeInterpreterProvisionError(name=name, reason=str(error)) from error
+
+            existing = await self._find(name=name)
+
+            if existing is None:
+                raise CodeInterpreterProvisionError(name=name, reason=str(error)) from error
+
+            return existing
+
+        return created["codeInterpreterId"]
+
+    async def _ready(self, name: str, interpreter_id: str) -> str:
+        async with asyncio.timeout(self.ready_timeout):
+            while True:
+                found = await self.client.get_code_interpreter(codeInterpreterId=interpreter_id)
+
+                if found["networkConfiguration"]["networkMode"] != PUBLIC_NETWORK:
+                    raise CodeInterpreterProvisionError(name=name, reason="it exists without internet access")
+
+                if found["status"] == READY:
+                    return interpreter_id
+
+                if found["status"] == CREATE_FAILED:
+                    raise CodeInterpreterProvisionError(
+                        name=name, reason=found.get("failureReason") or "AWS couldn't create it"
+                    )
+
+                await asyncio.sleep(self.poll_interval)
 
 
 async def _alive(client: BedrockAgentCoreClient, identifier: str, session_id: str) -> bool:

@@ -232,7 +232,7 @@ def build_tanuki() -> Tanuki:
     tanuki = Tanuki()
     tanuki.register(plugin=OidcPlugin())
     tanuki.register(plugin=BedrockPlugin(models=MODELS))
-    tanuki.register(plugin=CodeInterpreterPlugin())
+    tanuki.register(plugin=CodeInterpreterPlugin(internet=True))
     tanuki.register(plugin=MemoryPlugin())
     tanuki.register(plugin=SlackPlugin())
     tanuki.register(plugin=BrowserPlugin())
