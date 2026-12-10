@@ -2,7 +2,7 @@ import hashlib
 from typing import ClassVar
 from uuid import UUID
 
-from tanuki.errors.base import TanukiError
+from tanuki.errors.bot import BotTurnError
 from tanuki.lib.dependencies import build_access, build_bot_service, build_conversation, build_identities
 from tanuki.lib.hooks import Fail, HookContext, Hooks, Retry, hook
 from tanuki.lib.plugin import TurnSource
@@ -114,36 +114,42 @@ class TurnHooks(Hooks):
             return
 
         try:
-            system_context, text = await self._compose(
-                event=event, origin=origin, source=source, bot=bot, context=context
-            )
-            reply = await conversation.take_turn(
-                context=ToolContext(
-                    bot=bot,
-                    session_id=_session_id(
-                        plugin=event.origin_plugin or API_ORIGIN, bot_id=bot.id, key=event.conversation_key
+            async with context.db.begin_nested():
+                system_context, text = await self._compose(
+                    event=event, origin=origin, source=source, bot=bot, context=context
+                )
+                reply = await conversation.take_turn(
+                    context=ToolContext(
+                        bot=bot,
+                        session_id=_session_id(
+                            plugin=event.origin_plugin or API_ORIGIN,
+                            bot_id=bot.id,
+                            key=event.conversation_key,
+                        ),
+                        actor_id=event.actor_id,
+                        memory_actor_id=event.memory_actor_id,
+                        initiator_user_id=event.initiator_user_id,
+                        origin=None if isinstance(origin, ApiMessageReceived) else origin,
+                        origin_plugin=event.origin_plugin,
+                        connected=await conversation.subscriptions.connected_plugins(bot=bot),
+                        events=context.events,
                     ),
-                    actor_id=event.actor_id,
-                    memory_actor_id=event.memory_actor_id,
-                    initiator_user_id=event.initiator_user_id,
-                    origin=None if isinstance(origin, ApiMessageReceived) else origin,
-                    origin_plugin=event.origin_plugin,
-                    connected=await conversation.subscriptions.connected_plugins(bot=bot),
-                    events=context.events,
-                ),
-                system_context=system_context,
-                text=text,
-            )
-        except TanukiError as error:
-            await self._retry_or_fail(event=event, context=context, reason=str(error))
-            return
+                    system_context=system_context,
+                    text=text,
+                )
 
-        if not reply.silent and not reply.text.strip():
-            await self._retry_or_fail(event=event, context=context, reason=EMPTY_REPLY)
+                if not reply.silent and not reply.text.strip():
+                    raise BotTurnError(reason=EMPTY_REPLY, acted=reply.usage.tool_calls > 0)
+        except Fail, Retry:
+            raise
+        except Exception as error:
+            acted = isinstance(error, BotTurnError) and error.acted
+            await self._retry_or_fail(event=event, context=context, reason=str(error), retryable=not acted)
             return
 
         await context.events.emit(
             event=BotTurnCompleted(
+                key=f"{BotTurnCompleted.type}:{event.id}",
                 bot_id=event.bot_id,
                 origin_event_id=event.origin_event_id,
                 origin_plugin=event.origin_plugin,
@@ -254,12 +260,15 @@ class TurnHooks(Hooks):
             ),
         )
 
-    async def _retry_or_fail(self, event: BotTurnRequested, context: HookContext, reason: str) -> None:
-        if not context.final_attempt:
+    async def _retry_or_fail(
+        self, event: BotTurnRequested, context: HookContext, reason: str, retryable: bool
+    ) -> None:
+        if retryable and not context.final_attempt:
             raise Retry(reason=reason)
 
         await context.events.emit(
             event=BotTurnFailed(
+                key=f"{BotTurnFailed.type}:{event.id}",
                 bot_id=event.bot_id,
                 origin_event_id=event.origin_event_id,
                 origin_plugin=event.origin_plugin,

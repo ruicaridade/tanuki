@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import override
 
 from opentelemetry import metrics
-from pydantic_ai import ModelResponse, RunContext
+from pydantic_ai import ModelResponse, RunContext, ToolCallPart
 from pydantic_ai.capabilities import AbstractCapability
 from pydantic_ai.models import ModelRequestContext
 
@@ -34,6 +34,7 @@ class UsageMeter(AbstractCapability[None]):
     cache_write_tokens: int = 0
     output_tokens: int = 0
     cost_usd: Decimal | None = Decimal(0)
+    tool_calls: int = 0
 
     @override
     async def after_model_request(
@@ -52,6 +53,7 @@ class UsageMeter(AbstractCapability[None]):
         self.cache_write_tokens += usage.cache_write_tokens
         self.output_tokens += usage.output_tokens
         self.cost_usd = None if self.cost_usd is None or cost is None else self.cost_usd + cost
+        self.tool_calls += sum(isinstance(part, ToolCallPart) for part in response.parts)
         return response
 
     def usage(self) -> TurnUsage:
@@ -62,6 +64,7 @@ class UsageMeter(AbstractCapability[None]):
             cache_write_tokens=self.cache_write_tokens,
             output_tokens=self.output_tokens,
             cost_usd=self.cost_usd,
+            tool_calls=self.tool_calls,
         )
 
 

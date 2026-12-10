@@ -6,7 +6,6 @@ from uuid import UUID, uuid7
 
 from pydantic_ai import Agent
 from pydantic_ai.capabilities import AbstractCapability, Caching, WebFetch
-from pydantic_ai.exceptions import AgentRunError
 from pydantic_ai.usage import UsageLimits
 from pydantic_ai.workspaces import LocalWorkspaceBackend
 from pydantic_ai_harness import (
@@ -25,6 +24,7 @@ from tanuki.errors.bot import BotTurnError
 from tanuki.errors.plugin import PluginEnvironmentConflictError
 from tanuki.errors.session import BotMessageNotFoundError, SessionConflictError
 from tanuki.lib.memory import private_memory_actor
+from tanuki.lib.models import BotModel
 from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.lib.skills import PACKAGE, SKILL_NAMES, SKILLS
@@ -159,12 +159,34 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
     async def _converse(
         self, context: ToolContext, system_context: str | None, text: str
     ) -> tuple[str, TurnUsage]:
+        selected = self.models.model(bot=context.bot)
+        meter = UsageMeter(price=selected.price)
+
+        try:
+            output = await self._run(
+                context=context, system_context=system_context, text=text, selected=selected, meter=meter
+            )
+        except Exception as error:
+            raise BotTurnError(
+                reason=str(error) or type(error).__name__, acted=meter.tool_calls > 0
+            ) from error
+        finally:
+            record_usage(bot=context.bot, plugin=context.origin_plugin, usage=meter.usage())
+
+        return output, meter.usage()
+
+    async def _run(
+        self,
+        context: ToolContext,
+        system_context: str | None,
+        text: str,
+        selected: BotModel,
+        meter: UsageMeter,
+    ) -> str:
         bot = context.bot
         session = await self._open_session(context=context)
         working = bool(_file_tools(bot=bot)) or _shell(bot=bot)
         workspace = await self.workspace.attach(workspace_id=session.workspace_id) if working else None
-        selected = self.models.model(bot=bot)
-        meter = UsageMeter(price=selected.price)
 
         async with AsyncExitStack() as stack:
             turns = [
@@ -200,18 +222,13 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 ],
             )
 
-            try:
-                result = await agent.run(
-                    user_prompt=text,
-                    message_history=session.context,
-                    workspace=workspace,
-                    usage_limits=UsageLimits(request_limit=self.request_limit),
-                    timeout=self.turn_timeout,
-                )
-            except AgentRunError as error:
-                raise BotTurnError(reason=str(error)) from error
-            finally:
-                record_usage(bot=bot, plugin=context.origin_plugin, usage=meter.usage())
+            result = await agent.run(
+                user_prompt=text,
+                message_history=session.context,
+                workspace=workspace,
+                usage_limits=UsageLimits(request_limit=self.request_limit),
+                timeout=self.turn_timeout,
+            )
 
             await sessions.update_session(
                 db=self.db,
@@ -225,7 +242,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             for turn in turns:
                 turn.messages = result.new_messages()
 
-        return result.output, meter.usage()
+        return result.output
 
     async def _open_session(self, context: ToolContext) -> BotSession:
         if not await sessions.exists_session(db=self.db, session_id=context.session_id):

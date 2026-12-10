@@ -21,6 +21,7 @@ class TurnUsage(Schema):
     cache_write_tokens: int
     output_tokens: int
     cost_usd: Decimal | None
+    tool_calls: int = 0
 
 
 class TurnReply(Schema):

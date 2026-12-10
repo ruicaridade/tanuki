@@ -1,6 +1,6 @@
 from fastapi import status
 
-from tanuki.errors.base import HttpError
+from tanuki.errors.base import HttpError, TanukiError
 
 
 class BotNotFoundError(HttpError):
@@ -43,9 +43,8 @@ class BotToolError(HttpError):
         self.name = name
 
 
-class BotTurnError(HttpError):
-    status_code = status.HTTP_502_BAD_GATEWAY
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(detail=f"the bot couldn't finish its turn: {reason}")
+class BotTurnError(TanukiError):
+    def __init__(self, reason: str, acted: bool) -> None:
+        super().__init__(f"the bot couldn't finish its turn: {reason}")
         self.reason = reason
+        self.acted = acted
