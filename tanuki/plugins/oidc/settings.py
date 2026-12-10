@@ -15,6 +15,7 @@ class OidcSettings(BaseSettings):
     discovery_cache_ttl: PositiveFloat = 3600
     jwks_cache_ttl: PositiveFloat = 3600
     jwks_refresh_interval: PositiveFloat = 10
+    provider_retry_interval: PositiveFloat = 10
     email_cache_ttl: PositiveFloat = 900
     email_cache_size: PositiveInt = 10_000
     leeway: PositiveFloat = 30

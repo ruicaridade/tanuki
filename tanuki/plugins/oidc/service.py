@@ -29,6 +29,12 @@ class Cached[Value]:
     expires_at: float
 
 
+@dataclass(frozen=True)
+class TokenHeader:
+    algorithm: str
+    key_id: str
+
+
 def read_bearer(authorization: str | None) -> str | None:
     if authorization is None or not authorization.lower().startswith(BEARER_PREFIX):
         return None
@@ -46,36 +52,24 @@ class OidcVerifier:
         self.discovery: Cached[OidcDiscovery] | None = None
         self.keys: Cached[dict[str, PyJWK]] | None = None
         self.emails: dict[str, Cached[str]] = {}
+        self.failing: Cached[str] | None = None
 
     async def identify(self, token: str) -> VerifiedIdentity:
+        header = _read_header(token=token)
         discovery = await self._discovered()
-        claims = await self._claims(token=token, discovery=discovery)
+        claims = await self._claims(token=token, header=header, discovery=discovery)
         email = await self._email(token=token, claims=claims, discovery=discovery)
 
         return VerifiedIdentity(plugin=PLUGIN_NAME, external_id=claims.sub, email=email)
 
-    async def _claims(self, token: str, discovery: OidcDiscovery) -> OidcClaims:
-        try:
-            header = jwt.get_unverified_header(token)
-        except PyJWTError as error:
-            raise InvalidCredentialsError(reason="the token isn't a readable JWT") from error
-
-        algorithm = header.get("alg")
-        key_id = header.get("kid")
-
-        if not isinstance(algorithm, str) or algorithm not in ALGORITHMS:
-            raise InvalidCredentialsError(reason=f"{algorithm!r} isn't an accepted signing algorithm")
-
-        if not isinstance(key_id, str):
-            raise InvalidCredentialsError(reason="the token names no signing key")
-
-        key = await self._key(key_id=key_id, discovery=discovery)
+    async def _claims(self, token: str, header: TokenHeader, discovery: OidcDiscovery) -> OidcClaims:
+        key = await self._key(key_id=header.key_id, discovery=discovery)
 
         try:
             payload = jwt.decode(
                 jwt=token,
                 key=key,
-                algorithms=[algorithm],
+                algorithms=[header.algorithm],
                 audience=self.settings.audience,
                 issuer=discovery.issuer,
                 leeway=self.settings.leeway,
@@ -155,42 +149,97 @@ class OidcVerifier:
         return found
 
     async def _keys(self, discovery: OidcDiscovery, refresh: bool) -> dict[str, PyJWK]:
+        cached = self._cached_keys(refresh=refresh)
+
+        if cached is not None:
+            return cached
+
         async with self.lock:
-            now = monotonic()
-            cached = self.keys
+            cached = self._cached_keys(refresh=refresh)
 
             if cached is not None:
-                recent = now - cached.fetched_at < self.settings.jwks_refresh_interval
-                if recent if refresh else cached.expires_at > now:
-                    return cached.value
+                return cached
 
-            document = await self._read(url=discovery.jwks_uri, token=None)
-            keys = _read_keys(document=document)
+            self._refuse_while_failing()
+
+            try:
+                keys = _read_keys(document=await self._read(url=discovery.jwks_uri, token=None))
+            except OidcProviderError as error:
+                self._remember_failure(error=error)
+                raise
+
+            now = monotonic()
             self.keys = Cached(value=keys, fetched_at=now, expires_at=now + self.settings.jwks_cache_ttl)
             return keys
 
+    def _cached_keys(self, refresh: bool) -> dict[str, PyJWK] | None:
+        now = monotonic()
+        cached = self.keys
+
+        if cached is None:
+            return None
+
+        fresh = (
+            now - cached.fetched_at < self.settings.jwks_refresh_interval
+            if refresh
+            else cached.expires_at > now
+        )
+        return cached.value if fresh else None
+
     async def _discovered(self) -> OidcDiscovery:
+        cached = self._cached_discovery()
+
+        if cached is not None:
+            return cached
+
         async with self.lock:
-            now = monotonic()
-            cached = self.discovery
+            cached = self._cached_discovery()
 
-            if cached is not None and cached.expires_at > now:
-                return cached.value
+            if cached is not None:
+                return cached
 
-            document = await self._read(url=f"{self.issuer}{DISCOVERY_PATH}", token=None)
+            self._refuse_while_failing()
 
             try:
-                found = OidcDiscovery.model_validate_json(document)
-            except ValidationError as error:
-                raise OidcProviderError(reason="the discovery document couldn't be read") from error
+                found = self._read_discovery(
+                    document=await self._read(url=f"{self.issuer}{DISCOVERY_PATH}", token=None)
+                )
+            except OidcProviderError as error:
+                self._remember_failure(error=error)
+                raise
 
-            if found.issuer.rstrip("/") != self.issuer:
-                raise OidcProviderError(reason=f"the discovery document names issuer {found.issuer!r}")
-
+            now = monotonic()
             self.discovery = Cached(
                 value=found, fetched_at=now, expires_at=now + self.settings.discovery_cache_ttl
             )
             return found
+
+    def _cached_discovery(self) -> OidcDiscovery | None:
+        cached = self.discovery
+        return cached.value if cached is not None and cached.expires_at > monotonic() else None
+
+    def _read_discovery(self, document: bytes) -> OidcDiscovery:
+        try:
+            found = OidcDiscovery.model_validate_json(document)
+        except ValidationError as error:
+            raise OidcProviderError(reason="the discovery document couldn't be read") from error
+
+        if found.issuer.rstrip("/") != self.issuer:
+            raise OidcProviderError(reason=f"the discovery document names issuer {found.issuer!r}")
+
+        return found
+
+    def _refuse_while_failing(self) -> None:
+        failing = self.failing
+
+        if failing is not None and failing.expires_at > monotonic():
+            raise OidcProviderError(reason=failing.value)
+
+    def _remember_failure(self, error: OidcProviderError) -> None:
+        now = monotonic()
+        self.failing = Cached(
+            value=error.reason, fetched_at=now, expires_at=now + self.settings.provider_retry_interval
+        )
 
     async def _read(self, url: str, token: str | None) -> bytes:
         headers = {} if token is None else {"Authorization": f"Bearer {token}"}
@@ -206,6 +255,24 @@ class OidcVerifier:
                 return await response.read()
         except (ClientError, TimeoutError) as error:
             raise OidcProviderError(reason=f"{url} couldn't be read") from error
+
+
+def _read_header(token: str) -> TokenHeader:
+    try:
+        header = jwt.get_unverified_header(token)
+    except PyJWTError as error:
+        raise InvalidCredentialsError(reason="the token isn't a readable JWT") from error
+
+    algorithm = header.get("alg")
+    key_id = header.get("kid")
+
+    if not isinstance(algorithm, str) or algorithm not in ALGORITHMS:
+        raise InvalidCredentialsError(reason=f"{algorithm!r} isn't an accepted signing algorithm")
+
+    if not isinstance(key_id, str):
+        raise InvalidCredentialsError(reason="the token names no signing key")
+
+    return TokenHeader(algorithm=algorithm, key_id=key_id)
 
 
 def _read_keys(document: bytes) -> dict[str, PyJWK]:
