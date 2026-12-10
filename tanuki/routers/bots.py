@@ -5,8 +5,11 @@ from fastapi import APIRouter, Depends, Response, status
 from tanuki.lib.database import Database
 from tanuki.lib.dependencies import (
     AccessDep,
+    AdminUser,
     BotConversationDep,
     BotRegistryDep,
+    ConnectionDep,
+    CurrentBot,
     CurrentUser,
     EditableBot,
     OwnedBot,
@@ -22,6 +25,7 @@ from tanuki.schema.bot import (
     BotMessageDetail,
     BotPatch,
 )
+from tanuki.schema.connection import BotConnectionDetail, BotConnectionUpdate, PluginHandle
 from tanuki.schema.error import ErrorDetail
 from tanuki.schema.identity import UserEmail
 
@@ -142,6 +146,59 @@ async def delete_grant(
     bot: OwnedBot, email: UserEmail, user: CurrentUser, access: AccessDep, db: Database
 ) -> Response:
     await access.revoke(bot=bot, email=email, revoked_by=user.id)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/{name}/connections",
+    responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
+    },
+)
+async def list_bot_connections(
+    bot: UsableBot, connections: ConnectionDep, db: Database
+) -> list[BotConnectionDetail]:
+    found = await connections.list_bot_connections(bot=bot)
+    await db.commit()
+    return found
+
+
+@router.put(
+    "/{name}/connections/{plugin}",
+    responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorDetail},
+    },
+)
+async def put_bot_connection(
+    *,
+    bot: CurrentBot,
+    plugin: PluginHandle,
+    request: BotConnectionUpdate,
+    user: AdminUser,
+    connections: ConnectionDep,
+    db: Database,
+) -> BotConnectionDetail:
+    assigned = await connections.assign(bot=bot, plugin=plugin, request=request, assigned_by=user.id)
+    await db.commit()
+    return assigned
+
+
+@router.delete(
+    "/{name}/connections/{plugin}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
+    },
+)
+async def delete_bot_connection(
+    bot: CurrentBot, plugin: PluginHandle, user: AdminUser, connections: ConnectionDep, db: Database
+) -> Response:
+    await connections.unassign(bot=bot, plugin=plugin, unassigned_by=user.id)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

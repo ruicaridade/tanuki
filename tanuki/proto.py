@@ -12,6 +12,16 @@ from tanuki.models.subscription import Subscription
 from tanuki.models.user import User
 from tanuki.schema.access import BotAccessLevel, BotGrantListItem
 from tanuki.schema.bot import BotCreate, BotMessageCreate, BotMessageDetail, BotPatch, BotProfilePatch
+from tanuki.schema.connection import (
+    BotConnectionDetail,
+    BotConnectionUpdate,
+    ConnectionCreate,
+    ConnectionDetail,
+    ConnectionListItem,
+    ConnectionPatch,
+    ConnectionTypeListItem,
+    UnsealedConnection,
+)
 from tanuki.schema.events.base import Event
 from tanuki.schema.invocation import InvocationPlan
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionTypeListItem
@@ -142,3 +152,49 @@ class SubscriptionManageProtocol(Protocol):
 
     @abstractmethod
     async def connected_plugins(self, bot: Bot) -> frozenset[str]: ...
+
+
+class ConnectionManageProtocol(Protocol):
+    @abstractmethod
+    async def is_admin(self, user_id: UUID | None) -> bool: ...
+
+    @abstractmethod
+    async def require_admin(self, user_id: UUID | None) -> None: ...
+
+    @abstractmethod
+    def list_types(self) -> list[ConnectionTypeListItem]: ...
+
+    @abstractmethod
+    async def list_connections(self) -> list[ConnectionListItem]: ...
+
+    @abstractmethod
+    async def read_connection(self, plugin: str, name: str) -> ConnectionDetail: ...
+
+    @abstractmethod
+    async def create_connection(
+        self, draft: ConnectionCreate, created_by: UUID | None
+    ) -> ConnectionDetail: ...
+
+    @abstractmethod
+    async def update_connection(
+        self, plugin: str, name: str, changes: ConnectionPatch, updated_by: UUID | None
+    ) -> ConnectionDetail: ...
+
+    @abstractmethod
+    async def delete_connection(self, plugin: str, name: str, deleted_by: UUID | None) -> None: ...
+
+    @abstractmethod
+    async def list_bot_connections(self, bot: Bot) -> list[BotConnectionDetail]: ...
+
+    @abstractmethod
+    async def assign(
+        self, bot: Bot, plugin: str, request: BotConnectionUpdate, assigned_by: UUID | None
+    ) -> BotConnectionDetail: ...
+
+    @abstractmethod
+    async def unassign(self, bot: Bot, plugin: str, unassigned_by: UUID | None) -> None: ...
+
+
+class ConnectionResolverProtocol(Protocol):
+    @abstractmethod
+    async def unsealed(self, bot: Bot) -> dict[str, UnsealedConnection]: ...

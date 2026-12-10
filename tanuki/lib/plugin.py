@@ -1,12 +1,15 @@
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator, Mapping, Sequence
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar
+from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
+from pydantic import BaseModel
 from pydantic_ai.messages import ModelMessage
+from pydantic_ai.toolsets import AbstractToolset
 from pydantic_ai.workspaces import WorkspaceBackend
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,6 +19,7 @@ from tanuki.lib.models import BotModel, ModelChoice
 from tanuki.models.bot import Bot
 from tanuki.schema.access import TurnInitiator
 from tanuki.schema.bot import BotThinking
+from tanuki.schema.connection import ConnectionTypeListItem, UnsealedConnection
 from tanuki.schema.events.base import Event
 from tanuki.schema.identity import VerifiedIdentity
 from tanuki.schema.subscription import SubscriptionFilter
@@ -29,6 +33,7 @@ if TYPE_CHECKING:
 @dataclass
 class PluginTurn:
     tools: list[Tool] = field(default_factory=list)
+    toolsets: list[AbstractToolset[None]] = field(default_factory=list)
     instructions: str | None = None
     skills: list[Path] = field(default_factory=list)
     environment: dict[str, str] = field(default_factory=dict)
@@ -117,3 +122,54 @@ class ModelPlugin(Plugin, ABC):
 
     @abstractmethod
     def model(self, model_id: str, thinking: BotThinking) -> BotModel: ...
+
+
+@dataclass(frozen=True)
+class ActiveConnection[Credential: BaseModel, Settings: BaseModel, BotSettings: BaseModel]:
+    id: UUID
+    name: str
+    credential: Credential
+    settings: Settings
+    bot_settings: BotSettings
+
+
+class IntegrationPlugin[Credential: BaseModel, Settings: BaseModel, BotSettings: BaseModel](Plugin, ABC):
+    description: ClassVar[str]
+    credential_model: type[Credential]
+    settings_model: type[Settings]
+    bot_settings_model: type[BotSettings]
+
+    def describe(self) -> ConnectionTypeListItem:
+        return ConnectionTypeListItem(
+            plugin=self.name,
+            description=self.description,
+            credential_schema=self.credential_model.model_json_schema(),
+            settings_schema=self.settings_model.model_json_schema(),
+            bot_settings_schema=self.bot_settings_model.model_json_schema(),
+        )
+
+    def connect(
+        self, db: AsyncSession, context: ToolContext, connection: UnsealedConnection
+    ) -> AbstractAsyncContextManager[PluginTurn]:
+        return self.integrate(
+            db=db,
+            context=context,
+            connection=ActiveConnection(
+                id=connection.id,
+                name=connection.name,
+                credential=self.credential_model.model_validate(connection.credential),
+                settings=self.settings_model.model_validate(connection.settings),
+                bot_settings=self.bot_settings_model.model_validate(connection.bot_settings),
+            ),
+        )
+
+    @abstractmethod
+    def integrate(
+        self,
+        db: AsyncSession,
+        context: ToolContext,
+        connection: ActiveConnection[Credential, Settings, BotSettings],
+    ) -> AbstractAsyncContextManager[PluginTurn]: ...
+
+
+type AnyIntegration = IntegrationPlugin[BaseModel, BaseModel, BaseModel]

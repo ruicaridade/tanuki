@@ -91,6 +91,27 @@ class BotSubscriptionDeleted(Event):
     deleted_by_user_id: UUID | None
 
 
+class BotConnectionAssigned(Event):
+    type: ClassVar[str] = "bot.connection.assigned"
+
+    bot_id: UUID
+    plugin: str
+    connection_id: UUID
+    connection_name: str
+    previous_connection_id: UUID | None
+    assigned_by: UUID | None
+
+
+class BotConnectionUnassigned(Event):
+    type: ClassVar[str] = "bot.connection.unassigned"
+
+    bot_id: UUID
+    plugin: str
+    connection_id: UUID
+    connection_name: str
+    unassigned_by: UUID | None
+
+
 class BotTurnEvent(Event):
     bot_id: UUID
     origin_event_id: UUID

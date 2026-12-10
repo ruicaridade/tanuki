@@ -32,15 +32,16 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 
 - A plugin is a `Plugin` subclass registered as an instance in `tanuki/main.py`: an integration someone running Tanuki adds, drops or swaps. Core never imports a plugin, and core code is never a plugin.
 - An integration lives entirely in `tanuki/plugins/<name>/`: its models, queries, schema, events, errors, protos, services, prompts, router and tools. Its tables join the shared migration tree and never hold a foreign key to core tables.
-- A plugin declares where it plugs in by subclassing the roles in `tanuki/lib/plugin.py` (`ModelPlugin`, `SandboxPlugin`, `EventSource`, `IdentitySource`, `TurnSource`, `Observer`), combining as many as it needs. Any number of plugins provide models; at most one provides a sandbox. A tool a bot is switched on for through its `tools` column is declared in a plugin's `bot_tools`.
+- A plugin declares where it plugs in by subclassing the roles in `tanuki/lib/plugin.py` (`ModelPlugin`, `SandboxPlugin`, `EventSource`, `IdentitySource`, `TurnSource`, `Observer`, `IntegrationPlugin`), combining as many as it needs. Any number of plugins provide models; at most one provides a sandbox. A tool a bot is switched on for through its `tools` column is declared in a plugin's `bot_tools`.
 - Core never depends on a cloud: Bedrock and Code Interpreter are the `bedrock` and `code_interpreter` plugins, and a plugin's third-party dependencies go in its own extra in `pyproject.toml`.
 - A capability a bot uses through tools, such as Slack, the browser or memory, is a plugin. Its `turn` context manager runs around every turn and yields a `PluginTurn` with that turn's tools, a system prompt section, skill directories, the environment variables its shell commands run with, and secret ones the shell masks in their output; it releases what it opened on exit, and reads `PluginTurn.messages` after the yield to see what the turn added. Only bot building, profiles and subscriptions stay core tools.
+- A service bots act in under their own identity, such as GitHub or Sentry, is an `IntegrationPlugin`. Admins store its credentials as named connections, one per level of access, and assign a bot at most one per plugin; the plugin declares the credential, connection-settings and bot-settings schemas, and its `integrate` replaces `turn`, runs only for connected bots and receives the connection unsealed. Long-lived credentials never reach the sandbox or chat; the shell gets only short-lived, narrowly scoped tokens.
 - Ingress goes through `POST /events/<plugin>` to the plugin's `EventSource.receive`, which only verifies and parses. Other routes go under `/plugins/<name>`.
 
 ## Tools
 
 - Tools in `tanuki/tools` and in plugins are the endpoints bots call. They subclass `Tool`, get services through the constructor, and every public async method is a tool the model sees. Declare each with `@tool(description, scope=..., level=...)`; it takes at most one schema plus an optional `ToolContext` and returns a schema.
-- `tanuki/tools/toolbox.py` is the only translation to PydanticAI. A tool with a `grant` reaches only the built-in bots `tanuki/lib/builtins.py` give that grant, as bot building reaches only `geppetto`.
+- `tanuki/tools/toolbox.py` is the only translation of tools to PydanticAI, apart from ready-made toolsets such as an MCP server that a plugin hands over in `PluginTurn.toolsets`. A tool with a `grant` reaches only the built-in bots `tanuki/lib/builtins.py` give that grant, as bot building reaches only `geppetto`.
 
 ## Health probes
 

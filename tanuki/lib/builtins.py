@@ -15,6 +15,7 @@ from tanuki.schema.avatar import (
 from tanuki.schema.bot import BotCreate
 from tanuki.tools.base import ToolGrant
 from tanuki.tools.bot_builder import BotBuilderTool
+from tanuki.tools.connection import ConnectionTool
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,11 @@ GEPPETTO = BuiltinBot(
             list_access=BotBuilderTool.list_access.__name__,
             grant_access=BotBuilderTool.grant_access.__name__,
             revoke_access=BotBuilderTool.revoke_access.__name__,
+            list_connection_types=ConnectionTool.list_connection_types.__name__,
+            list_connections=ConnectionTool.list_connections.__name__,
+            list_bot_connections=ConnectionTool.list_bot_connections.__name__,
+            connect_bot=ConnectionTool.connect_bot.__name__,
+            disconnect_bot=ConnectionTool.disconnect_bot.__name__,
         ),
         avatar=BotAvatar(
             shape=AvatarShape.ROUND,

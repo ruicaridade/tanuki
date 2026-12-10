@@ -3,8 +3,10 @@ from typing import override
 
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.plugin import (
+    AnyIntegration,
     EventSource,
     IdentitySource,
+    IntegrationPlugin,
     ModelPlugin,
     Observer,
     Plugin,
@@ -23,6 +25,7 @@ class PluginRegistry(SubscriptionCatalogProtocol):
         self.sandbox: SandboxPlugin | None = None
         self.model_plugins: list[ModelPlugin] = []
         self.identity_sources: list[IdentitySource] = []
+        self.integrations: dict[str, AnyIntegration] = {}
         self.bot_tools: dict[str, str] = {}
 
     def register(self, plugin: Plugin) -> None:
@@ -52,6 +55,9 @@ class PluginRegistry(SubscriptionCatalogProtocol):
 
         if isinstance(plugin, IdentitySource):
             self.identity_sources.append(plugin)
+
+        if isinstance(plugin, IntegrationPlugin):
+            self.integrations[plugin.name] = plugin
 
     def plugin[Kind: Plugin](self, kind: type[Kind]) -> Kind:
         found = next((plugin for plugin in self.plugins.values() if isinstance(plugin, kind)), None)

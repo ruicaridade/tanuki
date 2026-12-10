@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import AsyncExitStack
 from pathlib import Path
 from typing import override
@@ -25,7 +25,7 @@ from tanuki.errors.plugin import PluginEnvironmentConflictError
 from tanuki.errors.session import BotMessageNotFoundError, SessionConflictError
 from tanuki.lib.memory import private_memory_actor
 from tanuki.lib.models import BotModel
-from tanuki.lib.plugin import Plugin, PluginTurn
+from tanuki.lib.plugin import IntegrationPlugin, Plugin, PluginTurn
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.lib.skills import PACKAGE, SKILL_NAMES, SKILLS
 from tanuki.lib.usage import UsageMeter, record_usage
@@ -36,11 +36,13 @@ from tanuki.proto import (
     BotAccessProtocol,
     BotConversationProtocol,
     BotTurnProtocol,
+    ConnectionResolverProtocol,
     SubscriptionManageProtocol,
     WorkspaceProtocol,
 )
 from tanuki.queries import session as sessions
 from tanuki.schema.bot import BotBuiltinTool, BotMessageCreate, BotMessageDetail, BotMessageStatus
+from tanuki.schema.connection import UnsealedConnection
 from tanuki.schema.events.api import ApiMessageReceived
 from tanuki.schema.events.bot import (
     BotTurnCompleted,
@@ -78,6 +80,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         access: BotAccessProtocol,
         plugins: Sequence[Plugin],
         subscriptions: SubscriptionManageProtocol,
+        connections: ConnectionResolverProtocol,
         events: EventSink,
         turn_timeout: float,
         request_limit: int,
@@ -90,6 +93,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         self.access = access
         self.plugins = plugins
         self.subscriptions = subscriptions
+        self.connections = connections
         self.events = events
         self.turn_timeout = turn_timeout
         self.request_limit = request_limit
@@ -188,12 +192,19 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         working = bool(_file_tools(bot=bot)) or _shell(bot=bot)
         workspace = await self.workspace.attach(workspace_id=session.workspace_id) if working else None
 
+        connected = await self.connections.unsealed(bot=bot)
+
         async with AsyncExitStack() as stack:
+            active = [plugin for plugin in self.plugins if _active(plugin=plugin, connected=connected)]
             turns = [
-                await stack.enter_async_context(plugin.turn(db=self.db, context=context))
-                for plugin in self.plugins
+                await stack.enter_async_context(
+                    plugin.connect(db=self.db, context=context, connection=connected[plugin.name])
+                    if isinstance(plugin, IntegrationPlugin)
+                    else plugin.turn(db=self.db, context=context)
+                )
+                for plugin in active
             ]
-            environment, secrets = _environment(plugins=self.plugins, turns=turns)
+            environment, secrets = _environment(plugins=active, turns=turns)
             agent = Agent[None, str](
                 model=selected.model,
                 model_settings=selected.settings,
@@ -209,7 +220,8 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                     Toolbox(
                         tools=[*self.tools, *(tool for turn in turns for tool in turn.tools)],
                         access=self.access,
-                    ).toolset(context=context)
+                    ).toolset(context=context),
+                    *(toolset for turn in turns for toolset in turn.toolsets),
                 ],
                 capabilities=[
                     meter,
@@ -259,6 +271,10 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             raise SessionConflictError(session_id=context.session_id)
 
         return session
+
+
+def _active(plugin: Plugin, connected: Mapping[str, UnsealedConnection]) -> bool:
+    return not isinstance(plugin, IntegrationPlugin) or plugin.name in connected
 
 
 def _environment(
