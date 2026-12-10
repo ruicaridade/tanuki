@@ -66,7 +66,7 @@ def create_router(services: SlackServiceFactory) -> APIRouter:
 
     @router.delete(
         "/workspaces/{team_id}",
-        status_code=status.HTTP_204_NO_CONTENT,
+        status_code=status.HTTP_202_ACCEPTED,
         dependencies=[Depends(get_admin_user)],
         responses={
             status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
@@ -76,8 +76,7 @@ def create_router(services: SlackServiceFactory) -> APIRouter:
     async def delete_workspace(
         team_id: SlackTeamId, workspaces: workspaces_dependency, db: Database
     ) -> Response:
-        workspace = await workspaces.get_workspace(team_id=team_id)
-        await workspaces.delete_workspace(workspace=workspace)
+        await workspaces.request_removal(team_id=team_id)
         await db.commit()
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
@@ -112,6 +111,7 @@ def create_router(services: SlackServiceFactory) -> APIRouter:
 
     @router.post(
         "/bots/{name}/apps",
+        status_code=status.HTTP_202_ACCEPTED,
         responses={
             status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
             status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
@@ -121,7 +121,7 @@ def create_router(services: SlackServiceFactory) -> APIRouter:
     async def connect_app(
         bot: EditableBot, connection: SlackAppCreate, apps: apps_dependency, db: Database
     ) -> SlackAppDetail:
-        detail = await apps.connect_app(bot=bot, team_id=connection.team_id)
+        detail = await apps.connect_app(bot=bot, team_id=connection.team_id, reply=None)
         await db.commit()
         return detail
 

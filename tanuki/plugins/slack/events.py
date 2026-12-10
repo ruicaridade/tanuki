@@ -5,6 +5,8 @@ from typing import ClassVar, override
 from uuid import UUID
 
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
+from tanuki.schema.avatar import BotAvatar
+from tanuki.schema.base import Schema
 from tanuki.schema.events.base import Conversational, Event
 
 PLUGIN_NAME = "slack"
@@ -94,6 +96,40 @@ class SlackAppInstalled(Event):
 class SlackUninstallReason(StrEnum):
     APP_UNINSTALLED = "app_uninstalled"
     TOKENS_REVOKED = "tokens_revoked"
+
+
+class SlackReply(Schema):
+    bot_id: UUID
+    team_id: str
+    channel_id: str
+    thread_ts: str | None
+    initiator_user_id: UUID | None
+
+
+class SlackAppRequested(Event):
+    type: ClassVar[str] = "slack.app.requested"
+
+    bot_id: UUID
+    team_id: str
+    slack_app_id: UUID
+    reply: SlackReply | None
+
+
+class SlackAvatarPreviewRequested(Event):
+    type: ClassVar[str] = "slack.avatar_preview.requested"
+
+    bot_id: UUID
+    team_id: str
+    channel_id: str
+    thread_ts: str | None
+    title: str
+    avatar: BotAvatar
+
+
+class SlackWorkspaceRemovalRequested(Event):
+    type: ClassVar[str] = "slack.workspace_removal.requested"
+
+    team_id: str
 
 
 class SlackAppCreated(Event):

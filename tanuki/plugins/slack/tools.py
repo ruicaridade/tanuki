@@ -1,6 +1,6 @@
 from typing import ClassVar
 
-from tanuki.plugins.slack.events import PLUGIN_NAME
+from tanuki.plugins.slack.events import PLUGIN_NAME, SlackMessageReceived, SlackReply
 from tanuki.plugins.slack.proto import SlackAppProtocol, SlackMessengerProtocol
 from tanuki.plugins.slack.schema import (
     SlackAppDetail,
@@ -52,16 +52,17 @@ class SlackAppTool(Tool):
 
     @tool(
         "Create a bot's own Slack app, or return the one it already has, in a workspace Tanuki has "
-        "been granted. Leave team_id out to use the workspace this conversation is in. The result's "
-        "install_url is a link a Slack admin must open and approve within 30 minutes; until then the "
-        "bot can't read or post in Slack."
+        "been granted. Leave team_id out to use the workspace this conversation is in. Creating takes a "
+        "moment: while the result's status is pending, the install link is posted into this conversation "
+        "once it's ready, for a Slack admin to open within 30 minutes. Until it's installed the bot can't "
+        "read or post in Slack."
     )
     async def connect_slack_app(self, context: ToolContext, request: SlackBotAppCreate) -> SlackAppDetail:
         bot = await self.registry.get_bot(name=request.bot)
         await self.access.require(bot=bot, user_id=context.initiator_user_id, level=BotAccessLevel.EDIT)
 
         team_id = await self.apps.choose_team(team_id=request.team_id, origin=context.origin)
-        return await self.apps.connect_app(bot=bot, team_id=team_id)
+        return await self.apps.connect_app(bot=bot, team_id=team_id, reply=_reply(context=context))
 
     @tool(
         "Draw an avatar from preset parts and post the picture into this Slack conversation, under the "
@@ -71,6 +72,23 @@ class SlackAppTool(Tool):
     async def preview_avatar(
         self, context: ToolContext, preview: SlackAvatarPreviewCreate
     ) -> SlackAvatarPreview:
-        return await self.apps.preview_avatar(
+        requested = await self.apps.plan_preview(
             bot=context.bot, avatar=preview.avatar, title=preview.display_name, origin=context.origin
         )
+        await context.events.emit(event=requested)
+        return SlackAvatarPreview(channel_id=requested.channel_id, thread_ts=requested.thread_ts)
+
+
+def _reply(context: ToolContext) -> SlackReply | None:
+    origin = context.origin
+
+    if not isinstance(origin, SlackMessageReceived):
+        return None
+
+    return SlackReply(
+        bot_id=context.bot.id,
+        team_id=origin.team_id,
+        channel_id=origin.channel_id,
+        thread_ts=origin.thread_root,
+        initiator_user_id=context.initiator_user_id,
+    )

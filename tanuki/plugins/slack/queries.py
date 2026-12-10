@@ -196,6 +196,13 @@ async def update_slack_app_creation(
     return slack_app
 
 
+async def update_slack_app_pending(db: AsyncSession, slack_app: SlackApp) -> SlackApp:
+    slack_app.status = SlackAppStatus.PENDING
+    slack_app.failure_reason = None
+    await db.flush()
+    return slack_app
+
+
 async def update_slack_app_failure(db: AsyncSession, slack_app: SlackApp, *, failure_reason: str) -> SlackApp:
     slack_app.status = SlackAppStatus.FAILED
     slack_app.failure_reason = failure_reason

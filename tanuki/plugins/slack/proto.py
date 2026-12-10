@@ -3,12 +3,17 @@ from typing import Protocol
 from uuid import UUID
 
 from tanuki.models.bot import Bot
-from tanuki.plugins.slack.events import SlackMessageReceived, SlackMessageRequested
+from tanuki.plugins.slack.events import (
+    SlackAppRequested,
+    SlackAvatarPreviewRequested,
+    SlackMessageReceived,
+    SlackMessageRequested,
+    SlackReply,
+)
 from tanuki.plugins.slack.models import SlackWorkspace
 from tanuki.plugins.slack.schema import (
     SlackAppCreation,
     SlackAppDetail,
-    SlackAvatarPreview,
     SlackEnvelope,
     SlackEventCallback,
     SlackInstallation,
@@ -90,7 +95,10 @@ class SlackWorkspaceProtocol(Protocol):
     async def get_workspace(self, team_id: str) -> SlackWorkspace: ...
 
     @abstractmethod
-    async def delete_workspace(self, workspace: SlackWorkspace) -> None: ...
+    async def request_removal(self, team_id: str) -> None: ...
+
+    @abstractmethod
+    async def remove_workspace(self, team_id: str) -> None: ...
 
 
 class SlackAppProtocol(Protocol):
@@ -98,7 +106,7 @@ class SlackAppProtocol(Protocol):
     async def list_apps(self, bot: Bot) -> list[SlackAppDetail]: ...
 
     @abstractmethod
-    async def connect_app(self, bot: Bot, team_id: str) -> SlackAppDetail: ...
+    async def connect_app(self, bot: Bot, team_id: str, reply: SlackReply | None) -> SlackAppDetail: ...
 
     @abstractmethod
     async def choose_team(self, team_id: str | None, origin: Event | None) -> str: ...
@@ -107,9 +115,9 @@ class SlackAppProtocol(Protocol):
     async def install_app(self, state: str, code: str | None, error: str | None) -> str: ...
 
     @abstractmethod
-    async def preview_avatar(
+    async def plan_preview(
         self, bot: Bot, avatar: BotAvatar, title: str, origin: Event | None
-    ) -> SlackAvatarPreview: ...
+    ) -> SlackAvatarPreviewRequested: ...
 
 
 class SlackAppSyncProtocol(Protocol):
@@ -130,6 +138,12 @@ class SlackAppSyncProtocol(Protocol):
 
     @abstractmethod
     async def forget_installation(self, app_id: str) -> None: ...
+
+    @abstractmethod
+    async def create_requested_app(self, request: SlackAppRequested) -> None: ...
+
+    @abstractmethod
+    async def post_preview(self, request: SlackAvatarPreviewRequested) -> None: ...
 
 
 class SlackIntakeProtocol(Protocol):

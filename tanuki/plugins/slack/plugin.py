@@ -26,12 +26,15 @@ from tanuki.plugins.slack.events import (
     SlackAppDeleted,
     SlackAppFailed,
     SlackAppInstalled,
+    SlackAppRequested,
     SlackAppUninstalled,
+    SlackAvatarPreviewRequested,
     SlackMessagePosted,
     SlackMessageReceived,
     SlackMessageRequested,
     SlackTypingExpired,
     SlackWorkspaceConnected,
+    SlackWorkspaceRemovalRequested,
     SlackWorkspaceRemoved,
 )
 from tanuki.plugins.slack.router import create_router
@@ -53,6 +56,7 @@ from tanuki.schema.events.bot import (
     TurnSkipReason,
 )
 from tanuki.schema.events.tanuki import TanukiStarted
+from tanuki.schema.invocation import ConcurrencyKey
 from tanuki.schema.subscription import SubscriptionFilter
 from tanuki.schema.turn import TurnInput
 from tanuki.services.events import EventSink
@@ -69,6 +73,10 @@ HOP_LIMIT_REACTION = "octagonal_sign"
 ACCESS_REPLY = "You don't have access to {name} yet. Ask {owners} to share it with you."
 ACCESS_ADMINS = "a Tanuki admin"
 TURN_ENDINGS = (BotTurnCompleted.type, BotTurnSkipped.type, BotTurnFailed.type)
+
+
+def _app_keys(event: SlackAppRequested) -> list[ConcurrencyKey]:
+    return [ConcurrencyKey(key=f"slack-app:{event.slack_app_id}", limit=1)]
 
 
 def _answers_slack(event: BotTurnEvent) -> bool:
@@ -89,6 +97,9 @@ class SlackPlugin(EventSource, TurnSource, Observer):
         SlackAppDeleted,
         SlackWorkspaceConnected,
         SlackWorkspaceRemoved,
+        SlackAppRequested,
+        SlackAvatarPreviewRequested,
+        SlackWorkspaceRemovalRequested,
     )
     client: AsyncWebClient | None = None
 
@@ -200,6 +211,18 @@ class SlackPlugin(EventSource, TurnSource, Observer):
         await self.service(db=context.db, events=context.events).subscribe_defaults(
             bot_id=event.bot_id, team_id=event.team_id, bot_user_id=event.bot_user_id
         )
+
+    @hook(SlackAppRequested, keys=_app_keys)
+    async def create_app(self, event: SlackAppRequested, context: HookContext) -> None:
+        await self.service(db=context.db, events=context.events).create_requested_app(request=event)
+
+    @hook(SlackAvatarPreviewRequested)
+    async def post_preview(self, event: SlackAvatarPreviewRequested, context: HookContext) -> None:
+        await self.service(db=context.db, events=context.events).post_preview(request=event)
+
+    @hook(SlackWorkspaceRemovalRequested)
+    async def remove_workspace(self, event: SlackWorkspaceRemovalRequested, context: HookContext) -> None:
+        await self.service(db=context.db, events=context.events).remove_workspace(team_id=event.team_id)
 
     @hook(SlackAppUninstalled)
     async def forget_installation(self, event: SlackAppUninstalled, context: HookContext) -> None:

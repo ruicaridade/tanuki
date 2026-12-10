@@ -35,12 +35,16 @@ from tanuki.plugins.slack.events import (
     SlackAppDeleted,
     SlackAppFailed,
     SlackAppInstalled,
+    SlackAppRequested,
     SlackAppUninstalled,
+    SlackAvatarPreviewRequested,
     SlackMessagePosted,
     SlackMessageReceived,
     SlackMessageRequested,
+    SlackReply,
     SlackUninstallReason,
     SlackWorkspaceConnected,
+    SlackWorkspaceRemovalRequested,
     SlackWorkspaceRemoved,
     member_identity,
     mentioned_users,
@@ -59,7 +63,6 @@ from tanuki.plugins.slack.schema import (
     SLACK_ENVELOPE,
     SlackAppDetail,
     SlackAppStatus,
-    SlackAvatarPreview,
     SlackEnvelope,
     SlackEventCallback,
     SlackManifest,
@@ -125,6 +128,12 @@ BOT_EVENTS = (
     SlackUninstallReason.TOKENS_REVOKED,
 )
 MESSAGE_EVENT = "message"
+APP_READY_REPLY = (
+    "{name}'s Slack app is ready. A Slack admin needs to open this link within 30 minutes "
+    "to install it: {url}"
+)
+APP_INSTALLED_REPLY = "{name}'s Slack app is already installed."
+APP_FAILED_REPLY = "I couldn't create {name}'s Slack app: {reason}"
 MESSAGE_SUBTYPES = (None, "thread_broadcast", "file_share")
 TYPING_STATUS = "is typing..."
 THREAD_LIMIT = 30
@@ -208,11 +217,20 @@ class SlackService(
         return await slack.get_slack_workspace(db=self.db, team_id=team_id)
 
     @override
-    async def delete_workspace(self, workspace: SlackWorkspace) -> None:
+    async def request_removal(self, team_id: str) -> None:
+        workspace = await self.get_workspace(team_id=team_id)
+        await self.events.emit(event=SlackWorkspaceRemovalRequested(team_id=workspace.team_id))
+
+    @override
+    async def remove_workspace(self, team_id: str) -> None:
+        if not await slack.exists_slack_workspace(db=self.db, team_id=team_id):
+            return
+
+        workspace = await slack.get_slack_workspace(db=self.db, team_id=team_id)
+
         for slack_app in await slack.list_workspace_slack_apps(db=self.db, workspace=workspace):
             await self._delete_app(slack_app=slack_app)
 
-        team_id = workspace.team_id
         await slack.delete_slack_workspace(db=self.db, workspace=workspace)
         await self.events.emit(event=SlackWorkspaceRemoved(team_id=team_id))
 
@@ -224,7 +242,7 @@ class SlackService(
         ]
 
     @override
-    async def connect_app(self, bot: Bot, team_id: str) -> SlackAppDetail:
+    async def connect_app(self, bot: Bot, team_id: str, reply: SlackReply | None) -> SlackAppDetail:
         self._require_configured()
         workspace = await self.get_workspace(team_id=team_id)
 
@@ -234,9 +252,44 @@ class SlackService(
             slack_app = await slack.create_slack_app(db=self.db, bot_id=bot.id, workspace=workspace)
 
         if slack_app.app_id is None:
-            await self._create_app(slack_app=slack_app, bot=bot)
+            await slack.update_slack_app_pending(db=self.db, slack_app=slack_app)
+            await self.events.emit(
+                event=SlackAppRequested(
+                    bot_id=bot.id, team_id=team_id, slack_app_id=slack_app.id, reply=reply
+                ),
+            )
 
         return self._describe(slack_app=slack_app)
+
+    @override
+    async def create_requested_app(self, request: SlackAppRequested) -> None:
+        if not await slack.exists_slack_app(db=self.db, slack_app_id=request.slack_app_id):
+            return
+
+        if not await bots.exists_bot_id(db=self.db, bot_id=request.bot_id):
+            return
+
+        slack_app = await slack.get_slack_app(db=self.db, slack_app_id=request.slack_app_id)
+        bot = await bots.get_bot_by_id(db=self.db, bot_id=request.bot_id)
+
+        if slack_app.app_id is None:
+            await self._create_app(slack_app=slack_app, bot=bot)
+
+        text = self._app_outcome(slack_app=slack_app, bot=bot)
+
+        if request.reply is None or text is None:
+            return
+
+        await self.events.emit(
+            event=SlackMessageRequested(
+                bot_id=request.reply.bot_id,
+                team_id=request.reply.team_id,
+                channel_id=request.reply.channel_id,
+                thread_ts=request.reply.thread_ts,
+                text=text,
+                initiator_user_id=request.reply.initiator_user_id,
+            ),
+        )
 
     @override
     async def choose_team(self, team_id: str | None, origin: Event | None) -> str:
@@ -254,28 +307,44 @@ class SlackService(
         return workspaces[0].team_id
 
     @override
-    async def preview_avatar(
+    async def plan_preview(
         self, bot: Bot, avatar: BotAvatar, title: str, origin: Event | None
-    ) -> SlackAvatarPreview:
+    ) -> SlackAvatarPreviewRequested:
         if not isinstance(origin, SlackMessageReceived):
             raise SlackTargetError(reason="avatar previews can only be shown in a Slack conversation")
 
-        slack_app = await self._require_app(bot_id=bot.id, team_id=origin.team_id)
-        image = await render_avatar(avatar=avatar, size=PREVIEW_SIZE)
+        await self._require_app(bot_id=bot.id, team_id=origin.team_id)
+
+        return SlackAvatarPreviewRequested(
+            bot_id=bot.id,
+            team_id=origin.team_id,
+            channel_id=origin.channel_id,
+            thread_ts=origin.thread_root,
+            title=title,
+            avatar=avatar,
+        )
+
+    @override
+    async def post_preview(self, request: SlackAvatarPreviewRequested) -> None:
+        if not await slack.exists_bot_slack_app(db=self.db, bot_id=request.bot_id, team_id=request.team_id):
+            return
+
+        slack_app = await slack.get_bot_slack_app(db=self.db, bot_id=request.bot_id, team_id=request.team_id)
+        image = await render_avatar(avatar=request.avatar, size=PREVIEW_SIZE)
 
         try:
             await self.api.upload_image(
                 token=self._bot_token(slack_app=slack_app),
-                channel=origin.channel_id,
-                thread_ts=origin.thread_root,
+                channel=request.channel_id,
+                thread_ts=request.thread_ts,
                 image=image,
                 filename=PREVIEW_FILENAME,
-                title=title,
+                title=request.title,
             )
         except SlackApiCallError as error:
-            raise SlackTargetError(reason=f"Slack didn't accept the picture: {error.reason}") from error
-
-        return SlackAvatarPreview(channel_id=origin.channel_id, thread_ts=origin.thread_root)
+            logger.warning(
+                "slack avatar preview failed", extra={"app_id": slack_app.app_id, "reason": error.reason}
+            )
 
     @override
     async def install_app(self, state: str, code: str | None, error: str | None) -> str:
@@ -987,6 +1056,20 @@ class SlackService(
             access_token_sealed=self.secrets.seal(value=rotation.token),
             access_expires_at=datetime.fromtimestamp(rotation.exp, tz=UTC),
         )
+
+    def _app_outcome(self, slack_app: SlackApp, bot: Bot) -> str | None:
+        if slack_app.status is SlackAppStatus.FAILED:
+            return APP_FAILED_REPLY.format(name=bot.display_name, reason=slack_app.failure_reason)
+
+        if slack_app.status is SlackAppStatus.INSTALLED:
+            return APP_INSTALLED_REPLY.format(name=bot.display_name)
+
+        detail = self._describe(slack_app=slack_app)
+
+        if detail.install_url is None:
+            return None
+
+        return APP_READY_REPLY.format(name=bot.display_name, url=detail.install_url)
 
     def _describe(self, slack_app: SlackApp) -> SlackAppDetail:
         installable = slack_app.status is SlackAppStatus.CREATED and slack_app.client_id is not None
