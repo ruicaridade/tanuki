@@ -35,6 +35,7 @@ from tanuki.services.model_catalog import ModelCatalog
 from tanuki.services.workspace import LocalWorkspace
 
 LEASE_TURNS = 2
+BODY_LIMIT = 1024 * 1024
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +60,7 @@ class Tanuki:
         self.declared.add(hooks=plugin)
 
     def api(self) -> FastAPI:
-        app = FastAPI(title="Tanuki", version=self.version, lifespan=self._lifespan)
+        app = FastAPI(title="Tanuki", version=self.version, lifespan=self._lifespan, max_body_size=BODY_LIMIT)
         app.include_router(health.router)
         app.include_router(users.router)
         app.include_router(bots.router)
