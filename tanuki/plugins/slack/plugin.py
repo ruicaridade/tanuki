@@ -22,11 +22,17 @@ from tanuki.plugins.slack.errors import SlackEventError
 from tanuki.plugins.slack.events import (
     DIRECT_CHANNEL,
     PLUGIN_NAME,
+    SlackAppCreated,
+    SlackAppDeleted,
+    SlackAppFailed,
     SlackAppInstalled,
+    SlackAppUninstalled,
     SlackMessagePosted,
     SlackMessageReceived,
     SlackMessageRequested,
     SlackTypingExpired,
+    SlackWorkspaceConnected,
+    SlackWorkspaceRemoved,
 )
 from tanuki.plugins.slack.router import create_router
 from tanuki.plugins.slack.schema import SlackChallengeDetail, SlackEventCallback, SlackUrlVerification
@@ -77,6 +83,12 @@ class SlackPlugin(EventSource, TurnSource, Observer):
         SlackMessageRequested,
         SlackAppInstalled,
         SlackTypingExpired,
+        SlackAppCreated,
+        SlackAppFailed,
+        SlackAppUninstalled,
+        SlackAppDeleted,
+        SlackWorkspaceConnected,
+        SlackWorkspaceRemoved,
     )
     client: AsyncWebClient | None = None
 
@@ -100,7 +112,7 @@ class SlackPlugin(EventSource, TurnSource, Observer):
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
         slack = self.service(db=db, events=context.events)
         registry = build_bot_service(db=db, runtime=self.runtime, events=context.events)
-        access = build_access(db=db, runtime=self.runtime)
+        access = build_access(db=db, runtime=self.runtime, events=context.events)
         yield PluginTurn(
             tools=[
                 SlackTool(messenger=slack),
@@ -122,7 +134,7 @@ class SlackPlugin(EventSource, TurnSource, Observer):
             events=events,
             store=self.runtime.event_store,
             hop_limit=settings.hop_limit,
-            subscriptions=build_subscriptions(db=db, runtime=self.runtime),
+            subscriptions=build_subscriptions(db=db, runtime=self.runtime, events=events),
         )
 
     @override
@@ -138,11 +150,11 @@ class SlackPlugin(EventSource, TurnSource, Observer):
             challenge = SlackChallengeDetail(challenge=envelope.challenge)
             return Ingress(response=JSONResponse(content=challenge.model_dump()), events=[])
 
-        message = (
-            await slack.read_message(callback=envelope) if isinstance(envelope, SlackEventCallback) else None
+        event = (
+            await slack.read_callback(callback=envelope) if isinstance(envelope, SlackEventCallback) else None
         )
         return Ingress(
-            response=Response(status_code=status.HTTP_200_OK), events=[] if message is None else [message]
+            response=Response(status_code=status.HTTP_200_OK), events=[] if event is None else [event]
         )
 
     @override
@@ -188,6 +200,10 @@ class SlackPlugin(EventSource, TurnSource, Observer):
         await self.service(db=context.db, events=context.events).subscribe_defaults(
             bot_id=event.bot_id, team_id=event.team_id, bot_user_id=event.bot_user_id
         )
+
+    @hook(SlackAppUninstalled)
+    async def forget_installation(self, event: SlackAppUninstalled, context: HookContext) -> None:
+        await self.service(db=context.db, events=context.events).forget_installation(app_id=event.app_id)
 
     @hook(BotTurnRequested, when=_answers_slack, attempts=1)
     async def show_typing(self, event: BotTurnRequested, context: HookContext) -> None:

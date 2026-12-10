@@ -199,7 +199,9 @@ class TurnHooks(Hooks):
         if found.identity is None:
             return found.user_id
 
-        linked = await build_identities(db=context.db, runtime=self.runtime).resolve(identity=found.identity)
+        linked = await build_identities(db=context.db, runtime=self.runtime, events=context.events).resolve(
+            identity=found.identity
+        )
         return linked.id
 
     async def _may_start(
@@ -209,7 +211,7 @@ class TurnHooks(Hooks):
         initiator_user_id: UUID | None,
         context: HookContext,
     ) -> bool:
-        access = build_access(db=context.db, runtime=self.runtime)
+        access = build_access(db=context.db, runtime=self.runtime, events=context.events)
 
         if await access.allows(bot=bot, user_id=initiator_user_id, level=BotAccessLevel.USE):
             return True
@@ -231,7 +233,7 @@ class TurnHooks(Hooks):
         initiator_user_id: UUID | None,
         context: HookContext,
     ) -> None:
-        access = build_access(db=context.db, runtime=self.runtime)
+        access = build_access(db=context.db, runtime=self.runtime, events=context.events)
 
         await context.events.emit(
             event=BotTurnSkipped(

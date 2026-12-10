@@ -4,6 +4,7 @@ from uuid import UUID
 
 from pydantic import Field
 
+from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.events.base import Event
 from tanuki.schema.turn import TurnUsage
@@ -47,6 +48,47 @@ class BotDeleted(Event):
 
     bot_id: UUID
     name: str
+
+
+class BotAccessGranted(Event):
+    type: ClassVar[str] = "bot.access.granted"
+
+    bot_id: UUID
+    user_id: UUID
+    email: str
+    level: BotAccessLevel
+    previous_level: BotAccessLevel | None
+    granted_by: UUID | None
+
+
+class BotAccessRevoked(Event):
+    type: ClassVar[str] = "bot.access.revoked"
+
+    bot_id: UUID
+    user_id: UUID
+    email: str
+    level: BotAccessLevel
+    revoked_by: UUID | None
+
+
+class BotSubscriptionCreated(Event):
+    type: ClassVar[str] = "bot.subscription.created"
+
+    bot_id: UUID
+    subscription_id: UUID
+    event_type: str
+    created_by: str
+    created_by_user_id: UUID | None
+
+
+class BotSubscriptionDeleted(Event):
+    type: ClassVar[str] = "bot.subscription.deleted"
+
+    bot_id: UUID
+    subscription_id: UUID
+    event_type: str
+    deleted_by: str
+    deleted_by_user_id: UUID | None
 
 
 class BotTurnEvent(Event):

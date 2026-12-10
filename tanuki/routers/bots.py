@@ -138,8 +138,10 @@ async def put_grant(
         status.HTTP_409_CONFLICT: {"model": ErrorDetail},
     },
 )
-async def delete_grant(bot: OwnedBot, email: UserEmail, access: AccessDep, db: Database) -> Response:
-    await access.revoke(bot=bot, email=email)
+async def delete_grant(
+    bot: OwnedBot, email: UserEmail, user: CurrentUser, access: AccessDep, db: Database
+) -> Response:
+    await access.revoke(bot=bot, email=email, revoked_by=user.id)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

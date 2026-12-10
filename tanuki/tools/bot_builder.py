@@ -153,5 +153,5 @@ class BotBuilderTool(Tool):
         bot = await self.registry.get_bot(name=request.bot)
         await self.access.require(bot=bot, user_id=context.initiator_user_id, level=BotAccessLevel.OWNER)
 
-        await self.access.revoke(bot=bot, email=request.email)
+        await self.access.revoke(bot=bot, email=request.email, revoked_by=context.initiator_user_id)
         return await self.access.list_grants(bot=bot)

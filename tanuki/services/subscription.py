@@ -16,8 +16,9 @@ from tanuki.proto import SubscriptionCatalogProtocol, SubscriptionManageProtocol
 from tanuki.queries import event as events
 from tanuki.queries import subscription as subscriptions
 from tanuki.schema.events.base import Conversational, Event
-from tanuki.schema.events.bot import BotTurnCompleted
+from tanuki.schema.events.bot import BotSubscriptionCreated, BotSubscriptionDeleted, BotTurnCompleted
 from tanuki.schema.subscription import SubscriptionCondition, SubscriptionCreate, SubscriptionOperator
+from tanuki.services.events import EventSink
 
 MISSING = object()
 
@@ -55,8 +56,9 @@ class SubscriptionMatcher:
 
 
 class SubscriptionService(SubscriptionManageProtocol):
-    def __init__(self, db: AsyncSession, catalog: SubscriptionCatalogProtocol) -> None:
+    def __init__(self, db: AsyncSession, events: EventSink, catalog: SubscriptionCatalogProtocol) -> None:
         self.db = db
+        self.events = events
         self.catalog = catalog
 
     @override
@@ -65,16 +67,8 @@ class SubscriptionService(SubscriptionManageProtocol):
     ) -> Subscription:
         await self._validate(bot=bot, draft=draft)
 
-        return await subscriptions.create_subscription(
-            db=self.db,
-            bot_id=bot.id,
-            event_type=draft.event_type,
-            event_filter=draft.filter,
-            instruction=draft.instruction,
-            delivery=draft.delivery,
-            created_by=created_by,
-            created_by_user_id=created_by_user_id,
-            expires_at=draft.expires_at,
+        return await self._create(
+            bot=bot, draft=draft, created_by=created_by, created_by_user_id=created_by_user_id
         )
 
     @override
@@ -86,7 +80,46 @@ class SubscriptionService(SubscriptionManageProtocol):
         ):
             return
 
-        await subscriptions.create_subscription(
+        await self._create(bot=bot, draft=draft, created_by=created_by, created_by_user_id=created_by_user_id)
+
+    @override
+    async def list_subscriptions(self, bot: Bot) -> list[Subscription]:
+        return list(await subscriptions.list_bot_subscriptions(db=self.db, bot_id=bot.id))
+
+    @override
+    async def unsubscribe(
+        self, bot: Bot, subscription_id: UUID, deleted_by: str, deleted_by_user_id: UUID | None
+    ) -> None:
+        if not await subscriptions.exists_subscription(db=self.db, subscription_id=subscription_id):
+            raise SubscriptionNotFoundError(subscription_id=subscription_id)
+
+        subscription = await subscriptions.get_subscription(db=self.db, subscription_id=subscription_id)
+
+        if subscription.bot_id != bot.id:
+            raise SubscriptionNotFoundError(subscription_id=subscription_id)
+
+        event_type = subscription.event_type
+        await subscriptions.delete_subscription(db=self.db, subscription=subscription)
+        await self.events.emit(
+            event=BotSubscriptionDeleted(
+                bot_id=bot.id,
+                subscription_id=subscription_id,
+                event_type=event_type,
+                deleted_by=deleted_by,
+                deleted_by_user_id=deleted_by_user_id,
+            ),
+        )
+
+    @override
+    async def connected_plugins(self, bot: Bot) -> frozenset[str]:
+        event_types = await subscriptions.list_bot_event_types(db=self.db, bot_id=bot.id)
+        owners = (self.catalog.owner(event_type=event_type) for event_type in event_types)
+        return frozenset(owner for owner in owners if owner is not None)
+
+    async def _create(
+        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+    ) -> Subscription:
+        created = await subscriptions.create_subscription(
             db=self.db,
             bot_id=bot.id,
             event_type=draft.event_type,
@@ -97,28 +130,16 @@ class SubscriptionService(SubscriptionManageProtocol):
             created_by_user_id=created_by_user_id,
             expires_at=draft.expires_at,
         )
-
-    @override
-    async def list_subscriptions(self, bot: Bot) -> list[Subscription]:
-        return list(await subscriptions.list_bot_subscriptions(db=self.db, bot_id=bot.id))
-
-    @override
-    async def unsubscribe(self, bot: Bot, subscription_id: UUID) -> None:
-        if not await subscriptions.exists_subscription(db=self.db, subscription_id=subscription_id):
-            raise SubscriptionNotFoundError(subscription_id=subscription_id)
-
-        subscription = await subscriptions.get_subscription(db=self.db, subscription_id=subscription_id)
-
-        if subscription.bot_id != bot.id:
-            raise SubscriptionNotFoundError(subscription_id=subscription_id)
-
-        await subscriptions.delete_subscription(db=self.db, subscription=subscription)
-
-    @override
-    async def connected_plugins(self, bot: Bot) -> frozenset[str]:
-        event_types = await subscriptions.list_bot_event_types(db=self.db, bot_id=bot.id)
-        owners = (self.catalog.owner(event_type=event_type) for event_type in event_types)
-        return frozenset(owner for owner in owners if owner is not None)
+        await self.events.emit(
+            event=BotSubscriptionCreated(
+                bot_id=bot.id,
+                subscription_id=created.id,
+                event_type=created.event_type,
+                created_by=created_by,
+                created_by_user_id=created_by_user_id,
+            ),
+        )
+        return created
 
     async def _validate(self, bot: Bot, draft: SubscriptionCreate) -> None:
         known = {item.event_type: item for item in self.catalog.subscribable_types()}

@@ -48,6 +48,11 @@ class SubscriptionTool(Tool):
 
     @tool("Remove one of your subscriptions.", level=BotAccessLevel.EDIT)
     async def unsubscribe(self, context: ToolContext, target: SubscriptionDelete) -> list[SubscriptionDetail]:
-        await self.subscriptions.unsubscribe(bot=context.bot, subscription_id=target.subscription_id)
+        await self.subscriptions.unsubscribe(
+            bot=context.bot,
+            subscription_id=target.subscription_id,
+            deleted_by=context.actor_id,
+            deleted_by_user_id=context.initiator_user_id,
+        )
         found = await self.subscriptions.list_subscriptions(bot=context.bot)
         return [SubscriptionDetail.model_validate(subscription) for subscription in found]

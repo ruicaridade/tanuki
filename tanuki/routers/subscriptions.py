@@ -63,8 +63,14 @@ async def create_subscription(
     },
 )
 async def delete_subscription(
-    bot: EditableBot, subscription_id: UUID, subscriptions: SubscriptionDep, db: Database
+    bot: EditableBot,
+    subscription_id: UUID,
+    user: CurrentUser,
+    subscriptions: SubscriptionDep,
+    db: Database,
 ) -> Response:
-    await subscriptions.unsubscribe(bot=bot, subscription_id=subscription_id)
+    await subscriptions.unsubscribe(
+        bot=bot, subscription_id=subscription_id, deleted_by=user.actor_id, deleted_by_user_id=user.id
+    )
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

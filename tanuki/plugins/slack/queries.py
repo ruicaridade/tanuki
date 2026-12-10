@@ -236,6 +236,13 @@ async def update_slack_app_installation(
     return slack_app
 
 
+async def update_slack_app_uninstalled(db: AsyncSession, slack_app: SlackApp) -> SlackApp:
+    slack_app.status = SlackAppStatus.CREATED
+    slack_app.bot_token_sealed = None
+    await db.flush()
+    return slack_app
+
+
 async def delete_slack_app(db: AsyncSession, slack_app: SlackApp) -> None:
     await db.delete(slack_app)
     await db.flush()

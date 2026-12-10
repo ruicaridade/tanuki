@@ -177,8 +177,14 @@ class SlackUrlVerification(SlackSchema):
     challenge: SlackChallenge
 
 
+class SlackRevokedTokens(SlackSchema):
+    oauth: Annotated[list[str], Field(default_factory=list)]
+    bot: Annotated[list[str], Field(default_factory=list)]
+
+
 class SlackEventBody(SlackSchema):
     type: str
+    tokens: SlackRevokedTokens | None = None
     subtype: str | None = None
     user: str | None = None
     bot_id: str | None = None

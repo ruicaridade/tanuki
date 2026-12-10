@@ -34,22 +34,22 @@ def build_bot_service(db: AsyncSession, runtime: TanukiRuntime, events: EventSin
     return BotService(db=db, events=events, models=runtime.models, tools=runtime.plugin_registry.bot_tools)
 
 
-def build_subscriptions(db: AsyncSession, runtime: TanukiRuntime) -> SubscriptionService:
-    return SubscriptionService(db=db, catalog=runtime.plugin_registry)
+def build_subscriptions(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> SubscriptionService:
+    return SubscriptionService(db=db, events=events, catalog=runtime.plugin_registry)
 
 
-def build_access(db: AsyncSession, runtime: TanukiRuntime) -> BotAccessService:
-    return BotAccessService(db=db, admin_emails=runtime.settings.admin_emails)
+def build_access(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotAccessService:
+    return BotAccessService(db=db, events=events, admin_emails=runtime.settings.admin_emails)
 
 
-def build_identities(db: AsyncSession, runtime: TanukiRuntime) -> IdentityService:
-    return IdentityService(db=db, admin_emails=runtime.settings.admin_emails)
+def build_identities(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> IdentityService:
+    return IdentityService(db=db, events=events, admin_emails=runtime.settings.admin_emails)
 
 
 def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotConversationService:
     registry = build_bot_service(db=db, runtime=runtime, events=events)
-    subscriptions = build_subscriptions(db=db, runtime=runtime)
-    access = build_access(db=db, runtime=runtime)
+    subscriptions = build_subscriptions(db=db, runtime=runtime, events=events)
+    access = build_access(db=db, runtime=runtime, events=events)
     core: list[Tool] = [
         BotBuilderTool(
             db=db,
@@ -86,16 +86,18 @@ def get_event_sink(db: Database, runtime: CurrentRuntime) -> EventSink:
     return EventSink(db=db, store=runtime.event_store)
 
 
-def get_identities(db: Database, runtime: CurrentRuntime) -> IdentityService:
-    return build_identities(db=db, runtime=runtime)
+EventSinkDep = Annotated[EventSink, Depends(get_event_sink)]
 
 
-def get_access(db: Database, runtime: CurrentRuntime) -> BotAccessProtocol:
-    return build_access(db=db, runtime=runtime)
+def get_identities(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> IdentityService:
+    return build_identities(db=db, runtime=runtime, events=events)
+
+
+def get_access(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> BotAccessProtocol:
+    return build_access(db=db, runtime=runtime, events=events)
 
 
 HealthDep = Annotated[HealthService, Depends(get_health_service)]
-EventSinkDep = Annotated[EventSink, Depends(get_event_sink)]
 IdentityDep = Annotated[IdentityService, Depends(get_identities)]
 AccessDep = Annotated[BotAccessProtocol, Depends(get_access)]
 
@@ -127,8 +129,10 @@ def get_bot_registry(db: Database, runtime: CurrentRuntime, events: EventSinkDep
     return build_bot_service(db=db, runtime=runtime, events=events)
 
 
-def get_subscriptions(db: Database, runtime: CurrentRuntime) -> SubscriptionManageProtocol:
-    return build_subscriptions(db=db, runtime=runtime)
+def get_subscriptions(
+    db: Database, runtime: CurrentRuntime, events: EventSinkDep
+) -> SubscriptionManageProtocol:
+    return build_subscriptions(db=db, runtime=runtime, events=events)
 
 
 def get_bot_conversation(

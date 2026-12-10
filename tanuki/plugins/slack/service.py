@@ -31,10 +31,17 @@ from tanuki.plugins.slack.errors import (
 from tanuki.plugins.slack.events import (
     DIRECT_CHANNEL,
     PLUGIN_NAME,
+    SlackAppCreated,
+    SlackAppDeleted,
+    SlackAppFailed,
     SlackAppInstalled,
+    SlackAppUninstalled,
     SlackMessagePosted,
     SlackMessageReceived,
     SlackMessageRequested,
+    SlackUninstallReason,
+    SlackWorkspaceConnected,
+    SlackWorkspaceRemoved,
     member_identity,
     mentioned_users,
     message_key,
@@ -108,7 +115,15 @@ BOT_SCOPES = (
     "users:read",
     "users:read.email",
 )
-BOT_EVENTS = ("app_mention", "message.channels", "message.groups", "message.im", "message.mpim")
+BOT_EVENTS = (
+    "app_mention",
+    "message.channels",
+    "message.groups",
+    "message.im",
+    "message.mpim",
+    SlackUninstallReason.APP_UNINSTALLED,
+    SlackUninstallReason.TOKENS_REVOKED,
+)
 MESSAGE_EVENT = "message"
 MESSAGE_SUBTYPES = (None, "thread_broadcast", "file_share")
 TYPING_STATUS = "is typing..."
@@ -168,7 +183,7 @@ class SlackService(
             workspace = await slack.get_slack_workspace(db=self.db, team_id=rotation.team_id)
             return await self._store_rotation(workspace=workspace, rotation=rotation)
 
-        return await slack.create_slack_workspace(
+        workspace = await slack.create_slack_workspace(
             db=self.db,
             team_id=rotation.team_id,
             user_id=rotation.user_id,
@@ -176,6 +191,10 @@ class SlackService(
             access_token_sealed=self.secrets.seal(value=rotation.token),
             access_expires_at=datetime.fromtimestamp(rotation.exp, tz=UTC),
         )
+        await self.events.emit(
+            event=SlackWorkspaceConnected(team_id=workspace.team_id, user_id=workspace.user_id)
+        )
+        return workspace
 
     @override
     async def list_workspaces(self) -> list[SlackWorkspace]:
@@ -193,7 +212,9 @@ class SlackService(
         for slack_app in await slack.list_workspace_slack_apps(db=self.db, workspace=workspace):
             await self._delete_app(slack_app=slack_app)
 
+        team_id = workspace.team_id
         await slack.delete_slack_workspace(db=self.db, workspace=workspace)
+        await self.events.emit(event=SlackWorkspaceRemoved(team_id=team_id))
 
     @override
     async def list_apps(self, bot: Bot) -> list[SlackAppDetail]:
@@ -376,7 +397,43 @@ class SlackService(
         return envelope
 
     @override
-    async def read_message(self, callback: SlackEventCallback) -> SlackMessageReceived | None:
+    async def read_callback(self, callback: SlackEventCallback) -> Event | None:
+        if callback.event.type in tuple(SlackUninstallReason):
+            return await self._read_uninstall(callback=callback)
+
+        return await self._read_message(callback=callback)
+
+    @override
+    async def forget_installation(self, app_id: str) -> None:
+        if not await slack.exists_slack_app_for_app_id(db=self.db, app_id=app_id):
+            return
+
+        slack_app = await slack.get_slack_app_for_app_id(db=self.db, app_id=app_id)
+        await slack.update_slack_app_uninstalled(db=self.db, slack_app=slack_app)
+
+    async def _read_uninstall(self, callback: SlackEventCallback) -> SlackAppUninstalled | None:
+        reason = SlackUninstallReason(callback.event.type)
+
+        if not await slack.exists_slack_app_for_app_id(db=self.db, app_id=callback.api_app_id):
+            return None
+
+        slack_app = await slack.get_slack_app_for_app_id(db=self.db, app_id=callback.api_app_id)
+        revoked = callback.event.tokens
+
+        if reason is SlackUninstallReason.TOKENS_REVOKED and (
+            revoked is None or slack_app.bot_user_id not in revoked.bot
+        ):
+            return None
+
+        return SlackAppUninstalled(
+            key=f"{SlackAppUninstalled.type}:{callback.team_id}:{callback.event_id}",
+            bot_id=slack_app.bot_id,
+            team_id=callback.team_id,
+            app_id=callback.api_app_id,
+            reason=reason,
+        )
+
+    async def _read_message(self, callback: SlackEventCallback) -> SlackMessageReceived | None:
         body = callback.event
 
         if body.type != MESSAGE_EVENT or body.subtype not in MESSAGE_SUBTYPES:
@@ -829,6 +886,9 @@ class SlackService(
         except SlackApiCallError as error:
             logger.warning("slack app creation failed", extra={"bot": bot.name, "reason": error.reason})
             await slack.update_slack_app_failure(db=self.db, slack_app=slack_app, failure_reason=error.reason)
+            await self.events.emit(
+                event=SlackAppFailed(bot_id=bot.id, team_id=slack_app.workspace.team_id, reason=error.reason)
+            )
             return
 
         await slack.update_slack_app_creation(
@@ -839,6 +899,9 @@ class SlackService(
             client_secret_sealed=self.secrets.seal(value=creation.credentials.client_secret),
             signing_secret_sealed=self.secrets.seal(value=creation.credentials.signing_secret),
             manifest_digest=_digest(manifest=manifest),
+        )
+        await self.events.emit(
+            event=SlackAppCreated(bot_id=bot.id, team_id=slack_app.workspace.team_id, app_id=creation.app_id)
         )
         await self._set_icon(slack_app=slack_app, avatar=bot.avatar)
 
@@ -895,7 +958,11 @@ class SlackService(
                     "slack app deletion failed", extra={"app": slack_app.app_id, "reason": error.reason}
                 )
 
+        deleted = SlackAppDeleted(
+            bot_id=slack_app.bot_id, team_id=slack_app.workspace.team_id, app_id=slack_app.app_id
+        )
         await slack.delete_slack_app(db=self.db, slack_app=slack_app)
+        await self.events.emit(event=deleted)
 
     async def _config_token(self, workspace: SlackWorkspace) -> str:
         locked = await slack.get_slack_workspace_for_update(db=self.db, workspace_id=workspace.id)

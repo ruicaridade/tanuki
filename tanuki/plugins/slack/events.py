@@ -1,5 +1,6 @@
 import re
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import ClassVar, override
 from uuid import UUID
 
@@ -88,6 +89,57 @@ class SlackAppInstalled(Event):
     bot_id: UUID
     team_id: str
     bot_user_id: str
+
+
+class SlackUninstallReason(StrEnum):
+    APP_UNINSTALLED = "app_uninstalled"
+    TOKENS_REVOKED = "tokens_revoked"
+
+
+class SlackAppCreated(Event):
+    type: ClassVar[str] = "slack.app.created"
+
+    bot_id: UUID
+    team_id: str
+    app_id: str
+
+
+class SlackAppFailed(Event):
+    type: ClassVar[str] = "slack.app.failed"
+
+    bot_id: UUID
+    team_id: str
+    reason: str
+
+
+class SlackAppUninstalled(Event):
+    type: ClassVar[str] = "slack.app.uninstalled"
+
+    bot_id: UUID
+    team_id: str
+    app_id: str
+    reason: SlackUninstallReason
+
+
+class SlackAppDeleted(Event):
+    type: ClassVar[str] = "slack.app.deleted"
+
+    bot_id: UUID
+    team_id: str
+    app_id: str | None
+
+
+class SlackWorkspaceConnected(Event):
+    type: ClassVar[str] = "slack.workspace.connected"
+
+    team_id: str
+    user_id: str
+
+
+class SlackWorkspaceRemoved(Event):
+    type: ClassVar[str] = "slack.workspace.removed"
+
+    team_id: str
 
 
 class SlackTypingExpired(Event):
