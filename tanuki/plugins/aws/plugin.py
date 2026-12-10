@@ -50,14 +50,13 @@ class AwsPlugin(Plugin):
             yield PluginTurn()
             return
 
-        yield PluginTurn(
-            environment=await self._started().assume(
-                bot=context.bot,
-                role_arn=role_arn,
-                session_id=context.session_id,
-                initiator_user_id=context.initiator_user_id,
-            )
+        assumed = await self._started().assume(
+            bot=context.bot,
+            role_arn=role_arn,
+            session_id=context.session_id,
+            initiator_user_id=context.initiator_user_id,
         )
+        yield PluginTurn(environment=assumed.environment, secrets=assumed.secrets)
 
     def _started(self) -> SecurityTokens:
         if self.tokens is None:

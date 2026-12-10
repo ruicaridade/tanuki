@@ -1,4 +1,5 @@
 import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 from uuid import UUID
 
@@ -22,6 +23,12 @@ SESSION_TAG = "tanuki:session"
 INITIATOR_TAG = "tanuki:initiator"
 
 
+@dataclass(frozen=True)
+class AssumedRole:
+    secrets: dict[str, str]
+    environment: dict[str, str]
+
+
 class SecurityTokens:
     def __init__(self, client: STSClient, region: str, duration: int) -> None:
         self.client = client
@@ -30,7 +37,7 @@ class SecurityTokens:
 
     async def assume(
         self, bot: Bot, role_arn: str, session_id: str, initiator_user_id: UUID | None
-    ) -> dict[str, str]:
+    ) -> AssumedRole:
         try:
             response = await self.client.assume_role(
                 RoleArn=role_arn,
@@ -44,14 +51,18 @@ class SecurityTokens:
 
         credentials = response["Credentials"]
 
-        return {
-            "AWS_ACCESS_KEY_ID": credentials["AccessKeyId"],
-            "AWS_SECRET_ACCESS_KEY": credentials["SecretAccessKey"],
-            "AWS_SESSION_TOKEN": credentials["SessionToken"],
-            "AWS_REGION": self.region,
-            "AWS_DEFAULT_REGION": self.region,
-            "AWS_EC2_METADATA_DISABLED": "true",
-        }
+        return AssumedRole(
+            secrets={
+                "AWS_ACCESS_KEY_ID": credentials["AccessKeyId"],
+                "AWS_SECRET_ACCESS_KEY": credentials["SecretAccessKey"],
+                "AWS_SESSION_TOKEN": credentials["SessionToken"],
+            },
+            environment={
+                "AWS_REGION": self.region,
+                "AWS_DEFAULT_REGION": self.region,
+                "AWS_EC2_METADATA_DISABLED": "true",
+            },
+        )
 
 
 def session_name(bot: str, session_id: str) -> str:

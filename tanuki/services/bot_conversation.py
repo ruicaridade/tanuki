@@ -122,7 +122,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 await stack.enter_async_context(plugin.turn(db=self.db, context=context))
                 for plugin in self.plugins
             ]
-            environment = _environment(plugins=self.plugins, turns=turns)
+            environment, secrets = _environment(plugins=self.plugins, turns=turns)
             agent = Agent[None, str](
                 model=selected.model,
                 model_settings=selected.settings,
@@ -146,6 +146,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                         bot=bot,
                         skills=[skill for turn in turns for skill in turn.skills],
                         environment=environment,
+                        secrets=secrets,
                     ),
                 ],
             )
@@ -194,23 +195,27 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         return session
 
 
-def _environment(plugins: Sequence[Plugin], turns: Sequence[PluginTurn]) -> dict[str, str]:
-    merged: dict[str, str] = {}
+def _environment(
+    plugins: Sequence[Plugin], turns: Sequence[PluginTurn]
+) -> tuple[dict[str, str], dict[str, str]]:
+    environment: dict[str, str] = {}
+    secrets: dict[str, str] = {}
     owners: dict[str, str] = {}
 
     for plugin, turn in zip(plugins, turns, strict=True):
-        for name, value in turn.environment.items():
-            if name in owners:
-                raise PluginEnvironmentConflictError(name=name, plugins=(owners[name], plugin.name))
+        for merged, values in ((environment, turn.environment), (secrets, turn.secrets)):
+            for name, value in values.items():
+                if name in owners:
+                    raise PluginEnvironmentConflictError(name=name, plugins=(owners[name], plugin.name))
 
-            merged[name] = value
-            owners[name] = plugin.name
+                merged[name] = value
+                owners[name] = plugin.name
 
-    return merged
+    return environment, secrets
 
 
 def _capabilities(
-    bot: Bot, skills: list[Path], environment: dict[str, str]
+    bot: Bot, skills: list[Path], environment: dict[str, str], secrets: dict[str, str]
 ) -> list[AbstractCapability[None]]:
     builtin = set(bot.config.builtin_tools)
     capabilities: list[AbstractCapability[None]] = [
@@ -230,7 +235,7 @@ def _capabilities(
         capabilities.append(Planning())
 
     if _shell(bot=bot):
-        capabilities.append(Shell(tools=SHELL_TOOLS, env=environment or None))
+        capabilities.append(Shell(tools=SHELL_TOOLS, env=environment or None, secret_env=secrets or None))
 
     if file_tools := _file_tools(bot=bot):
         capabilities.append(FileSystem(tools=file_tools))
