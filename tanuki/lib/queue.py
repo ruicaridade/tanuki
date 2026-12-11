@@ -1,0 +1,38 @@
+from datetime import timedelta
+from uuid import UUID
+
+from dbos import DBOSClient, EnqueueOptions
+from sqlalchemy import Connection
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from tanuki.schema.reaction import Reaction
+
+REACT = "tanuki.react"
+REACTIONS = "tanuki"
+SERIAL = "tanuki-serial"
+
+
+class ReactionQueue:
+    def __init__(self, client: DBOSClient) -> None:
+        self.client = client
+
+    async def enqueue(
+        self, db: AsyncSession, event_id: UUID, reaction: Reaction, delay: timedelta | None
+    ) -> None:
+        options: EnqueueOptions = {
+            "workflow_name": REACT,
+            "queue_name": REACTIONS if reaction.partition is None else SERIAL,
+            "workflow_id": f"{event_id}:{reaction.hook}",
+        }
+
+        if reaction.partition is not None:
+            options["queue_partition_key"] = reaction.partition
+
+        if delay is not None:
+            options["delay_seconds"] = delay.total_seconds()
+
+        def enqueue(connection: Connection) -> None:
+            self.client.enqueue_in_transaction(connection, options, str(event_id), reaction.hook)
+
+        connection = await db.connection()
+        await connection.run_sync(enqueue)

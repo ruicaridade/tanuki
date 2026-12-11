@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic_ai.workspaces import WorkspaceBackend
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.lib.steering import Steer
 from tanuki.models.access import BotGrant
 from tanuki.models.bot import Bot
 from tanuki.models.skill import BotSkill, BotSkillFile
@@ -24,7 +25,7 @@ from tanuki.schema.connection import (
     UnsealedConnection,
 )
 from tanuki.schema.events.base import Event
-from tanuki.schema.invocation import InvocationPlan
+from tanuki.schema.reaction import Reaction
 from tanuki.schema.skill import BotSkillFileExportDetail
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionTypeListItem
 from tanuki.schema.turn import TurnReply
@@ -47,7 +48,7 @@ class WorkspaceProtocol(Protocol):
 
 class EventMatchProtocol(Protocol):
     @abstractmethod
-    async def match(self, db: AsyncSession, event: Event) -> list[InvocationPlan]: ...
+    async def match(self, db: AsyncSession, event: Event) -> list[Reaction]: ...
 
 
 class BotRegistryProtocol(Protocol):
@@ -164,7 +165,9 @@ class BotConversationProtocol(Protocol):
 
 class BotTurnProtocol(Protocol):
     @abstractmethod
-    async def take_turn(self, context: ToolContext, system_context: str | None, text: str) -> TurnReply: ...
+    async def take_turn(
+        self, context: ToolContext, system_context: str | None, text: str, steer: Steer
+    ) -> TurnReply: ...
 
 
 class SubscriptionCatalogProtocol(Protocol):

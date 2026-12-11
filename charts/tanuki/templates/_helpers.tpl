@@ -46,10 +46,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
   value: {{ .Values.port | quote }}
 - name: TANUKI_VERSION
   value: {{ default .Chart.AppVersion .Values.image.tag | quote }}
-- name: TANUKI_DISPATCH_CONCURRENCY
-  value: {{ .Values.dispatch.concurrency | quote }}
-- name: TANUKI_DEFAULT_BOT_CONCURRENCY
-  value: {{ .Values.dispatch.botConcurrency | quote }}
 {{- with .Values.archiveBucket }}
 - name: TANUKI_ARCHIVE_BUCKET
   value: {{ . | quote }}

@@ -1,13 +1,12 @@
-import asyncio
 import logging
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
-from datetime import timedelta
 from pathlib import Path
 from uuid import uuid7
 
 import uvicorn
 from aiobotocore.session import AioSession
+from dbos import DBOS, AsyncSQLAlchemyDatasource
 from fastapi import FastAPI
 
 from tanuki.hooks.archive import ArchiveHooks
@@ -16,14 +15,14 @@ from tanuki.hooks.subscriptions import SubscriptionHooks
 from tanuki.hooks.turns import TurnHooks
 from tanuki.lib.access_log import SecretQueryFilter
 from tanuki.lib.database import create_engine, create_session_factory
-from tanuki.lib.dispatcher import Dispatcher
+from tanuki.lib.execution import SCHEMA, Execution, configure
 from tanuki.lib.hooks import DeclaredHooks, HookRegistry
 from tanuki.lib.logs import configure_logging
 from tanuki.lib.migrations import read_migration_heads
 from tanuki.lib.plugin import Plugin
+from tanuki.lib.queue import ReactionQueue
 from tanuki.lib.registry import PluginRegistry
 from tanuki.lib.runtime import TanukiRuntime
-from tanuki.lib.scheduler import Scheduler
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.skills import load_global_skills
 from tanuki.lib.state import TanukiState
@@ -36,7 +35,6 @@ from tanuki.services.events import EventStore
 from tanuki.services.model_catalog import ModelCatalog
 from tanuki.services.workspace import LocalWorkspace
 
-LEASE_TURNS = 2
 BODY_LIMIT = 1024 * 1024
 
 logger = logging.getLogger(__name__)
@@ -91,7 +89,7 @@ class Tanuki:
         settings = self.settings
         skills = await load_global_skills(directories=self.skill_directories)
         engine = create_engine(url=settings.database_url)
-        stopping = asyncio.Event()
+        client = configure(database_url=settings.database_url)
 
         async with AsyncExitStack() as stack:
             archive = (
@@ -111,11 +109,7 @@ class Tanuki:
             models = ModelCatalog(
                 plugins=self.registry.model_plugins, default_model_id=settings.default_model_id
             )
-            store = EventStore(
-                matcher=self.hooks,
-                lease=timedelta(seconds=settings.turn_timeout * LEASE_TURNS),
-                claim_lock_key=settings.claim_lock_key,
-            )
+            store = EventStore(matcher=self.hooks, queue=ReactionQueue(client=client))
             runtime = TanukiRuntime(
                 version=self.version,
                 settings=settings,
@@ -137,20 +131,19 @@ class Tanuki:
                 plugin.bind(runtime=runtime)
                 await stack.enter_async_context(plugin.lifespan(runtime=runtime))
 
+            datasource = await AsyncSQLAlchemyDatasource.create(
+                database_url=settings.database_url, engine=engine, schema=SCHEMA
+            )
+            stack.callback(DBOS.destroy)
+            stack.callback(client.destroy)
+            await Execution(runtime=runtime, datasource=datasource).start(schedules=self.declared.schedules)
+
             async with runtime.session_factory() as db:
                 await store.append(
                     db=db,
                     events=[TanukiStarted(version=self.version, key=f"{TanukiStarted.type}:{self.version}")],
                 )
                 await db.commit()
-
-            dispatcher = Dispatcher(runtime=runtime, concurrency=settings.dispatch_concurrency)
-            background = [
-                asyncio.create_task(dispatcher.run(stopping=stopping)),
-                asyncio.create_task(
-                    Scheduler(runtime=runtime, schedules=self.declared.schedules).run(stopping=stopping)
-                ),
-            ]
 
             try:
                 yield {
@@ -159,8 +152,6 @@ class Tanuki:
                     "runtime": runtime,
                 }
             finally:
-                stopping.set()
-                await asyncio.gather(*background, return_exceptions=True)
                 logger.info("tanuki stopped", extra={"version": self.version})
 
         await engine.dispose()

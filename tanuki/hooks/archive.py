@@ -6,13 +6,14 @@ from tanuki.lib.hooks import HookContext, Hooks, Schedule, hook
 from tanuki.schema.events.tanuki import ScheduleFired
 
 ARCHIVE_SCHEDULE = "archive"
+HOURLY = "0 0 * * * *"
 
 
 class ArchiveHooks(Hooks):
     name: ClassVar[str] = "archive"
-    schedules: ClassVar[tuple[Schedule, ...]] = (Schedule(name=ARCHIVE_SCHEDULE, every=timedelta(hours=1)),)
+    schedules: ClassVar[tuple[Schedule, ...]] = (Schedule(name=ARCHIVE_SCHEDULE, cron=HOURLY),)
 
-    @hook(ScheduleFired, when=lambda event: event.name == ARCHIVE_SCHEDULE, attempts=1)
+    @hook(ScheduleFired, when=lambda event: event.name == ARCHIVE_SCHEDULE)
     async def archive_events(self, event: ScheduleFired, context: HookContext) -> None:
         storage = self.runtime.archive
         store = self.runtime.event_store

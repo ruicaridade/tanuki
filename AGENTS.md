@@ -4,7 +4,7 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 
 ## Python
 
-- Keep everything async: routes, dependencies, database sessions, model runs and migrations. Never block the event loop; use an async client or library, not a sync one wrapped in a thread. The one exception is PydanticAI's `BedrockConverseModel`, which runs boto3 in worker threads.
+- Keep everything async: routes, dependencies, database sessions, model runs and migrations. Never block the event loop; use an async client or library, not a sync one wrapped in a thread. The exceptions are PydanticAI's `BedrockConverseModel`, which runs boto3 in worker threads, and DBOS, whose system database client runs in worker threads and whose `DBOS.launch()` blocks once at startup.
 - Use full words for names and keyword arguments for every call except `self`. Separate validation, setup, work and error handling with blank lines.
 - Exceptions live in `tanuki/errors`, one module per feature, and subclass `TanukiError`. Errors that reach HTTP clients subclass `HttpError` and override `status_code` and `detail`; `tanuki/routers/errors.py` has the only handler.
 - Parse data that crosses a process boundary (HTTP, WebSocket, model output, environment) into Pydantic models in `tanuki/schema`. Never use raw dicts or Any, everything must be typed.
@@ -17,16 +17,16 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 - Services are classes with constructor-injected dependencies, one flat file each in `tanuki/services`. Infrastructure Tanuki owns, such as the event store, event archive and secret seal, is concrete, since a URL or key already configures it.
 - Only swappable backends and the seams plugins and tools depend on get a Protocol, all in `tanuki/proto.py`, with `@abstractmethod` methods. Name a Protocol for the capability its consumer needs, and name a backend's class for both, as in `AgentCoreBrowser` in `tanuki/plugins/browser/service.py`.
 - Routers get services through `Depends`, annotated with the Protocol when there is one. A router may call a query directly for simple logic.
-- Only entry points commit, once, at the end: routers and the dispatcher, which commits once per invocation. Hooks, tools and services never commit. Queries flush after writing.
+- Only entry points commit: routers, once at the end, and `tanuki/lib/execution.py`, which runs each hook in one DBOS transaction step that commits with its checkpoint. Hooks, tools and services never commit. Queries flush after writing.
 
 ## Events
 
-- Everything that happens is an `Event` appended to the event store; `tanuki/lib/dispatcher.py` runs the hooks that match it inside the API process. Never start other background loops; react to an event or a `Schedule` instead.
-- A hook binds a function to an event. `tanuki/lib/hooks.py` matches, plans and runs every hook the same way whatever declared it: a `HookSource` yields `Hook`s, from `@hook` methods on a `Hooks` class or from subscriptions, which are hooks declared in data.
+- Everything that happens is an `Event` appended to the event store, which matches its hooks and enqueues one DBOS workflow per match in the same transaction. `tanuki/lib/execution.py` runs that workflow inside the API process and retries the hook with backoff. DBOS only executes; the event log stays the record of what happened. Tanuki runs as one replica, replaced with `Recreate`, and DBOS resumes interrupted workflows when it starts again. Never start other background loops; react to an event or a `Schedule`, a cron expression with seconds, instead.
+- A hook binds a function to an event. `tanuki/lib/hooks.py` matches every hook the same way whatever declared it: a `HookSource` yields `Hook`s, from `@hook` methods on a `Hooks` class or from subscriptions, which are hooks declared in data.
 - Name event types `<source>.<noun>.<past participle>`, as in `bot.turn.completed`. Events are frozen; give an event a `key` when a retry or a second replica could emit it twice.
 - Change Tanuki's own rows in place and emit a past-tense event in the same transaction, so anything can react. Work that calls an outside service or takes a while is instead a `<noun>.requested` event: a tool or route emits it and returns at once, and exactly one hook does the work and emits the outcome, which reaches whoever asked where they asked. The exception is an integration tool whose result the model needs within the same turn, such as the ID of an issue it just created: it calls the service directly and emits the past-tense event.
-- Declare a hook as an `@hook(EventType, when=..., keys=..., attempts=...)` method taking `(event, context)` on a `Hooks` class: core's in `tanuki/hooks`, registered by `Tanuki`, or a plugin. Delivery is at least once, so hooks must tolerate running twice. Emit follow-ups with `context.events.emit` so they commit with the hook and carry its causation, correlation and trace; raise `Retry` or `Fail` to control what happens next.
-- Bots react to `Conversational` events through subscriptions, data-defined hooks that start a turn. Plugins never start turns themselves.
+- Declare a hook as an `@hook(EventType, when=..., partition=...)` method taking `(event, context)` on a `Hooks` class: core's in `tanuki/hooks`, registered by `Tanuki`, or a plugin. Hooks with the same `partition` key run one at a time, in order, as a conversation's turns do. A hook's transaction commits exactly once, but a failed attempt rolls back and runs again, so make its outside calls idempotent. Emit follow-ups with `context.events.emit`, passing `delay=` to run them later, so they commit with the hook and carry its causation, correlation and trace. Raise to retry; on `context.final_attempt`, report the failure as an event instead.
+- Bots react to `Conversational` events through subscriptions, data-defined hooks that start a turn. Plugins never start turns themselves. A turn requested while another runs in the same conversation steers it: the running turn takes the message after its next step and the later request is skipped as answered.
 
 ## Plugins
 

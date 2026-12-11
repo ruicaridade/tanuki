@@ -19,6 +19,7 @@ class TurnSkipReason(StrEnum):
     HOP_LIMIT = "hop_limit"
     BOT_MISSING = "bot_missing"
     ACCESS_DENIED = "access_denied"
+    ANSWERED = "answered"
 
 
 class BotCreated(Event):
@@ -146,7 +147,6 @@ class BotTurnRequested(BotTurnEvent):
     actor_id: str
     memory_actor_id: str
     instruction: str | None
-    max_concurrency: int
 
 
 class BotTurnCompleted(BotTurnEvent):

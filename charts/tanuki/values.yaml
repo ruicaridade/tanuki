@@ -61,10 +61,6 @@ postgresql:
 migrations:
   enabled: true
 
-dispatch:
-  concurrency: 8
-  botConcurrency: 2
-
 archiveBucket: ""
 
 probes:

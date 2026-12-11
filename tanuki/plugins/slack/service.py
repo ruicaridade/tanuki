@@ -104,7 +104,6 @@ from tanuki.plugins.slack.schema import (
 )
 from tanuki.proto import SubscriptionManageProtocol
 from tanuki.queries import bot as bots
-from tanuki.queries import event as invocations
 from tanuki.queries import subscription as subscriptions
 from tanuki.queries import user as users
 from tanuki.schema.access import TurnInitiator
@@ -506,10 +505,7 @@ class SlackService(
     async def _verify_challenge(
         self, challenge: SlackUrlVerification, body: bytes, timestamp: str | None, signature: str | None
     ) -> SlackUrlVerification:
-        awaiting = await slack.list_slack_app_ids_awaiting_secret(db=self.db)
-        keys = [slack_app_key(slack_app_id=slack_app_id) for slack_app_id in awaiting]
-
-        if keys and await invocations.exists_running_invocation_key(db=self.db, keys=keys, now=utc_now()):
+        if await slack.exists_slack_app_awaiting_secret(db=self.db):
             return challenge
 
         for sealed in await slack.list_slack_app_signing_secrets(db=self.db):

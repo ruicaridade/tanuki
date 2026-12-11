@@ -7,7 +7,7 @@ from uuid import uuid7
 from botocore.exceptions import BotoCoreError, ClientError
 
 from tanuki.errors.archive import ArchiveError
-from tanuki.schema.invocation import ArchivedEvent
+from tanuki.schema.reaction import ArchivedEvent
 
 if TYPE_CHECKING:
     from types_aiobotocore_s3 import S3Client

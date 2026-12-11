@@ -98,9 +98,6 @@ class BotConfig(Schema):
             description=f"Leave empty unless the bot needs them. {describe_choices(BUILTIN_TOOLS)}",
         ),
     ]
-    max_concurrency: (
-        Annotated[int, Field(ge=1, le=50, description="Most turns the bot runs at once")] | None
-    ) = None
     thinking: Annotated[BotThinking, Field(description=describe_choices(THINKING))] = BotThinking.FAST
 
 

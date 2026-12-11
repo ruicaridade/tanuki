@@ -2,7 +2,7 @@ import tempfile
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import AnyHttpUrl, Field, PositiveFloat, PositiveInt, SecretStr, field_validator
+from pydantic import AnyHttpUrl, PositiveFloat, PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -18,12 +18,7 @@ class TanukiSettings(BaseSettings):
     workspace_dir: Path = Path(tempfile.gettempdir()) / "tanuki-workspaces"
     public_url: AnyHttpUrl | None = None
     secret_key: SecretStr | None = None
-    dispatch_concurrency: int = 8
-    dispatch_poll_interval: PositiveFloat = 2
-    retry_delays: Annotated[tuple[PositiveInt, ...], Field(min_length=1)] = (30, 120, 600)
     health_check_timeout: PositiveFloat = 0.4
-    claim_lock_key: int = 7434003
-    default_bot_concurrency: int = 2
     hop_limit: int = 4
     archive_bucket: str | None = None
     archive_region: str | None = None
