@@ -107,10 +107,15 @@ class TurnHooks(Hooks):
             await self._skip(event=event, context=context, reason=TurnSkipReason.HOP_LIMIT)
             return
 
+        starter = await build_access(db=context.db, runtime=self.runtime, events=context.events).level(
+            bot=bot, user_id=event.initiator_user_id
+        )
         declined: set[UUID] = set()
 
         async def steer() -> list[str]:
-            return await self._steer(event=event, origin=origin, bot=bot, context=context, declined=declined)
+            return await self._steer(
+                event=event, origin=origin, bot=bot, starter=starter, context=context, declined=declined
+            )
 
         try:
             async with context.db.begin_nested():
@@ -164,8 +169,16 @@ class TurnHooks(Hooks):
         )
 
     async def _steer(
-        self, event: BotTurnRequested, origin: Event, bot: Bot, context: HookContext, declined: set[UUID]
+        self,
+        *,
+        event: BotTurnRequested,
+        origin: Event,
+        bot: Bot,
+        starter: BotAccessLevel | None,
+        context: HookContext,
+        declined: set[UUID],
     ) -> list[str]:
+        access = build_access(db=context.db, runtime=self.runtime, events=context.events)
         texts: list[str] = []
 
         for request in await context.store.list_pending_turns(db=context.db, request=event):
@@ -174,7 +187,10 @@ class TurnHooks(Hooks):
             if request.id in declined or follow_up is None:
                 continue
 
-            if not _steers(running=event, origin=origin, request=request, follow_up=follow_up):
+            if not _steers(running=event, origin=origin, request=request, follow_up=follow_up) or (
+                starter is not None
+                and not await access.allows(bot=bot, user_id=request.initiator_user_id, level=starter)
+            ):
                 declined.add(request.id)
                 continue
 
@@ -318,9 +334,7 @@ class TurnHooks(Hooks):
 
 def _steers(running: BotTurnRequested, origin: Event, request: BotTurnRequested, follow_up: Event) -> bool:
     return (
-        request.initiator_user_id == running.initiator_user_id
-        and request.actor_id == running.actor_id
-        and request.memory_actor_id == running.memory_actor_id
+        request.memory_actor_id == running.memory_actor_id
         and request.origin_plugin == running.origin_plugin
         and request.delivery == running.delivery
         and request.instruction == running.instruction
