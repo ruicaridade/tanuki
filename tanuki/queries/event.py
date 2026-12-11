@@ -196,6 +196,18 @@ async def list_claimable_invocations(db: AsyncSession, now: datetime, limit: int
     return result.scalars().all()
 
 
+async def exists_running_invocation_key(db: AsyncSession, keys: Sequence[str], now: datetime) -> bool:
+    result = await db.execute(
+        select(
+            exists()
+            .where(InvocationKey.key.in_(keys))
+            .where(InvocationKey.invocation_id == Invocation.id)
+            .where(Invocation.status == InvocationStatus.RUNNING, Invocation.lease_expires_at > now)
+        )
+    )
+    return result.scalar_one()
+
+
 async def get_invocation(db: AsyncSession, invocation_id: UUID) -> Invocation:
     result = await db.execute(select(Invocation).where(Invocation.id == invocation_id))
     return result.scalar_one()

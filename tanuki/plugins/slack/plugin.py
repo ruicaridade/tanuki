@@ -44,7 +44,7 @@ from tanuki.plugins.slack.events import (
 )
 from tanuki.plugins.slack.router import create_router
 from tanuki.plugins.slack.schema import SlackChallengeDetail, SlackEventCallback, SlackUrlVerification
-from tanuki.plugins.slack.service import SlackService
+from tanuki.plugins.slack.service import SlackService, slack_app_key
 from tanuki.plugins.slack.tools import SlackAppTool, SlackTool
 from tanuki.schema.access import TurnInitiator
 from tanuki.schema.events.base import Event
@@ -85,7 +85,7 @@ ATTACHMENTS_TEMPLATE = templates.get_template("attachments.md.j2")
 
 
 def _app_keys(event: SlackAppRequested) -> list[ConcurrencyKey]:
-    return [ConcurrencyKey(key=f"slack-app:{event.slack_app_id}", limit=1)]
+    return [ConcurrencyKey(key=slack_app_key(slack_app_id=event.slack_app_id), limit=1)]
 
 
 def _answers_slack(event: BotTurnEvent) -> bool:
