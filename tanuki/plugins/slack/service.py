@@ -83,6 +83,7 @@ from tanuki.plugins.slack.schema import (
 )
 from tanuki.proto import SubscriptionManageProtocol
 from tanuki.queries import bot as bots
+from tanuki.queries import event as invocations
 from tanuki.queries import subscription as subscriptions
 from tanuki.queries import user as users
 from tanuki.schema.access import TurnInitiator
@@ -105,7 +106,6 @@ AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize"
 APP_REDIRECT_URL = "https://slack.com/app_redirect"
 INSTALL_LINK_LIFETIME = timedelta(minutes=30)
 CONFIG_TOKEN_MARGIN = timedelta(minutes=5)
-CHALLENGE_WINDOW = timedelta(minutes=30)
 SIGNATURE_TIMESTAMP = re.compile(r"[0-9]{1,12}")
 SIGNATURE_FORMAT = re.compile(r"v0=[0-9a-f]{64}")
 APP_NAME_LIMIT = 35
@@ -256,7 +256,7 @@ class SlackService(
             slack_app = await slack.create_slack_app(db=self.db, bot_id=bot.id, workspace=workspace)
 
         if slack_app.app_id is None:
-            await slack.update_slack_app_pending(db=self.db, slack_app=slack_app, requested_at=utc_now())
+            await slack.update_slack_app_pending(db=self.db, slack_app=slack_app)
             await self.events.emit(
                 event=SlackAppRequested(
                     bot_id=bot.id, team_id=team_id, slack_app_id=slack_app.id, reply=reply
@@ -471,7 +471,10 @@ class SlackService(
     async def _verify_challenge(
         self, challenge: SlackUrlVerification, body: bytes, timestamp: str | None, signature: str | None
     ) -> SlackUrlVerification:
-        if await slack.exists_slack_app_awaiting_secret(db=self.db, since=utc_now() - CHALLENGE_WINDOW):
+        awaiting = await slack.list_slack_app_ids_awaiting_secret(db=self.db)
+        keys = [slack_app_key(slack_app_id=slack_app_id) for slack_app_id in awaiting]
+
+        if keys and await invocations.exists_running_invocation_key(db=self.db, keys=keys, now=utc_now()):
             return challenge
 
         for sealed in await slack.list_slack_app_signing_secrets(db=self.db):
@@ -490,6 +493,9 @@ class SlackService(
         try:
             signing_secret = self.secrets.open(sealed=sealed)
         except SecretUnreadableError:
+            return False
+
+        if not signing_secret.strip():
             return False
 
         verifier = SignatureVerifier(signing_secret=signing_secret)
@@ -1179,6 +1185,10 @@ class SlackService(
     def _require_configured(self) -> None:
         if not self._configured():
             raise SlackNotConfiguredError
+
+
+def slack_app_key(slack_app_id: UUID) -> str:
+    return f"slack-app:{slack_app_id}"
 
 
 def _messages_url(app_id: str, team_id: str) -> str:
