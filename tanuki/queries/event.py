@@ -3,12 +3,13 @@ from datetime import datetime
 from uuid import UUID
 
 from pydantic import JsonValue
-from sqlalchemy import delete, exists, select
+from sqlalchemy import String, delete, exists, select, tuple_, type_coerce, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from tanuki.models.event import EventRecord
+from tanuki.models.event import EventKey, EventReaction, EventRecord
+from tanuki.schema.reaction import Reaction
 
 
 async def create_event(
@@ -24,6 +25,13 @@ async def create_event(
     trace_parent: str | None,
     hops: int,
 ) -> bool:
+    claimed = await db.scalar(
+        insert(EventKey).values(key=key).on_conflict_do_nothing().returning(EventKey.key)
+    )
+
+    if claimed is None:
+        return False
+
     statement = (
         insert(EventRecord)
         .values(
@@ -45,24 +53,14 @@ async def create_event(
     return result.scalar_one_or_none() is not None
 
 
-async def get_event_record(db: AsyncSession, event_id: UUID) -> EventRecord:
+async def find_event_record(db: AsyncSession, event_id: UUID) -> EventRecord | None:
     result = await db.execute(select(EventRecord).where(EventRecord.id == event_id))
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
-async def exists_event_record(db: AsyncSession, event_id: UUID) -> bool:
-    result = await db.execute(select(exists().where(EventRecord.id == event_id)))
-    return result.scalar_one()
-
-
-async def get_event_record_for_key(db: AsyncSession, key: str) -> EventRecord:
+async def find_event_record_for_key(db: AsyncSession, key: str) -> EventRecord | None:
     result = await db.execute(select(EventRecord).where(EventRecord.key == key))
-    return result.scalar_one()
-
-
-async def exists_event_record_for_key(db: AsyncSession, key: str) -> bool:
-    result = await db.execute(select(exists().where(EventRecord.key == key)))
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
 async def exists_caused_event(db: AsyncSession, causation_id: UUID, event_types: Sequence[str]) -> bool:
@@ -72,22 +70,9 @@ async def exists_caused_event(db: AsyncSession, causation_id: UUID, event_types:
     return result.scalar_one()
 
 
-async def exists_turn_outcome(db: AsyncSession, origin_event_id: UUID, event_types: Sequence[str]) -> bool:
-    result = await db.execute(
-        select(
-            exists().where(
-                EventRecord.correlation_id == origin_event_id,
-                EventRecord.type.in_(event_types),
-                EventRecord.payload["origin_event_id"].astext == str(origin_event_id),
-            ),
-        ),
-    )
-    return result.scalar_one()
-
-
-async def get_turn_outcome(
+async def find_turn_outcome(
     db: AsyncSession, origin_event_id: UUID, event_types: Sequence[str]
-) -> EventRecord:
+) -> EventRecord | None:
     result = await db.execute(
         select(EventRecord)
         .where(
@@ -95,10 +80,10 @@ async def get_turn_outcome(
             EventRecord.type.in_(event_types),
             EventRecord.payload["origin_event_id"].astext == str(origin_event_id),
         )
-        .order_by(EventRecord.occurred_at.desc())
+        .order_by(EventRecord.occurred_at.desc(), EventRecord.id.desc())
         .limit(1),
     )
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
 async def exists_bot_turn(db: AsyncSession, event_type: str, bot_id: UUID, conversation_key: str) -> bool:
@@ -114,9 +99,9 @@ async def exists_bot_turn(db: AsyncSession, event_type: str, bot_id: UUID, conve
     return result.scalar_one()
 
 
-async def get_last_bot_turn(
+async def find_last_bot_turn(
     db: AsyncSession, event_type: str, bot_id: UUID, conversation_key: str
-) -> EventRecord:
+) -> EventRecord | None:
     result = await db.execute(
         select(EventRecord)
         .where(
@@ -124,10 +109,10 @@ async def get_last_bot_turn(
             EventRecord.payload["bot_id"].astext == str(bot_id),
             EventRecord.payload["conversation_key"].astext == conversation_key,
         )
-        .order_by(EventRecord.occurred_at.desc())
+        .order_by(EventRecord.occurred_at.desc(), EventRecord.id.desc())
         .limit(1),
     )
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
 async def list_pending_bot_turns(
@@ -138,6 +123,7 @@ async def list_pending_bot_turns(
     bot_id: UUID,
     conversation_key: str,
     after: datetime,
+    after_id: UUID,
 ) -> Sequence[EventRecord]:
     outcome = aliased(EventRecord)
     answered = exists().where(outcome.causation_id == EventRecord.id, outcome.type.in_(outcome_types))
@@ -147,10 +133,10 @@ async def list_pending_bot_turns(
             EventRecord.type == event_type,
             EventRecord.payload["bot_id"].astext == str(bot_id),
             EventRecord.payload["conversation_key"].astext == conversation_key,
-            EventRecord.occurred_at > after,
+            tuple_(EventRecord.occurred_at, EventRecord.id) > tuple_(after, after_id),
             ~answered,
         )
-        .order_by(EventRecord.occurred_at),
+        .order_by(EventRecord.occurred_at, EventRecord.id),
     )
     return result.scalars().all()
 
@@ -160,8 +146,12 @@ async def list_archivable_event_records(
 ) -> Sequence[EventRecord]:
     result = await db.execute(
         select(EventRecord)
-        .where(EventRecord.occurred_at < before)
-        .order_by(EventRecord.occurred_at)
+        .where(
+            EventRecord.occurred_at < before,
+            ~exists().where(EventReaction.correlation_id == EventRecord.correlation_id),
+        )
+        .with_for_update(skip_locked=True)
+        .order_by(EventRecord.occurred_at, EventRecord.id)
         .limit(limit),
     )
     return result.scalars().all()
@@ -170,3 +160,101 @@ async def list_archivable_event_records(
 async def delete_event_records(db: AsyncSession, event_ids: Sequence[UUID]) -> None:
     await db.execute(delete(EventRecord).where(EventRecord.id.in_(event_ids)))
     await db.flush()
+
+
+async def create_reactions(
+    db: AsyncSession, event_id: UUID, correlation_id: UUID, reactions: Sequence[Reaction]
+) -> None:
+    db.add_all(
+        [
+            EventReaction(
+                event_id=event_id,
+                correlation_id=correlation_id,
+                hook=reaction.hook,
+                queue=reaction.queue,
+                partition=reaction.partition,
+            )
+            for reaction in reactions
+        ]
+    )
+    await db.flush()
+
+
+async def delete_reaction(db: AsyncSession, event_id: UUID, hook: str) -> None:
+    await db.execute(
+        delete(EventReaction).where(EventReaction.event_id == event_id, EventReaction.hook == hook)
+    )
+    await db.flush()
+
+
+async def update_reaction_failure(
+    db: AsyncSession, event_id: UUID, hook: str, failure_id: UUID | None
+) -> None:
+    await db.execute(
+        update(EventReaction)
+        .where(EventReaction.event_id == event_id, EventReaction.hook == hook)
+        .values(failure_id=failure_id)
+    )
+    await db.flush()
+
+
+async def find_failed_reaction(db: AsyncSession, failure_id: UUID) -> EventReaction | None:
+    return await db.scalar(
+        select(EventReaction).where(EventReaction.failure_id == failure_id).with_for_update()
+    )
+
+
+async def list_failed_reactions(db: AsyncSession, before: UUID | None, limit: int) -> Sequence[EventRecord]:
+    statement = select(EventRecord).join(EventReaction, EventReaction.failure_id == EventRecord.id)
+    if before is not None:
+        statement = statement.where(EventRecord.id < before)
+
+    return (await db.scalars(statement.order_by(EventRecord.id.desc()).limit(limit))).all()
+
+
+async def list_pending_partitions(db: AsyncSession, queue: str, partitions: Sequence[str]) -> Sequence[str]:
+    result = await db.scalars(
+        select(EventReaction.partition)
+        .where(
+            EventReaction.queue == queue,
+            EventReaction.partition.in_(partitions),
+            EventReaction.failure_id.is_(None),
+        )
+        .distinct()
+    )
+    return [partition for partition in result if partition is not None]
+
+
+async def list_conversation_bots(
+    db: AsyncSession, event_type: str, bot_ids: Sequence[UUID], conversation_key: str
+) -> Sequence[str]:
+    bot_id = type_coerce(EventRecord.payload["bot_id"].astext, String())
+    result = await db.scalars(
+        select(bot_id)
+        .where(
+            EventRecord.type == event_type,
+            bot_id.in_([str(identifier) for identifier in bot_ids]),
+            EventRecord.payload["conversation_key"].astext == conversation_key,
+        )
+        .distinct()
+    )
+    return result.all()
+
+
+async def update_reaction_operation(db: AsyncSession, event_id: UUID, hook: str, operation_id: UUID) -> bool:
+    claimed = await db.scalar(
+        update(EventReaction)
+        .where(
+            EventReaction.event_id == event_id,
+            EventReaction.hook == hook,
+            EventReaction.operation_id.is_(None),
+        )
+        .values(operation_id=operation_id)
+        .returning(EventReaction.event_id)
+    )
+    await db.flush()
+    return claimed is not None
+
+
+async def find_reaction(db: AsyncSession, event_id: UUID, hook: str) -> EventReaction | None:
+    return await db.get(EventReaction, (event_id, hook))

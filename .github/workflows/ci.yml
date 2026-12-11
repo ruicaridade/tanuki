@@ -49,7 +49,7 @@ jobs:
 
       - run: uv run --frozen prek run --all-files --show-diff-on-failure --skip ruff-check --skip ruff-format --skip ty
 
-      - run: scripts/check-migrations
+      - run: scripts/check-migrations --workflows
         env:
           TANUKI_CHECK_DATABASE_URL: postgresql+asyncpg://tanuki:tanuki@127.0.0.1:5432/tanuki
 

@@ -5,20 +5,20 @@ from pathlib import Path
 from uuid import uuid7
 
 import uvicorn
-from aiobotocore.session import AioSession
 from dbos import AsyncSQLAlchemyDatasource
 from fastapi import FastAPI
 
-from tanuki.hooks.archive import ArchiveHooks
 from tanuki.hooks.bots import BotHooks
 from tanuki.hooks.subscriptions import SubscriptionHooks
 from tanuki.hooks.turns import TurnHooks
 from tanuki.lib.access_log import SecretQueryFilter
 from tanuki.lib.database import create_engine, create_session_factory
+from tanuki.lib.events import EventStore
 from tanuki.lib.execution import SCHEMA, Execution, configure
 from tanuki.lib.hooks import DeclaredHooks, HookRegistry
 from tanuki.lib.logs import configure_logging
 from tanuki.lib.migrations import read_migration_heads
+from tanuki.lib.model_catalog import ModelCatalog
 from tanuki.lib.plugin import Plugin
 from tanuki.lib.queue import QUEUES, ReactionQueue
 from tanuki.lib.registry import PluginRegistry
@@ -27,12 +27,11 @@ from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.skills import load_global_skills
 from tanuki.lib.state import TanukiState
 from tanuki.lib.tracing import configure_telemetry
+from tanuki.proto import SubscriptionMatchProtocol
 from tanuki.routers import bots, connections, events, health, subscriptions, users
 from tanuki.routers.errors import register_error_handlers
 from tanuki.schema.events.tanuki import TanukiStarted
-from tanuki.services.archive import EventArchive
-from tanuki.services.events import EventStore
-from tanuki.services.model_catalog import ModelCatalog
+from tanuki.services.subscription_matcher import SubscriptionMatcher
 from tanuki.services.workspace import LocalWorkspace
 
 BODY_LIMIT = 1024 * 1024
@@ -42,7 +41,11 @@ logger = logging.getLogger(__name__)
 
 class Tanuki:
     def __init__(
-        self, settings: TanukiSettings | None = None, skill_directories: Sequence[Path] = ()
+        self,
+        settings: TanukiSettings | None = None,
+        skill_directories: Sequence[Path] = (),
+        *,
+        subscription_matcher: SubscriptionMatchProtocol | None = None,
     ) -> None:
         self.settings = settings or TanukiSettings()
         self.skill_directories = tuple(skill_directories)
@@ -50,9 +53,13 @@ class Tanuki:
         self.registry = PluginRegistry()
         self.declared = DeclaredHooks()
         turns = TurnHooks()
-        self.core = (BotHooks(), turns, *(() if self.settings.archive_bucket is None else (ArchiveHooks(),)))
+        self.core = (BotHooks(), turns)
+        matcher = subscription_matcher if subscription_matcher is not None else SubscriptionMatcher()
         self.hooks = HookRegistry(
-            sources=[self.declared, SubscriptionHooks(catalog=self.registry, turns=turns)]
+            sources=[
+                self.declared,
+                SubscriptionHooks(catalog=self.registry, turns=turns, matcher=matcher),
+            ]
         )
 
         for hooks in self.core:
@@ -85,43 +92,33 @@ class Tanuki:
         uvicorn.run(self.api(), host=self.settings.host, port=self.settings.port, loop="uvloop")
 
     @asynccontextmanager
-    async def _lifespan(self, _app: FastAPI) -> AsyncGenerator[TanukiState]:
+    async def _lifespan(self, app: FastAPI) -> AsyncGenerator[TanukiState]:
         settings = self.settings
         skills = await load_global_skills(directories=self.skill_directories)
         engine = create_engine(url=settings.database_url)
         client = configure(database_url=settings.database_url)
 
         async with AsyncExitStack() as stack:
-            archive = (
-                None
-                if settings.archive_bucket is None
-                else EventArchive(
-                    client=await stack.enter_async_context(
-                        AioSession().create_client(
-                            "s3",
-                            region_name=settings.archive_region,
-                            endpoint_url=settings.archive_endpoint_url,
-                        ),
-                    ),
-                    bucket=settings.archive_bucket,
-                )
-            )
+            stack.push_async_callback(engine.dispose)
             models = ModelCatalog(
                 plugins=self.registry.model_plugins, default_model_id=settings.default_model_id
             )
-            store = EventStore(matcher=self.hooks, queue=ReactionQueue(client=client))
+            store = EventStore(
+                matcher=self.hooks, queue=ReactionQueue(client=client), catalog=self.registry.events
+            )
             runtime = TanukiRuntime(
                 version=self.version,
                 settings=settings,
                 engine=engine,
+                migration_heads=read_migration_heads(),
                 session_factory=create_session_factory(engine=engine),
                 models=models,
                 workspace=self.registry.sandbox or LocalWorkspace(root=settings.workspace_dir),
-                archive=archive,
                 event_store=store,
                 plugin_registry=self.registry,
                 hooks=self.hooks,
                 skills=skills,
+                app=app,
             )
 
             for hooks in self.core:
@@ -152,12 +149,6 @@ class Tanuki:
                 await db.commit()
 
             try:
-                yield {
-                    "session_factory": runtime.session_factory,
-                    "migration_heads": read_migration_heads(),
-                    "runtime": runtime,
-                }
+                yield {"runtime": runtime}
             finally:
                 logger.info("tanuki stopped", extra={"version": self.version})
-
-        await engine.dispose()

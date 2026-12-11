@@ -1,34 +1,42 @@
 from typing import Annotated
 
 from fastapi import Depends, Request
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.identity import AdminRequiredError, UnauthenticatedError
-from tanuki.lib.database import CurrentDatabaseState, Database
-from tanuki.lib.runtime import TanukiRuntime
-from tanuki.lib.state import CurrentRuntime
+from tanuki.lib.secrets import SecretSeal
+from tanuki.lib.state import CurrentRuntime, Database, EventSinkDep
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
 from tanuki.proto import (
+    AgentBuilderProtocol,
     BotAccessProtocol,
     BotConversationProtocol,
     BotRegistryProtocol,
     BotSkillProtocol,
+    BotTurnProtocol,
     ConnectionManageProtocol,
+    ConnectionProtocol,
+    ConnectionResolverProtocol,
+    HealthProtocol,
+    IdentityProtocol,
+    ReactionRecoveryProtocol,
     SubscriptionManageProtocol,
+    TurnHistoryProtocol,
 )
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.bot import BotName
 from tanuki.services.access import BotAccessService
+from tanuki.services.agent_builder import AgentBuilderService
 from tanuki.services.bot import BotService
-from tanuki.services.bot_conversation import BotConversationService
+from tanuki.services.bot_message import BotMessageService
 from tanuki.services.bot_skill import BotSkillService
+from tanuki.services.bot_turn import BotTurnService
 from tanuki.services.connection import ConnectionService
-from tanuki.services.events import EventSink
 from tanuki.services.health import HealthService
 from tanuki.services.identity import IdentityService
-from tanuki.services.secrets import SecretSeal
+from tanuki.services.reactions import ReactionService
 from tanuki.services.subscription import SubscriptionService
+from tanuki.services.turn_history import TurnHistoryService
 from tanuki.tools.base import Tool
 from tanuki.tools.bot_builder import BotBuilderTool
 from tanuki.tools.connection import ConnectionTool
@@ -37,96 +45,136 @@ from tanuki.tools.skill import SkillTool
 from tanuki.tools.subscription import SubscriptionTool
 
 
-def build_bot_service(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotService:
-    return BotService(db=db, events=events, models=runtime.models, tools=runtime.plugin_registry.bot_tools)
+async def get_health_service(db: Database, runtime: CurrentRuntime) -> HealthProtocol:
+    return HealthService(
+        db=db, migration_heads=runtime.migration_heads, check_timeout=runtime.settings.health_check_timeout
+    )
 
 
-def build_subscriptions(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> SubscriptionService:
-    return SubscriptionService(db=db, events=events, catalog=runtime.plugin_registry)
-
-
-def build_access(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotAccessService:
-    return BotAccessService(db=db, events=events, admin_emails=runtime.settings.admin_emails)
-
-
-def build_identities(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> IdentityService:
+async def get_identities(db: Database, events: EventSinkDep, runtime: CurrentRuntime) -> IdentityProtocol:
     return IdentityService(db=db, events=events, admin_emails=runtime.settings.admin_emails)
 
 
-def build_connections(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> ConnectionService:
+IdentityDep = Annotated[IdentityProtocol, Depends(get_identities)]
+
+
+async def get_access(db: Database, events: EventSinkDep, identities: IdentityDep) -> BotAccessProtocol:
+    return BotAccessService(db=db, events=events, identities=identities)
+
+
+async def get_bot_registry(
+    db: Database, events: EventSinkDep, runtime: CurrentRuntime
+) -> BotRegistryProtocol:
+    return BotService(db=db, events=events, models=runtime.models, tools=runtime.plugin_registry.bot_tools)
+
+
+async def get_subscriptions(
+    db: Database, events: EventSinkDep, runtime: CurrentRuntime
+) -> SubscriptionManageProtocol:
+    return SubscriptionService(db=db, events=events, catalog=runtime.plugin_registry)
+
+
+async def get_connections(
+    db: Database, events: EventSinkDep, runtime: CurrentRuntime, identities: IdentityDep
+) -> ConnectionProtocol:
     return ConnectionService(
         db=db,
         events=events,
         secrets=SecretSeal(key=runtime.settings.secret_key),
         integrations=runtime.plugin_registry.integrations,
-        admin_emails=runtime.settings.admin_emails,
+        identities=identities,
     )
 
 
-def build_skills(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotSkillService:
+async def get_skills(db: Database, events: EventSinkDep, runtime: CurrentRuntime) -> BotSkillProtocol:
     return BotSkillService(db=db, events=events, reserved=runtime.skills.names)
 
 
-def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotConversationService:
-    registry = build_bot_service(db=db, runtime=runtime, events=events)
-    skills = build_skills(db=db, runtime=runtime, events=events)
-    subscriptions = build_subscriptions(db=db, runtime=runtime, events=events)
-    access = build_access(db=db, runtime=runtime, events=events)
-    connections = build_connections(db=db, runtime=runtime, events=events)
-    core: list[Tool] = [
+async def get_turn_history(db: Database, events: EventSinkDep) -> TurnHistoryProtocol:
+    return TurnHistoryService(db=db, catalog=events.store.catalog)
+
+
+async def get_reactions(
+    db: Database, events: EventSinkDep, runtime: CurrentRuntime
+) -> ReactionRecoveryProtocol:
+    return ReactionService(db=db, events=events, hooks=runtime.hooks)
+
+
+HealthDep = Annotated[HealthProtocol, Depends(get_health_service)]
+AccessDep = Annotated[BotAccessProtocol, Depends(get_access)]
+ReactionDep = Annotated[ReactionRecoveryProtocol, Depends(get_reactions)]
+BotRegistryDep = Annotated[BotRegistryProtocol, Depends(get_bot_registry)]
+SkillDep = Annotated[BotSkillProtocol, Depends(get_skills)]
+ConnectionDep = Annotated[ConnectionManageProtocol, Depends(get_connections)]
+ConnectionResolverDep = Annotated[ConnectionResolverProtocol, Depends(get_connections)]
+SubscriptionDep = Annotated[SubscriptionManageProtocol, Depends(get_subscriptions)]
+TurnHistoryDep = Annotated[TurnHistoryProtocol, Depends(get_turn_history)]
+
+
+async def get_bot_conversation(
+    db: Database, events: EventSinkDep, history: TurnHistoryDep
+) -> BotConversationProtocol:
+    return BotMessageService(db=db, events=events, history=history)
+
+
+BotConversationDep = Annotated[BotConversationProtocol, Depends(get_bot_conversation)]
+
+
+async def get_agent_builder(
+    *,
+    db: Database,
+    runtime: CurrentRuntime,
+    bots: BotRegistryDep,
+    access: AccessDep,
+    skills: SkillDep,
+    subscriptions: SubscriptionDep,
+    connections: ConnectionDep,
+) -> AgentBuilderProtocol:
+    tools: list[Tool] = [
         BotBuilderTool(
             db=db,
-            registry=registry,
+            registry=bots,
             access=access,
             models=runtime.models,
             tools=runtime.plugin_registry.bot_tools,
         ),
-        ProfileTool(db=db, registry=registry),
+        ProfileTool(db=db, registry=bots),
         SkillTool(skills=skills),
         SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.plugin_registry),
-        ConnectionTool(registry=registry, access=access, connections=connections),
+        ConnectionTool(registry=bots, access=access, connections=connections),
     ]
-    return BotConversationService(
+    return AgentBuilderService(
+        tools=tools,
+        access=access,
+        workspace=runtime.workspace,
+        skill_directories=runtime.skills.directories,
+    )
+
+
+AgentBuilderDep = Annotated[AgentBuilderProtocol, Depends(get_agent_builder)]
+
+
+async def get_bot_turn(
+    db: Database,
+    runtime: CurrentRuntime,
+    agents: AgentBuilderDep,
+    connections: ConnectionResolverDep,
+    skills: SkillDep,
+) -> BotTurnProtocol:
+    return BotTurnService(
+        agents=agents,
+        db=db,
         models=runtime.models,
         workspace=runtime.workspace,
-        db=db,
-        tools=core,
-        access=access,
-        plugins=list(runtime.plugin_registry.plugins.values()),
-        subscriptions=subscriptions,
+        plugins=runtime.plugin_registry,
         connections=connections,
         skills=skills,
-        skill_directories=runtime.skills.directories,
-        events=events,
         turn_timeout=runtime.settings.turn_timeout,
         request_limit=runtime.settings.turn_request_limit,
     )
 
 
-def get_health_service(db: Database, state: CurrentDatabaseState, runtime: CurrentRuntime) -> HealthService:
-    return HealthService(
-        db=db, migration_heads=state["migration_heads"], check_timeout=runtime.settings.health_check_timeout
-    )
-
-
-def get_event_sink(db: Database, runtime: CurrentRuntime) -> EventSink:
-    return EventSink(db=db, store=runtime.event_store)
-
-
-EventSinkDep = Annotated[EventSink, Depends(get_event_sink)]
-
-
-def get_identities(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> IdentityService:
-    return build_identities(db=db, runtime=runtime, events=events)
-
-
-def get_access(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> BotAccessProtocol:
-    return build_access(db=db, runtime=runtime, events=events)
-
-
-HealthDep = Annotated[HealthService, Depends(get_health_service)]
-IdentityDep = Annotated[IdentityService, Depends(get_identities)]
-AccessDep = Annotated[BotAccessProtocol, Depends(get_access)]
+BotTurnDep = Annotated[BotTurnProtocol, Depends(get_bot_turn)]
 
 
 async def get_current_user(request: Request, runtime: CurrentRuntime, identities: IdentityDep) -> User:
@@ -150,37 +198,6 @@ async def get_admin_user(user: CurrentUser, identities: IdentityDep) -> User:
 
 
 AdminUser = Annotated[User, Depends(get_admin_user)]
-
-
-def get_bot_registry(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> BotRegistryProtocol:
-    return build_bot_service(db=db, runtime=runtime, events=events)
-
-
-def get_subscriptions(
-    db: Database, runtime: CurrentRuntime, events: EventSinkDep
-) -> SubscriptionManageProtocol:
-    return build_subscriptions(db=db, runtime=runtime, events=events)
-
-
-def get_bot_conversation(
-    db: Database, runtime: CurrentRuntime, events: EventSinkDep
-) -> BotConversationProtocol:
-    return build_conversation(db=db, runtime=runtime, events=events)
-
-
-def get_connections(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> ConnectionManageProtocol:
-    return build_connections(db=db, runtime=runtime, events=events)
-
-
-def get_skills(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> BotSkillProtocol:
-    return build_skills(db=db, runtime=runtime, events=events)
-
-
-BotRegistryDep = Annotated[BotRegistryProtocol, Depends(get_bot_registry)]
-SkillDep = Annotated[BotSkillProtocol, Depends(get_skills)]
-ConnectionDep = Annotated[ConnectionManageProtocol, Depends(get_connections)]
-SubscriptionDep = Annotated[SubscriptionManageProtocol, Depends(get_subscriptions)]
-BotConversationDep = Annotated[BotConversationProtocol, Depends(get_bot_conversation)]
 
 
 async def get_current_bot(name: BotName, registry: BotRegistryDep) -> Bot:

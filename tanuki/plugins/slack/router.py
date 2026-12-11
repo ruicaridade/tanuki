@@ -1,12 +1,11 @@
-from typing import Annotated, Protocol
+from collections.abc import Awaitable, Callable
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import RedirectResponse
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.database import Database
-from tanuki.lib.dependencies import EditableBot, EventSinkDep, UsableBot, get_admin_user
-from tanuki.plugins.slack.proto import SlackAppProtocol, SlackWorkspaceProtocol
+from tanuki.lib.dependencies import Database, EditableBot, UsableBot, get_admin_user
+from tanuki.plugins.slack.proto import SlackAppProtocol, SlackManagementProtocol, SlackWorkspaceProtocol
 from tanuki.plugins.slack.schema import (
     SlackAppCreate,
     SlackAppDetail,
@@ -15,26 +14,14 @@ from tanuki.plugins.slack.schema import (
     SlackWorkspaceDetail,
     SlackWorkspaceListItem,
 )
-from tanuki.plugins.slack.service import SlackService
 from tanuki.schema.error import ErrorDetail
-from tanuki.services.events import EventSink
 
 
-class SlackServiceFactory(Protocol):
-    def __call__(self, db: AsyncSession, events: EventSink) -> SlackService: ...
-
-
-def create_router(services: SlackServiceFactory) -> APIRouter:
+def create_router(services: Callable[..., Awaitable[SlackManagementProtocol]]) -> APIRouter:
     router = APIRouter(tags=["slack"])
 
-    def get_workspaces(db: Database, sink: EventSinkDep) -> SlackWorkspaceProtocol:
-        return services(db=db, events=sink)
-
-    def get_apps(db: Database, sink: EventSinkDep) -> SlackAppProtocol:
-        return services(db=db, events=sink)
-
-    workspaces_dependency = Annotated[SlackWorkspaceProtocol, Depends(get_workspaces)]
-    apps_dependency = Annotated[SlackAppProtocol, Depends(get_apps)]
+    workspaces_dependency = Annotated[SlackWorkspaceProtocol, Depends(services)]
+    apps_dependency = Annotated[SlackAppProtocol, Depends(services)]
 
     @router.put(
         "/workspaces",

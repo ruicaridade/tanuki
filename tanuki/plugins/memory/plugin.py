@@ -47,6 +47,6 @@ class MemoryPlugin(Plugin):
             messages=turn.messages,
         )
 
-    @hook(BotDeleted)
+    @hook(BotDeleted, name="forget_bot")
     async def forget_bot(self, event: BotDeleted, context: HookContext) -> None:
         await MemoryService(db=context.db, recall_tools=RECALL_TOOLS).forget_bot(bot_id=event.bot_id)

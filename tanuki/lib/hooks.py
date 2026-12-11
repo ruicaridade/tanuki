@@ -3,18 +3,24 @@ from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, override
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.hook import HookDefinitionError, HookRegistrationError
+from tanuki.lib.events import EventSink, EventStore
+from tanuki.lib.injection import bind_hook
 from tanuki.lib.queue import REACTIONS, SERIAL
 from tanuki.proto import EventMatchProtocol
 from tanuki.schema.events.base import Event
+from tanuki.schema.events.tanuki import HookFailed
 from tanuki.schema.reaction import Reaction
-from tanuki.services.events import EventSink, EventStore
 
 if TYPE_CHECKING:
+    from tanuki.lib.checkpoints import TurnJournal
     from tanuki.lib.runtime import TanukiRuntime
+
+MAX_HOOK_NAME = 200
 
 type Predicate = Callable[[Event], bool]
 type Partition = Callable[[Event], str]
@@ -35,13 +41,17 @@ class HookContext:
     final_attempt: bool
     store: EventStore
     events: EventSink
+    journal: TurnJournal | None = None
+    operation_id: UUID | None = None
 
 
 @dataclass(frozen=True)
 class HookSpec:
+    name: str
     event_type: type[Event]
     when: Predicate | None
     partition: Partition | None
+    external_write: bool
 
 
 @dataclass(frozen=True)
@@ -50,6 +60,7 @@ class Hook:
     run: HookRun
     partition: Partition | None = None
     queue: str | None = None
+    external_write: bool = False
 
     def reaction(self, event: Event) -> Reaction:
         if self.partition is None:
@@ -79,6 +90,8 @@ SPECS: dict[HookMethod, HookSpec] = {}
 def hook[Method: HookMethod, Matched: Event](
     event_type: type[Matched],
     *,
+    name: str,
+    external_write: bool = False,
     when: Callable[[Matched], bool] | None = None,
     partition: Callable[[Matched], str] | None = None,
 ) -> Callable[[Method], Method]:
@@ -92,8 +105,13 @@ def hook[Method: HookMethod, Matched: Event](
         return partition(event)
 
     def declare(method: Method) -> Method:
+        if not name or method in SPECS:
+            raise HookDefinitionError("a method needs one named hook")
+
         SPECS[method] = HookSpec(
+            name=name,
             event_type=event_type,
+            external_write=external_write,
             when=matches if when is not None else None,
             partition=partition_of if partition is not None else None,
         )
@@ -126,16 +144,14 @@ class Hooks:
             if spec is None:
                 continue
 
-            if len(inspect.signature(method).parameters) != len(("self", "event", "context")):
-                raise HookDefinitionError(f"{type(self).__name__}.{method_name} must take event and context")
-
             found.append(
                 Binding(
                     trigger=Trigger(event_type=spec.event_type, when=spec.when),
                     hook=Hook(
-                        name=f"{self.name}.{method_name}",
-                        run=getattr(self, method_name),
+                        name=f"{self.name}.{spec.name}",
+                        run=bind_hook(owner=self, method=getattr(self, method_name)),
                         partition=spec.partition,
+                        external_write=spec.external_write,
                     ),
                 ),
             )
@@ -161,10 +177,23 @@ class DeclaredHooks(HookSource):
         if hooks.name in self.owners:
             raise HookRegistrationError(f"hooks named {hooks.name!r} are already registered")
 
+        bindings = hooks.bindings()
+        names = [binding.hook.name for binding in bindings]
+        schedules = [schedule.name for schedule in (*self.schedules, *hooks.schedules)]
+
+        if any(len(name) > MAX_HOOK_NAME or name.startswith("subscription:") for name in names):
+            raise HookRegistrationError(f"invalid hook name in {hooks.name!r}")
+
+        if len(set(names)) != len(names) or self.bindings.keys() & set(names):
+            raise HookRegistrationError(f"duplicate hook in {hooks.name!r}")
+
+        if len(set(schedules)) != len(schedules):
+            raise HookRegistrationError(f"duplicate schedule in {hooks.name!r}")
+
         self.owners.add(hooks.name)
         self.schedules.extend(hooks.schedules)
 
-        for binding in hooks.bindings():
+        for binding in bindings:
             self.bindings[binding.hook.name] = binding
 
     @override
@@ -187,6 +216,7 @@ class HookRegistry(EventMatchProtocol):
             matched.reaction(event=event)
             for source in self.sources
             for matched in await source.match(db=db, event=event)
+            if not isinstance(event, HookFailed) or matched.name != event.hook
         ]
 
     def resolve(self, name: str) -> Hook | None:

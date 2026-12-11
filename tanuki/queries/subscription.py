@@ -19,14 +19,16 @@ async def list_active_subscriptions(
             Subscription.event_type == event_type,
             or_(Subscription.expires_at.is_(None), Subscription.expires_at > now),
         )
-        .order_by(Subscription.created_at),
+        .order_by(Subscription.created_at, Subscription.id),
     )
     return result.scalars().all()
 
 
 async def list_bot_subscriptions(db: AsyncSession, bot_id: UUID) -> Sequence[Subscription]:
     result = await db.execute(
-        select(Subscription).where(Subscription.bot_id == bot_id).order_by(Subscription.created_at)
+        select(Subscription)
+        .where(Subscription.bot_id == bot_id)
+        .order_by(Subscription.created_at, Subscription.id)
     )
     return result.scalars().all()
 
@@ -36,14 +38,8 @@ async def list_bot_event_types(db: AsyncSession, bot_id: UUID) -> Sequence[str]:
     return result.scalars().all()
 
 
-async def get_subscription(db: AsyncSession, subscription_id: UUID) -> Subscription:
-    result = await db.execute(select(Subscription).where(Subscription.id == subscription_id))
-    return result.scalar_one()
-
-
-async def exists_subscription(db: AsyncSession, subscription_id: UUID) -> bool:
-    result = await db.execute(select(exists().where(Subscription.id == subscription_id)))
-    return result.scalar_one()
+async def find_subscription(db: AsyncSession, subscription_id: UUID) -> Subscription | None:
+    return await db.get(Subscription, subscription_id)
 
 
 async def exists_matching_subscription(

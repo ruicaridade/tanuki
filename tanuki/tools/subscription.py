@@ -12,6 +12,8 @@ from tanuki.tools.base import Tool, ToolContext, tool
 
 
 class SubscriptionTool(Tool):
+    external_write = False
+
     def __init__(
         self,
         db: AsyncSession,

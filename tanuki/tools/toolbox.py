@@ -1,4 +1,5 @@
 from collections.abc import Awaitable, Callable
+from dataclasses import replace
 
 from pydantic import ValidationError
 from pydantic_ai import Tool as AgentTool
@@ -9,6 +10,7 @@ from pydantic_ai.toolsets import FunctionToolset
 from tanuki.errors.base import TanukiError
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.lib.builtins import builtin_grants
+from tanuki.lib.checkpoints import OPERATION
 from tanuki.models.bot import Bot
 from tanuki.proto import BotAccessProtocol
 from tanuki.schema.access import BotAccessLevel
@@ -22,6 +24,14 @@ class Toolbox:
         self.tools = tools
         self.access = access
 
+    def local_names(self, context: ToolContext) -> frozenset[str]:
+        return frozenset(
+            spec.name
+            for tool in self._allowed(bot=context.bot)
+            for spec in tool.available(context=context)
+            if not spec.external_write
+        )
+
     def toolset(self, context: ToolContext) -> FunctionToolset[None]:
         tools = [
             AgentTool[None].from_schema(
@@ -29,7 +39,6 @@ class Toolbox:
                 name=spec.name,
                 description=spec.description,
                 json_schema=spec.input_model.model_json_schema(),
-                sequential=tool.sequential or spec.level is not BotAccessLevel.USE,
             )
             for tool in self._allowed(bot=context.bot)
             for spec in tool.available(context=context)
@@ -55,7 +64,9 @@ def _runner(tool: Tool, spec: ToolSpec, context: ToolContext, access: BotAccessP
                 for user_id in context.participants:
                     await access.require(bot=context.bot, user_id=user_id, level=spec.level)
 
-            return await tool.run(context=context, spec=spec, arguments=arguments)
+            return await tool.run(
+                context=replace(context, operation_id=OPERATION.get()), spec=spec, arguments=arguments
+            )
         except ValidationError as error:
             raise ModelRetry(str(error)) from error
         except TanukiError as error:

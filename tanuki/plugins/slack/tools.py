@@ -27,6 +27,7 @@ class SlackTool(Tool):
         "Post a message to a Slack channel or thread you're subscribed to. Your reply already goes where the "
         "message you're answering came from, so use this only to post somewhere else.",
         scope=ToolScope.CONNECTED,
+        external_write=False,
     )
     async def send_slack_message(self, context: ToolContext, draft: SlackMessageCreate) -> SlackMessageQueued:
         requested = await self.messenger.plan_message(
@@ -53,6 +54,7 @@ class SlackTool(Tool):
 
 
 class SlackAppTool(Tool):
+    external_write = False
     plugin: ClassVar[str] = PLUGIN_NAME
     grant: ClassVar[ToolGrant | None] = ToolGrant.BOT_BUILDER
 

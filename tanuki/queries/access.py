@@ -12,13 +12,13 @@ from tanuki.schema.access import BotAccessLevel
 GRANT_RELATIONS = (joinedload(BotGrant.user), joinedload(BotGrant.granter))
 
 
-async def get_bot_grant(db: AsyncSession, bot_id: UUID, user_id: UUID) -> BotGrant:
+async def find_bot_grant(db: AsyncSession, bot_id: UUID, user_id: UUID) -> BotGrant | None:
     result = await db.execute(
         select(BotGrant)
         .options(*GRANT_RELATIONS)
         .where(BotGrant.bot_id == bot_id, BotGrant.user_id == user_id),
     )
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
 async def exists_bot_grant(db: AsyncSession, bot_id: UUID, user_id: UUID) -> bool:

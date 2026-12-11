@@ -14,9 +14,11 @@ from pydantic_ai.toolsets import AbstractToolset
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
+from tanuki.lib.dependencies import BotRegistryDep, ConnectionDep
 from tanuki.lib.plugin import IntegrationPlugin, PluginTurn
 from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.runtime import TanukiRuntime
+from tanuki.lib.secrets import SecretSeal
 from tanuki.plugins.github.api import HTTP_LOGGER, GithubApi, GithubConnection, ManifestCodeFilter
 from tanuki.plugins.github.errors import (
     GithubApiError,
@@ -29,6 +31,7 @@ from tanuki.plugins.github.events import (
     GithubPullRequestOpened,
     GithubReviewSubmitted,
 )
+from tanuki.plugins.github.proto import GithubSetupProtocol
 from tanuki.plugins.github.router import create_router
 from tanuki.plugins.github.schema import (
     PLUGIN_NAME,
@@ -39,10 +42,8 @@ from tanuki.plugins.github.schema import (
 from tanuki.plugins.github.service import CLONE_VARIABLE, GithubService, GithubSetupService
 from tanuki.plugins.github.settings import GithubSettings
 from tanuki.plugins.github.tools import GithubCloneTool, GithubTool
-from tanuki.proto import BotRegistryProtocol, ConnectionManageProtocol
 from tanuki.schema.bot import BotBuiltinTool
 from tanuki.schema.events.base import Event
-from tanuki.services.secrets import SecretSeal
 from tanuki.tools.base import Tool, ToolContext
 
 PROMPTS = template_environment(directory=Path(__file__).resolve().parent / "prompts")
@@ -170,9 +171,7 @@ class GithubPlugin(IntegrationPlugin[GithubCredential, GithubConnectionSettings,
             ),
         )
 
-    def setup(
-        self, connections: ConnectionManageProtocol, registry: BotRegistryProtocol
-    ) -> GithubSetupService:
+    def setup(self, connections: ConnectionDep, registry: BotRegistryDep) -> GithubSetupProtocol:
         settings = self.runtime.settings
         return GithubSetupService(
             api=self._started(),

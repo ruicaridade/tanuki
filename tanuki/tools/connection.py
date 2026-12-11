@@ -15,6 +15,7 @@ from tanuki.tools.base import Tool, ToolContext, ToolGrant, tool
 
 
 class ConnectionTool(Tool):
+    external_write = False
     grant: ClassVar[ToolGrant | None] = ToolGrant.BOT_BUILDER
 
     def __init__(

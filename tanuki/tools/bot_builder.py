@@ -3,6 +3,7 @@ from typing import ClassVar
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.lib.model_catalog import ModelCatalog
 from tanuki.proto import BotAccessProtocol, BotRegistryProtocol
 from tanuki.schema.access import (
     BotAccessLevel,
@@ -21,11 +22,11 @@ from tanuki.schema.bot import (
     BotPatch,
     BotToolListItem,
 )
-from tanuki.services.model_catalog import ModelCatalog
 from tanuki.tools.base import Tool, ToolContext, ToolGrant, tool
 
 
 class BotBuilderTool(Tool):
+    external_write = False
     grant: ClassVar[ToolGrant | None] = ToolGrant.BOT_BUILDER
 
     def __init__(

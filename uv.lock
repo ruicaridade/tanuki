@@ -1790,7 +1790,6 @@ name = "tanuki"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "aiobotocore" },
     { name = "aiohttp" },
     { name = "alembic" },
     { name = "anyio" },
@@ -1808,12 +1807,14 @@ dependencies = [
     { name = "pydantic-ai-slim", extra = ["web-fetch"] },
     { name = "pydantic-settings" },
     { name = "resvg-py" },
-    { name = "slack-sdk" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
 [package.optional-dependencies]
+archive = [
+    { name = "aiobotocore" },
+]
 aws = [
     { name = "aiobotocore" },
 ]
@@ -1848,6 +1849,9 @@ linear = [
 oidc = [
     { name = "pyjwt", extra = ["crypto"] },
 ]
+slack = [
+    { name = "slack-sdk" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -1861,7 +1865,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "aiobotocore", specifier = ">=3.10" },
+    { name = "aiobotocore", marker = "extra == 'archive'", specifier = ">=3.10" },
     { name = "aiobotocore", marker = "extra == 'aws'", specifier = ">=3.10" },
     { name = "aiobotocore", marker = "extra == 'browser'", specifier = ">=3.10" },
     { name = "aiobotocore", marker = "extra == 'code-interpreter'", specifier = ">=3.10" },
@@ -1895,11 +1899,11 @@ requires-dist = [
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'oidc'", specifier = ">=2.10" },
     { name = "pypdf", marker = "extra == 'google-drive'", specifier = ">=7.3.1" },
     { name = "resvg-py", specifier = ">=0.5.0" },
-    { name = "slack-sdk", specifier = ">=3.49.0" },
+    { name = "slack-sdk", marker = "extra == 'slack'", specifier = ">=3.49.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55" },
 ]
-provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive", "linear"]
+provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive", "linear", "slack", "archive"]
 
 [package.metadata.requires-dev]
 dev = [

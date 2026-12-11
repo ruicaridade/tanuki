@@ -19,3 +19,7 @@ fi
 
 uv run --frozen alembic upgrade head
 uv run --frozen alembic check
+
+if [[ "${1:-}" == "--workflows" ]]; then
+  TANUKI_CHECK_DATABASE_URL="$TANUKI_DATABASE_URL" uv run --frozen python -m unittest discover -b -s tests
+fi

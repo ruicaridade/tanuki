@@ -1,29 +1,34 @@
 import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from typing import override
 
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.proto import HealthProtocol
 from tanuki.queries import health
 from tanuki.schema.health import CheckFailure, CheckName, CheckStatus, HealthCheck, HealthReport
 
 logger = logging.getLogger(__name__)
 
 
-class HealthService:
+class HealthService(HealthProtocol):
     def __init__(self, db: AsyncSession, migration_heads: frozenset[str], check_timeout: float) -> None:
         self.db = db
         self.migration_heads = migration_heads
         self.check_timeout = check_timeout
 
+    @override
     async def check_liveness(self) -> HealthReport:
         return _summarize(checks=[])
 
+    @override
     async def check_readiness(self) -> HealthReport:
         database = await self._run_check(name=CheckName.DATABASE, probe=self._probe_database)
         return _summarize(checks=[database])
 
+    @override
     async def check_startup(self) -> HealthReport:
         database = await self._run_check(name=CheckName.DATABASE, probe=self._probe_database)
 

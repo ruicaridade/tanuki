@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from typing import override
+from uuid import UUID
 
 import httpx2
 from pydantic import JsonValue, TypeAdapter, ValidationError
@@ -83,7 +84,9 @@ class LinearGraphqlIssues(LinearIssuesProtocol):
         self.teams = None if teams is None else [team.upper() for team in teams]
 
     @override
-    async def create_issue(self, draft: LinearIssueCreate, author: LinearAuthor) -> LinearIssueDetail:
+    async def create_issue(
+        self, draft: LinearIssueCreate, author: LinearAuthor, operation_id: UUID | None
+    ) -> LinearIssueDetail:
         self._allow(team=draft.team)
         team = await self._team(key=draft.team)
 
@@ -92,6 +95,7 @@ class LinearGraphqlIssues(LinearIssuesProtocol):
             variables={
                 "input": _dump(
                     payload=LinearIssueCreateInput(
+                        id=operation_id,
                         team_id=team.id,
                         title=draft.title,
                         description=draft.description,
@@ -147,7 +151,9 @@ class LinearGraphqlIssues(LinearIssuesProtocol):
         )
 
     @override
-    async def comment(self, draft: LinearCommentCreate, author: LinearAuthor) -> LinearCommentDetail:
+    async def comment(
+        self, draft: LinearCommentCreate, author: LinearAuthor, operation_id: UUID | None
+    ) -> LinearCommentDetail:
         issue = await self._issue(reference=draft.issue)
         self._allow(team=issue.team.key)
 
@@ -156,6 +162,7 @@ class LinearGraphqlIssues(LinearIssuesProtocol):
             variables={
                 "input": _dump(
                     payload=LinearCommentCreateInput(
+                        id=operation_id,
                         issue_id=issue.id,
                         body=draft.body,
                         create_as_user=author.name,

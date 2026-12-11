@@ -1,7 +1,6 @@
 from fastapi import APIRouter, status
 
-from tanuki.lib.database import Database
-from tanuki.lib.dependencies import CurrentUser, IdentityDep
+from tanuki.lib.dependencies import CurrentUser, Database, IdentityDep
 from tanuki.schema.error import ErrorDetail
 from tanuki.schema.identity import UserDetail
 

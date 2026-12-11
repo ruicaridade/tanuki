@@ -4,7 +4,7 @@ from fastapi import APIRouter, Response, status
 from sqlalchemy.exc import NoResultFound
 
 from tanuki.lib.avatars import avatar_digest, render_avatar
-from tanuki.lib.database import Database
+from tanuki.lib.dependencies import Database
 from tanuki.plugins.linear.errors import LinearAvatarNotFoundError
 from tanuki.queries import bot as bots
 from tanuki.schema.error import ErrorDetail
