@@ -20,7 +20,7 @@ from tanuki.schema.events.bot import (
     BotTurnSkipped,
     TurnSkipReason,
 )
-from tanuki.schema.turn import SILENT_REPLY
+from tanuki.schema.turn import SILENT_REPLY, TurnInput
 from tanuki.services.events import TURN_OUTCOMES
 from tanuki.tools.base import ToolContext
 
@@ -107,8 +107,10 @@ class TurnHooks(Hooks):
             await self._skip(event=event, context=context, reason=TurnSkipReason.HOP_LIMIT)
             return
 
+        declined: set[UUID] = set()
+
         async def steer() -> list[str]:
-            return await self._steer(event=event, bot=bot, context=context)
+            return await self._steer(event=event, origin=origin, bot=bot, context=context, declined=declined)
 
         try:
             async with context.db.begin_nested():
@@ -161,35 +163,53 @@ class TurnHooks(Hooks):
             ),
         )
 
-    async def _steer(self, event: BotTurnRequested, bot: Bot, context: HookContext) -> list[str]:
+    async def _steer(
+        self, event: BotTurnRequested, origin: Event, bot: Bot, context: HookContext, declined: set[UUID]
+    ) -> list[str]:
         texts: list[str] = []
 
         for request in await context.store.list_pending_turns(db=context.db, request=event):
-            origin = await context.store.get_event(db=context.db, event_id=request.origin_event_id)
+            follow_up = await context.store.get_event(db=context.db, event_id=request.origin_event_id)
 
-            if origin is None:
+            if request.id in declined or follow_up is None:
                 continue
 
-            _system_context, text = await self._compose(
-                event=request, origin=origin, bot=bot, context=context
-            )
-            texts.append(text)
+            if not _steers(running=event, origin=origin, request=request, follow_up=follow_up):
+                declined.add(request.id)
+                continue
+
+            turn = await self._input(event=request, origin=follow_up, bot=bot, context=context)
+
+            if not turn.steerable:
+                declined.add(request.id)
+                continue
+
+            texts.append(turn.text)
             await self._skip(event=request, context=context, reason=TurnSkipReason.ANSWERED)
 
         return texts
 
-    async def _compose(
+    async def _input(
         self, event: BotTurnRequested, origin: Event, bot: Bot, context: HookContext
-    ) -> tuple[str | None, str]:
+    ) -> TurnInput:
         source = self._source(plugin=event.origin_plugin)
 
         if isinstance(origin, ApiMessageReceived):
-            return None, origin.text
+            return TurnInput(context="", text=origin.text)
 
         if source is None:
             raise BotTurnError(reason=PLUGIN_MISSING, acted=True)
 
-        turn = await source.compose_turn(db=context.db, event=origin, bot=bot)
+        return await source.compose_turn(db=context.db, event=origin, bot=bot)
+
+    async def _compose(
+        self, event: BotTurnRequested, origin: Event, bot: Bot, context: HookContext
+    ) -> tuple[str | None, str]:
+        turn = await self._input(event=event, origin=origin, bot=bot, context=context)
+
+        if isinstance(origin, ApiMessageReceived):
+            return None, turn.text
+
         system_context = render(
             template=TURN_CONTEXT_TEMPLATE,
             source_context=turn.context,
@@ -294,6 +314,18 @@ class TurnHooks(Hooks):
                 reason=reason,
             ),
         )
+
+
+def _steers(running: BotTurnRequested, origin: Event, request: BotTurnRequested, follow_up: Event) -> bool:
+    return (
+        request.initiator_user_id == running.initiator_user_id
+        and request.actor_id == running.actor_id
+        and request.memory_actor_id == running.memory_actor_id
+        and request.origin_plugin == running.origin_plugin
+        and request.delivery == running.delivery
+        and request.instruction == running.instruction
+        and follow_up.hops <= origin.hops
+    )
 
 
 def _session_id(plugin: str, bot_id: UUID, key: str) -> str:

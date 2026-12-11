@@ -630,6 +630,7 @@ class SlackService(
                 omitted=excerpt.omitted,
                 describe_size=describe_size,
             ),
+            steerable=not message.files,
         )
 
     @override

@@ -12,6 +12,7 @@ MARKER_LENGTH_CAP = 64
 class TurnInput(Schema):
     context: str
     text: str
+    steerable: bool = True
 
 
 class TurnUsage(Schema):
