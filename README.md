@@ -4,22 +4,21 @@ Tanuki lets teams create AI bots by describing what they need in Slack or throug
 
 ## Setup
 
-Install [uv](https://docs.astral.sh/uv/), Node.js and Docker. Configure AWS credentials for Bedrock, then run `make setup` to install dependencies and create `.env`.
+Install [uv](https://docs.astral.sh/uv/), Node.js and Docker. Run `make setup` to install dependencies and create `.env`. Configure credentials for the [plugins you enable](tanuki/main.py), including a model provider.
 
-## Deploy to Amazon EKS
+## Deploy
 
-Configure the AWS CLI and Helm for your cluster. Set `CLUSTER` to its name. For upgrades, read the [migration notes](docs/recovery.md#upgrading-and-checking).
+Set `IMAGE` to your registry path and tag, then build and push the image. For upgrades, read the [migration notes](docs/recovery.md#upgrading-and-checking).
 
 ```sh
-make infra CLUSTER="$CLUSTER"
-make push
+docker build -t "$IMAGE" .
+docker push "$IMAGE"
 ```
 
-Create `values.yaml` using the [chart defaults](charts/tanuki/values.yaml). Set `image.repository` to the `RepositoryUri` output from `make infra`, then set `oidc.issuer`, `oidc.audience`, `adminEmails` and `publicUrl`.
+For Kubernetes, set `image.repository`, `image.tag`, `oidc.issuer`, `oidc.audience`, `adminEmails` and `publicUrl` in [your Helm values](charts/tanuki/values.yaml).
 
 ```sh
-helm upgrade --install tanuki charts/tanuki -n tanuki --create-namespace \
-  -f values.yaml --set-string image.tag="$(git rev-parse --short HEAD)"
+helm upgrade --install tanuki charts/tanuki -n tanuki --create-namespace -f values.yaml
 ```
 
 ## Development
