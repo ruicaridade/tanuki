@@ -72,7 +72,8 @@ class SlackAppTool(Tool):
     )
     async def connect_slack_app(self, context: ToolContext, request: SlackBotAppCreate) -> SlackAppDetail:
         bot = await self.registry.get_bot(name=request.bot)
-        await self.access.require(bot=bot, user_id=context.initiator_user_id, level=BotAccessLevel.EDIT)
+        for user_id in context.participants:
+            await self.access.require(bot=bot, user_id=user_id, level=BotAccessLevel.EDIT)
 
         team_id = await self.apps.choose_team(team_id=request.team_id, origin=context.origin)
         return await self.apps.connect_app(bot=bot, team_id=team_id, reply=_reply(context=context))

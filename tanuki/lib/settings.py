@@ -20,6 +20,7 @@ class TanukiSettings(BaseSettings):
     secret_key: SecretStr | None = None
     health_check_timeout: PositiveFloat = 0.4
     hop_limit: int = 4
+    execution_concurrency: PositiveInt = 10
     archive_bucket: str | None = None
     archive_region: str | None = None
     archive_endpoint_url: str | None = None

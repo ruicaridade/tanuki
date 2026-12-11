@@ -10,6 +10,7 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    op.execute("UPDATE bots SET config = config - 'max_concurrency' WHERE config ? 'max_concurrency'")
     op.drop_index("ix_invocation_keys_key", table_name="invocation_keys")
     op.drop_table("invocation_keys")
     op.drop_index("ix_invocations_status_available_at", table_name="invocations")

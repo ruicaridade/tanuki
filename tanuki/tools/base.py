@@ -49,6 +49,7 @@ class ToolContext:
     actor_id: str
     memory_actor_id: str
     initiator_user_id: UUID | None
+    participants: list[UUID | None]
     origin: Event | None
     origin_plugin: str | None
     connected: frozenset[str]

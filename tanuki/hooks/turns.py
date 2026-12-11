@@ -107,14 +107,17 @@ class TurnHooks(Hooks):
             await self._skip(event=event, context=context, reason=TurnSkipReason.HOP_LIMIT)
             return
 
-        starter = await build_access(db=context.db, runtime=self.runtime, events=context.events).level(
-            bot=bot, user_id=event.initiator_user_id
-        )
+        participants: list[UUID | None] = [event.initiator_user_id]
         declined: set[UUID] = set()
 
         async def steer() -> list[str]:
             return await self._steer(
-                event=event, origin=origin, bot=bot, starter=starter, context=context, declined=declined
+                event=event,
+                origin=origin,
+                bot=bot,
+                context=context,
+                participants=participants,
+                declined=declined,
             )
 
         try:
@@ -133,6 +136,7 @@ class TurnHooks(Hooks):
                         actor_id=event.actor_id,
                         memory_actor_id=event.memory_actor_id,
                         initiator_user_id=event.initiator_user_id,
+                        participants=participants,
                         origin=None if isinstance(origin, ApiMessageReceived) else origin,
                         origin_plugin=event.origin_plugin,
                         connected=await conversation.subscriptions.connected_plugins(bot=bot),
@@ -174,11 +178,10 @@ class TurnHooks(Hooks):
         event: BotTurnRequested,
         origin: Event,
         bot: Bot,
-        starter: BotAccessLevel | None,
         context: HookContext,
+        participants: list[UUID | None],
         declined: set[UUID],
     ) -> list[str]:
-        access = build_access(db=context.db, runtime=self.runtime, events=context.events)
         texts: list[str] = []
 
         for request in await context.store.list_pending_turns(db=context.db, request=event):
@@ -187,10 +190,7 @@ class TurnHooks(Hooks):
             if request.id in declined or follow_up is None:
                 continue
 
-            if not _steers(running=event, origin=origin, request=request, follow_up=follow_up) or (
-                starter is not None
-                and not await access.allows(bot=bot, user_id=request.initiator_user_id, level=starter)
-            ):
+            if not _steers(running=event, origin=origin, request=request, follow_up=follow_up):
                 declined.add(request.id)
                 continue
 
@@ -201,6 +201,7 @@ class TurnHooks(Hooks):
                 continue
 
             texts.append(turn.text)
+            participants.append(request.initiator_user_id)
             await self._skip(event=request, context=context, reason=TurnSkipReason.ANSWERED)
 
         return texts

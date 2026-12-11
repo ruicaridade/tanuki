@@ -6,7 +6,7 @@ from uuid import uuid7
 
 import uvicorn
 from aiobotocore.session import AioSession
-from dbos import DBOS, AsyncSQLAlchemyDatasource
+from dbos import AsyncSQLAlchemyDatasource
 from fastapi import FastAPI
 
 from tanuki.hooks.archive import ArchiveHooks
@@ -131,12 +131,18 @@ class Tanuki:
                 plugin.bind(runtime=runtime)
                 await stack.enter_async_context(plugin.lifespan(runtime=runtime))
 
-            datasource = await AsyncSQLAlchemyDatasource.create(
-                database_url=settings.database_url, engine=engine, schema=SCHEMA
+            execution_engine = create_engine(
+                url=settings.database_url, pool_size=2 * settings.execution_concurrency
             )
-            stack.callback(DBOS.destroy)
+            stack.push_async_callback(execution_engine.dispose)
+            datasource = await AsyncSQLAlchemyDatasource.create(
+                database_url=settings.database_url, engine=execution_engine, schema=SCHEMA
+            )
             stack.callback(client.destroy)
-            await Execution(runtime=runtime, datasource=datasource).start(schedules=self.declared.schedules)
+            stack.push_async_callback(Execution.stop)
+            await Execution(
+                runtime=runtime, datasource=datasource, concurrency=settings.execution_concurrency
+            ).start(schedules=self.declared.schedules)
 
             async with runtime.session_factory() as db:
                 await store.append(

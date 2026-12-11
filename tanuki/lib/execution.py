@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from collections.abc import Sequence
 from datetime import datetime, timedelta
@@ -23,6 +24,7 @@ FIRE = "tanuki.fire"
 POLL_INTERVAL = 0.5
 RETRY_DELAYS = (timedelta(seconds=10), timedelta(minutes=1), timedelta(minutes=5))
 LINK_AFTER = timedelta(minutes=1)
+DRAIN_TIMEOUT = timedelta(minutes=9)
 ISOLATION: Final = "READ COMMITTED"
 
 logger = logging.getLogger(__name__)
@@ -42,9 +44,12 @@ def configure(database_url: str) -> DBOSClient:
 class Execution:
     active: ClassVar[Execution | None] = None
 
-    def __init__(self, runtime: TanukiRuntime, datasource: AsyncSQLAlchemyDatasource) -> None:
+    def __init__(
+        self, runtime: TanukiRuntime, datasource: AsyncSQLAlchemyDatasource, concurrency: int
+    ) -> None:
         self.runtime = runtime
         self.datasource = datasource
+        self.concurrency = concurrency
 
     @classmethod
     def current(cls) -> Execution:
@@ -57,10 +62,21 @@ class Execution:
         Execution.active = self
         DBOS.launch()
 
-        await DBOS.register_queue_async(name=REACTIONS, polling_interval_sec=POLL_INTERVAL)
         await DBOS.register_queue_async(
-            name=SERIAL, partition_concurrency=1, polling_interval_sec=POLL_INTERVAL
+            name=REACTIONS, worker_concurrency=self.concurrency, polling_interval_sec=POLL_INTERVAL
         )
+        await DBOS.register_queue_async(
+            name=SERIAL,
+            worker_concurrency=self.concurrency,
+            partition_concurrency=1,
+            polling_interval_sec=POLL_INTERVAL,
+        )
+        declared = {schedule.name for schedule in schedules}
+
+        for stale in await DBOS.list_schedules_async(workflow_name=FIRE):
+            if stale["schedule_name"] not in declared:
+                await DBOS.delete_schedule_async(name=stale["schedule_name"])
+
         await DBOS.apply_schedules_async(
             [
                 {
@@ -71,6 +87,12 @@ class Execution:
                 }
                 for schedule in schedules
             ],
+        )
+
+    @staticmethod
+    async def stop() -> None:
+        await asyncio.to_thread(
+            DBOS.destroy, workflow_completion_timeout_sec=int(DRAIN_TIMEOUT.total_seconds())
         )
 
     async def react(self, event_id: UUID, hook_name: str) -> None:
