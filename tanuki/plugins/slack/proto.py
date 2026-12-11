@@ -18,6 +18,7 @@ from tanuki.plugins.slack.schema import (
     SlackAppDetail,
     SlackEnvelope,
     SlackEventCallback,
+    SlackFile,
     SlackFileCreate,
     SlackFileSharedDetail,
     SlackInstallation,
@@ -86,6 +87,9 @@ class SlackApiProtocol(Protocol):
 
     @abstractmethod
     async def download_file(self, token: str, url: str, limit: int) -> bytes: ...
+
+    @abstractmethod
+    async def read_file_info(self, token: str, file_id: str) -> SlackFile: ...
 
     @abstractmethod
     async def set_status(self, token: str, channel: str, thread_ts: str, status: str) -> None: ...

@@ -25,6 +25,7 @@ class SlackAttachment(Schema):
     url: str | None
     path: str | None
     skipped: str | None
+    lookup: bool = False
 
 
 class SlackMessageReceived(Conversational):

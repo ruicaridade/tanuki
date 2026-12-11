@@ -1,3 +1,5 @@
+import logging
+import re
 from collections.abc import Awaitable
 from typing import override
 from urllib.parse import urlsplit
@@ -6,15 +8,18 @@ import httpx2
 from aiohttp import ClientError
 from pydantic import ValidationError
 from slack_sdk.errors import SlackApiError, SlackClientError
+from slack_sdk.http_retry.builtin_async_handlers import AsyncConnectionErrorRetryHandler
 from slack_sdk.web.async_client import AsyncWebClient
 from slack_sdk.web.async_slack_response import AsyncSlackResponse
 
-from tanuki.plugins.slack.errors import SlackApiCallError
+from tanuki.plugins.slack.errors import SlackApiCallError, SlackUploadUnconfirmedError
 from tanuki.plugins.slack.files import describe_size
 from tanuki.plugins.slack.proto import SlackApiProtocol
 from tanuki.plugins.slack.schema import (
     SlackAppCreation,
     SlackErrorDetail,
+    SlackFile,
+    SlackFileInfo,
     SlackInstallation,
     SlackManifest,
     SlackManifestUpdate,
@@ -31,12 +36,45 @@ REPLIES_PAGE_SIZE = 200
 REPLIES_PAGE_LIMIT = 10
 FILE_HOST = "slack.com"
 HTML_MEDIA_TYPE = "text/html"
+FILE_PATH = "/files-pri/"
+HTTP_LOGGER = "httpx2"
+SDK_LOGGER = "tanuki.plugins.slack.sdk"
+FILE_URL = re.compile(r"(https?://(?:[A-Za-z0-9-]+\.)*slack(?:-edge)?\.com)/[^\s\"'<>]*")
+REDACTED_PATH = r"\1/[redacted]"
+
+
+class SlackFileUrlFilter(logging.Filter):
+    @override
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = hide_file_urls(text=record.msg)
+
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                hide_file_urls(text=str(argument)) if isinstance(argument, str | httpx2.URL) else argument
+                for argument in record.args
+            )
+
+        return True
+
+
+def hide_file_urls(text: str) -> str:
+    return FILE_URL.sub(REDACTED_PATH, text)
 
 
 class SlackApiService(SlackApiProtocol):
     def __init__(self, client: AsyncWebClient, http: httpx2.AsyncClient) -> None:
         self.client = client
         self.http = http
+        self.uploads = AsyncWebClient(
+            session=client.session,
+            logger=client.logger,
+            retry_handlers=[
+                handler
+                for handler in client.retry_handlers
+                if not isinstance(handler, AsyncConnectionErrorRetryHandler)
+            ],
+        )
 
     @override
     async def rotate_token(self, refresh_token: str) -> SlackTokenRotation:
@@ -104,6 +142,11 @@ class SlackApiService(SlackApiProtocol):
         return _parse(schema=SlackMemberDetail, data=await _call(request=request))
 
     @override
+    async def read_file_info(self, token: str, file_id: str) -> SlackFile:
+        request = self.client.files_info(token=token, file=file_id)
+        return _parse(schema=SlackFileInfo, data=await _call(request=request)).file
+
+    @override
     async def set_icon(self, token: str, app_id: str, image: bytes) -> None:
         await _call(request=self.client.apps_icon_set(token=token, app_id=app_id, file=image))
 
@@ -120,7 +163,7 @@ class SlackApiService(SlackApiProtocol):
         comment: str | None = None,
         alt_text: str | None = None,
     ) -> SlackUploadedFile:
-        request = self.client.files_upload_v2(
+        request = self.uploads.files_upload_v2(
             token=token,
             channel=channel,
             thread_ts=thread_ts,
@@ -130,7 +173,17 @@ class SlackApiService(SlackApiProtocol):
             alt_txt=alt_text,
             initial_comment=comment,
         )
-        uploaded = _parse(schema=SlackUploadedFiles, data=await _call(request=request))
+
+        try:
+            data = await request
+        except SlackApiError as error:
+            raise SlackApiCallError(reason=_describe_error(data=error.response.data)) from error
+        except (SlackClientError, ClientError, TimeoutError) as error:
+            raise SlackUploadUnconfirmedError(
+                reason=hide_file_urls(text=str(error)) or type(error).__name__
+            ) from error
+
+        uploaded = _parse(schema=SlackUploadedFiles, data=data.data)
 
         if not uploaded.files:
             raise SlackApiCallError(reason="Slack didn't say which file it stored")
@@ -139,8 +192,11 @@ class SlackApiService(SlackApiProtocol):
 
     @override
     async def download_file(self, token: str, url: str, limit: int) -> bytes:
-        location = urlsplit(url)
-        host = location.hostname or ""
+        try:
+            location = urlsplit(url)
+            host = location.hostname or ""
+        except ValueError as error:
+            raise SlackApiCallError(reason="the file link is malformed") from error
 
         if location.scheme != "https" or (host != FILE_HOST and not host.endswith(f".{FILE_HOST}")):
             raise SlackApiCallError(reason=f"{url!r} isn't a Slack file link")
@@ -154,7 +210,12 @@ class SlackApiService(SlackApiProtocol):
                 if response.status_code != httpx2.codes.OK:
                     raise SlackApiCallError(reason=f"Slack answered the download with {response.status_code}")
 
-                if response.headers.get("content-type", "").startswith(HTML_MEDIA_TYPE):
+                attachment = "attachment" in response.headers.get("content-disposition", "").lower()
+                served = not response.history and FILE_PATH in response.url.path
+
+                if response.headers.get("content-type", "").startswith(HTML_MEDIA_TYPE) and not (
+                    attachment or served
+                ):
                     raise SlackApiCallError(
                         reason="Slack sent a sign-in page instead of the file; the app may lack files:read"
                     )
@@ -171,8 +232,8 @@ class SlackApiService(SlackApiProtocol):
 
                     if len(body) > limit:
                         raise SlackApiCallError(reason=too_large)
-        except httpx2.HTTPError as error:
-            raise SlackApiCallError(reason=str(error) or type(error).__name__) from error
+        except (httpx2.HTTPError, httpx2.InvalidURL) as error:
+            raise SlackApiCallError(reason=f"couldn't download the file ({type(error).__name__})") from error
 
         return bytes(body)
 
@@ -224,7 +285,7 @@ async def _call(request: Awaitable[AsyncSlackResponse]) -> object:
     except SlackApiError as error:
         raise SlackApiCallError(reason=_describe_error(data=error.response.data)) from error
     except (SlackClientError, ClientError, TimeoutError) as error:
-        raise SlackApiCallError(reason=str(error) or type(error).__name__) from error
+        raise SlackApiCallError(reason=hide_file_urls(text=str(error)) or type(error).__name__) from error
 
     return response.data
 
@@ -238,6 +299,7 @@ def _parse[
     | SlackMemberDetail
     | SlackReplies
     | SlackUploadedFiles
+    | SlackFileInfo
 ](schema: type[Parsed], data: object) -> Parsed:
     try:
         return schema.model_validate(data)

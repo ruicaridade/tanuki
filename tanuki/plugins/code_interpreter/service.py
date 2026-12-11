@@ -7,7 +7,7 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, override
 from uuid import uuid7
 
-from botocore.exceptions import ClientError
+from botocore.exceptions import BotoCoreError, ClientError
 from pydantic_ai.workspaces import (
     CommandResult,
     SupportsCommands,
@@ -129,9 +129,20 @@ class CodeInterpreterWorkspace(WorkspaceBackend, SupportsCommands, SupportsPlatf
     async def _session(self) -> str:
         async with self.lock:
             if self.session_id is None:
-                response = await self.client.start_code_interpreter_session(
-                    codeInterpreterIdentifier=self.identifier, sessionTimeoutSeconds=self.timeout
-                )
+                try:
+                    response = await self.client.start_code_interpreter_session(
+                        codeInterpreterIdentifier=self.identifier, sessionTimeoutSeconds=self.timeout
+                    )
+                except ClientError as error:
+                    code = error.response.get("Error", {}).get("Code")
+                    raise WorkspaceError(
+                        f"the sandbox session couldn't start ({code or type(error).__name__})"
+                    ) from error
+                except BotoCoreError as error:
+                    raise WorkspaceError(
+                        f"the sandbox session couldn't start ({type(error).__name__})"
+                    ) from error
+
                 self.session_id = response["sessionId"]
 
             if not self.checked:
@@ -197,9 +208,14 @@ class CodeInterpreterWorkspace(WorkspaceBackend, SupportsCommands, SupportsPlatf
                 if result is not None:
                     results.append(result)
         except ClientError as error:
-            if error.response.get("Error", {}).get("Code") == MISSING_RESOURCE:
+            code = error.response.get("Error", {}).get("Code")
+
+            if code == MISSING_RESOURCE:
                 raise WorkspaceUnavailableError(f"sandbox session {session_id} is gone") from error
-            raise
+
+            raise WorkspaceError(f"the sandbox call failed ({code or type(error).__name__})") from error
+        except BotoCoreError as error:
+            raise WorkspaceError(f"the sandbox call failed ({type(error).__name__})") from error
 
         return "\n".join(_result_text(result=result) for result in results)
 

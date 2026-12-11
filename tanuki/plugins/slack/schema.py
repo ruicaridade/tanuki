@@ -26,7 +26,12 @@ class SlackAppStatus(StrEnum):
     PENDING = "pending"
     CREATED = "created"
     INSTALLED = "installed"
+    OUTDATED = "outdated"
     FAILED = "failed"
+
+
+USABLE_APP_STATUSES = frozenset({SlackAppStatus.INSTALLED, SlackAppStatus.OUTDATED})
+INSTALLABLE_APP_STATUSES = frozenset({SlackAppStatus.CREATED, SlackAppStatus.OUTDATED})
 
 
 class SlackWorkspaceCreate(Schema):
@@ -189,7 +194,13 @@ class SlackFile(SlackSchema):
     mimetype: str | None = None
     size: int | None = None
     mode: str | None = None
+    file_access: str | None = None
+    url_private: str | None = None
     url_private_download: str | None = None
+
+
+class SlackFileInfo(SlackSchema):
+    file: SlackFile
 
 
 class SlackEventBody(SlackSchema):
@@ -266,7 +277,7 @@ class SlackMessageCreate(Schema):
 class SlackFileCreate(Schema):
     path: Annotated[
         str,
-        StringConstraints(strip_whitespace=True, min_length=1, max_length=1024),
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=1024, pattern=r"^[^\x00]*$"),
         Field(description="Path of the file in your workspace, relative to its root"),
     ]
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)] | None = (
@@ -291,7 +302,7 @@ class SlackFileSharedDetail(Schema):
 
 
 class SlackUnsavedFile(Schema):
-    name: str
+    number: int
     reason: str
 
 

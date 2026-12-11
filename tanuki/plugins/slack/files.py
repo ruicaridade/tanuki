@@ -10,21 +10,23 @@ from tanuki.plugins.slack.schema import SlackFile
 
 FILE_LIMIT = 25 * 1024 * 1024
 ATTACHMENTS_DIRECTORY = "attachments"
-NAME_LIMIT = 120
+NAME_BYTES = 180
 SUFFIX_LIMIT = 16
 UNSAFE_CHARACTERS = re.compile(r"[^\w.()+@ -]+")
 REPEATED_SEPARATORS = re.compile(r"_{2,}")
 DOWNLOADABLE_MODES = (None, "hosted", "snippet", "post")
 SIZE_UNITS = (("MB", 1024 * 1024), ("KB", 1024))
+CHECK_FILE_INFO = "check_file_info"
 
 
 def read_attachments(ts: str, files: list[SlackFile]) -> list[SlackAttachment]:
     attachments: list[SlackAttachment] = []
-    taken: set[str] = set()
+    taken = {file.id for file in files if file.file_access == CHECK_FILE_INFO}
 
     for file in files:
-        name = _unique_name(name=_safe_name(file=file), file_id=file.id, taken=taken)
-        skipped = _skip_reason(file=file)
+        lookup = file.file_access == CHECK_FILE_INFO
+        name = file.id if lookup else _unique_name(name=safe_name(file=file), file_id=file.id, taken=taken)
+        skipped = None if lookup else skip_reason(file=file)
         taken.add(name)
         attachments.append(
             SlackAttachment(
@@ -32,13 +34,31 @@ def read_attachments(ts: str, files: list[SlackFile]) -> list[SlackAttachment]:
                 name=name,
                 mimetype=file.mimetype,
                 size=file.size,
-                url=None if skipped is not None else file.url_private_download,
+                url=None if skipped is not None or lookup else download_url(file=file),
                 path=None if skipped is not None else f"{ATTACHMENTS_DIRECTORY}/{ts}/{name}",
                 skipped=skipped,
+                lookup=lookup,
             )
         )
 
     return attachments
+
+
+def download_url(file: SlackFile) -> str | None:
+    return file.url_private_download or file.url_private
+
+
+def skip_reason(file: SlackFile) -> str | None:
+    if file.mode not in DOWNLOADABLE_MODES:
+        return "Slack doesn't host this file, so it can't be downloaded"
+
+    if download_url(file=file) is None:
+        return "Slack didn't include a download link"
+
+    if file.size is not None and file.size > FILE_LIMIT:
+        return f"it's larger than the {describe_size(size=FILE_LIMIT)} limit"
+
+    return None
 
 
 async def write_file(workspace: Workspace, path: str, data: bytes) -> None:
@@ -107,7 +127,7 @@ def describe_size(size: int) -> str:
     return f"{size} bytes"
 
 
-def _safe_name(file: SlackFile) -> str:
+def safe_name(file: SlackFile) -> str:
     raw = unicodedata.normalize("NFC", file.name or file.title or file.id)
     base = PurePosixPath(raw.replace("\\", "/")).name
     cleaned = REPEATED_SEPARATORS.sub("_", UNSAFE_CHARACTERS.sub("_", base)).strip(" ._")
@@ -118,27 +138,24 @@ def _safe_name(file: SlackFile) -> str:
     stem, dot, suffix = cleaned.rpartition(".")
 
     if not dot or len(suffix) > SUFFIX_LIMIT:
-        return cleaned[:NAME_LIMIT]
+        return _clip(text=cleaned, limit=NAME_BYTES)
 
-    return f"{stem[: NAME_LIMIT - len(suffix) - 1]}.{suffix}"
+    return f"{_clip(text=stem, limit=NAME_BYTES - len(suffix.encode()) - 1)}.{suffix}"
+
+
+def _clip(text: str, limit: int) -> str:
+    encoded = text.encode()
+    return text if len(encoded) <= limit else encoded[:limit].decode(errors="ignore")
 
 
 def _unique_name(name: str, file_id: str, taken: set[str]) -> str:
-    if name not in taken:
-        return name
-
     stem, dot, suffix = name.rpartition(".")
-    return f"{stem}-{file_id}.{suffix}" if dot and stem else f"{name}-{file_id}"
+    candidate = name
+    attempt = 0
 
+    while candidate in taken:
+        attempt += 1
+        tag = file_id if attempt == 1 else f"{file_id}-{attempt}"
+        candidate = f"{stem}-{tag}.{suffix}" if dot and stem else f"{name}-{tag}"
 
-def _skip_reason(file: SlackFile) -> str | None:
-    if file.mode not in DOWNLOADABLE_MODES:
-        return "Slack doesn't host this file, so it can't be downloaded"
-
-    if file.url_private_download is None:
-        return "Slack didn't include a download link"
-
-    if file.size is not None and file.size > FILE_LIMIT:
-        return f"it's larger than the {describe_size(size=FILE_LIMIT)} limit"
-
-    return None
+    return candidate

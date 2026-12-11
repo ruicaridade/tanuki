@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -19,7 +20,7 @@ from tanuki.lib.plugin import EventSource, Ingress, Observer, PluginTurn, TurnSo
 from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.models.bot import Bot
-from tanuki.plugins.slack.api import SlackApiService
+from tanuki.plugins.slack.api import HTTP_LOGGER, SDK_LOGGER, SlackApiService, SlackFileUrlFilter
 from tanuki.plugins.slack.client import create_slack_client
 from tanuki.plugins.slack.errors import SlackEventError
 from tanuki.plugins.slack.events import (
@@ -116,6 +117,12 @@ class SlackPlugin(EventSource, TurnSource, Observer):
     @asynccontextmanager
     @override
     async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+        loggers = [logging.getLogger(HTTP_LOGGER), logging.getLogger(SDK_LOGGER)]
+        redaction = SlackFileUrlFilter()
+
+        for redacted in loggers:
+            redacted.addFilter(redaction)
+
         async with (
             ClientSession() as session,
             httpx2.AsyncClient(timeout=DOWNLOAD_TIMEOUT, follow_redirects=True) as http,
@@ -128,6 +135,8 @@ class SlackPlugin(EventSource, TurnSource, Observer):
             finally:
                 self.client = None
                 self.http = None
+                for redacted in loggers:
+                    redacted.removeFilter(redaction)
 
     @override
     def routers(self) -> list[APIRouter]:

@@ -6,6 +6,7 @@ from typing import override
 from urllib.parse import urlencode
 from uuid import UUID
 
+import anyio
 from pydantic import AnyHttpUrl, ValidationError
 from pydantic_ai.workspaces import Workspace, WorkspaceBackend
 from slack_sdk.signature import SignatureVerifier
@@ -28,6 +29,7 @@ from tanuki.plugins.slack.errors import (
     SlackSignatureError,
     SlackTargetError,
     SlackTeamRequiredError,
+    SlackUploadUnconfirmedError,
     SlackWorkspaceNotFoundError,
 )
 from tanuki.plugins.slack.events import (
@@ -39,6 +41,7 @@ from tanuki.plugins.slack.events import (
     SlackAppInstalled,
     SlackAppRequested,
     SlackAppUninstalled,
+    SlackAttachment,
     SlackAvatarPreviewRequested,
     SlackFileShared,
     SlackMessagePosted,
@@ -53,7 +56,16 @@ from tanuki.plugins.slack.events import (
     mentioned_users,
     message_key,
 )
-from tanuki.plugins.slack.files import FILE_LIMIT, describe_size, read_attachments, read_file, write_file
+from tanuki.plugins.slack.files import (
+    FILE_LIMIT,
+    describe_size,
+    download_url,
+    read_attachments,
+    read_file,
+    safe_name,
+    skip_reason,
+    write_file,
+)
 from tanuki.plugins.slack.models import SlackApp, SlackWorkspace
 from tanuki.plugins.slack.proto import (
     SlackApiProtocol,
@@ -64,7 +76,9 @@ from tanuki.plugins.slack.proto import (
     SlackWorkspaceProtocol,
 )
 from tanuki.plugins.slack.schema import (
+    INSTALLABLE_APP_STATUSES,
     SLACK_ENVELOPE,
+    USABLE_APP_STATUSES,
     SlackAppDetail,
     SlackAppStatus,
     SlackEnvelope,
@@ -141,6 +155,10 @@ APP_READY_REPLY = (
     "to install it: {url}"
 )
 APP_INSTALLED_REPLY = "{name}'s Slack app is already installed."
+APP_OUTDATED_REPLY = (
+    "{name}'s Slack app works, but it needs reinstalling to grant new permissions, such as reading "
+    "files people attach. A Slack admin needs to open this link within 30 minutes: {url}"
+)
 APP_FAILED_REPLY = "I couldn't create {name}'s Slack app: {reason}"
 MESSAGE_SUBTYPES = (None, "thread_broadcast", "file_share")
 TYPING_STATUS = "is typing..."
@@ -148,6 +166,14 @@ THREAD_LIMIT = 30
 TEAM_FIELD = "team_id"
 CHANNEL_FIELD = "channel_id"
 SUBSCRIPTION_CREATOR = "slack"
+ATTACHMENT_TIMEOUT = 120
+UPLOAD_TIMEOUT = 120
+NO_WORKSPACE = "you have no workspace to save files in"
+HIDDEN_FILE = "Slack wouldn't share the file's details"
+NO_LINK = "Slack didn't include a download link"
+DOWNLOAD_FAILED = "Slack wouldn't hand the file over"
+WRITE_FAILED = "it couldn't be written to your workspace"
+TOO_SLOW = "saving it took too long"
 ICON_SIZE = 1024
 PREVIEW_SIZE = 512
 PREVIEW_FILENAME = "avatar.png"
@@ -578,37 +604,77 @@ class SlackService(
     async def save_attachments(
         self, bot: Bot, message: SlackMessageReceived, workspace: WorkspaceBackend | None
     ) -> list[SlackUnsavedFile]:
-        pending = [attachment for attachment in message.files if attachment.path is not None]
+        pending = [
+            (number, attachment)
+            for number, attachment in enumerate(message.files, start=1)
+            if attachment.path is not None
+        ]
 
         if not pending:
             return []
 
         if workspace is None:
-            return [
-                SlackUnsavedFile(name=attachment.name, reason="you have no workspace to save files in")
-                for attachment in pending
-            ]
+            return [SlackUnsavedFile(number=number, reason=NO_WORKSPACE) for number, _ in pending]
 
         slack_app = await self._require_app(bot_id=bot.id, team_id=message.team_id)
         token = self._bot_token(slack_app=slack_app)
         files = Workspace(workspace)
         unsaved: list[SlackUnsavedFile] = []
+        finished: set[int] = set()
 
-        for attachment in pending:
-            if attachment.url is None or attachment.path is None:
-                continue
+        with anyio.move_on_after(ATTACHMENT_TIMEOUT):
+            for number, attachment in pending:
+                reason = await self._save_attachment(token=token, attachment=attachment, files=files)
 
-            try:
-                data = await self.api.download_file(token=token, url=attachment.url, limit=FILE_LIMIT)
-                await write_file(workspace=files, path=attachment.path, data=data)
-            except (SlackApiCallError, SlackFileError) as error:
-                logger.warning(
-                    "slack attachment not saved",
-                    extra={"app_id": slack_app.app_id, "file_id": attachment.file_id, "reason": error.reason},
-                )
-                unsaved.append(SlackUnsavedFile(name=attachment.name, reason=error.reason))
+                if reason is not None:
+                    logger.warning(
+                        "slack attachment not saved",
+                        extra={"app_id": slack_app.app_id, "file_id": attachment.file_id, "reason": reason},
+                    )
+                    unsaved.append(SlackUnsavedFile(number=number, reason=reason))
 
+                finished.add(number)
+
+        unsaved.extend(
+            SlackUnsavedFile(number=number, reason=TOO_SLOW)
+            for number, _ in pending
+            if number not in finished
+        )
         return unsaved
+
+    async def _save_attachment(self, token: str, attachment: SlackAttachment, files: Workspace) -> str | None:
+        url, path, reason = await self._attachment_source(token=token, attachment=attachment)
+
+        if reason is not None:
+            return reason
+
+        if url is None or path is None:
+            return NO_LINK
+
+        try:
+            data = await self.api.download_file(token=token, url=url, limit=FILE_LIMIT)
+        except SlackApiCallError:
+            return DOWNLOAD_FAILED
+
+        try:
+            await write_file(workspace=files, path=path, data=data)
+        except SlackFileError:
+            return WRITE_FAILED
+
+        return None
+
+    async def _attachment_source(
+        self, token: str, attachment: SlackAttachment
+    ) -> tuple[str | None, str | None, str | None]:
+        if not attachment.lookup:
+            return attachment.url, attachment.path, None
+
+        try:
+            file = await self.api.read_file_info(token=token, file_id=attachment.file_id)
+        except SlackApiCallError:
+            return None, None, HIDDEN_FILE
+
+        return download_url(file=file), f"{attachment.path}/{safe_name(file=file)}", skip_reason(file=file)
 
     @override
     async def check_observation(self, bot: Bot, event_filter: SubscriptionFilter) -> str | None:
@@ -852,17 +918,28 @@ class SlackService(
         name = PurePosixPath(upload.path.replace("\\", "/")).name
 
         try:
-            uploaded = await self.api.upload_file(
-                token=self._bot_token(slack_app=slack_app),
-                channel=origin.channel_id,
-                thread_ts=origin.thread_root,
-                content=data,
-                filename=name,
-                title=upload.title or name,
-                comment=upload.text,
-            )
+            with anyio.fail_after(UPLOAD_TIMEOUT):
+                uploaded = await self.api.upload_file(
+                    token=self._bot_token(slack_app=slack_app),
+                    channel=origin.channel_id,
+                    thread_ts=origin.thread_root,
+                    content=data,
+                    filename=name,
+                    title=upload.title or name,
+                    comment=upload.text,
+                )
         except SlackApiCallError as error:
             raise SlackFileError(reason=f"Slack refused the upload: {error.reason}") from error
+        except TimeoutError as error:
+            raise SlackFileError(
+                reason=f"Slack didn't finish the upload within {UPLOAD_TIMEOUT} seconds; check the "
+                "conversation before sending it again, since it may still appear"
+            ) from error
+        except SlackUploadUnconfirmedError as error:
+            raise SlackFileError(
+                reason=f"the connection to Slack failed during the upload ({error.reason}); check the "
+                "conversation before sending it again, since it may still appear"
+            ) from error
 
         await self.events.emit(
             event=SlackFileShared(
@@ -894,7 +971,7 @@ class SlackService(
         source = origin if isinstance(origin, SlackMessageReceived) else None
         team_id = draft.team_id or (None if source is None else source.team_id)
         apps = await slack.list_bot_slack_apps(db=self.db, bot_id=bot.id)
-        installed = [app.workspace.team_id for app in apps if app.status is SlackAppStatus.INSTALLED]
+        installed = [app.workspace.team_id for app in apps if app.status in USABLE_APP_STATUSES]
 
         if team_id is None and len(installed) == 1:
             team_id = installed[0]
@@ -1112,7 +1189,7 @@ class SlackService(
             db=self.db,
             slack_app=slack_app,
             manifest_digest=digest,
-            status=SlackAppStatus.CREATED if update.permissions_updated else slack_app.status,
+            status=_updated_status(status=slack_app.status, permissions_updated=update.permissions_updated),
         )
 
     async def _delete_app(self, slack_app: SlackApp) -> None:
@@ -1165,12 +1242,17 @@ class SlackService(
         detail = self._describe(slack_app=slack_app)
 
         if detail.install_url is None:
-            return None
+            return (
+                APP_INSTALLED_REPLY.format(name=bot.display_name)
+                if slack_app.status is SlackAppStatus.OUTDATED
+                else None
+            )
 
-        return APP_READY_REPLY.format(name=bot.display_name, url=detail.install_url)
+        reply = APP_OUTDATED_REPLY if slack_app.status is SlackAppStatus.OUTDATED else APP_READY_REPLY
+        return reply.format(name=bot.display_name, url=detail.install_url)
 
     def _describe(self, slack_app: SlackApp) -> SlackAppDetail:
-        installable = slack_app.status is SlackAppStatus.CREATED and slack_app.client_id is not None
+        installable = slack_app.status in INSTALLABLE_APP_STATUSES and slack_app.client_id is not None
 
         return SlackAppDetail(
             team_id=slack_app.workspace.team_id,
@@ -1259,3 +1341,13 @@ def _digest(manifest: SlackManifest) -> str:
 
 def _shorten(text: str, limit: int) -> str:
     return text if len(text) <= limit else f"{text[: limit - 1].rstrip()}…"
+
+
+def _updated_status(status: SlackAppStatus, permissions_updated: bool) -> SlackAppStatus:
+    if not permissions_updated:
+        return status
+
+    if status in USABLE_APP_STATUSES:
+        return SlackAppStatus.OUTDATED
+
+    return SlackAppStatus.CREATED

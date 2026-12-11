@@ -13,6 +13,6 @@ New message from {{ author(message.user_id, message.author_is_bot) }}{{ ", sent 
 
 Files attached to this message:
 {% for file in message.files %}
-- {{ file.name }}{{ " (" ~ describe_size(file.size) ~ ")" if file.size is not none else "" }}: {{ ("saved in your workspace at " ~ file.path) if file.path else ("not saved, because " ~ file.skipped) }}
+{{ loop.index }}. {{ file.name }}{{ " (" ~ describe_size(file.size) ~ ")" if file.size is not none else "" }}: {{ ("saved in your workspace in the folder " ~ file.path ~ ", under the name Slack gives it") if file.lookup else ("saved in your workspace at " ~ file.path) if file.path else ("not saved, because " ~ file.skipped) }}
 {% endfor %}
 {% endif %}
