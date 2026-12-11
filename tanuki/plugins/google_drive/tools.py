@@ -8,7 +8,11 @@ from tanuki.plugins.google_drive.events import (
     GoogleDriveFileUpdated,
     GoogleDriveFileUploaded,
 )
-from tanuki.plugins.google_drive.proto import GoogleDriveReadProtocol, GoogleDriveWriteProtocol
+from tanuki.plugins.google_drive.proto import (
+    GoogleDriveReadProtocol,
+    GoogleDriveWatchProtocol,
+    GoogleDriveWriteProtocol,
+)
 from tanuki.plugins.google_drive.schema import (
     PLUGIN_NAME,
     GoogleDocCreate,
@@ -25,6 +29,7 @@ from tanuki.plugins.google_drive.schema import (
     GoogleDriveFileUpload,
     GoogleDriveSearch,
     GoogleDriveSearchDetail,
+    GoogleDriveWatchListItem,
     GoogleSharedDriveListItem,
 )
 from tanuki.tools.base import Tool, ToolContext, tool
@@ -81,6 +86,21 @@ class GoogleDriveReadTool(Tool):
         return await self.service.download(download=download, workspace=context.workspace)
 
 
+class GoogleDriveWatchTool(Tool):
+    external_write = False
+    plugin: ClassVar[str] = PLUGIN_NAME
+
+    def __init__(self, watches: GoogleDriveWatchProtocol) -> None:
+        self.watches = watches
+
+    @tool(
+        "Check Google's watch state and renewal deadline for each of your Drive subscriptions. "
+        "A saved subscription can be waiting for Google to activate it."
+    )
+    async def list_google_drive_watches(self, context: ToolContext) -> list[GoogleDriveWatchListItem]:
+        return await self.watches.status(bot=context.bot)
+
+
 class GoogleDriveWriteTool(Tool):
     plugin: ClassVar[str] = PLUGIN_NAME
 
@@ -120,6 +140,11 @@ class GoogleDriveWriteTool(Tool):
 
         await context.events.emit(
             event=GoogleDriveFileUpdated(
+                key=(
+                    f"{GoogleDriveFileUpdated.type}:{self.connection_id}:{updated.id}:{updated.version}"
+                    if updated.version is not None
+                    else None
+                ),
                 bot_id=context.bot.id,
                 connection_id=self.connection_id,
                 file=_reference(file=updated),

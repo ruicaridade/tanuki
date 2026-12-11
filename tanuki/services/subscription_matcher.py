@@ -27,6 +27,7 @@ class SubscriptionMatcher(SubscriptionMatchProtocol):
             subscription
             for subscription in candidates
             if subscription.bot_id != event.author_bot_id
+            and (event.subscription_ids is None or subscription.id in event.subscription_ids)
             and all(_holds(condition=condition, event=event) for condition in subscription.filter.conditions)
         ]
         participants = await self._participants(

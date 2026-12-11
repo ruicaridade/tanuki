@@ -28,6 +28,7 @@ from tanuki.schema.events.bot import (
     BotTurnFailed,
     BotTurnRequested,
     BotTurnSkipped,
+    TurnDelivery,
     TurnSkipReason,
 )
 from tanuki.schema.turn import SILENT_REPLY, TurnInput
@@ -180,7 +181,13 @@ class TurnHooks(Hooks):
             events=context.events,
         )
 
-        system_context, text = await self._compose(event=event, origin=origin, bot=bot, context=context)
+        composed = await self._compose(event=event, origin=origin, bot=bot, context=context)
+
+        if composed is None:
+            await self._skip(event=event, context=context, reason=TurnSkipReason.ACCESS_DENIED)
+            return
+
+        system_context, text = composed
         reply = await turns.take_turn(
             context=tools, system_context=system_context, text=text, steer=steer, journal=context.journal
         )
@@ -232,7 +239,7 @@ class TurnHooks(Hooks):
 
             turn = await self._input(event=request, origin=follow_up, bot=bot, context=context)
 
-            if not turn.steerable:
+            if turn is None or not turn.steerable:
                 declined.add(request.id)
                 break
 
@@ -249,7 +256,7 @@ class TurnHooks(Hooks):
 
     async def _input(
         self, event: BotTurnRequested, origin: Event, bot: Bot, context: HookContext
-    ) -> TurnInput:
+    ) -> TurnInput | None:
         source = self._source(plugin=event.origin_plugin)
 
         if isinstance(origin, ApiMessageReceived):
@@ -258,12 +265,21 @@ class TurnHooks(Hooks):
         if source is None:
             raise BotTurnError(reason=PLUGIN_MISSING)
 
+        if isinstance(origin, Conversational) and origin.subscription_ids is not None:
+            if event.subscription_id is None or event.subscription_id not in origin.subscription_ids:
+                return None
+
+            origin = origin.model_copy(update={"subscription_ids": frozenset({event.subscription_id})})
+
         return await source.compose_turn(db=context.db, event=origin, bot=bot)
 
     async def _compose(
         self, event: BotTurnRequested, origin: Event, bot: Bot, context: HookContext
-    ) -> tuple[str | None, str]:
+    ) -> tuple[str | None, str] | None:
         turn = await self._input(event=event, origin=origin, bot=bot, context=context)
+
+        if turn is None:
+            return None
 
         if isinstance(origin, ApiMessageReceived):
             return None, turn.text
@@ -271,6 +287,7 @@ class TurnHooks(Hooks):
         system_context = render(
             template=TURN_CONTEXT_TEMPLATE,
             source_context=turn.context,
+            deliver_reply=event.delivery is TurnDelivery.ORIGIN,
             instruction=event.instruction,
             hops=origin.hops,
             hop_limit=self.runtime.settings.hop_limit,

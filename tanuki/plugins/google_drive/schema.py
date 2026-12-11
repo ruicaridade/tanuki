@@ -1,6 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
+from uuid import UUID
 
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from pydantic import AfterValidator, Field, SecretStr, StringConstraints
@@ -44,7 +45,33 @@ class GoogleDriveCredential(Schema):
     ]
 
 
+class GoogleDriveNotifications(Schema):
+    topic: Annotated[
+        str, StringConstraints(pattern=r"^projects/[a-z0-9-]+/topics/[A-Za-z][A-Za-z0-9_.~%+-]+$")
+    ]
+    subscription: Annotated[
+        str, StringConstraints(pattern=r"^projects/[a-z0-9-]+/subscriptions/[A-Za-z][A-Za-z0-9_.~%+-]+$")
+    ]
+    audience: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+    service_account: GoogleEmail
+
+
+class GoogleDriveWatchListItem(Schema):
+    subscription_id: UUID
+    state: str
+    expires_at: datetime | None
+
+
 class GoogleDriveSettings(Schema):
+    notifications: Annotated[
+        GoogleDriveNotifications | None,
+        Field(
+            description=(
+                "Dedicated Pub/Sub topic and authenticated push subscription for this connection, "
+                "with the push token audience and service account email"
+            )
+        ),
+    ] = None
     subject: Annotated[
         GoogleEmail | None,
         Field(
@@ -141,6 +168,7 @@ class GoogleSharedDriveListItem(Schema):
 
 
 class GoogleDriveFileListItem(Schema):
+    version: Annotated[str | None, Field(exclude=True)] = None
     id: str
     name: str
     mime_type: str

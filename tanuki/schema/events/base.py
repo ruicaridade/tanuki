@@ -33,6 +33,8 @@ class Event(Schema):
 
 
 class Conversational(Event):
+    subscription_ids: frozenset[UUID] | None = None
+
     @property
     @abstractmethod
     def conversation_key(self) -> str: ...

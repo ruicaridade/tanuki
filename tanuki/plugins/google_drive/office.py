@@ -7,6 +7,7 @@ from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from datetime import datetime
 from io import BytesIO
+from itertools import groupby
 from xml.etree.ElementTree import Element
 
 from defusedxml import ElementTree
@@ -38,6 +39,7 @@ CONTAINERS = frozenset({f"{W}hyperlink", f"{W}smartTag", f"{W}fldSimple", f"{W}c
 INSERTIONS = frozenset({f"{W}ins", f"{W}moveTo"})
 DELETIONS = frozenset({f"{W}del", f"{W}moveFrom"})
 MOVES = frozenset({f"{W}moveTo", f"{W}moveFrom"})
+COMMENT_MARKERS = frozenset({f"{W}commentRangeStart", f"{W}commentRangeEnd"})
 NOTE_SEPARATORS = frozenset({"separator", "continuationSeparator", "continuationNotice"})
 CELL_CHANGES = {
     f"{W}cellIns": ("ins", None),
@@ -347,10 +349,16 @@ class DocxWriter:
             return self.run(run=element)
 
         if tag in INSERTIONS or tag in DELETIONS:
-            inner = "".join(self.inline(element=child) for child in element)
-            return _change(kind="ins" if tag in INSERTIONS else "del", element=element, inner=inner)
+            kind = "ins" if tag in INSERTIONS else "del"
+            parts: list[str] = []
 
-        if tag in (f"{W}commentRangeStart", f"{W}commentRangeEnd"):
+            for markers, children in groupby(element, key=lambda child: child.tag in COMMENT_MARKERS):
+                inner = "".join(self.inline(element=child) for child in children)
+                parts.append(inner if markers else _change(kind=kind, element=element, inner=inner))
+
+            return "".join(parts)
+
+        if tag in COMMENT_MARKERS:
             return self.comment_marker(element=element)
 
         children: Iterable[Element] = element if tag in CONTAINERS else ()

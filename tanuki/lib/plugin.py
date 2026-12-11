@@ -92,13 +92,15 @@ class IdentitySource(Plugin, ABC):
 
 class TurnSource(Plugin, ABC):
     @abstractmethod
-    async def compose_turn(self, db: AsyncSession, event: Event, bot: Bot) -> TurnInput: ...
+    async def compose_turn(self, db: AsyncSession, event: Event, bot: Bot) -> TurnInput | None: ...
 
     @abstractmethod
     async def initiator(self, db: AsyncSession, event: Event) -> TurnInitiator | None: ...
 
 
 class Observer(Plugin, ABC):
+    supports_origin_delivery: ClassVar[bool] = True
+
     @abstractmethod
     async def can_observe(
         self, db: AsyncSession, bot: Bot, event_filter: SubscriptionFilter
