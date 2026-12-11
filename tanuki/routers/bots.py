@@ -220,6 +220,19 @@ async def list_skills(bot: UsableBot, skills: SkillDep, db: Database) -> list[Bo
     return [BotSkillListItem.model_validate(skill) for skill in found]
 
 
+@router.get(
+    "/{name}/skills/{skill}",
+    responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
+    },
+)
+async def get_skill(bot: UsableBot, skill: SkillName, skills: SkillDep, db: Database) -> BotSkillDetail:
+    found = await skills.get_skill(bot=bot, name=skill)
+    await db.commit()
+    return BotSkillDetail.model_validate(found)
+
+
 @router.put(
     "/{name}/skills/{skill}",
     max_body_size=ARCHIVE_LIMIT,

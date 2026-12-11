@@ -29,6 +29,7 @@ class Toolbox:
                 name=spec.name,
                 description=spec.description,
                 json_schema=spec.input_model.model_json_schema(),
+                sequential=tool.sequential or spec.level is not BotAccessLevel.USE,
             )
             for tool in self._allowed(bot=context.bot)
             for spec in tool.available(context=context)

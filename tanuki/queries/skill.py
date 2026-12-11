@@ -3,7 +3,7 @@ from uuid import UUID
 
 from sqlalchemy import delete, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import joinedload
 
 from tanuki.lib.clock import utc_now
 from tanuki.models.skill import BotSkill, BotSkillFile
@@ -13,22 +13,22 @@ async def list_skills(db: AsyncSession, bot_id: UUID) -> Sequence[BotSkill]:
     result = await db.execute(
         select(BotSkill)
         .where(BotSkill.bot_id == bot_id)
-        .options(selectinload(BotSkill.files).defer(BotSkillFile.content, raiseload=True))
+        .options(joinedload(BotSkill.files).defer(BotSkillFile.content, raiseload=True))
         .order_by(BotSkill.name)
         .execution_options(populate_existing=True)
     )
-    return result.scalars().all()
+    return result.unique().scalars().all()
 
 
 async def list_skills_with_content(db: AsyncSession, bot_id: UUID) -> Sequence[BotSkill]:
     result = await db.execute(
         select(BotSkill)
         .where(BotSkill.bot_id == bot_id)
-        .options(selectinload(BotSkill.files))
+        .options(joinedload(BotSkill.files))
         .order_by(BotSkill.name)
         .execution_options(populate_existing=True)
     )
-    return result.scalars().all()
+    return result.unique().scalars().all()
 
 
 async def exists_skill(db: AsyncSession, bot_id: UUID, name: str) -> bool:
@@ -40,10 +40,10 @@ async def get_skill(db: AsyncSession, bot_id: UUID, name: str) -> BotSkill:
     result = await db.execute(
         select(BotSkill)
         .where(BotSkill.bot_id == bot_id, BotSkill.name == name)
-        .options(selectinload(BotSkill.files).defer(BotSkillFile.content, raiseload=True))
+        .options(joinedload(BotSkill.files).defer(BotSkillFile.content, raiseload=True))
         .execution_options(populate_existing=True)
     )
-    return result.scalar_one()
+    return result.unique().scalar_one()
 
 
 async def create_skill(

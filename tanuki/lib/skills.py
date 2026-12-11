@@ -1,15 +1,20 @@
 import io
+import lzma
 import posixpath
 import re
 import stat
+import unicodedata
 import zipfile
+import zlib
 from collections.abc import Mapping, Sequence
+from compression.zstd import ZstdError
 from dataclasses import dataclass
 from pathlib import Path
 
 import anyio
+from pydantic_ai.capabilities import Caching, WebFetch
 from pydantic_ai.workspaces import LocalWorkspaceBackend
-from pydantic_ai_harness import Skills
+from pydantic_ai_harness import Planning, Skills, SubAgents
 
 from tanuki.errors.skill import (
     DuplicateSkillError,
@@ -35,6 +40,11 @@ ENCRYPTED = 0x1
 IGNORED_FOLDERS = frozenset({"__MACOSX"})
 IGNORED_FILES = frozenset({".DS_Store"})
 SKILL_PATH = re.compile(r"[^\x00-\x1f\x7f\\:*?\"<>|]+")
+CAPABILITY_IDS = frozenset(
+    capability.id
+    for capability in (Caching, Planning, Skills, SubAgents, WebFetch)
+    if capability.id is not None
+)
 
 
 @dataclass(frozen=True)
@@ -62,10 +72,15 @@ async def load_global_skills(directories: Sequence[Path]) -> GlobalSkills:
             if not await (child / SKILL_FILE).is_file():
                 continue
 
-            if child.name in owners:
-                raise DuplicateSkillError(name=child.name, paths=(owners[child.name], Path(child)))
+            name = unicodedata.normalize("NFKC", child.name)
 
-            owners[child.name] = Path(child)
+            if name in CAPABILITY_IDS:
+                raise SkillLibraryError(reason=f"{str(Path(child))!r} is named after a built-in capability")
+
+            if name in owners:
+                raise DuplicateSkillError(name=name, paths=(owners[name], Path(child)))
+
+            owners[name] = Path(child)
 
     catalog = await Skills(
         [str(library) for library in libraries],
@@ -76,7 +91,7 @@ async def load_global_skills(directories: Sequence[Path]) -> GlobalSkills:
     if catalog.skipped:
         raise SkillLibraryError(reason=" ".join(skipped.message for skipped in catalog.skipped))
 
-    return GlobalSkills(directories=tuple(libraries), names=frozenset(owners))
+    return GlobalSkills(directories=tuple(libraries), names=frozenset(owners) | CAPABILITY_IDS)
 
 
 def validate_skill_path(path: str) -> str:
@@ -107,7 +122,12 @@ async def describe_skill(name: str, manifest: bytes) -> str:
     if not catalog.skills:
         raise SkillManifestError(reason="it has no description")
 
-    return catalog.skills[0].description
+    description = catalog.skills[0].description
+
+    if "\x00" in description:
+        raise SkillManifestError(reason="its description contains a NUL character")
+
+    return description
 
 
 def skill_location(name: str, path: str) -> str:
@@ -140,6 +160,10 @@ def read_skill_archive(archive: bytes) -> dict[str, bytes]:
         opened = zipfile.ZipFile(io.BytesIO(archive))
     except zipfile.BadZipFile as error:
         raise SkillArchiveError(reason="it isn't a zip file") from error
+    except UnicodeDecodeError as error:
+        raise SkillArchiveError(reason="it has a file name that isn't valid UTF-8") from error
+    except NotImplementedError as error:
+        raise SkillArchiveError(reason=f"it uses a zip feature Tanuki can't read: {error}") from error
 
     with opened:
         entries = [entry for entry in opened.infolist() if not _ignored(entry=entry)]
@@ -161,6 +185,10 @@ def read_skill_archive(archive: bytes) -> dict[str, bytes]:
                 continue
 
             validate_skill_path(path=entry.filename)
+
+            if entry.filename in files:
+                raise SkillArchiveError(reason=f"{entry.filename!r} appears twice")
+
             content = _read_entry(
                 archive=opened, entry=entry, limit=min(SKILL_FILE_LIMIT, SKILL_LIMIT - total)
             )
@@ -184,7 +212,17 @@ def _read_entry(archive: zipfile.ZipFile, entry: zipfile.ZipInfo, limit: int) ->
     try:
         with archive.open(entry) as stream:
             content = stream.read(limit + 1)
-    except (zipfile.BadZipFile, NotImplementedError, RuntimeError) as error:
+    except (
+        zipfile.BadZipFile,
+        zlib.error,
+        lzma.LZMAError,
+        ZstdError,
+        OSError,
+        EOFError,
+        ValueError,
+        NotImplementedError,
+        RuntimeError,
+    ) as error:
         raise SkillArchiveError(reason=f"{entry.filename!r} can't be read: {error}") from error
 
     if len(content) > limit:

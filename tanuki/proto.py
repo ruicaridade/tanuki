@@ -114,6 +114,9 @@ class BotSkillProtocol(Protocol):
     async def list_skills(self, bot: Bot) -> list[BotSkill]: ...
 
     @abstractmethod
+    async def get_skill(self, bot: Bot, name: str) -> BotSkill: ...
+
+    @abstractmethod
     async def read_file(self, bot: Bot, name: str, path: str) -> BotSkillFile: ...
 
     @abstractmethod
