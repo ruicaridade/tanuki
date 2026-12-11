@@ -6,12 +6,18 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from tanuki.plugins.google_drive.api import (
     GoogleApiComment,
     GoogleApiCommentCreate,
+    GoogleApiCommentDetail,
+    GoogleApiCommentList,
+    GoogleApiDocument,
     GoogleApiDrive,
     GoogleApiDriveList,
     GoogleApiError,
     GoogleApiFile,
     GoogleApiFileCreate,
     GoogleApiFileList,
+    GoogleApiFileRevise,
+    GoogleApiPresentation,
+    GoogleApiSpreadsheet,
 )
 from tanuki.plugins.google_drive.auth import GoogleServiceAccount, GoogleTokens
 from tanuki.plugins.google_drive.errors import GoogleDriveRequestError
@@ -24,12 +30,26 @@ DOCUMENT_TYPE = "application/vnd.google-apps.document"
 ALL_DRIVES = (("supportsAllDrives", "true"),)
 DRIVE_PAGE_SIZE = 100
 DRIVE_PAGE_LIMIT = 10
+COMMENT_PAGE_LIMIT = 5
+DOCS_URL = "https://docs.googleapis.com/v1/documents"
+SHEETS_URL = "https://sheets.googleapis.com/v4/spreadsheets"
+SLIDES_URL = "https://slides.googleapis.com/v1/presentations"
+COMMENT_FIELDS = (
+    "comments(id,author(displayName),content,createdTime,resolved,deleted,quotedFileContent(value),"
+    "replies(author(displayName),content,createdTime,action,deleted)),nextPageToken"
+)
+SHEET_FIELDS = "sheets(properties(title),data(startRow,startColumn,rowData(values(formattedValue,note))))"
+SLIDE_FIELDS = "slides(pageElements,slideProperties(notesPage(pageElements,notesProperties)))"
 DETAIL_LIMIT = 500
 JSON_HEADERS = {"Content-Type": "application/json"}
 FILE = TypeAdapter(GoogleApiFile)
 FILES = TypeAdapter(GoogleApiFileList)
 DRIVES = TypeAdapter(GoogleApiDriveList)
 COMMENT = TypeAdapter(GoogleApiComment)
+COMMENTS = TypeAdapter(GoogleApiCommentList)
+DOCUMENT = TypeAdapter(GoogleApiDocument)
+SPREADSHEET = TypeAdapter(GoogleApiSpreadsheet)
+PRESENTATION = TypeAdapter(GoogleApiPresentation)
 
 
 class GoogleDriveClient:
@@ -124,6 +144,93 @@ class GoogleDriveClient:
             body=GoogleApiCommentCreate(content=text),
         )
         return _parse(adapter=COMMENT, response=response)
+
+    async def list_comments(self, file_id: str) -> list[GoogleApiCommentDetail]:
+        found: list[GoogleApiCommentDetail] = []
+        page: str | None = None
+
+        for _ in range(COMMENT_PAGE_LIMIT):
+            params = [("fields", COMMENT_FIELDS), ("pageSize", str(DRIVE_PAGE_SIZE))]
+
+            if page is not None:
+                params.append(("pageToken", page))
+
+            response = await self._send(
+                method="GET", path=f"{FILES_PATH}/{file_id}/comments", params=tuple(params)
+            )
+            listed = _parse(adapter=COMMENTS, response=response)
+            found.extend(listed.comments)
+            page = listed.next_page_token
+
+            if page is None:
+                break
+
+        return found
+
+    async def get_document(self, file_id: str) -> GoogleApiDocument:
+        response = await self._send(
+            method="GET",
+            path=f"{DOCS_URL}/{file_id}",
+            params=(
+                ("includeTabsContent", "true"),
+                ("suggestionsViewMode", "SUGGESTIONS_INLINE"),
+                ("fields", "tabs"),
+            ),
+        )
+        return _parse(adapter=DOCUMENT, response=response)
+
+    async def get_spreadsheet(self, file_id: str) -> GoogleApiSpreadsheet:
+        response = await self._send(
+            method="GET",
+            path=f"{SHEETS_URL}/{file_id}",
+            params=(("includeGridData", "true"), ("fields", SHEET_FIELDS)),
+        )
+        return _parse(adapter=SPREADSHEET, response=response)
+
+    async def get_presentation(self, file_id: str) -> GoogleApiPresentation:
+        response = await self._send(
+            method="GET", path=f"{SLIDES_URL}/{file_id}", params=(("fields", SLIDE_FIELDS),)
+        )
+        return _parse(adapter=PRESENTATION, response=response)
+
+    async def upload(
+        self, *, name: str, folder: str, target_type: str | None, data: bytes, content_type: str
+    ) -> GoogleApiFile:
+        metadata = GoogleApiFileCreate(name=name, mime_type=target_type, parents=[folder])
+        return await self._upload(
+            method="POST", path=UPLOAD_PATH, metadata=metadata, data=data, content_type=content_type
+        )
+
+    async def update_content(self, file_id: str, data: bytes, content_type: str) -> GoogleApiFile:
+        return await self._upload(
+            method="PATCH",
+            path=f"{UPLOAD_PATH}/{file_id}",
+            metadata=GoogleApiFileRevise(),
+            data=data,
+            content_type=content_type,
+        )
+
+    async def _upload(
+        self, *, method: str, path: str, metadata: BaseModel, data: bytes, content_type: str
+    ) -> GoogleApiFile:
+        session = await self._send(
+            method=method,
+            path=path,
+            params=(("uploadType", "resumable"), *ALL_DRIVES),
+            body=metadata,
+            headers={"X-Upload-Content-Type": content_type, "X-Upload-Content-Length": str(len(data))},
+        )
+        location = session.headers.get("Location")
+
+        if location is None:
+            raise GoogleDriveRequestError(
+                status_code=session.status_code, detail="Google Drive didn't start the upload"
+            )
+
+        response = await self._send(
+            method="PUT", path=location, content=data, headers={"Content-Type": content_type}
+        )
+        return await self.get_file(file_id=_parse(adapter=FILE, response=response).id)
 
     async def _send(
         self,

@@ -132,6 +132,38 @@ class GoogleDriveFileListItem(Schema):
     folder: str | None
 
 
+class GoogleDriveCommentKind(StrEnum):
+    DRIVE_COMMENT = "drive_comment"
+    COMMENT = "comment"
+    NOTE = "note"
+    ANNOTATION = "annotation"
+
+
+class GoogleDriveReply(Schema):
+    author: str | None
+    text: str
+    created_at: datetime | None
+    action: str | None = None
+
+
+class GoogleDriveComment(Schema):
+    id: str
+    kind: GoogleDriveCommentKind
+    author: str | None
+    text: str
+    created_at: datetime | None
+    quoted: str | None = None
+    location: str | None = None
+    resolved: bool | None = None
+    replies: Annotated[list[GoogleDriveReply], Field(default_factory=list)]
+
+
+class GoogleDriveExtract(Schema):
+    format: str
+    text: str
+    comments: Annotated[list[GoogleDriveComment], Field(default_factory=list)]
+
+
 class GoogleDriveFileDetail(Schema):
     file: GoogleDriveFileListItem
     format: str
@@ -139,6 +171,57 @@ class GoogleDriveFileDetail(Schema):
     offset: int
     next_offset: int | None
     length: int
+    comments: list[GoogleDriveComment]
+    omitted_comments: int
+
+
+class GoogleDriveFileDownload(Schema):
+    file: GoogleDriveId
+    path: Annotated[
+        str | None,
+        StringConstraints(min_length=1, max_length=500),
+        Field(description="Where to save it in your workspace; defaults to drive/<file name>"),
+    ] = None
+    pdf: Annotated[
+        bool,
+        Field(
+            description="Save a Google Doc, Sheet or Slides file as PDF instead of Word, Excel or PowerPoint"
+        ),
+    ] = False
+
+
+class GoogleDriveFileDownloadDetail(Schema):
+    file: GoogleDriveFileListItem
+    path: str
+    mime_type: str
+    size: int
+
+
+class GoogleDriveFileUpload(Schema):
+    path: Annotated[
+        str, StringConstraints(min_length=1, max_length=500), Field(description="A file in your workspace")
+    ]
+    folder: Annotated[GoogleDriveId, Field(description="The folder to upload it to")]
+    name: Annotated[
+        str | None,
+        StringConstraints(min_length=1, max_length=200),
+        Field(description="The name in Google Drive; defaults to the file's name"),
+    ] = None
+    convert: Annotated[
+        bool,
+        Field(
+            description="Convert a Word, Excel, PowerPoint, CSV or text file to a Google Doc, Sheet or Slides"
+        ),
+    ] = False
+
+
+class GoogleDriveFileUpdate(Schema):
+    file: Annotated[GoogleDriveId, Field(description="The Google Drive file to replace the contents of")]
+    path: Annotated[
+        str,
+        StringConstraints(min_length=1, max_length=500),
+        Field(description="The workspace file with its new contents"),
+    ]
 
 
 class GoogleDriveCommentDetail(Schema):

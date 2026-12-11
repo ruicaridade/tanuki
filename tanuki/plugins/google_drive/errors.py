@@ -63,3 +63,20 @@ class GoogleDriveFileTooLargeError(TanukiError):
         self.name = name
         self.size = size
         self.limit = limit
+
+
+class GoogleDriveFormatError(TanukiError):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+class GoogleDriveParseError(TanukiError):
+    def __init__(self, name: str, reason: str) -> None:
+        super().__init__(f"couldn't read {name!r}: {reason}")
+        self.name = name
+        self.reason = reason
+
+
+class GoogleDriveWorkspaceError(TanukiError):
+    pass

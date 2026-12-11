@@ -5,6 +5,8 @@ from tanuki.plugins.google_drive.events import (
     GoogleDocCreated,
     GoogleDriveCommentAdded,
     GoogleDriveFileReference,
+    GoogleDriveFileUpdated,
+    GoogleDriveFileUploaded,
 )
 from tanuki.plugins.google_drive.schema import (
     PLUGIN_NAME,
@@ -12,8 +14,12 @@ from tanuki.plugins.google_drive.schema import (
     GoogleDriveCommentCreate,
     GoogleDriveCommentDetail,
     GoogleDriveFileDetail,
+    GoogleDriveFileDownload,
+    GoogleDriveFileDownloadDetail,
     GoogleDriveFileListItem,
     GoogleDriveFileRead,
+    GoogleDriveFileUpdate,
+    GoogleDriveFileUpload,
     GoogleDriveSearch,
     GoogleSharedDriveListItem,
 )
@@ -39,11 +45,24 @@ class GoogleDriveReadTool(Tool):
         return await self.service.search(search=search)
 
     @tool(
-        "Read a Google Drive file as text: Docs as Markdown, a spreadsheet's first sheet as CSV, Slides "
-        "as plain text, and text files as they are. Long files come in parts; pass next_offset to go on."
+        "Read a Google Drive file as text with every comment, reply, note and suggestion: Google Docs, "
+        "Sheets (every sheet, with row numbers and column letters) and Slides (with speaker notes), Word, "
+        "Excel and PowerPoint files, PDFs and text files. In the text, <ins> and <del> mark suggested or "
+        "tracked insertions and deletions, with their author and date when the file records them, and "
+        '<comment id="..."> marks the text a comment is anchored to. Comments come with the first part; '
+        "long files come in parts, so pass next_offset to go on."
     )
     async def read_google_drive_file(self, read: GoogleDriveFileRead) -> GoogleDriveFileDetail:
         return await self.service.read(read=read)
+
+    @tool(
+        "Save a Google Drive file into your workspace, to work on it with your shell or send it to someone. "
+        "Google Docs, Sheets and Slides are saved as Word, Excel and PowerPoint files, or as PDF."
+    )
+    async def download_google_drive_file(
+        self, download: GoogleDriveFileDownload, context: ToolContext
+    ) -> GoogleDriveFileDownloadDetail:
+        return await self.service.download(download=download, workspace=context.workspace)
 
 
 class GoogleDriveWriteTool(Tool):
@@ -52,6 +71,46 @@ class GoogleDriveWriteTool(Tool):
     def __init__(self, service: GoogleDriveService, connection_id: UUID) -> None:
         self.service = service
         self.connection_id = connection_id
+
+    @tool(
+        "Upload a file from your workspace to a Google Drive folder, optionally converting it to a Google "
+        "Doc, Sheet or Slides. Upload only when someone asks."
+    )
+    async def upload_google_drive_file(
+        self, upload: GoogleDriveFileUpload, context: ToolContext
+    ) -> GoogleDriveFileListItem:
+        uploaded = await self.service.upload(upload=upload, workspace=context.workspace)
+
+        await context.events.emit(
+            event=GoogleDriveFileUploaded(
+                key=f"{GoogleDriveFileUploaded.type}:{self.connection_id}:{uploaded.id}",
+                bot_id=context.bot.id,
+                connection_id=self.connection_id,
+                file=_reference(file=uploaded),
+                folder=upload.folder,
+                uploaded_by=context.initiator_user_id,
+            )
+        )
+        return uploaded
+
+    @tool(
+        "Replace a Google Drive file's contents with a file from your workspace, keeping its link, sharing "
+        "and comments, and adding a version to its history. Replace only when someone asks."
+    )
+    async def update_google_drive_file(
+        self, update: GoogleDriveFileUpdate, context: ToolContext
+    ) -> GoogleDriveFileListItem:
+        updated = await self.service.update(update=update, workspace=context.workspace)
+
+        await context.events.emit(
+            event=GoogleDriveFileUpdated(
+                bot_id=context.bot.id,
+                connection_id=self.connection_id,
+                file=_reference(file=updated),
+                updated_by=context.initiator_user_id,
+            )
+        )
+        return updated
 
     @tool("Create a Google Doc from Markdown in a folder. Create documents only when someone asks.")
     async def create_google_doc(
@@ -64,7 +123,7 @@ class GoogleDriveWriteTool(Tool):
                 key=f"{GoogleDocCreated.type}:{self.connection_id}:{document.id}",
                 bot_id=context.bot.id,
                 connection_id=self.connection_id,
-                document=GoogleDriveFileReference(id=document.id, name=document.name, url=document.url),
+                document=_reference(file=document),
                 folder=create.folder,
                 created_by=context.initiator_user_id,
             )
@@ -82,11 +141,13 @@ class GoogleDriveWriteTool(Tool):
                 key=f"{GoogleDriveCommentAdded.type}:{self.connection_id}:{created.file.id}:{created.id}",
                 bot_id=context.bot.id,
                 connection_id=self.connection_id,
-                file=GoogleDriveFileReference(
-                    id=created.file.id, name=created.file.name, url=created.file.url
-                ),
+                file=_reference(file=created.file),
                 comment_id=created.id,
                 added_by=context.initiator_user_id,
             )
         )
         return created
+
+
+def _reference(file: GoogleDriveFileListItem) -> GoogleDriveFileReference:
+    return GoogleDriveFileReference(id=file.id, name=file.name, url=file.url)

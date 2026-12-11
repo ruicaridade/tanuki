@@ -1,45 +1,105 @@
-from collections.abc import Sequence
+import posixpath
+import zipfile
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
+from functools import partial
+from xml.etree.ElementTree import ParseError
 
-from tanuki.plugins.google_drive.api import GoogleApiFile
+import anyio.to_thread
+from pydantic_ai.workspaces import WorkspaceBackend
+from pypdf.errors import PyPdfError
+
+from tanuki.plugins.google_drive.api import GoogleApiCommentDetail, GoogleApiFile
 from tanuki.plugins.google_drive.client import GoogleDriveClient
 from tanuki.plugins.google_drive.errors import (
     GoogleDriveDriveNotAllowedError,
     GoogleDriveFileTooLargeError,
     GoogleDriveFileUnavailableError,
     GoogleDriveFolderReadError,
+    GoogleDriveFormatError,
     GoogleDriveNotFolderError,
+    GoogleDriveParseError,
     GoogleDriveRequestError,
     GoogleDriveUnreadableError,
+    GoogleDriveWorkspaceError,
 )
+from tanuki.plugins.google_drive.office import read_docx, read_pptx, read_xlsx
+from tanuki.plugins.google_drive.pdf import read_pdf
+from tanuki.plugins.google_drive.render import render_document, render_presentation, render_spreadsheet
 from tanuki.plugins.google_drive.schema import (
     GoogleDocCreate,
+    GoogleDriveComment,
     GoogleDriveCommentCreate,
     GoogleDriveCommentDetail,
+    GoogleDriveCommentKind,
+    GoogleDriveExtract,
     GoogleDriveFileDetail,
+    GoogleDriveFileDownload,
+    GoogleDriveFileDownloadDetail,
     GoogleDriveFileKind,
     GoogleDriveFileListItem,
     GoogleDriveFileRead,
+    GoogleDriveFileUpdate,
+    GoogleDriveFileUpload,
+    GoogleDriveReply,
     GoogleDriveSearch,
     GoogleSharedDriveListItem,
 )
+from tanuki.plugins.google_drive.workspace import DriveWorkspace
 
-FOLDER_TYPE = "application/vnd.google-apps.folder"
-SHORTCUT_TYPE = "application/vnd.google-apps.shortcut"
-DOCUMENT_TYPE = "application/vnd.google-apps.document"
-SPREADSHEET_TYPE = "application/vnd.google-apps.spreadsheet"
-PRESENTATION_TYPE = "application/vnd.google-apps.presentation"
+GOOGLE_PREFIX = "application/vnd.google-apps."
+FOLDER_TYPE = f"{GOOGLE_PREFIX}folder"
+SHORTCUT_TYPE = f"{GOOGLE_PREFIX}shortcut"
+DOCUMENT_TYPE = f"{GOOGLE_PREFIX}document"
+SPREADSHEET_TYPE = f"{GOOGLE_PREFIX}spreadsheet"
+PRESENTATION_TYPE = f"{GOOGLE_PREFIX}presentation"
+DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+XLSX_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+PPTX_TYPE = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+PDF_TYPE = "application/pdf"
 KIND_TYPES = {
     GoogleDriveFileKind.DOCUMENT: DOCUMENT_TYPE,
     GoogleDriveFileKind.SPREADSHEET: SPREADSHEET_TYPE,
     GoogleDriveFileKind.PRESENTATION: PRESENTATION_TYPE,
     GoogleDriveFileKind.FOLDER: FOLDER_TYPE,
-    GoogleDriveFileKind.PDF: "application/pdf",
+    GoogleDriveFileKind.PDF: PDF_TYPE,
+}
+PARSERS: dict[str, Callable[[bytes], GoogleDriveExtract]] = {
+    DOCX_TYPE: read_docx,
+    XLSX_TYPE: read_xlsx,
+    PPTX_TYPE: read_pptx,
+    PDF_TYPE: read_pdf,
 }
 EXPORTS = {
-    DOCUMENT_TYPE: "text/markdown",
-    SPREADSHEET_TYPE: "text/csv",
-    PRESENTATION_TYPE: "text/plain",
+    DOCUMENT_TYPE: (DOCX_TYPE, ".docx"),
+    SPREADSHEET_TYPE: (XLSX_TYPE, ".xlsx"),
+    PRESENTATION_TYPE: (PPTX_TYPE, ".pptx"),
+}
+CONTENT_TYPES = {
+    ".docx": DOCX_TYPE,
+    ".xlsx": XLSX_TYPE,
+    ".pptx": PPTX_TYPE,
+    ".pdf": PDF_TYPE,
+    ".doc": "application/msword",
+    ".xls": "application/vnd.ms-excel",
+    ".ppt": "application/vnd.ms-powerpoint",
+    ".odt": "application/vnd.oasis.opendocument.text",
+    ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+    ".odp": "application/vnd.oasis.opendocument.presentation",
+    ".rtf": "application/rtf",
+    ".csv": "text/csv",
+    ".txt": "text/plain",
+    ".md": "text/markdown",
+    ".html": "text/html",
+    ".json": "application/json",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+}
+CONVERSIONS = {
+    **dict.fromkeys((".docx", ".doc", ".odt", ".rtf", ".txt", ".md", ".html"), DOCUMENT_TYPE),
+    **dict.fromkeys((".xlsx", ".xls", ".ods", ".csv"), SPREADSHEET_TYPE),
+    **dict.fromkeys((".pptx", ".ppt", ".odp"), PRESENTATION_TYPE),
 }
 TEXT_TYPES = frozenset(
     {
@@ -51,11 +111,18 @@ TEXT_TYPES = frozenset(
         "application/sql",
     }
 )
+CONTROL_LIMIT = 32
+UNSAFE_CHARACTERS = '/\\:*?"<>|'
+UNKNOWN_TYPE = "application/octet-stream"
 RECENT_FIRST = "modifiedTime desc"
 READ_LIMIT = 40000
-DOWNLOAD_LIMIT = 5_000_000
+COMMENT_LIMIT = 200
+DOWNLOAD_LIMIT = 50_000_000
+PARSE_LIMIT = 25_000_000
+UPLOAD_LIMIT = 100_000_000
 NOT_FOUND = 404
 EARLIEST = datetime.min.replace(tzinfo=UTC)
+PARSE_ERRORS = (GoogleDriveFormatError, zipfile.BadZipFile, ParseError, PyPdfError, ValueError, KeyError)
 
 
 class GoogleDriveService:
@@ -111,34 +178,97 @@ class GoogleDriveService:
 
     async def read(self, read: GoogleDriveFileRead) -> GoogleDriveFileDetail:
         file = await self._resolved(file_id=read.file)
-        export = EXPORTS.get(file.mime_type)
 
         if file.mime_type == FOLDER_TYPE:
             raise GoogleDriveFolderReadError(name=file.name)
 
-        if export is not None:
-            data = await self.client.export(file_id=file.id, mime_type=export)
-            text_format = export
-        elif _textual(mime_type=file.mime_type):
-            if file.size is not None and file.size > DOWNLOAD_LIMIT:
-                raise GoogleDriveFileTooLargeError(name=file.name, size=file.size, limit=DOWNLOAD_LIMIT)
+        extract = await self._extract(file=file)
+        comments: list[GoogleDriveComment] = []
 
-            data = await self.client.download(file_id=file.id)
-            text_format = file.mime_type
-        else:
-            raise GoogleDriveUnreadableError(name=file.name, mime_type=file.mime_type)
+        if read.offset == 0:
+            comments = [*extract.comments, *await self._drive_comments(file=file)]
 
-        text = data.decode(errors="replace")
         end = read.offset + READ_LIMIT
 
         return GoogleDriveFileDetail(
             file=_item(file=file),
-            format=text_format,
-            content=text[read.offset : end],
+            format=extract.format,
+            content=extract.text[read.offset : end],
             offset=read.offset,
-            next_offset=end if end < len(text) else None,
-            length=len(text),
+            next_offset=end if end < len(extract.text) else None,
+            length=len(extract.text),
+            comments=comments[:COMMENT_LIMIT],
+            omitted_comments=max(0, len(comments) - COMMENT_LIMIT),
         )
+
+    async def download(
+        self, download: GoogleDriveFileDownload, workspace: WorkspaceBackend | None
+    ) -> GoogleDriveFileDownloadDetail:
+        target = DriveWorkspace(backend=workspace)
+        file = await self._resolved(file_id=download.file)
+
+        if file.mime_type == FOLDER_TYPE:
+            raise GoogleDriveFolderReadError(name=file.name)
+
+        export = EXPORTS.get(file.mime_type)
+
+        if export is not None:
+            mime_type, extension = (PDF_TYPE, ".pdf") if download.pdf else export
+            data = await self.client.export(file_id=file.id, mime_type=mime_type)
+        elif file.mime_type.startswith(GOOGLE_PREFIX):
+            raise GoogleDriveUnreadableError(name=file.name, mime_type=file.mime_type)
+        else:
+            self._require_size(file=file, limit=DOWNLOAD_LIMIT)
+            mime_type, extension = file.mime_type, ""
+            data = await self.client.download(file_id=file.id)
+
+        path = download.path or posixpath.join("drive", _file_name(name=file.name, extension=extension))
+        saved = await target.write(path=path, data=data)
+
+        return GoogleDriveFileDownloadDetail(
+            file=_item(file=file), path=saved, mime_type=mime_type, size=len(data)
+        )
+
+    async def upload(
+        self, upload: GoogleDriveFileUpload, workspace: WorkspaceBackend | None
+    ) -> GoogleDriveFileListItem:
+        source = DriveWorkspace(backend=workspace)
+        folder = await self._folder(folder_id=upload.folder)
+        name, data = await source.read(path=upload.path, limit=UPLOAD_LIMIT)
+        extension = posixpath.splitext(name)[1].lower()
+        target_type = None
+
+        if upload.convert:
+            target_type = CONVERSIONS.get(extension)
+
+            if target_type is None:
+                raise GoogleDriveWorkspaceError(f"Google Drive can't convert {extension or 'these'} files")
+
+        uploaded = await self.client.upload(
+            name=upload.name or name,
+            folder=folder.id,
+            target_type=target_type,
+            data=data,
+            content_type=CONTENT_TYPES.get(extension, UNKNOWN_TYPE),
+        )
+        return _item(file=uploaded)
+
+    async def update(
+        self, update: GoogleDriveFileUpdate, workspace: WorkspaceBackend | None
+    ) -> GoogleDriveFileListItem:
+        source = DriveWorkspace(backend=workspace)
+        file = await self._resolved(file_id=update.file)
+
+        if file.mime_type == FOLDER_TYPE:
+            raise GoogleDriveFolderReadError(name=file.name)
+
+        name, data = await source.read(path=update.path, limit=UPLOAD_LIMIT)
+        updated = await self.client.update_content(
+            file_id=file.id,
+            data=data,
+            content_type=CONTENT_TYPES.get(posixpath.splitext(name)[1].lower(), UNKNOWN_TYPE),
+        )
+        return _item(file=updated)
 
     async def create_document(self, create: GoogleDocCreate) -> GoogleDriveFileListItem:
         folder = await self._folder(folder_id=create.folder)
@@ -151,6 +281,43 @@ class GoogleDriveService:
         file = await self._resolved(file_id=comment.file)
         created = await self.client.create_comment(file_id=file.id, text=comment.text)
         return GoogleDriveCommentDetail(id=created.id, file=_item(file=file))
+
+    async def _extract(self, file: GoogleApiFile) -> GoogleDriveExtract:
+        if file.mime_type == DOCUMENT_TYPE:
+            return render_document(document=await self.client.get_document(file_id=file.id))
+
+        if file.mime_type == SPREADSHEET_TYPE:
+            return render_spreadsheet(spreadsheet=await self.client.get_spreadsheet(file_id=file.id))
+
+        if file.mime_type == PRESENTATION_TYPE:
+            return render_presentation(presentation=await self.client.get_presentation(file_id=file.id))
+
+        parser = PARSERS.get(file.mime_type)
+
+        if parser is not None:
+            self._require_size(file=file, limit=PARSE_LIMIT)
+            data = await self.client.download(file_id=file.id)
+
+            try:
+                return await anyio.to_thread.run_sync(partial(parser, data))
+            except PARSE_ERRORS as error:
+                raise GoogleDriveParseError(
+                    name=file.name, reason=str(error) or type(error).__name__
+                ) from error
+
+        if _textual(mime_type=file.mime_type):
+            self._require_size(file=file, limit=PARSE_LIMIT)
+            data = await self.client.download(file_id=file.id)
+            return GoogleDriveExtract(format=file.mime_type, text=data.decode(errors="replace"))
+
+        raise GoogleDriveUnreadableError(name=file.name, mime_type=file.mime_type)
+
+    async def _drive_comments(self, file: GoogleApiFile) -> list[GoogleDriveComment]:
+        return [
+            _drive_comment(comment=comment)
+            for comment in await self.client.list_comments(file_id=file.id)
+            if not comment.deleted
+        ]
 
     async def _folder(self, folder_id: str) -> GoogleApiFile:
         folder = await self._resolved(file_id=folder_id)
@@ -186,8 +353,34 @@ class GoogleDriveService:
         if not self._visible(drive=drive):
             raise GoogleDriveDriveNotAllowedError(drive=drive)
 
+    def _require_size(self, file: GoogleApiFile, limit: int) -> None:
+        if file.size is not None and file.size > limit:
+            raise GoogleDriveFileTooLargeError(name=file.name, size=file.size, limit=limit)
+
     def _visible(self, drive: str | None) -> bool:
         return not self.allowed or drive in self.allowed
+
+
+def _drive_comment(comment: GoogleApiCommentDetail) -> GoogleDriveComment:
+    return GoogleDriveComment(
+        id=comment.id,
+        kind=GoogleDriveCommentKind.DRIVE_COMMENT,
+        author=comment.author.display_name if comment.author is not None else None,
+        text=comment.content or "",
+        created_at=comment.created_time,
+        quoted=comment.quoted_file_content.value if comment.quoted_file_content is not None else None,
+        resolved=comment.resolved,
+        replies=[
+            GoogleDriveReply(
+                author=reply.author.display_name if reply.author is not None else None,
+                text=reply.content or "",
+                created_at=reply.created_time,
+                action=reply.action,
+            )
+            for reply in comment.replies
+            if not reply.deleted
+        ],
+    )
 
 
 def _textual(mime_type: str) -> bool:
@@ -197,6 +390,23 @@ def _textual(mime_type: str) -> bool:
 def _literal(value: str) -> str:
     escaped = value.replace("\\", "\\\\").replace("'", "\\'")
     return f"'{escaped}'"
+
+
+def _file_name(name: str, extension: str) -> str:
+    cleaned = "".join(
+        "_" if character in UNSAFE_CHARACTERS or ord(character) < CONTROL_LIMIT else character
+        for character in name
+    )
+    cleaned = cleaned.strip().lstrip(".") or "file"
+
+    if extension and not cleaned.lower().endswith(extension):
+        cleaned += extension
+
+    return cleaned
+
+
+def _safe_character(character: str) -> str:
+    return "_" if character in UNSAFE_CHARACTERS or ord(character) < CONTROL_LIMIT else character
 
 
 def _item(file: GoogleApiFile) -> GoogleDriveFileListItem:

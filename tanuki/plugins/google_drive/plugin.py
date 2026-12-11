@@ -13,7 +13,12 @@ from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.plugins.google_drive.auth import GoogleServiceAccount, GoogleTokens
 from tanuki.plugins.google_drive.client import GoogleDriveClient
-from tanuki.plugins.google_drive.events import GoogleDocCreated, GoogleDriveCommentAdded
+from tanuki.plugins.google_drive.events import (
+    GoogleDocCreated,
+    GoogleDriveCommentAdded,
+    GoogleDriveFileUpdated,
+    GoogleDriveFileUploaded,
+)
 from tanuki.plugins.google_drive.schema import (
     PLUGIN_NAME,
     GoogleDriveBotSettings,
@@ -42,10 +47,16 @@ class GoogleDrivePlugin(
 ):
     name: ClassVar[str] = PLUGIN_NAME
     description: ClassVar[str] = (
-        "Google Drive through a service account: search and read Docs, Sheets, Slides and text files, "
-        "and optionally create Docs and comment"
+        "Google Drive through a service account: search and read Docs, Sheets, Slides, Office files and "
+        "PDFs with their comments and suggestions, move files to and from the bot's workspace, and "
+        "optionally upload, replace, create Docs and comment"
     )
-    events: ClassVar[tuple[type[Event], ...]] = (GoogleDocCreated, GoogleDriveCommentAdded)
+    events: ClassVar[tuple[type[Event], ...]] = (
+        GoogleDocCreated,
+        GoogleDriveCommentAdded,
+        GoogleDriveFileUploaded,
+        GoogleDriveFileUpdated,
+    )
     credential_model = GoogleDriveCredential
     settings_model = GoogleDriveSettings
     bot_settings_model = GoogleDriveBotSettings

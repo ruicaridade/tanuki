@@ -29,3 +29,22 @@ class GoogleDriveCommentAdded(Event):
     file: GoogleDriveFileReference
     comment_id: str
     added_by: UUID | None
+
+
+class GoogleDriveFileUploaded(Event):
+    type: ClassVar[str] = "google_drive.file.uploaded"
+
+    bot_id: UUID
+    connection_id: UUID
+    file: GoogleDriveFileReference
+    folder: str
+    uploaded_by: UUID | None
+
+
+class GoogleDriveFileUpdated(Event):
+    type: ClassVar[str] = "google_drive.file.updated"
+
+    bot_id: UUID
+    connection_id: UUID
+    file: GoogleDriveFileReference
+    updated_by: UUID | None
