@@ -192,6 +192,11 @@ class ConnectionManageProtocol(Protocol):
     ) -> BotConnectionDetail: ...
 
     @abstractmethod
+    async def connect(
+        self, bot: Bot, plugin: str, request: BotConnectionUpdate, assigned_by: UUID | None
+    ) -> BotConnectionDetail: ...
+
+    @abstractmethod
     async def unassign(self, bot: Bot, plugin: str, unassigned_by: UUID | None) -> None: ...
 
 

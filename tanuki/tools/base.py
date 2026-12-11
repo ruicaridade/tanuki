@@ -7,6 +7,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, TypeAdapter
 from pydantic_ai.messages import BinaryContent
+from pydantic_ai.workspaces import WorkspaceBackend
 
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.models.bot import Bot
@@ -52,6 +53,7 @@ class ToolContext:
     origin_plugin: str | None
     connected: frozenset[str]
     events: EventSink
+    workspace: WorkspaceBackend | None = None
 
 
 @dataclass(frozen=True)

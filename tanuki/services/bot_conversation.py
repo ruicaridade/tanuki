@@ -1,5 +1,6 @@
 from collections.abc import Mapping, Sequence
 from contextlib import AsyncExitStack
+from dataclasses import replace
 from pathlib import Path
 from typing import override
 from uuid import UUID, uuid7
@@ -55,6 +56,7 @@ from tanuki.schema.turn import TurnReply, TurnUsage, parse_turn_reply
 from tanuki.services.events import EventSink
 from tanuki.services.model_catalog import ModelCatalog
 from tanuki.tools.base import Tool, ToolContext
+from tanuki.tools.optional import OptionalToolset
 from tanuki.tools.toolbox import Toolbox
 
 API_MEMORY_SCOPE = "api"
@@ -191,6 +193,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         session = await self._open_session(context=context)
         working = bool(_file_tools(bot=bot)) or _shell(bot=bot)
         workspace = await self.workspace.attach(workspace_id=session.workspace_id) if working else None
+        context = replace(context, workspace=workspace)
 
         connected = await self.connections.unsealed(bot=bot)
 
@@ -221,7 +224,11 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                         tools=[*self.tools, *(tool for turn in turns for tool in turn.tools)],
                         access=self.access,
                     ).toolset(context=context),
-                    *(toolset for turn in turns for toolset in turn.toolsets),
+                    *(
+                        OptionalToolset(wrapped=toolset, source=plugin.name)
+                        for plugin, turn in zip(active, turns, strict=True)
+                        for toolset in turn.toolsets
+                    ),
                 ],
                 capabilities=[
                     meter,

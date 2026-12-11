@@ -51,6 +51,15 @@ class ConnectionInvalidError(HttpError):
         self.reason = reason
 
 
+class BotConnectionExistsError(HttpError):
+    status_code = status.HTTP_409_CONFLICT
+
+    def __init__(self, bot: str, plugin: str) -> None:
+        super().__init__(detail=f"{bot} is already connected to {plugin}; disconnect it first")
+        self.bot = bot
+        self.plugin = plugin
+
+
 class BotConnectionNotFoundError(HttpError):
     status_code = status.HTTP_404_NOT_FOUND
 

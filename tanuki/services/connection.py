@@ -3,9 +3,11 @@ from typing import override
 from uuid import UUID
 
 from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.connection import (
+    BotConnectionExistsError,
     BotConnectionNotFoundError,
     ConnectionExistsError,
     ConnectionInUseError,
@@ -101,14 +103,21 @@ class ConnectionService(ConnectionManageProtocol, ConnectionResolverProtocol):
         settings = _settings(
             plugin=draft.plugin, field="settings", model=integration.settings_model, value=draft.settings
         )
-        connection = await connections.create_connection(
-            db=self.db,
-            plugin=draft.plugin,
-            name=draft.name,
-            credential=credential,
-            settings=settings,
-            created_by=created_by,
-        )
+        try:
+            async with self.db.begin_nested():
+                connection = await connections.create_connection(
+                    db=self.db,
+                    plugin=draft.plugin,
+                    name=draft.name,
+                    credential=credential,
+                    settings=settings,
+                    created_by=created_by,
+                )
+        except IntegrityError as error:
+            if not await connections.exists_connection(db=self.db, plugin=draft.plugin, name=draft.name):
+                raise
+
+            raise ConnectionExistsError(plugin=draft.plugin, name=draft.name) from error
 
         await self.events.emit(
             event=ConnectionCreated(
@@ -203,6 +212,34 @@ class ConnectionService(ConnectionManageProtocol, ConnectionResolverProtocol):
             await self._assigned(bot=bot, connection=connection, previous=previous, assigned_by=assigned_by)
 
         return _assignment_detail(assignment=updated)
+
+    @override
+    async def connect(
+        self, bot: Bot, plugin: str, request: BotConnectionUpdate, assigned_by: UUID | None
+    ) -> BotConnectionDetail:
+        integration = self._integration(plugin=plugin)
+        connection = await self._find(plugin=plugin, name=request.connection)
+        settings = _settings(
+            plugin=plugin, field="bot settings", model=integration.bot_settings_model, value=request.settings
+        )
+
+        try:
+            async with self.db.begin_nested():
+                created = await connections.create_bot_connection(
+                    db=self.db,
+                    bot_id=bot.id,
+                    connection=connection,
+                    settings=settings,
+                    assigned_by=assigned_by,
+                )
+        except IntegrityError as error:
+            if not await connections.exists_bot_connection(db=self.db, bot_id=bot.id, plugin=plugin):
+                raise
+
+            raise BotConnectionExistsError(bot=bot.name, plugin=plugin) from error
+
+        await self._assigned(bot=bot, connection=connection, previous=None, assigned_by=assigned_by)
+        return _assignment_detail(assignment=created)
 
     @override
     async def unassign(self, bot: Bot, plugin: str, unassigned_by: UUID | None) -> None:

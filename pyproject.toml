@@ -47,6 +47,11 @@ aws = [
 datadog = [
     "httpx2>=2.18",
 ]
+github = [
+    "httpx2>=2.18",
+    "pydantic-ai-slim[mcp]>=2.79",
+    "pyjwt[crypto]>=2.10",
+]
 
 [dependency-groups]
 dev = [

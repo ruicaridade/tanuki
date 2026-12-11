@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Create a GitHub App for {{ name }}</title>
+</head>
+<body>
+<form id="setup" method="post" action="{{ form_url }}">
+<input type="hidden" name="manifest" value="{{ manifest }}">
+<p>GitHub will create an app named {{ name }} owned by {{ owner }}, then send you back to install it.</p>
+<button type="submit">Create GitHub App</button>
+</form>
+</body>
+</html>
