@@ -13,6 +13,7 @@ from tanuki.proto import (
     BotAccessProtocol,
     BotConversationProtocol,
     BotRegistryProtocol,
+    BotSkillProtocol,
     ConnectionManageProtocol,
     SubscriptionManageProtocol,
 )
@@ -21,6 +22,7 @@ from tanuki.schema.bot import BotName
 from tanuki.services.access import BotAccessService
 from tanuki.services.bot import BotService
 from tanuki.services.bot_conversation import BotConversationService
+from tanuki.services.bot_skill import BotSkillService
 from tanuki.services.connection import ConnectionService
 from tanuki.services.events import EventSink
 from tanuki.services.health import HealthService
@@ -31,6 +33,7 @@ from tanuki.tools.base import Tool
 from tanuki.tools.bot_builder import BotBuilderTool
 from tanuki.tools.connection import ConnectionTool
 from tanuki.tools.profile import ProfileTool
+from tanuki.tools.skill import SkillTool
 from tanuki.tools.subscription import SubscriptionTool
 
 
@@ -60,8 +63,13 @@ def build_connections(db: AsyncSession, runtime: TanukiRuntime, events: EventSin
     )
 
 
+def build_skills(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotSkillService:
+    return BotSkillService(db=db, events=events, reserved=runtime.skills.names)
+
+
 def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotConversationService:
     registry = build_bot_service(db=db, runtime=runtime, events=events)
+    skills = build_skills(db=db, runtime=runtime, events=events)
     subscriptions = build_subscriptions(db=db, runtime=runtime, events=events)
     access = build_access(db=db, runtime=runtime, events=events)
     connections = build_connections(db=db, runtime=runtime, events=events)
@@ -74,6 +82,7 @@ def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSi
             tools=runtime.plugin_registry.bot_tools,
         ),
         ProfileTool(db=db, registry=registry),
+        SkillTool(skills=skills),
         SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.plugin_registry),
         ConnectionTool(registry=registry, access=access, connections=connections),
     ]
@@ -86,6 +95,8 @@ def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSi
         plugins=list(runtime.plugin_registry.plugins.values()),
         subscriptions=subscriptions,
         connections=connections,
+        skills=skills,
+        skill_directories=runtime.skills.directories,
         events=events,
         turn_timeout=runtime.settings.turn_timeout,
         request_limit=runtime.settings.turn_request_limit,
@@ -162,7 +173,12 @@ def get_connections(db: Database, runtime: CurrentRuntime, events: EventSinkDep)
     return build_connections(db=db, runtime=runtime, events=events)
 
 
+def get_skills(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> BotSkillProtocol:
+    return build_skills(db=db, runtime=runtime, events=events)
+
+
 BotRegistryDep = Annotated[BotRegistryProtocol, Depends(get_bot_registry)]
+SkillDep = Annotated[BotSkillProtocol, Depends(get_skills)]
 ConnectionDep = Annotated[ConnectionManageProtocol, Depends(get_connections)]
 SubscriptionDep = Annotated[SubscriptionManageProtocol, Depends(get_subscriptions)]
 BotConversationDep = Annotated[BotConversationProtocol, Depends(get_bot_conversation)]

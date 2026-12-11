@@ -7,6 +7,8 @@ from tanuki.plugins.slack.schema import (
     SlackAvatarPreview,
     SlackAvatarPreviewCreate,
     SlackBotAppCreate,
+    SlackFileCreate,
+    SlackFileSharedDetail,
     SlackMessageCreate,
     SlackMessageQueued,
 )
@@ -36,6 +38,17 @@ class SlackTool(Tool):
         await context.events.emit(event=requested)
         return SlackMessageQueued(
             team_id=requested.team_id, channel_id=requested.channel_id, thread_ts=requested.thread_ts
+        )
+
+    @tool(
+        "Share a file from your workspace in the Slack conversation you're answering, in the same thread, "
+        "for people to download. Give its path in your workspace, and optionally a title and a message to "
+        "post with it. Files over 25 MB can't be shared.",
+        scope=ToolScope.ORIGIN,
+    )
+    async def send_slack_file(self, context: ToolContext, upload: SlackFileCreate) -> SlackFileSharedDetail:
+        return await self.messenger.share_file(
+            bot=context.bot, origin=context.origin, workspace=context.workspace, upload=upload
         )
 
 

@@ -1,0 +1,13 @@
+## Linear
+- Read Linear with the `linear_` tools: search and read issues, comments, projects, cycles and teams.
+{% if writable %}
+- Create issues, change them and comment with `create_linear_issue`, `update_linear_issue` and `comment_on_linear_issue`. What you write shows in Linear under your name.
+{% if teams %}
+- You may only write to teams {{ teams | join(", ") }}.
+{% endif %}
+- Search for an existing issue before creating one, and link what you create or change in your reply.
+{% elif shared_with %}
+- Your Linear access is read-only: your Linear connection is shared with {{ shared_with | join(", ") }}, and Linear would show your changes as theirs. Say so if asked to change something there, and suggest an admin give each bot that writes to Linear its own connection.
+{% else %}
+- Your Linear access is read-only; say so if asked to change something there.
+{% endif %}

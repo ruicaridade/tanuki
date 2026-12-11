@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from tanuki.plugins.slack.models import SlackApp, SlackTurnMessage, SlackWorkspace
-from tanuki.plugins.slack.schema import SlackAppStatus
+from tanuki.plugins.slack.schema import USABLE_APP_STATUSES, SlackAppStatus
 
 APP_RELATIONS = (joinedload(SlackApp.workspace),)
 
@@ -168,6 +168,18 @@ async def list_slack_apps(db: AsyncSession) -> Sequence[SlackApp]:
     return result.scalars().all()
 
 
+async def list_slack_app_signing_secrets(db: AsyncSession) -> Sequence[str]:
+    result = await db.execute(
+        select(SlackApp.signing_secret_sealed).where(SlackApp.signing_secret_sealed.is_not(None))
+    )
+    return [sealed for sealed in result.scalars().all() if sealed is not None]
+
+
+async def list_slack_app_ids_awaiting_secret(db: AsyncSession) -> Sequence[UUID]:
+    result = await db.execute(select(SlackApp.id).where(SlackApp.signing_secret_sealed.is_(None)))
+    return result.scalars().all()
+
+
 async def create_slack_app(db: AsyncSession, *, bot_id: UUID, workspace: SlackWorkspace) -> SlackApp:
     slack_app = SlackApp(bot_id=bot_id, workspace=workspace, status=SlackAppStatus.PENDING)
     db.add(slack_app)
@@ -261,7 +273,7 @@ def _installed_in_team(team_id: str) -> Select[SlackApp]:
         .join(SlackWorkspace, SlackApp.workspace_id == SlackWorkspace.id)
         .where(
             SlackWorkspace.team_id == team_id,
-            SlackApp.status == SlackAppStatus.INSTALLED,
+            SlackApp.status.in_(USABLE_APP_STATUSES),
             SlackApp.bot_token_sealed.is_not(None),
         )
         .order_by(SlackApp.created_at)

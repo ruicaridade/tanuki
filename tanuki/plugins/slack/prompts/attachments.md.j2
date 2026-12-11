@@ -1,0 +1,4 @@
+Some files attached to the Slack message you're answering couldn't be saved in your workspace, so they aren't there, whatever the message says:
+{% for file in unsaved %}
+- File {{ file.number }}: {{ file.reason }}
+{% endfor %}

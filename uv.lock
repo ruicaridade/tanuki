@@ -1732,6 +1732,7 @@ dependencies = [
     { name = "asyncpg" },
     { name = "cryptography" },
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "jinja2" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
@@ -1774,6 +1775,10 @@ google-drive = [
     { name = "pyjwt", extra = ["crypto"] },
     { name = "pypdf" },
 ]
+linear = [
+    { name = "httpx2" },
+    { name = "pydantic-ai-slim", extra = ["mcp"] },
+]
 oidc = [
     { name = "pyjwt", extra = ["crypto"] },
 ]
@@ -1801,9 +1806,11 @@ requires-dist = [
     { name = "cryptography", specifier = ">=51.0.1" },
     { name = "defusedxml", marker = "extra == 'google-drive'", specifier = ">=0.7" },
     { name = "fastapi", specifier = ">=0.165" },
+    { name = "httpx2", specifier = ">=2.18" },
     { name = "httpx2", marker = "extra == 'datadog'", specifier = ">=2.18" },
     { name = "httpx2", marker = "extra == 'github'", specifier = ">=2.18" },
     { name = "httpx2", marker = "extra == 'google-drive'", specifier = ">=2.18" },
+    { name = "httpx2", marker = "extra == 'linear'", specifier = ">=2.18" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "opentelemetry-api", specifier = ">=1.45.3" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45.3" },
@@ -1813,6 +1820,7 @@ requires-dist = [
     { name = "pydantic-ai-harness", specifier = ">=0.79" },
     { name = "pydantic-ai-slim", extras = ["bedrock"], marker = "extra == 'bedrock'", specifier = ">=2.79" },
     { name = "pydantic-ai-slim", extras = ["mcp"], marker = "extra == 'github'", specifier = ">=2.79" },
+    { name = "pydantic-ai-slim", extras = ["mcp"], marker = "extra == 'linear'", specifier = ">=2.79" },
     { name = "pydantic-ai-slim", extras = ["web-fetch"], specifier = ">=2.79" },
     { name = "pydantic-settings", specifier = ">=2.16" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'github'", specifier = ">=2.10" },
@@ -1824,7 +1832,7 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55" },
 ]
-provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive"]
+provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive", "linear"]
 
 [package.metadata.requires-dev]
 dev = [

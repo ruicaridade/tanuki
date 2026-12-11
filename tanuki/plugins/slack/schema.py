@@ -26,7 +26,12 @@ class SlackAppStatus(StrEnum):
     PENDING = "pending"
     CREATED = "created"
     INSTALLED = "installed"
+    OUTDATED = "outdated"
     FAILED = "failed"
+
+
+USABLE_APP_STATUSES = frozenset({SlackAppStatus.INSTALLED, SlackAppStatus.OUTDATED})
+INSTALLABLE_APP_STATUSES = frozenset({SlackAppStatus.CREATED, SlackAppStatus.OUTDATED})
 
 
 class SlackWorkspaceCreate(Schema):
@@ -182,6 +187,22 @@ class SlackRevokedTokens(SlackSchema):
     bot: Annotated[list[str], Field(default_factory=list)]
 
 
+class SlackFile(SlackSchema):
+    id: str
+    name: str | None = None
+    title: str | None = None
+    mimetype: str | None = None
+    size: int | None = None
+    mode: str | None = None
+    file_access: str | None = None
+    url_private: str | None = None
+    url_private_download: str | None = None
+
+
+class SlackFileInfo(SlackSchema):
+    file: SlackFile
+
+
 class SlackEventBody(SlackSchema):
     type: str
     tokens: SlackRevokedTokens | None = None
@@ -193,6 +214,7 @@ class SlackEventBody(SlackSchema):
     thread_ts: str | None = None
     channel: str | None = None
     channel_type: str | None = None
+    files: Annotated[list[SlackFile], Field(default_factory=list)]
 
 
 class SlackEventCallback(SlackSchema):
@@ -250,6 +272,47 @@ class SlackMessageCreate(Schema):
     channel_id: SlackChannelId
     thread_ts: SlackTimestamp | None = None
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=12000)]
+
+
+class SlackFileCreate(Schema):
+    path: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=1024, pattern=r"^[^\x00]*$"),
+        Field(description="Path of the file in your workspace, relative to its root"),
+    ]
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=255)] | None = (
+        None
+    )
+    text: (
+        Annotated[
+            str,
+            StringConstraints(strip_whitespace=True, min_length=1, max_length=12000),
+            Field(description="A message posted with the file"),
+        ]
+        | None
+    ) = None
+
+
+class SlackFileSharedDetail(Schema):
+    file_id: str
+    name: str
+    size: int
+    channel_id: str
+    thread_ts: str | None
+
+
+class SlackUnsavedFile(Schema):
+    number: int
+    reason: str
+
+
+class SlackUploadedFile(SlackSchema):
+    id: str
+    title: str | None = None
+
+
+class SlackUploadedFiles(SlackSchema):
+    files: list[SlackUploadedFile]
 
 
 class SlackMessageQueued(Schema):

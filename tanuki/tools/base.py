@@ -71,6 +71,7 @@ class ToolSpec:
 class Tool:
     plugin: ClassVar[str] = CORE_PLUGIN
     grant: ClassVar[ToolGrant | None] = None
+    sequential: ClassVar[bool] = False
     specs: ClassVar[dict[str, ToolSpec]] = {}
 
     def __init_subclass__(cls) -> None:
