@@ -256,7 +256,7 @@ class SlackService(
             slack_app = await slack.create_slack_app(db=self.db, bot_id=bot.id, workspace=workspace)
 
         if slack_app.app_id is None:
-            await slack.update_slack_app_pending(db=self.db, slack_app=slack_app)
+            await slack.update_slack_app_pending(db=self.db, slack_app=slack_app, requested_at=utc_now())
             await self.events.emit(
                 event=SlackAppRequested(
                     bot_id=bot.id, team_id=team_id, slack_app_id=slack_app.id, reply=reply
