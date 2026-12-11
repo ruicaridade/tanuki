@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 
 from tanuki.lib.database import Database
 from tanuki.lib.dependencies import (
@@ -13,9 +13,12 @@ from tanuki.lib.dependencies import (
     CurrentUser,
     EditableBot,
     OwnedBot,
+    SkillDep,
     UsableBot,
 )
 from tanuki.lib.dependencies import get_current_user as authenticate
+from tanuki.lib.plugin import read_body
+from tanuki.lib.skills import ARCHIVE_LIMIT
 from tanuki.schema.access import BotGrantCreate, BotGrantListItem
 from tanuki.schema.bot import (
     BotCreate,
@@ -28,6 +31,7 @@ from tanuki.schema.bot import (
 from tanuki.schema.connection import BotConnectionDetail, BotConnectionUpdate, PluginHandle
 from tanuki.schema.error import ErrorDetail
 from tanuki.schema.identity import UserEmail
+from tanuki.schema.skill import BotSkillDetail, BotSkillListItem, SkillName
 
 router = APIRouter(
     prefix="/bots",
@@ -199,6 +203,67 @@ async def delete_bot_connection(
     bot: CurrentBot, plugin: PluginHandle, user: AdminUser, connections: ConnectionDep, db: Database
 ) -> Response:
     await connections.unassign(bot=bot, plugin=plugin, unassigned_by=user.id)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get(
+    "/{name}/skills",
+    responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
+    },
+)
+async def list_skills(bot: UsableBot, skills: SkillDep, db: Database) -> list[BotSkillListItem]:
+    found = await skills.list_skills(bot=bot)
+    await db.commit()
+    return [BotSkillListItem.model_validate(skill) for skill in found]
+
+
+@router.put(
+    "/{name}/skills/{skill}",
+    max_body_size=ARCHIVE_LIMIT,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
+        }
+    },
+    responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
+        status.HTTP_409_CONFLICT: {"model": ErrorDetail},
+        status.HTTP_413_CONTENT_TOO_LARGE: {"model": ErrorDetail},
+        status.HTTP_422_UNPROCESSABLE_CONTENT: {"model": ErrorDetail},
+    },
+)
+async def put_skill(
+    *,
+    bot: EditableBot,
+    skill: SkillName,
+    request: Request,
+    user: CurrentUser,
+    skills: SkillDep,
+    db: Database,
+) -> BotSkillDetail:
+    archive = await read_body(request=request, limit=ARCHIVE_LIMIT)
+    replaced = await skills.replace_skill(bot=bot, name=skill, archive=archive, user_id=user.id)
+    await db.commit()
+    return BotSkillDetail.model_validate(replaced)
+
+
+@router.delete(
+    "/{name}/skills/{skill}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
+        status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
+    },
+)
+async def delete_skill(
+    bot: EditableBot, skill: SkillName, user: CurrentUser, skills: SkillDep, db: Database
+) -> Response:
+    await skills.delete_skill(bot=bot, name=skill, user_id=user.id)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
