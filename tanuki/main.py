@@ -10,6 +10,7 @@ from tanuki.plugins.code_interpreter.plugin import CodeInterpreterPlugin
 from tanuki.plugins.datadog.plugin import DatadogPlugin
 from tanuki.plugins.memory.plugin import MemoryPlugin
 from tanuki.plugins.oidc.plugin import OidcPlugin
+from tanuki.plugins.sentry.plugin import SentryPlugin
 from tanuki.plugins.slack.plugin import SlackPlugin
 from tanuki.schema.bot import BotModelAlternative, BotThinking
 
@@ -238,6 +239,7 @@ def build_tanuki() -> Tanuki:
     tanuki.register(plugin=SlackPlugin())
     tanuki.register(plugin=BrowserPlugin())
     tanuki.register(plugin=DatadogPlugin())
+    tanuki.register(plugin=SentryPlugin())
     return tanuki
 
 

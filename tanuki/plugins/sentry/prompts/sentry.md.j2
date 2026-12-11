@@ -1,0 +1,8 @@
+## Sentry
+- You can read errors in the Sentry organization {{ organization }}{% if projects %}, limited to the projects {{ projects | join(", ") }}{% endif %}.
+- To investigate an error, search issues, then read the issue for its stack trace, tags and breadcrumbs. Link issues by their url.
+{% if read_only %}
+- You can't change issues.
+{% else %}
+- You can resolve, ignore, assign and add notes to issues, which shows as this integration in Sentry. Change issues only when someone asks.
+{% endif %}
