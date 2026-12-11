@@ -10,6 +10,8 @@ from tanuki.schema.reaction import Reaction
 REACT = "tanuki.react"
 REACTIONS = "tanuki"
 SERIAL = "tanuki-serial"
+MATCHES = "tanuki-matches"
+QUEUES = (REACTIONS, SERIAL, MATCHES)
 
 
 class ReactionQueue:
@@ -21,7 +23,7 @@ class ReactionQueue:
     ) -> None:
         options: EnqueueOptions = {
             "workflow_name": REACT,
-            "queue_name": REACTIONS if reaction.partition is None else SERIAL,
+            "queue_name": reaction.queue,
             "workflow_id": f"{event_id}:{reaction.hook}",
         }
 

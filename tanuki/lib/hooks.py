@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, ClassVar, override
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.hook import HookDefinitionError, HookRegistrationError
+from tanuki.lib.queue import REACTIONS, SERIAL
 from tanuki.proto import EventMatchProtocol
 from tanuki.schema.events.base import Event
 from tanuki.schema.reaction import Reaction
@@ -48,9 +49,13 @@ class Hook:
     name: str
     run: HookRun
     partition: Partition | None = None
+    queue: str | None = None
 
     def reaction(self, event: Event) -> Reaction:
-        return Reaction(hook=self.name, partition=None if self.partition is None else self.partition(event))
+        if self.partition is None:
+            return Reaction(hook=self.name, queue=self.queue or REACTIONS, partition=None)
+
+        return Reaction(hook=self.name, queue=self.queue or SERIAL, partition=self.partition(event))
 
 
 @dataclass(frozen=True)

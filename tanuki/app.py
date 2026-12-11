@@ -20,7 +20,7 @@ from tanuki.lib.hooks import DeclaredHooks, HookRegistry
 from tanuki.lib.logs import configure_logging
 from tanuki.lib.migrations import read_migration_heads
 from tanuki.lib.plugin import Plugin
-from tanuki.lib.queue import ReactionQueue
+from tanuki.lib.queue import QUEUES, ReactionQueue
 from tanuki.lib.registry import PluginRegistry
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.settings import TanukiSettings
@@ -132,7 +132,7 @@ class Tanuki:
                 await stack.enter_async_context(plugin.lifespan(runtime=runtime))
 
             execution_engine = create_engine(
-                url=settings.database_url, pool_size=2 * settings.execution_concurrency
+                url=settings.database_url, pool_size=len(QUEUES) * settings.execution_concurrency
             )
             stack.push_async_callback(execution_engine.dispose)
             datasource = await AsyncSQLAlchemyDatasource.create(

@@ -6,6 +6,7 @@ from tanuki.schema.base import Schema
 
 class Reaction(Schema):
     hook: str
+    queue: str
     partition: str | None
 
 

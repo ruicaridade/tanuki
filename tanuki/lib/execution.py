@@ -11,7 +11,7 @@ from opentelemetry.trace import SpanKind
 from tanuki.errors.hook import HookRegistrationError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.hooks import Hook, HookContext, Schedule
-from tanuki.lib.queue import REACT, REACTIONS, SERIAL
+from tanuki.lib.queue import MATCHES, REACT, REACTIONS, SERIAL
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.tracing import event_span
 from tanuki.schema.events.tanuki import ScheduleFired
@@ -65,12 +65,13 @@ class Execution:
         await DBOS.register_queue_async(
             name=REACTIONS, worker_concurrency=self.concurrency, polling_interval_sec=POLL_INTERVAL
         )
-        await DBOS.register_queue_async(
-            name=SERIAL,
-            worker_concurrency=self.concurrency,
-            partition_concurrency=1,
-            polling_interval_sec=POLL_INTERVAL,
-        )
+        for serial in (SERIAL, MATCHES):
+            await DBOS.register_queue_async(
+                name=serial,
+                worker_concurrency=self.concurrency,
+                partition_concurrency=1,
+                polling_interval_sec=POLL_INTERVAL,
+            )
         declared = {schedule.name for schedule in schedules}
 
         for stale in await DBOS.list_schedules_async(workflow_name=FIRE):
