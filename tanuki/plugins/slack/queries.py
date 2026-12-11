@@ -8,7 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
 from tanuki.plugins.slack.models import SlackApp, SlackTurnMessage, SlackWorkspace
-from tanuki.plugins.slack.schema import SlackAppStatus
+from tanuki.plugins.slack.schema import USABLE_APP_STATUSES, SlackAppStatus
 
 APP_RELATIONS = (joinedload(SlackApp.workspace),)
 
@@ -273,7 +273,7 @@ def _installed_in_team(team_id: str) -> Select[SlackApp]:
         .join(SlackWorkspace, SlackApp.workspace_id == SlackWorkspace.id)
         .where(
             SlackWorkspace.team_id == team_id,
-            SlackApp.status == SlackAppStatus.INSTALLED,
+            SlackApp.status.in_(USABLE_APP_STATUSES),
             SlackApp.bot_token_sealed.is_not(None),
         )
         .order_by(SlackApp.created_at)
