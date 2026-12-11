@@ -120,28 +120,28 @@ class TurnHooks(Hooks):
                 declined=declined,
             )
 
+        tools = ToolContext(
+            bot=bot,
+            session_id=_session_id(
+                plugin=event.origin_plugin or API_ORIGIN, bot_id=bot.id, key=event.conversation_key
+            ),
+            actor_id=event.actor_id,
+            memory_actor_id=event.memory_actor_id,
+            initiator_user_id=event.initiator_user_id,
+            participants=participants,
+            origin=None if isinstance(origin, ApiMessageReceived) else origin,
+            origin_plugin=event.origin_plugin,
+            connected=await conversation.subscriptions.connected_plugins(bot=bot),
+            events=context.events,
+        )
+
         try:
             async with context.db.begin_nested():
                 system_context, text = await self._compose(
                     event=event, origin=origin, bot=bot, context=context
                 )
                 reply = await conversation.take_turn(
-                    context=ToolContext(
-                        bot=bot,
-                        session_id=_session_id(
-                            plugin=event.origin_plugin or API_ORIGIN,
-                            bot_id=bot.id,
-                            key=event.conversation_key,
-                        ),
-                        actor_id=event.actor_id,
-                        memory_actor_id=event.memory_actor_id,
-                        initiator_user_id=event.initiator_user_id,
-                        participants=participants,
-                        origin=None if isinstance(origin, ApiMessageReceived) else origin,
-                        origin_plugin=event.origin_plugin,
-                        connected=await conversation.subscriptions.connected_plugins(bot=bot),
-                        events=context.events,
-                    ),
+                    context=tools,
                     system_context=system_context,
                     text=text,
                     steer=steer,
@@ -164,7 +164,7 @@ class TurnHooks(Hooks):
                 origin_plugin=event.origin_plugin,
                 conversation_key=event.conversation_key,
                 delivery=event.delivery,
-                initiator_user_id=event.initiator_user_id,
+                initiator_user_id=tools.speaker_user_id,
                 text=reply.text,
                 silent=reply.silent,
                 usage=reply.usage,
@@ -187,22 +187,30 @@ class TurnHooks(Hooks):
         for request in await context.store.list_pending_turns(db=context.db, request=event):
             follow_up = await context.store.get_event(db=context.db, event_id=request.origin_event_id)
 
-            if request.id in declined or follow_up is None:
+            if request.id in declined:
+                break
+
+            if follow_up is None:
                 continue
 
             if not _steers(running=event, origin=origin, request=request, follow_up=follow_up):
                 declined.add(request.id)
-                continue
+                break
 
             turn = await self._input(event=request, origin=follow_up, bot=bot, context=context)
 
             if not turn.steerable:
                 declined.add(request.id)
-                continue
+                break
 
             texts.append(turn.text)
             participants.append(request.initiator_user_id)
-            await self._skip(event=request, context=context, reason=TurnSkipReason.ANSWERED)
+            await self._skip(
+                event=request,
+                context=context,
+                reason=TurnSkipReason.ANSWERED,
+                answered_by=event.origin_event_id,
+            )
 
         return texts
 
@@ -301,7 +309,13 @@ class TurnHooks(Hooks):
             ),
         )
 
-    async def _skip(self, event: BotTurnRequested, context: HookContext, reason: TurnSkipReason) -> None:
+    async def _skip(
+        self,
+        event: BotTurnRequested,
+        context: HookContext,
+        reason: TurnSkipReason,
+        answered_by: UUID | None = None,
+    ) -> None:
         await context.events.emit(
             event=BotTurnSkipped(
                 causation_id=event.id,
@@ -313,6 +327,7 @@ class TurnHooks(Hooks):
                 delivery=event.delivery,
                 initiator_user_id=event.initiator_user_id,
                 reason=reason,
+                answered_by=answered_by,
             ),
         )
 

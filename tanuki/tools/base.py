@@ -56,6 +56,10 @@ class ToolContext:
     events: EventSink
     workspace: WorkspaceBackend | None = None
 
+    @property
+    def speaker_user_id(self) -> UUID | None:
+        return self.initiator_user_id if set(self.participants) == {self.initiator_user_id} else None
+
 
 @dataclass(frozen=True)
 class ToolSpec:

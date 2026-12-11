@@ -232,3 +232,4 @@ class BotMessageDetail(Schema):
     status: BotMessageStatus
     text: str | None = None
     reason: str | None = None
+    answered_by: UUID | None = None

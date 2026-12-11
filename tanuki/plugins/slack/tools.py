@@ -33,7 +33,7 @@ class SlackTool(Tool):
             bot=context.bot,
             draft=draft,
             origin=context.origin,
-            initiator_user_id=context.initiator_user_id,
+            initiator_user_id=context.speaker_user_id,
         )
         await context.events.emit(event=requested)
         return SlackMessageQueued(
@@ -104,5 +104,5 @@ def _reply(context: ToolContext) -> SlackReply | None:
         team_id=origin.team_id,
         channel_id=origin.channel_id,
         thread_ts=origin.thread_root,
-        initiator_user_id=context.initiator_user_id,
+        initiator_user_id=context.speaker_user_id,
     )

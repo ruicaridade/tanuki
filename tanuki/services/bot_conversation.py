@@ -150,7 +150,15 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             message_id=received.id, session_id=received.session_id, status=BotMessageStatus.PENDING
         )
 
-        match await self.events.store.find_turn_outcome(db=self.db, origin_event_id=received.id):
+        outcome = await self.events.store.find_turn_outcome(db=self.db, origin_event_id=received.id)
+
+        if isinstance(outcome, BotTurnSkipped) and outcome.answered_by is not None:
+            detail = detail.model_copy(update={"answered_by": outcome.answered_by})
+            outcome = await self.events.store.find_turn_outcome(
+                db=self.db, origin_event_id=outcome.answered_by
+            )
+
+        match outcome:
             case BotTurnCompleted(text=text):
                 return detail.model_copy(update={"status": BotMessageStatus.COMPLETED, "text": text})
             case BotTurnSkipped(reason=reason):

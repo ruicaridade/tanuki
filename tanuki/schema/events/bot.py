@@ -161,6 +161,7 @@ class BotTurnSkipped(BotTurnEvent):
     type: ClassVar[str] = "bot.turn.skipped"
 
     reason: TurnSkipReason
+    answered_by: UUID | None = None
     owner_emails: Annotated[list[str], Field(default_factory=list)]
 
 

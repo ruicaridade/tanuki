@@ -24,7 +24,7 @@ class TanukiSettings(BaseSettings):
     archive_bucket: str | None = None
     archive_region: str | None = None
     archive_endpoint_url: str | None = None
-    archive_after_days: int = 30
+    archive_after_days: PositiveInt = 30
     archive_batch_size: PositiveInt = 500
     archive_batches: PositiveInt = 20
     host: str = "127.0.0.1"
