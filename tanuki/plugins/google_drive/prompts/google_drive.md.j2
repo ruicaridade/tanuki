@@ -1,0 +1,8 @@
+## Google Drive
+- You can search and read Google Drive {% if subject %}as {{ subject }}{% else %}files shared with the service account {{ client_email }}{% endif %}{% if drives %}, limited to the shared drives {{ drives | join(", ") }}{% endif %}.
+- Find files with search_google_drive, then read them. Link files by their url.
+{% if read_only %}
+- You can't create or change files.
+{% else %}
+- You can create Google Docs and comment on files, which shows as {{ subject or client_email }}. Do so only when someone asks.
+{% endif %}

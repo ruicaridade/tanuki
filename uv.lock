@@ -1750,6 +1750,10 @@ github = [
     { name = "pydantic-ai-slim", extra = ["mcp"] },
     { name = "pyjwt", extra = ["crypto"] },
 ]
+google-drive = [
+    { name = "httpx2" },
+    { name = "pyjwt", extra = ["crypto"] },
+]
 oidc = [
     { name = "pyjwt", extra = ["crypto"] },
 ]
@@ -1777,6 +1781,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.165" },
     { name = "httpx2", marker = "extra == 'datadog'", specifier = ">=2.18" },
     { name = "httpx2", marker = "extra == 'github'", specifier = ">=2.18" },
+    { name = "httpx2", marker = "extra == 'google-drive'", specifier = ">=2.18" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "opentelemetry-api", specifier = ">=1.45.3" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45.3" },
@@ -1789,13 +1794,14 @@ requires-dist = [
     { name = "pydantic-ai-slim", extras = ["web-fetch"], specifier = ">=2.79" },
     { name = "pydantic-settings", specifier = ">=2.16" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'github'", specifier = ">=2.10" },
+    { name = "pyjwt", extras = ["crypto"], marker = "extra == 'google-drive'", specifier = ">=2.10" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'oidc'", specifier = ">=2.10" },
     { name = "resvg-py", specifier = ">=0.5.0" },
     { name = "slack-sdk", specifier = ">=3.49.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55" },
 ]
-provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog", "github"]
+provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive"]
 
 [package.metadata.requires-dev]
 dev = [

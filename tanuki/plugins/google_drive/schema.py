@@ -1,0 +1,146 @@
+from datetime import datetime
+from enum import StrEnum
+from typing import Annotated
+
+from cryptography.hazmat.primitives.serialization import load_pem_private_key
+from pydantic import AfterValidator, Field, SecretStr, StringConstraints
+
+from tanuki.schema.base import Schema
+
+PLUGIN_NAME = "google_drive"
+EMAIL_PATTERN = r"^[^@\s]{1,64}@[^@\s]{1,255}$"
+
+GoogleDriveId = Annotated[
+    str,
+    StringConstraints(pattern=r"^[A-Za-z0-9_-]{1,200}$"),
+    Field(description="A Google Drive file, folder or shared drive id, as in its URL"),
+]
+GoogleEmail = Annotated[str, StringConstraints(pattern=EMAIL_PATTERN)]
+
+
+def _signing_key(key: SecretStr) -> SecretStr:
+    try:
+        load_pem_private_key(data=key.get_secret_value().encode(), password=None)
+    except (ValueError, TypeError) as error:
+        raise ValueError("must be the service account's PEM private key") from error
+
+    return key
+
+
+class GoogleDriveCredential(Schema):
+    client_email: Annotated[
+        GoogleEmail, Field(description="The service account's email, client_email in its JSON key")
+    ]
+    private_key_id: Annotated[
+        str,
+        StringConstraints(pattern=r"^[A-Za-z0-9]{1,100}$"),
+        Field(description="private_key_id in the JSON key"),
+    ]
+    private_key: Annotated[
+        SecretStr,
+        AfterValidator(_signing_key),
+        Field(description="private_key in the JSON key, the PEM block with its line breaks"),
+    ]
+
+
+class GoogleDriveSettings(Schema):
+    subject: Annotated[
+        GoogleEmail | None,
+        Field(
+            description=(
+                "A Google Workspace user for the service account to act as through domain-wide delegation, "
+                "which an admin grants its client id with the drive.readonly scope, or the drive scope for "
+                "connections that aren't read-only; null to act as the service account itself, which sees "
+                "only what's shared with its email"
+            )
+        ),
+    ] = None
+    read_only: Annotated[
+        bool, Field(description="Offer only read tools, so bots can't create documents or comment")
+    ] = True
+
+
+class GoogleDriveBotSettings(Schema):
+    drives: Annotated[
+        list[GoogleDriveId],
+        Field(
+            default_factory=list,
+            description="Shared drive ids the bot may use; empty means everything the connection can see",
+        ),
+    ]
+
+
+class GoogleDriveFileKind(StrEnum):
+    DOCUMENT = "document"
+    SPREADSHEET = "spreadsheet"
+    PRESENTATION = "presentation"
+    FOLDER = "folder"
+    PDF = "pdf"
+
+
+class GoogleDriveSearch(Schema):
+    text: Annotated[
+        str | None,
+        StringConstraints(min_length=1, max_length=500),
+        Field(description="Words to find in file names and contents"),
+    ] = None
+    name: Annotated[
+        str | None,
+        StringConstraints(min_length=1, max_length=200),
+        Field(description="Text the file's name contains"),
+    ] = None
+    kind: Annotated[GoogleDriveFileKind | None, Field(description="Only files of this kind")] = None
+    folder: Annotated[GoogleDriveId | None, Field(description="Only files directly in this folder")] = None
+    drive: Annotated[GoogleDriveId | None, Field(description="Only files in this shared drive")] = None
+    limit: Annotated[int, Field(ge=1, le=50)] = 20
+
+
+class GoogleDriveFileRead(Schema):
+    file: GoogleDriveId
+    offset: Annotated[
+        int, Field(ge=0, description="The character to start from, to continue reading a long file")
+    ] = 0
+
+
+class GoogleDocCreate(Schema):
+    name: Annotated[str, StringConstraints(min_length=1, max_length=200)]
+    folder: Annotated[GoogleDriveId, Field(description="The folder to create the document in")]
+    markdown: Annotated[
+        str,
+        StringConstraints(min_length=1, max_length=500000),
+        Field(description="The document's content as Markdown, which Google converts to a Google Doc"),
+    ]
+
+
+class GoogleDriveCommentCreate(Schema):
+    file: GoogleDriveId
+    text: Annotated[str, StringConstraints(min_length=1, max_length=4000)]
+
+
+class GoogleSharedDriveListItem(Schema):
+    id: str
+    name: str
+
+
+class GoogleDriveFileListItem(Schema):
+    id: str
+    name: str
+    mime_type: str
+    modified_at: datetime | None
+    url: str | None
+    drive: str | None
+    folder: str | None
+
+
+class GoogleDriveFileDetail(Schema):
+    file: GoogleDriveFileListItem
+    format: str
+    content: str
+    offset: int
+    next_offset: int | None
+    length: int
+
+
+class GoogleDriveCommentDetail(Schema):
+    id: str
+    file: GoogleDriveFileListItem
