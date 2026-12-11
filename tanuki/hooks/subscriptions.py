@@ -1,10 +1,12 @@
+from functools import partial
 from typing import override
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.hooks.turns import TurnHooks
-from tanuki.lib.hooks import Hook, HookContext, HookSource
+from tanuki.lib.hooks import Hook, HookSource
+from tanuki.lib.injection import bind_hook
 from tanuki.lib.queue import MATCHES, match_partition
 from tanuki.proto import SubscriptionCatalogProtocol, SubscriptionMatchProtocol
 from tanuki.schema.events.base import Conversational, Event
@@ -49,12 +51,9 @@ class SubscriptionHooks(HookSource):
         return self._hook(subscription_id=identifier, partition=None)
 
     def _hook(self, subscription_id: UUID, partition: str | None) -> Hook:
-        async def run(event: Event, context: HookContext) -> None:
-            await self.turns.request_turn(subscription_id=subscription_id, event=event, context=context)
-
         return Hook(
             name=f"{PREFIX}{subscription_id}",
-            run=run,
+            run=bind_hook(owner=self.turns, method=partial(self.turns.request_turn, subscription_id)),
             partition=None if partition is None else lambda _event: partition,
             queue=MATCHES,
         )

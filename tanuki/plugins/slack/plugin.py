@@ -1,25 +1,34 @@
 import logging
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
-from typing import ClassVar, override
+from typing import Annotated, ClassVar, override
 
 import httpx2
 from aiohttp import ClientSession
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse
 from slack_sdk.web.async_client import AsyncWebClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
-from tanuki.lib.dependencies import ServicesDep
+from tanuki.lib.dependencies import (
+    AccessDep,
+    BotRegistryDep,
+    Database,
+    EventSinkDep,
+    SubscriptionDep,
+    TurnHistoryDep,
+)
 from tanuki.lib.events import EventSink
 from tanuki.lib.hooks import HookContext, hook
+from tanuki.lib.injection import inject
 from tanuki.lib.plugin import EventSource, Ingress, Observer, PluginTurn, TurnSource, read_body
 from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.secrets import SecretSeal
+from tanuki.lib.state import CurrentRuntime
 from tanuki.models.bot import Bot
 from tanuki.plugins.slack.api import HTTP_LOGGER, SDK_LOGGER, SlackApiService, SlackFileUrlFilter
 from tanuki.plugins.slack.client import create_slack_client
@@ -43,7 +52,13 @@ from tanuki.plugins.slack.events import (
     SlackWorkspaceRemovalRequested,
     SlackWorkspaceRemoved,
 )
-from tanuki.plugins.slack.proto import SlackMessengerProtocol
+from tanuki.plugins.slack.proto import (
+    SlackAppProtocol,
+    SlackAppSyncProtocol,
+    SlackIntakeProtocol,
+    SlackMessengerProtocol,
+    SlackWorkspaceProtocol,
+)
 from tanuki.plugins.slack.router import create_router
 from tanuki.plugins.slack.schema import SlackChallengeDetail, SlackEventCallback, SlackUrlVerification
 from tanuki.plugins.slack.service import SlackService, slack_app_key
@@ -66,7 +81,7 @@ from tanuki.schema.events.bot import (
 from tanuki.schema.events.tanuki import TanukiStarted
 from tanuki.schema.subscription import SubscriptionFilter
 from tanuki.schema.turn import TurnInput
-from tanuki.tools.base import ToolContext
+from tanuki.tools.base import Tool, ToolContext
 
 TIMESTAMP_HEADER = "X-Slack-Request-Timestamp"
 SIGNATURE_HEADER = "X-Slack-Signature"
@@ -89,6 +104,47 @@ def _slack_app(event: SlackAppRequested) -> str:
 
 def _answers_slack(event: BotTurnEvent) -> bool:
     return event.origin_plugin == PLUGIN_NAME and event.delivery is TurnDelivery.ORIGIN
+
+
+async def get_slack(
+    runtime: CurrentRuntime,
+    db: Database,
+    events: EventSinkDep,
+    subscriptions: SubscriptionDep,
+    history: TurnHistoryDep,
+) -> SlackService:
+    plugin = runtime.plugin_registry.plugin(kind=SlackPlugin)
+    settings = runtime.settings
+
+    if plugin.client is None or plugin.http is None:
+        raise PluginRegistrationError(f"plugin {plugin.name!r} hasn't started")
+
+    return SlackService(
+        db=db,
+        api=SlackApiService(client=plugin.client, http=plugin.http),
+        secrets=SecretSeal(key=settings.secret_key),
+        public_url=settings.public_url,
+        events=events,
+        store=runtime.event_store,
+        hop_limit=settings.hop_limit,
+        subscriptions=subscriptions,
+        history=history,
+    )
+
+
+SlackSyncDep = Annotated[SlackAppSyncProtocol, Depends(get_slack)]
+SlackMessengerDep = Annotated[SlackMessengerProtocol, Depends(get_slack)]
+SlackWorkspaceDep = Annotated[SlackWorkspaceProtocol, Depends(get_slack)]
+
+
+async def get_turn_tools(
+    intake: Annotated[SlackIntakeProtocol, Depends(get_slack)],
+    messenger: SlackMessengerDep,
+    apps: Annotated[SlackAppProtocol, Depends(get_slack)],
+    bots: BotRegistryDep,
+    access: AccessDep,
+) -> tuple[SlackIntakeProtocol, list[Tool]]:
+    return intake, [SlackTool(messenger=messenger), SlackAppTool(registry=bots, access=access, apps=apps)]
 
 
 class SlackPlugin(EventSource, TurnSource, Observer):
@@ -139,137 +195,129 @@ class SlackPlugin(EventSource, TurnSource, Observer):
 
     @override
     def routers(self) -> list[APIRouter]:
-        return [create_router(services=self.service)]
+        return [create_router(services=get_slack)]
 
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        services = self.runtime.services(events=context.events)
-        slack = self.service(services=services)
-        origin = context.origin
-        unsaved = (
-            await slack.save_attachments(bot=context.bot, message=origin, workspace=context.workspace)
-            if isinstance(origin, SlackMessageReceived)
-            else []
-        )
-        yield PluginTurn(
-            tools=[
-                SlackTool(messenger=slack),
-                SlackAppTool(registry=services.bots, access=services.access, apps=slack),
-            ],
-            instructions=render(template=ATTACHMENTS_TEMPLATE, unsaved=unsaved) if unsaved else None,
-        )
+        async with inject(provider=get_turn_tools, runtime=self.runtime, events=context.events) as (
+            slack,
+            tools,
+        ):
+            origin = context.origin
+            unsaved = (
+                await slack.save_attachments(bot=context.bot, message=origin, workspace=context.workspace)
+                if isinstance(origin, SlackMessageReceived)
+                else []
+            )
+            yield PluginTurn(
+                tools=tools,
+                instructions=render(template=ATTACHMENTS_TEMPLATE, unsaved=unsaved) if unsaved else None,
+            )
 
-    def service(self, services: ServicesDep) -> SlackService:
-        settings = self.runtime.settings
-
-        if self.client is None or self.http is None:
-            raise PluginRegistrationError(f"plugin {self.name!r} hasn't started")
-
-        return SlackService(
-            db=services.db,
-            api=SlackApiService(client=self.client, http=self.http),
-            secrets=SecretSeal(key=settings.secret_key),
-            public_url=settings.public_url,
-            events=services.events,
-            store=self.runtime.event_store,
-            hop_limit=settings.hop_limit,
-            subscriptions=services.subscriptions,
-            history=services.history,
-        )
-
-    def _service_for(self, db: AsyncSession) -> SlackService:
+    def _intake(self, db: AsyncSession) -> AbstractAsyncContextManager[SlackIntakeProtocol]:
         events = EventSink(db=db, store=self.runtime.event_store)
-        return self.service(services=self.runtime.services(events=events))
+        return inject(provider=get_slack, runtime=self.runtime, events=events)
 
     @override
     async def receive(self, request: Request, db: AsyncSession) -> Ingress:
-        slack = self._service_for(db=db)
-        envelope = await slack.verify_event(
-            body=await read_body(request=request, limit=BODY_LIMIT),
-            timestamp=request.headers.get(TIMESTAMP_HEADER),
-            signature=request.headers.get(SIGNATURE_HEADER),
-        )
+        async with self._intake(db=db) as slack:
+            envelope = await slack.verify_event(
+                body=await read_body(request=request, limit=BODY_LIMIT),
+                timestamp=request.headers.get(TIMESTAMP_HEADER),
+                signature=request.headers.get(SIGNATURE_HEADER),
+            )
 
-        if isinstance(envelope, SlackUrlVerification):
-            challenge = SlackChallengeDetail(challenge=envelope.challenge)
-            return Ingress(response=JSONResponse(content=challenge.model_dump()), events=[])
+            if isinstance(envelope, SlackUrlVerification):
+                challenge = SlackChallengeDetail(challenge=envelope.challenge)
+                return Ingress(response=JSONResponse(content=challenge.model_dump()), events=[])
 
-        event = (
-            await slack.read_callback(callback=envelope) if isinstance(envelope, SlackEventCallback) else None
-        )
-        return Ingress(
-            response=Response(status_code=status.HTTP_200_OK), events=[] if event is None else [event]
-        )
+            event = (
+                await slack.read_callback(callback=envelope)
+                if isinstance(envelope, SlackEventCallback)
+                else None
+            )
+            return Ingress(
+                response=Response(status_code=status.HTTP_200_OK), events=[] if event is None else [event]
+            )
 
     @override
     async def compose_turn(self, db: AsyncSession, event: Event, bot: Bot) -> TurnInput:
         if not isinstance(event, SlackMessageReceived):
             raise SlackEventError
 
-        slack = self._service_for(db=db)
-        return await slack.compose_turn(message=event, bot=bot)
+        async with self._intake(db=db) as slack:
+            return await slack.compose_turn(message=event, bot=bot)
 
     @override
     async def initiator(self, db: AsyncSession, event: Event) -> TurnInitiator | None:
         if not isinstance(event, SlackMessageReceived):
             return None
 
-        slack = self._service_for(db=db)
-        return await slack.find_initiator(message=event)
+        async with self._intake(db=db) as slack:
+            return await slack.find_initiator(message=event)
 
     @override
     async def can_observe(self, db: AsyncSession, bot: Bot, event_filter: SubscriptionFilter) -> str | None:
-        slack = self._service_for(db=db)
-        return await slack.check_observation(bot=bot, event_filter=event_filter)
+        async with self._intake(db=db) as slack:
+            return await slack.check_observation(bot=bot, event_filter=event_filter)
 
     @hook(TanukiStarted, name="sync_apps")
-    async def sync_apps(self, event: TanukiStarted, context: HookContext) -> None:
-        await self.service(services=context.services).sync_apps()
+    async def sync_apps(self, event: TanukiStarted, context: HookContext, slack: SlackSyncDep) -> None:
+        await slack.sync_apps()
 
     @hook(BotUpdated, name="update_apps")
-    async def update_apps(self, event: BotUpdated, context: HookContext) -> None:
-        await self.service(services=context.services).update_bot_apps(bot_id=event.bot_id)
+    async def update_apps(self, event: BotUpdated, context: HookContext, slack: SlackSyncDep) -> None:
+        await slack.update_bot_apps(bot_id=event.bot_id)
 
     @hook(BotAvatarChanged, name="update_icons")
-    async def update_icons(self, event: BotAvatarChanged, context: HookContext) -> None:
-        slack = self.service(services=context.services)
+    async def update_icons(self, event: BotAvatarChanged, context: HookContext, slack: SlackSyncDep) -> None:
         await slack.update_bot_icons(bot_id=event.bot_id, avatar=event.avatar)
 
     @hook(BotDeleted, name="delete_apps")
-    async def delete_apps(self, event: BotDeleted, context: HookContext) -> None:
-        await self.service(services=context.services).delete_bot_apps(bot_id=event.bot_id)
+    async def delete_apps(self, event: BotDeleted, context: HookContext, slack: SlackSyncDep) -> None:
+        await slack.delete_bot_apps(bot_id=event.bot_id)
 
     @hook(SlackAppInstalled, name="subscribe_defaults")
-    async def subscribe_defaults(self, event: SlackAppInstalled, context: HookContext) -> None:
-        await self.service(services=context.services).subscribe_defaults(
+    async def subscribe_defaults(
+        self, event: SlackAppInstalled, context: HookContext, slack: SlackSyncDep
+    ) -> None:
+        await slack.subscribe_defaults(
             bot_id=event.bot_id, team_id=event.team_id, bot_user_id=event.bot_user_id
         )
 
     @hook(SlackAppRequested, name="create_app", external_write=True, partition=_slack_app)
-    async def create_app(self, event: SlackAppRequested, context: HookContext) -> None:
-        await self.service(services=context.services).create_requested_app(request=event)
+    async def create_app(self, event: SlackAppRequested, context: HookContext, slack: SlackSyncDep) -> None:
+        await slack.create_requested_app(request=event)
 
     @hook(SlackAvatarPreviewRequested, name="post_preview", external_write=True)
-    async def post_preview(self, event: SlackAvatarPreviewRequested, context: HookContext) -> None:
-        await self.service(services=context.services).post_preview(request=event)
+    async def post_preview(
+        self, event: SlackAvatarPreviewRequested, context: HookContext, slack: SlackSyncDep
+    ) -> None:
+        await slack.post_preview(request=event)
 
     @hook(SlackWorkspaceRemovalRequested, name="remove_workspace")
-    async def remove_workspace(self, event: SlackWorkspaceRemovalRequested, context: HookContext) -> None:
-        await self.service(services=context.services).remove_workspace(team_id=event.team_id)
+    async def remove_workspace(
+        self, event: SlackWorkspaceRemovalRequested, context: HookContext, slack: SlackWorkspaceDep
+    ) -> None:
+        await slack.remove_workspace(team_id=event.team_id)
 
     @hook(SlackAppUninstalled, name="forget_installation")
-    async def forget_installation(self, event: SlackAppUninstalled, context: HookContext) -> None:
-        await self.service(services=context.services).forget_installation(app_id=event.app_id)
+    async def forget_installation(
+        self, event: SlackAppUninstalled, context: HookContext, slack: SlackSyncDep
+    ) -> None:
+        await slack.forget_installation(app_id=event.app_id)
 
     @hook(BotTurnRequested, name="show_typing", when=_answers_slack)
-    async def show_typing(self, event: BotTurnRequested, context: HookContext) -> None:
+    async def show_typing(
+        self, event: BotTurnRequested, context: HookContext, slack: SlackMessengerDep
+    ) -> None:
         origin = await self._origin(event=event, context=context)
 
         if origin.thread_root is None:
             return
 
-        shown = await self.service(services=context.services).show_typing(
+        shown = await slack.show_typing(
             bot_id=event.bot_id,
             team_id=origin.team_id,
             channel_id=origin.channel_id,
@@ -290,7 +338,9 @@ class SlackPlugin(EventSource, TurnSource, Observer):
             )
 
     @hook(SlackTypingExpired, name="keep_typing")
-    async def keep_typing(self, event: SlackTypingExpired, context: HookContext) -> None:
+    async def keep_typing(
+        self, event: SlackTypingExpired, context: HookContext, slack: SlackMessengerDep
+    ) -> None:
         ended = await context.store.exists_caused(
             db=context.db, causation_id=event.request_id, event_types=TURN_OUTCOMES
         )
@@ -298,7 +348,7 @@ class SlackPlugin(EventSource, TurnSource, Observer):
         if ended or event.refreshes >= TYPING_REFRESHES:
             return
 
-        shown = await self.service(services=context.services).show_typing(
+        shown = await slack.show_typing(
             bot_id=event.bot_id, team_id=event.team_id, channel_id=event.channel_id, thread_ts=event.thread_ts
         )
 
@@ -316,9 +366,10 @@ class SlackPlugin(EventSource, TurnSource, Observer):
             )
 
     @hook(BotTurnCompleted, name="post_reply", external_write=True, when=_answers_slack)
-    async def post_reply(self, event: BotTurnCompleted, context: HookContext) -> None:
+    async def post_reply(
+        self, event: BotTurnCompleted, context: HookContext, slack: SlackMessengerDep
+    ) -> None:
         origin = await self._origin(event=event, context=context)
-        slack = self.service(services=context.services)
 
         if event.silent:
             await self._clear_typing(slack=slack, event=event, origin=origin)
@@ -334,9 +385,9 @@ class SlackPlugin(EventSource, TurnSource, Observer):
         )
 
     @hook(BotTurnFailed, name="apologise", external_write=True, when=_answers_slack)
-    async def apologise(self, event: BotTurnFailed, context: HookContext) -> None:
+    async def apologise(self, event: BotTurnFailed, context: HookContext, slack: SlackMessengerDep) -> None:
         origin = await self._origin(event=event, context=context)
-        await self.service(services=context.services).post_message(
+        await slack.post_message(
             bot_id=event.bot_id,
             team_id=origin.team_id,
             channel_id=origin.channel_id,
@@ -350,9 +401,10 @@ class SlackPlugin(EventSource, TurnSource, Observer):
         name="mark_hop_limit",
         when=lambda event: _answers_slack(event) and event.reason is TurnSkipReason.HOP_LIMIT,
     )
-    async def mark_hop_limit(self, event: BotTurnSkipped, context: HookContext) -> None:
+    async def mark_hop_limit(
+        self, event: BotTurnSkipped, context: HookContext, slack: SlackMessengerDep
+    ) -> None:
         origin = await self._origin(event=event, context=context)
-        slack = self.service(services=context.services)
         await self._clear_typing(slack=slack, event=event, origin=origin)
         await slack.add_reaction(
             bot_id=event.bot_id,
@@ -368,10 +420,11 @@ class SlackPlugin(EventSource, TurnSource, Observer):
         external_write=True,
         when=lambda event: _answers_slack(event) and event.reason is TurnSkipReason.ACCESS_DENIED,
     )
-    async def refuse_access(self, event: BotTurnSkipped, context: HookContext) -> None:
+    async def refuse_access(
+        self, event: BotTurnSkipped, context: HookContext, slack: SlackMessengerDep, bots: BotRegistryDep
+    ) -> None:
         origin = await self._origin(event=event, context=context)
-        slack = self.service(services=context.services)
-        bot = await context.services.bots.find_bot(bot_id=event.bot_id)
+        bot = await bots.find_bot(bot_id=event.bot_id)
 
         if bot is None or origin.user_id is None:
             return
@@ -401,8 +454,10 @@ class SlackPlugin(EventSource, TurnSource, Observer):
         )
 
     @hook(SlackMessageRequested, name="post_requested", external_write=True)
-    async def post_requested(self, event: SlackMessageRequested, context: HookContext) -> None:
-        await self.service(services=context.services).post_message(
+    async def post_requested(
+        self, event: SlackMessageRequested, context: HookContext, slack: SlackMessengerDep
+    ) -> None:
+        await slack.post_message(
             bot_id=event.bot_id,
             team_id=event.team_id,
             channel_id=event.channel_id,

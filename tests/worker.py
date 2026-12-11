@@ -14,7 +14,9 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.app import Tanuki
+from tanuki.lib.dependencies import get_bot_conversation
 from tanuki.lib.events import EventSink
+from tanuki.lib.injection import inject
 from tanuki.lib.models import BotModel, ModelChoice
 from tanuki.lib.plugin import ModelPlugin, PluginTurn
 from tanuki.lib.runtime import TanukiRuntime
@@ -110,12 +112,13 @@ async def submit(runtime: TanukiRuntime, folder: anyio.Path) -> None:
         email = f"{uuid7()}@example.org"
         await users.create_user(db=db, email=email)
         user = await users.get_user_by_email(db=db, email=email)
-        service = runtime.services(events=EventSink(db=db, store=runtime.event_store)).messages
-        message = await service.send_message(bot=bot, message=BotMessageCreate(text="write"), user=user)
-        reply = await service.send_message(
-            bot=bot, message=BotMessageCreate(text="follow-up", session_id=message.session_id), user=user
-        )
-        await (folder / "message").write_text(f"{message.message_id}\n{email}\n{reply.message_id}")
+        events = EventSink(db=db, store=runtime.event_store)
+        async with inject(provider=get_bot_conversation, runtime=runtime, events=events) as service:
+            message = await service.send_message(bot=bot, message=BotMessageCreate(text="write"), user=user)
+            reply = await service.send_message(
+                bot=bot, message=BotMessageCreate(text="follow-up", session_id=message.session_id), user=user
+            )
+            await (folder / "message").write_text(f"{message.message_id}\n{email}\n{reply.message_id}")
         await db.commit()
 
 
@@ -147,17 +150,18 @@ async def run(folder: anyio.Path, phase: str) -> None:
                 raise AssertionError
 
             await DBOS.get_result_async(workflow_id=f"{request.id}:turns.run_turn")
-            service = runtime.services(events=EventSink(db=db, store=runtime.event_store)).messages
-            detail = await service.read_message(
-                bot=await bots.get_bot(db=db, name="geppetto"),
-                message_id=UUID(message_id),
-                user=await users.get_user_by_email(db=db, email=email),
-            )
-            reply = await service.read_message(
-                bot=await bots.get_bot(db=db, name="geppetto"),
-                message_id=UUID(reply_id),
-                user=await users.get_user_by_email(db=db, email=email),
-            )
+            events = EventSink(db=db, store=runtime.event_store)
+            async with inject(provider=get_bot_conversation, runtime=runtime, events=events) as service:
+                detail = await service.read_message(
+                    bot=await bots.get_bot(db=db, name="geppetto"),
+                    message_id=UUID(message_id),
+                    user=await users.get_user_by_email(db=db, email=email),
+                )
+                reply = await service.read_message(
+                    bot=await bots.get_bot(db=db, name="geppetto"),
+                    message_id=UUID(reply_id),
+                    user=await users.get_user_by_email(db=db, email=email),
+                )
             if reply.answered_by != detail.message_id or reply.status != detail.status:
                 raise AssertionError(reply)
             await (folder / "status").write_text(detail.status)

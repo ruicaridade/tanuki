@@ -1,11 +1,10 @@
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import RedirectResponse
 
 from tanuki.lib.dependencies import Database, EditableBot, UsableBot, get_admin_user
-from tanuki.lib.providers import ServiceScope
 from tanuki.plugins.slack.proto import SlackAppProtocol, SlackManagementProtocol, SlackWorkspaceProtocol
 from tanuki.plugins.slack.schema import (
     SlackAppCreate,
@@ -18,7 +17,7 @@ from tanuki.plugins.slack.schema import (
 from tanuki.schema.error import ErrorDetail
 
 
-def create_router(services: Callable[[ServiceScope], SlackManagementProtocol]) -> APIRouter:
+def create_router(services: Callable[..., Awaitable[SlackManagementProtocol]]) -> APIRouter:
     router = APIRouter(tags=["slack"])
 
     workspaces_dependency = Annotated[SlackWorkspaceProtocol, Depends(services)]

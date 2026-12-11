@@ -20,7 +20,6 @@ from tanuki.lib.logs import configure_logging
 from tanuki.lib.migrations import read_migration_heads
 from tanuki.lib.model_catalog import ModelCatalog
 from tanuki.lib.plugin import Plugin
-from tanuki.lib.providers import ServiceScope
 from tanuki.lib.queue import QUEUES, ReactionQueue
 from tanuki.lib.registry import PluginRegistry
 from tanuki.lib.runtime import TanukiRuntime
@@ -46,13 +45,11 @@ class Tanuki:
         settings: TanukiSettings | None = None,
         skill_directories: Sequence[Path] = (),
         *,
-        service_scope: type[ServiceScope] = ServiceScope,
         subscription_matcher: SubscriptionMatchProtocol | None = None,
     ) -> None:
         self.settings = settings or TanukiSettings()
         self.skill_directories = tuple(skill_directories)
         self.version = self.settings.version or f"dev-{uuid7().hex}"
-        self.service_scope = service_scope
         self.registry = PluginRegistry()
         self.declared = DeclaredHooks()
         turns = TurnHooks()
@@ -95,7 +92,7 @@ class Tanuki:
         uvicorn.run(self.api(), host=self.settings.host, port=self.settings.port, loop="uvloop")
 
     @asynccontextmanager
-    async def _lifespan(self, _app: FastAPI) -> AsyncGenerator[TanukiState]:
+    async def _lifespan(self, app: FastAPI) -> AsyncGenerator[TanukiState]:
         settings = self.settings
         skills = await load_global_skills(directories=self.skill_directories)
         engine = create_engine(url=settings.database_url)
@@ -121,7 +118,7 @@ class Tanuki:
                 plugin_registry=self.registry,
                 hooks=self.hooks,
                 skills=skills,
-                service_scope=self.service_scope,
+                app=app,
             )
 
             for hooks in self.core:

@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.hook import HookDefinitionError, HookRegistrationError
 from tanuki.lib.events import EventSink, EventStore
+from tanuki.lib.injection import bind_hook
 from tanuki.lib.queue import REACTIONS, SERIAL
 from tanuki.proto import EventMatchProtocol
 from tanuki.schema.events.base import Event
@@ -17,7 +18,6 @@ from tanuki.schema.reaction import Reaction
 
 if TYPE_CHECKING:
     from tanuki.lib.checkpoints import TurnJournal
-    from tanuki.lib.providers import ServiceScope
     from tanuki.lib.runtime import TanukiRuntime
 
 MAX_HOOK_NAME = 200
@@ -41,7 +41,6 @@ class HookContext:
     final_attempt: bool
     store: EventStore
     events: EventSink
-    services: ServiceScope
     journal: TurnJournal | None = None
     operation_id: UUID | None = None
 
@@ -145,15 +144,12 @@ class Hooks:
             if spec is None:
                 continue
 
-            if len(inspect.signature(method).parameters) != len(("self", "event", "context")):
-                raise HookDefinitionError(f"{type(self).__name__}.{method_name} must take event and context")
-
             found.append(
                 Binding(
                     trigger=Trigger(event_type=spec.event_type, when=spec.when),
                     hook=Hook(
                         name=f"{self.name}.{spec.name}",
-                        run=getattr(self, method_name),
+                        run=bind_hook(owner=self, method=getattr(self, method_name)),
                         partition=spec.partition,
                         external_write=spec.external_write,
                     ),

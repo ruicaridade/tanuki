@@ -108,8 +108,8 @@ ban-relative-imports = "all"
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "tanuki.services".msg = "Inject a protocol instead of importing another service."
-"tanuki.lib.providers".msg = "Inject individual dependencies through the constructor."
-"tanuki.lib.dependencies".msg = "Keep FastAPI dependencies at the HTTP boundary."
+"tanuki.lib.injection".msg = "Resolve dependencies only at entrypoints."
+"tanuki.lib.dependencies".msg = "Declare FastAPI dependencies only at entrypoints."
 "tanuki.lib.runtime".msg = "Inject individual dependencies through the constructor."
 "tanuki.lib.state".msg = "Keep application state at the HTTP boundary."
 

@@ -296,7 +296,6 @@ class Execution:
                     journal=journal,
                     operation_id=operation_id,
                     events=events,
-                    services=self.runtime.services(events=events),
                 ),
             )
 

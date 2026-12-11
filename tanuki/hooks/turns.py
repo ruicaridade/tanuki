@@ -3,13 +3,22 @@ from typing import ClassVar
 from uuid import UUID
 
 from tanuki.errors.bot import BotTurnError
+from tanuki.lib.dependencies import (
+    AccessDep,
+    BotRegistryDep,
+    BotTurnDep,
+    IdentityDep,
+    SubscriptionDep,
+    TurnHistoryDep,
+)
 from tanuki.lib.hooks import HookContext, Hooks, hook
 from tanuki.lib.plugin import TurnSource
 from tanuki.lib.prompts import TURN_CONTEXT_TEMPLATE, render
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
+from tanuki.proto import BotAccessProtocol, IdentityProtocol, TurnHistoryProtocol
 from tanuki.queries import event as records
-from tanuki.queries import subscription as subscriptions
+from tanuki.queries import subscription as subscription_queries
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.events.api import ApiMessageReceived
 from tanuki.schema.events.base import Conversational, Event
@@ -37,11 +46,22 @@ def _conversation(event: BotTurnRequested) -> str:
 class TurnHooks(Hooks):
     name: ClassVar[str] = "turns"
 
-    async def request_turn(self, subscription_id: UUID, event: Event, context: HookContext) -> None:
+    async def request_turn(
+        self,
+        subscription_id: UUID,
+        event: Event,
+        context: HookContext,
+        *,
+        bots: BotRegistryDep,
+        identities: IdentityDep,
+        access: AccessDep,
+    ) -> None:
         if not isinstance(event, Conversational):
             return
 
-        subscription = await subscriptions.find_subscription(db=context.db, subscription_id=subscription_id)
+        subscription = await subscription_queries.find_subscription(
+            db=context.db, subscription_id=subscription_id
+        )
 
         if subscription is None:
             return
@@ -54,17 +74,19 @@ class TurnHooks(Hooks):
         ):
             return
 
-        bot = await context.services.bots.find_bot(bot_id=subscription.bot_id)
+        bot = await bots.find_bot(bot_id=subscription.bot_id)
         origin_plugin = self.runtime.plugin_registry.owner(event_type=event.type)
         source = self._source(plugin=origin_plugin)
 
         if bot is None or origin_plugin is None or source is None:
             return
 
-        initiator_user_id = await self._initiator(source=source, event=event, context=context)
+        initiator_user_id = await self._initiator(
+            source=source, event=event, context=context, identities=identities
+        )
 
         if not await self._may_start(
-            bot=bot, subscription=subscription, initiator_user_id=initiator_user_id, context=context
+            bot=bot, subscription=subscription, initiator_user_id=initiator_user_id, access=access
         ):
             await self._deny(
                 bot=bot,
@@ -73,6 +95,7 @@ class TurnHooks(Hooks):
                 subscription=subscription,
                 initiator_user_id=initiator_user_id,
                 context=context,
+                access=access,
             )
             return
 
@@ -92,14 +115,23 @@ class TurnHooks(Hooks):
         )
 
     @hook(BotTurnRequested, name="run_turn", partition=_conversation)
-    async def run_turn(self, event: BotTurnRequested, context: HookContext) -> None:
+    async def run_turn(
+        self,
+        event: BotTurnRequested,
+        context: HookContext,
+        *,
+        bots: BotRegistryDep,
+        turns: BotTurnDep,
+        subscriptions: SubscriptionDep,
+        history: TurnHistoryDep,
+    ) -> None:
         if await context.store.exists_caused(db=context.db, causation_id=event.id, event_types=TURN_OUTCOMES):
             return
 
         if context.journal is None:
             raise BotTurnError(reason="turn journal unavailable")
 
-        bot = await context.services.bots.find_bot(bot_id=event.bot_id)
+        bot = await bots.find_bot(bot_id=event.bot_id)
         origin = await context.store.get_event(db=context.db, event_id=event.origin_event_id)
 
         if bot is None:
@@ -130,6 +162,7 @@ class TurnHooks(Hooks):
                 context=context,
                 participants=participants,
                 declined=declined,
+                history=history,
             )
 
         tools = ToolContext(
@@ -143,12 +176,12 @@ class TurnHooks(Hooks):
             participants=participants,
             origin=None if isinstance(origin, ApiMessageReceived) else origin,
             origin_plugin=event.origin_plugin,
-            connected=await context.services.subscriptions.connected_plugins(bot=bot),
+            connected=await subscriptions.connected_plugins(bot=bot),
             events=context.events,
         )
 
         system_context, text = await self._compose(event=event, origin=origin, bot=bot, context=context)
-        reply = await context.services.turns.take_turn(
+        reply = await turns.take_turn(
             context=tools, system_context=system_context, text=text, steer=steer, journal=context.journal
         )
 
@@ -180,10 +213,11 @@ class TurnHooks(Hooks):
         context: HookContext,
         participants: list[UUID | None],
         declined: set[UUID],
+        history: TurnHistoryProtocol,
     ) -> list[str]:
         texts: list[str] = []
 
-        for request in await context.services.history.list_pending_turns(request=event):
+        for request in await history.list_pending_turns(request=event):
             follow_up = await context.store.get_event(db=context.db, event_id=request.origin_event_id)
 
             if request.id in declined:
@@ -248,7 +282,7 @@ class TurnHooks(Hooks):
         return None if plugin is None else self.runtime.plugin_registry.turn_source(name=plugin)
 
     async def _initiator(
-        self, source: TurnSource, event: Conversational, context: HookContext
+        self, source: TurnSource, event: Conversational, context: HookContext, identities: IdentityProtocol
     ) -> UUID | None:
         found = await source.initiator(db=context.db, event=event)
 
@@ -258,7 +292,7 @@ class TurnHooks(Hooks):
         if found.identity is None:
             return found.user_id
 
-        linked = await context.services.identities.resolve(identity=found.identity)
+        linked = await identities.resolve(identity=found.identity)
         return linked.id
 
     async def _may_start(
@@ -266,10 +300,8 @@ class TurnHooks(Hooks):
         bot: Bot,
         subscription: Subscription,
         initiator_user_id: UUID | None,
-        context: HookContext,
+        access: BotAccessProtocol,
     ) -> bool:
-        access = context.services.access
-
         if await access.allows(bot=bot, user_id=initiator_user_id, level=BotAccessLevel.USE):
             return True
 
@@ -289,9 +321,8 @@ class TurnHooks(Hooks):
         subscription: Subscription,
         initiator_user_id: UUID | None,
         context: HookContext,
+        access: BotAccessProtocol,
     ) -> None:
-        access = context.services.access
-
         await context.events.emit(
             event=BotTurnSkipped(
                 key=f"{BotTurnSkipped.type}:{TurnSkipReason.ACCESS_DENIED}:{event.id}:{bot.id}",
