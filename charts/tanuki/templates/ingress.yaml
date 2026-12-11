@@ -24,7 +24,7 @@ spec:
       {{- end }}
       http:
         paths:
-          {{- range list "/slack/events" "/slack/oauth/callback" }}
+          {{- range list "/events/slack" "/plugins/slack/oauth/callback" }}
           - path: {{ . }}
             pathType: Exact
             backend:
