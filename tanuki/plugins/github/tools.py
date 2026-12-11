@@ -1,5 +1,6 @@
 from typing import ClassVar
 
+from tanuki.plugins.github.proto import GithubCloneProtocol, GithubWriteProtocol
 from tanuki.plugins.github.schema import (
     PLUGIN_NAME,
     GithubCloneDetail,
@@ -13,14 +14,13 @@ from tanuki.plugins.github.schema import (
     GithubPullRequestReview,
     GithubReviewDetail,
 )
-from tanuki.plugins.github.service import GithubService
 from tanuki.tools.base import Tool, ToolContext, tool
 
 
 class GithubTool(Tool):
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, service: GithubService) -> None:
+    def __init__(self, service: GithubWriteProtocol) -> None:
         self.service = service
 
     @tool(
@@ -48,7 +48,7 @@ class GithubTool(Tool):
 class GithubCloneTool(Tool):
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, service: GithubService) -> None:
+    def __init__(self, service: GithubCloneProtocol) -> None:
         self.service = service
 
     @tool(

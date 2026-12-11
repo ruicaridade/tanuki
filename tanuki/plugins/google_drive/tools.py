@@ -8,6 +8,7 @@ from tanuki.plugins.google_drive.events import (
     GoogleDriveFileUpdated,
     GoogleDriveFileUploaded,
 )
+from tanuki.plugins.google_drive.proto import GoogleDriveReadProtocol, GoogleDriveWriteProtocol
 from tanuki.plugins.google_drive.schema import (
     PLUGIN_NAME,
     GoogleDocCreate,
@@ -26,7 +27,6 @@ from tanuki.plugins.google_drive.schema import (
     GoogleDriveSearchDetail,
     GoogleSharedDriveListItem,
 )
-from tanuki.plugins.google_drive.service import GoogleDriveService
 from tanuki.tools.base import Tool, ToolContext, tool
 
 
@@ -34,7 +34,7 @@ class GoogleDriveReadTool(Tool):
     external_write = False
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, service: GoogleDriveService) -> None:
+    def __init__(self, service: GoogleDriveReadProtocol) -> None:
         self.service = service
 
     @tool("List the Google shared drives you can use.")
@@ -84,7 +84,7 @@ class GoogleDriveReadTool(Tool):
 class GoogleDriveWriteTool(Tool):
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, service: GoogleDriveService, connection_id: UUID) -> None:
+    def __init__(self, service: GoogleDriveWriteProtocol, connection_id: UUID) -> None:
         self.service = service
         self.connection_id = connection_id
 

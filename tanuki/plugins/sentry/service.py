@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from typing import override
 
 import httpx2
 from pydantic import JsonValue, TypeAdapter, ValidationError
@@ -27,6 +28,7 @@ from tanuki.plugins.sentry.errors import (
     SentryProjectNotAllowedError,
     SentryRequestError,
 )
+from tanuki.plugins.sentry.proto import SentryReadProtocol, SentryWriteProtocol
 from tanuki.plugins.sentry.schema import (
     SentryBreadcrumb,
     SentryEventDetail,
@@ -65,18 +67,20 @@ UNASSIGNED = ""
 NOT_FOUND = 404
 
 
-class SentryService:
+class SentryService(SentryReadProtocol, SentryWriteProtocol):
     def __init__(self, client: SentryClient, projects: Sequence[str]) -> None:
         self.client = client
         self.allowed = frozenset(projects)
         self.projects: list[SentryApiProject] | None = None
 
+    @override
     async def list_projects(self) -> list[SentryProjectListItem]:
         return [
             SentryProjectListItem(slug=project.slug, name=project.name, platform=project.platform)
             for project in await self._visible_projects()
         ]
 
+    @override
     async def search_issues(self, search: SentryIssueSearch) -> list[SentryIssueListItem]:
         project_ids: list[str] = []
 
@@ -108,6 +112,7 @@ class SentryService:
             and (search.project is None or issue.project.slug == search.project)
         ]
 
+    @override
     async def read_issue(self, read: SentryIssueRead) -> SentryIssueDetail:
         issue = await self._issue(issue=read.issue)
 
@@ -123,6 +128,7 @@ class SentryService:
             issue=_issue(issue=issue), event=_event(event=event, project=issue.project.slug)
         )
 
+    @override
     async def list_issue_events(self, request: SentryIssueEvents) -> list[SentryEventListItem]:
         issue = await self._issue(issue=request.issue)
         events = await self.client.list_issue_events(
@@ -130,6 +136,7 @@ class SentryService:
         )
         return [_event_list_item(event=event) for event in events]
 
+    @override
     async def read_event(self, read: SentryEventRead) -> SentryEventDetail:
         if read.project not in {project.slug for project in await self._visible_projects()}:
             raise SentryProjectNotAllowedError(project=read.project)
@@ -137,6 +144,7 @@ class SentryService:
         event = await self.client.get_event(project=read.project, event_id=read.event_id.lower())
         return _event(event=event, project=read.project)
 
+    @override
     async def update_status(self, update: SentryIssueStatusUpdate) -> SentryIssueListItem:
         issue = await self._issue(issue=update.issue)
 
@@ -151,6 +159,7 @@ class SentryService:
             ),
         )
 
+    @override
     async def assign(self, assignment: SentryIssueAssign) -> SentryIssueListItem:
         issue = await self._issue(issue=assignment.issue)
 
@@ -169,6 +178,7 @@ class SentryService:
             ),
         )
 
+    @override
     async def add_note(self, note: SentryNoteCreate) -> SentryNoteDetail:
         issue = await self._issue(issue=note.issue)
 

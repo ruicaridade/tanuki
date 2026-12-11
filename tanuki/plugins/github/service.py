@@ -3,6 +3,7 @@ import base64
 import re
 import shlex
 from datetime import timedelta
+from typing import override
 from urllib.parse import urlencode, urlsplit
 from uuid import UUID, uuid4
 
@@ -36,6 +37,7 @@ from tanuki.plugins.github.events import (
     GithubPullRequestOpened,
     GithubReviewSubmitted,
 )
+from tanuki.plugins.github.proto import GithubCloneProtocol, GithubSetupProtocol, GithubWriteProtocol
 from tanuki.plugins.github.schema import (
     PLUGIN_NAME,
     GithubAppSetupDetail,
@@ -125,7 +127,7 @@ WRITE_PERMISSIONS = GithubTokenPermissions(contents=WRITE, metadata=READ, issues
 CLONE_PERMISSIONS = GithubTokenPermissions(contents=READ, metadata=READ)
 
 
-class GithubService:
+class GithubService(GithubWriteProtocol, GithubCloneProtocol):
     def __init__(
         self, *, api: GithubApi, connection: GithubConnection, bot: Bot, events: EventSink, web_url: str
     ) -> None:
@@ -145,6 +147,7 @@ class GithubService:
     async def clone_token(self) -> SecretStr:
         return await self._token(permissions=CLONE_PERMISSIONS)
 
+    @override
     def clone(self, repository: str, branch: str | None) -> GithubCloneDetail:
         self._require_repository(repository=repository)
 
@@ -160,6 +163,7 @@ class GithubService:
         )
         return GithubCloneDetail(command=command, directory=directory)
 
+    @override
     async def commit(
         self, changes: GithubCommitChanges, workspace: WorkspaceBackend | None
     ) -> GithubCommitDetail:
@@ -246,6 +250,7 @@ class GithubService:
             url=commit.url,
         )
 
+    @override
     async def open_pull_request(self, request: GithubPullRequestOpen) -> GithubPullRequestDetail:
         self._require_repository(repository=request.repository)
         self._require_prefix(branch=request.head)
@@ -283,6 +288,7 @@ class GithubService:
             draft=opened.draft,
         )
 
+    @override
     async def review(self, request: GithubPullRequestReview) -> GithubReviewDetail:
         self._require_repository(repository=request.repository)
 
@@ -319,6 +325,7 @@ class GithubService:
             state=review.state,
         )
 
+    @override
     async def comment(self, request: GithubCommentPost) -> GithubCommentDetail:
         self._require_repository(repository=request.repository)
 
@@ -400,7 +407,7 @@ class GithubService:
             )
 
 
-class GithubSetupService:
+class GithubSetupService(GithubSetupProtocol):
     def __init__(
         self,
         *,
@@ -418,6 +425,7 @@ class GithubSetupService:
         self.public_url = None if public_url is None else str(public_url).rstrip("/")
         self.web_url = web_url.rstrip("/")
 
+    @override
     async def manifest(self, bot: Bot, owner: str, personal: bool, user_id: UUID) -> GithubAppSetupDetail:
         if self.public_url is None or not self.secrets.available():
             raise GithubSetupUnavailableError
@@ -444,6 +452,7 @@ class GithubSetupService:
             ),
         )
 
+    @override
     async def finish(self, state: str, code: str) -> str:
         setup = self._read_state(state=state)
         await self.connections.require_admin(user_id=setup.user_id)

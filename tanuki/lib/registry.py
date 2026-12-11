@@ -17,7 +17,7 @@ from tanuki.lib.plugin import (
     SandboxPlugin,
     TurnSource,
 )
-from tanuki.proto import SubscriptionCatalogProtocol
+from tanuki.proto import SubscriptionCatalogProtocol, TurnPluginsProtocol
 from tanuki.schema.connection import UnsealedConnection
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.catalog import EventCatalog
@@ -25,7 +25,7 @@ from tanuki.schema.subscription import SubscriptionTypeListItem
 from tanuki.tools.base import ToolContext
 
 
-class PluginRegistry(SubscriptionCatalogProtocol):
+class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
     def __init__(self) -> None:
         self.events = EventCatalog()
         self.plugins: dict[str, Plugin] = {}
@@ -70,6 +70,7 @@ class PluginRegistry(SubscriptionCatalogProtocol):
             self.integrations[plugin.name] = plugin
 
     @asynccontextmanager
+    @override
     async def open_turn(
         self, db: AsyncSession, context: ToolContext, connected: Mapping[str, UnsealedConnection]
     ) -> AsyncGenerator[tuple[list[Plugin], list[PluginTurn]]]:

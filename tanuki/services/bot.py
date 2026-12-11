@@ -155,6 +155,7 @@ class BotService(BotRegistryProtocol):
         await bots.delete_bot(db=self.db, bot=bot)
         await self.events.emit(event=deleted)
 
+    @override
     async def sync_builtins(self) -> None:
         for builtin in BUILTIN_BOTS.values():
             await self._sync_builtin(builtin=builtin)

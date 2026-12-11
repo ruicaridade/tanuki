@@ -20,6 +20,7 @@ from tanuki.lib.logs import configure_logging
 from tanuki.lib.migrations import read_migration_heads
 from tanuki.lib.model_catalog import ModelCatalog
 from tanuki.lib.plugin import Plugin
+from tanuki.lib.providers import ServiceScope
 from tanuki.lib.queue import QUEUES, ReactionQueue
 from tanuki.lib.registry import PluginRegistry
 from tanuki.lib.runtime import TanukiRuntime
@@ -27,9 +28,11 @@ from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.skills import load_global_skills
 from tanuki.lib.state import TanukiState
 from tanuki.lib.tracing import configure_telemetry
+from tanuki.proto import SubscriptionMatchProtocol
 from tanuki.routers import bots, connections, events, health, subscriptions, users
 from tanuki.routers.errors import register_error_handlers
 from tanuki.schema.events.tanuki import TanukiStarted
+from tanuki.services.subscription_matcher import SubscriptionMatcher
 from tanuki.services.workspace import LocalWorkspace
 
 BODY_LIMIT = 1024 * 1024
@@ -39,17 +42,27 @@ logger = logging.getLogger(__name__)
 
 class Tanuki:
     def __init__(
-        self, settings: TanukiSettings | None = None, skill_directories: Sequence[Path] = ()
+        self,
+        settings: TanukiSettings | None = None,
+        skill_directories: Sequence[Path] = (),
+        *,
+        service_scope: type[ServiceScope] = ServiceScope,
+        subscription_matcher: SubscriptionMatchProtocol | None = None,
     ) -> None:
         self.settings = settings or TanukiSettings()
         self.skill_directories = tuple(skill_directories)
         self.version = self.settings.version or f"dev-{uuid7().hex}"
+        self.service_scope = service_scope
         self.registry = PluginRegistry()
         self.declared = DeclaredHooks()
         turns = TurnHooks()
         self.core = (BotHooks(), turns)
+        matcher = subscription_matcher if subscription_matcher is not None else SubscriptionMatcher()
         self.hooks = HookRegistry(
-            sources=[self.declared, SubscriptionHooks(catalog=self.registry, turns=turns)]
+            sources=[
+                self.declared,
+                SubscriptionHooks(catalog=self.registry, turns=turns, matcher=matcher),
+            ]
         )
 
         for hooks in self.core:
@@ -100,6 +113,7 @@ class Tanuki:
                 version=self.version,
                 settings=settings,
                 engine=engine,
+                migration_heads=read_migration_heads(),
                 session_factory=create_session_factory(engine=engine),
                 models=models,
                 workspace=self.registry.sandbox or LocalWorkspace(root=settings.workspace_dir),
@@ -107,6 +121,7 @@ class Tanuki:
                 plugin_registry=self.registry,
                 hooks=self.hooks,
                 skills=skills,
+                service_scope=self.service_scope,
             )
 
             for hooks in self.core:
@@ -137,10 +152,6 @@ class Tanuki:
                 await db.commit()
 
             try:
-                yield {
-                    "session_factory": runtime.session_factory,
-                    "migration_heads": read_migration_heads(),
-                    "runtime": runtime,
-                }
+                yield {"runtime": runtime}
             finally:
                 logger.info("tanuki stopped", extra={"version": self.version})

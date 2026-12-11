@@ -6,24 +6,26 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.hooks.turns import TurnHooks
 from tanuki.lib.hooks import Hook, HookContext, HookSource
 from tanuki.lib.queue import MATCHES, match_partition
-from tanuki.proto import SubscriptionCatalogProtocol
+from tanuki.proto import SubscriptionCatalogProtocol, SubscriptionMatchProtocol
 from tanuki.schema.events.base import Conversational, Event
-from tanuki.services.subscription import SubscriptionMatcher
 
 PREFIX = "subscription:"
 
 
 class SubscriptionHooks(HookSource):
-    def __init__(self, catalog: SubscriptionCatalogProtocol, turns: TurnHooks) -> None:
+    def __init__(
+        self, catalog: SubscriptionCatalogProtocol, turns: TurnHooks, matcher: SubscriptionMatchProtocol
+    ) -> None:
         self.catalog = catalog
         self.turns = turns
+        self.matcher = matcher
 
     @override
     async def match(self, db: AsyncSession, event: Event) -> list[Hook]:
         if not isinstance(event, Conversational) or self.catalog.owner(event_type=event.type) is None:
             return []
 
-        matched = await SubscriptionMatcher(db=db).match_event(event=event)
+        matched = await self.matcher.match_event(db=db, event=event)
         return [
             self._hook(
                 subscription_id=subscription.id,

@@ -5,12 +5,11 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import HTMLResponse, RedirectResponse
 
-from tanuki.lib.database import Database
-from tanuki.lib.dependencies import AdminUser, BotRegistryDep, ConnectionDep, CurrentBot
+from tanuki.lib.dependencies import AdminUser, CurrentBot, Database
 from tanuki.lib.prompts import render, template_environment
 from tanuki.plugins.github.errors import GithubOwnerMissingError
+from tanuki.plugins.github.proto import GithubSetupProtocol
 from tanuki.plugins.github.schema import GithubOwner
-from tanuki.plugins.github.service import GithubSetupService
 from tanuki.proto import BotRegistryProtocol, ConnectionManageProtocol
 from tanuki.schema.error import ErrorDetail
 
@@ -18,16 +17,13 @@ TEMPLATE = template_environment(directory=Path(__file__).resolve().parent / "tem
     "setup.html"
 )
 
-type SetupFactory = Callable[[ConnectionManageProtocol, BotRegistryProtocol], GithubSetupService]
+type SetupFactory = Callable[[ConnectionManageProtocol, BotRegistryProtocol], GithubSetupProtocol]
 
 
 def create_router(setup: SetupFactory, owner: Callable[[], str | None]) -> APIRouter:
     router = APIRouter(tags=["github"])
 
-    def get_setup(connections: ConnectionDep, registry: BotRegistryDep) -> GithubSetupService:
-        return setup(connections, registry)
-
-    setup_dependency = Annotated[GithubSetupService, Depends(get_setup)]
+    setup_dependency = Annotated[GithubSetupProtocol, Depends(setup)]
 
     @router.get(
         "/bots/{name}/app",

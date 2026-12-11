@@ -169,3 +169,8 @@ class BotTurnFailed(BotTurnEvent):
     type: ClassVar[str] = "bot.turn.failed"
 
     reason: str
+
+
+type TurnOutcome = BotTurnCompleted | BotTurnSkipped | BotTurnFailed
+TURN_OUTCOME_TYPES = (BotTurnCompleted, BotTurnSkipped, BotTurnFailed)
+TURN_OUTCOMES = tuple(event.type for event in TURN_OUTCOME_TYPES)

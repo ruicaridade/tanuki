@@ -106,7 +106,15 @@ known-first-party = ["tanuki"]
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
 
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"tanuki.services".msg = "Inject a protocol instead of importing another service."
+"tanuki.lib.providers".msg = "Inject individual dependencies through the constructor."
+"tanuki.lib.dependencies".msg = "Keep FastAPI dependencies at the HTTP boundary."
+"tanuki.lib.runtime".msg = "Inject individual dependencies through the constructor."
+"tanuki.lib.state".msg = "Keep application state at the HTTP boundary."
+
 [tool.ruff.lint.per-file-ignores]
+"!tanuki/{services/**,tools/**,proto.py,plugins/*/service.py,plugins/*/proto.py,plugins/*/tools.py}" = ["TID251"]
 "migrations/env.py" = ["E402"]
 "migrations/versions/*.py" = ["ERA001"]
 "tanuki/routers/*.py" = ["FAST003"]

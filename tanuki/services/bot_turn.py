@@ -1,20 +1,22 @@
 from dataclasses import replace
+from typing import override
 
 from pydantic_ai.usage import UsageLimits
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.session import SessionConflictError
-from tanuki.lib.agent import AgentFactory, needs_workspace
 from tanuki.lib.checkpoints import TurnJournal
 from tanuki.lib.model_catalog import ModelCatalog
 from tanuki.lib.models import BotModel
-from tanuki.lib.registry import PluginRegistry
 from tanuki.lib.steering import Steer
 from tanuki.lib.usage import UsageMeter, record_usage
 from tanuki.models.session import BotSession
 from tanuki.proto import (
+    AgentBuilderProtocol,
     BotSkillProtocol,
+    BotTurnProtocol,
     ConnectionResolverProtocol,
+    TurnPluginsProtocol,
     WorkspaceProtocol,
 )
 from tanuki.queries import session as sessions
@@ -22,15 +24,15 @@ from tanuki.schema.turn import TurnReply, parse_turn_reply
 from tanuki.tools.base import ToolContext
 
 
-class BotTurnService:
+class BotTurnService(BotTurnProtocol):
     def __init__(
         self,
         *,
         db: AsyncSession,
-        agents: AgentFactory,
+        agents: AgentBuilderProtocol,
         models: ModelCatalog,
         workspace: WorkspaceProtocol,
-        plugins: PluginRegistry,
+        plugins: TurnPluginsProtocol,
         connections: ConnectionResolverProtocol,
         skills: BotSkillProtocol,
         turn_timeout: float,
@@ -46,6 +48,7 @@ class BotTurnService:
         self.turn_timeout = turn_timeout
         self.request_limit = request_limit
 
+    @override
     async def take_turn(
         self, context: ToolContext, system_context: str | None, text: str, steer: Steer, journal: TurnJournal
     ) -> TurnReply:
@@ -83,7 +86,7 @@ class BotTurnService:
     ) -> str:
         bot = context.bot
         session = await self._open_session(context=context)
-        working = needs_workspace(bot=bot)
+        working = self.agents.needs_workspace(bot=bot)
         workspace = await self.workspace.attach(workspace_id=session.workspace_id) if working else None
         context = replace(context, workspace=workspace)
 

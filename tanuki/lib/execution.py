@@ -23,10 +23,9 @@ from tanuki.lib.hooks import HookContext, Schedule
 from tanuki.lib.queue import MATCHES, REACT, REACTIONS, SERIAL, TURN_HOOK
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.tracing import event_span
-from tanuki.lib.turn_history import TURN_OUTCOMES
 from tanuki.queries import checkpoint as checkpoints
 from tanuki.queries import event as records
-from tanuki.schema.events.bot import BotTurnFailed, BotTurnRequested
+from tanuki.schema.events.bot import TURN_OUTCOMES, BotTurnFailed, BotTurnRequested
 from tanuki.schema.events.tanuki import HookFailed, ScheduleFired
 
 APPLICATION = "tanuki"
@@ -286,6 +285,7 @@ class Execution:
             span.set_attribute("tanuki.event.correlation_id", str(event.chain_id))
             span.set_attribute("tanuki.hook.attempt", attempt)
 
+            events = EventSink(db=db, store=store, cause=event)
             await hook.run(
                 event,
                 HookContext(
@@ -295,7 +295,8 @@ class Execution:
                     store=store,
                     journal=journal,
                     operation_id=operation_id,
-                    events=EventSink(db=db, store=store, cause=event),
+                    events=events,
+                    services=self.runtime.services(events=events),
                 ),
             )
 

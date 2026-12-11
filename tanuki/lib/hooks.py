@@ -17,6 +17,7 @@ from tanuki.schema.reaction import Reaction
 
 if TYPE_CHECKING:
     from tanuki.lib.checkpoints import TurnJournal
+    from tanuki.lib.providers import ServiceScope
     from tanuki.lib.runtime import TanukiRuntime
 
 MAX_HOOK_NAME = 200
@@ -40,6 +41,7 @@ class HookContext:
     final_attempt: bool
     store: EventStore
     events: EventSink
+    services: ServiceScope
     journal: TurnJournal | None = None
     operation_id: UUID | None = None
 

@@ -1,5 +1,6 @@
 from collections.abc import Sequence
 from pathlib import Path
+from typing import override
 
 from pydantic_ai import Agent
 from pydantic_ai.capabilities import AbstractCapability, Caching, WebFetch
@@ -25,6 +26,7 @@ from tanuki.lib.steering import Steer, Steering
 from tanuki.lib.usage import UsageMeter
 from tanuki.models.bot import Bot
 from tanuki.proto import (
+    AgentBuilderProtocol,
     BotAccessProtocol,
     WorkspaceProtocol,
 )
@@ -44,7 +46,7 @@ FILE_TOOLS = {
 }
 
 
-class AgentFactory:
+class AgentBuilderService(AgentBuilderProtocol):
     def __init__(
         self,
         tools: list[Tool],
@@ -57,6 +59,11 @@ class AgentFactory:
         self.skill_directories = skill_directories
         self.workspace = workspace
 
+    @override
+    def needs_workspace(self, bot: Bot) -> bool:
+        return bool(_file_tools(bot=bot)) or _shell(bot=bot)
+
+    @override
     def build(
         self,
         *,
@@ -165,10 +172,6 @@ def _capabilities(
 
     capabilities.append(Caching())
     return capabilities
-
-
-def needs_workspace(bot: Bot) -> bool:
-    return bool(_file_tools(bot=bot)) or _shell(bot=bot)
 
 
 def _shell(bot: Bot) -> bool:

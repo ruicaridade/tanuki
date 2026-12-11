@@ -19,7 +19,6 @@ from tanuki.lib.clock import utc_now
 from tanuki.lib.events import EventSink, EventStore
 from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.secrets import SecretSeal
-from tanuki.lib.turn_history import TurnHistory
 from tanuki.models.bot import Bot
 from tanuki.plugins.slack import queries as slack
 from tanuki.plugins.slack.errors import (
@@ -73,11 +72,10 @@ from tanuki.plugins.slack.files import (
 from tanuki.plugins.slack.models import SlackApp, SlackWorkspace
 from tanuki.plugins.slack.proto import (
     SlackApiProtocol,
-    SlackAppProtocol,
     SlackAppSyncProtocol,
     SlackIntakeProtocol,
+    SlackManagementProtocol,
     SlackMessengerProtocol,
-    SlackWorkspaceProtocol,
 )
 from tanuki.plugins.slack.schema import (
     INSTALLABLE_APP_STATUSES,
@@ -105,7 +103,7 @@ from tanuki.plugins.slack.schema import (
     SlackUrlVerification,
     SlackWorkspaceCreate,
 )
-from tanuki.proto import SubscriptionManageProtocol
+from tanuki.proto import SubscriptionManageProtocol, TurnHistoryProtocol
 from tanuki.queries import bot as bots
 from tanuki.queries import subscription as subscriptions
 from tanuki.queries import user as users
@@ -190,8 +188,7 @@ logger = logging.getLogger(__name__)
 
 
 class SlackService(
-    SlackWorkspaceProtocol,
-    SlackAppProtocol,
+    SlackManagementProtocol,
     SlackAppSyncProtocol,
     SlackIntakeProtocol,
     SlackMessengerProtocol,
@@ -207,6 +204,7 @@ class SlackService(
         store: EventStore,
         hop_limit: int,
         subscriptions: SubscriptionManageProtocol,
+        history: TurnHistoryProtocol,
     ) -> None:
         self.db = db
         self.api = api
@@ -216,6 +214,7 @@ class SlackService(
         self.store = store
         self.hop_limit = hop_limit
         self.subscriptions = subscriptions
+        self.history = history
 
     @override
     async def grant_workspace(self, grant: SlackWorkspaceCreate) -> SlackWorkspace:
@@ -1111,9 +1110,7 @@ class SlackService(
         return SlackThreadExcerpt(messages=root + recent, omitted=len(unseen) - len(root) - len(recent))
 
     async def _last_seen(self, bot_id: UUID, message: SlackMessageReceived) -> str | None:
-        turn = await TurnHistory(catalog=self.events.store.catalog).find_last_turn(
-            db=self.db, bot_id=bot_id, conversation_key=message.conversation_key
-        )
+        turn = await self.history.find_last_turn(bot_id=bot_id, conversation_key=message.conversation_key)
 
         if turn is None:
             return None

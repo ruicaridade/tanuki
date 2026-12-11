@@ -1,4 +1,3 @@
-from collections.abc import Sequence
 from typing import override
 from uuid import UUID
 
@@ -9,66 +8,13 @@ from tanuki.errors.subscription import (
     SubscriptionRefusedError,
     SubscriptionTypeError,
 )
-from tanuki.lib.clock import utc_now
 from tanuki.lib.events import EventSink
-from tanuki.lib.queue import MATCHES, match_partition
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
 from tanuki.proto import SubscriptionCatalogProtocol, SubscriptionManageProtocol
-from tanuki.queries import event as events
 from tanuki.queries import subscription as subscriptions
-from tanuki.schema.events.base import Conversational, Event
-from tanuki.schema.events.bot import BotSubscriptionCreated, BotSubscriptionDeleted, BotTurnRequested
-from tanuki.schema.subscription import SubscriptionCondition, SubscriptionCreate, SubscriptionOperator
-
-MISSING = object()
-
-
-class SubscriptionMatcher:
-    def __init__(self, db: AsyncSession) -> None:
-        self.db = db
-
-    async def match_event(self, event: Conversational) -> list[Subscription]:
-        candidates = await subscriptions.list_active_subscriptions(
-            db=self.db, event_type=event.type, now=utc_now()
-        )
-        eligible = [
-            subscription
-            for subscription in candidates
-            if subscription.bot_id != event.author_bot_id
-            and all(_holds(condition=condition, event=event) for condition in subscription.filter.conditions)
-        ]
-        participants = await self._participants(
-            bot_ids={subscription.bot_id for subscription in eligible if subscription.filter.in_conversation},
-            conversation_key=event.conversation_key,
-        )
-        matched: dict[UUID, Subscription] = {}
-        for subscription in eligible:
-            if not subscription.filter.in_conversation or subscription.bot_id in participants:
-                matched.setdefault(subscription.bot_id, subscription)
-
-        return list(matched.values())
-
-    async def _participants(self, bot_ids: set[UUID], conversation_key: str) -> set[UUID]:
-        if not bot_ids:
-            return set()
-
-        partitions = {
-            match_partition(bot_id=bot_id, conversation_key=conversation_key): bot_id for bot_id in bot_ids
-        }
-        pending = await events.list_pending_partitions(db=self.db, queue=MATCHES, partitions=list(partitions))
-        participants = {partitions[key] for key in pending}
-        remaining = bot_ids - participants
-        if remaining:
-            known = await events.list_conversation_bots(
-                db=self.db,
-                event_type=BotTurnRequested.type,
-                bot_ids=list(remaining),
-                conversation_key=conversation_key,
-            )
-            participants.update(UUID(identifier) for identifier in known)
-
-        return participants
+from tanuki.schema.events.bot import BotSubscriptionCreated, BotSubscriptionDeleted
+from tanuki.schema.subscription import SubscriptionCreate
 
 
 class SubscriptionService(SubscriptionManageProtocol):
@@ -179,18 +125,3 @@ class SubscriptionService(SubscriptionManageProtocol):
             raise SubscriptionRefusedError(
                 reason=refusal or "nothing can confirm that you can see these events"
             )
-
-
-def _holds(condition: SubscriptionCondition, event: Event) -> bool:
-    actual = getattr(event, condition.field, MISSING)
-
-    if actual is MISSING:
-        return False
-
-    match condition.operator:
-        case SubscriptionOperator.EQUALS:
-            return actual == condition.value
-        case SubscriptionOperator.NOT_EQUALS:
-            return actual != condition.value
-        case SubscriptionOperator.CONTAINS:
-            return isinstance(actual, Sequence) and not isinstance(actual, str) and condition.value in actual

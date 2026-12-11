@@ -6,10 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.session import BotMessageNotFoundError
 from tanuki.lib.events import EventSink
 from tanuki.lib.memory import private_memory_actor
-from tanuki.lib.turn_history import TurnHistory
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
-from tanuki.proto import BotConversationProtocol
+from tanuki.proto import BotConversationProtocol, TurnHistoryProtocol
 from tanuki.schema.bot import BotMessageCreate, BotMessageDetail, BotMessageStatus
 from tanuki.schema.events.api import ApiMessageReceived
 from tanuki.schema.events.bot import (
@@ -24,7 +23,7 @@ API_MEMORY_SCOPE = "api"
 
 
 class BotMessageService(BotConversationProtocol):
-    def __init__(self, db: AsyncSession, events: EventSink, history: TurnHistory) -> None:
+    def __init__(self, db: AsyncSession, events: EventSink, history: TurnHistoryProtocol) -> None:
         self.db = db
         self.events = events
         self.history = history
@@ -74,11 +73,11 @@ class BotMessageService(BotConversationProtocol):
             message_id=received.id, session_id=received.session_id, status=BotMessageStatus.PENDING
         )
 
-        outcome = await self.history.find_turn_outcome(db=self.db, origin_event_id=received.id)
+        outcome = await self.history.find_turn_outcome(origin_event_id=received.id)
 
         if isinstance(outcome, BotTurnSkipped) and outcome.answered_by is not None:
             detail = detail.model_copy(update={"answered_by": outcome.answered_by})
-            outcome = await self.history.find_turn_outcome(db=self.db, origin_event_id=outcome.answered_by)
+            outcome = await self.history.find_turn_outcome(origin_event_id=outcome.answered_by)
 
         match outcome:
             case BotTurnCompleted(text=text):

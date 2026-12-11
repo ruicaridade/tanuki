@@ -10,19 +10,18 @@ from tanuki.lib.events import EventSink
 from tanuki.models.access import BotGrant
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
-from tanuki.proto import BotAccessProtocol
+from tanuki.proto import BotAccessProtocol, IdentityProtocol
 from tanuki.queries import access as grants
 from tanuki.queries import user as users
 from tanuki.schema.access import BotAccessLevel, BotGrantListItem
 from tanuki.schema.events.bot import BotAccessGranted, BotAccessRevoked
-from tanuki.schema.events.user import UserCreated
 
 
 class BotAccessService(BotAccessProtocol):
-    def __init__(self, db: AsyncSession, events: EventSink, admin_emails: Sequence[str]) -> None:
+    def __init__(self, db: AsyncSession, events: EventSink, identities: IdentityProtocol) -> None:
         self.db = db
         self.events = events
-        self.admins = frozenset(email.strip().lower() for email in admin_emails if email.strip())
+        self.identities = identities
 
     @override
     async def level(self, bot: Bot, user_id: UUID | None) -> BotAccessLevel | None:
@@ -31,7 +30,7 @@ class BotAccessService(BotAccessProtocol):
         if person is None:
             return None
 
-        if person.email in self.admins:
+        if self.identities.is_admin(user=person):
             return BotAccessLevel.OWNER
 
         granted = await self._find_level(bot=bot, user_id=person.id)
@@ -75,7 +74,7 @@ class BotAccessService(BotAccessProtocol):
         if person is None:
             return []
 
-        if person.email in self.admins:
+        if self.identities.is_admin(user=person):
             return list(bots)
 
         granted = set(await grants.list_granted_bot_ids(db=self.db, user_id=person.id))
@@ -96,7 +95,7 @@ class BotAccessService(BotAccessProtocol):
 
     @override
     async def grant(self, bot: Bot, email: str, level: BotAccessLevel, granted_by: UUID | None) -> BotGrant:
-        person = await self._ensure_user(email=email)
+        person = await self.identities.ensure_user(email=email)
 
         held = await grants.find_bot_grant(db=self.db, bot_id=bot.id, user_id=person.id)
 
@@ -189,18 +188,6 @@ class BotAccessService(BotAccessProtocol):
             return
 
         raise BotGrantLastOwnerError(bot=bot.name, email=email)
-
-    async def _ensure_user(self, email: str) -> User:
-        address = email.strip().lower()
-
-        person = await users.create_user(db=self.db, email=address)
-        if person is None:
-            return await users.get_user_by_email(db=self.db, email=address)
-
-        await self.events.emit(
-            event=UserCreated(key=f"{UserCreated.type}:{person.id}", user_id=person.id, email=person.email)
-        )
-        return person
 
     async def _find_user(self, user_id: UUID | None) -> User | None:
         return None if user_id is None else await users.find_user(db=self.db, user_id=user_id)

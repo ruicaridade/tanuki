@@ -2,7 +2,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response, status
 
-from tanuki.lib.database import Database
 from tanuki.lib.dependencies import (
     AccessDep,
     AdminUser,
@@ -11,6 +10,7 @@ from tanuki.lib.dependencies import (
     ConnectionDep,
     CurrentBot,
     CurrentUser,
+    Database,
     EditableBot,
     OwnedBot,
     SkillDep,

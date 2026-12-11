@@ -1,5 +1,6 @@
 from abc import abstractmethod
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from contextlib import AbstractAsyncContextManager
 from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
 
@@ -23,13 +24,25 @@ from tanuki.schema.connection import (
     ConnectionTypeListItem,
     UnsealedConnection,
 )
-from tanuki.schema.events.base import Event
+from tanuki.schema.events.base import Conversational, Event
+from tanuki.schema.events.bot import BotTurnCompleted, BotTurnRequested, TurnOutcome
+from tanuki.schema.events.tanuki import HookFailed, HookFailureResolved, HookRetryRequested
+from tanuki.schema.health import HealthReport
+from tanuki.schema.identity import UserDetail, VerifiedIdentity
 from tanuki.schema.reaction import Reaction
 from tanuki.schema.skill import BotSkillFileExportDetail
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionTypeListItem
+from tanuki.schema.turn import TurnReply
 
 if TYPE_CHECKING:
-    from tanuki.lib.plugin import Observer
+    from pydantic_ai import Agent
+
+    from tanuki.lib.checkpoints import TurnJournal
+    from tanuki.lib.models import BotModel
+    from tanuki.lib.plugin import Observer, Plugin, PluginTurn
+    from tanuki.lib.steering import Steer
+    from tanuki.lib.usage import UsageMeter
+    from tanuki.tools.base import ToolContext
 
 
 class WorkspaceProtocol(Protocol):
@@ -48,7 +61,92 @@ class EventMatchProtocol(Protocol):
     async def match(self, db: AsyncSession, event: Event) -> list[Reaction]: ...
 
 
+class IdentityProtocol(Protocol):
+    @abstractmethod
+    async def resolve(self, identity: VerifiedIdentity) -> User: ...
+
+    @abstractmethod
+    async def ensure_user(self, email: str) -> User: ...
+
+    @abstractmethod
+    def is_admin(self, user: User) -> bool: ...
+
+    @abstractmethod
+    def detail(self, user: User) -> UserDetail: ...
+
+
+class TurnHistoryProtocol(Protocol):
+    @abstractmethod
+    async def find_turn_outcome(self, origin_event_id: UUID) -> TurnOutcome | None: ...
+
+    @abstractmethod
+    async def list_pending_turns(self, request: BotTurnRequested) -> list[BotTurnRequested]: ...
+
+    @abstractmethod
+    async def find_last_turn(self, bot_id: UUID, conversation_key: str) -> BotTurnCompleted | None: ...
+
+
+class AgentBuilderProtocol(Protocol):
+    @abstractmethod
+    def needs_workspace(self, bot: Bot) -> bool: ...
+
+    @abstractmethod
+    def build(
+        self,
+        *,
+        context: ToolContext,
+        selected: BotModel,
+        system_context: str | None,
+        plugins: Sequence[Plugin],
+        turns: Sequence[PluginTurn],
+        library: WorkspaceBackend | None,
+        meter: UsageMeter,
+        live_usage: UsageMeter,
+        steer: Steer,
+        journal: TurnJournal,
+    ) -> Agent[None, str]: ...
+
+
+class TurnPluginsProtocol(Protocol):
+    @abstractmethod
+    def open_turn(
+        self, db: AsyncSession, context: ToolContext, connected: Mapping[str, UnsealedConnection]
+    ) -> AbstractAsyncContextManager[tuple[list[Plugin], list[PluginTurn]]]: ...
+
+
+class BotTurnProtocol(Protocol):
+    @abstractmethod
+    async def take_turn(
+        self, context: ToolContext, system_context: str | None, text: str, steer: Steer, journal: TurnJournal
+    ) -> TurnReply: ...
+
+
+class HealthProtocol(Protocol):
+    @abstractmethod
+    async def check_liveness(self) -> HealthReport: ...
+
+    @abstractmethod
+    async def check_readiness(self) -> HealthReport: ...
+
+    @abstractmethod
+    async def check_startup(self) -> HealthReport: ...
+
+
+class ReactionRecoveryProtocol(Protocol):
+    @abstractmethod
+    async def failures(self, before: UUID | None, limit: int) -> list[HookFailed]: ...
+
+    @abstractmethod
+    async def retry(self, failure_id: UUID, user_id: UUID) -> HookRetryRequested: ...
+
+    @abstractmethod
+    async def resolve(self, failure_id: UUID, user_id: UUID) -> HookFailureResolved: ...
+
+
 class BotRegistryProtocol(Protocol):
+    @abstractmethod
+    async def sync_builtins(self) -> None: ...
+
     @abstractmethod
     async def list_bots(self) -> list[Bot]: ...
 
@@ -155,6 +253,11 @@ class BotConversationProtocol(Protocol):
     async def read_message(self, bot: Bot, message_id: UUID, user: User) -> BotMessageDetail: ...
 
 
+class SubscriptionMatchProtocol(Protocol):
+    @abstractmethod
+    async def match_event(self, db: AsyncSession, event: Conversational) -> list[Subscription]: ...
+
+
 class SubscriptionCatalogProtocol(Protocol):
     @abstractmethod
     def observer(self, event_type: str) -> Observer | None: ...
@@ -238,3 +341,7 @@ class ConnectionManageProtocol(Protocol):
 class ConnectionResolverProtocol(Protocol):
     @abstractmethod
     async def unsealed(self, bot: Bot) -> dict[str, UnsealedConnection]: ...
+
+
+class ConnectionProtocol(ConnectionManageProtocol, ConnectionResolverProtocol, Protocol):
+    pass

@@ -5,8 +5,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response, status
 from opentelemetry.trace import SpanKind
 
 from tanuki.errors.plugin import PluginNotFoundError
-from tanuki.lib.database import Database
-from tanuki.lib.dependencies import AdminUser, EventSinkDep, ReactionDep, get_admin_user
+from tanuki.lib.dependencies import AdminUser, Database, EventSinkDep, ReactionDep, get_admin_user
 from tanuki.lib.state import CurrentRuntime
 from tanuki.lib.tracing import event_span
 from tanuki.schema.error import ErrorDetail

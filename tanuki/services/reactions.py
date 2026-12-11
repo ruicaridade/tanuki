@@ -1,3 +1,4 @@
+from typing import override
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,22 +8,25 @@ from tanuki.lib.events import EventSink
 from tanuki.lib.hooks import HookRegistry
 from tanuki.lib.queue import TURN_HOOK
 from tanuki.models.event import EventReaction
+from tanuki.proto import ReactionRecoveryProtocol
 from tanuki.queries import checkpoint as checkpoints
 from tanuki.queries import event as records
 from tanuki.schema.events.tanuki import HookFailed, HookFailureResolved, HookRetryRequested
 from tanuki.schema.reaction import Reaction
 
 
-class ReactionService:
+class ReactionService(ReactionRecoveryProtocol):
     def __init__(self, db: AsyncSession, events: EventSink, hooks: HookRegistry) -> None:
         self.db = db
         self.events = events
         self.hooks = hooks
 
+    @override
     async def failures(self, before: UUID | None, limit: int) -> list[HookFailed]:
         failed = await records.list_failed_reactions(db=self.db, before=before, limit=limit)
         return [HookFailed.model_validate(record.payload) for record in failed]
 
+    @override
     async def retry(self, failure_id: UUID, user_id: UUID) -> HookRetryRequested:
         pending = await self._lock(failure_id=failure_id)
 
@@ -52,6 +56,7 @@ class ReactionService:
         )
         return request
 
+    @override
     async def resolve(self, failure_id: UUID, user_id: UUID) -> HookFailureResolved:
         pending = await self._lock(failure_id=failure_id)
         resolved = HookFailureResolved(

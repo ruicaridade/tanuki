@@ -16,7 +16,6 @@ from tanuki.app import Tanuki
 from tanuki.errors.hook import HookRegistrationError
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
-from tanuki.lib.database import get_database_state
 from tanuki.lib.dependencies import get_current_user
 from tanuki.lib.hooks import DeclaredHooks, HookContext, Schedule, hook
 from tanuki.lib.plugin import Plugin
@@ -145,9 +144,8 @@ class EventTests(IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             tanuki.register(plugin=Provider(folder=anyio.Path(directory), phase="normal"))
             app = tanuki.api()
-            async with asyncio.timeout(45), app.router.lifespan_context(app) as state:
+            async with asyncio.timeout(45), app.router.lifespan_context(app):
                 runtime = delivery.runtime
-                app.dependency_overrides[get_database_state] = lambda: state
                 app.dependency_overrides[get_runtime] = lambda: runtime
                 async with runtime.session_factory() as db:
                     await users.create_user(db=db, email=email)

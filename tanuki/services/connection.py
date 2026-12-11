@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import override
 from uuid import UUID
 
@@ -21,7 +21,7 @@ from tanuki.lib.plugin import AnyIntegration
 from tanuki.lib.secrets import SecretSeal
 from tanuki.models.bot import Bot
 from tanuki.models.connection import BotConnection, Connection
-from tanuki.proto import ConnectionManageProtocol, ConnectionResolverProtocol
+from tanuki.proto import ConnectionProtocol, IdentityProtocol
 from tanuki.queries import connection as connections
 from tanuki.queries import user as users
 from tanuki.schema.connection import (
@@ -41,25 +41,25 @@ from tanuki.schema.events.connection import ConnectionCreated, ConnectionDeleted
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 
 
-class ConnectionService(ConnectionManageProtocol, ConnectionResolverProtocol):
+class ConnectionService(ConnectionProtocol):
     def __init__(
         self,
         db: AsyncSession,
         events: EventSink,
         secrets: SecretSeal,
         integrations: Mapping[str, AnyIntegration],
-        admin_emails: Sequence[str],
+        identities: IdentityProtocol,
     ) -> None:
         self.db = db
         self.events = events
         self.secrets = secrets
         self.integrations = integrations
-        self.admins = frozenset(email.strip().lower() for email in admin_emails if email.strip())
+        self.identities = identities
 
     @override
     async def is_admin(self, user_id: UUID | None) -> bool:
         person = None if user_id is None else await users.find_user(db=self.db, user_id=user_id)
-        return person is not None and person.email in self.admins
+        return person is not None and self.identities.is_admin(user=person)
 
     @override
     async def require_admin(self, user_id: UUID | None) -> None:

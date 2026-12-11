@@ -1,7 +1,6 @@
 from fastapi import APIRouter, Depends, Response, status
 
-from tanuki.lib.database import Database
-from tanuki.lib.dependencies import AdminUser, ConnectionDep, get_admin_user
+from tanuki.lib.dependencies import AdminUser, ConnectionDep, Database, get_admin_user
 from tanuki.schema.connection import (
     ConnectionCreate,
     ConnectionDetail,
