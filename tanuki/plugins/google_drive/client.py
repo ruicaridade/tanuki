@@ -1,3 +1,6 @@
+import logging
+import re
+from typing import override
 from uuid import uuid4
 
 import httpx2
@@ -6,7 +9,6 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from tanuki.plugins.google_drive.api import (
     GoogleApiComment,
     GoogleApiCommentCreate,
-    GoogleApiCommentDetail,
     GoogleApiCommentList,
     GoogleApiDocument,
     GoogleApiDrive,
@@ -30,7 +32,7 @@ DOCUMENT_TYPE = "application/vnd.google-apps.document"
 ALL_DRIVES = (("supportsAllDrives", "true"),)
 DRIVE_PAGE_SIZE = 100
 DRIVE_PAGE_LIMIT = 10
-COMMENT_PAGE_LIMIT = 5
+SEARCH_PAGE_LIMIT = 10
 DOCS_URL = "https://docs.googleapis.com/v1/documents"
 SHEETS_URL = "https://sheets.googleapis.com/v4/spreadsheets"
 SLIDES_URL = "https://slides.googleapis.com/v1/presentations"
@@ -41,6 +43,9 @@ COMMENT_FIELDS = (
 SHEET_FIELDS = "sheets(properties(title),data(startRow,startColumn,rowData(values(formattedValue,note))))"
 SLIDE_FIELDS = "slides(pageElements,slideProperties(notesPage(pageElements,notesProperties)))"
 DETAIL_LIMIT = 500
+HTTP_LOGGER = "httpx2"
+GOOGLE_QUERY = re.compile(r"(https://[A-Za-z0-9.-]*googleapis\.com/[^?\s\"'<>]*)\?[^\s\"'<>]*")
+REDACTED_QUERY = r"\1?[redacted]"
 JSON_HEADERS = {"Content-Type": "application/json"}
 FILE = TypeAdapter(GoogleApiFile)
 FILES = TypeAdapter(GoogleApiFileList)
@@ -52,6 +57,25 @@ SPREADSHEET = TypeAdapter(GoogleApiSpreadsheet)
 PRESENTATION = TypeAdapter(GoogleApiPresentation)
 
 
+class GoogleQueryFilter(logging.Filter):
+    @override
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = hide_queries(text=record.msg)
+
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                hide_queries(text=str(argument)) if isinstance(argument, str | httpx2.URL) else argument
+                for argument in record.args
+            )
+
+        return True
+
+
+def hide_queries(text: str) -> str:
+    return GOOGLE_QUERY.sub(REDACTED_QUERY, text)
+
+
 class GoogleDriveClient:
     def __init__(self, http: httpx2.AsyncClient, tokens: GoogleTokens, account: GoogleServiceAccount) -> None:
         self.http = http
@@ -60,25 +84,41 @@ class GoogleDriveClient:
 
     async def list_files(
         self, *, query: str, drive: str | None, order_by: str | None, limit: int
-    ) -> list[GoogleApiFile]:
-        params = [
+    ) -> GoogleApiFileList:
+        base = [
             ("q", query),
             ("pageSize", str(limit)),
-            ("fields", f"files({FILE_FIELDS})"),
+            ("fields", f"files({FILE_FIELDS}),nextPageToken,incompleteSearch"),
             ("includeItemsFromAllDrives", "true"),
             *ALL_DRIVES,
         ]
 
         if drive is None:
-            params.append(("corpora", "allDrives"))
+            base.append(("corpora", "allDrives"))
         else:
-            params.extend((("corpora", "drive"), ("driveId", drive)))
+            base.extend((("corpora", "drive"), ("driveId", drive)))
 
         if order_by is not None:
-            params.append(("orderBy", order_by))
+            base.append(("orderBy", order_by))
 
-        response = await self._send(method="GET", path=FILES_PATH, params=tuple(params))
-        return _parse(adapter=FILES, response=response).files
+        found: list[GoogleApiFile] = []
+        incomplete = False
+        page: str | None = None
+
+        for _ in range(SEARCH_PAGE_LIMIT):
+            params = [*base, ("pageToken", page)] if page is not None else base
+            response = await self._send(method="GET", path=FILES_PATH, params=tuple(params))
+            listed = _parse(adapter=FILES, response=response)
+            found.extend(listed.files)
+            incomplete = incomplete or listed.incomplete_search
+            page = listed.next_page_token
+
+            if page is None or len(found) >= limit:
+                break
+
+        return GoogleApiFileList(
+            files=found[:limit], next_page_token=page, incomplete_search=incomplete or page is not None
+        )
 
     async def get_file(self, file_id: str) -> GoogleApiFile:
         response = await self._send(
@@ -145,38 +185,29 @@ class GoogleDriveClient:
         )
         return _parse(adapter=COMMENT, response=response)
 
-    async def list_comments(self, file_id: str) -> list[GoogleApiCommentDetail]:
-        found: list[GoogleApiCommentDetail] = []
-        page: str | None = None
+    async def list_comments(self, file_id: str, page: str | None) -> GoogleApiCommentList:
+        params = [("fields", COMMENT_FIELDS), ("pageSize", str(DRIVE_PAGE_SIZE))]
 
-        for _ in range(COMMENT_PAGE_LIMIT):
-            params = [("fields", COMMENT_FIELDS), ("pageSize", str(DRIVE_PAGE_SIZE))]
+        if page is not None:
+            params.append(("pageToken", page))
 
-            if page is not None:
-                params.append(("pageToken", page))
-
-            response = await self._send(
-                method="GET", path=f"{FILES_PATH}/{file_id}/comments", params=tuple(params)
-            )
-            listed = _parse(adapter=COMMENTS, response=response)
-            found.extend(listed.comments)
-            page = listed.next_page_token
-
-            if page is None:
-                break
-
-        return found
-
-    async def get_document(self, file_id: str) -> GoogleApiDocument:
         response = await self._send(
-            method="GET",
-            path=f"{DOCS_URL}/{file_id}",
-            params=(
-                ("includeTabsContent", "true"),
-                ("suggestionsViewMode", "SUGGESTIONS_INLINE"),
-                ("fields", "tabs"),
-            ),
+            method="GET", path=f"{FILES_PATH}/{file_id}/comments", params=tuple(params)
         )
+        return _parse(adapter=COMMENTS, response=response)
+
+    async def get_document(self, file_id: str, suggestions: bool, threads: bool) -> GoogleApiDocument:
+        mode = "SUGGESTIONS_INLINE" if suggestions else "PREVIEW_WITHOUT_SUGGESTIONS"
+        params = [("includeTabsContent", "true"), ("suggestionsViewMode", mode), ("fields", "tabs")]
+
+        if threads:
+            params = [
+                *params[:2],
+                ("commentsViewMode", "COMMENTS_VIEW_MODE_INCLUDED"),
+                ("fields", "tabs,suggestions"),
+            ]
+
+        response = await self._send(method="GET", path=f"{DOCS_URL}/{file_id}", params=tuple(params))
         return _parse(adapter=DOCUMENT, response=response)
 
     async def get_spreadsheet(self, file_id: str) -> GoogleApiSpreadsheet:
@@ -216,7 +247,7 @@ class GoogleDriveClient:
         session = await self._send(
             method=method,
             path=path,
-            params=(("uploadType", "resumable"), *ALL_DRIVES),
+            params=(("uploadType", "resumable"), ("fields", FILE_FIELDS), *ALL_DRIVES),
             body=metadata,
             headers={"X-Upload-Content-Type": content_type, "X-Upload-Content-Length": str(len(data))},
         )
@@ -230,14 +261,14 @@ class GoogleDriveClient:
         response = await self._send(
             method="PUT", path=location, content=data, headers={"Content-Type": content_type}
         )
-        return await self.get_file(file_id=_parse(adapter=FILE, response=response).id)
+        return _parse(adapter=FILE, response=response)
 
     async def _send(
         self,
         *,
         method: str,
         path: str,
-        params: tuple[tuple[str, str], ...] = (),
+        params: tuple[tuple[str, str], ...] | None = None,
         body: BaseModel | None = None,
         content: bytes | None = None,
         headers: dict[str, str] | None = None,

@@ -15,6 +15,7 @@ from tanuki.plugins.google_drive.errors import (
     GoogleDriveDriveNotAllowedError,
     GoogleDriveFileTooLargeError,
     GoogleDriveFileUnavailableError,
+    GoogleDriveFolderOutsideDriveError,
     GoogleDriveFolderReadError,
     GoogleDriveFormatError,
     GoogleDriveNotFolderError,
@@ -32,6 +33,8 @@ from tanuki.plugins.google_drive.schema import (
     GoogleDriveCommentCreate,
     GoogleDriveCommentDetail,
     GoogleDriveCommentKind,
+    GoogleDriveCommentPage,
+    GoogleDriveCommentsRead,
     GoogleDriveExtract,
     GoogleDriveFileDetail,
     GoogleDriveFileDownload,
@@ -43,6 +46,7 @@ from tanuki.plugins.google_drive.schema import (
     GoogleDriveFileUpload,
     GoogleDriveReply,
     GoogleDriveSearch,
+    GoogleDriveSearchDetail,
     GoogleSharedDriveListItem,
 )
 from tanuki.plugins.google_drive.workspace import DriveWorkspace
@@ -117,18 +121,34 @@ UNKNOWN_TYPE = "application/octet-stream"
 RECENT_FIRST = "modifiedTime desc"
 READ_LIMIT = 40000
 COMMENT_LIMIT = 200
+EMBEDDED_CURSOR = "embedded:"
+DRIVE_CURSOR = "drive:"
+EMBEDDED_TYPES = frozenset({DOCUMENT_TYPE, SPREADSHEET_TYPE, *PARSERS})
+EMBEDDED_UNREADABLE = (
+    "Comments and notes stored inside the file couldn't be read, so only Drive comments are listed"
+)
 DOWNLOAD_LIMIT = 50_000_000
 PARSE_LIMIT = 25_000_000
 UPLOAD_LIMIT = 100_000_000
 NOT_FOUND = 404
+FORBIDDEN = 403
+BAD_REQUEST = 400
+HIDDEN_THREADS = (
+    "Google didn't return the discussion on suggested changes, so only the changes themselves show"
+)
+HIDDEN_SUGGESTIONS = (
+    "Google withholds suggested changes from this connection's access level, so the text shows none; "
+    "comments are still listed"
+)
 EARLIEST = datetime.min.replace(tzinfo=UTC)
 PARSE_ERRORS = (GoogleDriveFormatError, zipfile.BadZipFile, ParseError, PyPdfError, ValueError, KeyError)
 
 
 class GoogleDriveService:
-    def __init__(self, client: GoogleDriveClient, drives: Sequence[str]) -> None:
+    def __init__(self, client: GoogleDriveClient, drives: Sequence[str], all_drives: bool) -> None:
         self.client = client
         self.allowed = frozenset(drives)
+        self.all_drives = all_drives
 
     async def list_drives(self) -> list[GoogleSharedDriveListItem]:
         return [
@@ -137,9 +157,9 @@ class GoogleDriveService:
             if self._visible(drive=drive.id)
         ]
 
-    async def search(self, search: GoogleDriveSearch) -> list[GoogleDriveFileListItem]:
+    async def search(self, search: GoogleDriveSearch) -> GoogleDriveSearchDetail:
         clauses = ["trashed = false"]
-        drives: list[str | None] = [*sorted(self.allowed)] if self.allowed else [None]
+        drives: list[str | None] = [None] if self.all_drives else [*sorted(self.allowed)]
 
         if search.drive is not None:
             self._require(drive=search.drive)
@@ -156,25 +176,33 @@ class GoogleDriveService:
 
         if search.folder is not None:
             folder = await self._folder(folder_id=search.folder)
+
+            if search.drive is not None and folder.drive_id != search.drive:
+                raise GoogleDriveFolderOutsideDriveError(name=folder.name, drive=search.drive)
+
             clauses.append(f"{_literal(value=folder.id)} in parents")
             drives = [folder.drive_id]
 
         order_by = None if search.text is not None else RECENT_FIRST
         found: list[GoogleApiFile] = []
+        incomplete = False
 
         for drive in drives:
-            found.extend(
-                await self.client.list_files(
-                    query=" and ".join(clauses), drive=drive, order_by=order_by, limit=search.limit
-                )
+            listed = await self.client.list_files(
+                query=" and ".join(clauses), drive=drive, order_by=order_by, limit=search.limit
             )
+            found.extend(listed.files)
+            incomplete = incomplete or listed.incomplete_search
 
         visible = [file for file in found if self._visible(drive=file.drive_id)]
 
         if len(drives) > 1 and order_by is not None:
             visible.sort(key=lambda file: file.modified_time or EARLIEST, reverse=True)
 
-        return [_item(file=file) for file in visible[: search.limit]]
+        return GoogleDriveSearchDetail(
+            files=[_item(file=file) for file in visible[: search.limit]],
+            incomplete=incomplete or len(visible) > search.limit,
+        )
 
     async def read(self, read: GoogleDriveFileRead) -> GoogleDriveFileDetail:
         file = await self._resolved(file_id=read.file)
@@ -184,9 +212,12 @@ class GoogleDriveService:
 
         extract = await self._extract(file=file)
         comments: list[GoogleDriveComment] = []
+        next_cursor = None
 
         if read.offset == 0:
-            comments = [*extract.comments, *await self._drive_comments(file=file)]
+            comments, next_cursor = await self._comment_page(
+                file=file, embedded=extract.comments, cursor=None
+            )
 
         end = read.offset + READ_LIMIT
 
@@ -197,8 +228,36 @@ class GoogleDriveService:
             offset=read.offset,
             next_offset=end if end < len(extract.text) else None,
             length=len(extract.text),
-            comments=comments[:COMMENT_LIMIT],
-            omitted_comments=max(0, len(comments) - COMMENT_LIMIT),
+            comments=comments,
+            next_comment_cursor=next_cursor,
+            notices=extract.notices,
+        )
+
+    async def comments(self, read: GoogleDriveCommentsRead) -> GoogleDriveCommentPage:
+        file = await self._resolved(file_id=read.file)
+
+        if file.mime_type == FOLDER_TYPE:
+            raise GoogleDriveFolderReadError(name=file.name)
+
+        embedded: list[GoogleDriveComment] = []
+        notices: list[str] = []
+
+        if not (read.cursor or "").startswith(DRIVE_CURSOR) and file.mime_type in EMBEDDED_TYPES:
+            try:
+                extract = await self._extract(file=file)
+                embedded = extract.comments
+                notices.extend(extract.notices)
+            except (
+                GoogleDriveParseError,
+                GoogleDriveFileTooLargeError,
+                GoogleDriveRequestError,
+                GoogleDriveUnreadableError,
+            ) as error:
+                notices.append(f"{EMBEDDED_UNREADABLE}: {error}")
+
+        comments, next_cursor = await self._comment_page(file=file, embedded=embedded, cursor=read.cursor)
+        return GoogleDriveCommentPage(
+            file=_item(file=file), comments=comments, next_cursor=next_cursor, notices=notices
         )
 
     async def download(
@@ -222,7 +281,9 @@ class GoogleDriveService:
             mime_type, extension = file.mime_type, ""
             data = await self.client.download(file_id=file.id)
 
-        path = download.path or posixpath.join("drive", _file_name(name=file.name, extension=extension))
+        path = download.path or posixpath.join(
+            "drive", file.id, _file_name(name=file.name, extension=extension)
+        )
         saved = await target.write(path=path, data=data)
 
         return GoogleDriveFileDownloadDetail(
@@ -284,7 +345,7 @@ class GoogleDriveService:
 
     async def _extract(self, file: GoogleApiFile) -> GoogleDriveExtract:
         if file.mime_type == DOCUMENT_TYPE:
-            return render_document(document=await self.client.get_document(file_id=file.id))
+            return await self._document(file=file)
 
         if file.mime_type == SPREADSHEET_TYPE:
             return render_spreadsheet(spreadsheet=await self.client.get_spreadsheet(file_id=file.id))
@@ -312,12 +373,46 @@ class GoogleDriveService:
 
         raise GoogleDriveUnreadableError(name=file.name, mime_type=file.mime_type)
 
-    async def _drive_comments(self, file: GoogleApiFile) -> list[GoogleDriveComment]:
-        return [
-            _drive_comment(comment=comment)
-            for comment in await self.client.list_comments(file_id=file.id)
-            if not comment.deleted
-        ]
+    async def _document(self, file: GoogleApiFile) -> GoogleDriveExtract:
+        try:
+            document = await self.client.get_document(file_id=file.id, suggestions=True, threads=True)
+            return render_document(document=document)
+        except GoogleDriveRequestError as error:
+            if error.status_code not in (BAD_REQUEST, FORBIDDEN):
+                raise
+
+        try:
+            document = await self.client.get_document(file_id=file.id, suggestions=True, threads=False)
+            return _noticed(extract=render_document(document=document), notice=HIDDEN_THREADS)
+        except GoogleDriveRequestError as error:
+            if error.status_code != FORBIDDEN:
+                raise
+
+        document = await self.client.get_document(file_id=file.id, suggestions=False, threads=False)
+        return _noticed(extract=render_document(document=document), notice=HIDDEN_SUGGESTIONS)
+
+    async def _comment_page(
+        self, file: GoogleApiFile, embedded: list[GoogleDriveComment], cursor: str | None
+    ) -> tuple[list[GoogleDriveComment], str | None]:
+        if cursor is not None and cursor.startswith(DRIVE_CURSOR):
+            return await self._drive_comments(file=file, page=cursor.removeprefix(DRIVE_CURSOR))
+
+        offset = 0 if cursor is None else int(cursor.removeprefix(EMBEDDED_CURSOR))
+        end = offset + COMMENT_LIMIT
+
+        if end < len(embedded):
+            return embedded[offset:end], f"{EMBEDDED_CURSOR}{end}"
+
+        drive, next_cursor = await self._drive_comments(file=file, page=None)
+        return [*embedded[offset:end], *drive], next_cursor
+
+    async def _drive_comments(
+        self, file: GoogleApiFile, page: str | None
+    ) -> tuple[list[GoogleDriveComment], str | None]:
+        listed = await self.client.list_comments(file_id=file.id, page=page)
+        comments = [_drive_comment(comment=comment) for comment in listed.comments if not comment.deleted]
+        token = listed.next_page_token
+        return comments, None if token is None else f"{DRIVE_CURSOR}{token}"
 
     async def _folder(self, folder_id: str) -> GoogleApiFile:
         folder = await self._resolved(file_id=folder_id)
@@ -358,7 +453,7 @@ class GoogleDriveService:
             raise GoogleDriveFileTooLargeError(name=file.name, size=file.size, limit=limit)
 
     def _visible(self, drive: str | None) -> bool:
-        return not self.allowed or drive in self.allowed
+        return self.all_drives or drive in self.allowed
 
 
 def _drive_comment(comment: GoogleApiCommentDetail) -> GoogleDriveComment:
@@ -383,6 +478,10 @@ def _drive_comment(comment: GoogleApiCommentDetail) -> GoogleDriveComment:
     )
 
 
+def _noticed(extract: GoogleDriveExtract, notice: str) -> GoogleDriveExtract:
+    return extract.model_copy(update={"notices": [*extract.notices, notice]})
+
+
 def _textual(mime_type: str) -> bool:
     return mime_type.startswith("text/") or mime_type in TEXT_TYPES
 
@@ -393,10 +492,7 @@ def _literal(value: str) -> str:
 
 
 def _file_name(name: str, extension: str) -> str:
-    cleaned = "".join(
-        "_" if character in UNSAFE_CHARACTERS or ord(character) < CONTROL_LIMIT else character
-        for character in name
-    )
+    cleaned = "".join(_safe_character(character=character) for character in name)
     cleaned = cleaned.strip().lstrip(".") or "file"
 
     if extension and not cleaned.lower().endswith(extension):

@@ -41,6 +41,13 @@ class GoogleDriveNotFolderError(TanukiError):
         self.name = name
 
 
+class GoogleDriveFolderOutsideDriveError(TanukiError):
+    def __init__(self, name: str, drive: str) -> None:
+        super().__init__(f"folder {name!r} isn't in shared drive {drive!r}; search with only one of them")
+        self.name = name
+        self.drive = drive
+
+
 class GoogleDriveFolderReadError(TanukiError):
     def __init__(self, name: str) -> None:
         super().__init__(f"{name!r} is a folder; search Google Drive with it as the folder to list it")

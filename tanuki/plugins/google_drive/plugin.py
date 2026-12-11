@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -12,13 +13,14 @@ from tanuki.lib.plugin import ActiveConnection, IntegrationPlugin, PluginTurn
 from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.plugins.google_drive.auth import GoogleServiceAccount, GoogleTokens
-from tanuki.plugins.google_drive.client import GoogleDriveClient
+from tanuki.plugins.google_drive.client import HTTP_LOGGER, GoogleDriveClient, GoogleQueryFilter
 from tanuki.plugins.google_drive.events import (
     GoogleDocCreated,
     GoogleDriveCommentAdded,
     GoogleDriveFileUpdated,
     GoogleDriveFileUploaded,
 )
+from tanuki.plugins.google_drive.pdf import PDF_LOGGER
 from tanuki.plugins.google_drive.schema import (
     PLUGIN_NAME,
     GoogleDriveBotSettings,
@@ -77,6 +79,12 @@ class GoogleDrivePlugin(
     @asynccontextmanager
     @override
     async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+        requests = logging.getLogger(HTTP_LOGGER)
+        redaction = GoogleQueryFilter()
+        requests.addFilter(redaction)
+        parser = logging.getLogger(PDF_LOGGER)
+        parser_level = parser.level
+        parser.setLevel(logging.CRITICAL)
         self.tokens = GoogleTokens(
             token_url=self.oauth_url,
             margin=timedelta(seconds=runtime.settings.turn_timeout) + TOKEN_SLACK,
@@ -86,6 +94,8 @@ class GoogleDrivePlugin(
             yield
         finally:
             self.tokens = None
+            requests.removeFilter(redaction)
+            parser.setLevel(parser_level)
 
     @asynccontextmanager
     @override
@@ -106,6 +116,7 @@ class GoogleDrivePlugin(
             service = GoogleDriveService(
                 client=GoogleDriveClient(http=http, tokens=self._started(), account=account),
                 drives=connection.bot_settings.drives,
+                all_drives=connection.bot_settings.all_drives,
             )
             tools: list[Tool] = [GoogleDriveReadTool(service=service)]
 
@@ -119,6 +130,7 @@ class GoogleDrivePlugin(
                     subject=settings.subject,
                     client_email=connection.credential.client_email,
                     drives=connection.bot_settings.drives,
+                    all_drives=connection.bot_settings.all_drives,
                     read_only=settings.read_only,
                 ),
             )

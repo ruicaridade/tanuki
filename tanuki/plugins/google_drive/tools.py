@@ -13,6 +13,8 @@ from tanuki.plugins.google_drive.schema import (
     GoogleDocCreate,
     GoogleDriveCommentCreate,
     GoogleDriveCommentDetail,
+    GoogleDriveCommentPage,
+    GoogleDriveCommentsRead,
     GoogleDriveFileDetail,
     GoogleDriveFileDownload,
     GoogleDriveFileDownloadDetail,
@@ -21,6 +23,7 @@ from tanuki.plugins.google_drive.schema import (
     GoogleDriveFileUpdate,
     GoogleDriveFileUpload,
     GoogleDriveSearch,
+    GoogleDriveSearchDetail,
     GoogleSharedDriveListItem,
 )
 from tanuki.plugins.google_drive.service import GoogleDriveService
@@ -41,19 +44,31 @@ class GoogleDriveReadTool(Tool):
         "Search Google Drive by words in file names and contents, name, kind, folder or shared drive. "
         "Without words, returns the most recently modified files first; with a folder alone, lists it."
     )
-    async def search_google_drive(self, search: GoogleDriveSearch) -> list[GoogleDriveFileListItem]:
+    async def search_google_drive(self, search: GoogleDriveSearch) -> GoogleDriveSearchDetail:
         return await self.service.search(search=search)
 
     @tool(
         "Read a Google Drive file as text with every comment, reply, note and suggestion: Google Docs, "
         "Sheets (every sheet, with row numbers and column letters) and Slides (with speaker notes), Word, "
-        "Excel and PowerPoint files, PDFs and text files. In the text, <ins> and <del> mark suggested or "
-        "tracked insertions and deletions, with their author and date when the file records them, and "
-        '<comment id="..."> marks the text a comment is anchored to. Comments come with the first part; '
-        "long files come in parts, so pass next_offset to go on."
+        "Excel and PowerPoint files, PDFs and text files, with headers, footers and footnotes. In the text, "
+        "<ins> and <del> mark suggested or tracked insertions and deletions, including table rows and "
+        "cells, <format> suggested or tracked formatting changes (its change attribute says what changes) "
+        "and ¶ an inserted or deleted paragraph break, with their author and date when the file records "
+        "them; <textbox> holds a text box's contents; Excel's tracked changes come last. "
+        '<comment id="..."> marks the text a comment is anchored to, and a Google Doc suggestion\'s '
+        "discussion comes as a comment of kind suggestion. Comments come with the first part, "
+        "and when there are more, read_google_drive_comments gives the rest from next_comment_cursor. "
+        "Long files come in parts, so pass next_offset to go on. Notices say what Google withheld."
     )
     async def read_google_drive_file(self, read: GoogleDriveFileRead) -> GoogleDriveFileDetail:
         return await self.service.read(read=read)
+
+    @tool(
+        "Read a Google Drive file's comments, notes and annotations without its text, or more of them from "
+        "next_comment_cursor or next_cursor. Notices say what couldn't be read."
+    )
+    async def read_google_drive_comments(self, read: GoogleDriveCommentsRead) -> GoogleDriveCommentPage:
+        return await self.service.comments(read=read)
 
     @tool(
         "Save a Google Drive file into your workspace, to work on it with your shell or send it to someone. "

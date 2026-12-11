@@ -1,5 +1,5 @@
 ## Google Drive
-- You can search and read Google Drive {% if subject %}as {{ subject }}{% else %}files shared with the service account {{ client_email }}{% endif %}{% if drives %}, limited to the shared drives {{ drives | join(", ") }}{% endif %}.
+- You can search and read Google Drive {% if subject %}as {{ subject }}{% else %}files shared with the service account {{ client_email }}{% endif %}{% if not all_drives %}, limited to the shared drives {{ drives | join(", ") if drives else "an admin lists in your Google Drive settings, and none are listed yet" }}{% endif %}.
 - Find files with search_google_drive, then read them. Reading a file gives you its comments, notes and suggested or tracked changes too. Link files by their url.
 - download_google_drive_file saves a file into your workspace, as Word, Excel or PowerPoint for Google files, so you can work on it with your shell or send it to someone.
 {% if read_only %}

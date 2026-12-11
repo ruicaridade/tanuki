@@ -9,6 +9,7 @@ from tanuki.schema.base import Schema
 
 PLUGIN_NAME = "google_drive"
 EMAIL_PATTERN = r"^[^@\s]{1,64}@[^@\s]{1,255}$"
+COMMENT_CURSOR = r"^(embedded:[0-9]{1,9}|drive:[^\s]{1,2000})$"
 
 GoogleDriveId = Annotated[
     str,
@@ -65,9 +66,18 @@ class GoogleDriveBotSettings(Schema):
         list[GoogleDriveId],
         Field(
             default_factory=list,
-            description="Shared drive ids the bot may use; empty means everything the connection can see",
+            description="Shared drive ids the bot may use; with none and all_drives off, it can use nothing",
         ),
     ]
+    all_drives: Annotated[
+        bool,
+        Field(
+            description=(
+                "Let the bot use everything the connection can see, including My Drive and files shared "
+                "with it, instead of only the listed shared drives"
+            )
+        ),
+    ] = False
 
 
 class GoogleDriveFileKind(StrEnum):
@@ -102,6 +112,14 @@ class GoogleDriveFileRead(Schema):
     ] = 0
 
 
+class GoogleDriveCommentsRead(Schema):
+    file: GoogleDriveId
+    cursor: Annotated[
+        Annotated[str, StringConstraints(pattern=COMMENT_CURSOR)] | None,
+        Field(description="Where to go on from, as next_comment_cursor or next_cursor gives it"),
+    ] = None
+
+
 class GoogleDocCreate(Schema):
     name: Annotated[str, StringConstraints(min_length=1, max_length=200)]
     folder: Annotated[GoogleDriveId, Field(description="The folder to create the document in")]
@@ -132,11 +150,20 @@ class GoogleDriveFileListItem(Schema):
     folder: str | None
 
 
+class GoogleDriveSearchDetail(Schema):
+    files: list[GoogleDriveFileListItem]
+    incomplete: Annotated[
+        bool,
+        Field(description="Google Drive has more matches or didn't search everywhere; narrow the search"),
+    ]
+
+
 class GoogleDriveCommentKind(StrEnum):
     DRIVE_COMMENT = "drive_comment"
     COMMENT = "comment"
     NOTE = "note"
     ANNOTATION = "annotation"
+    SUGGESTION = "suggestion"
 
 
 class GoogleDriveReply(Schema):
@@ -155,6 +182,7 @@ class GoogleDriveComment(Schema):
     quoted: str | None = None
     location: str | None = None
     resolved: bool | None = None
+    status: str | None = None
     replies: Annotated[list[GoogleDriveReply], Field(default_factory=list)]
 
 
@@ -162,6 +190,7 @@ class GoogleDriveExtract(Schema):
     format: str
     text: str
     comments: Annotated[list[GoogleDriveComment], Field(default_factory=list)]
+    notices: Annotated[list[str], Field(default_factory=list)]
 
 
 class GoogleDriveFileDetail(Schema):
@@ -172,7 +201,15 @@ class GoogleDriveFileDetail(Schema):
     next_offset: int | None
     length: int
     comments: list[GoogleDriveComment]
-    omitted_comments: int
+    next_comment_cursor: str | None
+    notices: list[str]
+
+
+class GoogleDriveCommentPage(Schema):
+    file: GoogleDriveFileListItem
+    comments: list[GoogleDriveComment]
+    next_cursor: str | None
+    notices: list[str]
 
 
 class GoogleDriveFileDownload(Schema):
@@ -180,7 +217,7 @@ class GoogleDriveFileDownload(Schema):
     path: Annotated[
         str | None,
         StringConstraints(min_length=1, max_length=500),
-        Field(description="Where to save it in your workspace; defaults to drive/<file name>"),
+        Field(description="Where to save it in your workspace; defaults to drive/<file id>/<file name>"),
     ] = None
     pdf: Annotated[
         bool,
