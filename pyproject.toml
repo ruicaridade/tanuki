@@ -44,6 +44,9 @@ oidc = [
 aws = [
   "aiobotocore>=3.10",
 ]
+datadog = [
+    "httpx2>=2.18",
+]
 
 [dependency-groups]
 dev = [

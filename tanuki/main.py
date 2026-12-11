@@ -7,6 +7,7 @@ from tanuki.plugins.bedrock.choices import BedrockChoice, ReasoningStyle
 from tanuki.plugins.bedrock.plugin import BedrockPlugin
 from tanuki.plugins.browser.plugin import BrowserPlugin
 from tanuki.plugins.code_interpreter.plugin import CodeInterpreterPlugin
+from tanuki.plugins.datadog.plugin import DatadogPlugin
 from tanuki.plugins.memory.plugin import MemoryPlugin
 from tanuki.plugins.oidc.plugin import OidcPlugin
 from tanuki.plugins.slack.plugin import SlackPlugin
@@ -236,6 +237,7 @@ def build_tanuki() -> Tanuki:
     tanuki.register(plugin=MemoryPlugin())
     tanuki.register(plugin=SlackPlugin())
     tanuki.register(plugin=BrowserPlugin())
+    tanuki.register(plugin=DatadogPlugin())
     return tanuki
 
 

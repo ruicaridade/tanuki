@@ -1378,6 +1378,9 @@ browser = [
 code-interpreter = [
     { name = "aiobotocore" },
 ]
+datadog = [
+    { name = "httpx2" },
+]
 oidc = [
     { name = "pyjwt", extra = ["crypto"] },
 ]
@@ -1403,6 +1406,7 @@ requires-dist = [
     { name = "asyncpg", specifier = ">=0.32.0" },
     { name = "cryptography", specifier = ">=51.0.1" },
     { name = "fastapi", specifier = ">=0.165" },
+    { name = "httpx2", marker = "extra == 'datadog'", specifier = ">=2.18" },
     { name = "jinja2", specifier = ">=3.1.6" },
     { name = "opentelemetry-api", specifier = ">=1.45.3" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45.3" },
@@ -1419,7 +1423,7 @@ requires-dist = [
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55" },
 ]
-provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws"]
+provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog"]
 
 [package.metadata.requires-dev]
 dev = [

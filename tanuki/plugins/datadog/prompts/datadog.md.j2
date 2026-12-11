@@ -1,0 +1,8 @@
+## Datadog
+- Your datadog_ tools read logs, spans, traces, metrics, monitors and Error Tracking issues on {{ site }}. They only read; you can't change anything in Datadog.
+{% if service or env %}
+- Searches of logs, spans and errors default to{% if service %} service:{{ service }}{% endif %}{% if env %} env:{{ env }}{% endif %}. Name another service or env in the query to override, or use service:* to search all. Metric and monitor queries aren't filtered; add the tags yourself.
+{% endif %}
+- To investigate an error, find it in logs or Error Tracking, follow its trace_id into the trace, then check metrics and monitors around that time.
+- Start with narrow time ranges and small limits. When a result says truncated, narrow the query rather than raising the limit.
+- Cite times in UTC with the service and env you looked at.
