@@ -36,4 +36,8 @@ class SubscriptionHooks(HookSource):
         async def run(event: Event, context: HookContext) -> None:
             await self.turns.request_turn(subscription_id=subscription_id, event=event, context=context)
 
-        return Hook(name=f"{PREFIX}{subscription_id}", run=run)
+        def conversation(event: Event) -> str:
+            key = event.conversation_key if isinstance(event, Conversational) else event.id
+            return f"{PREFIX}{subscription_id}:{key}"
+
+        return Hook(name=f"{PREFIX}{subscription_id}", run=run, partition=conversation)

@@ -100,7 +100,12 @@ class TurnHooks(Hooks):
             return
 
         if origin is None:
-            await self._fail(event=event, context=context, reason=ORIGIN_MISSING)
+            await self._fail(
+                event=event,
+                context=context,
+                reason=ORIGIN_MISSING,
+                speaker_user_id=event.initiator_user_id,
+            )
             return
 
         if origin.hops >= self.runtime.settings.hop_limit:
@@ -153,7 +158,12 @@ class TurnHooks(Hooks):
             if not context.final_attempt and not (isinstance(error, BotTurnError) and error.acted):
                 raise
 
-            await self._fail(event=event, context=context, reason=str(error) or type(error).__name__)
+            await self._fail(
+                event=event,
+                context=context,
+                reason=str(error) or type(error).__name__,
+                speaker_user_id=tools.speaker_user_id,
+            )
             return
 
         await context.events.emit(
@@ -331,7 +341,13 @@ class TurnHooks(Hooks):
             ),
         )
 
-    async def _fail(self, event: BotTurnRequested, context: HookContext, reason: str) -> None:
+    async def _fail(
+        self,
+        event: BotTurnRequested,
+        context: HookContext,
+        reason: str,
+        speaker_user_id: UUID | None,
+    ) -> None:
         await context.events.emit(
             event=BotTurnFailed(
                 key=f"{BotTurnFailed.type}:{event.id}",
@@ -342,7 +358,7 @@ class TurnHooks(Hooks):
                 origin_plugin=event.origin_plugin,
                 conversation_key=event.conversation_key,
                 delivery=event.delivery,
-                initiator_user_id=event.initiator_user_id,
+                initiator_user_id=speaker_user_id,
                 reason=reason,
             ),
         )
