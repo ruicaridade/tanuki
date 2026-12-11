@@ -1,0 +1,168 @@
+from typing import ClassVar
+from uuid import UUID
+
+from tanuki.plugins.google_drive.events import (
+    GoogleDocCreated,
+    GoogleDriveCommentAdded,
+    GoogleDriveFileReference,
+    GoogleDriveFileUpdated,
+    GoogleDriveFileUploaded,
+)
+from tanuki.plugins.google_drive.schema import (
+    PLUGIN_NAME,
+    GoogleDocCreate,
+    GoogleDriveCommentCreate,
+    GoogleDriveCommentDetail,
+    GoogleDriveCommentPage,
+    GoogleDriveCommentsRead,
+    GoogleDriveFileDetail,
+    GoogleDriveFileDownload,
+    GoogleDriveFileDownloadDetail,
+    GoogleDriveFileListItem,
+    GoogleDriveFileRead,
+    GoogleDriveFileUpdate,
+    GoogleDriveFileUpload,
+    GoogleDriveSearch,
+    GoogleDriveSearchDetail,
+    GoogleSharedDriveListItem,
+)
+from tanuki.plugins.google_drive.service import GoogleDriveService
+from tanuki.tools.base import Tool, ToolContext, tool
+
+
+class GoogleDriveReadTool(Tool):
+    plugin: ClassVar[str] = PLUGIN_NAME
+
+    def __init__(self, service: GoogleDriveService) -> None:
+        self.service = service
+
+    @tool("List the Google shared drives you can use.")
+    async def list_google_shared_drives(self) -> list[GoogleSharedDriveListItem]:
+        return await self.service.list_drives()
+
+    @tool(
+        "Search Google Drive by words in file names and contents, name, kind, folder or shared drive. "
+        "Without words, returns the most recently modified files first; with a folder alone, lists it."
+    )
+    async def search_google_drive(self, search: GoogleDriveSearch) -> GoogleDriveSearchDetail:
+        return await self.service.search(search=search)
+
+    @tool(
+        "Read a Google Drive file as text with every comment, reply, note and suggestion: Google Docs, "
+        "Sheets (every sheet, with row numbers and column letters) and Slides (with speaker notes), Word, "
+        "Excel and PowerPoint files, PDFs and text files, with headers, footers and footnotes. In the text, "
+        "<ins> and <del> mark suggested or tracked insertions and deletions, including table rows and "
+        "cells, <format> suggested or tracked formatting changes (its change attribute says what changes) "
+        "and ¶ an inserted or deleted paragraph break, with their author and date when the file records "
+        "them; <textbox> holds a text box's contents; Excel's tracked changes come last. "
+        '<comment id="..."> marks the text a comment is anchored to, and a Google Doc suggestion\'s '
+        "discussion comes as a comment of kind suggestion. Comments come with the first part, "
+        "and when there are more, read_google_drive_comments gives the rest from next_comment_cursor. "
+        "Long files come in parts, so pass next_offset to go on. Notices say what Google withheld."
+    )
+    async def read_google_drive_file(self, read: GoogleDriveFileRead) -> GoogleDriveFileDetail:
+        return await self.service.read(read=read)
+
+    @tool(
+        "Read a Google Drive file's comments, notes and annotations without its text, or more of them from "
+        "next_comment_cursor or next_cursor. Notices say what couldn't be read."
+    )
+    async def read_google_drive_comments(self, read: GoogleDriveCommentsRead) -> GoogleDriveCommentPage:
+        return await self.service.comments(read=read)
+
+    @tool(
+        "Save a Google Drive file into your workspace, to work on it with your shell or send it to someone. "
+        "Google Docs, Sheets and Slides are saved as Word, Excel and PowerPoint files, or as PDF."
+    )
+    async def download_google_drive_file(
+        self, download: GoogleDriveFileDownload, context: ToolContext
+    ) -> GoogleDriveFileDownloadDetail:
+        return await self.service.download(download=download, workspace=context.workspace)
+
+
+class GoogleDriveWriteTool(Tool):
+    plugin: ClassVar[str] = PLUGIN_NAME
+
+    def __init__(self, service: GoogleDriveService, connection_id: UUID) -> None:
+        self.service = service
+        self.connection_id = connection_id
+
+    @tool(
+        "Upload a file from your workspace to a Google Drive folder, optionally converting it to a Google "
+        "Doc, Sheet or Slides. Upload only when someone asks."
+    )
+    async def upload_google_drive_file(
+        self, upload: GoogleDriveFileUpload, context: ToolContext
+    ) -> GoogleDriveFileListItem:
+        uploaded = await self.service.upload(upload=upload, workspace=context.workspace)
+
+        await context.events.emit(
+            event=GoogleDriveFileUploaded(
+                key=f"{GoogleDriveFileUploaded.type}:{self.connection_id}:{uploaded.id}",
+                bot_id=context.bot.id,
+                connection_id=self.connection_id,
+                file=_reference(file=uploaded),
+                folder=upload.folder,
+                uploaded_by=context.initiator_user_id,
+            )
+        )
+        return uploaded
+
+    @tool(
+        "Replace a Google Drive file's contents with a file from your workspace, keeping its link, sharing "
+        "and comments, and adding a version to its history. Replace only when someone asks."
+    )
+    async def update_google_drive_file(
+        self, update: GoogleDriveFileUpdate, context: ToolContext
+    ) -> GoogleDriveFileListItem:
+        updated = await self.service.update(update=update, workspace=context.workspace)
+
+        await context.events.emit(
+            event=GoogleDriveFileUpdated(
+                bot_id=context.bot.id,
+                connection_id=self.connection_id,
+                file=_reference(file=updated),
+                updated_by=context.initiator_user_id,
+            )
+        )
+        return updated
+
+    @tool("Create a Google Doc from Markdown in a folder. Create documents only when someone asks.")
+    async def create_google_doc(
+        self, create: GoogleDocCreate, context: ToolContext
+    ) -> GoogleDriveFileListItem:
+        document = await self.service.create_document(create=create)
+
+        await context.events.emit(
+            event=GoogleDocCreated(
+                key=f"{GoogleDocCreated.type}:{self.connection_id}:{document.id}",
+                bot_id=context.bot.id,
+                connection_id=self.connection_id,
+                document=_reference(file=document),
+                folder=create.folder,
+                created_by=context.initiator_user_id,
+            )
+        )
+        return document
+
+    @tool("Add a comment to a Google Drive file. Comment only when someone asks.")
+    async def add_google_drive_comment(
+        self, comment: GoogleDriveCommentCreate, context: ToolContext
+    ) -> GoogleDriveCommentDetail:
+        created = await self.service.add_comment(comment=comment)
+
+        await context.events.emit(
+            event=GoogleDriveCommentAdded(
+                key=f"{GoogleDriveCommentAdded.type}:{self.connection_id}:{created.file.id}:{created.id}",
+                bot_id=context.bot.id,
+                connection_id=self.connection_id,
+                file=_reference(file=created.file),
+                comment_id=created.id,
+                added_by=context.initiator_user_id,
+            )
+        )
+        return created
+
+
+def _reference(file: GoogleDriveFileListItem) -> GoogleDriveFileReference:
+    return GoogleDriveFileReference(id=file.id, name=file.name, url=file.url)

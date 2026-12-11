@@ -53,6 +53,12 @@ github = [
     "pydantic-ai-slim[mcp]>=2.79",
     "pyjwt[crypto]>=2.10",
 ]
+google-drive = [
+    "defusedxml>=0.7",
+    "httpx2>=2.18",
+    "pyjwt[crypto]>=2.10",
+    "pypdf>=7.3.1",
+]
 linear = [
     "httpx2>=2.18",
     "pydantic-ai-slim[mcp]>=2.79",
@@ -65,6 +71,7 @@ dev = [
   "ruff>=0.17",
   "ty>=1.1",
   "types-aiobotocore[bedrock-agentcore,bedrock-agentcore-control,logs,s3,sts]>=3.10",
+  "types-defusedxml>=0.7.0.20260504",
 ]
 
 [build-system]
