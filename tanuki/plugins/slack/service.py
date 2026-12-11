@@ -445,10 +445,9 @@ class SlackService(
             raise SlackEventError from error
 
         if isinstance(envelope, SlackUrlVerification):
-            return envelope
-
-        if timestamp is None or signature is None or not timestamp.isdigit():
-            raise SlackSignatureError
+            return await self._verify_challenge(
+                challenge=envelope, body=body, timestamp=timestamp, signature=signature
+            )
 
         if not await slack.exists_slack_app_for_app_id(db=self.db, app_id=envelope.api_app_id):
             raise SlackSignatureError
@@ -458,12 +457,31 @@ class SlackService(
         if slack_app.signing_secret_sealed is None or slack_app.workspace.team_id != envelope.team_id:
             raise SlackSignatureError
 
-        verifier = SignatureVerifier(signing_secret=self.secrets.open(sealed=slack_app.signing_secret_sealed))
-
-        if not verifier.is_valid(body=body, timestamp=timestamp, signature=signature):
+        if not self._signed(
+            sealed=slack_app.signing_secret_sealed, body=body, timestamp=timestamp, signature=signature
+        ):
             raise SlackSignatureError
 
         return envelope
+
+    async def _verify_challenge(
+        self, challenge: SlackUrlVerification, body: bytes, timestamp: str | None, signature: str | None
+    ) -> SlackUrlVerification:
+        if await slack.exists_pending_slack_app(db=self.db):
+            return challenge
+
+        for sealed in await slack.list_slack_app_signing_secrets(db=self.db):
+            if self._signed(sealed=sealed, body=body, timestamp=timestamp, signature=signature):
+                return challenge
+
+        raise SlackSignatureError
+
+    def _signed(self, sealed: str, body: bytes, timestamp: str | None, signature: str | None) -> bool:
+        if timestamp is None or signature is None or not timestamp.isdigit():
+            return False
+
+        verifier = SignatureVerifier(signing_secret=self.secrets.open(sealed=sealed))
+        return verifier.is_valid(body=body, timestamp=timestamp, signature=signature)
 
     @override
     async def read_callback(self, callback: SlackEventCallback) -> Event | None:
