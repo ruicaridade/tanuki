@@ -1,8 +1,10 @@
 import re
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import ClassVar, override
+from typing import Annotated, ClassVar, override
 from uuid import UUID
+
+from pydantic import Field
 
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
 from tanuki.schema.avatar import BotAvatar
@@ -13,6 +15,16 @@ PLUGIN_NAME = "slack"
 DIRECT_CHANNEL = "im"
 PUBLIC_CHANNEL = "channel"
 MENTION_PATTERN = re.compile(r"<@([UW][A-Z0-9]+)(?:\|[^>]*)?>")
+
+
+class SlackAttachment(Schema):
+    file_id: str
+    name: str
+    mimetype: str | None
+    size: int | None
+    url: str | None
+    path: str | None
+    skipped: str | None
 
 
 class SlackMessageReceived(Conversational):
@@ -31,6 +43,7 @@ class SlackMessageReceived(Conversational):
     mentioned_user_ids: list[str]
     is_thread_reply: bool
     text: str
+    files: Annotated[list[SlackAttachment], Field(default_factory=list)]
 
     @property
     def thread_root(self) -> str | None:
@@ -83,6 +96,18 @@ class SlackMessageRequested(Event):
     thread_ts: str | None
     text: str
     initiator_user_id: UUID | None = None
+
+
+class SlackFileShared(Event):
+    type: ClassVar[str] = "slack.file.shared"
+
+    bot_id: UUID
+    team_id: str
+    channel_id: str
+    thread_ts: str | None
+    file_id: str
+    name: str
+    size: int
 
 
 class SlackAppInstalled(Event):

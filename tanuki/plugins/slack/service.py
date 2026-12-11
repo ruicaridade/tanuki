@@ -1,12 +1,13 @@
 import hashlib
 import logging
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import override
 from urllib.parse import urlencode
 from uuid import UUID
 
 from pydantic import AnyHttpUrl, ValidationError
+from pydantic_ai.workspaces import Workspace, WorkspaceBackend
 from slack_sdk.signature import SignatureVerifier
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +21,7 @@ from tanuki.plugins.slack.errors import (
     SlackApiCallError,
     SlackAppMissingError,
     SlackEventError,
+    SlackFileError,
     SlackGrantError,
     SlackInstallError,
     SlackNotConfiguredError,
@@ -38,6 +40,7 @@ from tanuki.plugins.slack.events import (
     SlackAppRequested,
     SlackAppUninstalled,
     SlackAvatarPreviewRequested,
+    SlackFileShared,
     SlackMessagePosted,
     SlackMessageReceived,
     SlackMessageRequested,
@@ -50,6 +53,7 @@ from tanuki.plugins.slack.events import (
     mentioned_users,
     message_key,
 )
+from tanuki.plugins.slack.files import FILE_LIMIT, describe_size, read_attachments, read_file, write_file
 from tanuki.plugins.slack.models import SlackApp, SlackWorkspace
 from tanuki.plugins.slack.proto import (
     SlackApiProtocol,
@@ -65,6 +69,8 @@ from tanuki.plugins.slack.schema import (
     SlackAppStatus,
     SlackEnvelope,
     SlackEventCallback,
+    SlackFileCreate,
+    SlackFileSharedDetail,
     SlackManifest,
     SlackManifestAppHome,
     SlackManifestBotUser,
@@ -77,6 +83,7 @@ from tanuki.plugins.slack.schema import (
     SlackMessageCreate,
     SlackThreadExcerpt,
     SlackTokenRotation,
+    SlackUnsavedFile,
     SlackUrlVerification,
     SlackWorkspaceCreate,
 )
@@ -110,6 +117,7 @@ BOT_SCOPES = (
     "app_mentions:read",
     "channels:history",
     "chat:write",
+    "files:read",
     "files:write",
     "groups:history",
     "im:history",
@@ -333,13 +341,14 @@ class SlackService(
         image = await render_avatar(avatar=request.avatar, size=PREVIEW_SIZE)
 
         try:
-            await self.api.upload_image(
+            await self.api.upload_file(
                 token=self._bot_token(slack_app=slack_app),
                 channel=request.channel_id,
                 thread_ts=request.thread_ts,
-                image=image,
+                content=image,
                 filename=PREVIEW_FILENAME,
                 title=request.title,
+                alt_text=request.title,
             )
         except SlackApiCallError as error:
             logger.warning(
@@ -539,6 +548,7 @@ class SlackService(
             mentioned_user_ids=mentioned_users(text=body.text),
             is_thread_reply=body.thread_ts is not None and body.thread_ts != body.ts,
             text=body.text,
+            files=read_attachments(ts=body.ts, files=body.files),
         )
 
         if author is None:
@@ -556,9 +566,49 @@ class SlackService(
                 template=CONTEXT_TEMPLATE, team_id=message.team_id, bot_user_id=slack_app.bot_user_id
             ),
             text=render(
-                template=MESSAGE_TEMPLATE, message=message, earlier=excerpt.messages, omitted=excerpt.omitted
+                template=MESSAGE_TEMPLATE,
+                message=message,
+                earlier=excerpt.messages,
+                omitted=excerpt.omitted,
+                describe_size=describe_size,
             ),
         )
+
+    @override
+    async def save_attachments(
+        self, bot: Bot, message: SlackMessageReceived, workspace: WorkspaceBackend | None
+    ) -> list[SlackUnsavedFile]:
+        pending = [attachment for attachment in message.files if attachment.path is not None]
+
+        if not pending:
+            return []
+
+        if workspace is None:
+            return [
+                SlackUnsavedFile(name=attachment.name, reason="you have no workspace to save files in")
+                for attachment in pending
+            ]
+
+        slack_app = await self._require_app(bot_id=bot.id, team_id=message.team_id)
+        token = self._bot_token(slack_app=slack_app)
+        files = Workspace(workspace)
+        unsaved: list[SlackUnsavedFile] = []
+
+        for attachment in pending:
+            if attachment.url is None or attachment.path is None:
+                continue
+
+            try:
+                data = await self.api.download_file(token=token, url=attachment.url, limit=FILE_LIMIT)
+                await write_file(workspace=files, path=attachment.path, data=data)
+            except (SlackApiCallError, SlackFileError) as error:
+                logger.warning(
+                    "slack attachment not saved",
+                    extra={"app_id": slack_app.app_id, "file_id": attachment.file_id, "reason": error.reason},
+                )
+                unsaved.append(SlackUnsavedFile(name=attachment.name, reason=error.reason))
+
+        return unsaved
 
     @override
     async def check_observation(self, bot: Bot, event_filter: SubscriptionFilter) -> str | None:
@@ -784,6 +834,54 @@ class SlackService(
             logger.warning(
                 "slack reaction failed", extra={"app_id": slack_app.app_id, "reason": error.reason}
             )
+
+    @override
+    async def share_file(
+        self, bot: Bot, origin: Event | None, workspace: WorkspaceBackend | None, upload: SlackFileCreate
+    ) -> SlackFileSharedDetail:
+        if not isinstance(origin, SlackMessageReceived):
+            raise SlackTargetError(
+                reason="files can only be shared in the Slack conversation you're answering"
+            )
+
+        if workspace is None:
+            raise SlackFileError(reason="you have no workspace to share files from")
+
+        slack_app = await self._require_app(bot_id=bot.id, team_id=origin.team_id)
+        data = await read_file(workspace=Workspace(workspace), path=upload.path, limit=FILE_LIMIT)
+        name = PurePosixPath(upload.path.replace("\\", "/")).name
+
+        try:
+            uploaded = await self.api.upload_file(
+                token=self._bot_token(slack_app=slack_app),
+                channel=origin.channel_id,
+                thread_ts=origin.thread_root,
+                content=data,
+                filename=name,
+                title=upload.title or name,
+                comment=upload.text,
+            )
+        except SlackApiCallError as error:
+            raise SlackFileError(reason=f"Slack refused the upload: {error.reason}") from error
+
+        await self.events.emit(
+            event=SlackFileShared(
+                bot_id=bot.id,
+                team_id=origin.team_id,
+                channel_id=origin.channel_id,
+                thread_ts=origin.thread_root,
+                file_id=uploaded.id,
+                name=name,
+                size=len(data),
+            )
+        )
+        return SlackFileSharedDetail(
+            file_id=uploaded.id,
+            name=name,
+            size=len(data),
+            channel_id=origin.channel_id,
+            thread_ts=origin.thread_root,
+        )
 
     @override
     async def plan_message(

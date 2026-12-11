@@ -1,6 +1,8 @@
 from collections.abc import Awaitable
 from typing import override
+from urllib.parse import urlsplit
 
+import httpx2
 from aiohttp import ClientError
 from pydantic import ValidationError
 from slack_sdk.errors import SlackApiError, SlackClientError
@@ -8,6 +10,7 @@ from slack_sdk.web.async_client import AsyncWebClient
 from slack_sdk.web.async_slack_response import AsyncSlackResponse
 
 from tanuki.plugins.slack.errors import SlackApiCallError
+from tanuki.plugins.slack.files import describe_size
 from tanuki.plugins.slack.proto import SlackApiProtocol
 from tanuki.plugins.slack.schema import (
     SlackAppCreation,
@@ -20,15 +23,20 @@ from tanuki.plugins.slack.schema import (
     SlackReplies,
     SlackThreadMessage,
     SlackTokenRotation,
+    SlackUploadedFile,
+    SlackUploadedFiles,
 )
 
 REPLIES_PAGE_SIZE = 200
 REPLIES_PAGE_LIMIT = 10
+FILE_HOST = "slack.com"
+HTML_MEDIA_TYPE = "text/html"
 
 
 class SlackApiService(SlackApiProtocol):
-    def __init__(self, client: AsyncWebClient) -> None:
+    def __init__(self, client: AsyncWebClient, http: httpx2.AsyncClient) -> None:
         self.client = client
+        self.http = http
 
     @override
     async def rotate_token(self, refresh_token: str) -> SlackTokenRotation:
@@ -100,19 +108,73 @@ class SlackApiService(SlackApiProtocol):
         await _call(request=self.client.apps_icon_set(token=token, app_id=app_id, file=image))
 
     @override
-    async def upload_image(
-        self, *, token: str, channel: str, thread_ts: str | None, image: bytes, filename: str, title: str
-    ) -> None:
+    async def upload_file(
+        self,
+        *,
+        token: str,
+        channel: str,
+        thread_ts: str | None,
+        content: bytes,
+        filename: str,
+        title: str,
+        comment: str | None = None,
+        alt_text: str | None = None,
+    ) -> SlackUploadedFile:
         request = self.client.files_upload_v2(
             token=token,
             channel=channel,
             thread_ts=thread_ts,
-            file=image,
+            file=content,
             filename=filename,
             title=title,
-            alt_txt=title,
+            alt_txt=alt_text,
+            initial_comment=comment,
         )
-        await _call(request=request)
+        uploaded = _parse(schema=SlackUploadedFiles, data=await _call(request=request))
+
+        if not uploaded.files:
+            raise SlackApiCallError(reason="Slack didn't say which file it stored")
+
+        return uploaded.files[0]
+
+    @override
+    async def download_file(self, token: str, url: str, limit: int) -> bytes:
+        location = urlsplit(url)
+        host = location.hostname or ""
+
+        if location.scheme != "https" or (host != FILE_HOST and not host.endswith(f".{FILE_HOST}")):
+            raise SlackApiCallError(reason=f"{url!r} isn't a Slack file link")
+
+        too_large = f"it's larger than the {describe_size(size=limit)} limit"
+
+        try:
+            async with self.http.stream(
+                method="GET", url=url, headers={"Authorization": f"Bearer {token}"}
+            ) as response:
+                if response.status_code != httpx2.codes.OK:
+                    raise SlackApiCallError(reason=f"Slack answered the download with {response.status_code}")
+
+                if response.headers.get("content-type", "").startswith(HTML_MEDIA_TYPE):
+                    raise SlackApiCallError(
+                        reason="Slack sent a sign-in page instead of the file; the app may lack files:read"
+                    )
+
+                declared = response.headers.get("content-length")
+
+                if declared is not None and declared.isdigit() and int(declared) > limit:
+                    raise SlackApiCallError(reason=too_large)
+
+                body = bytearray()
+
+                async for chunk in response.aiter_bytes():
+                    body.extend(chunk)
+
+                    if len(body) > limit:
+                        raise SlackApiCallError(reason=too_large)
+        except httpx2.HTTPError as error:
+            raise SlackApiCallError(reason=str(error) or type(error).__name__) from error
+
+        return bytes(body)
 
     @override
     async def set_status(self, token: str, channel: str, thread_ts: str, status: str) -> None:
@@ -175,6 +237,7 @@ def _parse[
     | SlackPostedMessage
     | SlackMemberDetail
     | SlackReplies
+    | SlackUploadedFiles
 ](schema: type[Parsed], data: object) -> Parsed:
     try:
         return schema.model_validate(data)

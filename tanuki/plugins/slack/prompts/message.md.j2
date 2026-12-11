@@ -9,3 +9,10 @@ Earlier in the thread{{ " (" ~ omitted ~ " older messages left out)" if omitted 
 New message from {{ author(message.user_id, message.author_is_bot) }}{{ ", sent to you in a direct message" if message.channel_type == "im" else " in <#" ~ message.channel_id ~ ">" }}:
 
 {{ message.text }}
+{% if message.files %}
+
+Files attached to this message:
+{% for file in message.files %}
+- {{ file.name }}{{ " (" ~ describe_size(file.size) ~ ")" if file.size is not none else "" }}: {{ ("saved in your workspace at " ~ file.path) if file.path else ("not saved, because " ~ file.skipped) }}
+{% endfor %}
+{% endif %}

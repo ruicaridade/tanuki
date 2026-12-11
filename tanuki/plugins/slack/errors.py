@@ -70,3 +70,9 @@ class SlackTeamRequiredError(HttpError):
             else "no Slack workspace has been granted to Tanuki yet"
         )
         self.workspaces = workspaces
+
+
+class SlackFileError(TanukiError):
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason

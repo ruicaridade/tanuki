@@ -1,8 +1,10 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from pathlib import Path
 from typing import ClassVar, override
 
+import httpx2
 from aiohttp import ClientSession
 from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import JSONResponse
@@ -14,6 +16,7 @@ from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import build_access, build_bot_service, build_subscriptions
 from tanuki.lib.hooks import Fail, HookContext, hook
 from tanuki.lib.plugin import EventSource, Ingress, Observer, PluginTurn, TurnSource, read_body
+from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.models.bot import Bot
 from tanuki.plugins.slack.api import SlackApiService
@@ -29,6 +32,7 @@ from tanuki.plugins.slack.events import (
     SlackAppRequested,
     SlackAppUninstalled,
     SlackAvatarPreviewRequested,
+    SlackFileShared,
     SlackMessagePosted,
     SlackMessageReceived,
     SlackMessageRequested,
@@ -73,6 +77,10 @@ HOP_LIMIT_REACTION = "octagonal_sign"
 ACCESS_REPLY = "You don't have access to {name} yet. Ask {owners} to share it with you."
 ACCESS_ADMINS = "a Tanuki admin"
 TURN_ENDINGS = (BotTurnCompleted.type, BotTurnSkipped.type, BotTurnFailed.type)
+DOWNLOAD_TIMEOUT = 60
+
+templates = template_environment(directory=Path(__file__).resolve().parent / "prompts")
+ATTACHMENTS_TEMPLATE = templates.get_template("attachments.md.j2")
 
 
 def _app_keys(event: SlackAppRequested) -> list[ConcurrencyKey]:
@@ -89,6 +97,7 @@ class SlackPlugin(EventSource, TurnSource, Observer):
         SlackMessageReceived,
         SlackMessagePosted,
         SlackMessageRequested,
+        SlackFileShared,
         SlackAppInstalled,
         SlackTypingExpired,
         SlackAppCreated,
@@ -102,17 +111,23 @@ class SlackPlugin(EventSource, TurnSource, Observer):
         SlackWorkspaceRemovalRequested,
     )
     client: AsyncWebClient | None = None
+    http: httpx2.AsyncClient | None = None
 
     @asynccontextmanager
     @override
     async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
-        async with ClientSession() as session:
+        async with (
+            ClientSession() as session,
+            httpx2.AsyncClient(timeout=DOWNLOAD_TIMEOUT, follow_redirects=True) as http,
+        ):
             self.client = create_slack_client(session=session)
+            self.http = http
 
             try:
                 yield
             finally:
                 self.client = None
+                self.http = None
 
     @override
     def routers(self) -> list[APIRouter]:
@@ -124,22 +139,29 @@ class SlackPlugin(EventSource, TurnSource, Observer):
         slack = self.service(db=db, events=context.events)
         registry = build_bot_service(db=db, runtime=self.runtime, events=context.events)
         access = build_access(db=db, runtime=self.runtime, events=context.events)
+        origin = context.origin
+        unsaved = (
+            await slack.save_attachments(bot=context.bot, message=origin, workspace=context.workspace)
+            if isinstance(origin, SlackMessageReceived)
+            else []
+        )
         yield PluginTurn(
             tools=[
                 SlackTool(messenger=slack),
                 SlackAppTool(registry=registry, access=access, apps=slack),
             ],
+            instructions=render(template=ATTACHMENTS_TEMPLATE, unsaved=unsaved) if unsaved else None,
         )
 
     def service(self, db: AsyncSession, events: EventSink) -> SlackService:
         settings = self.runtime.settings
 
-        if self.client is None:
+        if self.client is None or self.http is None:
             raise PluginRegistrationError(f"plugin {self.name!r} hasn't started")
 
         return SlackService(
             db=db,
-            api=SlackApiService(client=self.client),
+            api=SlackApiService(client=self.client, http=self.http),
             secrets=SecretSeal(key=settings.secret_key),
             public_url=settings.public_url,
             events=events,

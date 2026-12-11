@@ -2,6 +2,8 @@ from abc import abstractmethod
 from typing import Protocol
 from uuid import UUID
 
+from pydantic_ai.workspaces import WorkspaceBackend
+
 from tanuki.models.bot import Bot
 from tanuki.plugins.slack.events import (
     SlackAppRequested,
@@ -16,6 +18,8 @@ from tanuki.plugins.slack.schema import (
     SlackAppDetail,
     SlackEnvelope,
     SlackEventCallback,
+    SlackFileCreate,
+    SlackFileSharedDetail,
     SlackInstallation,
     SlackManifest,
     SlackManifestUpdate,
@@ -23,6 +27,8 @@ from tanuki.plugins.slack.schema import (
     SlackMessageCreate,
     SlackThreadMessage,
     SlackTokenRotation,
+    SlackUnsavedFile,
+    SlackUploadedFile,
     SlackWorkspaceCreate,
 )
 from tanuki.schema.access import TurnInitiator
@@ -65,9 +71,21 @@ class SlackApiProtocol(Protocol):
     async def set_icon(self, token: str, app_id: str, image: bytes) -> None: ...
 
     @abstractmethod
-    async def upload_image(
-        self, *, token: str, channel: str, thread_ts: str | None, image: bytes, filename: str, title: str
-    ) -> None: ...
+    async def upload_file(
+        self,
+        *,
+        token: str,
+        channel: str,
+        thread_ts: str | None,
+        content: bytes,
+        filename: str,
+        title: str,
+        comment: str | None = None,
+        alt_text: str | None = None,
+    ) -> SlackUploadedFile: ...
+
+    @abstractmethod
+    async def download_file(self, token: str, url: str, limit: int) -> bytes: ...
 
     @abstractmethod
     async def set_status(self, token: str, channel: str, thread_ts: str, status: str) -> None: ...
@@ -159,6 +177,11 @@ class SlackIntakeProtocol(Protocol):
     async def compose_turn(self, message: SlackMessageReceived, bot: Bot) -> TurnInput: ...
 
     @abstractmethod
+    async def save_attachments(
+        self, bot: Bot, message: SlackMessageReceived, workspace: WorkspaceBackend | None
+    ) -> list[SlackUnsavedFile]: ...
+
+    @abstractmethod
     async def find_initiator(self, message: SlackMessageReceived) -> TurnInitiator | None: ...
 
     @abstractmethod
@@ -201,6 +224,11 @@ class SlackMessengerProtocol(Protocol):
 
     @abstractmethod
     async def add_reaction(self, bot_id: UUID, team_id: str, channel_id: str, ts: str, name: str) -> None: ...
+
+    @abstractmethod
+    async def share_file(
+        self, bot: Bot, origin: Event | None, workspace: WorkspaceBackend | None, upload: SlackFileCreate
+    ) -> SlackFileSharedDetail: ...
 
     @abstractmethod
     async def plan_message(
