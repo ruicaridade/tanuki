@@ -1,115 +1,44 @@
 import json
 from collections.abc import Sequence
 from datetime import datetime, timedelta
-from uuid import UUID, uuid7
+from uuid import UUID
 
 from pydantic import JsonValue, TypeAdapter
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.clock import utc_now
+from tanuki.lib.queue import ReactionQueue
 from tanuki.lib.tracing import current_trace_parent
 from tanuki.models.event import EventRecord
 from tanuki.proto import EventMatchProtocol
 from tanuki.queries import event as records
-from tanuki.queries import lock as locks
 from tanuki.schema.events.base import Event, parse_event
-from tanuki.schema.events.bot import BotTurnCompleted, BotTurnFailed, BotTurnSkipped
-from tanuki.schema.invocation import ArchivedEvent, ArchivedInvocation, InvocationClaim, InvocationStatus
+from tanuki.schema.events.bot import BotTurnCompleted, BotTurnFailed, BotTurnRequested, BotTurnSkipped
+from tanuki.schema.reaction import ArchivedEvent
 
 TURN_OUTCOMES = (BotTurnCompleted.type, BotTurnSkipped.type, BotTurnFailed.type)
 PAYLOAD: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
 
 class EventStore:
-    def __init__(self, matcher: EventMatchProtocol, lease: timedelta, claim_lock_key: int) -> None:
+    def __init__(self, matcher: EventMatchProtocol, queue: ReactionQueue) -> None:
         self.matcher = matcher
-        self.lease = lease
-        self.claim_lock_key = claim_lock_key
+        self.queue = queue
 
-    async def append(
-        self, db: AsyncSession, events: Sequence[Event], available_at: datetime | None = None
-    ) -> None:
-        scheduled = False
-
+    async def append(self, db: AsyncSession, events: Sequence[Event], delay: timedelta | None = None) -> None:
         for event in events:
-            plans = await self.matcher.match(db=db, event=event)
+            reactions = await self.matcher.match(db=db, event=event)
 
-            if not plans and not event.store_unmatched:
+            if not reactions and not event.store_unmatched:
                 continue
 
-            created = await _store_event(db=db, event=event)
-
-            if not created:
+            if not await _store_event(db=db, event=event):
                 continue
 
-            for plan in plans:
-                await records.create_invocation(
-                    db=db,
-                    invocation_id=uuid7(),
-                    event_id=event.id,
-                    handler=plan.handler,
-                    max_attempts=plan.max_attempts,
-                    available_at=available_at or event.occurred_at,
-                    keys=plan.keys,
-                )
-                scheduled = True
-
-        if scheduled:
-            await records.create_notification(db=db)
-
-    async def claim(self, db: AsyncSession) -> InvocationClaim | None:
-        await locks.create_transaction_lock(db=db, key=self.claim_lock_key)
-        now = utc_now()
-        claimable = await records.list_claimable_invocations(db=db, now=now, limit=1)
-
-        if not claimable:
-            return None
-
-        invocation = await records.update_invocation_claim(
-            db=db, invocation=claimable[0], lease_expires_at=now + self.lease
-        )
-        return InvocationClaim(
-            invocation_id=invocation.id,
-            handler=invocation.handler,
-            attempt=invocation.attempts,
-            max_attempts=invocation.max_attempts,
-            event=_parse(record=invocation.event),
-        )
-
-    async def complete(self, db: AsyncSession, claim: InvocationClaim) -> None:
-        invocation = await records.get_invocation(db=db, invocation_id=claim.invocation_id)
-        await records.update_invocation_result(
-            db=db, invocation=invocation, status=InvocationStatus.DONE, available_at=None, failure_reason=None
-        )
-
-    async def retry(
-        self, db: AsyncSession, claim: InvocationClaim, reason: str, available_at: datetime
-    ) -> None:
-        invocation = await records.get_invocation(db=db, invocation_id=claim.invocation_id)
-        await records.update_invocation_result(
-            db=db,
-            invocation=invocation,
-            status=InvocationStatus.PENDING,
-            available_at=available_at,
-            failure_reason=reason,
-        )
-        await records.create_notification(db=db)
-
-    async def fail(self, db: AsyncSession, claim: InvocationClaim, reason: str) -> None:
-        invocation = await records.get_invocation(db=db, invocation_id=claim.invocation_id)
-        await records.update_invocation_result(
-            db=db,
-            invocation=invocation,
-            status=InvocationStatus.FAILED,
-            available_at=None,
-            failure_reason=reason,
-        )
+            for reaction in reactions:
+                await self.queue.enqueue(db=db, event_id=event.id, reaction=reaction, delay=delay)
 
     async def take_archivable(self, db: AsyncSession, before: datetime, limit: int) -> list[ArchivedEvent]:
         archivable = await records.list_archivable_event_records(db=db, before=before, limit=limit)
-        invocations = await records.list_event_invocations(
-            db=db, event_ids=[record.id for record in archivable]
-        )
 
         return [
             ArchivedEvent(
@@ -121,16 +50,6 @@ class EventStore:
                 correlation_id=record.correlation_id,
                 hops=record.hops,
                 payload=json.dumps(record.payload),
-                invocations=[
-                    ArchivedInvocation(
-                        handler=invocation.handler,
-                        status=invocation.status,
-                        attempts=invocation.attempts,
-                        failure_reason=invocation.failure_reason,
-                    )
-                    for invocation in invocations
-                    if invocation.event_id == record.id
-                ],
             )
             for record in archivable
         ]
@@ -165,6 +84,17 @@ class EventStore:
             )
         )
 
+    async def list_pending_turns(self, db: AsyncSession, request: BotTurnRequested) -> list[BotTurnRequested]:
+        pending = await records.list_pending_bot_turns(
+            db=db,
+            event_type=BotTurnRequested.type,
+            outcome_types=TURN_OUTCOMES,
+            bot_id=request.bot_id,
+            conversation_key=request.conversation_key,
+            after=request.occurred_at,
+        )
+        return [turn for record in pending if isinstance(turn := _parse(record=record), BotTurnRequested)]
+
     async def exists_bot_turn(self, db: AsyncSession, bot_id: UUID, conversation_key: str) -> bool:
         return await records.exists_bot_turn(
             db=db, event_type=BotTurnCompleted.type, bot_id=bot_id, conversation_key=conversation_key
@@ -189,7 +119,7 @@ class EventSink:
         self.store = store
         self.cause = cause
 
-    async def emit(self, event: Event, available_at: datetime | None = None) -> None:
+    async def emit(self, event: Event, delay: timedelta | None = None) -> None:
         linked = event.model_copy(update={"trace_parent": event.trace_parent or current_trace_parent()})
 
         if self.cause is not None:
@@ -201,7 +131,7 @@ class EventSink:
                 },
             )
 
-        await self.store.append(db=self.db, events=[linked], available_at=available_at)
+        await self.store.append(db=self.db, events=[linked], delay=delay)
 
 
 async def _store_event(db: AsyncSession, event: Event) -> bool:

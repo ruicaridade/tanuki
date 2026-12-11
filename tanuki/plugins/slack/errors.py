@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import status
 
 from tanuki.errors.base import HttpError, TanukiError
@@ -46,6 +48,12 @@ class SlackAppMissingError(TanukiError):
     def __init__(self, team_id: str) -> None:
         super().__init__(f"the bot has no installed Slack app in workspace {team_id}")
         self.team_id = team_id
+
+
+class SlackOriginMissingError(TanukiError):
+    def __init__(self, origin_event_id: UUID) -> None:
+        super().__init__(f"the Slack message {origin_event_id} that started this turn is gone")
+        self.origin_event_id = origin_event_id
 
 
 class SlackTargetError(TanukiError):

@@ -29,6 +29,7 @@ from tanuki.lib.models import BotModel
 from tanuki.lib.plugin import IntegrationPlugin, Plugin, PluginTurn
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.lib.skills import BOT_SKILLS, PACKAGE, SKILL_NAMES
+from tanuki.lib.steering import Steer, Steering
 from tanuki.lib.usage import UsageMeter, record_usage
 from tanuki.models.bot import Bot
 from tanuki.models.session import BotSession
@@ -89,7 +90,6 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         events: EventSink,
         turn_timeout: float,
         request_limit: int,
-        default_concurrency: int,
     ) -> None:
         self.models = models
         self.workspace = workspace
@@ -104,7 +104,6 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         self.events = events
         self.turn_timeout = turn_timeout
         self.request_limit = request_limit
-        self.default_concurrency = default_concurrency
 
     @override
     async def send_message(self, bot: Bot, message: BotMessageCreate, user: User) -> BotMessageDetail:
@@ -130,7 +129,6 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 actor_id=user.actor_id,
                 memory_actor_id=private_memory_actor(API_MEMORY_SCOPE, user.actor_id),
                 instruction=None,
-                max_concurrency=bot.config.max_concurrency or self.default_concurrency,
             ),
         )
         return BotMessageDetail(
@@ -152,7 +150,15 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
             message_id=received.id, session_id=received.session_id, status=BotMessageStatus.PENDING
         )
 
-        match await self.events.store.find_turn_outcome(db=self.db, origin_event_id=received.id):
+        outcome = await self.events.store.find_turn_outcome(db=self.db, origin_event_id=received.id)
+
+        if isinstance(outcome, BotTurnSkipped) and outcome.answered_by is not None:
+            detail = detail.model_copy(update={"answered_by": outcome.answered_by})
+            outcome = await self.events.store.find_turn_outcome(
+                db=self.db, origin_event_id=outcome.answered_by
+            )
+
+        match outcome:
             case BotTurnCompleted(text=text):
                 return detail.model_copy(update={"status": BotMessageStatus.COMPLETED, "text": text})
             case BotTurnSkipped(reason=reason):
@@ -163,19 +169,28 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 return detail
 
     @override
-    async def take_turn(self, context: ToolContext, system_context: str | None, text: str) -> TurnReply:
-        reply, usage = await self._converse(context=context, system_context=system_context, text=text)
+    async def take_turn(
+        self, context: ToolContext, system_context: str | None, text: str, steer: Steer
+    ) -> TurnReply:
+        reply, usage = await self._converse(
+            context=context, system_context=system_context, text=text, steer=steer
+        )
         return parse_turn_reply(text=reply, usage=usage)
 
     async def _converse(
-        self, context: ToolContext, system_context: str | None, text: str
+        self, context: ToolContext, system_context: str | None, text: str, steer: Steer
     ) -> tuple[str, TurnUsage]:
         selected = self.models.model(bot=context.bot)
         meter = UsageMeter(price=selected.price)
 
         try:
             output = await self._run(
-                context=context, system_context=system_context, text=text, selected=selected, meter=meter
+                context=context,
+                system_context=system_context,
+                text=text,
+                steer=steer,
+                selected=selected,
+                meter=meter,
             )
         except Exception as error:
             raise BotTurnError(
@@ -188,9 +203,11 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
 
     async def _run(
         self,
+        *,
         context: ToolContext,
         system_context: str | None,
         text: str,
+        steer: Steer,
         selected: BotModel,
         meter: UsageMeter,
     ) -> str:
@@ -238,6 +255,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                 ],
                 capabilities=[
                     meter,
+                    Steering(steer=steer),
                     *_capabilities(
                         bot=bot,
                         skills=[*self.skill_directories, *(skill for turn in turns for skill in turn.skills)],

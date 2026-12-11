@@ -16,7 +16,7 @@ from tanuki.proto import SubscriptionCatalogProtocol, SubscriptionManageProtocol
 from tanuki.queries import event as events
 from tanuki.queries import subscription as subscriptions
 from tanuki.schema.events.base import Conversational, Event
-from tanuki.schema.events.bot import BotSubscriptionCreated, BotSubscriptionDeleted, BotTurnCompleted
+from tanuki.schema.events.bot import BotSubscriptionCreated, BotSubscriptionDeleted, BotTurnRequested
 from tanuki.schema.subscription import SubscriptionCondition, SubscriptionCreate, SubscriptionOperator
 from tanuki.services.events import EventSink
 
@@ -44,7 +44,7 @@ class SubscriptionMatcher:
 
             if subscription.filter.in_conversation and not await events.exists_bot_turn(
                 db=self.db,
-                event_type=BotTurnCompleted.type,
+                event_type=BotTurnRequested.type,
                 bot_id=subscription.bot_id,
                 conversation_key=event.conversation_key,
             ):

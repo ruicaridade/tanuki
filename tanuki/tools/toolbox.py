@@ -52,7 +52,8 @@ def _runner(tool: Tool, spec: ToolSpec, context: ToolContext, access: BotAccessP
     async def run(**arguments: object) -> str | BinaryContent:
         try:
             if spec.level is not BotAccessLevel.USE:
-                await access.require(bot=context.bot, user_id=context.initiator_user_id, level=spec.level)
+                for user_id in context.participants:
+                    await access.require(bot=context.bot, user_id=user_id, level=spec.level)
 
             return await tool.run(context=context, spec=spec, arguments=arguments)
         except ValidationError as error:

@@ -48,7 +48,11 @@ class BotBuilderTool(Tool):
     )
     async def list_bots(self, context: ToolContext) -> list[BotBuilderListItem]:
         found = await self.registry.list_bots()
-        allowed = await self.access.accessible(bots=found, user_id=context.initiator_user_id)
+        allowed = found
+
+        for user_id in context.participants:
+            allowed = await self.access.accessible(bots=allowed, user_id=user_id)
+
         return [
             BotBuilderListItem(
                 name=bot.name,
@@ -113,7 +117,8 @@ class BotBuilderTool(Tool):
     )
     async def update_bot(self, context: ToolContext, update: BotBuilderUpdate) -> BotDetail:
         target = await self.registry.get_bot(name=update.bot)
-        await self.access.require(bot=target, user_id=context.initiator_user_id, level=BotAccessLevel.EDIT)
+        for user_id in context.participants:
+            await self.access.require(bot=target, user_id=user_id, level=BotAccessLevel.EDIT)
 
         changes = BotPatch(
             name=update.name,
@@ -131,7 +136,8 @@ class BotBuilderTool(Tool):
     @tool("List who can use, change or own a bot, by email, and who gave each of them access.")
     async def list_access(self, context: ToolContext, target: BotBuilderAccess) -> list[BotGrantListItem]:
         bot = await self.registry.get_bot(name=target.bot)
-        await self.access.require(bot=bot, user_id=context.initiator_user_id, level=BotAccessLevel.USE)
+        for user_id in context.participants:
+            await self.access.require(bot=bot, user_id=user_id, level=BotAccessLevel.USE)
 
         return await self.access.list_grants(bot=bot)
 
@@ -141,7 +147,8 @@ class BotBuilderTool(Tool):
     )
     async def grant_access(self, context: ToolContext, request: BotBuilderGrant) -> list[BotGrantListItem]:
         bot = await self.registry.get_bot(name=request.bot)
-        await self.access.require(bot=bot, user_id=context.initiator_user_id, level=BotAccessLevel.OWNER)
+        for user_id in context.participants:
+            await self.access.require(bot=bot, user_id=user_id, level=BotAccessLevel.OWNER)
 
         await self.access.grant(
             bot=bot, email=request.email, level=request.level, granted_by=context.initiator_user_id
@@ -151,7 +158,8 @@ class BotBuilderTool(Tool):
     @tool("Take someone's access to a bot away. Only an owner of that bot can.")
     async def revoke_access(self, context: ToolContext, request: BotBuilderRevoke) -> list[BotGrantListItem]:
         bot = await self.registry.get_bot(name=request.bot)
-        await self.access.require(bot=bot, user_id=context.initiator_user_id, level=BotAccessLevel.OWNER)
+        for user_id in context.participants:
+            await self.access.require(bot=bot, user_id=user_id, level=BotAccessLevel.OWNER)
 
         await self.access.revoke(bot=bot, email=request.email, revoked_by=context.initiator_user_id)
         return await self.access.list_grants(bot=bot)

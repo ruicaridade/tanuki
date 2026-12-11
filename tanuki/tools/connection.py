@@ -46,7 +46,8 @@ class ConnectionTool(Tool):
         self, context: ToolContext, target: ConnectionBuilderBot
     ) -> list[BotConnectionDetail]:
         bot = await self.registry.get_bot(name=target.bot)
-        await self.access.require(bot=bot, user_id=context.initiator_user_id, level=BotAccessLevel.USE)
+        for user_id in context.participants:
+            await self.access.require(bot=bot, user_id=user_id, level=BotAccessLevel.USE)
 
         return await self.connections.list_bot_connections(bot=bot)
 
@@ -57,7 +58,8 @@ class ConnectionTool(Tool):
     async def connect_bot(
         self, context: ToolContext, request: ConnectionBuilderAssign
     ) -> BotConnectionDetail:
-        await self.connections.require_admin(user_id=context.initiator_user_id)
+        for user_id in context.participants:
+            await self.connections.require_admin(user_id=user_id)
         bot = await self.registry.get_bot(name=request.bot)
 
         return await self.connections.assign(
@@ -71,7 +73,8 @@ class ConnectionTool(Tool):
     async def disconnect_bot(
         self, context: ToolContext, request: ConnectionBuilderUnassign
     ) -> list[BotConnectionDetail]:
-        await self.connections.require_admin(user_id=context.initiator_user_id)
+        for user_id in context.participants:
+            await self.connections.require_admin(user_id=user_id)
         bot = await self.registry.get_bot(name=request.bot)
 
         await self.connections.unassign(

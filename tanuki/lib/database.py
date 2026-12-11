@@ -18,8 +18,8 @@ class DatabaseState(TypedDict):
     migration_heads: frozenset[str]
 
 
-def create_engine(url: str) -> AsyncEngine:
-    return create_async_engine(url, pool_pre_ping=True)
+def create_engine(url: str, pool_size: int = 5) -> AsyncEngine:
+    return create_async_engine(url, pool_pre_ping=True, pool_size=pool_size)
 
 
 def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
