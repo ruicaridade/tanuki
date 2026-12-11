@@ -52,6 +52,10 @@ github = [
     "pydantic-ai-slim[mcp]>=2.79",
     "pyjwt[crypto]>=2.10",
 ]
+linear = [
+    "httpx2>=2.18",
+    "pydantic-ai-slim[mcp]>=2.79",
+]
 
 [dependency-groups]
 dev = [

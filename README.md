@@ -16,7 +16,7 @@ make infra
 
 Set `TANUKI_OIDC_ISSUER` and `TANUKI_OIDC_AUDIENCE` in `.env` to the OpenID Connect provider that signs the access tokens callers send, and `TANUKI_ADMIN_EMAILS` to a comma-separated list of administrators.
 
-Installed as a package, the plugins' dependencies are extras: `tanuki[aws,bedrock,code-interpreter,browser,oidc]`.
+Installed as a package, the plugins' dependencies are extras: `tanuki[aws,bedrock,code-interpreter,browser,oidc,datadog,github,linear]`.
 
 ## Build
 

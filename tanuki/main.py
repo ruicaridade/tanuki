@@ -9,6 +9,7 @@ from tanuki.plugins.browser.plugin import BrowserPlugin
 from tanuki.plugins.code_interpreter.plugin import CodeInterpreterPlugin
 from tanuki.plugins.datadog.plugin import DatadogPlugin
 from tanuki.plugins.github.plugin import GithubPlugin
+from tanuki.plugins.linear.plugin import LinearPlugin
 from tanuki.plugins.memory.plugin import MemoryPlugin
 from tanuki.plugins.oidc.plugin import OidcPlugin
 from tanuki.plugins.sentry.plugin import SentryPlugin
@@ -241,6 +242,7 @@ def build_tanuki() -> Tanuki:
     tanuki.register(plugin=BrowserPlugin())
     tanuki.register(plugin=DatadogPlugin())
     tanuki.register(plugin=GithubPlugin())
+    tanuki.register(plugin=LinearPlugin())
     tanuki.register(plugin=SentryPlugin())
     return tanuki
 
