@@ -24,6 +24,10 @@ ingress:
 
 extraManifests: []
 
+networkPolicy:
+  enabled: false
+  from: []
+
 replicaCount: 1
 
 updateStrategy:

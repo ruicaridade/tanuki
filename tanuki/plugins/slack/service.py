@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import override
@@ -82,6 +83,7 @@ from tanuki.plugins.slack.schema import (
 )
 from tanuki.proto import SubscriptionManageProtocol
 from tanuki.queries import bot as bots
+from tanuki.queries import event as invocations
 from tanuki.queries import subscription as subscriptions
 from tanuki.queries import user as users
 from tanuki.schema.access import TurnInitiator
@@ -104,6 +106,8 @@ AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize"
 APP_REDIRECT_URL = "https://slack.com/app_redirect"
 INSTALL_LINK_LIFETIME = timedelta(minutes=30)
 CONFIG_TOKEN_MARGIN = timedelta(minutes=5)
+SIGNATURE_TIMESTAMP = re.compile(r"[0-9]{1,12}")
+SIGNATURE_FORMAT = re.compile(r"v0=[0-9a-f]{64}")
 APP_NAME_LIMIT = 35
 APP_DESCRIPTION_LIMIT = 140
 BOT_SCOPES = (
@@ -445,10 +449,9 @@ class SlackService(
             raise SlackEventError from error
 
         if isinstance(envelope, SlackUrlVerification):
-            return envelope
-
-        if timestamp is None or signature is None or not timestamp.isdigit():
-            raise SlackSignatureError
+            return await self._verify_challenge(
+                challenge=envelope, body=body, timestamp=timestamp, signature=signature
+            )
 
         if not await slack.exists_slack_app_for_app_id(db=self.db, app_id=envelope.api_app_id):
             raise SlackSignatureError
@@ -458,12 +461,45 @@ class SlackService(
         if slack_app.signing_secret_sealed is None or slack_app.workspace.team_id != envelope.team_id:
             raise SlackSignatureError
 
-        verifier = SignatureVerifier(signing_secret=self.secrets.open(sealed=slack_app.signing_secret_sealed))
-
-        if not verifier.is_valid(body=body, timestamp=timestamp, signature=signature):
+        if not self._signed(
+            sealed=slack_app.signing_secret_sealed, body=body, timestamp=timestamp, signature=signature
+        ):
             raise SlackSignatureError
 
         return envelope
+
+    async def _verify_challenge(
+        self, challenge: SlackUrlVerification, body: bytes, timestamp: str | None, signature: str | None
+    ) -> SlackUrlVerification:
+        awaiting = await slack.list_slack_app_ids_awaiting_secret(db=self.db)
+        keys = [slack_app_key(slack_app_id=slack_app_id) for slack_app_id in awaiting]
+
+        if keys and await invocations.exists_running_invocation_key(db=self.db, keys=keys, now=utc_now()):
+            return challenge
+
+        for sealed in await slack.list_slack_app_signing_secrets(db=self.db):
+            if self._signed(sealed=sealed, body=body, timestamp=timestamp, signature=signature):
+                return challenge
+
+        raise SlackSignatureError
+
+    def _signed(self, sealed: str, body: bytes, timestamp: str | None, signature: str | None) -> bool:
+        if timestamp is None or not SIGNATURE_TIMESTAMP.fullmatch(timestamp):
+            return False
+
+        if signature is None or not SIGNATURE_FORMAT.fullmatch(signature):
+            return False
+
+        try:
+            signing_secret = self.secrets.open(sealed=sealed)
+        except SecretUnreadableError:
+            return False
+
+        if not signing_secret.strip():
+            return False
+
+        verifier = SignatureVerifier(signing_secret=signing_secret)
+        return verifier.is_valid(body=body, timestamp=timestamp, signature=signature)
 
     @override
     async def read_callback(self, callback: SlackEventCallback) -> Event | None:
@@ -1149,6 +1185,10 @@ class SlackService(
     def _require_configured(self) -> None:
         if not self._configured():
             raise SlackNotConfiguredError
+
+
+def slack_app_key(slack_app_id: UUID) -> str:
+    return f"slack-app:{slack_app_id}"
 
 
 def _messages_url(app_id: str, team_id: str) -> str:

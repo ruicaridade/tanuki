@@ -168,6 +168,18 @@ async def list_slack_apps(db: AsyncSession) -> Sequence[SlackApp]:
     return result.scalars().all()
 
 
+async def list_slack_app_signing_secrets(db: AsyncSession) -> Sequence[str]:
+    result = await db.execute(
+        select(SlackApp.signing_secret_sealed).where(SlackApp.signing_secret_sealed.is_not(None))
+    )
+    return [sealed for sealed in result.scalars().all() if sealed is not None]
+
+
+async def list_slack_app_ids_awaiting_secret(db: AsyncSession) -> Sequence[UUID]:
+    result = await db.execute(select(SlackApp.id).where(SlackApp.signing_secret_sealed.is_(None)))
+    return result.scalars().all()
+
+
 async def create_slack_app(db: AsyncSession, *, bot_id: UUID, workspace: SlackWorkspace) -> SlackApp:
     slack_app = SlackApp(bot_id=bot_id, workspace=workspace, status=SlackAppStatus.PENDING)
     db.add(slack_app)
