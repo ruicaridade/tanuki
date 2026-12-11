@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import override
@@ -104,6 +105,9 @@ AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize"
 APP_REDIRECT_URL = "https://slack.com/app_redirect"
 INSTALL_LINK_LIFETIME = timedelta(minutes=30)
 CONFIG_TOKEN_MARGIN = timedelta(minutes=5)
+CHALLENGE_WINDOW = timedelta(minutes=15)
+SIGNATURE_TIMESTAMP = re.compile(r"[0-9]{1,12}")
+SIGNATURE_FORMAT = re.compile(r"v0=[0-9a-f]{64}")
 APP_NAME_LIMIT = 35
 APP_DESCRIPTION_LIMIT = 140
 BOT_SCOPES = (
@@ -467,7 +471,7 @@ class SlackService(
     async def _verify_challenge(
         self, challenge: SlackUrlVerification, body: bytes, timestamp: str | None, signature: str | None
     ) -> SlackUrlVerification:
-        if await slack.exists_pending_slack_app(db=self.db):
+        if await slack.exists_pending_slack_app(db=self.db, since=utc_now() - CHALLENGE_WINDOW):
             return challenge
 
         for sealed in await slack.list_slack_app_signing_secrets(db=self.db):
@@ -477,10 +481,18 @@ class SlackService(
         raise SlackSignatureError
 
     def _signed(self, sealed: str, body: bytes, timestamp: str | None, signature: str | None) -> bool:
-        if timestamp is None or signature is None or not timestamp.isdigit():
+        if timestamp is None or not SIGNATURE_TIMESTAMP.fullmatch(timestamp):
             return False
 
-        verifier = SignatureVerifier(signing_secret=self.secrets.open(sealed=sealed))
+        if signature is None or not SIGNATURE_FORMAT.fullmatch(signature):
+            return False
+
+        try:
+            signing_secret = self.secrets.open(sealed=sealed)
+        except SecretUnreadableError:
+            return False
+
+        verifier = SignatureVerifier(signing_secret=signing_secret)
         return verifier.is_valid(body=body, timestamp=timestamp, signature=signature)
 
     @override
