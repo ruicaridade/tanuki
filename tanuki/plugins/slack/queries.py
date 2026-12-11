@@ -175,9 +175,9 @@ async def list_slack_app_signing_secrets(db: AsyncSession) -> Sequence[str]:
     return [sealed for sealed in result.scalars().all() if sealed is not None]
 
 
-async def exists_pending_slack_app(db: AsyncSession, since: datetime) -> bool:
+async def exists_slack_app_awaiting_secret(db: AsyncSession, since: datetime) -> bool:
     result = await db.execute(
-        select(exists().where(SlackApp.status == SlackAppStatus.PENDING, SlackApp.updated_at >= since))
+        select(exists().where(SlackApp.signing_secret_sealed.is_(None), SlackApp.updated_at >= since))
     )
     return result.scalar_one()
 

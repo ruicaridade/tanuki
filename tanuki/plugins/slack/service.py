@@ -105,7 +105,7 @@ AUTHORIZE_URL = "https://slack.com/oauth/v2/authorize"
 APP_REDIRECT_URL = "https://slack.com/app_redirect"
 INSTALL_LINK_LIFETIME = timedelta(minutes=30)
 CONFIG_TOKEN_MARGIN = timedelta(minutes=5)
-CHALLENGE_WINDOW = timedelta(minutes=15)
+CHALLENGE_WINDOW = timedelta(minutes=30)
 SIGNATURE_TIMESTAMP = re.compile(r"[0-9]{1,12}")
 SIGNATURE_FORMAT = re.compile(r"v0=[0-9a-f]{64}")
 APP_NAME_LIMIT = 35
@@ -471,7 +471,7 @@ class SlackService(
     async def _verify_challenge(
         self, challenge: SlackUrlVerification, body: bytes, timestamp: str | None, signature: str | None
     ) -> SlackUrlVerification:
-        if await slack.exists_pending_slack_app(db=self.db, since=utc_now() - CHALLENGE_WINDOW):
+        if await slack.exists_slack_app_awaiting_secret(db=self.db, since=utc_now() - CHALLENGE_WINDOW):
             return challenge
 
         for sealed in await slack.list_slack_app_signing_secrets(db=self.db):
