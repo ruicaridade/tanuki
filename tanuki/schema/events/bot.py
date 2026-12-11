@@ -112,6 +112,24 @@ class BotConnectionUnassigned(Event):
     unassigned_by: UUID | None
 
 
+class BotSkillUpdated(Event):
+    type: ClassVar[str] = "bot.skill.updated"
+
+    bot_id: UUID
+    skill: str
+    paths: list[str]
+    replaced: bool
+    updated_by: UUID | None
+
+
+class BotSkillDeleted(Event):
+    type: ClassVar[str] = "bot.skill.deleted"
+
+    bot_id: UUID
+    skill: str
+    deleted_by: UUID | None
+
+
 class BotTurnEvent(Event):
     bot_id: UUID
     origin_event_id: UUID

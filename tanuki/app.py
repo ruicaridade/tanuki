@@ -1,8 +1,9 @@
 import asyncio
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import timedelta
+from pathlib import Path
 from uuid import uuid7
 
 import uvicorn
@@ -24,6 +25,7 @@ from tanuki.lib.registry import PluginRegistry
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.scheduler import Scheduler
 from tanuki.lib.settings import TanukiSettings
+from tanuki.lib.skills import load_global_skills
 from tanuki.lib.state import TanukiState
 from tanuki.lib.tracing import configure_telemetry
 from tanuki.routers import bots, connections, events, health, subscriptions, users
@@ -41,8 +43,11 @@ logger = logging.getLogger(__name__)
 
 
 class Tanuki:
-    def __init__(self, settings: TanukiSettings | None = None) -> None:
+    def __init__(
+        self, settings: TanukiSettings | None = None, skill_directories: Sequence[Path] = ()
+    ) -> None:
         self.settings = settings or TanukiSettings()
+        self.skill_directories = tuple(skill_directories)
         self.version = self.settings.version or f"dev-{uuid7().hex}"
         self.registry = PluginRegistry()
         self.declared = DeclaredHooks()
@@ -84,6 +89,7 @@ class Tanuki:
     @asynccontextmanager
     async def _lifespan(self, _app: FastAPI) -> AsyncGenerator[TanukiState]:
         settings = self.settings
+        skills = await load_global_skills(directories=self.skill_directories)
         engine = create_engine(url=settings.database_url)
         stopping = asyncio.Event()
 
@@ -121,6 +127,7 @@ class Tanuki:
                 event_store=store,
                 plugin_registry=self.registry,
                 hooks=self.hooks,
+                skills=skills,
             )
 
             for hooks in self.core:

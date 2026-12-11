@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.access import BotGrant
 from tanuki.models.bot import Bot
+from tanuki.models.skill import BotSkill, BotSkillFile
 from tanuki.models.subscription import Subscription
 from tanuki.models.user import User
 from tanuki.schema.access import BotAccessLevel, BotGrantListItem
@@ -24,6 +25,7 @@ from tanuki.schema.connection import (
 )
 from tanuki.schema.events.base import Event
 from tanuki.schema.invocation import InvocationPlan
+from tanuki.schema.skill import BotSkillFileExportDetail
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionTypeListItem
 from tanuki.schema.turn import TurnReply
 
@@ -105,6 +107,51 @@ class BotAccessProtocol(Protocol):
 class BotSyncProtocol(Protocol):
     @abstractmethod
     async def sync_builtins(self) -> None: ...
+
+
+class BotSkillProtocol(Protocol):
+    @abstractmethod
+    async def list_skills(self, bot: Bot) -> list[BotSkill]: ...
+
+    @abstractmethod
+    async def get_skill(self, bot: Bot, name: str) -> BotSkill: ...
+
+    @abstractmethod
+    async def read_file(self, bot: Bot, name: str, path: str) -> BotSkillFile: ...
+
+    @abstractmethod
+    async def write_file(
+        self, bot: Bot, name: str, path: str, content: bytes, user_id: UUID | None
+    ) -> BotSkill: ...
+
+    @abstractmethod
+    async def import_file(
+        self,
+        *,
+        bot: Bot,
+        name: str,
+        path: str,
+        workspace: WorkspaceBackend,
+        source: str,
+        user_id: UUID | None,
+    ) -> BotSkill: ...
+
+    @abstractmethod
+    async def export_file(
+        self, *, bot: Bot, name: str, path: str, workspace: WorkspaceBackend, destination: str | None
+    ) -> BotSkillFileExportDetail: ...
+
+    @abstractmethod
+    async def delete_file(self, bot: Bot, name: str, path: str, user_id: UUID | None) -> BotSkill: ...
+
+    @abstractmethod
+    async def replace_skill(self, bot: Bot, name: str, archive: bytes, user_id: UUID | None) -> BotSkill: ...
+
+    @abstractmethod
+    async def delete_skill(self, bot: Bot, name: str, user_id: UUID | None) -> None: ...
+
+    @abstractmethod
+    async def workspace(self, bot: Bot) -> WorkspaceBackend | None: ...
 
 
 class BotConversationProtocol(Protocol):

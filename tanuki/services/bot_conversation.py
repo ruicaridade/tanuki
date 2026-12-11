@@ -8,7 +8,7 @@ from uuid import UUID, uuid7
 from pydantic_ai import Agent
 from pydantic_ai.capabilities import AbstractCapability, Caching, WebFetch
 from pydantic_ai.usage import UsageLimits
-from pydantic_ai.workspaces import LocalWorkspaceBackend
+from pydantic_ai.workspaces import LocalWorkspaceBackend, WorkspaceBackend
 from pydantic_ai_harness import (
     ClearToolResults,
     FileSystem,
@@ -28,7 +28,7 @@ from tanuki.lib.memory import private_memory_actor
 from tanuki.lib.models import BotModel
 from tanuki.lib.plugin import IntegrationPlugin, Plugin, PluginTurn
 from tanuki.lib.prompts import BOT_TEMPLATE, render
-from tanuki.lib.skills import PACKAGE, SKILL_NAMES, SKILLS
+from tanuki.lib.skills import BOT_SKILLS, PACKAGE, SKILL_NAMES
 from tanuki.lib.usage import UsageMeter, record_usage
 from tanuki.models.bot import Bot
 from tanuki.models.session import BotSession
@@ -36,6 +36,7 @@ from tanuki.models.user import User
 from tanuki.proto import (
     BotAccessProtocol,
     BotConversationProtocol,
+    BotSkillProtocol,
     BotTurnProtocol,
     ConnectionResolverProtocol,
     SubscriptionManageProtocol,
@@ -83,6 +84,8 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         plugins: Sequence[Plugin],
         subscriptions: SubscriptionManageProtocol,
         connections: ConnectionResolverProtocol,
+        skills: BotSkillProtocol,
+        skill_directories: Sequence[Path],
         events: EventSink,
         turn_timeout: float,
         request_limit: int,
@@ -96,6 +99,8 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         self.plugins = plugins
         self.subscriptions = subscriptions
         self.connections = connections
+        self.skills = skills
+        self.skill_directories = skill_directories
         self.events = events
         self.turn_timeout = turn_timeout
         self.request_limit = request_limit
@@ -196,6 +201,7 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
         context = replace(context, workspace=workspace)
 
         connected = await self.connections.unsealed(bot=bot)
+        library = await self.skills.workspace(bot=bot)
 
         async with AsyncExitStack() as stack:
             active = [plugin for plugin in self.plugins if _active(plugin=plugin, connected=connected)]
@@ -234,7 +240,8 @@ class BotConversationService(BotConversationProtocol, BotTurnProtocol):
                     meter,
                     *_capabilities(
                         bot=bot,
-                        skills=[skill for turn in turns for skill in turn.skills],
+                        skills=[*self.skill_directories, *(skill for turn in turns for skill in turn.skills)],
+                        library=library,
                         environment=environment,
                         secrets=secrets,
                     ),
@@ -304,18 +311,24 @@ def _environment(
 
 
 def _capabilities(
-    bot: Bot, skills: list[Path], environment: dict[str, str], secrets: dict[str, str]
+    bot: Bot,
+    skills: list[Path],
+    library: WorkspaceBackend | None,
+    environment: dict[str, str],
+    secrets: dict[str, str],
 ) -> list[AbstractCapability[None]]:
     builtin = set(bot.config.builtin_tools)
     capabilities: list[AbstractCapability[None]] = [
         TieredCompaction(
             tiers=[ClearToolResults(), SummarizingCompaction()], target_fraction=COMPACTION_TARGET
         ),
-        Skills(
-            [SKILLS.name, *(str(skill.relative_to(PACKAGE)) for skill in skills)],
-            workspace=LocalWorkspaceBackend(PACKAGE),
-        ),
+        Skills([str(skill) for skill in skills], workspace=LocalWorkspaceBackend(PACKAGE), read_files=True),
     ]
+
+    if library is not None:
+        capabilities.append(
+            Skills([BOT_SKILLS], workspace=library, duplicate_names="keep_first", read_files=True)
+        )
 
     if BotBuiltinTool.WEB_FETCH in builtin:
         capabilities.append(WebFetch(native=False, local=True))
