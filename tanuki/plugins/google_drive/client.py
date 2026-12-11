@@ -27,7 +27,9 @@ from tanuki.plugins.google_drive.errors import GoogleDriveRequestError
 FILES_PATH = "drive/v3/files"
 DRIVES_PATH = "drive/v3/drives"
 UPLOAD_PATH = "upload/drive/v3/files"
-FILE_FIELDS = "id,name,mimeType,modifiedTime,webViewLink,driveId,parents,size,shortcutDetails(targetId)"
+FILE_FIELDS = (
+    "id,name,mimeType,version,trashed,modifiedTime,webViewLink,driveId,parents,size,shortcutDetails(targetId)"
+)
 DOCUMENT_TYPE = "application/vnd.google-apps.document"
 ALL_DRIVES = (("supportsAllDrives", "true"),)
 DRIVE_PAGE_SIZE = 100

@@ -33,6 +33,8 @@ class GoogleApiShortcut(GoogleApiSchema):
 
 
 class GoogleApiFile(GoogleApiSchema):
+    version: str | None = None
+    trashed: bool = False
     id: str
     name: str
     mime_type: Annotated[str, Field(alias="mimeType")]

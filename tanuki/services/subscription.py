@@ -13,7 +13,7 @@ from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
 from tanuki.proto import SubscriptionCatalogProtocol, SubscriptionManageProtocol
 from tanuki.queries import subscription as subscriptions
-from tanuki.schema.events.bot import BotSubscriptionCreated, BotSubscriptionDeleted
+from tanuki.schema.events.bot import BotSubscriptionCreated, BotSubscriptionDeleted, TurnDelivery
 from tanuki.schema.subscription import SubscriptionCreate
 
 
@@ -115,6 +115,13 @@ class SubscriptionService(SubscriptionManageProtocol):
             raise SubscriptionRefusedError(reason=f"unknown fields {unknown}; use any of {item.fields}")
 
         observer = self.catalog.observer(event_type=draft.event_type)
+        if (
+            observer is not None
+            and not observer.supports_origin_delivery
+            and draft.delivery is TurnDelivery.ORIGIN
+        ):
+            raise SubscriptionRefusedError(reason="this event has no reply destination, set delivery to none")
+
         refusal = (
             None
             if observer is None

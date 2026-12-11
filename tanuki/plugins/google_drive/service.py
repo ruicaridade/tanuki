@@ -518,6 +518,7 @@ def _safe_character(character: str) -> str:
 
 def _item(file: GoogleApiFile) -> GoogleDriveFileListItem:
     return GoogleDriveFileListItem(
+        version=file.version,
         id=file.id,
         name=file.name,
         mime_type=file.mime_type,

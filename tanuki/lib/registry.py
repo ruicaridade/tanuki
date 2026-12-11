@@ -131,5 +131,5 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
 
 
 def _fields(event_type: type[Event]) -> list[str]:
-    base: Sequence[str] = tuple(Event.model_fields)
+    base: Sequence[str] = tuple(Conversational.model_fields)
     return [name for name in event_type.model_fields if name not in base]
