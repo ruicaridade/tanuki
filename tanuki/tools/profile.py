@@ -7,6 +7,8 @@ from tanuki.tools.base import Tool, ToolContext, tool
 
 
 class ProfileTool(Tool):
+    external_write = False
+
     def __init__(self, db: AsyncSession, registry: BotRegistryProtocol) -> None:
         self.db = db
         self.registry = registry

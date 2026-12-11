@@ -1,5 +1,6 @@
 from abc import abstractmethod
 from typing import Protocol
+from uuid import UUID
 
 from tanuki.plugins.linear.schema import (
     LinearAuthor,
@@ -13,10 +14,14 @@ from tanuki.plugins.linear.schema import (
 
 class LinearIssuesProtocol(Protocol):
     @abstractmethod
-    async def create_issue(self, draft: LinearIssueCreate, author: LinearAuthor) -> LinearIssueDetail: ...
+    async def create_issue(
+        self, draft: LinearIssueCreate, author: LinearAuthor, operation_id: UUID | None
+    ) -> LinearIssueDetail: ...
 
     @abstractmethod
     async def update_issue(self, changes: LinearIssuePatch) -> LinearIssueDetail: ...
 
     @abstractmethod
-    async def comment(self, draft: LinearCommentCreate, author: LinearAuthor) -> LinearCommentDetail: ...
+    async def comment(
+        self, draft: LinearCommentCreate, author: LinearAuthor, operation_id: UUID | None
+    ) -> LinearCommentDetail: ...

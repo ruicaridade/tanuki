@@ -16,6 +16,7 @@ from tanuki.errors.skill import (
     SkillTooLargeError,
     SkillWorkspaceFileError,
 )
+from tanuki.lib.events import EventSink
 from tanuki.lib.skill_workspace import SkillWorkspace
 from tanuki.lib.skills import (
     SKILL_FILE,
@@ -33,7 +34,6 @@ from tanuki.queries import lock as locks
 from tanuki.queries import skill as skills
 from tanuki.schema.events.bot import BotSkillDeleted, BotSkillUpdated
 from tanuki.schema.skill import BotSkillFileExportDetail
-from tanuki.services.events import EventSink
 
 
 class BotSkillService(BotSkillProtocol):
@@ -70,9 +70,11 @@ class BotSkillService(BotSkillProtocol):
         description = await describe_skill(name=name, manifest=content) if manifest else None
         await self._lock(bot=bot)
 
-        if not await skills.exists_skill(db=self.db, bot_id=bot.id, name=name):
+        try:
+            skill = await skills.get_skill(db=self.db, bot_id=bot.id, name=name)
+        except NoResultFound as error:
             if description is None:
-                raise SkillFileRequiredError(name=name)
+                raise SkillFileRequiredError(name=name) from error
 
             check_skill_files(files={path: len(content)})
             skill = await skills.create_skill(
@@ -80,11 +82,10 @@ class BotSkillService(BotSkillProtocol):
             )
             await skills.create_skill_file(db=self.db, skill_id=skill.id, path=path, content=content)
         else:
-            skill = await skills.get_skill(db=self.db, bot_id=bot.id, name=name)
             check_skill_files(files={file.path: file.size for file in skill.files} | {path: len(content)})
 
-            if await skills.exists_skill_file(db=self.db, skill_id=skill.id, path=path):
-                file = await skills.get_skill_file(db=self.db, skill_id=skill.id, path=path)
+            file = next((item for item in skill.files if item.path == path), None)
+            if file is not None:
                 await skills.update_skill_file(db=self.db, file=file, content=content)
             else:
                 await skills.create_skill_file(db=self.db, skill_id=skill.id, path=path, content=content)
@@ -159,10 +160,10 @@ class BotSkillService(BotSkillProtocol):
         await self._lock(bot=bot)
         skill = await self._get(bot=bot, name=name)
 
-        if not await skills.exists_skill_file(db=self.db, skill_id=skill.id, path=path):
+        file = next((item for item in skill.files if item.path == path), None)
+        if file is None:
             raise SkillFileNotFoundError(name=name, path=path)
 
-        file = await skills.get_skill_file(db=self.db, skill_id=skill.id, path=path)
         await skills.delete_skill_file(db=self.db, file=file)
         await skills.update_skill(db=self.db, skill=skill, description=skill.description, updated_by=user_id)
         await self.events.emit(
@@ -181,14 +182,15 @@ class BotSkillService(BotSkillProtocol):
         description = await describe_skill(name=name, manifest=files[SKILL_FILE])
         await self._lock(bot=bot)
 
-        if await skills.exists_skill(db=self.db, bot_id=bot.id, name=name):
+        try:
             skill = await skills.get_skill(db=self.db, bot_id=bot.id, name=name)
-            await skills.delete_skill_files(db=self.db, skill_id=skill.id)
-            await skills.update_skill(db=self.db, skill=skill, description=description, updated_by=user_id)
-        else:
+        except NoResultFound:
             skill = await skills.create_skill(
                 db=self.db, bot_id=bot.id, name=name, description=description, updated_by=user_id
             )
+        else:
+            await skills.delete_skill_files(db=self.db, skill_id=skill.id)
+            await skills.update_skill(db=self.db, skill=skill, description=description, updated_by=user_id)
 
         for path, content in sorted(files.items()):
             await skills.create_skill_file(db=self.db, skill_id=skill.id, path=path, content=content)

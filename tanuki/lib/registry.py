@@ -1,5 +1,8 @@
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Mapping, Sequence
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import override
+
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.plugin import (
@@ -10,16 +13,21 @@ from tanuki.lib.plugin import (
     ModelPlugin,
     Observer,
     Plugin,
+    PluginTurn,
     SandboxPlugin,
     TurnSource,
 )
 from tanuki.proto import SubscriptionCatalogProtocol
+from tanuki.schema.connection import UnsealedConnection
 from tanuki.schema.events.base import Conversational, Event
+from tanuki.schema.events.catalog import EventCatalog
 from tanuki.schema.subscription import SubscriptionTypeListItem
+from tanuki.tools.base import ToolContext
 
 
 class PluginRegistry(SubscriptionCatalogProtocol):
     def __init__(self) -> None:
+        self.events = EventCatalog()
         self.plugins: dict[str, Plugin] = {}
         self.event_owners: dict[str, str] = {}
         self.sandbox: SandboxPlugin | None = None
@@ -41,6 +49,8 @@ class PluginRegistry(SubscriptionCatalogProtocol):
             if tool_name in self.bot_tools:
                 raise PluginRegistrationError(f"two plugins offer a bot tool named {tool_name!r}")
 
+        self.events.register(events=plugin.events)
+
         self.plugins[plugin.name] = plugin
         self.bot_tools.update(plugin.bot_tools)
 
@@ -58,6 +68,26 @@ class PluginRegistry(SubscriptionCatalogProtocol):
 
         if isinstance(plugin, IntegrationPlugin):
             self.integrations[plugin.name] = plugin
+
+    @asynccontextmanager
+    async def open_turn(
+        self, db: AsyncSession, context: ToolContext, connected: Mapping[str, UnsealedConnection]
+    ) -> AsyncGenerator[tuple[list[Plugin], list[PluginTurn]]]:
+        async with AsyncExitStack() as stack:
+            active = [
+                plugin
+                for plugin in self.plugins.values()
+                if not isinstance(plugin, IntegrationPlugin) or plugin.name in connected
+            ]
+            turns = [
+                await stack.enter_async_context(
+                    plugin.connect(db=db, context=context, connection=connected[plugin.name])
+                    if isinstance(plugin, IntegrationPlugin)
+                    else plugin.turn(db=db, context=context)
+                )
+                for plugin in active
+            ]
+            yield active, turns
 
     def plugin[Kind: Plugin](self, kind: type[Kind]) -> Kind:
         found = next((plugin for plugin in self.plugins.values() if isinstance(plugin, kind)), None)

@@ -5,7 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.hooks.turns import TurnHooks
 from tanuki.lib.hooks import Hook, HookContext, HookSource
-from tanuki.lib.queue import MATCHES
+from tanuki.lib.queue import MATCHES, match_partition
 from tanuki.proto import SubscriptionCatalogProtocol
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.services.subscription import SubscriptionMatcher
@@ -27,7 +27,9 @@ class SubscriptionHooks(HookSource):
         return [
             self._hook(
                 subscription_id=subscription.id,
-                partition=f"{PREFIX}{subscription.bot_id}:{event.conversation_key}",
+                partition=match_partition(
+                    bot_id=subscription.bot_id, conversation_key=event.conversation_key
+                ),
             )
             for subscription in matched
         ]
@@ -37,7 +39,12 @@ class SubscriptionHooks(HookSource):
         if not name.startswith(PREFIX):
             return None
 
-        return self._hook(subscription_id=UUID(name.removeprefix(PREFIX)), partition=None)
+        try:
+            identifier = UUID(name.removeprefix(PREFIX))
+        except ValueError:
+            return None
+
+        return self._hook(subscription_id=identifier, partition=None)
 
     def _hook(self, subscription_id: UUID, partition: str | None) -> Hook:
         async def run(event: Event, context: HookContext) -> None:

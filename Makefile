@@ -51,4 +51,4 @@ typecheck:
 
 check:
 	uv run prek run --all-files
-	scripts/check-migrations
+	scripts/check-migrations --workflows

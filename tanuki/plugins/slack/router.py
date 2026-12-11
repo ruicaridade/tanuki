@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.database import Database
 from tanuki.lib.dependencies import EditableBot, EventSinkDep, UsableBot, get_admin_user
+from tanuki.lib.events import EventSink
 from tanuki.plugins.slack.proto import SlackAppProtocol, SlackWorkspaceProtocol
 from tanuki.plugins.slack.schema import (
     SlackAppCreate,
@@ -17,7 +18,6 @@ from tanuki.plugins.slack.schema import (
 )
 from tanuki.plugins.slack.service import SlackService
 from tanuki.schema.error import ErrorDetail
-from tanuki.services.events import EventSink
 
 
 class SlackServiceFactory(Protocol):

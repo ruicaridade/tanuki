@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import ClassVar
+from uuid import UUID
 
 from tanuki.schema.events.base import Event
 
@@ -15,3 +16,28 @@ class ScheduleFired(Event):
 
     name: str
     at: datetime
+
+
+class HookFailed(Event):
+    type: ClassVar[str] = "tanuki.hook.failed"
+
+    event_id: UUID
+    hook: str
+    attempts: int
+    error: str
+    operation: str | None = None
+    operation_id: UUID | None = None
+
+
+class HookRetryRequested(Event):
+    type: ClassVar[str] = "tanuki.hook_retry.requested"
+
+    failure_id: UUID
+    requested_by: UUID
+
+
+class HookFailureResolved(Event):
+    type: ClassVar[str] = "tanuki.hook_failure.resolved"
+
+    failure_id: UUID
+    resolved_by: UUID

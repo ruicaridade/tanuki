@@ -31,6 +31,7 @@ from tanuki.tools.base import Tool, ToolContext, tool
 
 
 class GoogleDriveReadTool(Tool):
+    external_write = False
     plugin: ClassVar[str] = PLUGIN_NAME
 
     def __init__(self, service: GoogleDriveService) -> None:

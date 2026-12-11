@@ -16,7 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.secret import SecretUnreadableError
 from tanuki.lib.avatars import avatar_digest, render_avatar
 from tanuki.lib.clock import utc_now
+from tanuki.lib.events import EventSink, EventStore
 from tanuki.lib.prompts import render, template_environment
+from tanuki.lib.secrets import SecretSeal
+from tanuki.lib.turn_history import TurnHistory
 from tanuki.models.bot import Bot
 from tanuki.plugins.slack import queries as slack
 from tanuki.plugins.slack.errors import (
@@ -117,8 +120,6 @@ from tanuki.schema.subscription import (
     SubscriptionOperator,
 )
 from tanuki.schema.turn import TurnInput
-from tanuki.services.events import EventSink, EventStore
-from tanuki.services.secrets import SecretSeal
 
 EVENTS_PATH = "/events/slack"
 CALLBACK_PATH = "/plugins/slack/oauth/callback"
@@ -857,8 +858,9 @@ class SlackService(
 
         external_id = member_identity(team_id=message.team_id, user_id=message.user_id)
 
-        if await users.exists_identity(db=self.db, plugin=PLUGIN_NAME, external_id=external_id):
-            known = await users.get_identity(db=self.db, plugin=PLUGIN_NAME, external_id=external_id)
+        known = await users.find_identity(db=self.db, plugin=PLUGIN_NAME, external_id=external_id)
+
+        if known is not None:
             return TurnInitiator(user_id=known.user_id)
 
         email = await self._read_member_email(message=message)
@@ -1109,7 +1111,7 @@ class SlackService(
         return SlackThreadExcerpt(messages=root + recent, omitted=len(unseen) - len(root) - len(recent))
 
     async def _last_seen(self, bot_id: UUID, message: SlackMessageReceived) -> str | None:
-        turn = await self.store.find_last_turn(
+        turn = await TurnHistory(catalog=self.events.store.catalog).find_last_turn(
             db=self.db, bot_id=bot_id, conversation_key=message.conversation_key
         )
 

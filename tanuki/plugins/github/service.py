@@ -12,6 +12,8 @@ from pydantic_ai.workspaces import Workspace, WorkspaceBackend
 from tanuki.errors.base import HttpError
 from tanuki.errors.connection import BotConnectionExistsError, ConnectionExistsError
 from tanuki.errors.secret import SecretUnreadableError
+from tanuki.lib.events import EventSink
+from tanuki.lib.secrets import SecretSeal
 from tanuki.models.bot import Bot
 from tanuki.plugins.github.api import NOT_FOUND, GithubApi, GithubConnection
 from tanuki.plugins.github.checkout import GithubCheckout, open_checkout
@@ -73,8 +75,6 @@ from tanuki.plugins.github.schema import (
 )
 from tanuki.proto import BotRegistryProtocol, ConnectionManageProtocol
 from tanuki.schema.connection import BotConnectionUpdate, ConnectionCreate, JsonObject
-from tanuki.services.events import EventSink
-from tanuki.services.secrets import SecretSeal
 
 READ = "read"
 WRITE = "write"

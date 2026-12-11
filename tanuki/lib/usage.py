@@ -44,6 +44,10 @@ class UsageMeter(AbstractCapability[None]):
         request_context: ModelRequestContext,
         response: ModelResponse,
     ) -> ModelResponse:
+        self.add(response=response)
+        return response
+
+    def add(self, response: ModelResponse) -> None:
         usage = response.usage
         cost = response_cost(response=response, price=self.price)
 
@@ -54,7 +58,6 @@ class UsageMeter(AbstractCapability[None]):
         self.output_tokens += usage.output_tokens
         self.cost_usd = None if self.cost_usd is None or cost is None else self.cost_usd + cost
         self.tool_calls += sum(isinstance(part, ToolCallPart) for part in response.parts)
-        return response
 
     def usage(self) -> TurnUsage:
         return TurnUsage(

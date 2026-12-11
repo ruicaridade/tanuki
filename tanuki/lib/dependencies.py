@@ -4,9 +4,13 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.identity import AdminRequiredError, UnauthenticatedError
+from tanuki.lib.agent import AgentFactory
 from tanuki.lib.database import CurrentDatabaseState, Database
+from tanuki.lib.events import EventSink
 from tanuki.lib.runtime import TanukiRuntime
+from tanuki.lib.secrets import SecretSeal
 from tanuki.lib.state import CurrentRuntime
+from tanuki.lib.turn_history import TurnHistory
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
 from tanuki.proto import (
@@ -21,13 +25,13 @@ from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.bot import BotName
 from tanuki.services.access import BotAccessService
 from tanuki.services.bot import BotService
-from tanuki.services.bot_conversation import BotConversationService
+from tanuki.services.bot_message import BotMessageService
 from tanuki.services.bot_skill import BotSkillService
+from tanuki.services.bot_turn import BotTurnService
 from tanuki.services.connection import ConnectionService
-from tanuki.services.events import EventSink
 from tanuki.services.health import HealthService
 from tanuki.services.identity import IdentityService
-from tanuki.services.secrets import SecretSeal
+from tanuki.services.reactions import ReactionService
 from tanuki.services.subscription import SubscriptionService
 from tanuki.tools.base import Tool
 from tanuki.tools.bot_builder import BotBuilderTool
@@ -67,7 +71,7 @@ def build_skills(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) ->
     return BotSkillService(db=db, events=events, reserved=runtime.skills.names)
 
 
-def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotConversationService:
+def build_turn(db: AsyncSession, runtime: TanukiRuntime, events: EventSink) -> BotTurnService:
     registry = build_bot_service(db=db, runtime=runtime, events=events)
     skills = build_skills(db=db, runtime=runtime, events=events)
     subscriptions = build_subscriptions(db=db, runtime=runtime, events=events)
@@ -86,18 +90,19 @@ def build_conversation(db: AsyncSession, runtime: TanukiRuntime, events: EventSi
         SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.plugin_registry),
         ConnectionTool(registry=registry, access=access, connections=connections),
     ]
-    return BotConversationService(
+    return BotTurnService(
+        agents=AgentFactory(
+            tools=core,
+            access=access,
+            workspace=runtime.workspace,
+            skill_directories=runtime.skills.directories,
+        ),
+        db=db,
         models=runtime.models,
         workspace=runtime.workspace,
-        db=db,
-        tools=core,
-        access=access,
-        plugins=list(runtime.plugin_registry.plugins.values()),
-        subscriptions=subscriptions,
+        plugins=runtime.plugin_registry,
         connections=connections,
         skills=skills,
-        skill_directories=runtime.skills.directories,
-        events=events,
         turn_timeout=runtime.settings.turn_timeout,
         request_limit=runtime.settings.turn_request_limit,
     )
@@ -162,10 +167,8 @@ def get_subscriptions(
     return build_subscriptions(db=db, runtime=runtime, events=events)
 
 
-def get_bot_conversation(
-    db: Database, runtime: CurrentRuntime, events: EventSinkDep
-) -> BotConversationProtocol:
-    return build_conversation(db=db, runtime=runtime, events=events)
+def get_bot_conversation(db: Database, events: EventSinkDep) -> BotConversationProtocol:
+    return BotMessageService(db=db, events=events, history=TurnHistory(catalog=events.store.catalog))
 
 
 def get_connections(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> ConnectionManageProtocol:
@@ -208,3 +211,10 @@ async def get_owned_bot(bot: CurrentBot, user: CurrentUser, access: AccessDep) -
 UsableBot = Annotated[Bot, Depends(get_usable_bot)]
 EditableBot = Annotated[Bot, Depends(get_editable_bot)]
 OwnedBot = Annotated[Bot, Depends(get_owned_bot)]
+
+
+def get_reactions(db: Database, runtime: CurrentRuntime, events: EventSinkDep) -> ReactionService:
+    return ReactionService(db=db, events=events, hooks=runtime.hooks)
+
+
+ReactionDep = Annotated[ReactionService, Depends(get_reactions)]

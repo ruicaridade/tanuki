@@ -6,7 +6,6 @@ from uuid import UUID
 from pydantic_ai.workspaces import WorkspaceBackend
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.steering import Steer
 from tanuki.models.access import BotGrant
 from tanuki.models.bot import Bot
 from tanuki.models.skill import BotSkill, BotSkillFile
@@ -28,11 +27,9 @@ from tanuki.schema.events.base import Event
 from tanuki.schema.reaction import Reaction
 from tanuki.schema.skill import BotSkillFileExportDetail
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionTypeListItem
-from tanuki.schema.turn import TurnReply
 
 if TYPE_CHECKING:
     from tanuki.lib.plugin import Observer
-    from tanuki.tools.base import ToolContext
 
 
 class WorkspaceProtocol(Protocol):
@@ -105,11 +102,6 @@ class BotAccessProtocol(Protocol):
     async def revoke(self, bot: Bot, email: str, revoked_by: UUID | None) -> None: ...
 
 
-class BotSyncProtocol(Protocol):
-    @abstractmethod
-    async def sync_builtins(self) -> None: ...
-
-
 class BotSkillProtocol(Protocol):
     @abstractmethod
     async def list_skills(self, bot: Bot) -> list[BotSkill]: ...
@@ -161,13 +153,6 @@ class BotConversationProtocol(Protocol):
 
     @abstractmethod
     async def read_message(self, bot: Bot, message_id: UUID, user: User) -> BotMessageDetail: ...
-
-
-class BotTurnProtocol(Protocol):
-    @abstractmethod
-    async def take_turn(
-        self, context: ToolContext, system_context: str | None, text: str, steer: Steer
-    ) -> TurnReply: ...
 
 
 class SubscriptionCatalogProtocol(Protocol):

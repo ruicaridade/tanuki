@@ -1,5 +1,6 @@
 from enum import StrEnum
 from typing import Annotated
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, StringConstraints
 from pydantic.alias_generators import to_camel
@@ -255,6 +256,7 @@ class LinearOauthError(BaseModel):
 
 
 class LinearIssueCreateInput(LinearPayload):
+    id: UUID | None
     team_id: str
     title: str
     description: str | None = None
@@ -276,6 +278,7 @@ class LinearIssueUpdateInput(LinearPayload):
 
 
 class LinearCommentCreateInput(LinearPayload):
+    id: UUID | None
     issue_id: str
     body: str
     create_as_user: str
