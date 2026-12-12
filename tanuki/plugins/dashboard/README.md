@@ -16,6 +16,14 @@ Set `TANUKI_OIDC_BROWSER_CLIENT_ID` or Helm’s `oidc.browserClientId` alongside
 - Bots keeps the directory open while you edit a profile on desktop. Drafts stay available when switching bots within the page. Connections and plugin tabs appear on the relevant bots.
 - Chat lets you start, search, rename and archive private threads. Each thread uses its own bot session. Only its creator can open it, while they retain access to the bot. The dashboard stores a title (initially the start of the first message) and thread metadata. Message history follows the event store’s retention policy. Archiving a thread moves it out of Recent.
 
+## System skills
+
+Admins can open **Skills → Install plugin** when the `skill_packages` plugin is enabled. Enter a trusted GitHub repository and, if it contains several plugins, the folder holding `.claude-plugin/plugin.json` or `.codex-plugin/plugin.json`. Private repositories require a fine-grained token with read-only Contents access to that repository and a configured `TANUKI_SECRET_KEY`. Use the plugin menu to replace the token or remove the package.
+
+Choose which skills every bot in this deployment can use. Each turn loads the enabled skills and their bundled files into a read-only library. Deployment and integration skills take precedence, followed by enabled package skills, then the bot's own skills. Tanuki skips symbolic links and does not install hooks, commands or MCP servers. Only enable sources you trust to supply instructions to all bots.
+
+Tanuki checks GitHub hourly. By default it follows the plugin version on the default branch, or each commit for an unversioned plugin. Select **Only follow GitHub Releases** to track the latest stable release instead. A successful refresh keeps selections by skill name and leaves new skills disabled. If a download or validation fails, the previous version remains available.
+
 ## Bot skills
 
 In **Bots → Skills**, editors and owners can upload a Markdown file for a custom bot. The YAML header supplies the skill name and tells the model when to use it. For example, save this as `SKILL.md`.

@@ -22,6 +22,7 @@ from tanuki.plugins.memory.plugin import MemoryPlugin
 from tanuki.plugins.oidc.plugin import OidcPlugin
 from tanuki.plugins.schedules.plugin import SchedulesPlugin
 from tanuki.plugins.sentry.plugin import SentryPlugin
+from tanuki.plugins.skill_packages.plugin import SkillPackagesPlugin
 from tanuki.plugins.slack.plugin import SlackPlugin, get_slack
 from tanuki.plugins.slack.router import management_router as slack_management
 from tanuki.schema.bot import BotModelAlternative, BotThinking
@@ -279,6 +280,7 @@ def build_tanuki() -> Tanuki:
     tanuki.register(plugin=CodeInterpreterPlugin(internet=True))
     tanuki.register(plugin=MemoryPlugin())
     tanuki.register(plugin=SchedulesPlugin())
+    tanuki.register(plugin=SkillPackagesPlugin())
     tanuki.register(plugin=SlackPlugin())
     tanuki.register(plugin=BrowserPlugin())
     tanuki.register(plugin=DatadogPlugin())
