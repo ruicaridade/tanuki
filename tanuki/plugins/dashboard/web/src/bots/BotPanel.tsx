@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { DirectoryBack } from '@/ui/Directory'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ArrowLeft, MessageSquarePlus } from 'lucide-react'
@@ -9,7 +10,8 @@ import { AvatarEditor } from './AvatarEditor'
 import { Profile, type ProfileDraft } from './Profile'
 import { Access } from './Access'
 import { botTabs } from '../extensions/registry'
-import { Skills } from './Skills'
+
+const Skills = lazy(() => import('./Skills').then((module) => ({ default: module.Skills })))
 
 type Props = {
   workspace: Workspace
@@ -84,7 +86,9 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
                   ) : current === 'Access' && owner ? (
                     <Access bot={bot} />
                   ) : current === 'Skills' ? (
-                    <Skills bot={bot} />
+                    <Suspense fallback={<Notice loading />}>
+                      <Skills bot={bot} />
+                    </Suspense>
                   ) : (
                     <Profile bot={bot} workspace={workspace} draft={draft} onChange={onChange} />
                   ))}

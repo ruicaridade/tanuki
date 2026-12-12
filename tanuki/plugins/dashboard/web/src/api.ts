@@ -171,15 +171,16 @@ export const client = new QueryClient({
   },
 })
 export const request = async <T>(url: string, method = 'GET', body?: unknown): Promise<T> => {
+  const payload = body instanceof Blob ? body : body ? JSON.stringify(body) : undefined
   const response = await fetch(url, {
     method,
     cache: url === base + '/workspace' ? 'default' : 'no-store',
     signal: AbortSignal.timeout(20000),
     headers: {
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
-      ...(body ? { 'Content-Type': 'application/json' } : {}),
+      ...(typeof payload === 'string' ? { 'Content-Type': 'application/json' } : {}),
     },
-    body: body ? JSON.stringify(body) : undefined,
+    body: payload,
   })
   if (!response.ok) {
     const data = await response.json().catch(() => null)
@@ -204,6 +205,7 @@ export const keys = {
   workflows: ['workflows'],
   turns: ['turns'],
   profile: (name: string) => ['profile', name],
+  skills: (botId: string) => ['skills', botId],
 }
 export const useWorkflows = (enabled: boolean) =>
   useQuery({

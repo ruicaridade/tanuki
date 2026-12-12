@@ -122,7 +122,10 @@ async def describe_skill(name: str, manifest: bytes) -> str:
     if not catalog.skills:
         raise SkillManifestError(reason="it has no description")
 
-    description = catalog.skills[0].description
+    skill = catalog.skills[0]
+    description = skill.description
+    if skill.when_to_use is not None:
+        description = f"{description} {skill.when_to_use}"
 
     if "\x00" in description:
         raise SkillManifestError(reason="its description contains a NUL character")

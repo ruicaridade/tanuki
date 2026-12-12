@@ -16,6 +16,23 @@ Set `TANUKI_OIDC_BROWSER_CLIENT_ID` or Helm’s `oidc.browserClientId` alongside
 - Bots keeps the directory open while you edit a profile on desktop. Drafts stay available when switching bots within the page. Connections and plugin tabs appear on the relevant bots.
 - Chat lets you start, search, rename and archive private threads. Each thread uses its own bot session. Only its creator can open it, while they retain access to the bot. The dashboard stores a title (initially the start of the first message) and thread metadata. Message history follows the event store’s retention policy. Archiving a thread moves it out of Recent.
 
+## Bot skills
+
+In **Bots → Skills**, editors and owners can upload a Markdown file for a custom bot. The YAML header supplies the skill name and tells the model when to use it. For example, save this as `SKILL.md`.
+
+```markdown
+---
+name: meeting-recap
+description: Use when someone asks for decisions and action items from meeting notes.
+---
+
+List decisions first. For each action, include the owner and deadline if the notes give them.
+```
+
+From the next turn, the model sees the description and optional `when_to_use` text and can load the instructions on demand. Skills apply across the bot’s conversations. A workflow can name a skill in its task. The schedule or event still starts the workflow.
+
+Uploading the same name updates only `SKILL.md`. For a skill with reference files, send the full ZIP to `PUT /bots/{name}/skills/{skill}` with `Content-Type: application/zip`.
+
 ## Workflows
 
 Open the trigger card to search by source, event or field. Choose a schedule or an event and add optional filters. All filters must match. Use **Add agent** or **Add output** to place a block, or use **+ Agent** and **+ Output** on a card to attach a step directly. Drag headers to snap cards to the grid and drag between dots to connect them. Click a line to disconnect it. **Arrange** lays out branches automatically. In List mode, open a card’s inputs to select its sources.

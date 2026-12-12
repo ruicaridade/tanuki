@@ -18,7 +18,7 @@ from tanuki.lib.dependencies import (
 )
 from tanuki.lib.dependencies import get_current_user as authenticate
 from tanuki.lib.plugin import read_body
-from tanuki.lib.skills import ARCHIVE_LIMIT
+from tanuki.lib.skills import ARCHIVE_LIMIT, SKILL_FILE, SKILL_FILE_LIMIT
 from tanuki.schema.access import BotGrantCreate, BotGrantListItem
 from tanuki.schema.bot import (
     BotCreate,
@@ -239,7 +239,10 @@ async def get_skill(bot: UsableBot, skill: SkillName, skills: SkillDep, db: Data
     openapi_extra={
         "requestBody": {
             "required": True,
-            "content": {"application/zip": {"schema": {"type": "string", "format": "binary"}}},
+            "content": {
+                "application/zip": {"schema": {"type": "string", "format": "binary"}},
+                "text/markdown": {"schema": {"type": "string"}},
+            },
         }
     },
     responses={
@@ -259,10 +262,19 @@ async def put_skill(
     skills: SkillDep,
     db: Database,
 ) -> BotSkillDetail:
-    archive = await read_body(request=request, limit=ARCHIVE_LIMIT)
-    replaced = await skills.replace_skill(bot=bot, name=skill, archive=archive, user_id=user.id)
+    media_type = request.headers.get("content-type", "").partition(";")[0].strip().lower()
+
+    if media_type == "text/markdown":
+        manifest = await read_body(request=request, limit=SKILL_FILE_LIMIT)
+        saved = await skills.write_file(
+            bot=bot, name=skill, path=SKILL_FILE, content=manifest, user_id=user.id
+        )
+    else:
+        archive = await read_body(request=request, limit=ARCHIVE_LIMIT)
+        saved = await skills.replace_skill(bot=bot, name=skill, archive=archive, user_id=user.id)
+
     await db.commit()
-    return BotSkillDetail.model_validate(replaced)
+    return BotSkillDetail.model_validate(saved)
 
 
 @router.delete(
