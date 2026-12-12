@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.subscription import SubscriptionNotFoundError
 from tanuki.lib.avatars import compose_avatar
 from tanuki.lib.events import EventSink
-from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
 from tanuki.lib.model_catalog import ModelCatalog
 from tanuki.lib.registry import PluginRegistry
 from tanuki.models.bot import Bot
@@ -16,7 +15,13 @@ from tanuki.models.subscription import Subscription
 from tanuki.models.user import User
 from tanuki.plugins.dashboard import queries
 from tanuki.plugins.dashboard.errors import InvalidWorkflowError
-from tanuki.plugins.dashboard.events import WorkflowSaved
+from tanuki.plugins.dashboard.events import (
+    NotificationDelivered,
+    StepBlocked,
+    StepCompleted,
+    StepReady,
+    WorkflowSaved,
+)
 from tanuki.plugins.dashboard.models import WorkflowLayout
 from tanuki.plugins.dashboard.proto import DashboardProtocol
 from tanuki.plugins.dashboard.schema import (
@@ -28,6 +33,7 @@ from tanuki.plugins.dashboard.schema import (
     TurnListItem,
     WorkflowCreate,
     WorkflowDetail,
+    WorkflowGraph,
     WorkflowMetadata,
     WorkspaceDetail,
 )
@@ -51,7 +57,13 @@ from tanuki.schema.events.bot import (
     BotUpdated,
     TurnDelivery,
 )
-from tanuki.schema.subscription import SubscriptionDetail
+from tanuki.schema.subscription import (
+    SubscriptionCondition,
+    SubscriptionCreate,
+    SubscriptionDetail,
+    SubscriptionFilter,
+    SubscriptionOperator,
+)
 
 PAGE_SIZE = 40
 CHANGES = (
@@ -67,6 +79,13 @@ CHANGES = (
     BotSkillUpdated,
     BotSkillDeleted,
     WorkflowSaved,
+    StepBlocked,
+    StepCompleted,
+    NotificationDelivered,
+    BotTurnRequested,
+    BotTurnCompleted,
+    BotTurnFailed,
+    BotTurnSkipped,
 )
 
 
@@ -157,7 +176,63 @@ class DashboardService(DashboardProtocol):
     async def workflows(self, user: User) -> list[WorkflowDetail]:
         identifiers = [bot.id for bot, level in await self._visible(user=user) if level != BotAccessLevel.USE]
         rows = await queries.list_workflows(db=self.db, bot_ids=identifiers)
-        return [_workflow(subscription=subscription, layout=layout) for subscription, layout in rows]
+        return [
+            _workflow(subscription=subscription, layout=layout)
+            for subscription, layout in rows
+            if not layout
+            or not layout.graph
+            or all(agent.bot_id in identifiers for agent in layout.graph.agents)
+        ]
+
+    async def _agents(
+        self, bot: Bot, user: User, draft: WorkflowCreate, graph: WorkflowGraph
+    ) -> dict[UUID, Bot]:
+        primary = graph.roots[0]
+        requested = draft.subscription
+        scheduled = self.plugins.owner(event_type=requested.event_type) == "schedules"
+        replies = [step for step in graph.outputs if step.delivery == "origin"]
+        if (
+            primary.bot_id != bot.id
+            or primary.instruction != requested.instruction
+            or draft.destination is not None
+            or bool(replies) != (requested.delivery == TurnDelivery.ORIGIN)
+            or len(replies) > 1
+            or any(step.inputs != (primary.id,) for step in replies)
+            or (
+                not scheduled
+                and (len(graph.roots) > 1 or any(step.delivery == "notification" for step in graph.outputs))
+            )
+        ):
+            raise InvalidWorkflowError()
+
+        allowed = {
+            item.id: item for item, level in await self._visible(user=user) if level != BotAccessLevel.USE
+        }
+        if any(step.bot_id not in allowed for step in graph.agents):
+            raise InvalidWorkflowError()
+        return allowed
+
+    async def _register_steps(
+        self, graph: WorkflowGraph, subscription: Subscription, agents: dict[UUID, Bot]
+    ) -> None:
+        for step in graph.agents:
+            if step == graph.roots[0]:
+                continue
+            condition = SubscriptionCondition(
+                field="route", operator=SubscriptionOperator.EQUALS, value=f"{subscription.id}:{step.id}"
+            )
+            await self.subscriptions.ensure_subscription(
+                bot=agents[step.bot_id],
+                draft=SubscriptionCreate(
+                    event_type=StepReady.type,
+                    filter=SubscriptionFilter(conditions=[condition]),
+                    instruction=step.instruction,
+                    delivery=TurnDelivery.NONE,
+                    expires_at=subscription.expires_at,
+                ),
+                created_by=subscription.created_by,
+                created_by_user_id=subscription.created_by_user_id,
+            )
 
     @override
     async def save(self, bot: Bot, user: User, draft: WorkflowCreate) -> WorkflowDetail:
@@ -175,13 +250,28 @@ class DashboardService(DashboardProtocol):
         ):
             raise InvalidWorkflowError()
 
+        graph = draft.graph
+        agents = await self._agents(bot=bot, user=user, draft=draft, graph=graph) if graph else {}
         subscription = None
         if draft.replaces:
             previous = await queries.find_subscription_for_update(db=self.db, subscription_id=draft.replaces)
-            if previous is None or previous.bot_id != bot.id:
-                raise SubscriptionNotFoundError(subscription_id=draft.replaces)
             if (
-                previous.event_type == requested.event_type
+                previous is None
+                or previous.event_type == StepReady.type
+                or (previous.bot_id != bot.id and previous.bot_id not in agents)
+            ):
+                raise SubscriptionNotFoundError(subscription_id=draft.replaces)
+            layout = await queries.find_layout(db=self.db, subscription_id=previous.id)
+            prior = layout.graph if layout else None
+            if prior and (not graph or any(step.bot_id not in agents for step in prior.agents)):
+                raise InvalidWorkflowError()
+            unchanged = (prior is None and graph is None) or (
+                prior is not None and graph is not None and prior.same_plan(other=graph)
+            )
+            if (
+                unchanged
+                and previous.bot_id == bot.id
+                and previous.event_type == requested.event_type
                 and previous.filter == requested.filter
                 and previous.instruction == requested.instruction
                 and previous.delivery == requested.delivery
@@ -191,13 +281,19 @@ class DashboardService(DashboardProtocol):
                 await queries.delete_layout(db=self.db, subscription_id=previous.id)
             else:
                 await self.subscriptions.unsubscribe(
-                    bot=bot, subscription_id=previous.id, deleted_by=user.actor_id, deleted_by_user_id=user.id
+                    bot=agents.get(previous.bot_id, bot),
+                    subscription_id=previous.id,
+                    deleted_by=user.actor_id,
+                    deleted_by_user_id=user.id,
                 )
 
         if subscription is None:
             subscription = await self.subscriptions.subscribe(
                 bot=bot, draft=requested, created_by=user.actor_id, created_by_user_id=user.id
             )
+
+            if graph:
+                await self._register_steps(graph=graph, subscription=subscription, agents=agents)
 
         await queries.create_layout(db=self.db, subscription=subscription, layout=draft)
         await self.sink.emit(
@@ -234,8 +330,6 @@ class DashboardService(DashboardProtocol):
             db=self.db,
             bot_ids=identifiers,
             event_types=[event.type for event in CHANGES],
-            actor_ids=[PUBLIC_MEMORY_ACTOR, private_memory_actor("api", user.actor_id)],
-            user_id=user.id,
             before=before,
             limit=PAGE_SIZE,
         )
@@ -245,47 +339,17 @@ class DashboardService(DashboardProtocol):
         ]
 
     @override
-    async def turns(
-        self, user: User, bot_id: UUID | None, before: UUID | None, conversation: str | None
-    ) -> list[TurnListItem]:
-        identifiers = await self._identifiers(user=user, bot_id=bot_id)
+    async def turns(self, user: User, bot_id: UUID | None, before: UUID | None) -> list[TurnListItem]:
+        visible = [
+            (str(bot.id), level)
+            for bot, level in await self._visible(user=user)
+            if bot_id is None or bot.id == bot_id
+        ]
         rows = await queries.list_turns(
             db=self.db,
-            bot_ids=identifiers,
-            actor_ids=[PUBLIC_MEMORY_ACTOR, private_memory_actor("api", user.actor_id)],
-            user_id=user.id,
+            bot_ids=[identifier for identifier, _ in visible],
+            editable=[identifier for identifier, level in visible if level != BotAccessLevel.USE],
             before=before,
             limit=PAGE_SIZE,
-            conversation=conversation,
         )
-        turns: list[TurnListItem] = []
-        for record, result, text in rows:
-            request = BotTurnRequested.model_validate(record.payload)
-            outcome = (
-                None
-                if result is None
-                else self.sink.store.catalog.parse(event_type=result.type, payload=result.payload)
-            )
-            reply = None
-            if isinstance(outcome, BotTurnCompleted):
-                reply = outcome.text
-            elif isinstance(outcome, (BotTurnFailed, BotTurnSkipped)):
-                reply = outcome.reason
-            turns.append(
-                TurnListItem(
-                    id=request.id,
-                    bot_id=request.bot_id,
-                    conversation=request.conversation_key,
-                    source=request.origin_plugin or "api",
-                    occurred_at=request.occurred_at,
-                    completed_at=outcome.occurred_at if outcome else None,
-                    outcome=outcome.type if outcome else None,
-                    prompt=text or request.instruction or "New event",
-                    reply=reply,
-                    usage=outcome.usage if isinstance(outcome, BotTurnCompleted) else None,
-                    correlation_id=request.chain_id,
-                    origin_id=request.origin_event_id,
-                    subscription_id=request.subscription_id,
-                )
-            )
-        return turns
+        return [TurnListItem.model_validate(row) for row in rows]

@@ -14,6 +14,7 @@ class Event(Schema):
 
     type: ClassVar[str]
     store_unmatched: ClassVar[bool] = True
+    counts_as_hop: ClassVar[bool] = True
 
     id: UUID = Field(default_factory=uuid7)
     key: str | None = None

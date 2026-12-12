@@ -47,13 +47,13 @@ export type Workspace = {
 export type Turn = {
   id: string
   bot_id: string
-  conversation: string
+  trigger: string
+  private: boolean
   source: string
   occurred_at: string
   completed_at: string | null
   outcome: string | null
-  prompt: string
-  reply: string | null
+  prompt: string | null
   usage: {
     requests: number
     input_tokens: number
@@ -84,10 +84,29 @@ export type Subscription = {
   expires_at: string | null
   created_at: string
 }
+type Position = { id: string; x: number; y: number }
+export type AgentStep = Position & {
+  kind: 'agent'
+  bot_id: string
+  instruction: string
+  inputs: string[]
+}
+export type OutputStep = Position & {
+  kind: 'output'
+  delivery: 'activity' | 'notification' | 'origin'
+  title: string
+  inputs: string[]
+}
+export type WorkflowStep = (Position & { kind: 'trigger' }) | AgentStep | OutputStep
 export type Workflow = {
   bot_id: string
   subscription: Subscription
-  layout: { title: string; positions: number[]; destination: string | null } | null
+  layout: {
+    graph: { steps: WorkflowStep[] } | null
+    title: string
+    positions: number[]
+    destination: string | null
+  } | null
 }
 export const base = '/plugins/dashboard'
 export const botPath = (bot: Bot) => '/bots/' + encodeURIComponent(bot.name)

@@ -87,7 +87,7 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
         {!reason && workflows.length > 0 && create}
       </div>
       <p className="subtitle">
-        Choose what starts a task, which bot handles it and where the result goes.
+        Connect a trigger to one or more agents, then choose where their results go.
       </p>
       {reason && <Notice>{reason}</Notice>}
       {workflows.length > 0 && (
@@ -157,6 +157,11 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
               <div className="flex gap-2 items-center">
                 <Portrait bot={bot} size={28} />
                 {bot.display_name}
+                {workflow.layout?.graph && (
+                  <span className="text-muted-foreground text-xs">
+                    · {workflow.layout.graph.steps.length} steps
+                  </span>
+                )}
               </div>
               <span className="tag">{active ? 'Active' : 'Unavailable'}</span>
               <div className="flex items-center gap-1 ml-auto">

@@ -46,7 +46,12 @@ class SubscriptionService(SubscriptionManageProtocol):
 
     @override
     async def list_subscriptions(self, bot: Bot) -> list[Subscription]:
-        return list(await subscriptions.list_bot_subscriptions(db=self.db, bot_id=bot.id))
+        found = await subscriptions.list_bot_subscriptions(db=self.db, bot_id=bot.id)
+        return [
+            subscription
+            for subscription in found
+            if self.catalog.observer(event_type=subscription.event_type) is not None
+        ]
 
     @override
     async def unsubscribe(

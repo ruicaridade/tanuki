@@ -4,12 +4,12 @@ import { client, label, type Workspace } from '../api'
 import { href, go } from '../navigation'
 import { Button } from '../ui/Button'
 import { EventLog } from './EventLog'
-import { Threads } from './Threads'
+import { Turns } from './Turns'
 type Props = { workspace: Workspace; item?: string; filter?: string }
 export type FeedProps = { workspace: Workspace; query: string; search: string }
 export const Activity = ({ workspace, item, filter }: Props) => {
   const [search, setSearch] = useState('')
-  const page = item === 'turns' || item === 'events' ? item : 'conversations'
+  const page = item === 'events' ? 'events' : 'turns'
   const query = filter ? '?bot_id=' + encodeURIComponent(filter) : ''
   const props = { workspace, query, search: search.trim().toLowerCase() }
   return (
@@ -22,10 +22,10 @@ export const Activity = ({ workspace, item, filter }: Props) => {
         </Button>
       </div>
       <p className="subtitle">
-        Follow your bots across public conversations, your chats and scheduled runs.
+        Inspect triggers, timing and usage. Private messages and bot replies stay out of this log.
       </p>
       <nav aria-label="Activity" className="tabs">
-        {['conversations', 'turns', 'events'].map((tab) => (
+        {['turns', 'events'].map((tab) => (
           <a
             key={tab}
             aria-current={page === tab ? 'page' : undefined}
@@ -60,11 +60,7 @@ export const Activity = ({ workspace, item, filter }: Props) => {
           ))}
         </select>
       </div>
-      {page === 'events' ? (
-        <EventLog {...props} />
-      ) : (
-        <Threads {...props} key={page + query} single={page === 'turns'} />
-      )}
+      {page === 'events' ? <EventLog {...props} /> : <Turns {...props} key={page + query} />}
     </>
   )
 }

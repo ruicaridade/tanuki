@@ -1,33 +1,96 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { ArrowLeft, Check, Play, Workflow as Flow, List } from 'lucide-react'
-import { base, botPath, client, request, keys, type Workspace, type Workflow, dateTime } from '../api'
+import { ArrowLeft, Check, Play, Plus, LayoutGrid, Workflow as Flow, List } from 'lucide-react'
+import {
+  base,
+  botPath,
+  client,
+  request,
+  keys,
+  type WorkflowStep,
+  type Workspace,
+  type Workflow,
+  dateTime,
+} from '../api'
 import { go, href } from '../navigation'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Step } from './Step'
-import { draftFor, defaultPositions, serialize, schedule, run, type Draft } from './workflow'
+import { draftFor, roots, available, serialize, schedule, run, type Draft } from './workflow'
+import { arrange, place } from './graph'
 import './editor.css'
 const Canvas = lazy(() => import('./Canvas').then((m) => ({ default: m.Canvas })))
 type Props = { workspace: Workspace; workflow?: Workflow }
 export const Editor = ({ workspace, workflow }: Props) => {
   const [draft, setDraft] = useState(() => draftFor(workspace, workflow))
-  const [positions, move] = useState(workflow?.layout?.positions ?? defaultPositions)
-  const [edges, connect] = useState(['start', 'finish'])
+  const [revision, refit] = useState(0)
   const [list, setList] = useState(() => matchMedia('(max-width: 820px)').matches)
   const update = (changes: Partial<Draft>) => setDraft((previous) => ({ ...previous, ...changes }))
-  const bot = workspace.bots.find((b) => b.id === draft.botId)
+  const primary = roots(draft.steps)[0]
+  const bot = workspace.bots.find((b) => b.id === primary?.bot_id)
+  const full = draft.steps.length >= 128
+  const add = (kind: 'agent' | 'output', parent?: WorkflowStep) => {
+    const position = {
+      id: 'step_' + crypto.getRandomValues(new Uint32Array(2)).join('_'),
+      ...place(draft.steps, parent),
+      inputs: parent ? [parent.id] : [],
+    }
+    const step: WorkflowStep =
+      kind === 'agent'
+        ? {
+            ...position,
+            kind,
+            instruction: '',
+            bot_id:
+              (parent?.kind === 'agent' ? parent.bot_id : bot?.id) ?? available(workspace)[0]?.id ?? '',
+          }
+        : {
+            ...position,
+            kind,
+            title: '',
+            delivery: draft.trigger === schedule ? 'notification' : 'activity',
+          }
+    update({ steps: [...draft.steps, step] })
+    refit((previous) => previous + 1)
+    if (list) {
+      requestAnimationFrame(() =>
+        document.getElementById('step-' + step.id)?.scrollIntoView({ block: 'center' }),
+      )
+    }
+  }
   const trigger = workspace.triggers.find((t) => t.event_type === draft.trigger)
   const save = useMutation({
     mutationFn: async () => {
-      if (!bot || !trigger) {
-        throw new Error('Choose a bot and an available trigger.')
+      if (!bot || !trigger || !primary) {
+        throw new Error('Connect the trigger to an agent.')
       }
-      if (edges.length !== 2) {
-        throw new Error('Connect the three steps before saving.')
+      if (!draft.title.trim()) {
+        throw new Error('Give your workflow a name.')
       }
-      if (!draft.title.trim() || !draft.instruction.trim()) {
-        throw new Error('Give your workflow a name and describe the task.')
+      for (const [index, step] of draft.steps.entries()) {
+        if (step.kind !== 'trigger' && !step.inputs.length) {
+          throw new Error('Connect step ' + (index + 1) + ' to an earlier step or remove it.')
+        }
+        if (step.kind === 'agent' && !step.instruction.trim()) {
+          throw new Error('Describe the task in step ' + (index + 1) + '.')
+        }
+        if (
+          step.kind === 'output' &&
+          step.delivery === 'origin' &&
+          (step.inputs.length !== 1 || step.inputs[0] !== primary.id)
+        ) {
+          throw new Error(
+            'Only the first agent can reply where the workflow started. Choose another delivery or reconnect the output.',
+          )
+        }
+      }
+      if (draft.trigger !== schedule && roots(draft.steps).length > 1) {
+        throw new Error('For this trigger, connect one agent first, then branch from that agent.')
+      }
+      if (
+        draft.steps.filter((step) => step.kind === 'output' && step.delivery === 'origin').length > 1
+      ) {
+        throw new Error('Keep just one reply to the original conversation.')
       }
       if (trigger.requires_connection && !bot.connections.includes(trigger.plugin)) {
         throw new Error('The bot needs a connection to this plugin.')
@@ -35,7 +98,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
       return request<Workflow>(
         base + botPath(bot) + '/workflows',
         'POST',
-        serialize(draft, positions, workflow),
+        serialize(draft, primary, workflow),
       )
     },
     onSuccess: async () => {
@@ -51,10 +114,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
       return run(bot, workflow.subscription.id)
     },
   })
-  const dirty =
-    edges.length !== 2 ||
-    JSON.stringify(draft) !== JSON.stringify(draftFor(workspace, workflow)) ||
-    positions.join() !== (workflow?.layout?.positions ?? defaultPositions).join()
+  const dirty = JSON.stringify(draft) !== JSON.stringify(draftFor(workspace, workflow))
   useEffect(() => {
     if (!dirty || save.isSuccess) {
       return
@@ -78,7 +138,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
       window.removeEventListener('beforeunload', warn)
     }
   }, [dirty, save.isSuccess])
-  const props = { workspace, draft, update, existing: !!workflow }
+  const props = { workspace, draft, update, add, full }
   return (
     <>
       <div className="editor-bar">
@@ -138,7 +198,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
       {execute.isSuccess && (
         <p role="status" className="px-5 py-2">
           Run queued.{' '}
-          <a className="text-primary underline" href={href('activity', 'turns', draft.botId)}>
+          <a className="text-primary underline" href={href('activity', 'turns')}>
             Follow in Activity
           </a>
         </p>
@@ -146,21 +206,43 @@ export const Editor = ({ workspace, workflow }: Props) => {
       {workflow?.subscription.expires_at && (
         <p className="px-5 py-2">Expires {dateTime(workflow.subscription.expires_at)}</p>
       )}
-      {edges.length !== 2 && (
-        <Button variant="secondary" onClick={() => connect(['start', 'finish'])}>
-          Reconnect all steps to save
+      <div className="step-toolbar">
+        <Button size="sm" variant="outline" disabled={full} onClick={() => add('agent')}>
+          <Plus />
+          Add agent
         </Button>
-      )}
+        <Button size="sm" variant="outline" disabled={full} onClick={() => add('output')}>
+          <Plus />
+          Add output
+        </Button>
+        <span className="hidden sm:block text-muted-foreground text-xs">
+          {full ? 'Step limit reached' : draft.steps.length + ' steps'}
+        </span>
+        {!list && (
+          <Button
+            className="ml-auto"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              update({ steps: arrange(draft.steps) })
+              refit((previous) => previous + 1)
+            }}
+          >
+            <LayoutGrid />
+            Arrange
+          </Button>
+        )}
+      </div>
       {list ? (
         <div className="step-list">
-          {['trigger', 'agent', 'output'].map((id) => (
-            <Step key={id} id={id} {...props} />
+          {draft.steps.map((step) => (
+            <Step key={step.id} step={step} {...props} />
           ))}
         </div>
       ) : (
         <div className="canvas">
           <Suspense fallback={<Notice loading />}>
-            <Canvas {...props} positions={positions} move={move} edges={edges} connect={connect} />
+            <Canvas {...props} revision={revision} />
           </Suspense>
         </div>
       )}

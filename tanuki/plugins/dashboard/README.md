@@ -11,17 +11,19 @@ Set `TANUKI_OIDC_BROWSER_CLIENT_ID` or Helm’s `oidc.browserClientId` alongside
 ## Access and activity
 
 - People with use access can view a bot, chat and inspect its visible history. Editors can change profiles and workflows. Owners can also share or delete a bot. Built-in profiles are read-only.
-- Activity includes public conversations, your own API chats and schedules you created for bots you can still use. Private conversations from other plugins stay private. Events show bot changes and visible turn metadata. Search filters the loaded activity, and Load more retrieves older entries.
+- Activity shows events and turn telemetry. Expand a turn for its trigger, duration, usage and trace IDs. Public prompts are visible to people who can use the bot. Editors also see saved automation instructions and private turn metadata. Private messages, conversation identifiers and bot replies are excluded from the Activity API.
 - The memory plugin adds a searchable transcript of public messages and your own API chats. It enforces visibility on every request, including searches and individual threads.
 - The Plugins page shows registered plugins and the connections available to your bots. Credentials stay on the server.
 
 ## Workflows
 
-Choose a trigger, a bot and an output. Drag the card headers to arrange the canvas. Click a line to disconnect it, then drag between the dots or choose Connect steps. List mode provides the same settings on smaller screens.
+Choose one trigger. Use **Add agent** or **Add output** to place a block, or use **+ Agent** and **+ Output** on a card to attach a step directly. Drag headers to snap cards to the grid and drag between dots to connect them. Click a line to disconnect it. **Arrange** lays out branches automatically. In List mode, open a card’s inputs to select its sources.
 
-A workflow is a Tanuki subscription. The dashboard stores its title, notification title and layout separately. Saving a change to the trigger, task or delivery replaces the subscription in one transaction and makes the editor the new creator. Layout changes preserve the subscription. Run now queues a real scheduled turn and can use the bot’s connected tools.
+An agent can send its result to several steps. A step with multiple inputs waits for all of them to finish successfully and receives their results in connection order. Workflows allow up to 128 steps and cannot contain loops. You need edit access to every bot in the workflow.
 
-Schedules use local time in the selected time zone or a five-field cron expression. Dashboard notification shows the most recent 40 completed results from current notification schedules in the creator’s inbox. Activity retains visible runs while the corresponding events remain in the event store. Other triggers can reply at their source when the plugin supports it.
+Schedules can start several agents in parallel. Other triggers start one agent, which can branch. Private events keep results within the original bot. Only the first agent can reply at the source when the plugin supports it. Dashboard notifications deliver scheduled results to the workflow creator’s inbox.
+
+Schedules use local time in the selected time zone or a five-field cron expression. **Run now** queues a real run with the bots’ connected tools. Moving cards preserves the subscription. Changing the execution plan replaces it, stops pending handoffs from the old plan and makes the editor the new creator.
 
 ## Development
 

@@ -5,7 +5,7 @@ from typing import Annotated
 from uuid import UUID
 
 import anyio
-from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import FileResponse
 from pydantic import StringConstraints
 
@@ -138,9 +138,8 @@ async def turns(
     dashboard: DashboardDep,
     bot_id: UUID | None = None,
     before: UUID | None = None,
-    conversation: Annotated[str | None, Query(max_length=512)] = None,
 ) -> list[TurnListItem]:
-    return await dashboard.turns(user=user, bot_id=bot_id, before=before, conversation=conversation)
+    return await dashboard.turns(user=user, bot_id=bot_id, before=before)
 
 
 @router.get("/events")

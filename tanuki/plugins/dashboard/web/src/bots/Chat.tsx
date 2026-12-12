@@ -50,11 +50,7 @@ export const Chat = ({ bot }: { bot: Bot }) => {
   return (
     <div className="grid gap-3">
       <div className="overflow-auto max-h-[48dvh] min-h-40" aria-live="polite">
-        {!history.length && (
-          <Notice>
-            Start a new conversation with {bot.display_name}. You can find it later in Activity.
-          </Notice>
-        )}
+        {!history.length && <Notice>Start a new conversation with {bot.display_name}.</Notice>}
         {history.map(({ question, reply }) => (
           <div className="grid gap-3 mb-4" key={reply.message_id}>
             <p className="bubble mine">{question}</p>

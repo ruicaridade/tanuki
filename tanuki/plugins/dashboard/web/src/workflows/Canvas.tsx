@@ -4,126 +4,110 @@ import {
   Handle,
   Position,
   ReactFlow,
-  applyNodeChanges,
   useReactFlow,
   ReactFlowProvider,
   Panel,
-  type Edge,
   type Node,
   type NodeProps,
 } from '@xyflow/react'
-import { Cable, LayoutGrid, Unplug } from 'lucide-react'
+import { useEffect } from 'react'
 import { Step, type StepProps } from './Step'
-import { Button } from '../ui/Button'
-import { defaultPositions } from './workflow'
+import { canConnect, toggleInput } from './graph'
 import '@xyflow/react/dist/style.css'
 type Card = Node<StepProps, 'step'>
 const StepNode = ({ data, id }: NodeProps<Card>) => (
   <>
-    {id !== 'trigger' && (
+    {data.step.kind !== 'trigger' && (
       <Handle type="target" position={Position.Left} aria-label={'Connect into ' + id} />
     )}
     <Step {...data} />
-    {id !== 'output' && (
+    {data.step.kind !== 'output' && (
       <Handle type="source" position={Position.Right} aria-label={'Connect from ' + id} />
     )}
   </>
 )
 const types = { step: StepNode }
-const links: Edge[] = [
-  { id: 'start', source: 'trigger', target: 'agent' },
-  { id: 'finish', source: 'agent', target: 'output' },
-]
-type Props = Omit<StepProps, 'id'> & {
-  positions: number[]
-  move: (positions: number[]) => void
-  edges: string[]
-  connect: (ids: string[]) => void
-}
-const Surface = ({ positions, move, edges, connect, ...props }: Props) => {
-  const flow = useReactFlow<Card>()
-  const nodes: Card[] = ['trigger', 'agent', 'output'].map((id, index) => ({
-    id,
+type Props = Omit<StepProps, 'step'> & { revision: number }
+const Surface = ({ revision, ...props }: Props) => {
+  const { draft, update } = props
+  const { fitView } = useReactFlow<Card>()
+  useEffect(() => {
+    if (revision) {
+      const frame = requestAnimationFrame(
+        () => void fitView({ padding: 0.16, maxZoom: 1, duration: 220 }),
+      )
+      return () => cancelAnimationFrame(frame)
+    }
+  }, [revision, fitView])
+  const nodes: Card[] = draft.steps.map((step) => ({
+    id: step.id,
     type: 'step',
-    position: { x: positions[index * 2] ?? 0, y: positions[index * 2 + 1] ?? 0 },
-    data: { ...props, id },
+    position: { x: step.x, y: step.y },
+    data: { ...props, step },
     dragHandle: '.grip',
     deletable: false,
   }))
-  const active = links.filter((link) => edges.includes(link.id))
-  const restore = () => {
-    move(defaultPositions)
-    requestAnimationFrame(() => void flow.fitView({ padding: 0.1, maxZoom: 1, duration: 220 }))
-  }
+  const edges = draft.steps.flatMap((step) =>
+    step.kind === 'trigger'
+      ? []
+      : step.inputs.map((source) => ({ source, target: step.id, id: source + ':' + step.id })),
+  )
+  const toggle = (source: string, target: string) =>
+    update({ steps: toggleInput(draft.steps, source, target) })
   return (
     <ReactFlow<Card>
       nodes={nodes}
-      edges={active}
+      edges={edges}
       nodeTypes={types}
       snapToGrid
       snapGrid={[20, 20]}
       fitView
-      fitViewOptions={{ padding: 0.1, maxZoom: 1 }}
-      minZoom={0.25}
+      fitViewOptions={{ padding: 0.16, maxZoom: 1 }}
+      minZoom={0.05}
       maxZoom={1.6}
       nodeExtent={[
-        [-10000, -10000],
-        [10000, 10000],
+        [-100000, -100000],
+        [100000, 100000],
       ]}
       onNodesChange={(changes) => {
-        if (changes.some((c) => c.type === 'position')) {
-          move(
-            applyNodeChanges(changes, nodes).flatMap((node) => [
-              Math.round(node.position.x),
-              Math.round(node.position.y),
-            ]),
-          )
+        const moved = new Map(
+          changes.flatMap((c) =>
+            c.type === 'position' && c.position ? [[c.id, c.position] as const] : [],
+          ),
+        )
+        if (moved.size) {
+          update({
+            steps: draft.steps.map((step) => {
+              const point = moved.get(step.id)
+              return point ? { ...step, x: Math.round(point.x), y: Math.round(point.y) } : step
+            }),
+          })
         }
       }}
-      onEdgeClick={(_, edge) => connect(edges.filter((id) => id !== edge.id))}
-      onEdgesDelete={(removed) => connect(edges.filter((id) => !removed.some((edge) => edge.id === id)))}
-      isValidConnection={(connection) =>
-        links.some(
-          (link) =>
-            link.source === connection.source &&
-            link.target === connection.target &&
-            !edges.includes(link.id),
-        )
+      onEdgeClick={(_, edge) => toggle(edge.source, edge.target)}
+      onEdgesDelete={(removed) =>
+        update({
+          steps: draft.steps.map((step) =>
+            step.kind === 'trigger'
+              ? step
+              : {
+                  ...step,
+                  inputs: step.inputs.filter(
+                    (id) => !removed.some((e) => e.source === id && e.target === step.id),
+                  ),
+                },
+          ),
+        })
       }
-      onConnect={(connection) => {
-        const link = links.find(
-          (item) => item.source === connection.source && item.target === connection.target,
-        )
-        if (link && !edges.includes(link.id)) {
-          connect([...edges, link.id])
+      isValidConnection={({ source, target }) => canConnect(draft, source, target)}
+      onConnect={({ source, target }) => {
+        if (canConnect(draft, source, target)) {
+          toggle(source, target)
         }
       }}
     >
       <Background gap={20} size={1.15} color="var(--dot)" />
       <Controls showInteractive={false} orientation="horizontal" />
-      <Panel position="top-right" className="flex items-center gap-2">
-        <Button variant="outline" size="sm" onClick={restore}>
-          <LayoutGrid />
-          Arrange
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => connect(edges.length === 2 ? [] : ['start', 'finish'])}
-        >
-          {edges.length === 2 ? (
-            <>
-              <Unplug />
-              Disconnect
-            </>
-          ) : (
-            <>
-              <Cable />
-              Connect steps
-            </>
-          )}
-        </Button>
-      </Panel>
       <Panel position="bottom-center" className="canvas-tip">
         Drag headers to move · Click a line to disconnect · Drag between dots to connect
       </Panel>

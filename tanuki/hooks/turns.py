@@ -207,7 +207,7 @@ class TurnHooks(Hooks):
                 text=reply.text,
                 silent=reply.silent,
                 usage=reply.usage,
-                hops=origin.hops + 1,
+                hops=origin.hops + int(origin.counts_as_hop),
             ),
         )
 

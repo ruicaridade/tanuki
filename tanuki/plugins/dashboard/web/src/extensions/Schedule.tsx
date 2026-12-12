@@ -35,7 +35,7 @@ export const Schedule = ({ cron, zone, update }: Props) => {
           <label>
             At
             <input
-              className="w-28"
+              className="w-32"
               type="time"
               required
               value={time}

@@ -503,40 +503,6 @@
   border-radius: 15px 15px 4px;
   background: color-mix(in srgb, var(--primary) 15%, var(--card));
 }
-.threads {
-  display: grid;
-  grid-template-columns: minmax(275px, 33%) minmax(0, 1fr);
-  overflow: hidden;
-  height: max(490px, calc(100dvh - 345px));
-}
-.rail {
-  overflow: auto;
-  border-right: 1px solid var(--border);
-}
-.thread {
-  display: flex;
-  align-items: start;
-  text-align: left;
-  gap: 12px;
-  width: 100%;
-  padding: 17px;
-  border-bottom: 1px solid var(--border);
-}
-.thread:hover {
-  background: var(--secondary);
-}
-.thread[aria-pressed='true'] {
-  box-shadow: inset 3px 0 var(--primary);
-  background: color-mix(in srgb, var(--primary) 8%, transparent);
-}
-.thread:focus-visible {
-  outline-offset: -3px;
-}
-.thread-body {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
 .facts {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -571,16 +537,6 @@
   }
 }
 @media (max-width: 1023px) {
-  .threads {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .threads:not(.selected) .thread-body,
-  .threads.selected .rail {
-    display: none;
-  }
-  .rail {
-    border: none;
-  }
   .shell {
     --width: 195px;
   }

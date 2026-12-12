@@ -2,16 +2,21 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, String, and_, cast, delete, or_, select
+from sqlalchemy import String, and_, case, cast, delete, desc, func, or_, select
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
+from tanuki.models.bot import Bot
 from tanuki.models.connection import BotConnection
 from tanuki.models.event import EventRecord
 from tanuki.models.subscription import Subscription
+from tanuki.plugins.dashboard.events import NotificationDelivered, StepReady
 from tanuki.plugins.dashboard.models import WorkflowLayout
 from tanuki.plugins.dashboard.schema import WorkflowMetadata
-from tanuki.schema.events.bot import TURN_OUTCOMES, BotSubscriptionCreated, BotTurnCompleted, BotTurnRequested
+from tanuki.schema.events.bot import TURN_OUTCOMES, BotTurnCompleted, BotTurnRequested
 
 
 async def list_connections(db: AsyncSession, bot_ids: Sequence[UUID]) -> Sequence[tuple[UUID, str]]:
@@ -29,7 +34,7 @@ async def list_workflows(
     result = await db.execute(
         select(Subscription, WorkflowLayout)
         .outerjoin(WorkflowLayout, WorkflowLayout.subscription_id == Subscription.id)
-        .where(Subscription.bot_id.in_(bot_ids))
+        .where(Subscription.bot_id.in_(bot_ids), Subscription.event_type != StepReady.type)
         .order_by(Subscription.created_at.desc(), Subscription.id.desc())
     )
     return result.tuples().all()
@@ -48,6 +53,7 @@ async def create_layout(db: AsyncSession, subscription: Subscription, layout: Wo
             subscription_id=subscription.id,
             bot_id=subscription.bot_id,
             title=layout.title,
+            graph=layout.graph,
             positions=layout.positions,
             destination=layout.destination,
         )
@@ -65,29 +71,21 @@ async def delete_bot_layouts(db: AsyncSession, bot_id: UUID) -> None:
     await db.flush()
 
 
-def _visible_turn(actor_ids: Sequence[str], user_id: UUID) -> ColumnElement[bool]:
-    creation = aliased(EventRecord)
-    scheduled = EventRecord.payload["origin_plugin"].astext == "schedules"
-    owned_schedule = and_(
-        scheduled,
-        or_(
-            EventRecord.payload["subscription_id"].astext.in_(
-                select(cast(Subscription.id, String))
-                .where(Subscription.created_by_user_id == user_id)
-                .correlate(None)
-            ),
-            EventRecord.payload["subscription_id"].astext.in_(
-                select(creation.payload["subscription_id"].astext).where(
-                    creation.type == BotSubscriptionCreated.type,
-                    creation.payload["created_by_user_id"].astext == str(user_id),
-                )
-            ),
-        ),
+async def find_layout(
+    db: AsyncSession, subscription_id: UUID, *, lock: bool = False
+) -> WorkflowLayout | None:
+    statement = select(WorkflowLayout).where(WorkflowLayout.subscription_id == subscription_id)
+    if lock:
+        statement = statement.with_for_update()
+    return (await db.execute(statement)).scalar_one_or_none()
+
+
+async def list_children(db: AsyncSession, subscription_id: UUID) -> Sequence[Subscription]:
+    statement = select(Subscription).where(
+        Subscription.event_type == StepReady.type,
+        cast(Subscription.filter, JSONB)["conditions"][0]["value"].astext.startswith(f"{subscription_id}:"),
     )
-    return and_(
-        EventRecord.type == BotTurnRequested.type,
-        or_(EventRecord.payload["memory_actor_id"].astext.in_(actor_ids), owned_schedule),
-    )
+    return (await db.execute(statement)).scalars().all()
 
 
 async def list_events(
@@ -95,19 +93,9 @@ async def list_events(
     db: AsyncSession,
     bot_ids: Sequence[str],
     event_types: Sequence[str],
-    actor_ids: Sequence[str],
-    user_id: UUID,
     before: UUID | None,
     limit: int,
 ) -> Sequence[tuple[UUID, str, str, datetime, UUID]]:
-    visible_requests = (
-        select(EventRecord.id)
-        .where(
-            EventRecord.payload["bot_id"].astext.in_(bot_ids),
-            _visible_turn(actor_ids=actor_ids, user_id=user_id),
-        )
-        .correlate(None)
-    )
     statement = select(
         EventRecord.id,
         cast(EventRecord.payload["bot_id"].astext, String()),
@@ -116,11 +104,7 @@ async def list_events(
         EventRecord.correlation_id,
     ).where(
         EventRecord.payload["bot_id"].astext.in_(bot_ids),
-        or_(
-            EventRecord.type.in_(event_types),
-            _visible_turn(actor_ids=actor_ids, user_id=user_id),
-            and_(EventRecord.type.in_(TURN_OUTCOMES), EventRecord.causation_id.in_(visible_requests)),
-        ),
+        EventRecord.type.in_(event_types),
     )
     if before is not None:
         statement = statement.where(EventRecord.id < before)
@@ -132,29 +116,49 @@ async def list_turns(
     *,
     db: AsyncSession,
     bot_ids: Sequence[str],
-    actor_ids: Sequence[str],
-    user_id: UUID,
+    editable: Sequence[str],
     before: UUID | None,
     limit: int,
-    conversation: str | None,
-) -> Sequence[tuple[EventRecord, EventRecord | None, str | None]]:
+) -> Sequence[RowMapping]:
     origin = aliased(EventRecord)
     outcome = aliased(EventRecord)
+    source = EventRecord.payload["origin_plugin"].astext
+    identifier = EventRecord.payload["bot_id"].astext
+    public = EventRecord.payload["memory_actor_id"].astext == PUBLIC_MEMORY_ACTOR
+    automation = and_(source.in_(["schedules", "dashboard"]), identifier.in_(editable))
+    prompt = case(
+        (automation, EventRecord.payload["instruction"].astext),
+        (public, origin.payload["text"].astext),
+    )
     statement = (
-        select(EventRecord, outcome, cast(origin.payload["text"].astext, String()))
+        select(
+            EventRecord.id,
+            identifier.label("bot_id"),
+            func.coalesce(source, "api").label("source"),
+            EventRecord.occurred_at,
+            outcome.occurred_at.label("completed_at"),
+            outcome.type.label("outcome"),
+            func.coalesce(origin.type, "event").label("trigger"),
+            prompt.label("prompt"),
+            case((or_(public, automation), False), else_=True).label("private"),
+            outcome.payload["usage"].label("usage"),
+            EventRecord.correlation_id,
+            EventRecord.payload["origin_event_id"].astext.label("origin_id"),
+            EventRecord.payload["subscription_id"].astext.label("subscription_id"),
+        )
+        .select_from(EventRecord)
         .outerjoin(outcome, and_(outcome.causation_id == EventRecord.id, outcome.type.in_(TURN_OUTCOMES)))
         .outerjoin(origin, origin.id == EventRecord.causation_id)
         .where(
-            _visible_turn(actor_ids=actor_ids, user_id=user_id),
-            EventRecord.payload["bot_id"].astext.in_(bot_ids),
+            EventRecord.type == BotTurnRequested.type,
+            identifier.in_(bot_ids),
+            or_(public, identifier.in_(editable)),
         )
     )
     if before is not None:
         statement = statement.where(EventRecord.id < before)
-    if conversation is not None:
-        statement = statement.where(EventRecord.payload["conversation_key"].astext == conversation)
     result = await db.execute(statement.order_by(EventRecord.id.desc()).limit(limit))
-    return result.tuples().all()
+    return result.mappings().all()
 
 
 async def list_notifications(
@@ -185,4 +189,45 @@ async def list_notifications(
         .order_by(result.id.desc())
         .limit(limit)
     )
-    return (await db.execute(statement)).tuples().all()
+    delivered = (
+        select(
+            EventRecord.id,
+            WorkflowLayout.bot_id,
+            EventRecord.occurred_at,
+            cast(EventRecord.payload["title"].astext, String()),
+            cast(EventRecord.payload["text"].astext, String()),
+        )
+        .join(
+            WorkflowLayout,
+            cast(WorkflowLayout.subscription_id, String) == EventRecord.payload["workflow_id"].astext,
+        )
+        .where(
+            EventRecord.type == NotificationDelivered.type,
+            EventRecord.payload["user_id"].astext == str(user_id),
+            EventRecord.payload["bot_id"].astext.in_(bot_ids),
+        )
+    )
+    combined = statement.union_all(delivered).order_by(desc("id")).limit(limit)
+    return (await db.execute(combined)).tuples().all()
+
+
+async def list_workflow_bots(db: AsyncSession, bot_ids: set[UUID]) -> Sequence[Bot]:
+    result = await db.execute(select(Bot).where(Bot.id.in_(bot_ids)))
+    return result.scalars().all()
+
+
+async def list_dependent_subscriptions(db: AsyncSession, bot_id: UUID) -> Sequence[Subscription]:
+    statement = (
+        select(Subscription)
+        .join(WorkflowLayout, Subscription.id == WorkflowLayout.subscription_id)
+        .where(
+            WorkflowLayout.bot_id != bot_id,
+            cast(WorkflowLayout.graph, JSONB).contains({"steps": [{"bot_id": str(bot_id)}]}),
+        )
+    )
+    return (await db.execute(statement)).scalars().all()
+
+
+async def list_layout_ids(db: AsyncSession, bot_id: UUID) -> Sequence[UUID]:
+    result = await db.execute(select(WorkflowLayout.subscription_id).where(WorkflowLayout.bot_id == bot_id))
+    return result.scalars().all()
