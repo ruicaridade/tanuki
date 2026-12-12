@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.bot import BotNotFoundError, BuiltinBotError
 from tanuki.errors.skill import (
+    SkillFileConflictError,
     SkillFileNotFoundError,
     SkillFileRequiredError,
     SkillManifestDeleteError,
@@ -33,7 +34,7 @@ from tanuki.proto import BotSkillProtocol
 from tanuki.queries import lock as locks
 from tanuki.queries import skill as skills
 from tanuki.schema.events.bot import BotSkillDeleted, BotSkillUpdated
-from tanuki.schema.skill import BotSkillFileExportDetail
+from tanuki.schema.skill import BotSkillFileExportDetail, SkillFileVersion
 
 
 class BotSkillService(BotSkillProtocol):
@@ -62,7 +63,14 @@ class BotSkillService(BotSkillProtocol):
 
     @override
     async def write_file(
-        self, bot: Bot, name: str, path: str, content: bytes, user_id: UUID | None
+        self,
+        bot: Bot,
+        name: str,
+        path: str,
+        content: bytes,
+        user_id: UUID | None,
+        *,
+        expected_version: SkillFileVersion | None = None,
     ) -> BotSkill:
         self._check_editable(bot=bot, name=name)
         validate_skill_path(path=path)
@@ -73,6 +81,9 @@ class BotSkillService(BotSkillProtocol):
         try:
             skill = await skills.get_skill(db=self.db, bot_id=bot.id, name=name)
         except NoResultFound as error:
+            if expected_version is not None and expected_version != "new":
+                raise SkillFileConflictError() from error
+
             if description is None:
                 raise SkillFileRequiredError(name=name) from error
 
@@ -82,9 +93,12 @@ class BotSkillService(BotSkillProtocol):
             )
             await skills.create_skill_file(db=self.db, skill_id=skill.id, path=path, content=content)
         else:
+            file = next((item for item in skill.files if item.path == path), None)
+            if expected_version is not None and expected_version != (file.updated_at if file else "new"):
+                raise SkillFileConflictError()
+
             check_skill_files(files={file.path: file.size for file in skill.files} | {path: len(content)})
 
-            file = next((item for item in skill.files if item.path == path), None)
             if file is not None:
                 await skills.update_skill_file(db=self.db, file=file, content=content)
             else:

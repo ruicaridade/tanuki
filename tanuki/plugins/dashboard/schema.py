@@ -9,6 +9,7 @@ from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.base import Schema
 from tanuki.schema.bot import BotListItem
 from tanuki.schema.identity import UserDetail
+from tanuki.schema.skill import SkillFileVersion
 from tanuki.schema.subscription import (
     SubscriptionCreate,
     SubscriptionDetail,
@@ -16,6 +17,16 @@ from tanuki.schema.subscription import (
     SubscriptionTypeListItem,
 )
 from tanuki.schema.turn import TurnUsage
+
+
+class SkillFileDetail(Schema):
+    text: str
+    version: datetime
+
+
+class SkillFileUpdate(Schema):
+    text: str
+    version: SkillFileVersion
 
 
 class AvatarLayerDetail(Schema):

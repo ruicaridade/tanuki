@@ -9,6 +9,8 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import FileResponse
 from pydantic import StringConstraints
 
+from tanuki.errors.bot import BuiltinBotError
+from tanuki.errors.skill import SkillFileBinaryError, SkillTooLargeError
 from tanuki.lib.avatars import LAYERS, compose_avatar
 from tanuki.lib.dependencies import (
     AccessDep,
@@ -18,9 +20,11 @@ from tanuki.lib.dependencies import (
     EditableBot,
     IdentityDep,
     OptionalUser,
+    SkillDep,
     SubscriptionDep,
     UsableBot,
 )
+from tanuki.lib.skills import ARCHIVE_LIMIT, SKILL_FILE_LIMIT
 from tanuki.lib.state import CurrentRuntime, Database, EventSinkDep
 from tanuki.plugins.dashboard.chat import ChatService
 from tanuki.plugins.dashboard.errors import AssetNotFoundError, DashboardMissingError
@@ -31,6 +35,8 @@ from tanuki.plugins.dashboard.schema import (
     EventListItem,
     NotificationListItem,
     SignInDetail,
+    SkillFileDetail,
+    SkillFileUpdate,
     ThreadDetail,
     ThreadListItem,
     ThreadPatch,
@@ -41,6 +47,7 @@ from tanuki.plugins.dashboard.schema import (
 )
 from tanuki.plugins.dashboard.service import DashboardService
 from tanuki.schema.avatar import BotAvatar
+from tanuki.schema.skill import BotSkillDetail, SkillName, SkillPath
 
 DIST = Path(__file__).parent / "dist"
 AVATAR_LAYERS = tuple(
@@ -146,6 +153,51 @@ async def portrait_layers(user: CurrentUser) -> tuple[AvatarLayerDetail, ...]:
 @router.post("/portrait")
 async def portrait(user: CurrentUser, avatar: BotAvatar) -> str:
     return b64encode(compose_avatar(avatar=avatar).encode()).decode()
+
+
+@router.get("/bots/{name}/skills/{skill}/file")
+async def read_skill_file(
+    bot: EditableBot, skill: SkillName, path: SkillPath, skills: SkillDep, response: Response
+) -> SkillFileDetail:
+    if bot.builtin:
+        raise BuiltinBotError(name=bot.name)
+
+    file = await skills.read_file(bot=bot, name=skill, path=path)
+    try:
+        text = file.content.decode()
+    except UnicodeDecodeError as error:
+        raise SkillFileBinaryError(name=skill, path=path) from error
+
+    if "\x00" in text:
+        raise SkillFileBinaryError(name=skill, path=path)
+
+    response.headers["Cache-Control"] = "private, no-store"
+    return SkillFileDetail(text=text, version=file.updated_at)
+
+
+@router.put("/bots/{name}/skills/{skill}/file", max_body_size=ARCHIVE_LIMIT)
+async def update_skill_file(
+    *,
+    bot: EditableBot,
+    skill: SkillName,
+    path: SkillPath,
+    changes: SkillFileUpdate,
+    user: CurrentUser,
+    skills: SkillDep,
+    db: Database,
+) -> BotSkillDetail:
+    content = changes.text.encode()
+    if len(content) > SKILL_FILE_LIMIT:
+        raise SkillTooLargeError(reason="Skill files must be 5 MB or smaller.")
+
+    if "\x00" in changes.text:
+        raise SkillFileBinaryError(name=skill, path=path)
+
+    saved = await skills.write_file(
+        bot=bot, name=skill, path=path, content=content, user_id=user.id, expected_version=changes.version
+    )
+    await db.commit()
+    return BotSkillDetail.model_validate(saved)
 
 
 @router.get("/workflows")

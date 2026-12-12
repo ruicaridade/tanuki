@@ -175,6 +175,8 @@ export const client = new QueryClient({
     mutations: { retry: false },
   },
 })
+client.setQueryDefaults(['skillDraft'], { gcTime: Infinity })
+
 export const request = async <T>(url: string, method = 'GET', body?: unknown): Promise<T> => {
   const payload = body instanceof Blob ? body : body ? JSON.stringify(body) : undefined
   const response = await fetch(url, {
@@ -210,6 +212,7 @@ export const keys = {
   workflows: ['workflows'],
   turns: ['turns'],
   profile: (name: string) => ['profile', name],
+  skillDraft: (botId: string) => ['skillDraft', botId],
   skills: (botId: string) => ['skills', botId],
 }
 export const useWorkflows = (enabled: boolean) =>
