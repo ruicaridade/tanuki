@@ -14,6 +14,7 @@ from tanuki.plugins.google_drive.plugin import GoogleDrivePlugin
 from tanuki.plugins.linear.plugin import LinearPlugin
 from tanuki.plugins.memory.plugin import MemoryPlugin
 from tanuki.plugins.oidc.plugin import OidcPlugin
+from tanuki.plugins.schedules.plugin import SchedulesPlugin
 from tanuki.plugins.sentry.plugin import SentryPlugin
 from tanuki.plugins.slack.plugin import SlackPlugin
 from tanuki.schema.bot import BotModelAlternative, BotThinking
@@ -243,6 +244,7 @@ def build_tanuki() -> Tanuki:
     tanuki.register(plugin=BedrockPlugin(models=MODELS))
     tanuki.register(plugin=CodeInterpreterPlugin(internet=True))
     tanuki.register(plugin=MemoryPlugin())
+    tanuki.register(plugin=SchedulesPlugin())
     tanuki.register(plugin=SlackPlugin())
     tanuki.register(plugin=BrowserPlugin())
     tanuki.register(plugin=DatadogPlugin())

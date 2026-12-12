@@ -79,7 +79,7 @@ from tanuki.schema.events.bot import (
     TurnSkipReason,
 )
 from tanuki.schema.events.tanuki import TanukiStarted
-from tanuki.schema.subscription import SubscriptionFilter
+from tanuki.schema.subscription import SubscriptionCreate
 from tanuki.schema.turn import TurnInput
 from tanuki.tools.base import Tool, ToolContext
 
@@ -258,9 +258,9 @@ class SlackPlugin(EventSource, TurnSource, Observer):
             return await slack.find_initiator(message=event)
 
     @override
-    async def can_observe(self, db: AsyncSession, bot: Bot, event_filter: SubscriptionFilter) -> str | None:
+    async def can_observe(self, db: AsyncSession, bot: Bot, draft: SubscriptionCreate) -> str | None:
         async with self._intake(db=db) as slack:
-            return await slack.check_observation(bot=bot, event_filter=event_filter)
+            return await slack.check_observation(bot=bot, event_filter=draft.filter)
 
     @hook(TanukiStarted, name="sync_apps")
     async def sync_apps(self, event: TanukiStarted, context: HookContext, slack: SlackSyncDep) -> None:

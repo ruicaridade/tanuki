@@ -68,6 +68,10 @@ slack = [
 archive = [
     "aiobotocore>=3.10",
 ]
+schedules = [
+    "croniter>=7.0.0",
+    "tzdata>=2026.6",
+]
 
 [dependency-groups]
 dev = [

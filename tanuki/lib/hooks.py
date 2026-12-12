@@ -32,6 +32,7 @@ type HookRun = Callable[[Event, HookContext], Awaitable[None]]
 class Schedule:
     name: str
     cron: str
+    timezone: str | None = None
 
 
 @dataclass(frozen=True)

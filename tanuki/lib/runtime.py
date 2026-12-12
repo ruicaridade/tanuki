@@ -9,6 +9,7 @@ if TYPE_CHECKING:
     from tanuki.lib.hooks import HookRegistry
     from tanuki.lib.model_catalog import ModelCatalog
     from tanuki.lib.registry import PluginRegistry
+    from tanuki.lib.schedules import CronScheduler
     from tanuki.lib.settings import TanukiSettings
     from tanuki.lib.skills import GlobalSkills
     from tanuki.proto import WorkspaceProtocol
@@ -24,6 +25,7 @@ class TanukiRuntime:
     models: ModelCatalog
     workspace: WorkspaceProtocol
     event_store: EventStore
+    scheduler: CronScheduler
     plugin_registry: PluginRegistry
     hooks: HookRegistry
     skills: GlobalSkills

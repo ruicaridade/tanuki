@@ -122,11 +122,7 @@ class SubscriptionService(SubscriptionManageProtocol):
         ):
             raise SubscriptionRefusedError(reason="this event has no reply destination, set delivery to none")
 
-        refusal = (
-            None
-            if observer is None
-            else await observer.can_observe(db=self.db, bot=bot, event_filter=draft.filter)
-        )
+        refusal = None if observer is None else await observer.can_observe(db=self.db, bot=bot, draft=draft)
 
         if observer is None or refusal is not None:
             raise SubscriptionRefusedError(

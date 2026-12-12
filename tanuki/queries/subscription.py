@@ -11,16 +11,26 @@ from tanuki.schema.subscription import SubscriptionFilter
 
 
 async def list_active_subscriptions(
-    db: AsyncSession, event_type: str, now: datetime
+    db: AsyncSession,
+    event_type: str,
+    now: datetime,
+    subscription_ids: frozenset[UUID] | None = None,
+    bot_id: UUID | None = None,
 ) -> Sequence[Subscription]:
-    result = await db.execute(
+    statement = (
         select(Subscription)
         .where(
             Subscription.event_type == event_type,
             or_(Subscription.expires_at.is_(None), Subscription.expires_at > now),
         )
-        .order_by(Subscription.created_at, Subscription.id),
+        .order_by(Subscription.created_at, Subscription.id)
     )
+    if bot_id is not None:
+        statement = statement.where(Subscription.bot_id == bot_id)
+    if subscription_ids is not None:
+        statement = statement.where(Subscription.id.in_(subscription_ids))
+
+    result = await db.execute(statement)
     return result.scalars().all()
 
 

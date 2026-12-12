@@ -21,13 +21,12 @@ class SubscriptionMatcher(SubscriptionMatchProtocol):
     @override
     async def match_event(self, db: AsyncSession, event: Conversational) -> list[Subscription]:
         candidates = await subscriptions.list_active_subscriptions(
-            db=db, event_type=event.type, now=utc_now()
+            db=db, event_type=event.type, now=utc_now(), subscription_ids=event.subscription_ids
         )
         eligible = [
             subscription
             for subscription in candidates
             if subscription.bot_id != event.author_bot_id
-            and (event.subscription_ids is None or subscription.id in event.subscription_ids)
             and all(_holds(condition=condition, event=event) for condition in subscription.filter.conditions)
         ]
         participants = await self._participants(
