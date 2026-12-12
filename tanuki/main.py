@@ -7,6 +7,8 @@ from tanuki.plugins.archive.plugin import S3ArchivePlugin
 from tanuki.plugins.bedrock.choices import BedrockChoice, ReasoningStyle
 from tanuki.plugins.bedrock.plugin import BedrockPlugin
 from tanuki.plugins.browser.plugin import BrowserPlugin
+from tanuki.plugins.cloudflare_access.plugin import CloudflareAccessPlugin
+from tanuki.plugins.cloudflare_access.schema import AccessSettings
 from tanuki.plugins.code_interpreter.plugin import CodeInterpreterPlugin
 from tanuki.plugins.dashboard.plugin import DashboardPlugin
 from tanuki.plugins.datadog.plugin import DatadogPlugin
@@ -240,6 +242,9 @@ def build_tanuki() -> Tanuki:
     tanuki = Tanuki()
     if tanuki.settings.archive_bucket is not None:
         tanuki.register(plugin=S3ArchivePlugin(bucket=tanuki.settings.archive_bucket))
+
+    if application := AccessSettings().cloudflare_access:
+        tanuki.register(plugin=CloudflareAccessPlugin(application=application))
 
     tanuki.register(plugin=OidcPlugin())
     tanuki.register(plugin=DashboardPlugin())
