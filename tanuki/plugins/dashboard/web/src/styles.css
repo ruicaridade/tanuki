@@ -1,6 +1,7 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @import './theme.css';
+@source "../node_modules/@blocknote/shadcn/src";
 @plugin '@tailwindcss/typography';
 @custom-variant dark (&:is(.dark *));
 

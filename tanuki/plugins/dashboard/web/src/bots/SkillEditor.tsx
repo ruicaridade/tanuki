@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import remarkBreaks from 'remark-breaks'
+import remarkGfm from 'remark-gfm'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Check, CodeXml, Eye, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -13,6 +15,10 @@ import { Notice } from '@/ui/Notice'
 import { ApiError, base, botPath, client, keys, request, type Bot } from '../api'
 import { manifestPath, maxBytes, manifestHeader, parseHeader, validateManifest } from './skillDocument'
 import type { Skill } from './Skills'
+
+const MarkdownEditor = lazy(() =>
+  import('./MarkdownEditor').then((module) => ({ default: module.MarkdownEditor })),
+)
 
 type FileDetail = { text: string; version: string }
 export type SkillTarget = { name: string; path: string }
@@ -116,7 +122,7 @@ const Editor = ({
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
-  const raw = mode === 'source' || !skill
+  const raw = mode === 'source' || !markdown || document instanceof Error
   const body = text.slice(prefix.length)
   const editHeader = (field: 'description' | 'name' | 'when_to_use', value: string) => {
     if (!skill) {
@@ -171,11 +177,9 @@ const Editor = ({
               <TabsTrigger value="preview">
                 <Eye /> Preview
               </TabsTrigger>
-              {manifest && (
-                <TabsTrigger value="source">
-                  <CodeXml /> Source
-                </TabsTrigger>
-              )}
+              <TabsTrigger value="source">
+                <CodeXml /> Source
+              </TabsTrigger>
             </TabsList>
           </Tabs>
         )}
@@ -185,7 +189,7 @@ const Editor = ({
           Automatic invocation is disabled in the YAML header.
         </p>
       )}
-      {mode === 'preview' && !(document instanceof Error) ? (
+      {mode === 'preview' && !raw && (
         <Card className="min-h-72 gap-4 p-5">
           {skill && (
             <header className="grid gap-1 border-b pb-4 wrap-anywhere">
@@ -195,71 +199,91 @@ const Editor = ({
               </p>
             </header>
           )}
-          <div className="prose prose-sm max-w-none dark:prose-invert wrap-anywhere prose-pre:bg-muted prose-pre:text-foreground">
-            {body.trim() ? <Markdown>{body}</Markdown> : <p>Nothing to preview yet.</p>}
+          <div className="prose prose-sm max-w-none overflow-x-auto dark:prose-invert wrap-anywhere prose-pre:bg-muted prose-pre:text-foreground">
+            {body.trim() ? (
+              <Markdown remarkPlugins={[remarkGfm, remarkBreaks]}>{body}</Markdown>
+            ) : (
+              <p>Nothing to preview yet.</p>
+            )}
           </div>
         </Card>
-      ) : (
-        <fieldset className="grid min-w-0 grid-cols-1 gap-4" disabled={save.isPending}>
-          <legend className="sr-only">Skill details</legend>
-          {document instanceof Error && <Notice error={document} />}
-          {!raw && skill && (
-            <>
-              {!target.name && (
-                <Label>
-                  Skill name
-                  <Input
-                    placeholder="weekly-brief"
-                    autoComplete="off"
-                    value={skill.name}
-                    maxLength={64}
-                    onChange={(event) => editHeader('name', event.target.value)}
-                  />
-                  <span className="text-xs font-normal text-muted-foreground">
-                    Use lowercase letters, numbers and hyphens.
-                  </span>
-                </Label>
-              )}
+      )}
+      <fieldset
+        className="grid min-w-0 grid-cols-1 gap-4"
+        hidden={mode === 'preview' && !raw}
+        disabled={save.isPending}
+      >
+        <legend className="sr-only">Skill details</legend>
+        {document instanceof Error && <Notice error={document} />}
+        {!raw && skill && (
+          <>
+            {!target.name && (
               <Label>
-                Description
-                <Textarea
-                  rows={2}
-                  value={skill.description}
-                  placeholder="Use when someone asks for…"
-                  onChange={(event) => editHeader('description', event.target.value)}
+                Skill name
+                <Input
+                  placeholder="weekly-brief"
+                  autoComplete="off"
+                  value={skill.name}
+                  maxLength={64}
+                  onChange={(event) => editHeader('name', event.target.value)}
                 />
                 <span className="text-xs font-normal text-muted-foreground">
-                  {bot.display_name} uses this to decide when to load the skill.
+                  Use lowercase letters, numbers and hyphens.
                 </span>
               </Label>
-              {skill.when !== undefined && (
-                <Label>
-                  When to use
-                  <Textarea
-                    rows={2}
-                    value={skill.when}
-                    onChange={(event) => editHeader('when_to_use', event.target.value)}
-                  />
-                </Label>
-              )}
-            </>
-          )}
+            )}
+            <Label>
+              Description
+              <Textarea
+                rows={2}
+                value={skill.description}
+                placeholder="Use when someone asks for…"
+                onChange={(event) => editHeader('description', event.target.value)}
+              />
+              <span className="text-xs font-normal text-muted-foreground">
+                {bot.display_name} uses this to decide when to load the skill.
+              </span>
+            </Label>
+            {skill.when !== undefined && (
+              <Label>
+                When to use
+                <Textarea
+                  rows={2}
+                  value={skill.when}
+                  onChange={(event) => editHeader('when_to_use', event.target.value)}
+                />
+              </Label>
+            )}
+          </>
+        )}
+        {raw ? (
           <Label>
-            <span className="flex items-center justify-between gap-2">
-              {raw ? target.path : 'Instructions'}
-              {markdown && <span className="text-xs font-normal text-muted-foreground">Markdown</span>}
-            </span>
+            {target.path}
             <Textarea
               rows={14}
-              className={'min-h-64 scroll-mb-24 leading-6 resize-y ' + (raw ? 'font-mono text-sm' : '')}
-              value={raw ? text : body}
-              spellCheck={!raw}
-              placeholder="Describe the steps the bot should follow…"
-              onChange={(event) => change((raw ? '' : prefix) + event.target.value)}
+              className="min-h-64 scroll-mb-24 resize-y font-mono text-sm leading-6"
+              value={text}
+              spellCheck={false}
+              onChange={(event) => change(event.target.value)}
             />
           </Label>
-        </fieldset>
-      )}
+        ) : (
+          <Suspense
+            fallback={
+              <div className="min-h-64">
+                <Notice loading />
+              </div>
+            }
+          >
+            <MarkdownEditor
+              label={manifest ? 'Instructions' : target.path}
+              value={body}
+              disabled={save.isPending}
+              onChange={(value) => change(prefix + value)}
+            />
+          </Suspense>
+        )}
+      </fieldset>
       {save.error instanceof ApiError && save.error.status === 409 && !target.name ? (
         <p role="alert" className="text-destructive">
           That skill already exists. Choose a different name or edit the existing skill.
@@ -267,7 +291,7 @@ const Editor = ({
       ) : (
         save.error && <Notice error={save.error} />
       )}
-      <footer className="sticky bottom-0 flex flex-wrap items-center justify-end gap-2 border-t bg-background py-3">
+      <footer className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 border-t bg-background py-3">
         <span className="mr-auto text-xs text-muted-foreground" role="status">
           {dirty ? 'Unsaved changes' : target.name ? 'Changes apply from the next turn.' : ''}
         </span>

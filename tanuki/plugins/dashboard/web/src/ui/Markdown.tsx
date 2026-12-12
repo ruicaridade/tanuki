@@ -1,4 +1,5 @@
 import { lazy, Suspense, type ReactNode } from 'react'
+import type { Options } from 'react-markdown'
 const Renderer = lazy(() => import('react-markdown'))
 const renderers = {
   img: ({ alt }: { alt?: string }) => <span>{alt}</span>,
@@ -11,11 +12,14 @@ const renderers = {
       <span>{children}</span>
     ),
 }
-export const Markdown = ({ children }: { children: string }) => (
+export const Markdown = ({
+  children,
+  remarkPlugins,
+}: { children: string } & Pick<Options, 'remarkPlugins'>) => (
   <Suspense
     fallback={<div className="whitespace-pre-wrap wrap-anywhere leading-relaxed">{children}</div>}
   >
-    <Renderer skipHtml components={renderers}>
+    <Renderer skipHtml components={renderers} remarkPlugins={remarkPlugins}>
       {children}
     </Renderer>
   </Suspense>
