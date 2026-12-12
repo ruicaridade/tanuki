@@ -36,41 +36,41 @@ export const Skills = ({ bot }: { bot: Bot }) => {
   const updating = data.some((skill) => skill.name === pending?.name)
   return (
     <section className="grid grid-cols-1 gap-4 pb-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1 basis-64">
+      <header className="grid gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="font-semibold">Custom skills</h3>
-          <p className="mt-1 text-muted-foreground wrap-anywhere">
-            {bot.display_name} uses each description to decide when to load the instructions. These
-            skills apply across this bot’s conversations.
-          </p>
+          {canUpload && (
+            <>
+              <Input
+                ref={input}
+                type="file"
+                hidden
+                accept=".md,.markdown,text/markdown"
+                aria-label="Markdown skill file"
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0]
+                  event.currentTarget.value = ''
+                  if (file) {
+                    upload.reset()
+                    preview.mutate(file)
+                  }
+                }}
+              />
+              <Button
+                onClick={() => input.current?.click()}
+                disabled={preview.isPending || upload.isPending}
+              >
+                <Upload />
+                {preview.isPending ? 'Reading…' : pending ? 'Choose another file' : 'Upload skill'}
+              </Button>
+            </>
+          )}
         </div>
-        {canUpload && (
-          <>
-            <Input
-              ref={input}
-              type="file"
-              hidden
-              accept=".md,.markdown,text/markdown"
-              aria-label="Markdown skill file"
-              onChange={(event) => {
-                const file = event.currentTarget.files?.[0]
-                event.currentTarget.value = ''
-                if (file) {
-                  upload.reset()
-                  preview.mutate(file)
-                }
-              }}
-            />
-            <Button
-              onClick={() => input.current?.click()}
-              disabled={preview.isPending || upload.isPending}
-            >
-              <Upload />
-              {preview.isPending ? 'Reading…' : pending ? 'Choose another file' : 'Upload skill'}
-            </Button>
-          </>
-        )}
-      </div>
+        <p className="text-muted-foreground wrap-anywhere">
+          {bot.display_name} uses each description to decide when to load the instructions. These skills
+          apply across this bot’s conversations.
+        </p>
+      </header>
       {canUpload && pending && (
         <Card className="gap-3 border-primary/50 p-4 wrap-anywhere">
           <div className="flex items-center gap-2 font-semibold">
