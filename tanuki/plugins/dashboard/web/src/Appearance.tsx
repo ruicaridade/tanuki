@@ -1,17 +1,41 @@
 import { useState } from 'react'
-import { Monitor, Sun, Moon } from 'lucide-react'
+import { Monitor, Sun, Moon, RefreshCw, LogOut } from 'lucide-react'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Separator } from '@/components/ui/separator'
+import { Button } from '@/components/ui/button'
+import { client, hasToken, setToken, type Workspace } from './api'
 import { Dialog } from './ui/Dialog'
 import { getAppearance, setAppearance, modes, palettes } from './theme'
 
 const icons = { Light: Sun, Dark: Moon, System: Monitor }
-export const Appearance = ({ onClose }: { onClose: () => void }) => {
+export const Appearance = ({ user, onClose }: { user: Workspace['user']; onClose: () => void }) => {
   const [{ mode, palette }, refresh] = useState(getAppearance)
   return (
-    <Dialog title="Appearance" onClose={onClose}>
-      <div className="grid gap-5">
+    <Dialog title="Account and appearance" onClose={onClose}>
+      <div className="grid grid-cols-1 gap-5">
+        <div className="flex items-center gap-2 rounded-lg bg-sidebar p-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-medium" title={user.email}>
+              {user.email}
+            </p>
+            <small>{user.admin ? 'Administrator' : 'Member'}</small>
+          </div>
+          {hasToken() && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setToken('')
+                client.clear()
+                location.replace(location.pathname)
+              }}
+            >
+              <LogOut />
+              Sign out
+            </Button>
+          )}
+        </div>
         <fieldset className="min-w-0">
           <legend className="mb-3 text-sm font-medium">Mode</legend>
           <RadioGroup
@@ -85,9 +109,18 @@ export const Appearance = ({ onClose }: { onClose: () => void }) => {
             ))}
           </RadioGroup>
         </fieldset>
-        <p className="text-xs text-muted-foreground">
-          Changes apply immediately and are saved in this browser.
-        </p>
+        <p className="text-xs text-muted-foreground">Appearance settings are saved in this browser.</p>
+        <Separator />
+        <Button
+          variant="outline"
+          onClick={() => {
+            void client.invalidateQueries()
+            onClose()
+          }}
+        >
+          <RefreshCw />
+          Refresh workspace
+        </Button>
       </div>
     </Dialog>
   )

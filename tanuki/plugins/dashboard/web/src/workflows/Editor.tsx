@@ -1,3 +1,4 @@
+import { useWideLayout } from '@/hooks/useWideLayout'
 import { Input } from '@/components/ui/input'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
@@ -24,7 +25,9 @@ type Props = { workspace: Workspace; workflow?: Workflow }
 export const Editor = ({ workspace, workflow }: Props) => {
   const [draft, setDraft] = useState(() => draftFor(workspace, workflow))
   const [revision, refit] = useState(0)
-  const [list, setList] = useState(() => matchMedia('(max-width: 820px)').matches)
+  const wide = useWideLayout()
+  const [view, setView] = useState<boolean>()
+  const list = view ?? !wide
   const update = (changes: Partial<Draft>) => setDraft((previous) => ({ ...previous, ...changes }))
   const primary = roots(draft.steps)[0]
   const bot = workspace.bots.find((b) => b.id === primary?.bot_id)
@@ -154,7 +157,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
   const props = { workspace, draft, update, add, full }
   return (
     <>
-      <div className="flex flex-wrap items-center gap-2 border-b bg-card p-3 md:px-6">
+      <div className="flex flex-wrap items-center gap-1 border-b bg-card p-2 sm:gap-2 sm:p-3 md:px-6">
         <Button
           size="icon-sm"
           variant="ghost"
@@ -169,7 +172,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
         </Button>
         <h1 className="sr-only">Workflow editor</h1>
         <Input
-          className="min-w-0 flex-1 basis-3/4 border-transparent font-semibold shadow-none hover:border-input md:basis-44 md:text-base dark:bg-transparent"
+          className="min-w-0 flex-1 max-sm:px-1 border-transparent font-semibold shadow-none hover:border-input md:text-base dark:bg-transparent"
           maxLength={90}
           aria-label="Workflow name"
           value={draft.title}
@@ -196,27 +199,23 @@ export const Editor = ({ workspace, workflow }: Props) => {
               }}
             >
               <LayoutGrid />
-              Arrange
+              <span className="max-[360px]:sr-only">Arrange</span>
             </Button>
           )}
         </div>
-        <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:[&_button]:px-1.5">
+        <div className="ml-auto flex items-center gap-1 sm:gap-2 max-sm:[&_button]:px-2">
           <small className="mr-2 hidden xl:inline">
             {full ? 'Step limit reached' : draft.steps.length + ' steps'}
             {dirty ? ' · Unsaved' : ''}
           </small>
-          <Button size="sm" variant="outline" onClick={() => setList(!list)}>
-            {list ? (
-              <>
-                <Flow />
-                Canvas
-              </>
-            ) : (
-              <>
-                <List />
-                List
-              </>
-            )}
+          <Button
+            size="sm"
+            variant="outline"
+            title={list ? 'Switch to canvas' : 'Switch to list'}
+            onClick={() => setView(!list)}
+          >
+            {list ? <Flow /> : <List />}
+            <span className="max-sm:sr-only">{list ? 'Canvas' : 'List'}</span>
           </Button>
           {workflow && draft.trigger === schedule && (
             <Button
@@ -227,12 +226,18 @@ export const Editor = ({ workspace, workflow }: Props) => {
               onClick={() => execute.mutate()}
             >
               <Play />
-              Run now
+              <span className="max-sm:sr-only">Run now</span>
             </Button>
           )}
           <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending}>
-            <Check />
-            {save.isPending ? 'Saving…' : 'Save workflow'}
+            <Check className="max-sm:hidden" />
+            {save.isPending ? (
+              'Saving…'
+            ) : (
+              <span>
+                Save<span className="max-sm:sr-only"> workflow</span>
+              </span>
+            )}
           </Button>
         </div>
       </div>

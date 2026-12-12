@@ -9,18 +9,25 @@ import {
 import { NativeSelect } from '@/components/ui/native-select'
 import { Label } from '@/components/ui/label'
 import { SearchInput } from '@/ui/SearchInput'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { ChevronRight, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { Level, modelName, type Workspace } from '../api'
 import { href } from '../navigation'
 import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 import { Portrait } from '../ui/Portrait'
-import { BotPanel } from './BotPanel'
+import { isWide, useWideLayout } from '@/hooks/useWideLayout'
 import type { ProfileDraft } from './Profile'
+const loadPanel = () => import('./BotPanel').then((module) => ({ default: module.BotPanel }))
+const BotPanel = lazy(loadPanel)
+const [, initialPage, initialBot] = location.hash.split('/')
+if ((!initialPage || initialPage === 'bots') && (initialBot || isWide())) {
+  void loadPanel()
+}
 const roles = { [Level.Use]: 'Can use', [Level.Edit]: 'Editor', [Level.Owner]: 'Owner' }
 type Props = { workspace: Workspace; item?: string; action?: string }
 export const Bots = ({ workspace, item, action }: Props) => {
+  const sideBySide = useWideLayout()
   const [search, setSearch] = useState('')
   const [role, setRole] = useState('all')
   const [drafts, setDrafts] = useState<Record<string, ProfileDraft | undefined>>({})
@@ -33,11 +40,12 @@ export const Bots = ({ workspace, item, action }: Props) => {
         .includes(search.toLowerCase().trim()),
   )
   const creating = action === 'create' || !workspace.bots.length
-  const active = creating
-    ? undefined
-    : item
-      ? workspace.bots.find((bot) => bot.name === item)
-      : (workspace.bots.find((bot) => !bot.builtin) ?? workspace.bots[0])
+  const active =
+    creating || (!item && !sideBySide)
+      ? undefined
+      : item
+        ? workspace.bots.find((bot) => bot.name === item)
+        : (workspace.bots.find((bot) => !bot.builtin) ?? workspace.bots[0])
   const draftKey = active?.id ?? 'create'
   return (
     <SplitView showDetail={Boolean(creating || item)}>
@@ -139,13 +147,17 @@ export const Bots = ({ workspace, item, action }: Props) => {
         </DirectoryList>
       </Directory>
       <Detail key={draftKey} aria-label="Bot settings">
-        <BotPanel
-          bot={active}
-          workspace={workspace}
-          action={creating ? 'create' : (action ?? 'profile')}
-          draft={drafts[draftKey]}
-          onChange={(draft) => setDrafts((existing) => ({ ...existing, [draftKey]: draft }))}
-        />
+        {(creating || item || sideBySide) && (
+          <Suspense fallback={<Notice loading />}>
+            <BotPanel
+              bot={active}
+              workspace={workspace}
+              action={creating ? 'create' : (action ?? 'profile')}
+              draft={drafts[draftKey]}
+              onChange={(draft) => setDrafts((existing) => ({ ...existing, [draftKey]: draft }))}
+            />
+          </Suspense>
+        )}
       </Detail>
     </SplitView>
   )

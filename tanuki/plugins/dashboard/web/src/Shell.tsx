@@ -1,18 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import {
-  Bot as BotIcon,
-  Workflow,
-  Activity,
-  MessagesSquare,
-  Search,
-  ChevronDown,
-  Palette,
-  RefreshCw,
-  LogOut,
-} from 'lucide-react'
-import { DropdownMenu } from 'radix-ui'
+import { Bot as BotIcon, Workflow, Activity, MessagesSquare, Search } from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { client, hasToken, setToken, type Workspace } from './api'
+import type { Workspace } from './api'
 import { href, useRoute } from './navigation'
 import { Button } from '@/components/ui/button'
 import { Notice } from './ui/Notice'
@@ -43,8 +32,6 @@ const routes = [
 ]
 const Appearance = lazy(() => import('./Appearance').then((m) => ({ default: m.Appearance })))
 const Jump = lazy(() => import('./Jump').then((m) => ({ default: m.Jump })))
-const menuItem =
-  'flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 outline-none focus:bg-accent [&_svg]:size-4'
 export const Shell = ({ workspace }: { workspace: Workspace }) => {
   const [page, item, action] = useRoute()
   const [appearance, setAppearance] = useState(false)
@@ -53,6 +40,8 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
   const current = routes.find((entry) => entry.key === (chat ? 'chat' : page)) ?? routes[0]
   const split = current?.key === 'bots' || chat
   const username = workspace.user.email.split('@')[0] ?? workspace.user.email
+  const initials = username.slice(0, 2).toUpperCase()
+  const modifier = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'
   const editor = page === 'workflows' && !!item
   useEffect(() => {
     document.title = (current?.title ?? 'Bots') + ' · Tanuki'
@@ -110,7 +99,7 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
           variant="ghost"
           size="icon"
           title="Quick search"
-          aria-label="Quick search"
+          aria-label={'Jump to… ' + modifier + ' K'}
           aria-haspopup="dialog"
           aria-keyshortcuts="Meta+k Control+k"
           className="text-muted-foreground lg:h-8 lg:w-44 lg:justify-start lg:border lg:bg-sidebar lg:px-2.5 lg:text-xs"
@@ -119,67 +108,32 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
           <Search />
           <span className="hidden lg:inline">Jump to…</span>
           <kbd className="ml-auto hidden rounded border bg-card px-1 font-sans text-[11px] lg:inline">
-            {navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'} K
+            {modifier} K
           </kbd>
         </Button>
         <Inbox workspace={workspace} />
-        <DropdownMenu.Root>
-          <DropdownMenu.Trigger asChild>
-            <Button
-              variant="ghost"
-              aria-label="Account and settings"
-              className="gap-1.5 px-1 has-[>svg]:px-1"
-            >
-              <Avatar>
-                <AvatarFallback className="bg-foreground text-xs font-semibold text-background">
-                  {username.slice(0, 2).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-              <ChevronDown className="size-3.5 text-muted-foreground" />
-            </Button>
-          </DropdownMenu.Trigger>
-          <DropdownMenu.Portal>
-            <DropdownMenu.Content
-              align="end"
-              sideOffset={8}
-              className="z-50 w-60 rounded-xl border bg-popover p-1 shadow-lg"
-            >
-              <DropdownMenu.Label className="grid p-2.5">
-                <span className="truncate font-medium" title={workspace.user.email}>
-                  {workspace.user.email}
-                </span>
-                <small>{workspace.user.admin ? 'Administrator' : 'Member'}</small>
-              </DropdownMenu.Label>
-              <DropdownMenu.Separator className="my-1 h-px bg-border" />
-              <DropdownMenu.Item className={menuItem} onSelect={() => setAppearance(true)}>
-                <Palette /> Appearance
-              </DropdownMenu.Item>
-              <DropdownMenu.Item className={menuItem} onSelect={() => void client.invalidateQueries()}>
-                <RefreshCw />
-                Refresh workspace
-              </DropdownMenu.Item>
-              {hasToken() && (
-                <DropdownMenu.Item
-                  className={menuItem}
-                  onSelect={() => {
-                    setToken('')
-                    client.clear()
-                    location.replace(location.pathname)
-                  }}
-                >
-                  <LogOut />
-                  Sign out
-                </DropdownMenu.Item>
-              )}
-            </DropdownMenu.Content>
-          </DropdownMenu.Portal>
-        </DropdownMenu.Root>
+        <Button
+          variant="ghost"
+          size="icon"
+          title="Account and appearance"
+          aria-haspopup="dialog"
+          aria-label={'Account and appearance, ' + initials}
+          className="rounded-full"
+          onClick={() => setAppearance(true)}
+        >
+          <Avatar aria-hidden>
+            <AvatarFallback className="bg-foreground text-xs font-semibold text-background">
+              {initials}
+            </AvatarFallback>
+          </Avatar>
+        </Button>
       </div>
       <Suspense fallback={null}>
-        {appearance && <Appearance onClose={() => setAppearance(false)} />}
+        {appearance && <Appearance user={workspace.user} onClose={() => setAppearance(false)} />}
         {search && <Jump workspace={workspace} routes={routes} onClose={() => setSearch(false)} />}
       </Suspense>
       <main
+        key={current?.key}
         id="main"
         tabIndex={-1}
         className="col-span-full row-start-2 min-w-0 overflow-auto outline-none"
