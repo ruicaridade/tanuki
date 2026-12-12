@@ -5,8 +5,8 @@ const system = matchMedia('(prefers-color-scheme: dark)')
 const read = <T extends string>(key: string, options: readonly T[], fallback: T) =>
   options.find((option) => option.toLowerCase() === localStorage.getItem(key)) ?? fallback
 export const getAppearance = () => ({
-  mode: read('tanuki-theme', modes, 'Dark'),
-  palette: read('tanuki-palette', palettes, 'Iris'),
+  mode: read('tanuki-theme', modes, 'System'),
+  palette: read('tanuki-palette', palettes, 'Ember'),
 })
 
 const apply = () => {
