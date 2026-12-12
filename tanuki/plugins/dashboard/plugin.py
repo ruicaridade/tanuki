@@ -14,6 +14,8 @@ from tanuki.plugins.dashboard.events import (
     StepBlocked,
     StepCompleted,
     StepReady,
+    ThreadCreated,
+    ThreadUpdated,
     WorkflowSaved,
 )
 from tanuki.plugins.dashboard.router import router
@@ -28,6 +30,8 @@ from tanuki.schema.turn import TurnInput
 class DashboardPlugin(TurnSource):
     name: ClassVar[str] = "dashboard"
     events: ClassVar[tuple[type[Event], ...]] = (
+        ThreadCreated,
+        ThreadUpdated,
         WorkflowSaved,
         StepReady,
         StepBlocked,
@@ -112,6 +116,7 @@ class DashboardPlugin(TurnSource):
                 user_id=None,
             )
         await queries.delete_bot_layouts(db=context.db, bot_id=event.bot_id)
+        await queries.delete_bot_threads(db=context.db, bot_id=event.bot_id)
 
     async def _cleanup(
         self,

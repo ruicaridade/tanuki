@@ -1,7 +1,8 @@
+from datetime import datetime
 from typing import override
 from uuid import UUID
 
-from sqlalchemy import String
+from sqlalchemy import DateTime, Index, String
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.engine import Dialect
 from sqlalchemy.orm import Mapped, mapped_column
@@ -33,3 +34,16 @@ class WorkflowLayout(TanukiBase):
     title: Mapped[str] = mapped_column(String(90))
     positions: Mapped[list[int]] = mapped_column(ARRAY(Integer))
     destination: Mapped[str | None] = mapped_column(String(300))
+
+
+class ChatThread(TanukiBase):
+    __tablename__ = "dashboard_threads"
+    __table_args__ = (Index("ix_dashboard_threads_inbox", "user_id", "archived", "last_message_id"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    user_id: Mapped[UUID]
+    bot_id: Mapped[UUID] = mapped_column(index=True)
+    title: Mapped[str] = mapped_column(String(100))
+    archived: Mapped[bool] = mapped_column(default=False)
+    last_message_id: Mapped[UUID]
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

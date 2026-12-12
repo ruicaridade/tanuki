@@ -63,3 +63,17 @@ class NotificationDelivered(Event):
     user_id: UUID
     title: str
     text: str
+
+
+class ThreadCreated(Event):
+    type: ClassVar[str] = "dashboard.thread.created"
+    thread_id: UUID
+    bot_id: UUID
+    user_id: UUID
+
+
+class ThreadUpdated(Event):
+    type: ClassVar[str] = "dashboard.thread.updated"
+    thread_id: UUID
+    bot_id: UUID
+    user_id: UUID

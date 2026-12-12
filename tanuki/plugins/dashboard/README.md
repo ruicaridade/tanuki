@@ -13,7 +13,8 @@ Set `TANUKI_OIDC_BROWSER_CLIENT_ID` or Helm’s `oidc.browserClientId` alongside
 - People with use access can view a bot, chat and inspect its visible history. Editors can change profiles and workflows. Owners can also share or delete a bot. Built-in profiles are read-only.
 - Activity shows events and turn telemetry. Expand a turn for its trigger, duration, usage and trace IDs. Public prompts are visible to people who can use the bot. Editors also see saved automation instructions and private turn metadata. Private messages, conversation identifiers and bot replies are excluded from the Activity API.
 - The memory plugin adds a searchable transcript of public messages and your own API chats. It enforces visibility on every request, including searches and individual threads.
-- The Plugins page shows registered plugins and the connections available to your bots. Credentials stay on the server.
+- Bots keeps the directory open while you edit a profile on desktop. Drafts stay available when switching bots within the page. Connections and plugin tabs appear on the relevant bots.
+- Chat lets you start, search, rename and archive private threads. Each thread uses its own bot session. Only its creator can open it, while they retain access to the bot. The dashboard stores a title (initially the start of the first message) and thread metadata. Message history follows the event store’s retention policy. Archiving a thread moves it out of Recent.
 
 ## Workflows
 

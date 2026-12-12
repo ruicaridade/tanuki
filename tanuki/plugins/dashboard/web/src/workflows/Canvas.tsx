@@ -10,27 +10,30 @@ import {
   type Node,
   type NodeProps,
 } from '@xyflow/react'
-import { useEffect } from 'react'
+import { useEffect, useLayoutEffect, useMemo, memo } from 'react'
 import { Step, type StepProps } from './Step'
 import { canConnect, toggleInput } from './graph'
 import '@xyflow/react/dist/style.css'
 type Card = Node<StepProps, 'step'>
-const StepNode = ({ data, id }: NodeProps<Card>) => (
-  <>
-    {data.step.kind !== 'trigger' && (
-      <Handle type="target" position={Position.Left} aria-label={'Connect into ' + id} />
-    )}
-    <Step {...data} />
-    {data.step.kind !== 'output' && (
-      <Handle type="source" position={Position.Right} aria-label={'Connect from ' + id} />
-    )}
-  </>
+const StepNode = memo(
+  ({ data, id }: NodeProps<Card>) => (
+    <>
+      {data.step.kind !== 'trigger' && (
+        <Handle type="target" position={Position.Left} aria-label={'Connect into ' + id} />
+      )}
+      <Step {...data} />
+      {data.step.kind !== 'output' && (
+        <Handle type="source" position={Position.Right} aria-label={'Connect from ' + id} />
+      )}
+    </>
+  ),
+  (previous, next) => previous.data === next.data,
 )
 const types = { step: StepNode }
 type Props = Omit<StepProps, 'step'> & { revision: number }
-const Surface = ({ revision, ...props }: Props) => {
-  const { draft, update } = props
-  const { fitView } = useReactFlow<Card>()
+const Surface = (props: Props) => {
+  const { draft, update, revision } = props
+  const { fitView, setNodes } = useReactFlow<Card>()
   useEffect(() => {
     if (revision) {
       const frame = requestAnimationFrame(
@@ -39,14 +42,24 @@ const Surface = ({ revision, ...props }: Props) => {
       return () => cancelAnimationFrame(frame)
     }
   }, [revision, fitView])
-  const nodes: Card[] = draft.steps.map((step) => ({
-    id: step.id,
-    type: 'step',
-    position: { x: step.x, y: step.y },
-    data: { ...props, step },
-    dragHandle: '.grip',
-    deletable: false,
-  }))
+  const nodes = useMemo<Card[]>(
+    () =>
+      props.draft.steps.map((step) => ({
+        id: step.id,
+        type: 'step',
+        position: { x: step.x, y: step.y },
+        data: { ...props, step },
+        dragHandle: '.grip',
+        deletable: false,
+      })),
+    [props],
+  )
+  useLayoutEffect(() => {
+    setNodes((previous) => {
+      const byId = new Map(previous.map((node) => [node.id, node]))
+      return nodes.map((node) => ({ ...byId.get(node.id), ...node }))
+    })
+  }, [setNodes, nodes])
   const edges = draft.steps.flatMap((step) =>
     step.kind === 'trigger'
       ? []
@@ -56,7 +69,7 @@ const Surface = ({ revision, ...props }: Props) => {
     update({ steps: toggleInput(draft.steps, source, target) })
   return (
     <ReactFlow<Card>
-      nodes={nodes}
+      defaultNodes={nodes}
       edges={edges}
       nodeTypes={types}
       snapToGrid
@@ -72,7 +85,7 @@ const Surface = ({ revision, ...props }: Props) => {
       onNodesChange={(changes) => {
         const moved = new Map(
           changes.flatMap((c) =>
-            c.type === 'position' && c.position ? [[c.id, c.position] as const] : [],
+            c.type === 'position' && !c.dragging && c.position ? [[c.id, c.position] as const] : [],
           ),
         )
         if (moved.size) {

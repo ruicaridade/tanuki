@@ -3,6 +3,7 @@ import { RefreshCw, Search } from 'lucide-react'
 import { client, label, type Workspace } from '../api'
 import { href, go } from '../navigation'
 import { Button } from '../ui/Button'
+import './activity.css'
 import { EventLog } from './EventLog'
 import { Turns } from './Turns'
 type Props = { workspace: Workspace; item?: string; filter?: string }

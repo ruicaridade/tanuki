@@ -128,7 +128,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
             open={showInputs}
             onToggle={(event) => setShowInputs(event.currentTarget.open)}
           >
-            <summary className={step.inputs.length ? '' : 'text-danger'}>
+            <summary className={step.inputs.length ? '' : 'text-primary'}>
               <Cable size={15} className="inline mx-1" />
               {step.inputs.length
                 ? 'From ' +
@@ -148,13 +148,17 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                     ? bots.find((b) => b.id === source.bot_id)?.display_name
                     : label(source.kind)
                 return (
-                  <label className="check" key={source.id}>
+                  <label
+                    className="check"
+                    key={source.id}
+                    title={source.kind === 'agent' ? source.instruction : undefined}
+                  >
                     <input
                       type="checkbox"
                       checked={selected}
                       onChange={() => update({ steps: toggleInput(draft.steps, source.id, step.id) })}
                     />
-                    <span className="truncate">
+                    <span className="truncate min-w-0">
                       {index + 1} · {name}
                       {source.kind === 'agent' && source.instruction.trim()
                         ? ' · ' + source.instruction

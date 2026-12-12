@@ -3,7 +3,8 @@ import {
   Bot as BotIcon,
   Workflow,
   Activity,
-  Blocks,
+  MessagesSquare,
+  RefreshCw,
   Menu,
   Sun,
   Moon,
@@ -19,12 +20,12 @@ import mark from './mark.svg'
 import { Inbox } from './Inbox'
 const ActivityPage = lazy(() => import('./activity/Activity').then((m) => ({ default: m.Activity })))
 const Workflows = lazy(() => import('./workflows/Workflows').then((m) => ({ default: m.Workflows })))
-const Plugins = lazy(() => import('./Plugins').then((m) => ({ default: m.Plugins })))
+const Chat = lazy(() => import('./chat/Chat').then((m) => ({ default: m.Chat })))
 const routes = [
   { key: 'bots', title: 'Bots', icon: BotIcon },
+  { key: 'chat', title: 'Chat', icon: MessagesSquare },
   { key: 'activity', title: 'Activity', icon: Activity },
   { key: 'workflows', title: 'Workflows', icon: Workflow },
-  { key: 'plugins', title: 'Plugins', icon: Blocks },
 ]
 type Props = { workspace: Workspace; light: boolean; onTheme: () => void }
 export const Shell = ({ workspace, light, onTheme }: Props) => {
@@ -32,6 +33,8 @@ export const Shell = ({ workspace, light, onTheme }: Props) => {
   const [compact, setCompact] = useState(false)
   const [menu, setMenu] = useState(false)
   const current = routes.find((entry) => entry.key === page) ?? routes[0]
+  const split = current?.key === 'bots' || page === 'chat'
+  const selected = workspace.bots.find((bot) => bot.name === item)
   const username = workspace.user.email.split('@')[0] ?? workspace.user.email
   const editor = page === 'workflows' && !!item
   useEffect(() => {
@@ -153,7 +156,15 @@ export const Shell = ({ workspace, light, onTheme }: Props) => {
             <>
               <span className="text-muted-foreground">/</span>
               <span className="truncate">
-                {page === 'workflows' ? (item === 'new' ? 'New workflow' : 'Editor') : label(item)}
+                {page === 'workflows'
+                  ? item === 'new'
+                    ? 'New workflow'
+                    : 'Editor'
+                  : action === 'select'
+                    ? 'New thread'
+                    : action === 'create'
+                      ? 'New bot'
+                      : (selected?.display_name ?? label(item))}
               </span>
             </>
           )}
@@ -162,23 +173,24 @@ export const Shell = ({ workspace, light, onTheme }: Props) => {
             size="sm"
             className="ml-auto"
             title="Refresh workspace"
+            aria-label="Refresh workspace"
             onClick={() => {
               void client.invalidateQueries({ queryKey: keys.workspace })
               void client.invalidateQueries({ queryKey: keys.turns })
             }}
           >
-            <span className="size-2 rounded-full bg-emerald-400" /> Connected
+            <RefreshCw />
           </Button>
           {workspace.plugins.includes('schedules') && <Inbox workspace={workspace} />}
         </header>
-        <main id="main" tabIndex={-1} className={editor ? 'editor-page' : 'page'}>
+        <main id="main" tabIndex={-1} className={editor ? 'editor-page' : split ? 'split-page' : 'page'}>
           <Suspense fallback={<Notice loading />}>
             {page === 'workflows' ? (
               <Workflows workspace={workspace} item={item} />
             ) : page === 'activity' ? (
               <ActivityPage workspace={workspace} item={item} filter={action} />
-            ) : page === 'plugins' ? (
-              <Plugins workspace={workspace} />
+            ) : page === 'chat' || (page === 'bots' && action === 'chat') ? (
+              <Chat workspace={workspace} name={item} threadId={page === 'chat' ? action : undefined} />
             ) : (
               <Bots workspace={workspace} item={item} action={action} />
             )}

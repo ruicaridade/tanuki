@@ -15,3 +15,8 @@ class AssetNotFoundError(HttpError):
 
 class InvalidWorkflowError(HttpError):
     detail = "Choose an action and a valid delivery option for this workflow."
+
+
+class ThreadNotFoundError(HttpError):
+    status_code = status.HTTP_404_NOT_FOUND
+    detail = "This thread is unavailable."

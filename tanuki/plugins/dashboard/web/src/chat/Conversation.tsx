@@ -1,0 +1,313 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
+import { Archive, ArchiveRestore, ArrowLeft, ArrowUp, Check, Pencil, X } from 'lucide-react'
+import { client, keys, request, type Bot } from '../api'
+import { go, href } from '../navigation'
+import { Button } from '../ui/Button'
+import { Notice } from '../ui/Notice'
+import { Portrait } from '../ui/Portrait'
+import { Exchange } from './Exchange'
+import { pageSize, threadKeys, threadPath, type Thread, type History } from './threads'
+
+type Props = {
+  bot: Bot
+  userId: string
+  threadId?: string
+  draft: string
+  onDraft: (text: string) => void
+  onArchive: (archived: boolean) => void
+}
+export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive }: Props) => {
+  const [renaming, setRenaming] = useState(false)
+  const editor = useRef<HTMLTextAreaElement>(null)
+  const transcript = useRef<HTMLDivElement>(null)
+  const nearBottom = useRef(true)
+  const column = useRef<HTMLDivElement>(null)
+  const queryKey = threadKeys.messages(userId, bot.id, threadId)
+  const url = threadPath(bot)
+  const endpoint = url + '/' + encodeURIComponent(threadId ?? '')
+  const history = useInfiniteQuery({
+    queryKey,
+    enabled: !!threadId,
+    queryFn: ({ pageParam }) => request<History>(endpoint + (pageParam ? '?before=' + pageParam : '')),
+    initialPageParam: '',
+    getNextPageParam: (page) =>
+      page.messages.length === pageSize ? page.messages.at(-1)?.id : undefined,
+    refetchInterval: (query) =>
+      query.state.data?.pages[0]?.messages.some((message) => !message.outcome) ? 1200 : false,
+    staleTime: 0,
+  })
+  const thread = history.data?.pages[0]?.thread
+  const latest = history.data?.pages[0]?.messages[0]
+  const waiting = !!latest && !latest.outcome
+  const messages = history.data?.pages.flatMap((page) => page.messages).reverse() ?? []
+  const send = useMutation({
+    mutationFn: ({ text }: { text: string; route: string }) =>
+      request<Thread>(url, 'POST', { thread_id: threadId, text }),
+    onSuccess: async (saved, { route }) => {
+      nearBottom.current = true
+      onDraft('')
+      onArchive(false)
+      void client.invalidateQueries({ queryKey: threadKeys.all })
+      void client.invalidateQueries({ queryKey: keys.turns })
+      if (!threadId && route === location.hash) {
+        go('chat', bot.name, saved.id)
+      }
+      if (threadId) {
+        await client.invalidateQueries({ queryKey })
+      }
+    },
+  })
+  const patch = useMutation({
+    mutationFn: (changes: { title: string } | { archived: boolean }) =>
+      request<Thread>(endpoint, 'PATCH', changes),
+    onSuccess: async (saved, changes) => {
+      setRenaming(false)
+      if ('archived' in changes) {
+        onArchive(false)
+        if (saved.archived && location.hash === href('chat', bot.name, saved.id)) {
+          go('chat')
+        }
+      }
+      await Promise.all([
+        client.invalidateQueries({ queryKey: threadKeys.all }),
+        client.invalidateQueries({ queryKey }),
+      ])
+    },
+  })
+  useLayoutEffect(() => {
+    const viewport = transcript.current
+    if (viewport && nearBottom.current) {
+      viewport.scrollTop = viewport.scrollHeight
+    }
+  }, [latest?.id, latest?.outcome, send.isPending])
+  const busy = send.isPending || waiting
+  const loading = !!threadId && history.isPending
+  useEffect(() => {
+    const view = transcript.current
+    if (!view) {
+      return
+    }
+    const observer = new ResizeObserver(() => {
+      if (nearBottom.current) {
+        view.scrollTop = view.scrollHeight
+      }
+    })
+    observer.observe(view)
+    if (column.current) {
+      observer.observe(column.current)
+    }
+    return () => observer.disconnect()
+  }, [loading, thread?.id])
+  useEffect(() => {
+    if (latest?.outcome) {
+      void client.invalidateQueries({ queryKey: ['memory'] })
+      void client.invalidateQueries({ queryKey: keys.turns })
+    }
+  }, [latest?.id, latest?.outcome])
+  useEffect(() => {
+    if (!loading && matchMedia('(pointer: fine)').matches) {
+      editor.current?.focus({ preventScroll: true })
+    }
+  }, [loading, send.isSuccess])
+  const disabled = busy || loading || !draft.trim() || !!history.error
+  if (threadId && history.error) {
+    return (
+      <>
+        <a className="directory-back m-4" href={href('chat')}>
+          <ArrowLeft size={16} />
+          Threads
+        </a>
+        <Notice error={history.error} retry={() => void history.refetch()} />
+      </>
+    )
+  }
+  return (
+    <>
+      <header className="conversation-header">
+        <a className="directory-back" aria-label="Back to threads" href={href('chat')}>
+          <ArrowLeft size={18} />
+        </a>
+        <Portrait bot={bot} size={38} />
+        {renaming && thread ? (
+          <form
+            className="flex-1 flex min-w-0 gap-1 items-center"
+            onSubmit={(event) => {
+              event.preventDefault()
+              const title = String(new FormData(event.currentTarget).get('title')).trim()
+              if (title) {
+                patch.mutate({ title })
+              }
+            }}
+          >
+            <input
+              autoFocus
+              name="title"
+              aria-label="Thread title"
+              required
+              maxLength={100}
+              defaultValue={thread.title}
+              onFocus={(event) => event.currentTarget.select()}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  setRenaming(false)
+                }
+              }}
+            />
+            <Button size="smallIcon" disabled={patch.isPending} aria-label="Save title">
+              <Check />
+            </Button>
+            <Button
+              type="button"
+              size="smallIcon"
+              variant="ghost"
+              aria-label="Cancel rename"
+              onClick={() => setRenaming(false)}
+            >
+              <X />
+            </Button>
+          </form>
+        ) : (
+          <>
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate">
+                {thread?.title ?? (loading ? 'Opening thread…' : 'New thread')}
+              </h2>
+              <a
+                className="block text-xs truncate text-muted-foreground hover:underline"
+                href={href('bots', bot.name)}
+              >
+                {bot.display_name} · @{bot.name}
+              </a>
+            </div>
+            {thread && (
+              <>
+                <Button
+                  size="smallIcon"
+                  variant="ghost"
+                  title="Rename thread"
+                  aria-label="Rename thread"
+                  onClick={() => setRenaming(true)}
+                >
+                  <Pencil />
+                </Button>
+                <Button
+                  size="smallIcon"
+                  variant="ghost"
+                  title={thread.archived ? 'Restore thread' : 'Archive thread'}
+                  aria-label={thread.archived ? 'Restore thread' : 'Archive thread'}
+                  disabled={patch.isPending || send.isPending}
+                  onClick={() => patch.mutate({ archived: !thread.archived })}
+                >
+                  {thread.archived ? <ArchiveRestore /> : <Archive />}
+                </Button>
+              </>
+            )}
+          </>
+        )}
+      </header>
+      {patch.error && <Notice error={patch.error} />}
+      <div
+        className="transcript"
+        ref={transcript}
+        onScroll={(event) => {
+          const view = event.currentTarget
+          nearBottom.current = view.scrollHeight - view.scrollTop - view.clientHeight < 90
+        }}
+      >
+        {loading ? (
+          <Notice loading />
+        ) : !thread && !send.isPending ? (
+          <div className="welcome">
+            <Portrait bot={bot} size={82} />
+            <h2>{bot.display_name}</h2>
+            <p>{bot.description}</p>
+          </div>
+        ) : (
+          <div className="reading-column" ref={column} role="log" aria-label="Thread messages">
+            {history.hasNextPage && (
+              <Button
+                className="block mx-auto"
+                variant="ghost"
+                size="sm"
+                disabled={history.isFetching}
+                onClick={async () => {
+                  const view = transcript.current
+                  const distance = view ? view.scrollHeight - view.scrollTop : 0
+                  await history.fetchNextPage()
+                  requestAnimationFrame(() => {
+                    if (view) {
+                      view.scrollTop = view.scrollHeight - distance
+                    }
+                  })
+                }}
+              >
+                Load earlier messages
+              </Button>
+            )}
+            {thread && !messages.length && <Notice>Earlier messages are no longer available.</Notice>}
+            {messages.map((message) => (
+              <Exchange key={message.id} message={message} bot={bot} />
+            ))}
+            {send.isPending && <div className="question">{send.variables.text}</div>}
+          </div>
+        )}
+      </div>
+      <div className="composer-wrap">
+        {send.error && <Notice error={send.error} />}
+        {thread?.archived ? (
+          <Button
+            variant="outline"
+            className="flex mx-auto"
+            disabled={patch.isPending}
+            onClick={() => patch.mutate({ archived: false })}
+          >
+            <ArchiveRestore />
+            Restore to reply
+          </Button>
+        ) : (
+          <form
+            className="composer"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!disabled) {
+                send.mutate({ text: draft.trim(), route: location.hash })
+              }
+            }}
+          >
+            <textarea
+              ref={editor}
+              rows={2}
+              aria-label="Message"
+              placeholder={'Message ' + bot.display_name + '…'}
+              maxLength={50000}
+              value={draft}
+              readOnly={send.isPending}
+              disabled={loading}
+              onChange={(event) => onDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  event.currentTarget.form?.requestSubmit()
+                }
+              }}
+            />
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs text-muted-foreground" role="status" data-busy={busy}>
+                {busy ? bot.display_name + ' is thinking…' : 'Shift + Enter for a new line'}
+              </span>
+              <Button
+                className="rounded-full"
+                size="smallIcon"
+                aria-label="Send message"
+                disabled={disabled}
+              >
+                <ArrowUp />
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    </>
+  )
+}

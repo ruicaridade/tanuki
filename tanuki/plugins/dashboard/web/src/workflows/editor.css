@@ -213,3 +213,48 @@
     padding-inline: 6px;
   }
 }
+.step-content,
+.inputs[open],
+.step-content label:not(.check) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.step-content > *,
+.inputs,
+.inputs .check {
+  min-width: 0;
+  max-width: 100%;
+}
+.inputs summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inputs[open]::details-content {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.inputs .check {
+  padding: 6px 8px;
+  gap: 9px;
+  cursor: pointer;
+  border-radius: 6px;
+  color: var(--ink);
+  font-weight: 450;
+}
+.inputs .check:hover {
+  background: var(--secondary);
+}
+.inputs .check input {
+  flex-shrink: 0;
+}
+.inputs .check span {
+  min-width: 0;
+  flex: 1;
+}
+.inputs[open] p {
+  font-size: 0.76rem;
+}
+.canvas .react-flow__node.dragging {
+  will-change: transform;
+}

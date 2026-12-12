@@ -1,9 +1,7 @@
-import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Shuffle, Trash2 } from 'lucide-react'
+import { Check, Trash2 } from 'lucide-react'
 import { z } from 'zod/mini'
 import {
-  base,
   botPath,
   client,
   editable,
@@ -19,104 +17,98 @@ import { go } from '../navigation'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 
-const choose = (items: string) => {
-  const options = items.split(' ')
-  return options[Math.floor(Math.random() * options.length)] ?? options[0] ?? ''
-}
-const randomAvatar = (): Avatar => ({
-  shape: choose('round squircle pill bean drop ghost onigiri cloud star'),
-  color: choose('tangerine lemon lime mint sky grape rose cocoa slate'),
-  eyes: choose('open wide sparkle happy closed wink lidded dots'),
-  mouth: choose('smile grin oh smirk flat cat blep fang'),
-  hat: choose('party beanie tophat crown cap beret wizard chef sprout antenna'),
-  ears: null,
-  glasses: null,
-  extra: null,
-})
 const handle = z.string().check(z.regex(/^[a-z][a-z0-9_]{0,31}$/))
-type Props = { workspace: Workspace; bot?: Bot }
-export const Profile = ({ workspace, bot }: Props) => {
+export type ProfileDraft = {
+  display_name?: string
+  name?: string
+  avatar?: Avatar
+  description?: string
+  soul?: string
+  model_id?: string
+  thinking?: string
+  tools?: string[]
+}
+type Props = {
+  workspace: Workspace
+  bot?: Bot
+  draft?: ProfileDraft
+  onChange: (draft?: ProfileDraft) => void
+}
+export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
   const profile = useQuery({
     queryKey: keys.profile(bot?.name ?? ''),
     queryFn: () => (bot ? request<{ soul: string }>(botPath(bot)) : null),
     enabled: !!bot,
   })
   const locked = bot && (!editable(bot) || bot.builtin)
-  const [name, setName] = useState(bot?.display_name ?? '')
-  const [slug, setSlug] = useState(bot?.name)
-  const [avatar, setAvatar] = useState(bot?.avatar ?? randomAvatar)
-  const portrait = useQuery({
-    queryKey: ['portrait', avatar],
-    queryFn: () => request<string>(base + '/portrait', 'POST', avatar),
-    enabled: avatar !== bot?.avatar,
-  })
+  const name = draft?.display_name ?? bot?.display_name ?? ''
+  const slug =
+    bot?.name ??
+    draft?.name ??
+    name
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .slice(0, 32)
+  const tools = draft?.tools ?? bot?.tools ?? []
+  const update = (changes: ProfileDraft) => onChange({ ...draft, ...changes })
   const save = useMutation({
-    mutationFn: async (data: FormData | null) => {
-      if (!data && bot) {
-        return request(botPath(bot), 'DELETE')
+    mutationFn: async (operation: 'save' | 'delete') => {
+      if (operation === 'delete' && bot) {
+        await request(botPath(bot), 'DELETE')
+        return null
       }
-      if (!data) {
-        return
-      }
-      const { thinking, ...fields } = Object.fromEntries(data)
-      if (!bot && !handle.safeParse(fields.name).success) {
+      if (!bot && !handle.safeParse(slug).success) {
         throw new Error(
-          'Use a handle starting with a letter, followed by lowercase letters, digits or underscores.',
+          'Start the handle with a letter and use lowercase letters, digits or underscores.',
         )
       }
-      const body = {
-        ...fields,
-        tools: [
-          ...data.getAll('tools'),
-          ...(bot?.tools.filter((t) => !workspace.tools.includes(t)) ?? []),
-        ],
-        avatar,
-        config: { ...bot?.config, thinking },
-      }
-      return request(bot ? botPath(bot) : '/bots', bot ? 'PATCH' : 'POST', body)
+      const { thinking, ...fields } = draft ?? {}
+      return request<{ name: string; soul: string }>(
+        bot ? botPath(bot) : '/bots',
+        bot ? 'PATCH' : 'POST',
+        {
+          ...fields,
+          name: bot ? undefined : slug,
+          config: thinking ? { ...bot?.config, thinking } : undefined,
+          model_id: bot ? fields.model_id : (fields.model_id ?? workspace.default_model),
+        },
+      )
     },
-    onSuccess: async (_, data) => {
-      go('bots')
-      if (bot && !data) {
-        client.removeQueries({ queryKey: keys.profile(bot.name) })
+    onSuccess: async (saved) => {
+      if (saved) {
+        client.setQueryData(keys.profile(saved.name), saved)
       }
-      await client.invalidateQueries({ predicate: (q) => !!data || q.queryKey[0] !== 'profile' })
+      const route = location.hash
+      await client.invalidateQueries({ queryKey: keys.workspace })
+      onChange()
+      if (route === location.hash) {
+        if (!saved) {
+          go('bots')
+        } else if (!bot) {
+          go('bots', saved.name)
+        }
+      }
     },
   })
   if (profile.error) {
-    return <Notice error={profile.error} />
+    return <Notice error={profile.error} retry={() => void profile.refetch()} />
   }
   if (bot && !profile.data) {
     return <Notice loading />
   }
-  const image = avatar === bot?.avatar ? bot.portrait : portrait.data
   return (
     <form
-      className="grid gap-5"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!locked) {
-          save.mutate(new FormData(e.currentTarget))
+      className="profile-form"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (!locked && !save.isPending) {
+          save.mutate('save')
         }
       }}
     >
-      <fieldset className="grid gap-4 min-w-0" disabled={locked || save.isPending}>
-        <div className="flex gap-4 items-center">
-          <div className="size-16 shrink-0 bg-secondary rounded-2xl overflow-hidden">
-            {image && (
-              <img width="64" height="64" src={'data:image/svg+xml;base64,' + image} alt="Bot avatar" />
-            )}
-          </div>
-          {!locked && (
-            <Button type="button" variant="outline" size="sm" onClick={() => setAvatar(randomAvatar())}>
-              <Shuffle />
-              Shuffle avatar
-            </Button>
-          )}
-          {locked && <span className="tag">{bot?.builtin ? 'Built-in bot' : 'View only'}</span>}
-        </div>
-        {portrait.error && <Notice error={portrait.error} />}
-        <div className="grid gap-4 sm:grid-cols-2">
+      <fieldset className="grid gap-5 min-w-0" disabled={locked || save.isPending}>
+        <div className="field-pair">
           <label>
             Display name
             <input
@@ -125,7 +117,7 @@ export const Profile = ({ workspace, bot }: Props) => {
               maxLength={35}
               value={name}
               placeholder="Morning Scout"
-              onChange={(e) => setName(e.target.value)}
+              onChange={(event) => update({ display_name: event.target.value })}
             />
           </label>
           <label>
@@ -136,15 +128,8 @@ export const Profile = ({ workspace, bot }: Props) => {
               required
               maxLength={32}
               placeholder="morning_scout"
-              value={
-                slug ??
-                name
-                  .trim()
-                  .toLowerCase()
-                  .replace(/[^a-z0-9]+/g, '_')
-                  .slice(0, 32)
-              }
-              onChange={(e) => setSlug(e.target.value)}
+              value={slug}
+              onChange={(event) => update({ name: event.target.value })}
             />
           </label>
         </div>
@@ -156,7 +141,8 @@ export const Profile = ({ workspace, bot }: Props) => {
             rows={2}
             maxLength={500}
             placeholder="What can people ask this bot to do?"
-            defaultValue={bot?.description}
+            value={draft?.description ?? bot?.description ?? ''}
+            onChange={(event) => update({ description: event.target.value })}
           />
         </label>
         <label>
@@ -164,29 +150,39 @@ export const Profile = ({ workspace, bot }: Props) => {
           <textarea
             name="soul"
             required
-            rows={5}
+            rows={6}
             maxLength={20000}
             placeholder="You are a research assistant. Write short summaries with a link to each source."
-            defaultValue={profile.data?.soul}
+            value={draft?.soul ?? profile.data?.soul ?? ''}
+            onChange={(event) => update({ soul: event.target.value })}
           />
         </label>
-        <div className="grid gap-4 sm:grid-cols-2">
+        <div className="field-pair">
           <label>
             Model
-            <select name="model_id" defaultValue={bot?.model_id ?? workspace.default_model} required>
+            <select
+              name="model_id"
+              value={draft?.model_id ?? bot?.model_id ?? workspace.default_model}
+              required
+              onChange={(event) => update({ model_id: event.target.value })}
+            >
               {workspace.models.map((model) => (
                 <option key={model.id} value={model.id}>
                   {model.name}
                 </option>
               ))}
-              {bot && !workspace.models.some((m) => m.id === bot.model_id) && (
+              {bot && !workspace.models.some((model) => model.id === bot.model_id) && (
                 <option>{bot.model_id}</option>
               )}
             </select>
           </label>
           <label>
             Thinking
-            <select name="thinking" defaultValue={bot?.config.thinking}>
+            <select
+              name="thinking"
+              value={draft?.thinking ?? bot?.config.thinking ?? 'fast'}
+              onChange={(event) => update({ thinking: event.target.value })}
+            >
               <option value="fast">Fast</option>
               <option value="deep">Deep</option>
             </select>
@@ -202,7 +198,14 @@ export const Profile = ({ workspace, bot }: Props) => {
                     name="tools"
                     value={tool}
                     type="checkbox"
-                    defaultChecked={bot?.tools.includes(tool)}
+                    checked={tools.includes(tool)}
+                    onChange={(event) =>
+                      update({
+                        tools: event.target.checked
+                          ? [...tools, tool]
+                          : tools.filter((item) => item !== tool),
+                      })
+                    }
                   />
                   {label(tool)}
                 </label>
@@ -211,32 +214,66 @@ export const Profile = ({ workspace, bot }: Props) => {
           </fieldset>
         )}
         {bot && bot.connections.length > 0 && (
-          <p className="text-muted-foreground">Connected to {bot.connections.map(label).join(', ')}</p>
+          <div>
+            <h3 className="mb-2">Connections</h3>
+            <div className="flex flex-wrap gap-2">
+              {bot.connections.map((connection) => (
+                <span key={connection} className="tag">
+                  {label(connection)}
+                </span>
+              ))}
+            </div>
+          </div>
         )}
       </fieldset>
-      {save.error && <Notice error={save.error} />}
       {!locked && (
-        <div className="flex justify-between border-t pt-4">
-          {bot?.level === Level.Owner && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="text-danger"
-              disabled={save.isPending}
-              onClick={() => {
-                if (confirm('Permanently delete ' + bot.display_name + ' and its workflows?')) {
-                  save.mutate(null)
-                }
-              }}
-            >
-              <Trash2 />
-              Delete
-            </Button>
-          )}
-          <Button className="ml-auto" disabled={save.isPending || portrait.isFetching}>
-            {save.isPending ? 'Saving…' : bot ? 'Save changes' : 'Create bot'}
-          </Button>
-        </div>
+        <footer className="profile-actions">
+          {save.error && <Notice error={save.error} />}
+          <div className="flex items-center gap-2">
+            {bot?.level === Level.Owner && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="smallIcon"
+                aria-label="Delete bot"
+                title="Delete bot"
+                className="hover:text-danger"
+                disabled={save.isPending}
+                onClick={() => {
+                  if (confirm('Permanently delete ' + bot.display_name + ' and its workflows?')) {
+                    save.mutate('delete')
+                  }
+                }}
+              >
+                <Trash2 />
+              </Button>
+            )}
+            {save.isSuccess && !draft && (
+              <span className="text-xs text-primary" role="status">
+                Saved
+              </span>
+            )}
+            <div className="ml-auto flex gap-2">
+              {draft && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={save.isPending}
+                  onClick={() => {
+                    save.reset()
+                    onChange()
+                  }}
+                >
+                  Discard
+                </Button>
+              )}
+              <Button disabled={save.isPending || (!!bot && !draft)}>
+                <Check />
+                {save.isPending ? 'Saving…' : bot ? 'Save changes' : 'Create bot'}
+              </Button>
+            </div>
+          </div>
+        </footer>
       )}
     </form>
   )

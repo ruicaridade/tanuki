@@ -52,7 +52,7 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '^/(bots|users|plugins/(?!dashboard/)|plugins/dashboard/(workspace|notifications|turns|events|workflows|portrait|bots))':
+      '^/(bots|users|plugins/(?!dashboard/)|plugins/dashboard/(workspace|threads|notifications|turns|events|workflows|portrait|bots))':
         'http://127.0.0.1:7434',
     },
   },
