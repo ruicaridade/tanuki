@@ -41,6 +41,7 @@ class TriggerOption(SubscriptionTypeListItem):
     boolean_fields: tuple[str, ...] = ()
     reply: bool
     requires_connection: bool
+    external_delivery: bool = False
 
 
 class SignInDetail(Schema):
@@ -56,6 +57,7 @@ class WorkspaceDetail(Schema):
     tools: list[str]
     plugins: list[str]
     triggers: list[TriggerOption]
+    destinations: dict[str, str] = Field(default_factory=dict)
 
 
 class NotificationListItem(Schema):
@@ -116,7 +118,9 @@ class AgentStep(ConnectedStep):
 
 class OutputStep(ConnectedStep):
     kind: Literal["output"]
-    delivery: Literal["activity", "notification", "origin"]
+    delivery: Literal["activity", "notification", "origin", "plugin"]
+    plugin: Annotated[str, StringConstraints(max_length=64)] = ""
+    target: Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)] = ""
     title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
 
 
@@ -187,11 +191,13 @@ class WorkflowMetadata(Schema):
 
 
 class WorkflowCreate(WorkflowMetadata):
+    draft: bool = False
     subscription: SubscriptionCreate
     replaces: UUID | None = None
 
 
 class WorkflowDetail(Schema):
+    draft: bool = False
     bot_id: UUID
     subscription: SubscriptionDetail
     layout: WorkflowMetadata | None

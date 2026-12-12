@@ -31,6 +31,7 @@ class SchedulesPlugin(Observer, TurnSource):
     name: ClassVar[str] = "schedules"
     events: ClassVar[tuple[type[Event], ...]] = (ScheduleTriggered,)
     supports_origin_delivery: ClassVar[bool] = False
+    supports_external_delivery: ClassVar[bool] = True
 
     def _schedules(self, db: AsyncSession) -> AbstractAsyncContextManager[WorkflowScheduleProtocol]:
         events = EventSink(db=db, store=self.runtime.event_store)

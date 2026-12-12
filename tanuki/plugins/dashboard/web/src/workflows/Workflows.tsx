@@ -6,6 +6,7 @@ import { lazy, Suspense, useState } from 'react'
 import { Plus, Trash2, Play, ArrowUpRight } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
 import {
+  base,
   botPath,
   editable,
   client,
@@ -32,7 +33,11 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
   const [search, setSearch] = useState('')
   const remove = useMutation({
     mutationFn: ({ bot, workflow }: Pair) =>
-      request(botPath(bot) + '/subscriptions/' + workflow.subscription.id, 'DELETE'),
+      request(
+        (workflow.draft ? base + botPath(bot) + '/drafts/' : botPath(bot) + '/subscriptions/') +
+          workflow.subscription.id,
+        'DELETE',
+      ),
     onSuccess: async () => {
       setDeleting(undefined)
       await client.invalidateQueries()
@@ -139,6 +144,7 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
           const scheduled = sub.event_type === schedule
           const trigger = workspace.triggers.find((t) => t.event_type === sub.event_type)
           const active =
+            !workflow.draft &&
             trigger &&
             (!trigger.requires_connection || bot.connections.includes(trigger.plugin)) &&
             (!sub.expires_at || Date.parse(sub.expires_at) > Date.now())
@@ -191,7 +197,7 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
                         : 'ml-auto'
                     }
                   >
-                    {active ? 'Active' : 'Unavailable'}
+                    {workflow.draft ? 'Draft' : active ? 'Active' : 'Unavailable'}
                   </Badge>
                 </div>
               </div>
@@ -230,7 +236,9 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
         <Suspense fallback={<Notice loading />}>
           <Dialog title="Delete workflow?" onClose={() => setDeleting(undefined)}>
             <p className="mb-4">
-              “{titleOf(deleting.workflow)}” will stop triggering new runs. This can’t be undone.
+              “{titleOf(deleting.workflow)}”{' '}
+              {deleting.workflow.draft ? 'will be discarded.' : 'will stop triggering new runs.'} This
+              can’t be undone.
             </p>
             {remove.error && <Notice error={remove.error} />}
             <div className="flex justify-end gap-3">

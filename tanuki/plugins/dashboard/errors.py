@@ -17,6 +17,10 @@ class InvalidWorkflowError(HttpError):
     detail = "Choose an action and a valid delivery option for this workflow."
 
 
+class WorkflowDestinationError(HttpError):
+    detail = "Check the bot installation, destination and channel access before activating."
+
+
 class ThreadNotFoundError(HttpError):
     status_code = status.HTTP_404_NOT_FOUND
     detail = "This thread is unavailable."

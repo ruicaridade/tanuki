@@ -5,7 +5,7 @@ description: Use when editing a Word DOCX, filling a Word template, tracking edi
 
 ## Locate the edit
 
-For edits, work on a copy. Check which editors or libraries the workspace provides. If only extracted text is available, return proposed edits with locations and say the file is unchanged. For comparisons, report which changes the extraction lets you verify.
+For edits, work on a copy. Prefer edit_word_copy for exact text changes. If a count differs, inspect the affected paragraphs before trying again. For anchored comments or unsupported edits, check which editors or libraries the workspace provides. If only extracted text is available, return proposed edits with locations and say the file is unchanged. For comparisons, report which changes the extraction lets you verify.
 
 Find each target in context. Word can split a single placeholder across several formatted runs. Match the combined text of a paragraph, then map the match back to its runs. Preserve surrounding text and formatting. Check tables, headers and footers when looking for repeated fields. Resolve ambiguous matches before editing.
 

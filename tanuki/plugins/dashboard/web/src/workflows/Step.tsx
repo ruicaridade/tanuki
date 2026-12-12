@@ -111,10 +111,19 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                 update({
                   steps: draft.steps.map((s) => {
                     if (s.kind === 'output') {
-                      if (s.delivery === 'activity' || (automatic && s.delivery === 'notification')) {
+                      if (
+                        s.delivery === 'activity' ||
+                        (automatic && s.delivery === 'notification') ||
+                        (s.delivery === 'plugin' && nextTrigger.external_delivery)
+                      ) {
                         return s
                       }
-                      return { ...s, delivery: automatic ? 'notification' : 'activity' }
+                      return {
+                        ...s,
+                        delivery: automatic ? 'notification' : 'activity',
+                        plugin: '',
+                        target: '',
+                      }
                     }
                     if (s === primary && connected) {
                       return { ...s, bot_id: connected.id }
@@ -288,7 +297,10 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
             {primary === step &&
               trigger?.requires_connection &&
               !bot?.connections.includes(trigger.plugin) && (
-                <p className="text-destructive">Choose a bot connected to {label(trigger.plugin)}.</p>
+                <p className="text-destructive">
+                  Connect this bot to {label(trigger.plugin)} before activation. You can save a draft
+                  now.
+                </p>
               )}
           </>
         )}
@@ -297,11 +309,21 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
             <Label>
               Delivery
               <SelectField
-                value={step.delivery}
+                value={step.delivery === 'plugin' ? 'plugin:' + step.plugin : step.delivery}
                 onValueChange={(value) =>
-                  replace({ ...step, delivery: value as OutputStep['delivery'] })
+                  replace(
+                    value.startsWith('plugin:')
+                      ? { ...step, delivery: 'plugin', plugin: value.slice(7), target: '' }
+                      : { ...step, delivery: value as OutputStep['delivery'], plugin: '', target: '' },
+                  )
                 }
               >
+                {trigger?.external_delivery &&
+                  Object.keys(workspace.destinations).map((name) => (
+                    <SelectItem key={name} value={'plugin:' + name}>
+                      {label(name)}
+                    </SelectItem>
+                  ))}
                 {automated && <SelectItem value="notification">Dashboard notification</SelectItem>}
                 {(reply || step.delivery === 'origin') && (
                   <SelectItem disabled={!reply} value="origin">
@@ -313,7 +335,23 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                 </SelectItem>
               </SelectField>
             </Label>
-            {step.delivery === 'notification' ? (
+            {step.delivery === 'plugin' && step.plugin ? (
+              <>
+                <Label>
+                  {label(step.plugin)} destination
+                  <Input
+                    value={step.target ?? ''}
+                    maxLength={500}
+                    onChange={(event) => replace({ ...step, target: event.target.value })}
+                  />
+                </Label>
+                <p>{workspace.destinations[step.plugin]}</p>
+                <p>
+                  Only bot owners can activate this output. Everyone at the destination will see the full
+                  result.
+                </p>
+              </>
+            ) : step.delivery === 'notification' ? (
               <>
                 <Label>
                   Notification title

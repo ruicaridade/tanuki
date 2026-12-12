@@ -12,6 +12,7 @@ from tanuki.lib.plugin import TurnSource
 from tanuki.models.bot import Bot
 from tanuki.plugins.dashboard import execution, queries, triggers
 from tanuki.plugins.dashboard.events import (
+    DraftDeleted,
     NotificationDelivered,
     StepBlocked,
     StepCompleted,
@@ -37,6 +38,7 @@ class DashboardPlugin(TurnSource, HookSource):
         ThreadCreated,
         ThreadUpdated,
         WorkflowSaved,
+        DraftDeleted,
         StepReady,
         StepBlocked,
         StepCompleted,
@@ -123,7 +125,9 @@ class DashboardPlugin(TurnSource, HookSource):
 
     @hook(BotTurnCompleted, name="advance", when=lambda event: event.origin_plugin is not None)
     async def advance(self, event: BotTurnCompleted, context: HookContext, access: AccessDep) -> None:
-        await execution.advance(event=event, context=context, access=access)
+        await execution.advance(
+            event=event, context=context, access=access, plugins=self.runtime.plugin_registry
+        )
 
     @hook(BotSubscriptionDeleted, name="forget_layout")
     async def forget_layout(

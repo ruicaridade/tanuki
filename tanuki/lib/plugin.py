@@ -26,6 +26,7 @@ from tanuki.schema.subscription import SubscriptionCreate
 from tanuki.schema.turn import TurnInput
 
 if TYPE_CHECKING:
+    from tanuki.lib.events import EventSink
     from tanuki.lib.runtime import TanukiRuntime
     from tanuki.tools.base import Tool, ToolContext
 
@@ -101,7 +102,21 @@ class TurnSource(Plugin, ABC):
     async def initiator(self, db: AsyncSession, event: Event) -> TurnInitiator | None: ...
 
 
+class WorkflowDestination(Plugin, ABC):
+    target_hint: ClassVar[str]
+
+    @abstractmethod
+    async def plan_delivery(
+        self, events: EventSink, bot: Bot, target: str, text: str, source: Event | None
+    ) -> Event | None: ...
+
+
 class Observer(Plugin, ABC):
+    supports_external_delivery: ClassVar[bool] = False
+
+    async def related_event(self, events: EventSink, event: Event, bot: Bot) -> Event | None:
+        return None
+
     supports_origin_delivery: ClassVar[bool] = True
 
     @abstractmethod

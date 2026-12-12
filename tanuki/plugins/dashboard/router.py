@@ -162,6 +162,15 @@ async def save_workflow(
     return saved
 
 
+@router.delete("/bots/{name}/drafts/{draft_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def discard_draft(
+    user: CurrentUser, bot: EditableBot, draft_id: UUID, dashboard: DashboardDep, db: Database
+) -> Response:
+    await dashboard.discard(bot=bot, user=user, draft_id=draft_id)
+    await db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/turns")
 async def turns(
     user: CurrentUser,

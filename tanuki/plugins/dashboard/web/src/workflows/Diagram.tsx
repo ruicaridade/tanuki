@@ -1,4 +1,4 @@
-import { Activity, Bell, Bot, Clock, Reply, Zap } from 'lucide-react'
+import { Activity, Bell, Bot, Clock, Send, Reply, Zap } from 'lucide-react'
 import type { Workspace } from '../api'
 import { arrange } from './graph'
 import { schedule, type Draft } from './workflow'
@@ -44,11 +44,13 @@ export const Diagram = ({ workspace, draft }: Props) => {
               : Zap
             : step.kind === 'agent'
               ? Bot
-              : step.delivery === 'notification'
-                ? Bell
-                : step.delivery === 'activity'
-                  ? Activity
-                  : Reply
+              : step.delivery === 'plugin'
+                ? Send
+                : step.delivery === 'notification'
+                  ? Bell
+                  : step.delivery === 'activity'
+                    ? Activity
+                    : Reply
         return (
           <g key={step.id} transform={`translate(${step.x} ${step.y})`}>
             <rect x={-21} y={-20} width={42} height={42} rx={12} className="fill-foreground/5" />

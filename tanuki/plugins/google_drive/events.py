@@ -18,6 +18,7 @@ class GoogleDocCreated(Event):
 
     bot_id: UUID
     connection_id: UUID
+    source_id: UUID | None = None
     document: GoogleDriveFileReference
     folder: str
     created_by: UUID | None
@@ -43,6 +44,7 @@ class GoogleDriveFileUploaded(Event):
     file: GoogleDriveFileReference
     folder: str
     uploaded_by: UUID | None
+    source_id: UUID | None = None
 
 
 class GoogleDriveFileUpdated(Event):

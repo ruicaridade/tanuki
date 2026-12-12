@@ -36,6 +36,7 @@ export type Workspace = {
   default_model: string
   tools: string[]
   plugins: string[]
+  destinations: Record<string, string>
   triggers: {
     plugin: string
     event_type: string
@@ -44,6 +45,7 @@ export type Workspace = {
     boolean_fields: string[]
     reply: boolean
     requires_connection: boolean
+    external_delivery: boolean
   }[]
 }
 export type Turn = {
@@ -95,12 +97,15 @@ export type AgentStep = Position & {
 }
 export type OutputStep = Position & {
   kind: 'output'
-  delivery: 'activity' | 'notification' | 'origin'
+  delivery: 'activity' | 'notification' | 'origin' | 'plugin'
+  plugin?: string
+  target?: string
   title: string
   inputs: string[]
 }
 export type WorkflowStep = (Position & { kind: 'trigger' }) | AgentStep | OutputStep
 export type Workflow = {
+  draft: boolean
   bot_id: string
   subscription: Subscription
   layout: {

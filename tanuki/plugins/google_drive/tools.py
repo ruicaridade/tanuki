@@ -31,6 +31,8 @@ from tanuki.plugins.google_drive.schema import (
     GoogleDriveSearchDetail,
     GoogleDriveWatchListItem,
     GoogleSharedDriveListItem,
+    WordEdit,
+    WordEditDetail,
 )
 from tanuki.tools.base import Tool, ToolContext, tool
 
@@ -41,6 +43,17 @@ class GoogleDriveReadTool(Tool):
 
     def __init__(self, service: GoogleDriveReadProtocol) -> None:
         self.service = service
+
+    @tool(
+        "Edit a workspace DOCX into a new local copy. Specify exact plain text, replacement and expected "
+        "count (default one). Matches across styled runs, including tables and headers. Skips fields and "
+        "pending revisions. Use tracked=false to fill a template. Upload the result separately.",
+        external_write=True,
+    )
+    async def edit_word_copy(self, edit: WordEdit, context: ToolContext) -> WordEditDetail:
+        return await self.service.edit_word(
+            edit=edit, workspace=context.workspace, author=context.bot.display_name
+        )
 
     @tool("List the Google shared drives you can use.")
     async def list_google_shared_drives(self) -> list[GoogleSharedDriveListItem]:
@@ -125,6 +138,7 @@ class GoogleDriveWriteTool(Tool):
                 file=_reference(file=uploaded),
                 folder=upload.folder,
                 uploaded_by=context.initiator_user_id,
+                source_id=context.origin.id if context.origin else None,
             )
         )
         return uploaded
@@ -167,6 +181,7 @@ class GoogleDriveWriteTool(Tool):
                 document=_reference(file=document),
                 folder=create.folder,
                 created_by=context.initiator_user_id,
+                source_id=context.origin.id if context.origin else None,
             )
         )
         return document

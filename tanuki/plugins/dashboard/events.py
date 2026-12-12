@@ -9,6 +9,14 @@ class WorkflowSaved(Event):
     type: ClassVar[str] = "dashboard.workflow.saved"
     bot_id: UUID
     subscription_id: UUID
+    draft: bool = False
+    user_id: UUID
+
+
+class DraftDeleted(Event):
+    type: ClassVar[str] = "dashboard.draft.deleted"
+    bot_id: UUID
+    draft_id: UUID
     user_id: UUID
 
 

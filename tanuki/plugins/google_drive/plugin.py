@@ -115,6 +115,7 @@ class GoogleDrivePlugin(
 ):
     name: ClassVar[str] = PLUGIN_NAME
     supports_origin_delivery: ClassVar[bool] = False
+    supports_external_delivery: ClassVar[bool] = True
     schedules: ClassVar[tuple[Schedule, ...]] = (Schedule(name=SYNC, cron="0 0 * * * *"),)
     http: httpx2.AsyncClient | None = None
     verifier: GooglePushVerifier | None = None
@@ -249,6 +250,21 @@ class GoogleDrivePlugin(
 
     @override
     async def initiator(self, db: AsyncSession, event: Event) -> TurnInitiator | None:
+        return None
+
+    @override
+    async def related_event(self, events: EventSink, event: Event, bot: Bot) -> Event | None:
+        if not isinstance(event, GoogleDriveChange):
+            return None
+        for kind in (GoogleDriveFileUploaded, GoogleDocCreated):
+            key = f"{kind.type}:{event.connection_id}:{event.file_id}"
+            creation = await events.store.find_event(db=events.db, key=key)
+            if (
+                isinstance(creation, (GoogleDriveFileUploaded, GoogleDocCreated))
+                and creation.bot_id == bot.id
+                and creation.source_id
+            ):
+                return await events.store.get_event(db=events.db, event_id=creation.source_id)
         return None
 
     @override

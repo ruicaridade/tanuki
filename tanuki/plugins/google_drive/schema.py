@@ -292,3 +292,21 @@ class GoogleDriveFileUpdate(Schema):
 class GoogleDriveCommentDetail(Schema):
     id: str
     file: GoogleDriveFileListItem
+
+
+class WordReplacement(Schema):
+    find: Annotated[str, StringConstraints(min_length=1, max_length=4000)]
+    replace: Annotated[str, StringConstraints(max_length=10000)]
+    occurrences: Annotated[int, Field(ge=1, le=100)] = 1
+
+
+class WordEdit(Schema):
+    path: Annotated[str, StringConstraints(min_length=1, max_length=500, pattern=r"(?i)\.docx$")]
+    replacements: Annotated[list[WordReplacement], Field(min_length=1, max_length=100)]
+    tracked: bool = True
+
+
+class WordEditDetail(Schema):
+    path: str
+    replacements: int
+    tracked: bool

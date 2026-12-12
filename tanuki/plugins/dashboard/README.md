@@ -37,6 +37,10 @@ Uploading the same name updates only `SKILL.md`. For a skill with reference file
 
 Open the trigger card to search by source, event or field. Choose a schedule or an event and add optional filters. All filters must match. Use **Add agent** or **Add output** to place a block, or use **+ Agent** and **+ Output** on a card to attach a step directly. Drag headers to snap cards to the grid and drag between dots to connect them. Click a line to disconnect it. **Arrange** lays out branches automatically. In List mode, open a card’s inputs to select its sources.
 
+Use **Save draft** to keep a connected graph while setting up accounts, filters and destinations. A draft has no subscriptions or scheduled runs. **Activate** checks the configuration and starts the workflow in one transaction. If activation fails, the saved draft stays available.
+
+For schedules and Drive watches, bot owners can select **Slack** in an output card. Use the Slack web client link for a channel or enter `T…/C…` with an optional `/1234567890.123456` thread timestamp. The first bot posts the full result. A fixed thread takes precedence. For a file the same bot created from that channel, Tanuki can reuse the originating thread while the source events are available. A separate upload has a different file ID and goes to the configured channel. Choose a destination authorised for every result.
+
 An agent can send its result to several steps. A step with multiple inputs waits for all of them to finish successfully and receives their results in connection order. Workflows allow up to 128 steps and cannot contain loops. You need edit access to every bot in the workflow.
 
 Schedules and event triggers can start several agents in parallel and send results to the workflow creator’s inbox. Conversation triggers start one agent, which can branch. Private conversations keep results within the original bot. Only the first agent can reply at the source when the plugin supports it.
