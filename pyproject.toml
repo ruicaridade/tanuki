@@ -72,6 +72,9 @@ schedules = [
     "croniter>=7.0.0",
     "tzdata>=2026.6",
 ]
+cloudflare-access = [
+    "pyjwt[crypto]>=2.10",
+]
 
 [dependency-groups]
 dev = [

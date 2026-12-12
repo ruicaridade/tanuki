@@ -48,6 +48,7 @@ class SignInDetail(Schema):
 
 
 class WorkspaceDetail(Schema):
+    logout_path: str | None = None
     user: UserDetail
     bots: list[DashboardBot]
     models: list[ModelOption]

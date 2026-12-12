@@ -129,7 +129,7 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
         </Button>
       </div>
       <Suspense fallback={null}>
-        {appearance && <Appearance user={workspace.user} onClose={() => setAppearance(false)} />}
+        {appearance && <Appearance workspace={workspace} onClose={() => setAppearance(false)} />}
         {search && <Jump workspace={workspace} routes={routes} onClose={() => setSearch(false)} />}
       </Suspense>
       <main

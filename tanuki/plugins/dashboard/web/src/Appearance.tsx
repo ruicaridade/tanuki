@@ -9,7 +9,9 @@ import { Dialog } from './ui/Dialog'
 import { getAppearance, setAppearance, modes, palettes } from './theme'
 
 const icons = { Light: Sun, Dark: Moon, System: Monitor }
-export const Appearance = ({ user, onClose }: { user: Workspace['user']; onClose: () => void }) => {
+type Props = { workspace: Workspace; onClose: () => void }
+export const Appearance = ({ workspace, onClose }: Props) => {
+  const { user, logout_path: logoutPath } = workspace
   const [{ mode, palette }, refresh] = useState(getAppearance)
   return (
     <Dialog title="Account and appearance" onClose={onClose}>
@@ -21,14 +23,17 @@ export const Appearance = ({ user, onClose }: { user: Workspace['user']; onClose
             </p>
             <small>{user.admin ? 'Administrator' : 'Member'}</small>
           </div>
-          {hasToken() && (
+          {(hasToken() || logoutPath) && (
             <Button
               variant="outline"
               size="sm"
               onClick={() => {
                 setToken('')
                 client.clear()
-                location.replace(location.pathname)
+                const destination = new URL(logoutPath ?? location.pathname, location.origin)
+                location.replace(
+                  destination.origin === location.origin ? destination.href : location.origin,
+                )
               }}
             >
               <LogOut />

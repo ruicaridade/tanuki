@@ -1825,6 +1825,9 @@ browser = [
     { name = "aiobotocore" },
     { name = "playwright" },
 ]
+cloudflare-access = [
+    { name = "pyjwt", extra = ["crypto"] },
+]
 code-interpreter = [
     { name = "aiobotocore" },
 ]
@@ -1899,6 +1902,7 @@ requires-dist = [
     { name = "pydantic-ai-slim", extras = ["mcp"], marker = "extra == 'linear'", specifier = ">=2.79" },
     { name = "pydantic-ai-slim", extras = ["web-fetch"], specifier = ">=2.79" },
     { name = "pydantic-settings", specifier = ">=2.16" },
+    { name = "pyjwt", extras = ["crypto"], marker = "extra == 'cloudflare-access'", specifier = ">=2.10" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'github'", specifier = ">=2.10" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'google-drive'", specifier = ">=2.10" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'oidc'", specifier = ">=2.10" },
@@ -1909,7 +1913,7 @@ requires-dist = [
     { name = "tzdata", marker = "extra == 'schedules'", specifier = ">=2026.6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55" },
 ]
-provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive", "linear", "slack", "archive", "schedules"]
+provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive", "linear", "slack", "archive", "schedules", "cloudflare-access"]
 
 [package.metadata.requires-dev]
 dev = [

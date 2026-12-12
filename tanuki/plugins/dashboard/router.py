@@ -117,13 +117,23 @@ async def dashboard_asset(
 
 @router.get("/workspace")
 async def workspace(
-    user: OptionalUser, dashboard: DashboardDep, db: Database, runtime: CurrentRuntime, response: Response
+    *,
+    request: Request,
+    user: OptionalUser,
+    dashboard: DashboardDep,
+    db: Database,
+    runtime: CurrentRuntime,
+    response: Response,
 ) -> WorkspaceDetail | SignInDetail:
     response.headers["Cache-Control"] = "private, no-store"
     if user is None:
         return SignInDetail(oidc="oidc" in runtime.plugin_registry.plugins)
 
     result = await dashboard.workspace(user=user)
+    logout_path = getattr(request.state, "logout_path", None)
+    if logout_path:
+        result = result.model_copy(update={"logout_path": logout_path})
+
     await db.commit()
     return result
 

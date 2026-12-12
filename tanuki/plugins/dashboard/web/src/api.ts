@@ -29,6 +29,7 @@ export type Bot = {
   connections: string[]
 }
 export type Workspace = {
+  logout_path: string | null
   user: { email: string; admin: boolean; id: string }
   bots: Bot[]
   models: { name: string; id: string }[]
