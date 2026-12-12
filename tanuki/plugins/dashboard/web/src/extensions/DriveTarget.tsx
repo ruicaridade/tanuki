@@ -1,3 +1,6 @@
+import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
+import { Input } from '@/components/ui/input'
 import type { TriggerProps } from './registry'
 export const DriveTarget = ({ draft, update }: TriggerProps) => {
   const target = draft.conditions.find((c) => c.field === 'folder_id' || c.field === 'file_id')
@@ -12,21 +15,21 @@ export const DriveTarget = ({ draft, update }: TriggerProps) => {
     })
   return (
     <>
-      <label>
+      <Label>
         Watch
-        <select value={field} onChange={(e) => change(e.target.value, '')}>
+        <NativeSelect value={field} onChange={(e) => change(e.target.value, '')}>
           <option value="folder_id">Files in a folder</option>
           <option value="file_id">One file</option>
-        </select>
-      </label>
-      <label>
+        </NativeSelect>
+      </Label>
+      <Label>
         {field === 'folder_id' ? 'Folder ID' : 'File ID'}
-        <input
+        <Input
           required
           value={String(target?.value ?? '')}
           onChange={(e) => change(field, e.target.value.trim())}
         />
-      </label>
+      </Label>
       <p>Use the ID from the Google Drive link. Folder triggers apply to direct children only.</p>
     </>
   )

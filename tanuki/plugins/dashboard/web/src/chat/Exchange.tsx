@@ -1,8 +1,9 @@
+import { UserMessage } from './UserMessage'
 import { lazy, memo, Suspense, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 
 import { dateTime, type Bot } from '../api'
-import { Button } from '../ui/Button'
+import { Button } from '@/components/ui/button'
 import { Portrait } from '../ui/Portrait'
 import type { Message } from './threads'
 const Markdown = lazy(() => import('react-markdown'))
@@ -21,18 +22,18 @@ export const Exchange = memo(({ bot, message }: { bot: Bot; message: Message }) 
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
   return (
-    <article className="exchange">
-      <p className="question">{message.text}</p>
+    <article className="mt-8 mb-4 grid grid-cols-1 gap-3">
+      <UserMessage>{message.text}</UserMessage>
       <div className="flex gap-2 items-center">
         <Portrait bot={bot} size={28} />
-        <strong>{bot.display_name}</strong>
+        <strong className="min-w-0 wrap-anywhere">{bot.display_name}</strong>
         <time className="text-xs text-muted-foreground" dateTime={message.occurred_at}>
           {dateTime(message.occurred_at)}
         </time>
         {message.reply && (
           <Button
             variant="ghost"
-            size="smallIcon"
+            size="icon-sm"
             aria-label={copied ? 'Copied' : 'Copy reply'}
             title={copied ? 'Copied' : 'Copy reply'}
             onClick={async () => {
@@ -54,9 +55,13 @@ export const Exchange = memo(({ bot, message }: { bot: Bot; message: Message }) 
         )}
       </div>
       {failed && <span role="alert">Couldn’t copy. Select the reply to copy it manually.</span>}
-      <div className="reply">
+      <div className="prose prose-sm dark:prose-invert max-w-none wrap-anywhere text-foreground prose-headings:text-foreground prose-strong:text-foreground prose-a:text-primary prose-code:text-foreground prose-pre:bg-muted prose-pre:text-foreground prose-blockquote:border-border">
         {message.reply ? (
-          <Suspense fallback={<div className="prose-text">{message.reply}</div>}>
+          <Suspense
+            fallback={
+              <div className="whitespace-pre-wrap wrap-anywhere leading-relaxed">{message.reply}</div>
+            }
+          >
             <Markdown skipHtml components={renderers}>
               {message.reply}
             </Markdown>

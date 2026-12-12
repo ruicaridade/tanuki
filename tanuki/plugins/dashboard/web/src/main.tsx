@@ -1,11 +1,12 @@
 import { createRoot } from 'react-dom/client'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { ApiError, base, client, hasToken, keys, request, type Workspace } from './api'
 import { Notice } from './ui/Notice'
 import { Shell } from './Shell'
 import { threadList } from './chat/threads'
 import './styles.css'
+import './theme'
 
 const SignIn = lazy(() => import('./SignIn').then((m) => ({ default: m.SignIn })))
 const loading = <Notice loading>Opening your workspace…</Notice>
@@ -37,11 +38,6 @@ const App = () => {
     queryFn: loadWorkspace,
     refetchInterval: 60000,
   })
-  const [light, setLight] = useState(() => localStorage.getItem('tanuki-theme') === 'light')
-  useEffect(() => {
-    document.documentElement.classList.toggle('light', light)
-    localStorage.setItem('tanuki-theme', light ? 'light' : 'dark')
-  }, [light])
   const unauthorized = workspace.error instanceof ApiError && workspace.error.status === 401
   useEffect(() => {
     if (unauthorized) {
@@ -73,14 +69,7 @@ const App = () => {
   if (!workspace.data) {
     return loading
   }
-  return (
-    <Shell
-      key={audience(workspace.data)}
-      workspace={workspace.data}
-      light={light}
-      onTheme={() => setLight(!light)}
-    />
-  )
+  return <Shell key={audience(workspace.data)} workspace={workspace.data} />
 }
 const root = document.getElementById('root')
 if (root) {

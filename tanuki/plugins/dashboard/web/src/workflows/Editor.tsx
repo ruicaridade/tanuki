@@ -1,3 +1,4 @@
+import { Input } from '@/components/ui/input'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { ArrowLeft, Check, Play, Plus, LayoutGrid, Workflow as Flow, List } from 'lucide-react'
@@ -13,12 +14,11 @@ import {
   dateTime,
 } from '../api'
 import { go, href } from '../navigation'
-import { Button } from '../ui/Button'
+import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 import { Step } from './Step'
 import { draftFor, roots, available, serialize, schedule, run, type Draft } from './workflow'
 import { arrange, place } from './graph'
-import './editor.css'
 const Canvas = lazy(() => import('./Canvas').then((m) => ({ default: m.Canvas })))
 type Props = { workspace: Workspace; workflow?: Workflow }
 export const Editor = ({ workspace, workflow }: Props) => {
@@ -147,9 +147,9 @@ export const Editor = ({ workspace, workflow }: Props) => {
   const props = { workspace, draft, update, add, full }
   return (
     <>
-      <div className="editor-bar">
+      <div className="flex flex-wrap items-center gap-2 border-b bg-card p-3 md:px-6">
         <Button
-          size="smallIcon"
+          size="icon-sm"
           variant="ghost"
           aria-label="Back to workflows"
           onClick={() => {
@@ -161,7 +161,8 @@ export const Editor = ({ workspace, workflow }: Props) => {
           <ArrowLeft />
         </Button>
         <h1 className="sr-only">Workflow editor</h1>
-        <input
+        <Input
+          className="max-w-sm flex-1 basis-3/4 border-transparent font-semibold shadow-none hover:border-input md:basis-44 md:text-base dark:bg-transparent"
           maxLength={90}
           aria-label="Workflow name"
           value={draft.title}
@@ -212,7 +213,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
       {workflow?.subscription.expires_at && (
         <p className="px-5 py-2">Expires {dateTime(workflow.subscription.expires_at)}</p>
       )}
-      <div className="step-toolbar">
+      <div className="flex items-center gap-1.5 border-b bg-card p-2 md:px-6 [&_button]:max-sm:px-2">
         <Button size="sm" variant="outline" disabled={full} onClick={() => add('agent')}>
           <Plus />
           Add agent
@@ -240,13 +241,13 @@ export const Editor = ({ workspace, workflow }: Props) => {
         )}
       </div>
       {list ? (
-        <div className="step-list">
+        <div className="grid grid-cols-1 [&>[data-slot=card]]:w-full [&>[data-slot=card]]:max-w-xl [&_.grip]:cursor-default [&_.grip>svg]:hidden [&_.grip>button]:ml-auto content-start justify-items-center gap-5 overflow-auto bg-muted/40 p-4">
           {draft.steps.map((step) => (
             <Step key={step.id} step={step} {...props} />
           ))}
         </div>
       ) : (
-        <div className="canvas">
+        <div className="canvas min-h-72 flex-1">
           <Suspense fallback={<Notice loading />}>
             <Canvas {...props} revision={revision} />
           </Suspense>

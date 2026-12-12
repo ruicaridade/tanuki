@@ -13,17 +13,29 @@ import {
 import { useEffect, useLayoutEffect, useMemo, memo } from 'react'
 import { Step, type StepProps } from './Step'
 import { canConnect, toggleInput } from './graph'
-import '@xyflow/react/dist/style.css'
+import './editor.css'
+
+const handleClassName = 'size-4 border-4 border-card bg-primary ring-2 ring-primary'
 type Card = Node<StepProps, 'step'>
 const StepNode = memo(
   ({ data, id }: NodeProps<Card>) => (
     <>
       {data.step.kind !== 'trigger' && (
-        <Handle type="target" position={Position.Left} aria-label={'Connect into ' + id} />
+        <Handle
+          className={handleClassName}
+          type="target"
+          position={Position.Left}
+          aria-label={'Connect into ' + id}
+        />
       )}
       <Step {...data} />
       {data.step.kind !== 'output' && (
-        <Handle type="source" position={Position.Right} aria-label={'Connect from ' + id} />
+        <Handle
+          className={handleClassName}
+          type="source"
+          position={Position.Right}
+          aria-label={'Connect from ' + id}
+        />
       )}
     </>
   ),
@@ -119,9 +131,16 @@ const Surface = (props: Props) => {
         }
       }}
     >
-      <Background gap={20} size={1.15} color="var(--dot)" />
-      <Controls showInteractive={false} orientation="horizontal" />
-      <Panel position="bottom-center" className="canvas-tip">
+      <Background gap={20} size={1.15} color="var(--input)" />
+      <Controls
+        className="overflow-hidden rounded-lg border [&>button]:size-9"
+        showInteractive={false}
+        orientation="horizontal"
+      />
+      <Panel
+        position="bottom-center"
+        className="hidden rounded-full border bg-card px-4 py-2 text-xs text-muted-foreground min-[1100px]:block"
+      >
         Drag headers to move · Click a line to disconnect · Drag between dots to connect
       </Panel>
     </ReactFlow>

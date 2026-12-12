@@ -1,3 +1,6 @@
+import { Badge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
+import { SearchInput } from '@/ui/SearchInput'
 import { triggerTitle } from './TriggerPicker'
 import { lazy, Suspense, useState } from 'react'
 import { Clock, Plus, Zap, Trash2, Play, ArrowUpRight, Workflow as Flow } from 'lucide-react'
@@ -16,7 +19,7 @@ import {
 } from '../api'
 import { href } from '../navigation'
 import { Notice } from '../ui/Notice'
-import { Button } from '../ui/Button'
+import { Button } from '@/components/ui/button'
 import { Portrait } from '../ui/Portrait'
 import { Editor } from './Editor'
 import { available, run, schedule, timing, titleOf, valueOf } from './workflow'
@@ -87,13 +90,12 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
         <h1>Workflows</h1>
         {!reason && workflows.length > 0 && create}
       </div>
-      <p className="subtitle">
+      <p className="mt-2 mb-6 leading-relaxed text-muted-foreground">
         Connect a trigger to one or more agents, then choose where their results go.
       </p>
       {reason && <Notice>{reason}</Notice>}
       {workflows.length > 0 && (
-        <input
-          type="search"
+        <SearchInput
           className="mb-5 max-w-sm"
           placeholder="Search workflows…"
           aria-label="Search workflows"
@@ -102,7 +104,7 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
         />
       )}
       {!workflows.length && !reason && (
-        <section className="box text-center grid justify-items-center py-16 px-4 gap-5">
+        <Card className="text-center grid justify-items-center py-16 px-4 gap-5">
           <div className="flex gap-4 text-primary items-center">
             <Clock />
             <span>······</span>
@@ -115,7 +117,7 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
             Try a daily briefing, or have a bot act when something changes in a connected app.
           </p>
           {create}
-        </section>
+        </Card>
       )}
       {execute.error && <Notice error={execute.error} />}
       {execute.isSuccess && (
@@ -152,8 +154,10 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
                 triggerTitle(trigger)
               : label(sub.event_type)
           return (
-            <article key={sub.id} className="box p-5 flex items-center gap-4 flex-wrap">
-              <div className="tile">{scheduled ? <Clock /> : <Zap />}</div>
+            <Card key={sub.id} className="p-5 flex-row items-center gap-4 flex-wrap">
+              <div className="grid size-11 place-items-center rounded-lg bg-primary/10 text-primary [&_svg]:size-5">
+                {scheduled ? <Clock /> : <Zap />}
+              </div>
               <div className="min-w-0 flex-1 basis-48">
                 <h2 className="truncate">{titleOf(workflow)}</h2>
                 <p className="text-muted-foreground mt-1 text-xs">{info}</p>
@@ -167,7 +171,9 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
                   </span>
                 )}
               </div>
-              <span className="tag">{active ? 'Active' : 'Unavailable'}</span>
+              <Badge variant="secondary" className={active ? 'bg-success/10 text-success' : ''}>
+                {active ? 'Active' : 'Unavailable'}
+              </Badge>
               <div className="flex items-center gap-1 ml-auto">
                 {scheduled && active && (
                   <Button
@@ -190,14 +196,14 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
                 )}
                 <Button
                   variant="ghost"
-                  size="smallIcon"
+                  size="icon-sm"
                   aria-label={'Delete ' + titleOf(workflow)}
                   onClick={() => setDeleting({ bot, workflow })}
                 >
                   <Trash2 />
                 </Button>
               </div>
-            </article>
+            </Card>
           )
         })}
       </div>

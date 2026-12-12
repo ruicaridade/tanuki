@@ -1,15 +1,24 @@
+import {
+  SplitView,
+  Directory,
+  DirectoryHeader,
+  DirectoryList,
+  DirectoryItem,
+  Detail,
+} from '@/ui/Directory'
+import { SearchInput } from '@/ui/SearchInput'
 import { useEffect, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { Archive, ArrowLeft, MessageCircle, Search, SquarePen } from 'lucide-react'
+import { Archive, ArrowLeft, MessageCircle, SquarePen } from 'lucide-react'
 import { timeAgo, type Workspace } from '../api'
 import { href } from '../navigation'
-import { Button } from '../ui/Button'
+import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 import { Portrait } from '../ui/Portrait'
 import { Conversation } from './Conversation'
 import { BotPicker } from './BotPicker'
 import { threadList } from './threads'
-import './chat.css'
+
 type Props = { workspace: Workspace; name?: string; threadId?: string }
 export const Chat = ({ workspace, name, threadId }: Props) => {
   const [search, setSearch] = useState('')
@@ -26,9 +35,9 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
   const draftKey = threadId ?? active?.id ?? ''
   const newThread = href('chat', 'new', 'select')
   return (
-    <div className={'split ' + (name ? 'show-detail' : '')}>
-      <section className="directory" aria-label="Chat threads">
-        <div className="directory-header">
+    <SplitView showDetail={Boolean(name)}>
+      <Directory aria-label="Chat threads">
+        <DirectoryHeader>
           <div className="flex justify-between items-center gap-2">
             <h1>Chat</h1>
             <Button size="sm" asChild>
@@ -38,19 +47,17 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
               </a>
             </Button>
           </div>
-          <div className="search">
-            <Search size={16} />
-            <input
-              type="search"
-              aria-label="Search threads"
-              placeholder="Search threads…"
-              maxLength={100}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-          </div>
+          <SearchInput
+            aria-label="Search threads"
+            placeholder="Search threads…"
+            maxLength={100}
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
           <div className="flex justify-between items-center">
-            <h2 className="eyebrow ml-0! mb-0!">{archived ? 'Archived' : 'Recent'}</h2>
+            <h2 className="text-xs uppercase tracking-wide text-muted-foreground">
+              {archived ? 'Archived' : 'Recent'}
+            </h2>
             <Button
               size="sm"
               variant="ghost"
@@ -70,8 +77,8 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
               )}
             </Button>
           </div>
-        </div>
-        <div className="directory-list">
+        </DirectoryHeader>
+        <DirectoryList>
           {threads.error ? (
             <Notice error={threads.error} retry={() => void threads.refetch()} />
           ) : threads.isPending ? (
@@ -81,9 +88,8 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
               const bot = workspace.bots.find((item) => item.id === thread.bot_id)
               return (
                 bot && (
-                  <a
+                  <DirectoryItem
                     key={thread.id}
-                    className="directory-item"
                     href={href('chat', bot.name, thread.id)}
                     aria-current={thread.id === threadId ? 'page' : undefined}
                     title={thread.title}
@@ -95,7 +101,7 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
                         {bot.display_name} · {timeAgo(thread.updated_at)}
                       </small>
                     </div>
-                  </a>
+                  </DirectoryItem>
                 )
               )
             })
@@ -120,9 +126,9 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
               Older threads
             </Button>
           )}
-        </div>
-      </section>
-      <section className="detail chat-detail" aria-label="Conversation">
+        </DirectoryList>
+      </Directory>
+      <Detail className="flex flex-col" aria-label="Conversation">
         {!name || threadId === 'select' ? (
           <BotPicker workspace={workspace} />
         ) : active ? (
@@ -140,7 +146,7 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
             Bot unavailable.<a href={newThread}>Choose a bot</a>
           </Notice>
         )}
-      </section>
-    </div>
+      </Detail>
+    </SplitView>
   )
 }

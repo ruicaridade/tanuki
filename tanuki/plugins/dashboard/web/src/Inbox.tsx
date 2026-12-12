@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useState } from 'react'
 import { Bell } from 'lucide-react'
 import { base, request, dateTime, type Workspace } from './api'
-import { Button } from './ui/Button'
+import { Button } from '@/components/ui/button'
 import { Notice } from './ui/Notice'
 const Dialog = lazy(() => import('./ui/Dialog').then((m) => ({ default: m.Dialog })))
 type Notification = { id: string; bot_id: string; title: string; text: string; occurred_at: string }
@@ -23,7 +23,7 @@ export const Inbox = ({ workspace }: { workspace: Workspace }) => {
         className="relative"
         aria-label={unread ? 'Notifications, new results' : 'Notifications'}
         variant="ghost"
-        size="smallIcon"
+        size="icon-sm"
         onClick={() => setOpen(true)}
       >
         <Bell />
@@ -51,7 +51,7 @@ export const Inbox = ({ workspace }: { workspace: Workspace }) => {
                     {workspace.bots.find((bot) => bot.id === item.bot_id)?.display_name} ·{' '}
                     {dateTime(item.occurred_at)}
                   </p>
-                  <p className="prose-text">{item.text}</p>
+                  <p className="whitespace-pre-wrap wrap-anywhere leading-relaxed">{item.text}</p>
                 </article>
               ))
             ) : (

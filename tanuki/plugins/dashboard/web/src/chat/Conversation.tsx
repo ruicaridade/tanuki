@@ -1,9 +1,13 @@
+import { UserMessage } from './UserMessage'
+import { Textarea } from '@/components/ui/textarea'
+import { Input } from '@/components/ui/input'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
 import { Archive, ArchiveRestore, ArrowLeft, ArrowUp, Check, Pencil, X } from 'lucide-react'
 import { client, keys, request, type Bot } from '../api'
 import { go, href } from '../navigation'
-import { Button } from '../ui/Button'
+import { DirectoryBack } from '@/ui/Directory'
+import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 import { Portrait } from '../ui/Portrait'
 import { Exchange } from './Exchange'
@@ -114,20 +118,20 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
   if (threadId && history.error) {
     return (
       <>
-        <a className="directory-back m-4" href={href('chat')}>
+        <DirectoryBack className="m-4" href={href('chat')}>
           <ArrowLeft size={16} />
           Threads
-        </a>
+        </DirectoryBack>
         <Notice error={history.error} retry={() => void history.refetch()} />
       </>
     )
   }
   return (
     <>
-      <header className="conversation-header">
-        <a className="directory-back" aria-label="Back to threads" href={href('chat')}>
+      <header className="flex items-center gap-2 border-b p-3 @lg:gap-3 @lg:px-6 @lg:py-4">
+        <DirectoryBack className="mb-0 py-2" aria-label="Back to threads" href={href('chat')}>
           <ArrowLeft size={18} />
-        </a>
+        </DirectoryBack>
         <Portrait bot={bot} size={38} />
         {renaming && thread ? (
           <form
@@ -140,7 +144,7 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
               }
             }}
           >
-            <input
+            <Input
               autoFocus
               name="title"
               aria-label="Thread title"
@@ -154,12 +158,12 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
                 }
               }}
             />
-            <Button size="smallIcon" disabled={patch.isPending} aria-label="Save title">
+            <Button size="icon-sm" disabled={patch.isPending} aria-label="Save title">
               <Check />
             </Button>
             <Button
               type="button"
-              size="smallIcon"
+              size="icon-sm"
               variant="ghost"
               aria-label="Cancel rename"
               onClick={() => setRenaming(false)}
@@ -183,7 +187,7 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
             {thread && (
               <>
                 <Button
-                  size="smallIcon"
+                  size="icon-sm"
                   variant="ghost"
                   title="Rename thread"
                   aria-label="Rename thread"
@@ -192,7 +196,7 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
                   <Pencil />
                 </Button>
                 <Button
-                  size="smallIcon"
+                  size="icon-sm"
                   variant="ghost"
                   title={thread.archived ? 'Restore thread' : 'Archive thread'}
                   aria-label={thread.archived ? 'Restore thread' : 'Archive thread'}
@@ -208,7 +212,7 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
       </header>
       {patch.error && <Notice error={patch.error} />}
       <div
-        className="transcript"
+        className="min-h-0 flex-1 scroll-py-5 overflow-auto overscroll-contain px-4 @lg:px-8"
         ref={transcript}
         onScroll={(event) => {
           const view = event.currentTarget
@@ -218,13 +222,13 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
         {loading ? (
           <Notice loading />
         ) : !thread && !send.isPending ? (
-          <div className="welcome">
+          <div className="mx-auto flex h-full min-h-60 max-w-md flex-col items-center justify-center text-center">
             <Portrait bot={bot} size={82} />
-            <h2>{bot.display_name}</h2>
-            <p>{bot.description}</p>
+            <h2 className="mt-5 text-2xl">{bot.display_name}</h2>
+            <p className="mt-1 wrap-anywhere leading-relaxed text-muted-foreground">{bot.description}</p>
           </div>
         ) : (
-          <div className="reading-column" ref={column} role="log" aria-label="Thread messages">
+          <div className="mx-auto max-w-3xl" ref={column} role="log" aria-label="Thread messages">
             {history.hasNextPage && (
               <Button
                 className="block mx-auto"
@@ -249,11 +253,11 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
             {messages.map((message) => (
               <Exchange key={message.id} message={message} bot={bot} />
             ))}
-            {send.isPending && <div className="question">{send.variables.text}</div>}
+            {send.isPending && <UserMessage>{send.variables.text}</UserMessage>}
           </div>
         )}
       </div>
-      <div className="composer-wrap">
+      <div className="px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] @lg:px-8 @lg:pb-8 [&>[role=alert]]:mx-auto [&>[role=alert]]:mb-2 [&>[role=alert]]:max-w-3xl">
         {send.error && <Notice error={send.error} />}
         {thread?.archived ? (
           <Button
@@ -267,7 +271,7 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
           </Button>
         ) : (
           <form
-            className="composer"
+            className="mx-auto grid max-w-3xl gap-2 rounded-xl border border-input bg-card p-4 shadow-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25"
             onSubmit={(event) => {
               event.preventDefault()
               if (!disabled) {
@@ -275,7 +279,8 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
               }
             }}
           >
-            <textarea
+            <Textarea
+              className="field-sizing-content max-h-[26dvh] min-h-12 resize-none border-0 p-0 shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
               ref={editor}
               rows={2}
               aria-label="Message"
@@ -293,12 +298,16 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
               }}
             />
             <div className="flex items-center justify-between gap-3">
-              <span className="text-xs text-muted-foreground" role="status" data-busy={busy}>
+              <span
+                className="text-xs text-muted-foreground pointer-coarse:data-[busy=false]:sr-only"
+                role="status"
+                data-busy={busy}
+              >
                 {busy ? bot.display_name + ' is thinking…' : 'Shift + Enter for a new line'}
               </span>
               <Button
                 className="rounded-full"
-                size="smallIcon"
+                size="icon-sm"
                 aria-label="Send message"
                 disabled={disabled}
               >

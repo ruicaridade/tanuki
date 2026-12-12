@@ -1,7 +1,10 @@
+import { Card } from '@/components/ui/card'
+import { Label } from '@/components/ui/label'
+import { Input } from '@/components/ui/input'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight } from 'lucide-react'
-import { Button } from './ui/Button'
+import { Button } from '@/components/ui/button'
 import { Notice } from './ui/Notice'
 import { client, keys, setToken } from './api'
 import mark from './mark.svg'
@@ -35,16 +38,16 @@ export const SignIn = ({
         void client.invalidateQueries({ queryKey: keys.workspace })
       }}
     >
-      <label>
+      <Label>
         Access token
-        <input
+        <Input
           type="password"
           name="token"
           required
           autoComplete="off"
           placeholder="Paste your Tanuki token"
         />
-      </label>
+      </Label>
       <Button disabled={pending}>
         Sign in <ArrowRight />
       </Button>
@@ -54,9 +57,9 @@ export const SignIn = ({
     </form>
   )
   return (
-    <main className="grid min-h-dvh place-items-center p-5 login">
-      <section className="w-full max-w-sm rounded-3xl bg-card shadow-xl overflow-hidden border">
-        <div className="landscape h-32" />
+    <main className="grid min-h-dvh place-items-center p-5">
+      <Card className="w-full max-w-sm shadow-xl gap-0 p-0 overflow-hidden">
+        <div className="h-32 bg-primary bg-[url('./landscape.svg')] bg-cover bg-right bg-blend-luminosity" />
         <div className="p-7 grid gap-5">
           <img
             src={mark}
@@ -91,7 +94,7 @@ export const SignIn = ({
           )}
           {(problem || (attempted && error)) && <Notice error={problem ?? error} />}
         </div>
-      </section>
+      </Card>
     </main>
   )
 }

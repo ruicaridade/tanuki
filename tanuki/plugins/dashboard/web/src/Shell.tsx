@@ -5,15 +5,32 @@ import {
   Activity,
   MessagesSquare,
   RefreshCw,
-  Menu,
-  Sun,
-  Moon,
+  Palette,
   LogOut,
-  PanelLeft,
 } from 'lucide-react'
+import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import {
+  Sidebar,
+  SidebarProvider,
+  SidebarContent,
+  SidebarTrigger,
+  SidebarInset,
+  SidebarGroup,
+  SidebarGroupLabel,
+  SidebarFooter,
+  SidebarHeader,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarMenuBadge,
+  SidebarSeparator,
+  useSidebar,
+} from '@/components/ui/sidebar'
+import { Separator } from '@/components/ui/separator'
+import { cn } from '@/lib/utils'
 import { client, hasToken, keys, label, setToken, type Workspace } from './api'
 import { href, useRoute } from './navigation'
-import { Button } from './ui/Button'
+import { Button } from '@/components/ui/button'
 import { Notice } from './ui/Notice'
 import { Bots } from './bots/Bots'
 import mark from './mark.svg'
@@ -40,11 +57,17 @@ const routes = [
   { key: 'activity', title: 'Activity', icon: Activity },
   { key: 'workflows', title: 'Workflows', icon: Workflow },
 ]
-type Props = { workspace: Workspace; light: boolean; onTheme: () => void }
-export const Shell = ({ workspace, light, onTheme }: Props) => {
+const Appearance = lazy(() => import('./Appearance').then((m) => ({ default: m.Appearance })))
+type Props = { workspace: Workspace }
+export const Shell = ({ workspace }: Props) => (
+  <SidebarProvider>
+    <WorkspaceShell workspace={workspace} />
+  </SidebarProvider>
+)
+const WorkspaceShell = ({ workspace }: Props) => {
   const [page, item, action] = useRoute()
-  const [compact, setCompact] = useState(false)
-  const [menu, setMenu] = useState(false)
+  const { setOpenMobile } = useSidebar()
+  const [appearance, setAppearance] = useState(false)
   const current = routes.find((entry) => entry.key === page) ?? routes[0]
   const split = current?.key === 'bots' || page === 'chat'
   const selected = workspace.bots.find((bot) => bot.name === item)
@@ -54,70 +77,86 @@ export const Shell = ({ workspace, light, onTheme }: Props) => {
     document.title = (current?.title ?? 'Bots') + ' · Tanuki'
     window.scrollTo(0, 0)
   }, [current, item])
-  useEffect(() => {
-    const close = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setMenu(false)
-      }
-    }
-    const media = window.matchMedia('(min-width: 768px)')
-    const resized = () => setMenu(false)
-    media.addEventListener('change', resized)
-    window.addEventListener('keydown', close)
-    return () => {
-      window.removeEventListener('keydown', close)
-      media.removeEventListener('change', resized)
-    }
-  }, [])
   return (
-    <div className={'shell ' + (compact ? 'compact ' : '') + (menu ? 'menu-open' : '')}>
+    <>
       <a
-        className="skip"
+        className="fixed -top-32 left-3 z-60 rounded-lg border bg-card p-3 focus:top-2"
         href="#main"
-        onClick={(e) => {
-          e.preventDefault()
+        onClick={(event) => {
+          event.preventDefault()
           document.getElementById('main')?.focus()
         }}
       >
         Skip to content
       </a>
-      {menu && <button className="scrim" aria-label="Close menu" onClick={() => setMenu(false)} />}
-      <aside className="sidebar">
-        <a className="brand" href={href('bots')} onClick={() => setMenu(false)} aria-label="Tanuki home">
-          <img src={mark} alt="" width="38" height="38" />
-          <span>Tanuki</span>
-        </a>
-        <nav aria-label="Workspace">
-          <p className="eyebrow">Workspace</p>
-          {routes.map(({ key, title, icon: Icon }) => (
-            <a
-              key={key}
-              href={href(key)}
-              onClick={() => setMenu(false)}
-              aria-current={current?.key === key ? 'page' : undefined}
-              aria-label={compact ? title : undefined}
-              title={title}
-            >
-              <Icon size={18} aria-hidden />
-              <span>{title}</span>
-              {key === 'bots' && <small>{workspace.bots.length}</small>}
-            </a>
-          ))}
-        </nav>
-        <div className="side-footer">
-          <button
-            type="button"
-            className="theme"
-            aria-label={light ? 'Dark mode' : 'Light mode'}
-            onClick={onTheme}
+      <Sidebar collapsible="icon">
+        <SidebarHeader className="p-3">
+          <a
+            href={href('bots')}
+            className="flex h-10 items-center gap-2 truncate px-1 text-xl font-semibold tracking-tight group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
+            onClick={() => setOpenMobile(false)}
+            aria-label="Tanuki home"
           >
-            {light ? <Moon size={17} /> : <Sun size={17} />}
-            <span>{light ? 'Dark' : 'Light'} mode</span>
-          </button>
-          <div className="account" title={workspace.user.email}>
-            <b>{username.slice(0, 2).toUpperCase()}</b>
-            <div className="min-w-0 flex-1">
-              <strong className="block truncate capitalize">{username.replaceAll(/[._]/g, ' ')}</strong>
+            <img src={mark} alt="" width={36} height={36} />
+            <span className="group-data-[collapsible=icon]:hidden">Tanuki</span>
+          </a>
+        </SidebarHeader>
+        <SidebarContent>
+          <SidebarGroup className="px-3">
+            <SidebarGroupLabel>Workspace</SidebarGroupLabel>
+            <nav aria-label="Workspace">
+              <SidebarMenu>
+                {routes.map(({ key, title, icon: Icon }) => (
+                  <SidebarMenuItem key={key}>
+                    <SidebarMenuButton asChild tooltip={title} isActive={current?.key === key}>
+                      <a
+                        href={href(key)}
+                        onClick={() => setOpenMobile(false)}
+                        aria-label={title}
+                        aria-current={current?.key === key ? 'page' : undefined}
+                      >
+                        <Icon aria-hidden />
+                        <span className="group-data-[collapsible=icon]:hidden">{title}</span>
+                      </a>
+                    </SidebarMenuButton>
+                    {key === 'bots' && (
+                      <SidebarMenuBadge className="right-2 bg-foreground/5">
+                        {workspace.bots.length}
+                      </SidebarMenuBadge>
+                    )}
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </nav>
+          </SidebarGroup>
+        </SidebarContent>
+        <SidebarFooter className="gap-3 p-3">
+          <SidebarMenuButton
+            tooltip="Appearance"
+            aria-label="Appearance"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setOpenMobile(false)
+              setAppearance(true)
+            }}
+          >
+            <Palette />
+            <span className="group-data-[collapsible=icon]:hidden">Appearance</span>
+          </SidebarMenuButton>
+          <SidebarSeparator className="mx-0" />
+          <div
+            className="flex items-center gap-2.5 p-1 group-data-[collapsible=icon]:flex-col"
+            title={workspace.user.email}
+          >
+            <Avatar>
+              <AvatarFallback className="bg-primary/15 text-xs font-semibold text-primary">
+                {username.slice(0, 2).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <div className="min-w-0 flex-1 group-data-[collapsible=icon]:hidden">
+              <strong className="block truncate font-medium capitalize">
+                {username.replaceAll(/[._]/g, ' ')}
+              </strong>
               <span className="text-xs text-muted-foreground">
                 {workspace.user.admin ? 'Administrator' : 'Member'}
               </span>
@@ -126,7 +165,7 @@ export const Shell = ({ workspace, light, onTheme }: Props) => {
               <Button
                 aria-label="Sign out"
                 variant="ghost"
-                size="smallIcon"
+                size="icon-sm"
                 onClick={() => {
                   setToken('')
                   client.clear()
@@ -137,29 +176,17 @@ export const Shell = ({ workspace, light, onTheme }: Props) => {
               </Button>
             )}
           </div>
-        </div>
-      </aside>
-      <div className="body" inert={menu}>
-        <header className="topbar">
-          <Button
-            className="max-md:hidden"
-            variant="ghost"
-            size="smallIcon"
-            aria-label="Toggle sidebar"
-            onClick={() => setCompact(!compact)}
-          >
-            <PanelLeft />
-          </Button>
-          <Button
-            className="md:hidden"
-            variant="ghost"
-            size="smallIcon"
-            aria-label="Open navigation"
-            aria-expanded={menu}
-            onClick={() => setMenu(true)}
-          >
-            <Menu />
-          </Button>
+        </SidebarFooter>
+      </Sidebar>
+      {appearance && (
+        <Suspense fallback={null}>
+          <Appearance onClose={() => setAppearance(false)} />
+        </Suspense>
+      )}
+      <SidebarInset className="min-w-0">
+        <header className="flex h-14 shrink-0 items-center gap-2 border-b px-3 text-sm md:h-16 md:gap-4 md:px-6">
+          <SidebarTrigger className="size-8" aria-label="Toggle sidebar" />
+          <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
           <span className="text-muted-foreground hidden sm:inline">Workspace</span>
           <span className="text-muted-foreground hidden sm:inline">/</span>
           <a className="font-medium" href={href(current?.key ?? 'bots')}>
@@ -194,9 +221,19 @@ export const Shell = ({ workspace, light, onTheme }: Props) => {
           >
             <RefreshCw />
           </Button>
-          {workspace.plugins.includes('schedules') && <Inbox workspace={workspace} />}
+          <Inbox workspace={workspace} />
         </header>
-        <main id="main" tabIndex={-1} className={editor ? 'editor-page' : split ? 'split-page' : 'page'}>
+        <div
+          id="main"
+          tabIndex={-1}
+          className={cn(
+            'outline-none',
+            editor || split
+              ? 'h-[calc(100dvh-3.5rem)] md:h-[calc(100dvh-4rem)]'
+              : 'mx-auto w-full max-w-screen-2xl p-4 md:p-8 xl:p-12',
+            editor && 'flex flex-col',
+          )}
+        >
           <Suspense fallback={<Notice loading />}>
             {page === 'workflows' ? (
               <Workflows workspace={workspace} item={item} />
@@ -208,8 +245,8 @@ export const Shell = ({ workspace, light, onTheme }: Props) => {
               <Bots workspace={workspace} item={item} action={action} />
             )}
           </Suspense>
-        </main>
-      </div>
-    </div>
+        </div>
+      </SidebarInset>
+    </>
   )
 }

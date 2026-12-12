@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { brotliCompressSync } from 'node:zlib'
 import { defineConfig } from 'vite'
@@ -7,13 +8,7 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   base: '/plugins/dashboard/',
   resolve: {
-    alias: [
-      { find: 'react-dom/client', replacement: 'preact/compat/client' },
-      { find: /^react-dom$/, replacement: 'preact/compat' },
-      { find: 'react/jsx-dev-runtime', replacement: 'preact/jsx-dev-runtime' },
-      { find: /^react$/, replacement: 'preact/compat' },
-      { find: /^react\/jsx-runtime$/, replacement: 'preact/jsx-runtime' },
-    ],
+    alias: [{ find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) }],
   },
   plugins: [
     react(),
@@ -43,7 +38,7 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            { name: 'preact', test: /node_modules\/preact\// },
+            { name: 'react', test: /node_modules\/(?:react|react-dom|scheduler)\// },
             { name: 'query', test: /node_modules\/@tanstack\// },
           ],
         },

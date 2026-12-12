@@ -1,5 +1,7 @@
+import { DirectoryBack, DirectoryItem } from '@/ui/Directory'
+import { SearchInput } from '@/ui/SearchInput'
 import { useState } from 'react'
-import { ArrowLeft, ArrowUpRight, Search } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight } from 'lucide-react'
 import type { Workspace } from '../api'
 import { href } from '../navigation'
 import { Portrait } from '../ui/Portrait'
@@ -13,33 +15,37 @@ export const BotPicker = ({ workspace }: { workspace: Workspace }) => {
       .includes(search.trim().toLowerCase()),
   )
   return (
-    <div className="picker">
-      <a href={href('chat')} className="directory-back">
+    <div className="mx-auto w-full max-w-2xl p-5 @lg:p-10">
+      <DirectoryBack href={href('chat')}>
         <ArrowLeft size={16} />
         Threads
-      </a>
-      <h2>Start a thread</h2>
-      <p className="subtitle">Choose a bot to chat with.</p>
-      <div className="search">
-        <Search size={16} />
-        <input
-          aria-label="Search available bots"
-          type="search"
-          placeholder="Search bots…"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-        />
-      </div>
+      </DirectoryBack>
+      <h2 className="text-2xl">Start a thread</h2>
+      <p className="mt-2 mb-6 leading-relaxed text-muted-foreground">Choose a bot to chat with.</p>
+      <SearchInput
+        className="mb-4"
+        aria-label="Search available bots"
+
+        placeholder="Search bots…"
+        value={search}
+        onChange={(event) => setSearch(event.target.value)}
+      />
       <div className="grid gap-2">
         {bots.map((bot) => (
-          <a className="directory-item" href={href('chat', bot.name)} key={bot.id}>
+          <DirectoryItem
+            className="border-border bg-card p-4 hover:border-ring hover:bg-accent"
+            href={href('chat', bot.name)}
+            key={bot.id}
+          >
             <Portrait bot={bot} size={46} />
             <div className="flex-1 min-w-0">
               <strong>{bot.display_name}</strong>
-              <p>{bot.description}</p>
+              <p className="mt-1 line-clamp-2 wrap-anywhere text-sm text-muted-foreground">
+                {bot.description}
+              </p>
             </div>
             <ArrowUpRight size={17} aria-hidden />
-          </a>
+          </DirectoryItem>
         ))}
       </div>
       {!bots.length && (

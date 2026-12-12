@@ -1,7 +1,8 @@
+import { Input } from '@/components/ui/input'
 import { useState } from 'react'
 import { Search } from 'lucide-react'
 import { botPath, dateTime, usePages, label, type Bot, type Memory } from '../api'
-import { Button } from '../ui/Button'
+import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 
 export const MemoryPanel = ({ bot }: { bot: Bot }) => {
@@ -31,7 +32,7 @@ export const MemoryPanel = ({ bot }: { bot: Bot }) => {
             setSearch(String(new FormData(e.currentTarget).get('query')).trim())
           }}
         >
-          <input
+          <Input
             type="search"
             name="query"
             aria-label="Search memories"
@@ -83,7 +84,7 @@ export const MemoryPanel = ({ bot }: { bot: Bot }) => {
               </Button>
             )}
           </div>
-          <p className="prose-text">{row.text}</p>
+          <p className="whitespace-pre-wrap wrap-anywhere leading-relaxed">{row.text}</p>
         </article>
       ))}
       {messages.hasNextPage && (

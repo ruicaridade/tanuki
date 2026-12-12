@@ -1,3 +1,6 @@
+import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
+import { Input } from '@/components/ui/input'
 import { useState } from 'react'
 import { days, timezone, timing } from '../workflows/workflow'
 type Props = { cron: string; zone: string; update: (changes: { cron?: string; zone?: string }) => void }
@@ -14,9 +17,9 @@ export const Schedule = ({ cron, zone, update }: Props) => {
   return (
     <>
       <div className="flex gap-2">
-        <label className="flex-1">
+        <Label className="flex-1">
           Repeat
-          <select
+          <NativeSelect
             value={custom ? 'Custom' : frequency}
             onChange={(e) => {
               const next = e.target.value
@@ -29,25 +32,25 @@ export const Schedule = ({ cron, zone, update }: Props) => {
             {['Daily', 'Weekdays', 'Weekly', 'Custom'].map((value) => (
               <option key={value}>{value}</option>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </Label>
         {!custom && (
-          <label>
+          <Label>
             At
-            <input
+            <Input
               className="w-32"
               type="time"
               required
               value={time}
               onChange={(e) => change(e.target.value, day)}
             />
-          </label>
+          </Label>
         )}
       </div>
       {custom ? (
-        <label>
+        <Label>
           Cron expression
-          <input
+          <Input
             required
             value={cron}
             maxLength={128}
@@ -55,30 +58,30 @@ export const Schedule = ({ cron, zone, update }: Props) => {
             onChange={(e) => update({ cron: e.target.value })}
           />
           <small>Minute, hour, day, month, weekday</small>
-        </label>
+        </Label>
       ) : (
         frequency === 'Weekly' && (
-          <label>
+          <Label>
             On
-            <select value={day} onChange={(e) => change(time, e.target.value)}>
+            <NativeSelect value={day} onChange={(e) => change(time, e.target.value)}>
               {days.map((name, index) => (
                 <option value={index} key={name}>
                   {name}
                 </option>
               ))}
-            </select>
-          </label>
+            </NativeSelect>
+          </Label>
         )
       )}
-      <label>
+      <Label>
         Time zone
-        <select value={zone} onChange={(e) => update({ zone: e.target.value })}>
+        <NativeSelect value={zone} onChange={(e) => update({ zone: e.target.value })}>
           {!zones.includes(zone) && <option>{zone}</option>}
           {zones.map((name) => (
             <option key={name}>{name}</option>
           ))}
-        </select>
-      </label>
+        </NativeSelect>
+      </Label>
     </>
   )
 }

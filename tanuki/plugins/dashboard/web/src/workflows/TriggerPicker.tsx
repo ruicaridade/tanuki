@@ -1,5 +1,8 @@
+import { Button } from '@/components/ui/button'
+import { NativeSelect } from '@/components/ui/native-select'
+import { SearchInput } from '@/ui/SearchInput'
 import { lazy, Suspense, useState } from 'react'
-import { Activity, Bot, Check, ChevronDown, Clock, Mail, Search, Zap } from 'lucide-react'
+import { Activity, Bot, Check, ChevronDown, Clock, Mail, Zap } from 'lucide-react'
 import { label, type Workspace } from '../api'
 import { schedule } from './workflow'
 
@@ -94,9 +97,10 @@ export const TriggerPicker = ({ options, value, choose }: Props) => {
   }
   return (
     <>
-      <button
+      <Button
+        variant="outline"
         type="button"
-        className="trigger-select"
+        className="h-auto w-full justify-start gap-3 border-input text-left whitespace-normal wrap-anywhere [&_small]:block"
         aria-haspopup="dialog"
         onPointerEnter={() => void loadDialog()}
         onFocus={() => void loadDialog()}
@@ -112,29 +116,26 @@ export const TriggerPicker = ({ options, value, choose }: Props) => {
           {value ? triggerTitle(value) : 'Choose trigger'}
         </span>
         <ChevronDown size={16} className="ml-auto shrink-0 text-muted-foreground" />
-      </button>
+      </Button>
       {open && (
         <Suspense fallback={<span role="status">Opening triggers…</span>}>
           <Dialog title="Choose a trigger" onClose={() => setOpen(false)}>
-            <div className="trigger-filters">
-              <label className="relative flex items-center">
-                <Search size={16} className="absolute left-3 text-muted-foreground" />
-                <input
-                  type="search"
-                  data-initial-focus
-                  aria-label="Search triggers"
-                  placeholder="Search triggers"
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && matches[0] && !e.nativeEvent.isComposing) {
-                      e.preventDefault()
-                      pick(matches[0])
-                    }
-                  }}
-                />
-              </label>
-              <select
+            <div className="grid grid-cols-1 gap-2 border-b pb-3 min-[460px]:grid-cols-[minmax(0,1fr)_38%]">
+              <SearchInput
+                data-initial-focus
+                aria-label="Search triggers"
+                placeholder="Search triggers"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && matches[0] && !e.nativeEvent.isComposing) {
+                    e.preventDefault()
+                    pick(matches[0])
+                  }
+                }}
+              />
+
+              <NativeSelect
                 value={group}
                 aria-label="Filter by source"
                 onChange={(e) => setGroup(e.target.value)}
@@ -143,9 +144,12 @@ export const TriggerPicker = ({ options, value, choose }: Props) => {
                 {Array.from(new Set(sorted.map(source))).map((name) => (
                   <option key={name}>{name}</option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
-            <div className="trigger-results nowheel" key={group + query}>
+            <div
+              className="nowheel -mx-1 mt-2 h-[min(28rem,50dvh)] overflow-auto overscroll-contain p-1"
+              key={group + query}
+            >
               {!matches.length && (
                 <p className="py-10 text-center text-sm text-muted-foreground">
                   No triggers found. Try another source or search.
@@ -158,15 +162,19 @@ export const TriggerPicker = ({ options, value, choose }: Props) => {
                 return (
                   <div key={t.event_type}>
                     {t.event_type !== schedule && (!previous || source(previous) !== source(t)) && (
-                      <h3>{source(t)}</h3>
+                      <h3 className="mx-3 mt-4 mb-1 text-xs font-semibold text-muted-foreground">
+                        {source(t)}
+                      </h3>
                     )}
-                    <button
+                    <Button
+                      variant="ghost"
                       type="button"
+                      className="h-auto w-full justify-start gap-3 rounded-lg px-3 py-2.5 text-left whitespace-normal wrap-anywhere aria-pressed:bg-primary/10 aria-pressed:text-primary [&_small]:block"
                       aria-pressed={selected}
                       title={t.event_type}
                       onClick={() => pick(t)}
                     >
-                      <span className="trigger-icon">
+                      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-muted">
                         <Icon size={17} />
                       </span>
                       <span>
@@ -174,7 +182,7 @@ export const TriggerPicker = ({ options, value, choose }: Props) => {
                         {description(t) && <small>{description(t)}</small>}
                       </span>
                       {selected && <Check className="text-primary ml-auto shrink-0" size={18} />}
-                    </button>
+                    </Button>
                   </div>
                 )
               })}

@@ -1,7 +1,11 @@
+import { Badge } from '@/components/ui/badge'
+import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
+import { Input } from '@/components/ui/input'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { X } from 'lucide-react'
 import { botPath, request, client, type Bot, type Level, label } from '../api'
-import { Button } from '../ui/Button'
+import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 
 type Grant = { email: string; level: Level }
@@ -28,27 +32,29 @@ export const Access = ({ bot }: { bot: Bot }) => {
           e.currentTarget.reset()
         }}
       >
-        <label className="flex-1 min-w-40">
+        <Label className="flex-1 min-w-40">
           Email
-          <input type="email" name="email" required />
-        </label>
-        <label>
+          <Input type="email" name="email" required />
+        </Label>
+        <Label>
           Access
-          <select name="level">
+          <NativeSelect name="level">
             <option value="use">Can use</option>
             <option value="edit">Editor</option>
             <option value="owner">Owner</option>
-          </select>
-        </label>
+          </NativeSelect>
+        </Label>
         <Button disabled={update.isPending}>Set access</Button>
       </form>
       {(grants.error || update.error) && <Notice error={grants.error ?? update.error} />}
       {grants.data?.map((row) => (
         <div key={row.email} className="flex gap-3 items-center border-t pt-3">
           <span className="truncate">{row.email}</span>
-          <span className="tag ml-auto">{label(row.level)}</span>
+          <Badge variant="secondary" className="ml-auto">
+            {label(row.level)}
+          </Badge>
           <Button
-            size="smallIcon"
+            size="icon-sm"
             variant="ghost"
             aria-label={'Revoke access for ' + row.email}
             disabled={update.isPending}

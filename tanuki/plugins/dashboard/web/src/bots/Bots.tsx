@@ -1,8 +1,19 @@
+import {
+  SplitView,
+  Directory,
+  DirectoryHeader,
+  DirectoryList,
+  DirectoryItem,
+  Detail,
+} from '@/ui/Directory'
+import { NativeSelect } from '@/components/ui/native-select'
+import { Label } from '@/components/ui/label'
+import { SearchInput } from '@/ui/SearchInput'
 import { useState } from 'react'
-import { ChevronRight, Plus, Search, SlidersHorizontal } from 'lucide-react'
+import { ChevronRight, Plus, SlidersHorizontal } from 'lucide-react'
 import { Level, modelName, type Workspace } from '../api'
 import { href } from '../navigation'
-import { Button } from '../ui/Button'
+import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 import { Portrait } from '../ui/Portrait'
 import { BotPanel } from './BotPanel'
@@ -29,9 +40,9 @@ export const Bots = ({ workspace, item, action }: Props) => {
       : (workspace.bots.find((bot) => !bot.builtin) ?? workspace.bots[0])
   const draftKey = active?.id ?? 'create'
   return (
-    <div className={'split ' + (creating || item ? 'show-detail' : '')}>
-      <section className="directory" aria-label="Bot directory">
-        <div className="directory-header">
+    <SplitView showDetail={Boolean(creating || item)}>
+      <Directory aria-label="Bot directory">
+        <DirectoryHeader>
           <div className="flex items-center justify-between gap-2">
             <h1>Your bots</h1>
             <Button size="sm" asChild>
@@ -42,22 +53,23 @@ export const Bots = ({ workspace, item, action }: Props) => {
             </Button>
           </div>
           <div className="flex gap-2">
-            <div className="search">
-              <Search size={16} aria-hidden />
-              <input
-                type="search"
-                aria-label="Search bots"
-                placeholder="Search bots…"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-            </div>
-            <label
-              className={'filter-button ' + (role === 'all' ? '' : 'filtered')}
+            <SearchInput
+              aria-label="Search bots"
+              placeholder="Search bots…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <Label
+              className={
+                'relative size-9 shrink-0 cursor-pointer place-items-center rounded-md border border-input shadow-xs focus-within:ring-2 focus-within:ring-ring ' +
+                (role === 'all' ? 'bg-card text-muted-foreground' : 'bg-accent text-primary')
+              }
               title="Filter by access"
             >
               <SlidersHorizontal size={16} aria-hidden />
-              <select
+              <NativeSelect
+                wrapperClassName="absolute inset-0 size-full opacity-0"
+                className="size-full"
                 aria-label="Filter by access"
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
@@ -68,15 +80,14 @@ export const Bots = ({ workspace, item, action }: Props) => {
                     {title}
                   </option>
                 ))}
-              </select>
-            </label>
+              </NativeSelect>
+            </Label>
           </div>
-        </div>
-        <div className="directory-list">
+        </DirectoryHeader>
+        <DirectoryList>
           {bots.map((bot) => (
-            <a
+            <DirectoryItem
               key={bot.id}
-              className="directory-item"
               href={href('bots', bot.name)}
               aria-current={active === bot ? 'page' : undefined}
             >
@@ -90,9 +101,13 @@ export const Bots = ({ workspace, item, action }: Props) => {
                   <span className="sr-only">Unsaved changes</span>
                 </span>
               ) : (
-                <ChevronRight size={15} aria-hidden />
+                <ChevronRight
+                  className="text-muted-foreground min-[900px]:opacity-0 group-hover/item:opacity-100 group-aria-[current=page]/item:text-primary group-aria-[current=page]/item:opacity-100"
+                  size={15}
+                  aria-hidden
+                />
               )}
-            </a>
+            </DirectoryItem>
           ))}
           {!bots.length && (
             <Notice>
@@ -110,9 +125,9 @@ export const Bots = ({ workspace, item, action }: Props) => {
               )}
             </Notice>
           )}
-        </div>
-      </section>
-      <section className="detail" key={draftKey} aria-label="Bot settings">
+        </DirectoryList>
+      </Directory>
+      <Detail key={draftKey} aria-label="Bot settings">
         <BotPanel
           bot={active}
           workspace={workspace}
@@ -120,7 +135,7 @@ export const Bots = ({ workspace, item, action }: Props) => {
           draft={drafts[draftKey]}
           onChange={(draft) => setDrafts((existing) => ({ ...existing, [draftKey]: draft }))}
         />
-      </section>
-    </div>
+      </Detail>
+    </SplitView>
   )
 }

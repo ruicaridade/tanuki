@@ -1,3 +1,11 @@
+import { Card } from '@/components/ui/card'
+import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
+import { Textarea } from '@/components/ui/textarea'
+import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
+import { Checkbox } from '@/components/ui/checkbox'
 import { useState } from 'react'
 import {
   Bell,
@@ -16,7 +24,7 @@ import { available, roots, schedule, type Draft } from './workflow'
 import { TriggerPicker } from './TriggerPicker'
 import { Conditions } from './Conditions'
 import { triggerEditor } from '../extensions/registry'
-import { Button } from '../ui/Button'
+import { Button } from '@/components/ui/button'
 import { canConnect, toggleInput, withoutStep } from './graph'
 export type StepProps = {
   step: WorkflowStep
@@ -46,9 +54,17 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
     step.inputs[0] === primary?.id
   const Icon = id === 'trigger' ? (scheduled ? Clock : Zap) : id === 'agent' ? Agent : Bell
   return (
-    <section id={'step-' + step.id} className={'step ' + id}>
-      <header className="grip">
-        <span>
+    <Card
+      id={'step-' + step.id}
+      className={cn('min-w-0 scroll-m-5 gap-0 py-0 shadow-md ', id === 'agent' ? 'w-81' : 'w-77')}
+    >
+      <header className="grip flex cursor-grab items-center gap-2.5 border-b px-4 py-3 active:cursor-grabbing">
+        <span
+          className={cn(
+            'grid size-8 place-items-center rounded-lg bg-current/10',
+            id === 'trigger' ? 'text-chart-1' : id === 'agent' ? 'text-chart-2' : 'text-chart-3',
+          )}
+        >
           <Icon size={18} />
         </span>
         <h2>
@@ -57,8 +73,8 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
         <GripHorizontal className="ml-auto text-muted-foreground" size={20} />
         {id !== 'trigger' && (
           <Button
-            className="nodrag hover:text-danger"
-            size="smallIcon"
+            className="nodrag hover:text-destructive"
+            size="icon-sm"
             variant="ghost"
             aria-label={'Remove step ' + number}
             onClick={() => {
@@ -76,7 +92,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
           </Button>
         )}
       </header>
-      <div className="step-content nodrag nopan nowheel">
+      <div className="nodrag nopan nowheel grid min-w-0 grid-cols-1 gap-3 p-4 [&_p]:text-xs [&_p]:leading-relaxed [&_p:not(.text-destructive)]:text-muted-foreground">
         {id === 'trigger' && (
           <>
             <TriggerPicker
@@ -121,18 +137,20 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
               </p>
             )}
             {trigger?.scope && trigger.fields.length > 0 && (
-              <details className="trigger-fields">
-                <summary>
-                  <ChevronRight size={14} />
+              <details className="group/fields text-xs text-muted-foreground">
+                <summary className="flex items-center gap-1">
+                  <ChevronRight className="group-open/fields:rotate-90" size={14} />
                   Details sent to the agent
                 </summary>
-                <div>
+                <div className="mt-2 flex flex-wrap gap-1">
                   {[
                     'Event type',
                     'Time',
                     ...trigger.fields.map((f) => (f === 'bot_id' ? 'Bot ID' : label(f))),
                   ].map((f) => (
-                    <span key={f}>{f}</span>
+                    <Badge key={f} variant="secondary">
+                      {f}
+                    </Badge>
                   ))}
                 </div>
               </details>
@@ -149,14 +167,13 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                   set={(conditions) => update({ conditions })}
                 />
                 {!trigger?.scope && (
-                  <label className="check">
-                    <input
-                      type="checkbox"
+                  <Label className="flex cursor-pointer items-center gap-2 rounded-md p-1.5 text-xs hover:bg-muted">
+                    <Checkbox
                       checked={draft.inConversation}
-                      onChange={(e) => update({ inConversation: e.target.checked })}
+                      onCheckedChange={(checked) => update({ inConversation: checked === true })}
                     />
                     Only in an active conversation
-                  </label>
+                  </Label>
                 )}
               </>
             )}
@@ -164,18 +181,26 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
         )}
         {step.kind !== 'trigger' && (
           <details
-            className="inputs"
+            className="group/sources min-w-0 text-xs text-muted-foreground open:border-b open:pb-2"
             open={showInputs}
             onToggle={(event) => setShowInputs(event.currentTarget.open)}
           >
-            <summary className={step.inputs.length ? '' : 'text-primary'}>
-              <Cable size={15} className="inline mx-1" />
-              {step.inputs.length
-                ? 'From ' +
-                  step.inputs
-                    .map((input) => '#' + (draft.steps.findIndex((s) => s.id === input) + 1))
-                    .join(', ')
-                : 'Choose inputs'}
+            <summary
+              className={cn(
+                'flex min-w-0 items-center gap-1.5 list-none hover:text-foreground group-open/sources:mb-2 [&::-webkit-details-marker]:hidden',
+                !step.inputs.length && 'text-primary',
+              )}
+            >
+              <Cable size={15} className="shrink-0" />
+              <span className="truncate">
+                {step.inputs.length
+                  ? 'From ' +
+                    step.inputs
+                      .map((input) => '#' + (draft.steps.findIndex((s) => s.id === input) + 1))
+                      .join(', ')
+                  : 'Choose inputs'}
+              </span>
+              <ChevronRight size={14} className="ml-auto shrink-0 group-open/sources:rotate-90" />
             </summary>
             {showInputs &&
               draft.steps.map((source, index) => {
@@ -188,15 +213,16 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                     ? bots.find((b) => b.id === source.bot_id)?.display_name
                     : label(source.kind)
                 return (
-                  <label
-                    className="check"
+                  <Label
+                    className="flex cursor-pointer items-center gap-2 rounded-md p-1.5 text-xs hover:bg-muted"
                     key={source.id}
                     title={source.kind === 'agent' ? source.instruction : undefined}
                   >
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={selected}
-                      onChange={() => update({ steps: toggleInput(draft.steps, source.id, step.id) })}
+                      onCheckedChange={() =>
+                        update({ steps: toggleInput(draft.steps, source.id, step.id) })
+                      }
                     />
                     <span className="truncate min-w-0">
                       {index + 1} · {name}
@@ -204,7 +230,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                         ? ' · ' + source.instruction
                         : ''}
                     </span>
-                  </label>
+                  </Label>
                 )
               })}
             <p>
@@ -216,9 +242,9 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
         )}
         {step.kind === 'agent' && (
           <>
-            <label>
+            <Label>
               Task
-              <textarea
+              <Textarea
                 placeholder={
                   trigger?.scope
                     ? 'What should this bot do when the event happens?'
@@ -230,10 +256,10 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                 maxLength={4000}
                 onChange={(e) => replace({ ...step, instruction: e.target.value })}
               />
-            </label>
+            </Label>
             <div className="flex items-center gap-2">
               {bot && <Portrait bot={bot} size={38} />}
-              <select
+              <NativeSelect
                 aria-label="Choose bot"
                 value={step.bot_id}
                 onChange={(e) => replace({ ...step, bot_id: e.target.value })}
@@ -243,7 +269,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                     {b.display_name}
                   </option>
                 ))}
-              </select>
+              </NativeSelect>
             </div>
             {bot && (
               <p className="text-xs text-muted-foreground break-words">
@@ -259,15 +285,15 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
             {primary === step &&
               trigger?.requires_connection &&
               !bot?.connections.includes(trigger.plugin) && (
-                <p className="text-danger">Choose a bot connected to {label(trigger.plugin)}.</p>
+                <p className="text-destructive">Choose a bot connected to {label(trigger.plugin)}.</p>
               )}
           </>
         )}
         {step.kind === 'output' && (
           <>
-            <label>
+            <Label>
               Delivery
-              <select
+              <NativeSelect
                 value={step.delivery}
                 onChange={(e) =>
                   replace({ ...step, delivery: e.target.value as OutputStep['delivery'] })
@@ -280,19 +306,19 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                   </option>
                 )}
                 <option value="activity">{automated ? 'Activity only' : 'No automatic reply'}</option>
-              </select>
-            </label>
+              </NativeSelect>
+            </Label>
             {step.delivery === 'notification' ? (
               <>
-                <label>
+                <Label>
                   Notification title
-                  <input
+                  <Input
                     placeholder={draft.title || 'Morning brief'}
                     value={step.title}
                     maxLength={300}
                     onChange={(e) => replace({ ...step, title: e.target.value })}
                   />
-                </label>
+                </Label>
                 <p>The workflow creator gets the result in their Tanuki inbox.</p>
               </>
             ) : (
@@ -333,6 +359,6 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
           )}
         </footer>
       )}
-    </section>
+    </Card>
   )
 }

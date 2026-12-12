@@ -1,9 +1,12 @@
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { NativeSelect } from '@/components/ui/native-select'
+import { SearchInput } from '@/ui/SearchInput'
 import { useState } from 'react'
-import { RefreshCw, Search } from 'lucide-react'
+import { RefreshCw } from 'lucide-react'
 import { client, label, type Workspace } from '../api'
-import { href, go } from '../navigation'
-import { Button } from '../ui/Button'
-import './activity.css'
+import { go } from '../navigation'
+import { Button } from '@/components/ui/button'
+
 import { EventLog } from './EventLog'
 import { Turns } from './Turns'
 type Props = { workspace: Workspace; item?: string; filter?: string }
@@ -22,46 +25,46 @@ export const Activity = ({ workspace, item, filter }: Props) => {
           Refresh
         </Button>
       </div>
-      <p className="subtitle">
+      <p className="mt-2 mb-6 leading-relaxed text-muted-foreground">
         Inspect triggers, timing and usage. Private messages and bot replies stay out of this log.
       </p>
-      <nav aria-label="Activity" className="tabs">
-        {['turns', 'events'].map((tab) => (
-          <a
-            key={tab}
-            aria-current={page === tab ? 'page' : undefined}
-            href={href('activity', tab, filter ?? '')}
-          >
-            {label(tab)}
-          </a>
-        ))}
-      </nav>
-      <div className="toolbar">
-        <div className="search">
-          <Search size={17} />
-          <input
-            type="search"
+      <Tabs value={page} onValueChange={(tab) => go('activity', tab, filter ?? '')}>
+        <TabsList aria-label="Activity">
+          {['turns', 'events'].map((tab) => (
+            <TabsTrigger key={tab} className="px-5" value={tab}>
+              {label(tab)}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <div className="my-3 flex items-center justify-between gap-2 sm:gap-4">
+          <SearchInput
+            className="max-w-sm"
             aria-label="Search loaded activity"
             placeholder="Search recent activity…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
+          <NativeSelect
+            wrapperClassName="max-w-32 sm:max-w-52"
+            aria-label="Filter by bot"
+            value={filter ?? ''}
+            onChange={(e) => go('activity', page, e.target.value)}
+          >
+            <option value="">All bots</option>
+            {workspace.bots.map((bot) => (
+              <option key={bot.id} value={bot.id}>
+                {bot.display_name}
+              </option>
+            ))}
+          </NativeSelect>
         </div>
-        <select
-          className="max-w-52"
-          aria-label="Filter by bot"
-          value={filter ?? ''}
-          onChange={(e) => go('activity', page, e.target.value)}
-        >
-          <option value="">All bots</option>
-          {workspace.bots.map((bot) => (
-            <option key={bot.id} value={bot.id}>
-              {bot.display_name}
-            </option>
-          ))}
-        </select>
-      </div>
-      {page === 'events' ? <EventLog {...props} /> : <Turns {...props} key={page + query} />}
+        <TabsContent value="events">
+          <EventLog {...props} />
+        </TabsContent>
+        <TabsContent value="turns">
+          <Turns {...props} key={page + query} />
+        </TabsContent>
+      </Tabs>
     </>
   )
 }

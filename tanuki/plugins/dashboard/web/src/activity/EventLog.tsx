@@ -1,6 +1,8 @@
+import { ActivityDetails } from './ActivityDetails'
+import { Card } from '@/components/ui/card'
 import { base, label, usePages, type Change } from '../api'
 import { Notice } from '../ui/Notice'
-import { Button } from '../ui/Button'
+import { Button } from '@/components/ui/button'
 import { ActivityRow } from './ActivityRow'
 import type { FeedProps } from './Activity'
 export const EventLog = ({ workspace, query, search }: FeedProps) => {
@@ -15,13 +17,13 @@ export const EventLog = ({ workspace, query, search }: FeedProps) => {
     return <Notice error={events.error} loading />
   }
   return (
-    <div className="box divide-y">
+    <Card className="gap-0 py-0 divide-y [&>button]:self-start">
       {rows.map((row) => {
         const bot = workspace.bots.find((item) => item.id === row.bot_id)
         return (
           bot && (
             <ActivityRow key={row.id} bot={bot} event={row.type} at={row.occurred_at}>
-              <dl className="facts">
+              <ActivityDetails>
                 <dt>Event type</dt>
                 <dd>{row.type}</dd>
                 <dt>Event ID</dt>
@@ -30,7 +32,7 @@ export const EventLog = ({ workspace, query, search }: FeedProps) => {
                 <dd>{row.correlation_id}</dd>
                 <dt>Time</dt>
                 <dd>{row.occurred_at}</dd>
-              </dl>
+              </ActivityDetails>
             </ActivityRow>
           )
         )
@@ -46,6 +48,6 @@ export const EventLog = ({ workspace, query, search }: FeedProps) => {
           Older events
         </Button>
       )}
-    </div>
+    </Card>
   )
 }

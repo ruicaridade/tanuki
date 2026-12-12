@@ -1,3 +1,9 @@
+import { Badge } from '@/components/ui/badge'
+import { Label } from '@/components/ui/label'
+import { NativeSelect } from '@/components/ui/native-select'
+import { Textarea } from '@/components/ui/textarea'
+import { Input } from '@/components/ui/input'
+import { Checkbox } from '@/components/ui/checkbox'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Check, Trash2 } from 'lucide-react'
 import { z } from 'zod/mini'
@@ -14,7 +20,7 @@ import {
   type Workspace,
 } from '../api'
 import { go } from '../navigation'
-import { Button } from '../ui/Button'
+import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 
 const handle = z.string().check(z.regex(/^[a-z][a-z0-9_]{0,31}$/))
@@ -99,7 +105,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
   }
   return (
     <form
-      className="profile-form"
+      className="grid gap-6 pb-6 has-[footer]:pb-0"
       onSubmit={(event) => {
         event.preventDefault()
         if (!locked && !save.isPending) {
@@ -108,10 +114,10 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
       }}
     >
       <fieldset className="grid gap-5 min-w-0" disabled={locked || save.isPending}>
-        <div className="field-pair">
-          <label>
+        <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
+          <Label>
             Display name
-            <input
+            <Input
               name="display_name"
               required
               maxLength={35}
@@ -119,10 +125,10 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
               placeholder="Morning Scout"
               onChange={(event) => update({ display_name: event.target.value })}
             />
-          </label>
-          <label>
+          </Label>
+          <Label>
             Handle
-            <input
+            <Input
               disabled={!!bot}
               name="name"
               required
@@ -131,11 +137,11 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
               value={slug}
               onChange={(event) => update({ name: event.target.value })}
             />
-          </label>
+          </Label>
         </div>
-        <label>
+        <Label>
           Description
-          <textarea
+          <Textarea
             name="description"
             required
             rows={2}
@@ -144,10 +150,10 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
             value={draft?.description ?? bot?.description ?? ''}
             onChange={(event) => update({ description: event.target.value })}
           />
-        </label>
-        <label>
+        </Label>
+        <Label>
           Instructions
-          <textarea
+          <Textarea
             name="soul"
             required
             rows={6}
@@ -156,11 +162,11 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
             value={draft?.soul ?? profile.data?.soul ?? ''}
             onChange={(event) => update({ soul: event.target.value })}
           />
-        </label>
-        <div className="field-pair">
-          <label>
+        </Label>
+        <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
+          <Label>
             Model
-            <select
+            <NativeSelect
               name="model_id"
               value={draft?.model_id ?? bot?.model_id ?? workspace.default_model}
               required
@@ -174,41 +180,39 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
               {bot && !workspace.models.some((model) => model.id === bot.model_id) && (
                 <option>{bot.model_id}</option>
               )}
-            </select>
-          </label>
-          <label>
+            </NativeSelect>
+          </Label>
+          <Label>
             Thinking
-            <select
+            <NativeSelect
               name="thinking"
               value={draft?.thinking ?? bot?.config.thinking ?? 'fast'}
               onChange={(event) => update({ thinking: event.target.value })}
             >
               <option value="fast">Fast</option>
               <option value="deep">Deep</option>
-            </select>
-          </label>
+            </NativeSelect>
+          </Label>
         </div>
         {workspace.tools.length > 0 && (
           <fieldset>
-            <legend className="mb-2">Optional tools</legend>
+            <legend className="mb-2 font-medium">Optional tools</legend>
             <div className="flex gap-3 flex-wrap">
               {workspace.tools.map((tool) => (
-                <label key={tool} className="check">
-                  <input
+                <Label key={tool} className="flex cursor-pointer items-center gap-2">
+                  <Checkbox
                     name="tools"
                     value={tool}
-                    type="checkbox"
                     checked={tools.includes(tool)}
-                    onChange={(event) =>
+                    onCheckedChange={(checked) =>
                       update({
-                        tools: event.target.checked
-                          ? [...tools, tool]
-                          : tools.filter((item) => item !== tool),
+                        tools:
+                          checked === true ? [...tools, tool] : tools.filter((item) => item !== tool),
                       })
                     }
                   />
                   {label(tool)}
-                </label>
+                </Label>
               ))}
             </div>
           </fieldset>
@@ -218,26 +222,26 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
             <h3 className="mb-2">Connections</h3>
             <div className="flex flex-wrap gap-2">
               {bot.connections.map((connection) => (
-                <span key={connection} className="tag">
+                <Badge key={connection} variant="secondary">
                   {label(connection)}
-                </span>
+                </Badge>
               ))}
             </div>
           </div>
         )}
       </fieldset>
       {!locked && (
-        <footer className="profile-actions">
+        <footer className="sticky bottom-0 grid gap-2 border-t bg-background py-4">
           {save.error && <Notice error={save.error} />}
           <div className="flex items-center gap-2">
             {bot?.level === Level.Owner && (
               <Button
                 type="button"
                 variant="ghost"
-                size="smallIcon"
+                size="icon-sm"
                 aria-label="Delete bot"
                 title="Delete bot"
-                className="hover:text-danger"
+                className="hover:text-destructive"
                 disabled={save.isPending}
                 onClick={() => {
                   if (confirm('Permanently delete ' + bot.display_name + ' and its workflows?')) {

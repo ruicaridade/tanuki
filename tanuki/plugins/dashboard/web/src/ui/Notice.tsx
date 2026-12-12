@@ -1,4 +1,5 @@
-import { Button } from './Button'
+import { Alert } from '@/components/ui/alert'
+import { Button } from '@/components/ui/button'
 import { LoaderCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 export const Notice = ({
@@ -14,9 +15,9 @@ export const Notice = ({
 }) => {
   if (error) {
     return (
-      <div
-        role="alert"
-        className="flex gap-3 items-center justify-between p-3 text-sm rounded-lg bg-danger/10 text-danger"
+      <Alert
+        variant="destructive"
+        className="flex gap-3 items-center justify-between p-3 text-sm rounded-lg bg-destructive/10 text-destructive"
       >
         {error.message}
         {retry && (
@@ -24,7 +25,7 @@ export const Notice = ({
             Retry
           </Button>
         )}
-      </div>
+      </Alert>
     )
   }
   return (

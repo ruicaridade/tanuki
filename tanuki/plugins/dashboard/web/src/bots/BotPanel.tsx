@@ -1,7 +1,9 @@
+import { DirectoryBack } from '@/ui/Directory'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ArrowLeft, MessageSquarePlus } from 'lucide-react'
 import { editable, type Workspace, type Bot, Level } from '../api'
-import { href } from '../navigation'
-import { Button } from '../ui/Button'
+import { go, href } from '../navigation'
+import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 import { AvatarEditor } from './AvatarEditor'
 import { Profile, type ProfileDraft } from './Profile'
@@ -23,16 +25,16 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
   const tabs = ['Profile', 'Skills', ...panels.map((panel) => panel.title), ...(owner ? ['Access'] : [])]
   const current = tabs.find((tab) => tab.toLowerCase() === action) ?? 'Profile'
   return (
-    <div className="bot-panel">
+    <div className="mx-auto w-full max-w-4xl p-5 pb-0 @lg:p-8 @lg:pb-0 @3xl:p-12 @3xl:pb-0">
       {workspace.bots.length > 0 && (
-        <a href={href('bots')} className="directory-back">
+        <DirectoryBack href={href('bots')}>
           <ArrowLeft size={16} />
           All bots
-        </a>
+        </DirectoryBack>
       )}
       {bot ? (
         <>
-          <header className="bot-heading">
+          <header className="flex items-center gap-3 pb-5 @lg:gap-5">
             <AvatarEditor
               bot={bot}
               avatar={draft?.avatar}
@@ -43,7 +45,7 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
               }
             />
             <div className="min-w-0 flex-1">
-              <h2 className="truncate">{bot.display_name}</h2>
+              <h2 className="truncate text-xl @lg:text-2xl">{bot.display_name}</h2>
               <p className="truncate text-muted-foreground">
                 @{bot.name} <span className="mx-1">·</span>{' '}
                 {bot.builtin
@@ -62,30 +64,37 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
               </a>
             </Button>
           </header>
-          <nav className="tabs mb-6" aria-label="Bot settings">
+          <Tabs
+            value={current}
+            onValueChange={(tab) => go('bots', bot.name, tab.toLowerCase())}
+            className="gap-6"
+          >
+            <TabsList aria-label="Bot settings" className="w-full @lg:w-fit">
+              {tabs.map((tab) => (
+                <TabsTrigger key={tab} value={tab} className="px-1 text-xs @lg:px-4 @lg:text-sm">
+                  {tab}
+                </TabsTrigger>
+              ))}
+            </TabsList>
             {tabs.map((tab) => (
-              <a
-                key={tab}
-                href={href('bots', bot.name, tab.toLowerCase())}
-                aria-current={tab === current ? 'page' : undefined}
-              >
-                {tab}
-              </a>
+              <TabsContent key={tab} value={tab} className="min-w-0 outline-offset-2">
+                {current === tab &&
+                  (Panel ? (
+                    <Panel bot={bot} />
+                  ) : current === 'Access' && owner ? (
+                    <Access bot={bot} />
+                  ) : current === 'Skills' ? (
+                    <Skills bot={bot} />
+                  ) : (
+                    <Profile bot={bot} workspace={workspace} draft={draft} onChange={onChange} />
+                  ))}
+              </TabsContent>
             ))}
-          </nav>
-          {Panel ? (
-            <Panel bot={bot} />
-          ) : current === 'Access' && owner ? (
-            <Access bot={bot} />
-          ) : current === 'Skills' ? (
-            <Skills bot={bot} />
-          ) : (
-            <Profile bot={bot} workspace={workspace} draft={draft} onChange={onChange} />
-          )}
+          </Tabs>
         </>
       ) : action === 'create' ? (
         <>
-          <header className="bot-heading mb-6">
+          <header className="mb-6 flex items-center gap-4">
             <AvatarEditor
               avatar={draft?.avatar}
               onShuffle={(avatar) => onChange({ ...draft, avatar })}

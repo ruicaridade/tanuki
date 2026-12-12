@@ -1,6 +1,9 @@
+import { ActivityDetails } from './ActivityDetails'
+import { Badge } from '@/components/ui/badge'
+import { Card } from '@/components/ui/card'
 import { Timer, Coins, Wrench, LockKeyhole } from 'lucide-react'
 import { base, label, usePages, type Turn } from '../api'
-import { Button } from '../ui/Button'
+import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 import { ActivityRow } from './ActivityRow'
 import type { FeedProps } from './Activity'
@@ -27,7 +30,7 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
         .includes(search),
     )
   return (
-    <div className="box divide-y">
+    <Card className="gap-0 py-0 divide-y [&>button]:self-start">
       {rows.map((turn) => {
         const bot = bots.get(turn.bot_id)
         const usage = turn.usage
@@ -39,17 +42,18 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
               event={turn.trigger}
               at={turn.occurred_at}
               status={
-                <span
-                  className="turn-outcome"
+                <Badge
+                  variant="secondary"
+                  className="justify-self-end rounded-full bg-current/10 text-success before:size-1.5 before:rounded-full before:bg-current data-[outcome=running]:text-chart-3 data-[outcome=skipped]:text-muted-foreground data-[outcome=failed]:text-destructive @xl:justify-self-start"
                   data-outcome={turn.outcome?.split('.').at(-1) ?? 'running'}
                 >
                   {label(turn.outcome?.split('.').at(-1) ?? 'running')}
-                </span>
+                </Badge>
               }
               stats={
-                <span className="turn-stats">
+                <span className="col-span-full row-start-3 flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums @xl:col-start-2 @xl:row-start-2 @4xl:col-start-4 @4xl:col-end-5 @4xl:row-start-1 @4xl:justify-end">
                   {turn.completed_at && (
-                    <span className="stat">
+                    <span className="inline-flex items-center gap-1.5 [&_svg]:size-3.5">
                       <Timer />
                       {((Date.parse(turn.completed_at) - Date.parse(turn.occurred_at)) / 1000).toFixed(
                         1,
@@ -59,11 +63,11 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
                   )}
                   {usage && (
                     <>
-                      <span className="stat">
+                      <span className="inline-flex items-center gap-1.5 [&_svg]:size-3.5">
                         <Coins />
                         {(usage.input_tokens + usage.output_tokens).toLocaleString()} tokens
                       </span>
-                      <span className="stat">
+                      <span className="inline-flex items-center gap-1.5 [&_svg]:size-3.5">
                         <Wrench />
                         {usage.tool_calls} {usage.tool_calls === 1 ? 'tool call' : 'tool calls'}
                       </span>
@@ -73,7 +77,7 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
               }
             >
               {turn.private ? (
-                <p className="stat text-muted-foreground">
+                <p className="inline-flex items-center gap-1.5 [&_svg]:size-3.5 text-muted-foreground">
                   <LockKeyhole />
                   Private input hidden
                 </p>
@@ -85,7 +89,7 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
               ) : (
                 <p>No prompt recorded</p>
               )}
-              <dl className="facts">
+              <ActivityDetails>
                 {usage && (
                   <>
                     <dt>Model requests</dt>
@@ -118,7 +122,7 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
                     <dd>{turn.subscription_id}</dd>
                   </>
                 )}
-              </dl>
+              </ActivityDetails>
             </ActivityRow>
           )
         )
@@ -134,6 +138,6 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
           Older turns
         </Button>
       )}
-    </div>
+    </Card>
   )
 }
