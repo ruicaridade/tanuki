@@ -128,7 +128,7 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
   }
   return (
     <>
-      <header className="flex items-center gap-2 border-b p-3 @lg:gap-3 @lg:px-6 @lg:py-4">
+      <header className="flex items-center gap-2 border-b bg-card p-3 @lg:gap-3 @lg:px-7 @lg:py-5">
         <DirectoryBack className="mb-0 py-2" aria-label="Back to threads" href={href('chat')}>
           <ArrowLeft size={18} />
         </DirectoryBack>
@@ -223,9 +223,11 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
           <Notice loading />
         ) : !thread && !send.isPending ? (
           <div className="mx-auto flex h-full min-h-60 max-w-md flex-col items-center justify-center text-center">
-            <Portrait bot={bot} size={82} />
-            <h2 className="mt-5 text-2xl">{bot.display_name}</h2>
-            <p className="mt-1 wrap-anywhere leading-relaxed text-muted-foreground">{bot.description}</p>
+            <Portrait bot={bot} size={96} />
+            <h2 className="mt-5 text-2xl @lg:text-3xl">{bot.display_name}</h2>
+            <p className="mt-2 text-base wrap-anywhere leading-relaxed text-muted-foreground">
+              {bot.description}
+            </p>
           </div>
         ) : (
           <div className="mx-auto max-w-3xl" ref={column} role="log" aria-label="Thread messages">
@@ -271,7 +273,7 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
           </Button>
         ) : (
           <form
-            className="mx-auto grid max-w-3xl gap-2 rounded-xl border border-input bg-card p-4 shadow-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25"
+            className="mx-auto grid max-w-3xl gap-1 rounded-2xl border border-input bg-card p-3 shadow-md shadow-foreground/5 @lg:p-4 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25"
             onSubmit={(event) => {
               event.preventDefault()
               if (!disabled) {
@@ -299,18 +301,13 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
             />
             <div className="flex items-center justify-between gap-3">
               <span
-                className="text-xs text-muted-foreground pointer-coarse:data-[busy=false]:sr-only"
+                className="text-xs text-muted-foreground pointer-coarse:data-[busy=false]:invisible"
                 role="status"
                 data-busy={busy}
               >
                 {busy ? bot.display_name + ' is thinking…' : 'Shift + Enter for a new line'}
               </span>
-              <Button
-                className="rounded-full"
-                size="icon-sm"
-                aria-label="Send message"
-                disabled={disabled}
-              >
+              <Button className="rounded-full" size="icon" aria-label="Send message" disabled={disabled}>
                 <ArrowUp />
               </Button>
             </div>

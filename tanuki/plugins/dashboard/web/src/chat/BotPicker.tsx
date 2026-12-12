@@ -1,7 +1,7 @@
-import { DirectoryBack, DirectoryItem } from '@/ui/Directory'
+import { DirectoryBack } from '@/ui/Directory'
 import { SearchInput } from '@/ui/SearchInput'
 import { useState } from 'react'
-import { ArrowLeft, ArrowUpRight } from 'lucide-react'
+import { ArrowLeft, ArrowUpRight, LockKeyhole } from 'lucide-react'
 import type { Workspace } from '../api'
 import { href } from '../navigation'
 import { Portrait } from '../ui/Portrait'
@@ -15,37 +15,49 @@ export const BotPicker = ({ workspace }: { workspace: Workspace }) => {
       .includes(search.trim().toLowerCase()),
   )
   return (
-    <div className="mx-auto w-full max-w-2xl p-5 @lg:p-10">
+    <div className="mx-auto w-full max-w-[56rem] px-5 py-4 @lg:px-10 @lg:py-12 @3xl:py-18">
       <DirectoryBack href={href('chat')}>
         <ArrowLeft size={16} />
         Threads
       </DirectoryBack>
-      <h2 className="text-2xl">Start a thread</h2>
-      <p className="mt-2 mb-6 leading-relaxed text-muted-foreground">Choose a bot to chat with.</p>
-      <SearchInput
-        className="mb-4"
-        aria-label="Search available bots"
-
-        placeholder="Search bots…"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
-      <div className="grid gap-2">
+      <div className="mb-6 grid items-center gap-5 @xl:grid-cols-[1fr_14rem]">
+        <div>
+          <h2 className="text-2xl @lg:text-3xl">Start a thread</h2>
+          <p className="mt-2 flex items-center gap-1.5 text-muted-foreground">
+            <LockKeyhole className="size-3.5" />
+            Only you can see your threads.
+          </p>
+        </div>
+        <SearchInput
+          aria-label="Search available bots"
+          placeholder="Find a bot…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </div>
+      <div className="grid gap-3 @sm:grid-cols-2 @2xl:grid-cols-3 @lg:gap-4">
         {bots.map((bot) => (
-          <DirectoryItem
-            className="border-border bg-card p-4 hover:border-ring hover:bg-accent"
+          <a
+            className="group relative grid grid-cols-[auto_minmax(0,1fr)] items-center gap-4 rounded-2xl border bg-card p-4 shadow-xs transition-colors hover:border-primary/50 hover:bg-sidebar @sm:flex @sm:flex-col @sm:items-start @sm:p-5"
             href={href('chat', bot.name)}
             key={bot.id}
           >
-            <Portrait bot={bot} size={46} />
-            <div className="flex-1 min-w-0">
-              <strong>{bot.display_name}</strong>
-              <p className="mt-1 line-clamp-2 wrap-anywhere text-sm text-muted-foreground">
+            <div className="motion-safe:transition-transform motion-safe:group-hover:-rotate-6">
+              <Portrait bot={bot} size={56} />
+            </div>
+            <div className="min-w-0 max-w-full">
+              <h3 className="truncate pr-5 text-base font-semibold tracking-tight">
+                {bot.display_name}
+              </h3>
+              <p className="mt-1 line-clamp-3 text-sm leading-relaxed wrap-anywhere text-muted-foreground">
                 {bot.description}
               </p>
             </div>
-            <ArrowUpRight size={17} aria-hidden />
-          </DirectoryItem>
+            <ArrowUpRight
+              className="absolute top-4 right-4 size-4 text-muted-foreground group-hover:text-primary"
+              aria-hidden
+            />
+          </a>
         ))}
       </div>
       {!bots.length && (

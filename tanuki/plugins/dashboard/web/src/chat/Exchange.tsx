@@ -22,11 +22,11 @@ export const Exchange = memo(({ bot, message }: { bot: Bot; message: Message }) 
   const [copied, setCopied] = useState(false)
   const [failed, setFailed] = useState(false)
   return (
-    <article className="mt-8 mb-4 grid grid-cols-1 gap-3">
+    <article className="my-7 grid grid-cols-1 gap-2.5">
       <UserMessage>{message.text}</UserMessage>
       <div className="flex gap-2 items-center">
-        <Portrait bot={bot} size={28} />
-        <strong className="min-w-0 wrap-anywhere">{bot.display_name}</strong>
+        <Portrait bot={bot} size={32} />
+        <strong className="min-w-0 font-semibold wrap-anywhere">{bot.display_name}</strong>
         <time className="text-xs text-muted-foreground" dateTime={message.occurred_at}>
           {dateTime(message.occurred_at)}
         </time>
@@ -55,7 +55,7 @@ export const Exchange = memo(({ bot, message }: { bot: Bot; message: Message }) 
         )}
       </div>
       {failed && <span role="alert">Couldn’t copy. Select the reply to copy it manually.</span>}
-      <div className="prose prose-sm dark:prose-invert max-w-none wrap-anywhere text-foreground prose-headings:text-foreground prose-strong:text-foreground prose-a:text-primary prose-code:text-foreground prose-pre:bg-muted prose-pre:text-foreground prose-blockquote:border-border">
+      <div className="prose prose-sm text-[0.9375rem] leading-7 @lg:pl-10 dark:prose-invert max-w-none wrap-anywhere text-foreground prose-headings:text-foreground prose-strong:text-foreground prose-a:text-primary prose-code:text-foreground prose-pre:bg-muted prose-pre:text-foreground prose-blockquote:border-border">
         {message.reply ? (
           <Suspense
             fallback={

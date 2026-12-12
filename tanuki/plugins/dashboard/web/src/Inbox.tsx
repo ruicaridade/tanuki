@@ -3,6 +3,7 @@ import { lazy, Suspense, useState } from 'react'
 import { Bell } from 'lucide-react'
 import { base, request, dateTime, type Workspace } from './api'
 import { Button } from '@/components/ui/button'
+import { Portrait } from './ui/Portrait'
 import { Notice } from './ui/Notice'
 const Dialog = lazy(() => import('./ui/Dialog').then((m) => ({ default: m.Dialog })))
 type Notification = { id: string; bot_id: string; title: string; text: string; occurred_at: string }
@@ -20,13 +21,13 @@ export const Inbox = ({ workspace }: { workspace: Workspace }) => {
   return (
     <>
       <Button
-        className="relative"
+        className="relative text-muted-foreground"
         aria-label={unread ? 'Notifications, new results' : 'Notifications'}
         variant="ghost"
-        size="icon-sm"
+        size="icon"
         onClick={() => setOpen(true)}
       >
-        <Bell />
+        <Bell className="size-4.5" />
         {unread && <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />}
       </Button>
       {open && (
@@ -44,18 +45,29 @@ export const Inbox = ({ workspace }: { workspace: Workspace }) => {
             {error || !data ? (
               <Notice error={error} loading />
             ) : data.length ? (
-              data.map((item) => (
-                <article key={item.id} className="grid gap-2 py-4 border-b">
-                  <h2>{item.title}</h2>
-                  <p className="text-muted-foreground text-xs">
-                    {workspace.bots.find((bot) => bot.id === item.bot_id)?.display_name} ·{' '}
-                    {dateTime(item.occurred_at)}
-                  </p>
-                  <p className="whitespace-pre-wrap wrap-anywhere leading-relaxed">{item.text}</p>
-                </article>
-              ))
+              data.map((item) => {
+                const bot = workspace.bots.find((bot) => bot.id === item.bot_id)
+                return (
+                  <article
+                    key={item.id}
+                    className="grid gap-3 border-b py-4 wrap-anywhere first:pt-0 last:border-0"
+                  >
+                    <div className="flex items-center gap-3">
+                      {bot && <Portrait bot={bot} size={36} />}
+                      <div>
+                        <h2>{item.title}</h2>
+                        <small>
+                          {bot && bot.display_name + ' · '}
+                          {dateTime(item.occurred_at)}
+                        </small>
+                      </div>
+                    </div>
+                    <p className="whitespace-pre-wrap leading-relaxed">{item.text}</p>
+                  </article>
+                )
+              })
             ) : (
-              <Notice>Choose Dashboard notification in a schedule to see recent results here.</Notice>
+              <Notice>Workflow notifications will appear here.</Notice>
             )}
           </Dialog>
         </Suspense>

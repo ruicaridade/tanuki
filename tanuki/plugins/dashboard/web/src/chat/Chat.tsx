@@ -9,7 +9,7 @@ import {
 import { SearchInput } from '@/ui/SearchInput'
 import { useEffect, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { Archive, ArrowLeft, MessageCircle, SquarePen } from 'lucide-react'
+import { Archive, Clock3, MessageCircle, SquarePen } from 'lucide-react'
 import { timeAgo, type Workspace } from '../api'
 import { href } from '../navigation'
 import { Button } from '@/components/ui/button'
@@ -54,28 +54,24 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <div className="flex justify-between items-center">
-            <h2 className="text-xs uppercase tracking-wide text-muted-foreground">
-              {archived ? 'Archived' : 'Recent'}
-            </h2>
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-pressed={archived}
-              onClick={() => setArchived(!archived)}
-            >
-              {archived ? (
-                <>
-                  <ArrowLeft />
-                  Recent
-                </>
-              ) : (
-                <>
-                  <Archive />
-                  Archived
-                </>
-              )}
-            </Button>
+          <div
+            className="flex items-center gap-1 rounded-lg border bg-muted p-0.5"
+            role="group"
+            aria-label="Thread list"
+          >
+            {[false, true].map((past) => (
+              <Button
+                key={String(past)}
+                variant="ghost"
+                size="sm"
+                className="flex-1 text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
+                aria-pressed={archived === past}
+                onClick={() => setArchived(past)}
+              >
+                {past ? <Archive /> : <Clock3 />}
+                {past ? 'Archived' : 'Recent'}
+              </Button>
+            ))}
           </div>
         </DirectoryHeader>
         <DirectoryList>
@@ -94,7 +90,7 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
                     aria-current={thread.id === threadId ? 'page' : undefined}
                     title={thread.title}
                   >
-                    <Portrait bot={bot} size={34} />
+                    <Portrait bot={bot} size={38} />
                     <div className="min-w-0 flex-1">
                       <strong>{thread.title}</strong>
                       <small>
