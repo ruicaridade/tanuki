@@ -13,6 +13,7 @@ import {
   type Workspace,
   type Workflow,
   dateTime,
+  WorkflowOrigin,
 } from '../api'
 import { go, href } from '../navigation'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,8 @@ import { arrange, place } from './graph'
 const Canvas = lazy(() => import('./Canvas').then((m) => ({ default: m.Canvas })))
 type Props = { workspace: Workspace; workflow?: Workflow }
 export const Editor = ({ workspace, workflow }: Props) => {
+  const back = () =>
+    workflow?.subscription.origin === WorkflowOrigin.Bot ? go('workflows', 'bot') : go('workflows')
   const [draft, setDraft] = useState(() => draftFor(workspace, workflow))
   const [revision, refit] = useState(0)
   const wide = useWideLayout()
@@ -115,7 +118,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
     },
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: keys.workflows })
-      go('workflows')
+      back()
     },
   })
   const execute = useMutation({
@@ -167,7 +170,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
           aria-label="Back to workflows"
           onClick={() => {
             if (!dirty || confirm('Discard unsaved changes?')) {
-              go('workflows')
+              back()
             }
           }}
         >

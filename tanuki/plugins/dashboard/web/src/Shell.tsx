@@ -47,7 +47,7 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
   const username = workspace.user.email.split('@')[0] ?? workspace.user.email
   const initials = username.slice(0, 2).toUpperCase()
   const modifier = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'
-  const editor = page === 'workflows' && !!item
+  const editor = page === 'workflows' && !!item && item !== 'system' && item !== 'bot'
   useEffect(() => {
     document.title = (current?.title ?? 'Bots') + ' · Tanuki'
   }, [current])

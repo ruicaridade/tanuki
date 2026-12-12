@@ -116,6 +116,7 @@ from tanuki.schema.subscription import (
     SubscriptionCreate,
     SubscriptionFilter,
     SubscriptionOperator,
+    SubscriptionOrigin,
 )
 from tanuki.schema.turn import TurnInput
 
@@ -452,7 +453,11 @@ class SlackService(
 
         for draft in self.default_subscriptions(team_id=team_id, bot_user_id=bot_user_id):
             await self.subscriptions.ensure_subscription(
-                bot=bot, draft=draft, created_by=SUBSCRIPTION_CREATOR, created_by_user_id=None
+                bot=bot,
+                draft=draft,
+                created_by=SUBSCRIPTION_CREATOR,
+                created_by_user_id=None,
+                origin=SubscriptionOrigin.SYSTEM,
             )
 
     @override

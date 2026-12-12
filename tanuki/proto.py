@@ -31,7 +31,7 @@ from tanuki.schema.health import HealthReport
 from tanuki.schema.identity import UserDetail, VerifiedIdentity
 from tanuki.schema.reaction import Reaction
 from tanuki.schema.skill import BotSkillFileExportDetail, SkillFileVersion
-from tanuki.schema.subscription import SubscriptionCreate, SubscriptionTypeListItem
+from tanuki.schema.subscription import SubscriptionCreate, SubscriptionOrigin, SubscriptionTypeListItem
 from tanuki.schema.turn import TurnReply
 
 if TYPE_CHECKING:
@@ -282,17 +282,32 @@ class SubscriptionCatalogProtocol(Protocol):
 class SubscriptionManageProtocol(Protocol):
     @abstractmethod
     async def create_managed_subscription(
-        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+        self,
+        bot: Bot,
+        draft: SubscriptionCreate,
+        created_by: str,
+        created_by_user_id: UUID | None,
+        origin: SubscriptionOrigin = SubscriptionOrigin.USER,
     ) -> Subscription: ...
 
     @abstractmethod
     async def subscribe(
-        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+        self,
+        bot: Bot,
+        draft: SubscriptionCreate,
+        created_by: str,
+        created_by_user_id: UUID | None,
+        origin: SubscriptionOrigin = SubscriptionOrigin.USER,
     ) -> Subscription: ...
 
     @abstractmethod
     async def ensure_subscription(
-        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+        self,
+        bot: Bot,
+        draft: SubscriptionCreate,
+        created_by: str,
+        created_by_user_id: UUID | None,
+        origin: SubscriptionOrigin = SubscriptionOrigin.USER,
     ) -> None: ...
 
     @abstractmethod

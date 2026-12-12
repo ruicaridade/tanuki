@@ -6,12 +6,18 @@ from uuid import UUID
 from tanuki.lib.hooks import Schedule
 from tanuki.models.bot import Bot
 from tanuki.plugins.schedules.schema import ScheduleCreate, ScheduleDetail, ScheduleRunDetail
+from tanuki.schema.subscription import SubscriptionOrigin
 
 
 class WorkflowScheduleProtocol(Protocol):
     @abstractmethod
     async def create(
-        self, bot: Bot, draft: ScheduleCreate, actor_id: str, user_id: UUID | None
+        self,
+        bot: Bot,
+        draft: ScheduleCreate,
+        actor_id: str,
+        user_id: UUID | None,
+        origin: SubscriptionOrigin = SubscriptionOrigin.USER,
     ) -> ScheduleDetail: ...
 
     @abstractmethod

@@ -16,7 +16,7 @@ import {
 } from '@/ui/Directory'
 import { Notice } from '@/ui/Notice'
 import { SearchInput } from '@/ui/SearchInput'
-import { dateTime, label, request, useWorkflows, type Workspace } from '../api'
+import { dateTime, label, request, useWorkflows, WorkflowOrigin, type Workspace } from '../api'
 import { go, href } from '../navigation'
 import { titleOf } from '../workflows/workflow'
 import { AssignedBots } from './Assignments'
@@ -81,13 +81,18 @@ const Uses = ({ connection, workspace }: { connection: Connection; workspace: Wo
             className="flex items-center gap-3 rounded-lg border p-3 text-sm hover:bg-muted"
             href={href('workflows', flow.subscription.id)}
           >
-            <span className="truncate">{titleOf(flow)}</span>
+            <span className="truncate">
+              {workspace.bots.find((bot) => bot.id === flow.bot_id)?.display_name} · {titleOf(flow)}
+            </span>
+            {flow.subscription.origin === WorkflowOrigin.System && (
+              <Badge variant="secondary">System · Read only</Badge>
+            )}
             {flow.draft && <Badge variant="secondary">Draft</Badge>}
             <ArrowUpRight className="ml-auto size-4" />
           </a>
         ))
       ) : (
-        <p className="text-sm text-muted-foreground">No matching workflows you can edit.</p>
+        <p className="text-sm text-muted-foreground">No matching workflows.</p>
       )}
       <p className="text-xs text-muted-foreground">
         {slack

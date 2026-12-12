@@ -5,7 +5,7 @@ from uuid import UUID, uuid7
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.errors.subscription import SubscriptionNotFoundError
+from tanuki.errors.subscription import SubscriptionNotFoundError, SubscriptionRefusedError
 from tanuki.lib.avatars import compose_avatar
 from tanuki.lib.clock import utc_now
 from tanuki.lib.events import EventSink
@@ -68,6 +68,7 @@ from tanuki.schema.subscription import (
     SubscriptionDetail,
     SubscriptionFilter,
     SubscriptionOperator,
+    SubscriptionOrigin,
 )
 
 PAGE_SIZE = 40
@@ -279,6 +280,7 @@ class DashboardService(DashboardProtocol):
                     delivery=TurnDelivery.NONE,
                     expires_at=subscription.expires_at,
                 ),
+                origin=subscription.origin,
                 created_by=subscription.created_by,
                 created_by_user_id=subscription.created_by_user_id,
             )
@@ -317,7 +319,7 @@ class DashboardService(DashboardProtocol):
 
     async def _replace_subscription(
         self, draft: WorkflowCreate, agents: dict[UUID, Bot], bot: Bot, user: User
-    ) -> Subscription | None:
+    ) -> tuple[Subscription | None, SubscriptionOrigin]:
         requested = draft.subscription
         graph = draft.graph
         if draft.replaces:
@@ -328,6 +330,9 @@ class DashboardService(DashboardProtocol):
                 or (previous.bot_id != bot.id and previous.bot_id not in agents)
             ):
                 raise SubscriptionNotFoundError(subscription_id=draft.replaces)
+            if previous.origin == SubscriptionOrigin.SYSTEM:
+                raise SubscriptionRefusedError(reason="System rules are read-only.")
+
             layout = await queries.find_layout(db=self.db, subscription_id=previous.id)
             prior = layout.graph if layout else None
             if prior and (not graph or any(step.bot_id not in agents for step in prior.agents)):
@@ -345,7 +350,7 @@ class DashboardService(DashboardProtocol):
                 and previous.expires_at == requested.expires_at
             ):
                 await queries.delete_layout(db=self.db, subscription_id=previous.id)
-                return previous
+                return previous, previous.origin
             await self.subscriptions.unsubscribe(
                 bot=agents.get(previous.bot_id, bot),
                 subscription_id=previous.id,
@@ -353,7 +358,9 @@ class DashboardService(DashboardProtocol):
                 deleted_by_user_id=user.id,
             )
 
-        return None
+            return None, previous.origin
+
+        return None, SubscriptionOrigin.USER
 
     @override
     async def save(self, bot: Bot, user: User, draft: WorkflowCreate) -> WorkflowDetail:
@@ -403,15 +410,18 @@ class DashboardService(DashboardProtocol):
             return WorkflowDetail(draft=True, bot_id=bot.id, subscription=planned, layout=draft)
 
         subscription = None
+        origin = SubscriptionOrigin.USER
         if not replacing_draft:
-            subscription = await self._replace_subscription(draft=draft, agents=agents, bot=bot, user=user)
+            subscription, origin = await self._replace_subscription(
+                draft=draft, agents=agents, bot=bot, user=user
+            )
 
         if subscription is None:
             create = (
                 self.subscriptions.create_managed_subscription if signal else self.subscriptions.subscribe
             )
             subscription = await create(
-                bot=bot, draft=requested, created_by=user.actor_id, created_by_user_id=user.id
+                bot=bot, draft=requested, created_by=user.actor_id, created_by_user_id=user.id, origin=origin
             )
 
             if graph:

@@ -79,7 +79,13 @@ export type Memory = {
   occurred_at: string
 }
 export type Condition = { field: string; operator: string; value: string | boolean | null }
+export enum WorkflowOrigin {
+  User = 'user',
+  Bot = 'bot',
+  System = 'system',
+}
 export type Subscription = {
+  origin: WorkflowOrigin
   id: string
   event_type: string
   instruction: string | null

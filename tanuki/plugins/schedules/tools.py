@@ -8,6 +8,7 @@ from tanuki.plugins.schedules.schema import (
     ScheduleRunDetail,
 )
 from tanuki.schema.access import BotAccessLevel
+from tanuki.schema.subscription import SubscriptionOrigin
 from tanuki.tools.base import Tool, ToolContext, tool
 
 
@@ -27,7 +28,11 @@ class ScheduleTool(Tool):
     )
     async def schedule_workflow(self, context: ToolContext, draft: ScheduleCreate) -> ScheduleDetail:
         return await self.schedules.create(
-            bot=context.bot, draft=draft, actor_id=context.actor_id, user_id=context.initiator_user_id
+            bot=context.bot,
+            draft=draft,
+            actor_id=context.actor_id,
+            user_id=context.initiator_user_id,
+            origin=SubscriptionOrigin.BOT,
         )
 
     @tool("Queue an extra run of a saved schedule without changing its next run.", level=BotAccessLevel.EDIT)

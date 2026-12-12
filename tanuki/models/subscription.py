@@ -8,7 +8,7 @@ from tanuki.lib.clock import utc_now
 from tanuki.models.base import TanukiBase
 from tanuki.models.types import SubscriptionFilterPayload
 from tanuki.schema.events.bot import TurnDelivery
-from tanuki.schema.subscription import SubscriptionFilter
+from tanuki.schema.subscription import SubscriptionFilter, SubscriptionOrigin
 
 
 class Subscription(TanukiBase):
@@ -21,6 +21,9 @@ class Subscription(TanukiBase):
     filter: Mapped[SubscriptionFilter] = mapped_column(SubscriptionFilterPayload)
     instruction: Mapped[str | None] = mapped_column(Text)
     delivery: Mapped[TurnDelivery] = mapped_column(Enum(TurnDelivery, native_enum=False, length=16))
+    origin: Mapped[SubscriptionOrigin] = mapped_column(
+        Enum(SubscriptionOrigin, native_enum=False, length=16), server_default=SubscriptionOrigin.USER.name
+    )
     created_by: Mapped[str] = mapped_column(String(100))
     created_by_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
