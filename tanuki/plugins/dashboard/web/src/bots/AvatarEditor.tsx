@@ -1,59 +1,72 @@
+import { lazy, Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Shuffle, Bot as BotIcon } from 'lucide-react'
-import { base, request, type Avatar, type Bot } from '../api'
+import { PawPrint, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-const choose = (items: string) => {
-  const options = items.split(' ')
-  return options[Math.floor(Math.random() * options.length)] ?? options[0] ?? ''
-}
-const randomAvatar = (): Avatar => ({
-  shape: choose('round squircle pill bean drop ghost onigiri cloud star'),
-  color: choose('tangerine lemon lime mint sky grape rose cocoa slate'),
-  eyes: choose('open wide sparkle happy closed wink lidded dots'),
-  mouth: choose('smile grin oh smirk flat cat blep fang'),
-  hat: choose('party beanie tophat crown cap beret wizard chef sprout antenna'),
-  ears: null,
-  glasses: null,
-  extra: null,
-})
+import type { Avatar, Bot } from '../api'
+import { avatarLayers, firstAvatar } from './avatars'
+import { AvatarPreview } from './AvatarPreview'
 
-type Props = { bot?: Bot; avatar: Avatar | undefined; onShuffle?: (avatar: Avatar) => void }
-export const AvatarEditor = ({ bot, avatar, onShuffle }: Props) => {
-  const portrait = useQuery({
-    queryKey: ['portrait', avatar],
-    queryFn: () => request<string>(base + '/portrait', 'POST', avatar),
-    enabled: !!avatar,
-  })
-  const image = portrait.data ?? bot?.portrait
+const AvatarStudio = lazy(() =>
+  import('./AvatarStudio').then((module) => ({ default: module.AvatarStudio })),
+)
+
+type Props = { bot?: Bot; avatar?: Avatar; onChange?: (avatar: Avatar) => void }
+
+export const AvatarEditor = ({ bot, avatar, onChange }: Props) => {
+  const [open, setOpen] = useState(false)
+  const layers = useQuery({ ...avatarLayers, enabled: open || !!avatar })
+  const image =
+    avatar && layers.data ? (
+      <AvatarPreview avatar={avatar} layers={layers.data} />
+    ) : bot ? (
+      <img
+        className="rounded-[inherit] size-full"
+        src={'data:image/svg+xml;base64,' + bot.portrait}
+        alt=""
+      />
+    ) : (
+      <PawPrint className="size-7 text-primary" />
+    )
   return (
     <div className="relative grid size-12 shrink-0 place-items-center rounded-xl bg-muted @lg:size-16">
-      {!image && <BotIcon size={34} />}
-      {image && (
-        <img
-          className="rounded-[inherit]"
-          width="64"
-          height="64"
-          src={'data:image/svg+xml;base64,' + image}
-          alt=""
-        />
-      )}
-      {onShuffle && (
+      {onChange ? (
         <Button
-          className="absolute -right-1.5 -bottom-1 size-7 bg-card shadow-sm dark:bg-card"
-          variant="outline"
-          size="icon-sm"
           type="button"
-          aria-label="Shuffle avatar"
-          title="Shuffle avatar"
-          onClick={() => onShuffle(randomAvatar())}
+          variant="ghost"
+          size="icon"
+          className="size-full rounded-[inherit] hover:ring-2 hover:ring-ring/60"
+          aria-label="Edit avatar"
+          title="Edit avatar"
+          onClick={() => setOpen(true)}
         >
-          <Shuffle />
+          {image}
+          <span className="absolute -right-1.5 -bottom-1 grid size-6 place-items-center rounded-full border bg-card text-foreground shadow-sm">
+            <Pencil className="size-3" />
+          </span>
         </Button>
+      ) : (
+        image
       )}
-      {portrait.error && (
-        <span className="absolute top-full whitespace-nowrap text-xs text-destructive" role="alert">
-          Preview unavailable
-        </span>
+      {open && onChange && (
+        <Suspense
+          fallback={
+            <span className="sr-only" role="status">
+              Opening avatar editor…
+            </span>
+          }
+        >
+          <AvatarStudio
+            initial={avatar ?? bot?.avatar ?? firstAvatar}
+            layers={layers.data}
+            error={layers.error}
+            retry={() => void layers.refetch()}
+            onClose={() => setOpen(false)}
+            onApply={(next) => {
+              onChange(next)
+              setOpen(false)
+            }}
+          />
+        </Suspense>
       )}
     </div>
   )

@@ -40,7 +40,7 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
             <AvatarEditor
               bot={bot}
               avatar={draft?.avatar}
-              onShuffle={
+              onChange={
                 current === 'Profile' && editable(bot) && !bot.builtin
                   ? (avatar) => onChange({ ...draft, avatar })
                   : undefined
@@ -99,10 +99,7 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
       ) : action === 'create' ? (
         <>
           <header className="mb-6 flex items-center gap-4">
-            <AvatarEditor
-              avatar={draft?.avatar}
-              onShuffle={(avatar) => onChange({ ...draft, avatar })}
-            />
+            <AvatarEditor avatar={draft?.avatar} onChange={(avatar) => onChange({ ...draft, avatar })} />
             <h2>New bot</h2>
           </header>
           <Profile workspace={workspace} draft={draft} onChange={onChange} />

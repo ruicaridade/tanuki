@@ -18,6 +18,11 @@ from tanuki.schema.subscription import (
 from tanuki.schema.turn import TurnUsage
 
 
+class AvatarLayerDetail(Schema):
+    name: str
+    options: dict[str, str]
+
+
 class DashboardBot(BotListItem):
     id: UUID
     level: BotAccessLevel

@@ -9,7 +9,7 @@ from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import FileResponse
 from pydantic import StringConstraints
 
-from tanuki.lib.avatars import compose_avatar
+from tanuki.lib.avatars import LAYERS, compose_avatar
 from tanuki.lib.dependencies import (
     AccessDep,
     BotConversationDep,
@@ -26,6 +26,7 @@ from tanuki.plugins.dashboard.chat import ChatService
 from tanuki.plugins.dashboard.errors import AssetNotFoundError, DashboardMissingError
 from tanuki.plugins.dashboard.proto import ChatProtocol, DashboardProtocol
 from tanuki.plugins.dashboard.schema import (
+    AvatarLayerDetail,
     ChatMessageCreate,
     EventListItem,
     NotificationListItem,
@@ -42,6 +43,13 @@ from tanuki.plugins.dashboard.service import DashboardService
 from tanuki.schema.avatar import BotAvatar
 
 DIST = Path(__file__).parent / "dist"
+AVATAR_LAYERS = tuple(
+    AvatarLayerDetail(
+        name=name,
+        options={key: b64encode(svg.encode()).decode() for key, svg in options.items()},
+    )
+    for name, options in LAYERS.items()
+)
 router = APIRouter(tags=["dashboard"])
 
 
@@ -118,6 +126,11 @@ async def workspace(
     result = await dashboard.workspace(user=user)
     await db.commit()
     return result
+
+
+@router.get("/portrait")
+async def portrait_layers(user: CurrentUser) -> tuple[AvatarLayerDetail, ...]:
+    return AVATAR_LAYERS
 
 
 @router.post("/portrait")

@@ -1,9 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" data-bounds="153 30 359 179">
-  <g transform="rotate(-4 256 160)">
-  <path d="M202.3 144.3 C195.3 132.7 204.7 113.3 213 96.7 C221.3 80 228.7 66 237 55.3 C245.3 44.7 254.7 37.3 267.3 34.3 C280 31.3 296 32.7 306.7 35.7 C317.3 38.7 322.7 43.3 320.3 45.7 C318 48 308 48 300 50.7 C292 53.3 286 58.7 284.7 68 C283.3 77.3 286.7 90.7 294.3 105.3 C302 120 314 136 308.3 146 C302.7 156 279.3 160 256 160 C232.7 160 209.3 156 202.3 144.3Z" fill="#5B4BC4"/>
-  <path d="M164 156 C210.0 170 302.0 170 348 156" fill="none" stroke="#463A9E" stroke-width="22" stroke-linecap="round"/>
-  <path d="M232 104 l5 11 12 1 -9 8 3 12 -11 -6 -11 6 3 -12 -9 -8 12 -1Z" fill="#FFC94A" stroke="#FFC94A" stroke-width="3" stroke-linejoin="round"/>
-  <circle cx="276" cy="126" r="4.5" fill="#FFC94A"/>
-  <circle cx="268" cy="76" r="3.5" fill="#FFC94A"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" stroke-linejoin="round" stroke-linecap="round"><path d="M43 35Q60 -6 88 10L75 17L84 36Z" fill="#8166D2" stroke="#352432" stroke-width="3.5"/><g transform="translate(63 24) scale(7)"><path d="M0 -1Q.2 -.2 1 0Q.2 .2 0 1Q-.2 .2 -1 0Q-.2 -.2 0 -1" fill="#FFCF55"/></g><path d="M32 38Q60 22 94 34Q106 39 93 41Q62 36 35 44Q23 44 32 38" fill="#AF91FF" stroke="#352432" stroke-width="3.4"/><ellipse cx="88" cy="11" rx="5" ry="5" fill="#FFCF55" stroke="#352432" stroke-width="2.4"/></svg>

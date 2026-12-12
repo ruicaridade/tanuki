@@ -6,12 +6,11 @@ export enum Level {
   Owner = 'owner',
 }
 export type Avatar = {
-  shape: string
+  animal: string
   color: string
   eyes: string
   mouth: string | null
   hat: string | null
-  ears: string | null
   glasses: string | null
   extra: string | null
 }
