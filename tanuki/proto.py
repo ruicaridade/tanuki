@@ -30,8 +30,8 @@ from tanuki.schema.events.tanuki import HookFailed, HookFailureResolved, HookRet
 from tanuki.schema.health import HealthReport
 from tanuki.schema.identity import UserDetail, VerifiedIdentity
 from tanuki.schema.reaction import Reaction
-from tanuki.schema.skill import BotSkillFileExportDetail
-from tanuki.schema.subscription import SubscriptionCreate, SubscriptionTypeListItem
+from tanuki.schema.skill import BotSkillFileExportDetail, SkillFileVersion
+from tanuki.schema.subscription import SubscriptionCreate, SubscriptionOrigin, SubscriptionTypeListItem
 from tanuki.schema.turn import TurnReply
 
 if TYPE_CHECKING:
@@ -215,7 +215,14 @@ class BotSkillProtocol(Protocol):
 
     @abstractmethod
     async def write_file(
-        self, bot: Bot, name: str, path: str, content: bytes, user_id: UUID | None
+        self,
+        bot: Bot,
+        name: str,
+        path: str,
+        content: bytes,
+        user_id: UUID | None,
+        *,
+        expected_version: SkillFileVersion | None = None,
     ) -> BotSkill: ...
 
     @abstractmethod
@@ -275,17 +282,32 @@ class SubscriptionCatalogProtocol(Protocol):
 class SubscriptionManageProtocol(Protocol):
     @abstractmethod
     async def create_managed_subscription(
-        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+        self,
+        bot: Bot,
+        draft: SubscriptionCreate,
+        created_by: str,
+        created_by_user_id: UUID | None,
+        origin: SubscriptionOrigin = SubscriptionOrigin.USER,
     ) -> Subscription: ...
 
     @abstractmethod
     async def subscribe(
-        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+        self,
+        bot: Bot,
+        draft: SubscriptionCreate,
+        created_by: str,
+        created_by_user_id: UUID | None,
+        origin: SubscriptionOrigin = SubscriptionOrigin.USER,
     ) -> Subscription: ...
 
     @abstractmethod
     async def ensure_subscription(
-        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+        self,
+        bot: Bot,
+        draft: SubscriptionCreate,
+        created_by: str,
+        created_by_user_id: UUID | None,
+        origin: SubscriptionOrigin = SubscriptionOrigin.USER,
     ) -> None: ...
 
     @abstractmethod
@@ -312,6 +334,9 @@ class ConnectionManageProtocol(Protocol):
 
     @abstractmethod
     async def list_connections(self) -> list[ConnectionListItem]: ...
+
+    @abstractmethod
+    async def check_connection(self, plugin: str, name: str) -> None: ...
 
     @abstractmethod
     async def read_connection(self, plugin: str, name: str) -> ConnectionDetail: ...

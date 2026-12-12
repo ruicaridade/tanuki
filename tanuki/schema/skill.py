@@ -1,9 +1,11 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import ConfigDict, Field, StringConstraints
+from pydantic import AwareDatetime, ConfigDict, Field, StringConstraints
 
 from tanuki.schema.base import Schema
+
+SkillFileVersion = AwareDatetime | Literal["new"]
 
 SkillName = Annotated[
     str,

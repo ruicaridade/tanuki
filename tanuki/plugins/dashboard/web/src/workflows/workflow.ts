@@ -1,6 +1,7 @@
 import {
   botPath,
   editable,
+  WorkflowOrigin,
   label,
   request,
   type Bot,
@@ -10,12 +11,33 @@ import {
   type Workflow,
   type Workspace,
 } from '../api'
+import { systemRule } from '../extensions/systemRules'
+
+export const statusOf = (workflow: Workflow, workspace: Workspace, bot: Bot) => {
+  if (workflow.draft) {
+    return 'Draft'
+  }
+  const { event_type, expires_at } = workflow.subscription
+  const trigger = workspace.triggers.find((option) => option.event_type === event_type)
+  if (!trigger) {
+    return 'Trigger unavailable'
+  }
+  if (expires_at && Date.parse(expires_at) <= Date.now()) {
+    return 'Expired'
+  }
+  return trigger.requires_connection && !bot.connections.includes(trigger.plugin)
+    ? 'Needs connection'
+    : 'Active'
+}
+
 export const schedule = 'schedules.trigger.fired'
 export const defaultPositions = [0, 80, 400, 0, 800, 80]
 export const titleOf = (workflow: Workflow) =>
-  workflow.layout?.title ??
-  workflow.subscription.instruction?.slice(0, 64) ??
-  label(workflow.subscription.event_type)
+  workflow.subscription.origin === WorkflowOrigin.System
+    ? systemRule(workflow.subscription).title
+    : (workflow.layout?.title ??
+      workflow.subscription.instruction?.slice(0, 64) ??
+      label(workflow.subscription.event_type))
 export const run = (bot: Bot, id: string) =>
   request<{ event_id: string }>('/plugins/schedules' + botPath(bot) + '/' + id + '/runs', 'POST')
 export const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']

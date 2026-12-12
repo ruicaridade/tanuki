@@ -154,7 +154,10 @@ async def delete_grant(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.get(
+connection_router = APIRouter()
+
+
+@connection_router.get(
     "/{name}/connections",
     responses={
         status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
@@ -169,7 +172,7 @@ async def list_bot_connections(
     return found
 
 
-@router.put(
+@connection_router.put(
     "/{name}/connections/{plugin}",
     responses={
         status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
@@ -191,7 +194,7 @@ async def put_bot_connection(
     return assigned
 
 
-@router.delete(
+@connection_router.delete(
     "/{name}/connections/{plugin}",
     status_code=status.HTTP_204_NO_CONTENT,
     responses={
@@ -205,6 +208,9 @@ async def delete_bot_connection(
     await connections.unassign(bot=bot, plugin=plugin, unassigned_by=user.id)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+router.include_router(connection_router)
 
 
 @router.get(

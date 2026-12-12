@@ -5,12 +5,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.lib.events import EventStore
 from tanuki.lib.hooks import HookContext
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
+from tanuki.lib.plugin import WorkflowDestination
+from tanuki.lib.registry import PluginRegistry
 from tanuki.models.subscription import Subscription
 from tanuki.plugins.dashboard import queries, triggers
 from tanuki.plugins.dashboard.events import NotificationDelivered, StepBlocked, StepCompleted, StepReady
 from tanuki.plugins.dashboard.models import WorkflowLayout
 from tanuki.plugins.dashboard.schema import AgentStep, ConnectedStep, OutputStep
 from tanuki.proto import BotAccessProtocol, IdentityProtocol
+from tanuki.queries.bot import find_bot_by_id
 from tanuki.queries.subscription import find_subscription
 from tanuki.queries.user import find_user
 from tanuki.schema.access import BotAccessLevel
@@ -60,6 +63,10 @@ async def _authorized(
         return None
     bots = await queries.list_workflow_bots(db=context.db, bot_ids=bot_ids)
     levels = await access.levels(bots=bots, user_id=subscription.created_by_user_id)
+    if any(output.delivery == "plugin" for output in layout.graph.outputs) and any(
+        levels.get(identifier) != BotAccessLevel.OWNER for identifier in bot_ids
+    ):
+        return None
     if any(
         levels.get(identifier) not in {BotAccessLevel.EDIT, BotAccessLevel.OWNER} for identifier in bot_ids
     ):
@@ -161,7 +168,51 @@ async def _locate(event: BotTurnCompleted, context: HookContext) -> tuple[UUID, 
     return ready.workflow_id, ready.run_id, ready.step_id
 
 
-async def advance(event: BotTurnCompleted, context: HookContext, access: BotAccessProtocol) -> None:
+async def _deliver(
+    *,
+    context: HookContext,
+    plugins: PluginRegistry,
+    subscription: Subscription,
+    run_id: UUID,
+    target: OutputStep,
+    results: tuple[UUID, ...],
+) -> None:
+    observer = plugins.observer(event_type=subscription.event_type)
+    destination = plugins.plugins.get(target.plugin)
+    origin = await context.store.get_event(db=context.db, event_id=run_id)
+    bot = await find_bot_by_id(db=context.db, bot_id=subscription.bot_id)
+    if (
+        bot
+        and observer
+        and observer.supports_external_delivery
+        and isinstance(destination, WorkflowDestination)
+        and origin
+        and origin.type == subscription.event_type
+    ):
+        text = await result_text(store=context.store, db=context.db, results=results)
+        if text is not None and text.strip():
+            source = await observer.related_event(events=context.events, event=origin, bot=bot)
+            request = await destination.plan_delivery(
+                events=context.events, bot=bot, target=target.target, text=text, source=source
+            )
+            if request:
+                key = f"{request.type}:{subscription.id}:{run_id}:{target.id}"
+                await context.events.emit(event=request.model_copy(update={"key": key}))
+                return
+
+    await context.events.emit(
+        event=StepBlocked(
+            key=f"{StepBlocked.type}:{subscription.id}:{run_id}:{target.id}",
+            bot_id=subscription.bot_id,
+            workflow_id=subscription.id,
+            step_id=target.id,
+        )
+    )
+
+
+async def advance(
+    event: BotTurnCompleted, context: HookContext, access: BotAccessProtocol, plugins: PluginRegistry
+) -> None:
     location = await _locate(event=event, context=context)
     if location is None:
         return
@@ -213,6 +264,15 @@ async def advance(event: BotTurnCompleted, context: HookContext, access: BotAcce
                 continue
             await _dispatch(
                 context=context, subscription=subscription, run_id=run_id, step=target, results=results
+            )
+        elif isinstance(target, OutputStep) and target.delivery == "plugin":
+            await _deliver(
+                context=context,
+                plugins=plugins,
+                subscription=subscription,
+                run_id=run_id,
+                target=target,
+                results=results,
             )
         elif (
             isinstance(target, OutputStep)

@@ -4,7 +4,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
 from typing import Annotated, ClassVar, override
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx2
 from fastapi import Depends, Request, Response, status
@@ -115,6 +115,7 @@ class GoogleDrivePlugin(
 ):
     name: ClassVar[str] = PLUGIN_NAME
     supports_origin_delivery: ClassVar[bool] = False
+    supports_external_delivery: ClassVar[bool] = True
     schedules: ClassVar[tuple[Schedule, ...]] = (Schedule(name=SYNC, cron="0 0 * * * *"),)
     http: httpx2.AsyncClient | None = None
     verifier: GooglePushVerifier | None = None
@@ -177,6 +178,23 @@ class GoogleDrivePlugin(
             self.tokens = None
             requests.removeFilter(redaction)
             parser.setLevel(parser_level)
+
+    @override
+    async def check_connection(
+        self, credential: GoogleDriveCredential, settings: GoogleDriveSettings
+    ) -> None:
+        if self.http is None:
+            raise PluginRegistrationError("Google Drive has not started")
+        account = GoogleServiceAccount(
+            connection_id=uuid4(),
+            credential=credential,
+            subject=settings.subject,
+            scope=READ_SCOPE if settings.read_only else WRITE_SCOPE,
+        )
+        client = GoogleWorkspaceClient(
+            http=self.http, tokens=GoogleTokens(token_url=self.oauth_url, margin=TOKEN_SLACK), account=account
+        )
+        await client.list_files(query="trashed = false", drive=None, order_by=None, limit=1)
 
     @asynccontextmanager
     @override
@@ -249,6 +267,21 @@ class GoogleDrivePlugin(
 
     @override
     async def initiator(self, db: AsyncSession, event: Event) -> TurnInitiator | None:
+        return None
+
+    @override
+    async def related_event(self, events: EventSink, event: Event, bot: Bot) -> Event | None:
+        if not isinstance(event, GoogleDriveChange):
+            return None
+        for kind in (GoogleDriveFileUploaded, GoogleDocCreated):
+            key = f"{kind.type}:{event.connection_id}:{event.file_id}"
+            creation = await events.store.find_event(db=events.db, key=key)
+            if (
+                isinstance(creation, (GoogleDriveFileUploaded, GoogleDocCreated))
+                and creation.bot_id == bot.id
+                and creation.source_id
+            ):
+                return await events.store.get_event(db=events.db, event_id=creation.source_id)
         return None
 
     @override

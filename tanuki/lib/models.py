@@ -13,6 +13,13 @@ class ModelPrice:
     output: Decimal
     cache_read: Decimal
     cache_write: Decimal
+    long_context: LongContextPrice | None = None
+
+
+@dataclass(frozen=True)
+class LongContextPrice:
+    above_input_tokens: int
+    price: ModelPrice
 
 
 @dataclass(frozen=True)
@@ -30,3 +37,4 @@ class ModelChoice:
     best_for: str
     alternatives: tuple[BotModelAlternative, ...]
     price: ModelPrice | None = field(default=None, kw_only=True)
+    deprecated: bool = field(default=False, kw_only=True)

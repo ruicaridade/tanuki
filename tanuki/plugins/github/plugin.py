@@ -102,6 +102,12 @@ class GithubPlugin(IntegrationPlugin[GithubCredential, GithubConnectionSettings,
     def routers(self) -> list[APIRouter]:
         return [create_router(setup=self.setup, owner=lambda: self._settings().owner)]
 
+    @override
+    async def check_connection(
+        self, credential: GithubCredential, settings: GithubConnectionSettings
+    ) -> None:
+        await self._started().find_installation(credential=credential, owner=settings.owner)
+
     @asynccontextmanager
     @override
     async def integrate(

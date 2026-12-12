@@ -18,6 +18,8 @@ Drive tools work without notifications. To let bots subscribe to changes, config
 }
 ```
 
+Expose only the exact integration path `/events/google_drive` on the public API host. When using the bundled Ingress, add `google_drive` to `ingress.eventPlugins`. Keep the dashboard and management routes private. A push must identify exactly one configured subscription and carry a Google-signed token for its audience and verified service account.
+
 ## Verify delivery
 
 Ask a connected bot to watch one folder. Have it check the watch status, then add a file from a different account. Confirm one turn runs and the requested result reaches the agreed destination. A folder watch covers direct children. Drive events have no automatic reply destination.

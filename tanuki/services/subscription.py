@@ -14,7 +14,7 @@ from tanuki.models.subscription import Subscription
 from tanuki.proto import SubscriptionCatalogProtocol, SubscriptionManageProtocol
 from tanuki.queries import subscription as subscriptions
 from tanuki.schema.events.bot import BotSubscriptionCreated, BotSubscriptionDeleted, TurnDelivery
-from tanuki.schema.subscription import SubscriptionCreate
+from tanuki.schema.subscription import SubscriptionCreate, SubscriptionOrigin
 
 
 class SubscriptionService(SubscriptionManageProtocol):
@@ -25,17 +25,27 @@ class SubscriptionService(SubscriptionManageProtocol):
 
     @override
     async def subscribe(
-        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+        self,
+        bot: Bot,
+        draft: SubscriptionCreate,
+        created_by: str,
+        created_by_user_id: UUID | None,
+        origin: SubscriptionOrigin = SubscriptionOrigin.USER,
     ) -> Subscription:
         await self._validate(bot=bot, draft=draft)
 
         return await self.create_managed_subscription(
-            bot=bot, draft=draft, created_by=created_by, created_by_user_id=created_by_user_id
+            bot=bot, draft=draft, created_by=created_by, created_by_user_id=created_by_user_id, origin=origin
         )
 
     @override
     async def ensure_subscription(
-        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+        self,
+        bot: Bot,
+        draft: SubscriptionCreate,
+        created_by: str,
+        created_by_user_id: UUID | None,
+        origin: SubscriptionOrigin = SubscriptionOrigin.USER,
     ) -> None:
         if await subscriptions.exists_matching_subscription(
             db=self.db, bot_id=bot.id, event_type=draft.event_type, event_filter=draft.filter
@@ -43,7 +53,7 @@ class SubscriptionService(SubscriptionManageProtocol):
             return
 
         await self.create_managed_subscription(
-            bot=bot, draft=draft, created_by=created_by, created_by_user_id=created_by_user_id
+            bot=bot, draft=draft, created_by=created_by, created_by_user_id=created_by_user_id, origin=origin
         )
 
     @override
@@ -60,6 +70,9 @@ class SubscriptionService(SubscriptionManageProtocol):
 
         if subscription is None or subscription.bot_id != bot.id:
             raise SubscriptionNotFoundError(subscription_id=subscription_id)
+
+        if subscription.origin == SubscriptionOrigin.SYSTEM:
+            raise SubscriptionRefusedError(reason="System rules are read-only.")
 
         event_type = subscription.event_type
         await subscriptions.delete_subscription(db=self.db, subscription=subscription)
@@ -82,7 +95,12 @@ class SubscriptionService(SubscriptionManageProtocol):
 
     @override
     async def create_managed_subscription(
-        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+        self,
+        bot: Bot,
+        draft: SubscriptionCreate,
+        created_by: str,
+        created_by_user_id: UUID | None,
+        origin: SubscriptionOrigin = SubscriptionOrigin.USER,
     ) -> Subscription:
         created = await subscriptions.create_subscription(
             db=self.db,
@@ -90,6 +108,7 @@ class SubscriptionService(SubscriptionManageProtocol):
             event_type=draft.event_type,
             event_filter=draft.filter,
             instruction=draft.instruction,
+            origin=origin,
             delivery=draft.delivery,
             created_by=created_by,
             created_by_user_id=created_by_user_id,

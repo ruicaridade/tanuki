@@ -3,7 +3,8 @@ import { SelectItem } from '@/components/ui/select'
 import { SelectField } from '@/ui/SelectField'
 import { Input } from '@/components/ui/input'
 import type { TriggerProps } from './registry'
-export const DriveTarget = ({ draft, update }: TriggerProps) => {
+import { DriveFolders } from './DriveFolders'
+export const DriveTarget = ({ draft, update, bot }: TriggerProps) => {
   const target = draft.conditions.find((c) => c.field === 'folder_id' || c.field === 'file_id')
   const field = target?.field ?? 'folder_id'
   const change = (key: string, value: string) =>
@@ -31,6 +32,9 @@ export const DriveTarget = ({ draft, update }: TriggerProps) => {
           onChange={(e) => change(field, e.target.value.trim())}
         />
       </Label>
+      {field === 'folder_id' && bot?.connections.includes('google_drive') && (
+        <DriveFolders key={bot.id} bot={bot} onSelect={(id) => change(field, id)} />
+      )}
       <p>Use the ID from the Google Drive link. Folder triggers apply to direct children only.</p>
     </>
   )

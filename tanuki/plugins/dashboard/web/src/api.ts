@@ -36,6 +36,7 @@ export type Workspace = {
   default_model: string
   tools: string[]
   plugins: string[]
+  destinations: Record<string, string>
   triggers: {
     plugin: string
     event_type: string
@@ -44,6 +45,7 @@ export type Workspace = {
     boolean_fields: string[]
     reply: boolean
     requires_connection: boolean
+    external_delivery: boolean
   }[]
 }
 export type Turn = {
@@ -77,7 +79,13 @@ export type Memory = {
   occurred_at: string
 }
 export type Condition = { field: string; operator: string; value: string | boolean | null }
+export enum WorkflowOrigin {
+  User = 'user',
+  Bot = 'bot',
+  System = 'system',
+}
 export type Subscription = {
+  origin: WorkflowOrigin
   id: string
   event_type: string
   instruction: string | null
@@ -95,12 +103,15 @@ export type AgentStep = Position & {
 }
 export type OutputStep = Position & {
   kind: 'output'
-  delivery: 'activity' | 'notification' | 'origin'
+  delivery: 'activity' | 'notification' | 'origin' | 'plugin'
+  plugin?: string
+  target?: string
   title: string
   inputs: string[]
 }
 export type WorkflowStep = (Position & { kind: 'trigger' }) | AgentStep | OutputStep
 export type Workflow = {
+  draft: boolean
   bot_id: string
   subscription: Subscription
   layout: {
@@ -170,6 +181,8 @@ export const client = new QueryClient({
     mutations: { retry: false },
   },
 })
+client.setQueryDefaults(['skillDraft'], { gcTime: Infinity })
+
 export const request = async <T>(url: string, method = 'GET', body?: unknown): Promise<T> => {
   const payload = body instanceof Blob ? body : body ? JSON.stringify(body) : undefined
   const response = await fetch(url, {
@@ -205,6 +218,7 @@ export const keys = {
   workflows: ['workflows'],
   turns: ['turns'],
   profile: (name: string) => ['profile', name],
+  skillDraft: (botId: string) => ['skillDraft', botId],
   skills: (botId: string) => ['skills', botId],
 }
 export const useWorkflows = (enabled: boolean) =>

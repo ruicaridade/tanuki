@@ -24,6 +24,7 @@ from tanuki.plugins.schedules.schema import (
 from tanuki.proto import BotAccessProtocol, SubscriptionManageProtocol
 from tanuki.queries import subscription as queries
 from tanuki.schema.access import BotAccessLevel
+from tanuki.schema.subscription import SubscriptionOrigin
 
 
 class WorkflowScheduleService(WorkflowScheduleProtocol):
@@ -43,10 +44,19 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
 
     @override
     async def create(
-        self, bot: Bot, draft: ScheduleCreate, actor_id: str, user_id: UUID | None
+        self,
+        bot: Bot,
+        draft: ScheduleCreate,
+        actor_id: str,
+        user_id: UUID | None,
+        origin: SubscriptionOrigin = SubscriptionOrigin.USER,
     ) -> ScheduleDetail:
         subscription = await self.subscriptions.subscribe(
-            bot=bot, draft=draft.subscription(), created_by=actor_id, created_by_user_id=user_id
+            bot=bot,
+            draft=draft.subscription(),
+            created_by=actor_id,
+            created_by_user_id=user_id,
+            origin=origin,
         )
         return ScheduleDetail(
             subscription_id=subscription.id, next_run=draft.next_after(after=subscription.created_at)

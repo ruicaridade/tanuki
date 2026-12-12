@@ -6,6 +6,7 @@ from tanuki.schema.subscription import (
     SubscriptionCreate,
     SubscriptionDelete,
     SubscriptionDetail,
+    SubscriptionOrigin,
     SubscriptionTypeListItem,
 )
 from tanuki.tools.base import Tool, ToolContext, tool
@@ -28,7 +29,7 @@ class SubscriptionTool(Tool):
     async def list_event_types(self) -> list[SubscriptionTypeListItem]:
         return self.catalog.subscribable_types()
 
-    @tool("List your subscriptions: the events that start a turn for you without anyone mentioning you.")
+    @tool("List the events that start a turn for you and who created each subscription.")
     async def list_subscriptions(self, context: ToolContext) -> list[SubscriptionDetail]:
         found = await self.subscriptions.list_subscriptions(bot=context.bot)
         return [SubscriptionDetail.model_validate(subscription) for subscription in found]
@@ -43,12 +44,16 @@ class SubscriptionTool(Tool):
         created = await self.subscriptions.subscribe(
             bot=context.bot,
             draft=draft,
+            origin=SubscriptionOrigin.BOT,
             created_by=context.actor_id,
             created_by_user_id=context.initiator_user_id,
         )
         return SubscriptionDetail.model_validate(created)
 
-    @tool("Remove one of your subscriptions.", level=BotAccessLevel.EDIT)
+    @tool(
+        "Remove a user-created or bot-created subscription. System rules are read-only.",
+        level=BotAccessLevel.EDIT,
+    )
     async def unsubscribe(self, context: ToolContext, target: SubscriptionDelete) -> list[SubscriptionDetail]:
         await self.subscriptions.unsubscribe(
             bot=context.bot,

@@ -17,7 +17,7 @@ from tanuki.plugins.slack.schema import (
 from tanuki.schema.error import ErrorDetail
 
 
-def create_router(services: Callable[..., Awaitable[SlackManagementProtocol]]) -> APIRouter:
+def management_router(services: Callable[..., Awaitable[SlackManagementProtocol]]) -> APIRouter:
     router = APIRouter(tags=["slack"])
 
     workspaces_dependency = Annotated[SlackWorkspaceProtocol, Depends(services)]
@@ -68,23 +68,6 @@ def create_router(services: Callable[..., Awaitable[SlackManagementProtocol]]) -
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @router.get(
-        "/oauth/callback",
-        response_class=RedirectResponse,
-        status_code=status.HTTP_303_SEE_OTHER,
-        responses={status.HTTP_400_BAD_REQUEST: {"model": ErrorDetail}},
-    )
-    async def finish_install(
-        state: str,
-        apps: apps_dependency,
-        db: Database,
-        code: str | None = None,
-        error: str | None = None,
-    ) -> RedirectResponse:
-        messages_url = await apps.install_app(state=state, code=code, error=error)
-        await db.commit()
-        return RedirectResponse(url=messages_url, status_code=status.HTTP_303_SEE_OTHER)
-
-    @router.get(
         "/bots/{name}/apps",
         responses={
             status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
@@ -111,5 +94,29 @@ def create_router(services: Callable[..., Awaitable[SlackManagementProtocol]]) -
         detail = await apps.connect_app(bot=bot, team_id=connection.team_id, reply=None)
         await db.commit()
         return detail
+
+    return router
+
+
+def create_router(services: Callable[..., Awaitable[SlackManagementProtocol]]) -> APIRouter:
+    router = management_router(services=services)
+    apps_dependency = Annotated[SlackAppProtocol, Depends(services)]
+
+    @router.get(
+        "/oauth/callback",
+        response_class=RedirectResponse,
+        status_code=status.HTTP_303_SEE_OTHER,
+        responses={status.HTTP_400_BAD_REQUEST: {"model": ErrorDetail}},
+    )
+    async def finish_install(
+        state: str,
+        apps: apps_dependency,
+        db: Database,
+        code: str | None = None,
+        error: str | None = None,
+    ) -> RedirectResponse:
+        messages_url = await apps.install_app(state=state, code=code, error=error)
+        await db.commit()
+        return RedirectResponse(url=messages_url, status_code=status.HTTP_303_SEE_OTHER)
 
     return router

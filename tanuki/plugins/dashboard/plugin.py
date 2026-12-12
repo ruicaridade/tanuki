@@ -2,16 +2,17 @@ from functools import partial
 from typing import ClassVar, override
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.dependencies import AccessDep, BotRegistryDep, IdentityDep, SubscriptionDep
+from tanuki.lib.dependencies import AccessDep, BotRegistryDep, IdentityDep, SubscriptionDep, get_admin_user
 from tanuki.lib.hooks import Hook, HookContext, HookSource, hook
 from tanuki.lib.injection import bind_hook
 from tanuki.lib.plugin import TurnSource
 from tanuki.models.bot import Bot
 from tanuki.plugins.dashboard import execution, queries, triggers
 from tanuki.plugins.dashboard.events import (
+    DraftDeleted,
     NotificationDelivered,
     StepBlocked,
     StepCompleted,
@@ -23,6 +24,8 @@ from tanuki.plugins.dashboard.events import (
 from tanuki.plugins.dashboard.router import router
 from tanuki.proto import BotRegistryProtocol, SubscriptionManageProtocol
 from tanuki.queries.subscription import find_subscription
+from tanuki.routers import bots as bot_routes
+from tanuki.routers import connections as connection_routes
 from tanuki.schema.access import TurnInitiator
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import BotDeleted, BotSubscriptionDeleted, BotTurnCompleted, BotTurnRequested
@@ -37,11 +40,15 @@ class DashboardPlugin(TurnSource, HookSource):
         ThreadCreated,
         ThreadUpdated,
         WorkflowSaved,
+        DraftDeleted,
         StepReady,
         StepBlocked,
         StepCompleted,
         NotificationDelivered,
     )
+
+    def __init__(self, management: tuple[APIRouter, ...] = ()) -> None:
+        self.management = management
 
     @override
     async def match(self, db: AsyncSession, event: Event) -> list[Hook]:
@@ -84,7 +91,12 @@ class DashboardPlugin(TurnSource, HookSource):
 
     @override
     def routers(self) -> list[APIRouter]:
-        return [router]
+        admin = APIRouter(dependencies=[Depends(get_admin_user)], include_in_schema=False)
+        admin.include_router(connection_routes.router)
+        admin.include_router(bot_routes.connection_router, prefix="/bots")
+        for extension in self.management:
+            admin.include_router(extension)
+        return [router, admin]
 
     @override
     async def initiator(self, db: AsyncSession, event: Event) -> TurnInitiator | None:
@@ -123,7 +135,9 @@ class DashboardPlugin(TurnSource, HookSource):
 
     @hook(BotTurnCompleted, name="advance", when=lambda event: event.origin_plugin is not None)
     async def advance(self, event: BotTurnCompleted, context: HookContext, access: AccessDep) -> None:
-        await execution.advance(event=event, context=context, access=access)
+        await execution.advance(
+            event=event, context=context, access=access, plugins=self.runtime.plugin_registry
+        )
 
     @hook(BotSubscriptionDeleted, name="forget_layout")
     async def forget_layout(

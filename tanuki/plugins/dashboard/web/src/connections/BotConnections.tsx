@@ -1,0 +1,86 @@
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Notice } from '@/ui/Notice'
+import { label, type Workspace, type Bot } from '../api'
+import { href } from '../navigation'
+import { ConnectBot } from './Assignments'
+import { SlackSetup } from './Slack'
+import { ConnectionIcon } from './ConnectionIcon'
+import { useConnections, useProviders } from './api'
+
+type Props = { bot: Bot; workspace: Workspace }
+export const BotConnections = ({ bot, workspace }: Props) => {
+  if (!workspace.user.admin) {
+    return (
+      <section className="grid gap-4">
+        <h2>Connections</h2>
+        {bot.connections.map((plugin) => (
+          <div key={plugin} className="flex items-center gap-3">
+            <ConnectionIcon plugin={plugin} />
+            {label(plugin)}
+            <Badge variant="secondary">Assigned</Badge>
+          </div>
+        ))}
+        <p className="text-sm text-muted-foreground">
+          {bot.connections.length ? '' : 'No named connections assigned. '}Ask an administrator to change
+          access or manage Slack apps.
+        </p>
+      </section>
+    )
+  }
+  return <ManageBot bot={bot} workspace={workspace} />
+}
+
+const ManageBot = ({ bot, workspace }: Props) => {
+  const providers = useProviders()
+  const connections = useConnections()
+  const [open, setOpen] = useState('')
+  if (!providers.data || !connections.data) {
+    return <Notice loading error={providers.error ?? connections.error} />
+  }
+  const rows = providers.data
+    .map(({ plugin }) => ({
+      plugin,
+      assigned: connections.data.find((item) => item.plugin === plugin && item.bots.includes(bot.name)),
+    }))
+    .sort(
+      (a, b) =>
+        Number(!!b.assigned) - Number(!!a.assigned) || label(a.plugin).localeCompare(label(b.plugin)),
+    )
+  return (
+    <div className="grid gap-5">
+      <div className="flex items-center gap-3 justify-between flex-wrap">
+        <h2>Connections</h2>
+        <Button variant="outline" size="sm" asChild>
+          <a href={href('connections')}>Manage workspace</a>
+        </Button>
+      </div>
+      <div className="divide-y rounded-xl border bg-card px-4">
+        {rows.map(({ plugin, assigned }) => (
+          <div key={plugin} className="flex items-center gap-3 py-4">
+            <ConnectionIcon plugin={plugin} />
+            <div className="grid min-w-0 flex-1">
+              <strong>{label(plugin)}</strong>
+              {assigned ? (
+                <a
+                  className="text-sm text-muted-foreground truncate hover:underline"
+                  href={href('connections', plugin, assigned.name)}
+                >
+                  {assigned.name}
+                </a>
+              ) : (
+                <small>Not connected</small>
+              )}
+            </div>
+            <Button variant="outline" size="sm" onClick={() => setOpen(plugin)}>
+              {assigned ? 'Manage' : 'Connect'}
+            </Button>
+          </div>
+        ))}
+      </div>
+      {open && <ConnectBot bot={bot} workspace={workspace} plugin={open} onClose={() => setOpen('')} />}
+      {workspace.plugins.includes('slack') && <SlackSetup bot={bot} />}
+    </div>
+  )
+}

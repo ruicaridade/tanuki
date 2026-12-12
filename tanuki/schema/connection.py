@@ -46,6 +46,7 @@ class ConnectionListItem(Schema):
 
 
 class ConnectionTypeListItem(Schema):
+    checkable: bool = False
     plugin: str
     description: str
     credential_schema: JsonObject

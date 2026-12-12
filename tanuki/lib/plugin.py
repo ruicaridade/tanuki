@@ -13,6 +13,7 @@ from pydantic_ai.toolsets import AbstractToolset
 from pydantic_ai.workspaces import WorkspaceBackend
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.errors.connection import ConnectionCheckError
 from tanuki.errors.plugin import PayloadTooLargeError
 from tanuki.lib.hooks import Hooks, Schedule
 from tanuki.lib.models import BotModel, ModelChoice
@@ -26,6 +27,7 @@ from tanuki.schema.subscription import SubscriptionCreate
 from tanuki.schema.turn import TurnInput
 
 if TYPE_CHECKING:
+    from tanuki.lib.events import EventSink
     from tanuki.lib.runtime import TanukiRuntime
     from tanuki.tools.base import Tool, ToolContext
 
@@ -101,7 +103,21 @@ class TurnSource(Plugin, ABC):
     async def initiator(self, db: AsyncSession, event: Event) -> TurnInitiator | None: ...
 
 
+class WorkflowDestination(Plugin, ABC):
+    target_hint: ClassVar[str]
+
+    @abstractmethod
+    async def plan_delivery(
+        self, events: EventSink, bot: Bot, target: str, text: str, source: Event | None
+    ) -> Event | None: ...
+
+
 class Observer(Plugin, ABC):
+    supports_external_delivery: ClassVar[bool] = False
+
+    async def related_event(self, events: EventSink, event: Event, bot: Bot) -> Event | None:
+        return None
+
     supports_origin_delivery: ClassVar[bool] = True
 
     @abstractmethod
@@ -142,10 +158,16 @@ class IntegrationPlugin[Credential: BaseModel, Settings: BaseModel, BotSettings:
     settings_model: type[Settings]
     bot_settings_model: type[BotSettings]
 
+    credential_bound_fields: ClassVar[tuple[str, ...]] = ()
+
+    async def check_connection(self, credential: Credential, settings: Settings) -> None:
+        raise ConnectionCheckError()
+
     def describe(self) -> ConnectionTypeListItem:
         return ConnectionTypeListItem(
             plugin=self.name,
             description=self.description,
+            checkable=type(self).check_connection is not IntegrationPlugin.check_connection,
             credential_schema=self.credential_model.model_json_schema(),
             settings_schema=self.settings_model.model_json_schema(),
             bot_settings_schema=self.bot_settings_model.model_json_schema(),

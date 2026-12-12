@@ -23,12 +23,19 @@ from tanuki.plugins.google_drive.schema import (
     GoogleDriveSearchDetail,
     GoogleDriveWatchListItem,
     GoogleSharedDriveListItem,
+    WordEdit,
+    WordEditDetail,
 )
 from tanuki.schema.subscription import SubscriptionFilter
 from tanuki.schema.turn import TurnInput
 
 
 class GoogleDriveReadProtocol(Protocol):
+    @abstractmethod
+    async def edit_word(
+        self, edit: WordEdit, workspace: WorkspaceBackend | None, author: str
+    ) -> WordEditDetail: ...
+
     @abstractmethod
     async def list_drives(self) -> list[GoogleSharedDriveListItem]: ...
 

@@ -20,9 +20,14 @@ async def exists_connection(db: AsyncSession, plugin: str, name: str) -> bool:
     return result.scalar_one()
 
 
-async def list_connections(db: AsyncSession) -> Sequence[Connection]:
-    result = await db.execute(select(Connection).order_by(Connection.plugin, Connection.name))
-    return result.scalars().all()
+async def list_connections(db: AsyncSession) -> Sequence[tuple[str, str, str | None]]:
+    result = await db.execute(
+        select(Connection.plugin, Connection.name, Bot.name)
+        .outerjoin(BotConnection, BotConnection.connection_id == Connection.id)
+        .outerjoin(Bot, Bot.id == BotConnection.bot_id)
+        .order_by(Connection.plugin, Connection.name, Bot.name)
+    )
+    return result.tuples().all()
 
 
 async def list_connected_bot_names(db: AsyncSession, connection_id: UUID) -> Sequence[str]:

@@ -13,6 +13,7 @@ import {
   type Workspace,
   type Workflow,
   dateTime,
+  WorkflowOrigin,
 } from '../api'
 import { go, href } from '../navigation'
 import { Button } from '@/components/ui/button'
@@ -23,6 +24,8 @@ import { arrange, place } from './graph'
 const Canvas = lazy(() => import('./Canvas').then((m) => ({ default: m.Canvas })))
 type Props = { workspace: Workspace; workflow?: Workflow }
 export const Editor = ({ workspace, workflow }: Props) => {
+  const back = () =>
+    workflow?.subscription.origin === WorkflowOrigin.Bot ? go('workflows', 'bot') : go('workflows')
   const [draft, setDraft] = useState(() => draftFor(workspace, workflow))
   const [revision, refit] = useState(0)
   const wide = useWideLayout()
@@ -63,11 +66,12 @@ export const Editor = ({ workspace, workflow }: Props) => {
   }
   const trigger = workspace.triggers.find((t) => t.event_type === draft.trigger)
   const save = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (saveDraft: boolean) => {
       if (!bot || !trigger || !primary) {
         throw new Error('Connect the trigger to an agent.')
       }
       if (
+        !saveDraft &&
         trigger.scope &&
         draft.conditions.some((c) => typeof c.value === 'string' && !c.value.trim())
       ) {
@@ -79,6 +83,9 @@ export const Editor = ({ workspace, workflow }: Props) => {
       for (const [index, step] of draft.steps.entries()) {
         if (step.kind !== 'trigger' && !step.inputs.length) {
           throw new Error('Connect step ' + (index + 1) + ' to an earlier step or remove it.')
+        }
+        if (!saveDraft && step.kind === 'output' && step.delivery === 'plugin' && !step.target?.trim()) {
+          throw new Error('Add a destination to step ' + (index + 1) + ' or save a draft.')
         }
         if (step.kind === 'agent' && !step.instruction.trim()) {
           throw new Error('Describe the task in step ' + (index + 1) + '.')
@@ -101,18 +108,17 @@ export const Editor = ({ workspace, workflow }: Props) => {
       ) {
         throw new Error('Keep just one reply to the original conversation.')
       }
-      if (trigger.requires_connection && !bot.connections.includes(trigger.plugin)) {
+      if (!saveDraft && trigger.requires_connection && !bot.connections.includes(trigger.plugin)) {
         throw new Error('The bot needs a connection to this plugin.')
       }
-      return request<Workflow>(
-        base + botPath(bot) + '/workflows',
-        'POST',
-        serialize(draft, primary, workflow),
-      )
+      return request<Workflow>(base + botPath(bot) + '/workflows', 'POST', {
+        ...serialize(draft, primary, workflow),
+        draft: saveDraft,
+      })
     },
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: keys.workflows })
-      go('workflows')
+      back()
     },
   })
   const execute = useMutation({
@@ -164,7 +170,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
           aria-label="Back to workflows"
           onClick={() => {
             if (!dirty || confirm('Discard unsaved changes?')) {
-              go('workflows')
+              back()
             }
           }}
         >
@@ -217,7 +223,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
             {list ? <Flow /> : <List />}
             <span className="max-sm:sr-only">{list ? 'Canvas' : 'List'}</span>
           </Button>
-          {workflow && draft.trigger === schedule && (
+          {workflow && !workflow.draft && draft.trigger === schedule && (
             <Button
               variant="outline"
               size="sm"
@@ -229,18 +235,34 @@ export const Editor = ({ workspace, workflow }: Props) => {
               <span className="max-sm:sr-only">Run now</span>
             </Button>
           )}
-          <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending}>
+          {(!workflow || workflow.draft) && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => save.mutate(true)}
+              disabled={save.isPending}
+            >
+              Save draft
+            </Button>
+          )}
+          <Button size="sm" onClick={() => save.mutate(false)} disabled={save.isPending}>
             <Check className="max-sm:hidden" />
             {save.isPending ? (
               'Saving…'
             ) : (
               <span>
-                Save<span className="max-sm:sr-only"> workflow</span>
+                {!workflow || workflow.draft ? 'Activate' : 'Save'}
+                <span className="max-sm:sr-only"> workflow</span>
               </span>
             )}
           </Button>
         </div>
       </div>
+      {workflow?.draft && (
+        <p className="border-b bg-muted px-5 py-2 text-sm" role="status">
+          Draft · This workflow won’t run until you activate it.
+        </p>
+      )}
       {(save.error || execute.error) && <Notice error={save.error ?? execute.error} />}
       {execute.isSuccess && (
         <p role="status" className="px-5 py-2">

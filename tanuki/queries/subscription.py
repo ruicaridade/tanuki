@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.subscription import Subscription
 from tanuki.schema.events.bot import TurnDelivery
-from tanuki.schema.subscription import SubscriptionFilter
+from tanuki.schema.subscription import SubscriptionFilter, SubscriptionOrigin
 
 
 async def list_active_subscriptions(
@@ -78,6 +78,7 @@ async def create_subscription(
     created_by: str,
     created_by_user_id: UUID | None,
     expires_at: datetime | None,
+    origin: SubscriptionOrigin = SubscriptionOrigin.USER,
 ) -> Subscription:
     subscription = Subscription(
         bot_id=bot_id,
@@ -85,6 +86,7 @@ async def create_subscription(
         filter=event_filter,
         instruction=instruction,
         delivery=delivery,
+        origin=origin,
         created_by=created_by,
         created_by_user_id=created_by_user_id,
         expires_at=expires_at,

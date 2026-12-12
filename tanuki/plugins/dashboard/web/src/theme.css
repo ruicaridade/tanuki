@@ -18,7 +18,7 @@
   --chart-4: #b22e6c;
   --chart-5: #00706f;
 }
-.dark,
+:root.dark,
 .dark [data-preview] {
   color-scheme: dark;
   --background: #121219;

@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { Checkbox } from '@/components/ui/checkbox'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import {
   Bell,
   Bot as Agent,
@@ -27,6 +27,9 @@ import { Conditions } from './Conditions'
 import { triggerEditor } from '../extensions/registry'
 import { Button } from '@/components/ui/button'
 import { canConnect, toggleInput, withoutStep } from './graph'
+const WorkflowSetup = lazy(() =>
+  import('../connections/WorkflowSetup').then((module) => ({ default: module.WorkflowSetup })),
+)
 export type StepProps = {
   step: WorkflowStep
   workspace: Workspace
@@ -111,10 +114,19 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                 update({
                   steps: draft.steps.map((s) => {
                     if (s.kind === 'output') {
-                      if (s.delivery === 'activity' || (automatic && s.delivery === 'notification')) {
+                      if (
+                        s.delivery === 'activity' ||
+                        (automatic && s.delivery === 'notification') ||
+                        (s.delivery === 'plugin' && nextTrigger.external_delivery)
+                      ) {
                         return s
                       }
-                      return { ...s, delivery: automatic ? 'notification' : 'activity' }
+                      return {
+                        ...s,
+                        delivery: automatic ? 'notification' : 'activity',
+                        plugin: '',
+                        target: '',
+                      }
                     }
                     if (s === primary && connected) {
                       return { ...s, bot_id: connected.id }
@@ -159,7 +171,11 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
               </details>
             )}
             {TriggerEditor ? (
-              <TriggerEditor draft={draft} update={update} />
+              <TriggerEditor
+                draft={draft}
+                update={update}
+                bot={workspace.user.admin ? bot : undefined}
+              />
             ) : (
               <>
                 <Conditions
@@ -285,11 +301,21 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                 triggers.
               </p>
             )}
-            {primary === step &&
-              trigger?.requires_connection &&
-              !bot?.connections.includes(trigger.plugin) && (
-                <p className="text-destructive">Choose a bot connected to {label(trigger.plugin)}.</p>
-              )}
+            {primary === step && trigger?.requires_connection && (
+              <>
+                {!bot?.connections.includes(trigger.plugin) && (
+                  <p className="text-destructive">
+                    Connect this bot to {label(trigger.plugin)} before activation. You can save a draft
+                    now.
+                  </p>
+                )}
+                {workspace.user.admin && bot && (
+                  <Suspense fallback={null}>
+                    <WorkflowSetup bot={bot} workspace={workspace} plugin={trigger.plugin} />
+                  </Suspense>
+                )}
+              </>
+            )}
           </>
         )}
         {step.kind === 'output' && (
@@ -297,11 +323,21 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
             <Label>
               Delivery
               <SelectField
-                value={step.delivery}
+                value={step.delivery === 'plugin' ? 'plugin:' + step.plugin : step.delivery}
                 onValueChange={(value) =>
-                  replace({ ...step, delivery: value as OutputStep['delivery'] })
+                  replace(
+                    value.startsWith('plugin:')
+                      ? { ...step, delivery: 'plugin', plugin: value.slice(7), target: '' }
+                      : { ...step, delivery: value as OutputStep['delivery'], plugin: '', target: '' },
+                  )
                 }
               >
+                {trigger?.external_delivery &&
+                  Object.keys(workspace.destinations).map((name) => (
+                    <SelectItem key={name} value={'plugin:' + name}>
+                      {label(name)}
+                    </SelectItem>
+                  ))}
                 {automated && <SelectItem value="notification">Dashboard notification</SelectItem>}
                 {(reply || step.delivery === 'origin') && (
                   <SelectItem disabled={!reply} value="origin">
@@ -313,7 +349,28 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                 </SelectItem>
               </SelectField>
             </Label>
-            {step.delivery === 'notification' ? (
+            {step.delivery === 'plugin' && step.plugin ? (
+              <>
+                <Label>
+                  {label(step.plugin)} destination
+                  <Input
+                    value={step.target ?? ''}
+                    maxLength={500}
+                    onChange={(event) => replace({ ...step, target: event.target.value })}
+                  />
+                </Label>
+                <p>{workspace.destinations[step.plugin]}</p>
+                {workspace.user.admin && bot && step.plugin === 'slack' && (
+                  <Suspense fallback={null}>
+                    <WorkflowSetup bot={bot} workspace={workspace} plugin={step.plugin} />
+                  </Suspense>
+                )}
+                <p>
+                  Only bot owners can activate this output. Everyone at the destination will see the full
+                  result.
+                </p>
+              </>
+            ) : step.delivery === 'notification' ? (
               <>
                 <Label>
                   Notification title

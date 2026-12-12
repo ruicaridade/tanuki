@@ -26,6 +26,9 @@ class DashboardProtocol(Protocol):
     async def workflows(self, user: User) -> list[WorkflowDetail]: ...
 
     @abstractmethod
+    async def discard(self, bot: Bot, user: User, draft_id: UUID) -> None: ...
+
+    @abstractmethod
     async def save(self, bot: Bot, user: User, draft: WorkflowCreate) -> WorkflowDetail: ...
 
     @abstractmethod

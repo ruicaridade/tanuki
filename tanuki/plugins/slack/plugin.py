@@ -1,4 +1,5 @@
 import logging
+import re
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import timedelta
@@ -9,6 +10,7 @@ import httpx2
 from aiohttp import ClientSession
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 from slack_sdk.web.async_client import AsyncWebClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,7 +26,15 @@ from tanuki.lib.dependencies import (
 from tanuki.lib.events import EventSink
 from tanuki.lib.hooks import HookContext, hook
 from tanuki.lib.injection import inject
-from tanuki.lib.plugin import EventSource, Ingress, Observer, PluginTurn, TurnSource, read_body
+from tanuki.lib.plugin import (
+    EventSource,
+    Ingress,
+    Observer,
+    PluginTurn,
+    TurnSource,
+    WorkflowDestination,
+    read_body,
+)
 from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.secrets import SecretSeal
@@ -32,7 +42,7 @@ from tanuki.lib.state import CurrentRuntime
 from tanuki.models.bot import Bot
 from tanuki.plugins.slack.api import HTTP_LOGGER, SDK_LOGGER, SlackApiService, SlackFileUrlFilter
 from tanuki.plugins.slack.client import create_slack_client
-from tanuki.plugins.slack.errors import SlackEventError, SlackOriginMissingError
+from tanuki.plugins.slack.errors import SlackEventError, SlackOriginMissingError, SlackTargetError
 from tanuki.plugins.slack.events import (
     DIRECT_CHANNEL,
     PLUGIN_NAME,
@@ -60,7 +70,12 @@ from tanuki.plugins.slack.proto import (
     SlackWorkspaceProtocol,
 )
 from tanuki.plugins.slack.router import create_router
-from tanuki.plugins.slack.schema import SlackChallengeDetail, SlackEventCallback, SlackUrlVerification
+from tanuki.plugins.slack.schema import (
+    SlackChallengeDetail,
+    SlackEventCallback,
+    SlackMessageCreate,
+    SlackUrlVerification,
+)
 from tanuki.plugins.slack.service import SlackService, slack_app_key
 from tanuki.plugins.slack.tools import SlackAppTool, SlackTool
 from tanuki.schema.access import TurnInitiator
@@ -147,7 +162,40 @@ async def get_turn_tools(
     return intake, [SlackTool(messenger=messenger), SlackAppTool(registry=bots, access=access, apps=apps)]
 
 
-class SlackPlugin(EventSource, TurnSource, Observer):
+class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination):
+    target_hint: ClassVar[str] = (
+        "Paste an app.slack.com/client link or T…/C… with an optional /thread timestamp. "
+        "A matching source thread in this channel is reused."
+    )
+
+    @override
+    async def plan_delivery(
+        self, events: EventSink, bot: Bot, target: str, text: str, source: Event | None
+    ) -> SlackMessageRequested | None:
+        match = re.fullmatch(
+            r"(?:https://app[.]slack[.]com/client/)?([TE][A-Z0-9]+)/([CG][A-Z0-9]+)(?:/([0-9]+[.][0-9]+))?/?",
+            target,
+        )
+        if not match:
+            return None
+        team, channel, thread = match.groups()
+        if (
+            not thread
+            and isinstance(source, SlackMessageReceived)
+            and source.team_id == team
+            and source.channel_id == channel
+        ):
+            thread = source.thread_root
+        try:
+            draft = SlackMessageCreate(team_id=team, channel_id=channel, thread_ts=thread, text=text)
+        except ValidationError:
+            return None
+        async with inject(provider=get_slack, runtime=self.runtime, events=events) as messenger:
+            try:
+                return await messenger.plan_message(bot=bot, draft=draft, origin=None, initiator_user_id=None)
+            except SlackTargetError:
+                return None
+
     name: ClassVar[str] = PLUGIN_NAME
     events: ClassVar[tuple[type[Event], ...]] = (
         SlackMessageReceived,

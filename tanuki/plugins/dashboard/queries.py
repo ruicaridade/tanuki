@@ -18,6 +18,7 @@ from tanuki.plugins.dashboard.models import ChatThread, WorkflowLayout
 from tanuki.plugins.dashboard.schema import WorkflowMetadata
 from tanuki.schema.events.api import ApiMessageReceived
 from tanuki.schema.events.bot import TURN_OUTCOMES, BotTurnCompleted, BotTurnRequested
+from tanuki.schema.subscription import SubscriptionDetail
 
 
 async def list_connections(db: AsyncSession, bot_ids: Sequence[UUID]) -> Sequence[tuple[UUID, str]]:
@@ -48,11 +49,23 @@ async def find_subscription_for_update(db: AsyncSession, subscription_id: UUID) 
     return result.scalar_one_or_none()
 
 
-async def create_layout(db: AsyncSession, subscription: Subscription, layout: WorkflowMetadata) -> None:
+async def list_drafts(db: AsyncSession, bot_ids: list[UUID]) -> Sequence[WorkflowLayout]:
+    statement = (
+        select(WorkflowLayout)
+        .where(WorkflowLayout.bot_id.in_(bot_ids), WorkflowLayout.draft.is_not(None))
+        .order_by(WorkflowLayout.subscription_id.desc())
+    )
+    return (await db.scalars(statement)).all()
+
+
+async def create_layout(
+    db: AsyncSession, subscription: Subscription | SubscriptionDetail, bot_id: UUID, layout: WorkflowMetadata
+) -> None:
     db.add(
         WorkflowLayout(
             subscription_id=subscription.id,
-            bot_id=subscription.bot_id,
+            bot_id=bot_id,
+            draft=subscription if isinstance(subscription, SubscriptionDetail) else None,
             title=layout.title,
             graph=layout.graph,
             positions=layout.positions,
@@ -68,7 +81,11 @@ async def delete_layout(db: AsyncSession, subscription_id: UUID) -> None:
 
 
 async def delete_bot_layouts(db: AsyncSession, bot_id: UUID) -> None:
-    await db.execute(delete(WorkflowLayout).where(WorkflowLayout.bot_id == bot_id))
+    dependent_draft = and_(
+        WorkflowLayout.draft.is_not(None),
+        cast(WorkflowLayout.graph, JSONB).contains({"steps": [{"bot_id": str(bot_id)}]}),
+    )
+    await db.execute(delete(WorkflowLayout).where(or_(WorkflowLayout.bot_id == bot_id, dependent_draft)))
     await db.flush()
 
 

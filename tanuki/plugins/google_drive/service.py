@@ -4,8 +4,10 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from functools import partial
 from typing import override
+from uuid import uuid7
 from xml.etree.ElementTree import ParseError
 
+import anyio.to_process
 import anyio.to_thread
 from pydantic_ai.workspaces import WorkspaceBackend
 from pypdf.errors import PyPdfError
@@ -50,7 +52,10 @@ from tanuki.plugins.google_drive.schema import (
     GoogleDriveSearch,
     GoogleDriveSearchDetail,
     GoogleSharedDriveListItem,
+    WordEdit,
+    WordEditDetail,
 )
+from tanuki.plugins.google_drive.word import edit_docx
 from tanuki.plugins.google_drive.workspace import DriveWorkspace
 
 GOOGLE_PREFIX = "application/vnd.google-apps."
@@ -151,6 +156,20 @@ class GoogleDriveService(GoogleDriveReadProtocol, GoogleDriveWriteProtocol):
         self.client = client
         self.allowed = frozenset(drives)
         self.all_drives = all_drives
+
+    @override
+    async def edit_word(
+        self, edit: WordEdit, workspace: WorkspaceBackend | None, author: str
+    ) -> WordEditDetail:
+        source = DriveWorkspace(backend=workspace)
+        _, data = await source.read(path=edit.path, limit=PARSE_LIMIT)
+        revised = await anyio.to_process.run_sync(edit_docx, data, edit, author)
+        path = await source.write(path=f"edited-{uuid7()}.docx", data=revised)
+        return WordEditDetail(
+            path=path,
+            replacements=sum(change.occurrences for change in edit.replacements),
+            tracked=edit.tracked,
+        )
 
     @override
     async def list_drives(self) -> list[GoogleSharedDriveListItem]:
