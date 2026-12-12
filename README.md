@@ -4,7 +4,7 @@ Tanuki lets teams create AI bots by describing what they need in Slack or throug
 
 ## Setup
 
-Install [uv](https://docs.astral.sh/uv/), Node.js and Docker. Run `make setup` to install dependencies and create `.env`. Configure credentials for the [plugins you enable](tanuki/main.py), including a model provider.
+Install [uv](https://docs.astral.sh/uv/), Node.js 24 and Docker. Run `make setup` to install dependencies and create `.env`. Configure credentials for the [plugins you enable](tanuki/main.py), including a model provider.
 
 ## Deploy
 
@@ -31,4 +31,4 @@ make migrate
 make run
 ```
 
-Run `make check` with Docker and Helm installed.
+Open the [dashboard](tanuki/plugins/dashboard/README.md) at `http://127.0.0.1:7434/plugins/dashboard/`. Run `make check` with Docker and Helm installed.

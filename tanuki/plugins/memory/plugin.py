@@ -3,12 +3,14 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import ClassVar, override
 
+from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.hooks import HookContext, hook
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
 from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.prompts import render, template_environment
+from tanuki.plugins.memory.router import router
 from tanuki.plugins.memory.schema import PLUGIN_NAME
 from tanuki.plugins.memory.service import MemoryService
 from tanuki.plugins.memory.tools import MemoryTool
@@ -23,6 +25,10 @@ RECALL_TOOLS = frozenset(MemoryTool.specs)
 
 class MemoryPlugin(Plugin):
     name: ClassVar[str] = PLUGIN_NAME
+
+    @override
+    def routers(self) -> list[APIRouter]:
+        return [router]
 
     @asynccontextmanager
     @override

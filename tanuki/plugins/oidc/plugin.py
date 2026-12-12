@@ -3,11 +3,12 @@ from contextlib import asynccontextmanager
 from typing import ClassVar, override
 
 from aiohttp import ClientSession, ClientTimeout
-from fastapi import Request
+from fastapi import APIRouter, Request
 
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.plugin import IdentitySource
 from tanuki.lib.runtime import TanukiRuntime
+from tanuki.plugins.oidc.router import create_router
 from tanuki.plugins.oidc.service import PLUGIN_NAME, OidcVerifier, read_bearer
 from tanuki.plugins.oidc.settings import OidcSettings
 from tanuki.schema.identity import VerifiedIdentity
@@ -18,6 +19,10 @@ AUTHORIZATION_HEADER = "Authorization"
 class OidcPlugin(IdentitySource):
     name: ClassVar[str] = PLUGIN_NAME
     verifier: OidcVerifier | None = None
+
+    @override
+    def routers(self) -> list[APIRouter]:
+        return [create_router(settings=lambda: self.verifier.settings if self.verifier else None)]
 
     @asynccontextmanager
     @override

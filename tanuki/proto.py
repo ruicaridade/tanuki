@@ -183,6 +183,9 @@ class BotAccessProtocol(Protocol):
     async def owner_emails(self, bot: Bot) -> list[str]: ...
 
     @abstractmethod
+    async def levels(self, bots: Sequence[Bot], user_id: UUID | None) -> Mapping[UUID, BotAccessLevel]: ...
+
+    @abstractmethod
     async def accessible(self, bots: Sequence[Bot], user_id: UUID | None) -> list[Bot]: ...
 
     @abstractmethod

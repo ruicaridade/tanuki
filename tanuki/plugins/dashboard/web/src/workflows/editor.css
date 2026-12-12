@@ -1,0 +1,179 @@
+.editor-page {
+  height: calc(100dvh - var(--bar));
+  display: flex;
+  flex-direction: column;
+}
+.editor-bar {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: var(--sidebar);
+  border-bottom: 1px solid var(--border);
+  padding: 15px 22px;
+}
+.editor-bar input:not([type='checkbox']) {
+  flex: 1 1 180px;
+  max-width: 380px;
+  background: transparent;
+  font-size: 1rem;
+  font-weight: 590;
+  border-color: transparent;
+}
+.editor-bar input:hover {
+  border-color: var(--border);
+}
+.canvas {
+  flex: 1;
+  min-height: 300px;
+  background: var(--bg);
+}
+.canvas .react-flow {
+  --xy-edge-stroke-default: var(--primary);
+  --xy-edge-stroke-width-default: 2.5;
+  --xy-connectionline-stroke-default: var(--primary);
+  --xy-controls-button-background-color-default: var(--card);
+  --xy-controls-button-color-default: var(--ink);
+  --xy-controls-button-border-color-default: var(--border);
+  --xy-controls-button-background-color-hover-default: var(--accent);
+}
+.canvas .react-flow__controls {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.canvas .react-flow__controls-button {
+  width: 36px;
+  height: 36px;
+}
+.canvas .react-flow__edge path:first-child {
+  stroke-dasharray: 6 6;
+}
+.canvas .react-flow__edge:hover path:first-child {
+  stroke: var(--danger);
+}
+.canvas .react-flow__handle {
+  width: 17px;
+  height: 17px;
+  background: var(--primary);
+  border: 4px solid var(--card);
+  box-shadow: 0 0 0 2px var(--primary);
+}
+.canvas .react-flow__node.selected .step {
+  border-color: var(--primary);
+}
+.canvas-tip {
+  font-size: 0.75rem;
+  color: var(--muted);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  padding: 7px 13px;
+}
+.canvas .react-flow__attribution {
+  background: var(--card);
+  color: var(--muted);
+}
+.step {
+  width: 306px;
+  box-shadow:
+    0 10px 32px #0002,
+    0 2px 6px #0001;
+  --tone: #e6a34d;
+}
+.step.agent {
+  width: 324px;
+  --tone: #b49cf4;
+}
+.step.output {
+  --tone: var(--primary);
+}
+.step-content {
+  display: grid;
+  gap: 13px;
+  padding: 16px;
+}
+.step-content p {
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+.step-content p:not(.text-danger) {
+  color: var(--muted);
+}
+.step-content label {
+  color: var(--muted);
+}
+.step-content input,
+.step-content select,
+.step-content textarea {
+  color: var(--ink);
+  font-size: 0.88rem;
+}
+.grip {
+  padding: 14px 17px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: grab;
+  border-bottom: 1px solid var(--border);
+}
+.grip:active {
+  cursor: grabbing;
+}
+.grip span {
+  display: grid;
+  place-items: center;
+  color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 16%, transparent);
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+.light .grip span {
+  color: var(--ink);
+}
+.step-list {
+  overflow: auto;
+  display: grid;
+  gap: 18px;
+  padding: 20px;
+  justify-items: center;
+  background: radial-gradient(var(--dot) 1px, transparent 1px) 0 0 / 20px 20px;
+}
+.step-list .step {
+  width: min(100%, 600px);
+  min-width: 0;
+}
+.step-list .grip {
+  cursor: default;
+}
+.step-list .grip > svg {
+  display: none;
+}
+@media (max-width: 1050px) {
+  .canvas .canvas-tip {
+    display: none;
+  }
+}
+@media (max-width: 767px) {
+  .editor-bar {
+    padding: 9px 12px;
+    gap: 6px;
+  }
+  .editor-bar input:not([type='checkbox']) {
+    flex-basis: 75%;
+    max-width: none;
+  }
+  .editor-bar button {
+    padding-inline: 9px;
+  }
+  .editor-bar > div {
+    gap: 6px;
+  }
+  .step-list {
+    padding: 14px;
+  }
+  .step-list .step-content :is(input, textarea, select) {
+    font-size: 16px;
+  }
+}

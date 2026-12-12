@@ -1,17 +1,22 @@
-.PHONY: setup db build images push run infra migrate migration lint format typecheck check
+.PHONY: setup db dashboard build images push run infra migrate migration lint format typecheck check
 
+DASHBOARD := tanuki/plugins/dashboard/web
 TAG ?= $(shell git rev-parse --short HEAD)
 
 setup:
 	uv sync --all-extras
 	npm ci --prefix infra
+	npm ci --prefix $(DASHBOARD)
 	uv run prek install
 	test -f .env || cp .env.example .env
 
 db:
 	docker compose up --detach --wait postgres
 
-build:
+dashboard:
+	npm run --prefix $(DASHBOARD) build
+
+build: dashboard
 	uv build
 	npm run --prefix infra build
 
@@ -24,7 +29,7 @@ push:
 	aws ecr get-login-password | docker login --username AWS --password-stdin "$${repository%%/*}" && \
 	docker buildx build --builder tanuki --platform linux/amd64,linux/arm64 --tag "$$repository:$(TAG)" --push .
 
-run:
+run: dashboard
 	uv run tanuki
 
 infra:
@@ -50,5 +55,6 @@ typecheck:
 	uv run ty check
 
 check:
+	npm run --prefix $(DASHBOARD) check
 	uv run prek run --all-files
 	scripts/check-migrations --workflows
