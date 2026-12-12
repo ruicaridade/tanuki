@@ -1,4 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" data-bounds="144 347 368 373">
-  <ellipse cx="168" cy="360" rx="24" ry="13" fill="#FF6F91" opacity="0.35"/>
-  <ellipse cx="344" cy="360" rx="24" ry="13" fill="#FF6F91" opacity="0.35"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="29" cy="84" rx="10" ry="5" fill="#FF8280"/><path d="M26 82L24 85M31 82L29 85M36 82L34 85" fill="none" stroke="#FFE4D9" stroke-width="1.7"/><g transform="translate(128 0) scale(-1 1)"><ellipse cx="29" cy="84" rx="10" ry="5" fill="#FF8280"/><path d="M26 82L24 85M31 82L29 85M36 82L34 85" fill="none" stroke="#FFE4D9" stroke-width="1.7"/></g></svg>

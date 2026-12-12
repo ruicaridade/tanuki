@@ -125,6 +125,7 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
                 fields=_fields(event_type=event_type),
             )
             for plugin in self.plugins.values()
+            if isinstance(plugin, Observer)
             for event_type in plugin.events
             if issubclass(event_type, Conversational)
         ]

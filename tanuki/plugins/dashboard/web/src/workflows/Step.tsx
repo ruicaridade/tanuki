@@ -1,0 +1,369 @@
+import { Card } from '@/components/ui/card'
+import { Label } from '@/components/ui/label'
+import { SelectItem } from '@/components/ui/select'
+import { SelectField } from '@/ui/SelectField'
+import { Textarea } from '@/components/ui/textarea'
+import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { cn } from '@/lib/utils'
+import { Checkbox } from '@/components/ui/checkbox'
+import { useState } from 'react'
+import {
+  Bell,
+  Bot as Agent,
+  Clock,
+  GripHorizontal,
+  ChevronRight,
+  Zap,
+  Trash2,
+  Plus,
+  Cable,
+} from 'lucide-react'
+import { label, modelName, type WorkflowStep, type OutputStep, type Workspace } from '../api'
+import { Portrait } from '../ui/Portrait'
+import { available, roots, schedule, type Draft } from './workflow'
+import { TriggerPicker } from './TriggerPicker'
+import { Conditions } from './Conditions'
+import { triggerEditor } from '../extensions/registry'
+import { Button } from '@/components/ui/button'
+import { canConnect, toggleInput, withoutStep } from './graph'
+export type StepProps = {
+  step: WorkflowStep
+  workspace: Workspace
+  draft: Draft
+  update: (changes: Partial<Draft>) => void
+  add: (kind: 'agent' | 'output', parent?: WorkflowStep) => void
+  full: boolean
+}
+export const Step = ({ step, workspace, draft, update, add, full }: StepProps) => {
+  const [showInputs, setShowInputs] = useState(step.kind !== 'trigger' && !step.inputs.length)
+  const trigger = workspace.triggers.find((t) => t.event_type === draft.trigger)
+  const TriggerEditor = trigger && !trigger.scope && triggerEditor(trigger.plugin)
+  const scheduled = draft.trigger === schedule
+  const automated = scheduled || trigger?.scope
+  const bots = available(workspace)
+  const id = step.kind
+  const primary = roots(draft.steps)[0]
+  const bot = bots.find((b) => b.id === (step.kind === 'agent' ? step.bot_id : primary?.bot_id))
+  const replace = (next: WorkflowStep) =>
+    update({ steps: draft.steps.map((s) => (s.id === next.id ? next : s)) })
+  const number = draft.steps.indexOf(step) + 1
+  const reply =
+    trigger?.reply &&
+    step.kind === 'output' &&
+    step.inputs.length === 1 &&
+    step.inputs[0] === primary?.id
+  const Icon = id === 'trigger' ? (scheduled ? Clock : Zap) : id === 'agent' ? Agent : Bell
+  return (
+    <Card
+      id={'step-' + step.id}
+      className={cn(
+        'min-w-0 scroll-m-5 gap-0 rounded-2xl py-0 shadow-md shadow-foreground/5 ',
+        id === 'agent' ? 'w-84' : 'w-80',
+      )}
+    >
+      <header className="grip flex cursor-grab items-center gap-2.5 rounded-t-2xl border-b bg-muted/40 px-4 py-3 active:cursor-grabbing">
+        <span
+          className={cn(
+            'grid size-8 place-items-center rounded-lg bg-current/10',
+            id === 'trigger' ? 'text-chart-1' : id === 'agent' ? 'text-chart-2' : 'text-chart-3',
+          )}
+        >
+          <Icon size={18} />
+        </span>
+        <h2 className="text-sm">{label(id)}</h2>
+        <span className="text-xs tabular-nums text-muted-foreground">#{number}</span>
+        <GripHorizontal className="ml-auto text-muted-foreground" size={20} />
+        {id !== 'trigger' && (
+          <Button
+            className="nodrag hover:text-destructive"
+            size="icon-sm"
+            variant="ghost"
+            aria-label={'Remove step ' + number}
+            onClick={() => {
+              if (
+                step.kind === 'agent' &&
+                step.instruction.trim() &&
+                !confirm('Remove this task and its connections?')
+              ) {
+                return
+              }
+              update({ steps: withoutStep(draft.steps, step.id) })
+            }}
+          >
+            <Trash2 />
+          </Button>
+        )}
+      </header>
+      <div className="nodrag nopan nowheel grid min-w-0 grid-cols-1 gap-3 p-4 [&_textarea]:font-normal [&_input]:font-normal [&_p]:text-xs [&_p]:leading-relaxed [&_p:not(.text-destructive)]:text-muted-foreground">
+        {id === 'trigger' && (
+          <>
+            <TriggerPicker
+              value={trigger}
+              options={workspace.triggers}
+              choose={(nextTrigger) => {
+                const next = nextTrigger.event_type
+                const automatic = next === schedule || nextTrigger.scope
+                const connected =
+                  nextTrigger.requires_connection && !bot?.connections.includes(nextTrigger.plugin)
+                    ? bots.find((b) => b.connections.includes(nextTrigger.plugin))
+                    : undefined
+                update({
+                  steps: draft.steps.map((s) => {
+                    if (s.kind === 'output') {
+                      if (s.delivery === 'activity' || (automatic && s.delivery === 'notification')) {
+                        return s
+                      }
+                      return { ...s, delivery: automatic ? 'notification' : 'activity' }
+                    }
+                    if (s === primary && connected) {
+                      return { ...s, bot_id: connected.id }
+                    }
+                    return s
+                  }),
+                  trigger: next,
+                  conditions: [],
+                  inConversation: false,
+                })
+              }}
+            />
+            {trigger?.scope && (
+              <p>
+                {trigger.scope === 'personal'
+                  ? 'Only your own activity can start this workflow.'
+                  : trigger.scope === 'bot'
+                    ? 'Watches bots you can edit.'
+                    : 'Watches workspace activity.'}{' '}
+                {draft.trigger.startsWith('bot.turn.') || trigger.scope === 'personal'
+                  ? 'Message text stays private.'
+                  : ''}
+              </p>
+            )}
+            {trigger?.scope && trigger.fields.length > 0 && (
+              <details className="group/fields text-xs text-muted-foreground">
+                <summary className="flex items-center gap-1">
+                  <ChevronRight className="group-open/fields:rotate-90" size={14} />
+                  Details sent to the agent
+                </summary>
+                <div className="mt-2 flex flex-wrap gap-1">
+                  {[
+                    'Event type',
+                    'Time',
+                    ...trigger.fields.map((f) => (f === 'bot_id' ? 'Bot ID' : label(f))),
+                  ].map((f) => (
+                    <Badge key={f} variant="secondary">
+                      {f}
+                    </Badge>
+                  ))}
+                </div>
+              </details>
+            )}
+            {TriggerEditor ? (
+              <TriggerEditor draft={draft} update={update} />
+            ) : (
+              <>
+                <Conditions
+                  trigger={trigger}
+                  bots={bots}
+                  workspace={workspace}
+                  conditions={draft.conditions}
+                  set={(conditions) => update({ conditions })}
+                />
+                {!trigger?.scope && (
+                  <Label className="flex cursor-pointer items-center gap-2 rounded-md p-1.5 text-xs hover:bg-muted">
+                    <Checkbox
+                      checked={draft.inConversation}
+                      onCheckedChange={(checked) => update({ inConversation: checked === true })}
+                    />
+                    Only in an active conversation
+                  </Label>
+                )}
+              </>
+            )}
+          </>
+        )}
+        {step.kind !== 'trigger' && (
+          <details
+            className="group/sources min-w-0 rounded-lg bg-muted/70 p-2.5 text-xs text-muted-foreground"
+            open={showInputs}
+            onToggle={(event) => setShowInputs(event.currentTarget.open)}
+          >
+            <summary
+              className={cn(
+                'flex min-w-0 items-center gap-1.5 list-none hover:text-foreground group-open/sources:mb-2 [&::-webkit-details-marker]:hidden',
+                !step.inputs.length && 'text-primary',
+              )}
+            >
+              <Cable size={15} className="shrink-0" />
+              <span className="truncate">
+                {step.inputs.length
+                  ? 'From ' +
+                    step.inputs
+                      .map((input) => '#' + (draft.steps.findIndex((s) => s.id === input) + 1))
+                      .join(', ')
+                  : 'Choose inputs'}
+              </span>
+              <ChevronRight size={14} className="ml-auto shrink-0 group-open/sources:rotate-90" />
+            </summary>
+            {showInputs &&
+              draft.steps.map((source, index) => {
+                const selected = step.inputs.includes(source.id)
+                if (!selected && !canConnect(draft, workspace, source.id, step.id)) {
+                  return null
+                }
+                const name =
+                  source.kind === 'agent'
+                    ? bots.find((b) => b.id === source.bot_id)?.display_name
+                    : label(source.kind)
+                return (
+                  <Label
+                    className="flex cursor-pointer items-center gap-2 rounded-md p-1.5 text-xs hover:bg-muted"
+                    key={source.id}
+                    title={source.kind === 'agent' ? source.instruction : undefined}
+                  >
+                    <Checkbox
+                      checked={selected}
+                      onCheckedChange={() =>
+                        update({ steps: toggleInput(draft.steps, source.id, step.id) })
+                      }
+                    />
+                    <span className="truncate min-w-0">
+                      {index + 1} · {name}
+                      {source.kind === 'agent' && source.instruction.trim()
+                        ? ' · ' + source.instruction
+                        : ''}
+                    </span>
+                  </Label>
+                )
+              })}
+            <p>
+              {step.inputs.length > 1
+                ? 'Waits for every selected step. Results arrive in the order shown above.'
+                : 'Select the steps that supply this input.'}
+            </p>
+          </details>
+        )}
+        {step.kind === 'agent' && (
+          <>
+            <Label>
+              Task
+              <Textarea
+                placeholder={
+                  trigger?.scope
+                    ? 'What should this bot do when the event happens?'
+                    : 'Find the top five stories from the past day. Include a link to each one.'
+                }
+                required
+                value={step.instruction}
+                rows={5}
+                maxLength={4000}
+                onChange={(e) => replace({ ...step, instruction: e.target.value })}
+              />
+            </Label>
+            <div className="flex items-center gap-2">
+              {bot && <Portrait bot={bot} size={38} />}
+              <SelectField
+                aria-label="Choose bot"
+                value={step.bot_id}
+                onValueChange={(value) => replace({ ...step, bot_id: value })}
+              >
+                {bots.map((b) => (
+                  <SelectItem key={b.id} value={b.id}>
+                    {b.display_name}
+                  </SelectItem>
+                ))}
+              </SelectField>
+            </div>
+            {bot && (
+              <p className="text-xs text-muted-foreground break-words">
+                {[modelName(workspace, bot), ...bot.connections.map(label)].join(' · ')}
+              </p>
+            )}
+            {!automated && primary && step.bot_id !== primary.bot_id && (
+              <p>
+                Private triggers can only pass results to the first bot. This step will run on public
+                triggers.
+              </p>
+            )}
+            {primary === step &&
+              trigger?.requires_connection &&
+              !bot?.connections.includes(trigger.plugin) && (
+                <p className="text-destructive">Choose a bot connected to {label(trigger.plugin)}.</p>
+              )}
+          </>
+        )}
+        {step.kind === 'output' && (
+          <>
+            <Label>
+              Delivery
+              <SelectField
+                value={step.delivery}
+                onValueChange={(value) =>
+                  replace({ ...step, delivery: value as OutputStep['delivery'] })
+                }
+              >
+                {automated && <SelectItem value="notification">Dashboard notification</SelectItem>}
+                {(reply || step.delivery === 'origin') && (
+                  <SelectItem disabled={!reply} value="origin">
+                    Reply where it started
+                  </SelectItem>
+                )}
+                <SelectItem value="activity">
+                  {automated ? 'Activity only' : 'No automatic reply'}
+                </SelectItem>
+              </SelectField>
+            </Label>
+            {step.delivery === 'notification' ? (
+              <>
+                <Label>
+                  Notification title
+                  <Input
+                    placeholder={draft.title || 'Morning brief'}
+                    value={step.title}
+                    maxLength={300}
+                    onChange={(e) => replace({ ...step, title: e.target.value })}
+                  />
+                </Label>
+                <p>The workflow creator gets the result in their Tanuki inbox.</p>
+              </>
+            ) : (
+              <p>
+                {step.delivery === 'origin'
+                  ? 'Send the bot’s response back to the conversation.'
+                  : automated
+                    ? 'Track the run in Activity. No notification will be sent.'
+                    : 'To send the result elsewhere, describe where to send it in the task and connect the right tools.'}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+      {(id === 'agent' || (id === 'trigger' && (automated || !primary))) && (
+        <footer className="flex gap-1 border-t p-2 nodrag nopan">
+          <Button
+            disabled={full}
+            variant="ghost"
+            size="sm"
+            onClick={() => add('agent', step)}
+            aria-label={'Add agent after step ' + number}
+          >
+            <Plus />
+            Agent
+          </Button>
+          {id === 'agent' && (
+            <Button
+              disabled={full}
+              variant="ghost"
+              size="sm"
+              onClick={() => add('output', step)}
+              aria-label={'Add output after step ' + number}
+            >
+              <Plus />
+              Output
+            </Button>
+          )}
+        </footer>
+      )}
+    </Card>
+  )
+}

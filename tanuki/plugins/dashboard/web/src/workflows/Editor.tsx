@@ -1,0 +1,271 @@
+import { useWideLayout } from '@/hooks/useWideLayout'
+import { Input } from '@/components/ui/input'
+import { lazy, Suspense, useEffect, useState } from 'react'
+import { useMutation } from '@tanstack/react-query'
+import { ArrowLeft, Check, Play, Bot, Send, LayoutGrid, Workflow as Flow, List } from 'lucide-react'
+import {
+  base,
+  botPath,
+  client,
+  request,
+  keys,
+  type WorkflowStep,
+  type Workspace,
+  type Workflow,
+  dateTime,
+} from '../api'
+import { go, href } from '../navigation'
+import { Button } from '@/components/ui/button'
+import { Notice } from '../ui/Notice'
+import { Step } from './Step'
+import { draftFor, roots, available, serialize, schedule, run, type Draft } from './workflow'
+import { arrange, place } from './graph'
+const Canvas = lazy(() => import('./Canvas').then((m) => ({ default: m.Canvas })))
+type Props = { workspace: Workspace; workflow?: Workflow }
+export const Editor = ({ workspace, workflow }: Props) => {
+  const [draft, setDraft] = useState(() => draftFor(workspace, workflow))
+  const [revision, refit] = useState(0)
+  const wide = useWideLayout()
+  const [view, setView] = useState<boolean>()
+  const list = view ?? !wide
+  const update = (changes: Partial<Draft>) => setDraft((previous) => ({ ...previous, ...changes }))
+  const primary = roots(draft.steps)[0]
+  const bot = workspace.bots.find((b) => b.id === primary?.bot_id)
+  const full = draft.steps.length >= 128
+  const add = (kind: 'agent' | 'output', parent?: WorkflowStep) => {
+    const position = {
+      id: 'step_' + crypto.getRandomValues(new Uint32Array(2)).join('_'),
+      ...place(draft.steps, parent),
+      inputs: parent ? [parent.id] : [],
+    }
+    const step: WorkflowStep =
+      kind === 'agent'
+        ? {
+            ...position,
+            kind,
+            instruction: '',
+            bot_id:
+              (parent?.kind === 'agent' ? parent.bot_id : bot?.id) ?? available(workspace)[0]?.id ?? '',
+          }
+        : {
+            ...position,
+            kind,
+            title: '',
+            delivery: draft.trigger === schedule || trigger?.scope ? 'notification' : 'activity',
+          }
+    update({ steps: [...draft.steps, step] })
+    refit((previous) => previous + 1)
+    if (list) {
+      requestAnimationFrame(() =>
+        document.getElementById('step-' + step.id)?.scrollIntoView({ block: 'center' }),
+      )
+    }
+  }
+  const trigger = workspace.triggers.find((t) => t.event_type === draft.trigger)
+  const save = useMutation({
+    mutationFn: async () => {
+      if (!bot || !trigger || !primary) {
+        throw new Error('Connect the trigger to an agent.')
+      }
+      if (
+        trigger.scope &&
+        draft.conditions.some((c) => typeof c.value === 'string' && !c.value.trim())
+      ) {
+        throw new Error('Choose a value for each filter or remove the empty filter.')
+      }
+      if (!draft.title.trim()) {
+        throw new Error('Give your workflow a name.')
+      }
+      for (const [index, step] of draft.steps.entries()) {
+        if (step.kind !== 'trigger' && !step.inputs.length) {
+          throw new Error('Connect step ' + (index + 1) + ' to an earlier step or remove it.')
+        }
+        if (step.kind === 'agent' && !step.instruction.trim()) {
+          throw new Error('Describe the task in step ' + (index + 1) + '.')
+        }
+        if (
+          step.kind === 'output' &&
+          step.delivery === 'origin' &&
+          (step.inputs.length !== 1 || step.inputs[0] !== primary.id)
+        ) {
+          throw new Error(
+            'Only the first agent can reply where the workflow started. Choose another delivery or reconnect the output.',
+          )
+        }
+      }
+      if (!trigger.scope && draft.trigger !== schedule && roots(draft.steps).length > 1) {
+        throw new Error('For this trigger, connect one agent first, then branch from that agent.')
+      }
+      if (
+        draft.steps.filter((step) => step.kind === 'output' && step.delivery === 'origin').length > 1
+      ) {
+        throw new Error('Keep just one reply to the original conversation.')
+      }
+      if (trigger.requires_connection && !bot.connections.includes(trigger.plugin)) {
+        throw new Error('The bot needs a connection to this plugin.')
+      }
+      return request<Workflow>(
+        base + botPath(bot) + '/workflows',
+        'POST',
+        serialize(draft, primary, workflow),
+      )
+    },
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: keys.workflows })
+      go('workflows')
+    },
+  })
+  const execute = useMutation({
+    mutationFn: async () => {
+      if (!bot || !workflow) {
+        throw new Error('Save the workflow before running it.')
+      }
+      return run(bot, workflow.subscription.id)
+    },
+  })
+  const dirty = JSON.stringify(draft) !== JSON.stringify(draftFor(workspace, workflow))
+  useEffect(() => {
+    if (!dirty || save.isSuccess) {
+      return
+    }
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    const guard = (event: MouseEvent) => {
+      if (
+        event.target instanceof Element &&
+        event.target.closest('a[href^="#/"]') &&
+        !event.metaKey &&
+        !event.ctrlKey &&
+        !confirm('Discard unsaved changes?')
+      ) {
+        event.preventDefault()
+      }
+    }
+    const guardJump = (event: Event) => {
+      if (!confirm('Discard unsaved changes?')) {
+        event.preventDefault()
+      }
+    }
+    window.addEventListener('tanuki:jump', guardJump)
+    document.addEventListener('click', guard, true)
+    window.addEventListener('beforeunload', warn)
+    return () => {
+      window.removeEventListener('tanuki:jump', guardJump)
+      document.removeEventListener('click', guard, true)
+      window.removeEventListener('beforeunload', warn)
+    }
+  }, [dirty, save.isSuccess])
+  const props = { workspace, draft, update, add, full }
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-1 border-b bg-card p-2 sm:gap-2 sm:p-3 md:px-6">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="Back to workflows"
+          onClick={() => {
+            if (!dirty || confirm('Discard unsaved changes?')) {
+              go('workflows')
+            }
+          }}
+        >
+          <ArrowLeft />
+        </Button>
+        <h1 className="sr-only">Workflow editor</h1>
+        <Input
+          className="min-w-0 flex-1 max-sm:px-1 border-transparent font-semibold shadow-none hover:border-input md:text-base dark:bg-transparent"
+          maxLength={90}
+          aria-label="Workflow name"
+          value={draft.title}
+          onFocus={(e) => e.target.select()}
+          onChange={(e) => update({ title: e.target.value })}
+        />
+        <div className="order-last flex w-full flex-wrap items-center gap-1 max-sm:[&_button]:px-1.5 rounded-lg border bg-sidebar p-0.5 lg:order-none lg:w-auto">
+          <Button size="sm" variant="ghost" disabled={full} onClick={() => add('agent')}>
+            <Bot className="text-chart-2" />
+            Add agent
+          </Button>
+          <Button size="sm" variant="ghost" disabled={full} onClick={() => add('output')}>
+            <Send className="text-chart-3" />
+            Add output
+          </Button>
+          {!list && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="ml-auto"
+              onClick={() => {
+                update({ steps: arrange(draft.steps) })
+                refit((previous) => previous + 1)
+              }}
+            >
+              <LayoutGrid />
+              <span className="max-[360px]:sr-only">Arrange</span>
+            </Button>
+          )}
+        </div>
+        <div className="ml-auto flex items-center gap-1 sm:gap-2 max-sm:[&_button]:px-2">
+          <small className="mr-2 hidden xl:inline">
+            {full ? 'Step limit reached' : draft.steps.length + ' steps'}
+            {dirty ? ' · Unsaved' : ''}
+          </small>
+          <Button
+            size="sm"
+            variant="outline"
+            title={list ? 'Switch to canvas' : 'Switch to list'}
+            onClick={() => setView(!list)}
+          >
+            {list ? <Flow /> : <List />}
+            <span className="max-sm:sr-only">{list ? 'Canvas' : 'List'}</span>
+          </Button>
+          {workflow && draft.trigger === schedule && (
+            <Button
+              variant="outline"
+              size="sm"
+              title={dirty ? 'Save changes before running' : 'Run this schedule now'}
+              disabled={dirty || execute.isPending}
+              onClick={() => execute.mutate()}
+            >
+              <Play />
+              <span className="max-sm:sr-only">Run now</span>
+            </Button>
+          )}
+          <Button size="sm" onClick={() => save.mutate()} disabled={save.isPending}>
+            <Check className="max-sm:hidden" />
+            {save.isPending ? (
+              'Saving…'
+            ) : (
+              <span>
+                Save<span className="max-sm:sr-only"> workflow</span>
+              </span>
+            )}
+          </Button>
+        </div>
+      </div>
+      {(save.error || execute.error) && <Notice error={save.error ?? execute.error} />}
+      {execute.isSuccess && (
+        <p role="status" className="px-5 py-2">
+          Run queued.{' '}
+          <a className="text-primary underline" href={href('activity', 'turns')}>
+            Follow in Activity
+          </a>
+        </p>
+      )}
+      {workflow?.subscription.expires_at && (
+        <p className="px-5 py-2">Expires {dateTime(workflow.subscription.expires_at)}</p>
+      )}
+      {list ? (
+        <div className="grid grid-cols-1 [&>[data-slot=card]]:w-full [&>[data-slot=card]]:max-w-xl [&_.grip]:cursor-default [&_.grip>svg]:hidden [&_.grip>button]:ml-auto content-start justify-items-center gap-5 overflow-auto bg-sidebar p-4">
+          {draft.steps.map((step) => (
+            <Step key={step.id} step={step} {...props} />
+          ))}
+        </div>
+      ) : (
+        <div className="canvas min-h-72 flex-1 bg-sidebar">
+          <Suspense fallback={<Notice loading />}>
+            <Canvas {...props} revision={revision} />
+          </Suspense>
+        </div>
+      )}
+    </>
+  )
+}

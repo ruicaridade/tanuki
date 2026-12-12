@@ -1,5 +1,13 @@
 FROM ghcr.io/astral-sh/uv:0.13.9 AS uv
 
+FROM --platform=$BUILDPLATFORM node:24-bookworm-slim AS dashboard
+
+WORKDIR /dashboard/web
+COPY tanuki/plugins/dashboard/web/package*.json ./
+RUN --mount=type=cache,target=/root/.npm npm ci --no-fund --no-audit
+COPY tanuki/plugins/dashboard/web/ ./
+RUN npm run build
+
 FROM debian:trixie-slim AS builder
 
 COPY --from=uv /uv /bin/uv
@@ -23,7 +31,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     --mount=type=bind,source=uv.lock,target=uv.lock \
     uv sync --locked --no-install-project --all-extras
 
-COPY tanuki ./tanuki
+COPY --exclude=plugins/dashboard/web tanuki ./tanuki
 
 RUN .venv/bin/python -m compileall -q --invalidation-mode unchecked-hash tanuki
 
@@ -48,6 +56,7 @@ COPY --from=builder /app/.venv ./.venv
 COPY alembic.ini ./
 COPY migrations ./migrations
 COPY --from=builder /app/tanuki ./tanuki
+COPY --from=dashboard /dashboard/dist ./tanuki/plugins/dashboard/dist
 
 ENV TANUKI_HOST=0.0.0.0
 

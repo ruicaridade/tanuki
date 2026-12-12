@@ -13,7 +13,9 @@ class Event(Schema):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     type: ClassVar[str]
+    trigger_fields: ClassVar[tuple[str, ...]] = ()
     store_unmatched: ClassVar[bool] = True
+    counts_as_hop: ClassVar[bool] = True
 
     id: UUID = Field(default_factory=uuid7)
     key: str | None = None

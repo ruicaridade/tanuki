@@ -1,5 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" data-bounds="190 404 322 457">
-  <path d="M242.7 424.3 C235.3 418.7 220.7 409.3 210.7 405.7 C200.7 402 195.3 404 192.7 413 C190 422 190 438 192.7 447 C195.3 456 200.7 458 210.7 454.7 C220.7 451.3 235.3 442.7 242.7 437.3 C250 432 250 430 242.7 424.3Z" fill="#EF5A5A"/>
-  <path d="M269.3 424.3 C276.7 418.7 291.3 409.3 301.3 405.7 C311.3 402 316.7 404 319.3 413 C322 422 322 438 319.3 447 C316.7 456 311.3 458 301.3 454.7 C291.3 451.3 276.7 442.7 269.3 437.3 C262 432 262 430 269.3 424.3Z" fill="#EF5A5A"/>
-  <ellipse cx="256" cy="431" rx="13" ry="14" fill="#D44444"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" stroke-linejoin="round" stroke-linecap="round"><path d="M64 111Q39 91 44 115Q44 125 64 112Z" fill="#F4565D" stroke="#352432" stroke-width="3"/><path d="M53 111L61 112" fill="none" stroke="#A73042" stroke-width="2"/><g transform="translate(128 0) scale(-1 1)"><path d="M64 111Q39 91 44 115Q44 125 64 112Z" fill="#F4565D" stroke="#352432" stroke-width="3"/><path d="M53 111L61 112" fill="none" stroke="#A73042" stroke-width="2"/></g><ellipse cx="64" cy="111" rx="6" ry="6" fill="#FF797D" stroke="#352432" stroke-width="2.7"/></svg>

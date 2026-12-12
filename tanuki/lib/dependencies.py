@@ -177,14 +177,26 @@ async def get_bot_turn(
 BotTurnDep = Annotated[BotTurnProtocol, Depends(get_bot_turn)]
 
 
-async def get_current_user(request: Request, runtime: CurrentRuntime, identities: IdentityDep) -> User:
+async def get_optional_user(
+    request: Request, runtime: CurrentRuntime, identities: IdentityDep
+) -> User | None:
     for source in runtime.plugin_registry.identity_sources:
         verified = await source.identify(request=request)
 
         if verified is not None:
             return await identities.resolve(identity=verified)
 
-    raise UnauthenticatedError
+    return None
+
+
+OptionalUser = Annotated[User | None, Depends(get_optional_user)]
+
+
+async def get_current_user(user: OptionalUser) -> User:
+    if user is None:
+        raise UnauthenticatedError
+
+    return user
 
 
 CurrentUser = Annotated[User, Depends(get_current_user)]

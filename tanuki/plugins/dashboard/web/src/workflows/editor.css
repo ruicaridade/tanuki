@@ -1,0 +1,28 @@
+@import '@xyflow/react/dist/style.css' layer(base);
+@reference '../styles.css';
+
+.react-flow {
+  --xy-edge-stroke: color-mix(in srgb, var(--primary) 72%, var(--muted-foreground));
+  --xy-edge-stroke-width: 2;
+  --xy-connectionline-stroke: var(--primary);
+  --xy-controls-button-background-color: var(--card);
+  --xy-controls-button-color: var(--foreground);
+  --xy-controls-button-border-color: var(--border);
+  --xy-controls-button-background-color-hover: var(--accent);
+}
+.react-flow__edge path:first-child {
+  stroke-linecap: round;
+}
+.react-flow__edge:hover path:first-child {
+  @apply stroke-destructive;
+}
+.react-flow__node.selected [data-slot='card'] {
+  @apply border-primary ring-2 ring-primary/15;
+}
+.react-flow__attribution,
+.react-flow__attribution a {
+  @apply bg-card text-muted-foreground;
+}
+.react-flow__node.dragging {
+  @apply will-change-transform;
+}

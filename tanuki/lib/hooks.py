@@ -209,7 +209,7 @@ class DeclaredHooks(HookSource):
 
 class HookRegistry(EventMatchProtocol):
     def __init__(self, sources: Sequence[HookSource]) -> None:
-        self.sources = sources
+        self.sources = list(sources)
 
     @override
     async def match(self, db: AsyncSession, event: Event) -> list[Reaction]:

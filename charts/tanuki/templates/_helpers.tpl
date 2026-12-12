@@ -67,6 +67,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 - name: TANUKI_OIDC_ISSUER
   value: {{ . | quote }}
 {{- end }}
+{{- with .Values.oidc.browserClientId }}
+- name: TANUKI_OIDC_BROWSER_CLIENT_ID
+  value: {{ . | quote }}
+{{- end }}
 {{- with .Values.oidc.audience }}
 - name: TANUKI_OIDC_AUDIENCE
   value: {{ . | quote }}

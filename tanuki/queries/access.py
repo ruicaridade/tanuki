@@ -46,9 +46,9 @@ async def list_bot_owner_emails(db: AsyncSession, bot_id: UUID) -> Sequence[str]
     return result.scalars().all()
 
 
-async def list_granted_bot_ids(db: AsyncSession, user_id: UUID) -> Sequence[UUID]:
-    result = await db.execute(select(BotGrant.bot_id).where(BotGrant.user_id == user_id))
-    return result.scalars().all()
+async def list_bot_levels(db: AsyncSession, user_id: UUID) -> Sequence[tuple[UUID, BotAccessLevel]]:
+    result = await db.execute(select(BotGrant.bot_id, BotGrant.level).where(BotGrant.user_id == user_id))
+    return result.tuples().all()
 
 
 async def create_bot_grant(

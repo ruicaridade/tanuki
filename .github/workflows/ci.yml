@@ -41,6 +41,12 @@ jobs:
 
       - run: uv sync --locked --all-extras
 
+      - run: npm ci --prefix tanuki/plugins/dashboard/web
+
+      - run: npm run --prefix tanuki/plugins/dashboard/web check
+
+      - run: make dashboard
+
       - run: uv run --frozen ruff check --output-format=github .
 
       - run: uv run --frozen ruff format --check .

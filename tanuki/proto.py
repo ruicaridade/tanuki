@@ -183,6 +183,9 @@ class BotAccessProtocol(Protocol):
     async def owner_emails(self, bot: Bot) -> list[str]: ...
 
     @abstractmethod
+    async def levels(self, bots: Sequence[Bot], user_id: UUID | None) -> Mapping[UUID, BotAccessLevel]: ...
+
+    @abstractmethod
     async def accessible(self, bots: Sequence[Bot], user_id: UUID | None) -> list[Bot]: ...
 
     @abstractmethod
@@ -270,6 +273,11 @@ class SubscriptionCatalogProtocol(Protocol):
 
 
 class SubscriptionManageProtocol(Protocol):
+    @abstractmethod
+    async def create_managed_subscription(
+        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+    ) -> Subscription: ...
+
     @abstractmethod
     async def subscribe(
         self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None

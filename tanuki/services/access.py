@@ -34,12 +34,7 @@ class BotAccessService(BotAccessProtocol):
             return BotAccessLevel.OWNER
 
         granted = await self._find_level(bot=bot, user_id=person.id)
-        public = builtin_open_level(bot=bot)
-
-        if granted is None or public is None:
-            return granted or public
-
-        return max(granted, public, key=lambda level: level.rank)
+        return _effective_level(bot=bot, granted=granted)
 
     @override
     async def allows(self, bot: Bot, user_id: UUID | None, level: BotAccessLevel) -> bool:
@@ -69,16 +64,24 @@ class BotAccessService(BotAccessProtocol):
 
     @override
     async def accessible(self, bots: Sequence[Bot], user_id: UUID | None) -> list[Bot]:
-        person = await self._find_user(user_id=user_id)
+        levels = await self.levels(bots=bots, user_id=user_id)
+        return [bot for bot in bots if bot.id in levels]
 
+    @override
+    async def levels(self, bots: Sequence[Bot], user_id: UUID | None) -> dict[UUID, BotAccessLevel]:
+        person = await self._find_user(user_id=user_id)
         if person is None:
-            return []
+            return {}
 
         if self.identities.is_admin(user=person):
-            return list(bots)
+            return {bot.id: BotAccessLevel.OWNER for bot in bots}
 
-        granted = set(await grants.list_granted_bot_ids(db=self.db, user_id=person.id))
-        return [bot for bot in bots if bot.id in granted or builtin_open_level(bot=bot) is not None]
+        grants_by_bot = dict(await grants.list_bot_levels(db=self.db, user_id=person.id))
+        return {
+            bot.id: level
+            for bot in bots
+            if (level := _effective_level(bot=bot, granted=grants_by_bot.get(bot.id))) is not None
+        }
 
     @override
     async def list_grants(self, bot: Bot) -> list[BotGrantListItem]:
@@ -195,3 +198,11 @@ class BotAccessService(BotAccessProtocol):
     async def _find_level(self, bot: Bot, user_id: UUID) -> BotAccessLevel | None:
         held = await grants.find_bot_grant(db=self.db, bot_id=bot.id, user_id=user_id)
         return None if held is None else held.level
+
+
+def _effective_level(bot: Bot, granted: BotAccessLevel | None) -> BotAccessLevel | None:
+    public = builtin_open_level(bot=bot)
+    if granted is None or public is None:
+        return granted or public
+
+    return max(granted, public, key=lambda level: level.rank)

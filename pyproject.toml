@@ -92,6 +92,8 @@ exclude-newer = "1 day"
 
 [tool.uv.build-backend]
 module-root = ""
+source-exclude = ["tanuki/plugins/dashboard/web/node_modules/**"]
+wheel-exclude = ["tanuki/plugins/dashboard/web/**"]
 
 [tool.ruff]
 line-length = 110

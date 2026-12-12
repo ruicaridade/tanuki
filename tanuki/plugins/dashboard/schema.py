@@ -1,0 +1,231 @@
+from datetime import datetime
+from graphlib import CycleError, TopologicalSorter
+from typing import Annotated, Literal, Self
+from uuid import UUID
+
+from pydantic import Field, StringConstraints, model_validator
+
+from tanuki.schema.access import BotAccessLevel
+from tanuki.schema.base import Schema
+from tanuki.schema.bot import BotListItem
+from tanuki.schema.identity import UserDetail
+from tanuki.schema.subscription import (
+    SubscriptionCreate,
+    SubscriptionDetail,
+    SubscriptionInstruction,
+    SubscriptionTypeListItem,
+)
+from tanuki.schema.turn import TurnUsage
+
+
+class AvatarLayerDetail(Schema):
+    name: str
+    options: dict[str, str]
+
+
+class DashboardBot(BotListItem):
+    id: UUID
+    level: BotAccessLevel
+    builtin: bool
+    portrait: str
+    connections: list[str]
+
+
+class ModelOption(Schema):
+    id: str
+    name: str
+
+
+class TriggerOption(SubscriptionTypeListItem):
+    scope: Literal["personal", "bot", "workspace"] | None = None
+    boolean_fields: tuple[str, ...] = ()
+    reply: bool
+    requires_connection: bool
+
+
+class SignInDetail(Schema):
+    oidc: bool
+
+
+class WorkspaceDetail(Schema):
+    user: UserDetail
+    bots: list[DashboardBot]
+    models: list[ModelOption]
+    default_model: str
+    tools: list[str]
+    plugins: list[str]
+    triggers: list[TriggerOption]
+
+
+class NotificationListItem(Schema):
+    id: UUID
+    bot_id: UUID
+    occurred_at: datetime
+    title: str
+    text: str
+
+
+class EventListItem(Schema):
+    id: UUID
+    bot_id: UUID
+    type: str
+    occurred_at: datetime
+    correlation_id: UUID
+
+
+class TurnListItem(Schema):
+    id: UUID
+    bot_id: UUID
+    source: str
+    occurred_at: datetime
+    completed_at: datetime | None
+    outcome: str | None
+    prompt: str | None
+    trigger: str
+    private: bool
+    usage: TurnUsage | None
+    correlation_id: UUID
+    origin_id: UUID
+    subscription_id: UUID | None
+
+
+StepId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,48}$")]
+Coordinate = Annotated[int, Field(ge=-100000, le=100000)]
+
+
+class Position(Schema):
+    id: StepId
+    x: Coordinate
+    y: Coordinate
+
+
+class TriggerStep(Position):
+    kind: Literal["trigger"]
+
+
+class ConnectedStep(Position):
+    inputs: Annotated[tuple[StepId, ...], Field(min_length=1, max_length=128)]
+
+
+class AgentStep(ConnectedStep):
+    kind: Literal["agent"]
+    bot_id: UUID
+    instruction: SubscriptionInstruction
+
+
+class OutputStep(ConnectedStep):
+    kind: Literal["output"]
+    delivery: Literal["activity", "notification", "origin"]
+    title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
+
+
+type WorkflowStep = Annotated[TriggerStep | AgentStep | OutputStep, Field(discriminator="kind")]
+
+
+class WorkflowGraph(Schema):
+    steps: Annotated[tuple[WorkflowStep, ...], Field(min_length=2, max_length=128)]
+
+    @model_validator(mode="after")
+    def validate_connections(self) -> Self:
+        nodes = {step.id: step for step in self.steps}
+        triggers = [step.id for step in self.steps if isinstance(step, TriggerStep)]
+        if len(nodes) != len(self.steps) or len(triggers) != 1:
+            raise ValueError("Use unique step IDs and exactly one trigger.")
+
+        graph = TopologicalSorter[str]()
+        for step in self.steps:
+            if isinstance(step, TriggerStep):
+                continue
+            if len(set(step.inputs)) != len(step.inputs):
+                raise ValueError("Connect each pair of steps just once.")
+            for source in step.inputs:
+                parent = nodes.get(source)
+                if not isinstance(parent, (AgentStep, TriggerStep)):
+                    raise ValueError("Connect steps from the trigger or an agent.")
+                if isinstance(parent, TriggerStep) and (
+                    not isinstance(step, AgentStep) or len(step.inputs) != 1
+                ):
+                    raise ValueError("Connect the trigger directly to an agent without other inputs.")
+            graph.add(step.id, *step.inputs)
+
+        try:
+            graph.prepare()
+        except CycleError as error:
+            raise ValueError("Remove loops from the workflow.") from error
+
+        return self
+
+    @property
+    def agents(self) -> list[AgentStep]:
+        return [step for step in self.steps if isinstance(step, AgentStep)]
+
+    @property
+    def roots(self) -> list[AgentStep]:
+        trigger = next(step.id for step in self.steps if isinstance(step, TriggerStep))
+        return [step for step in self.agents if trigger in step.inputs]
+
+    @property
+    def outputs(self) -> list[OutputStep]:
+        return [step for step in self.steps if isinstance(step, OutputStep)]
+
+    def same_plan(self, other: Self) -> bool:
+        return [step.model_copy(update={"x": 0, "y": 0}) for step in self.steps] == [
+            step.model_copy(update={"x": 0, "y": 0}) for step in other.steps
+        ]
+
+
+class WorkflowMetadata(Schema):
+    graph: WorkflowGraph | None = None
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=90)]
+    positions: Annotated[
+        list[Annotated[int, Field(ge=-100000, le=100000)]], Field(min_length=6, max_length=6)
+    ] = Field(default_factory=lambda: [0, 80, 400, 0, 800, 80])
+    destination: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=300)] | None
+    ) = None
+
+
+class WorkflowCreate(WorkflowMetadata):
+    subscription: SubscriptionCreate
+    replaces: UUID | None = None
+
+
+class WorkflowDetail(Schema):
+    bot_id: UUID
+    subscription: SubscriptionDetail
+    layout: WorkflowMetadata | None
+
+
+ThreadTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+
+
+class ThreadListItem(Schema):
+    id: UUID
+    bot_id: UUID
+    title: ThreadTitle
+    archived: bool
+    last_message_id: UUID
+    updated_at: datetime
+
+
+class ThreadPatch(Schema):
+    title: ThreadTitle | None = None
+    archived: bool | None = None
+
+
+class ChatMessageCreate(Schema):
+    thread_id: UUID | None = None
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50000)]
+
+
+class ChatMessageListItem(Schema):
+    id: UUID
+    occurred_at: datetime
+    text: str
+    outcome: str | None
+    reply: str | None
+
+
+class ThreadDetail(Schema):
+    thread: ThreadListItem
+    messages: list[ChatMessageListItem]

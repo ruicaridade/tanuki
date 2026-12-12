@@ -8,6 +8,7 @@ from tanuki.plugins.bedrock.choices import BedrockChoice, ReasoningStyle
 from tanuki.plugins.bedrock.plugin import BedrockPlugin
 from tanuki.plugins.browser.plugin import BrowserPlugin
 from tanuki.plugins.code_interpreter.plugin import CodeInterpreterPlugin
+from tanuki.plugins.dashboard.plugin import DashboardPlugin
 from tanuki.plugins.datadog.plugin import DatadogPlugin
 from tanuki.plugins.github.plugin import GithubPlugin
 from tanuki.plugins.google_drive.plugin import GoogleDrivePlugin
@@ -241,6 +242,7 @@ def build_tanuki() -> Tanuki:
         tanuki.register(plugin=S3ArchivePlugin(bucket=tanuki.settings.archive_bucket))
 
     tanuki.register(plugin=OidcPlugin())
+    tanuki.register(plugin=DashboardPlugin())
     tanuki.register(plugin=BedrockPlugin(models=MODELS))
     tanuki.register(plugin=CodeInterpreterPlugin(internet=True))
     tanuki.register(plugin=MemoryPlugin())

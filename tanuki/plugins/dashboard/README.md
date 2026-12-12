@@ -1,0 +1,54 @@
+# Dashboard
+
+Open `/plugins/dashboard/` on your Tanuki server. The dashboard runs as a plugin in the same process as the API. Remove its registration in `tanuki/main.py` to disable it. Existing subscriptions and DBOS schedules continue running without the dashboard.
+
+## Sign in
+
+For single sign-on, register a public browser client with your OpenID Connect provider. Enable authorization code with PKCE, allow the dashboard origin and register the full callback URL, including the trailing slash. For local development use `http://127.0.0.1:7434/plugins/dashboard/`.
+
+Set `TANUKI_OIDC_BROWSER_CLIENT_ID` or Helm’s `oidc.browserClientId` alongside the existing issuer and audience. The browser must be able to reach the provider’s discovery and token endpoints. Use HTTPS outside local development. You can also paste a Tanuki access token. The browser holds the token in memory until reload or sign-out.
+
+## Access and activity
+
+- People with use access can view a bot, chat and inspect its visible history. Editors can change profiles and workflows. Owners can also share or delete a bot. Built-in profiles are read-only.
+- Activity shows events and turn telemetry. Expand a turn for its trigger, duration, usage and trace IDs. Public prompts are visible to people who can use the bot. Editors also see saved automation instructions and private turn metadata. Private messages, conversation identifiers and bot replies are excluded from the Activity API.
+- The memory plugin adds a searchable transcript of public messages and your own API chats. It enforces visibility on every request, including searches and individual threads.
+- Bots keeps the directory open while you edit a profile on desktop. Drafts stay available when switching bots within the page. Connections and plugin tabs appear on the relevant bots.
+- Chat lets you start, search, rename and archive private threads. Each thread uses its own bot session. Only its creator can open it, while they retain access to the bot. The dashboard stores a title (initially the start of the first message) and thread metadata. Message history follows the event store’s retention policy. Archiving a thread moves it out of Recent.
+
+## Bot skills
+
+In **Bots → Skills**, editors and owners can upload a Markdown file for a custom bot. The YAML header supplies the skill name and tells the model when to use it. For example, save this as `SKILL.md`.
+
+```markdown
+---
+name: meeting-recap
+description: Use when someone asks for decisions and action items from meeting notes.
+---
+
+List decisions first. For each action, include the owner and deadline if the notes give them.
+```
+
+From the next turn, the model sees the description and optional `when_to_use` text and can load the instructions on demand. Skills apply across the bot’s conversations. A workflow can name a skill in its task. The schedule or event still starts the workflow.
+
+Uploading the same name updates only `SKILL.md`. For a skill with reference files, send the full ZIP to `PUT /bots/{name}/skills/{skill}` with `Content-Type: application/zip`.
+
+## Workflows
+
+Open the trigger card to search by source, event or field. Choose a schedule or an event and add optional filters. All filters must match. Use **Add agent** or **Add output** to place a block, or use **+ Agent** and **+ Output** on a card to attach a step directly. Drag headers to snap cards to the grid and drag between dots to connect them. Click a line to disconnect it. **Arrange** lays out branches automatically. In List mode, open a card’s inputs to select its sources.
+
+An agent can send its result to several steps. A step with multiple inputs waits for all of them to finish successfully and receives their results in connection order. Workflows allow up to 128 steps and cannot contain loops. You need edit access to every bot in the workflow.
+
+Schedules and event triggers can start several agents in parallel and send results to the workflow creator’s inbox. Conversation triggers start one agent, which can branch. Private conversations keep results within the original bot. Only the first agent can reply at the source when the plugin supports it.
+
+Event triggers watch bots you can edit. Chat messages, thread changes and notifications are scoped to their owner. Workspace events require admin access. Agents get the event type, time and listed fields. They never receive private messages through these triggers. Dashboard agent turns do not trigger turn watchers. A workflow cannot restart itself from its own steps in the same event chain.
+
+Schedules use local time in the selected time zone or a five-field cron expression. **Run now** queues a real run with the bots’ connected tools. Moving cards preserves the subscription. Changing the execution plan replaces it, stops pending handoffs from the old plan and makes the editor the new creator.
+
+## Development
+
+Run `make setup`, `make migrate` and `make run` from the repository root with PostgreSQL running. To rebuild just the frontend, use `make dashboard`. For hot reload, run `npm run --prefix tanuki/plugins/dashboard/web dev` alongside Tanuki. Register the development server’s callback URL too if using single sign-on.
+
+The UI uses React, TypeScript, Tailwind, shadcn/ui and React Flow. Open **Appearance** to switch palettes and choose light, dark or system mode. Preferences stay in this browser. To experiment with a theme, edit the shadcn variables in [theme.css](web/src/theme.css). Use [shared components](web/src/components/ui) and semantic Tailwind utilities such as `bg-card` and `text-foreground` so pages and plugins follow the active palette.
+
+The server reports registered observers, trigger fields, reply support and active bot connections. New observers get a generic filter editor. Registered non-conversation events appear automatically, except internal steps and scheduler ticks. An event class can list safe scalar fields in `trigger_fields`, including nested paths such as `issue.project`. These fields are available both as filters and as agent input. A UUID `bot_id` automatically scopes events to editors of the source bot. Events without one are admin-only. Register a dedicated trigger editor or bot tab by plugin name in [the extension registry](web/src/extensions/registry.tsx). Keep data access and authorization in the owning plugin’s API. The browser loads only bundled extension code.
