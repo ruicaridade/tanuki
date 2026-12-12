@@ -274,6 +274,11 @@ class SubscriptionCatalogProtocol(Protocol):
 
 class SubscriptionManageProtocol(Protocol):
     @abstractmethod
+    async def create_managed_subscription(
+        self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
+    ) -> Subscription: ...
+
+    @abstractmethod
     async def subscribe(
         self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
     ) -> Subscription: ...

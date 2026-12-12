@@ -18,9 +18,22 @@ import { Notice } from './ui/Notice'
 import { Bots } from './bots/Bots'
 import mark from './mark.svg'
 import { Inbox } from './Inbox'
-const ActivityPage = lazy(() => import('./activity/Activity').then((m) => ({ default: m.Activity })))
-const Workflows = lazy(() => import('./workflows/Workflows').then((m) => ({ default: m.Workflows })))
-const Chat = lazy(() => import('./chat/Chat').then((m) => ({ default: m.Chat })))
+const loadActivity = () => import('./activity/Activity').then((m) => ({ default: m.Activity }))
+const ActivityPage = lazy(loadActivity)
+const loadWorkflows = () => import('./workflows/Workflows').then((m) => ({ default: m.Workflows }))
+const loadChat = () => import('./chat/Chat').then((m) => ({ default: m.Chat }))
+const Workflows = lazy(loadWorkflows)
+const Chat = lazy(loadChat)
+const initialRoute = location.hash.split('/')[1]
+if (initialRoute === 'activity') {
+  void loadActivity()
+}
+if (initialRoute === 'workflows') {
+  void loadWorkflows()
+}
+if (initialRoute === 'chat') {
+  void loadChat()
+}
 const routes = [
   { key: 'bots', title: 'Bots', icon: BotIcon },
   { key: 'chat', title: 'Chat', icon: MessagesSquare },

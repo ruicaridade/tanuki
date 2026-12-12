@@ -15,7 +15,7 @@ from tanuki.lib.access_log import SecretQueryFilter
 from tanuki.lib.database import create_engine, create_session_factory
 from tanuki.lib.events import EventStore
 from tanuki.lib.execution import SCHEMA, Execution, configure
-from tanuki.lib.hooks import DeclaredHooks, HookRegistry
+from tanuki.lib.hooks import DeclaredHooks, HookRegistry, HookSource
 from tanuki.lib.logs import configure_logging
 from tanuki.lib.migrations import read_migration_heads
 from tanuki.lib.model_catalog import ModelCatalog
@@ -69,6 +69,8 @@ class Tanuki:
     def register(self, plugin: Plugin) -> None:
         self.registry.register(plugin=plugin)
         self.declared.add(hooks=plugin)
+        if isinstance(plugin, HookSource):
+            self.hooks.sources.append(plugin)
 
     def api(self) -> FastAPI:
         app = FastAPI(title="Tanuki", version=self.version, lifespan=self._lifespan, max_body_size=BODY_LIMIT)

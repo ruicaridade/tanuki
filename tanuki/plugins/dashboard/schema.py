@@ -32,6 +32,8 @@ class ModelOption(Schema):
 
 
 class TriggerOption(SubscriptionTypeListItem):
+    scope: Literal["personal", "bot", "workspace"] | None = None
+    boolean_fields: tuple[str, ...] = ()
     reply: bool
     requires_connection: bool
 

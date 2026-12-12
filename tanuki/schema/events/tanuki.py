@@ -7,6 +7,7 @@ from tanuki.schema.events.base import Event
 
 class TanukiStarted(Event):
     type: ClassVar[str] = "tanuki.started"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("version",)
 
     version: str
 
@@ -20,6 +21,7 @@ class ScheduleFired(Event):
 
 class HookFailed(Event):
     type: ClassVar[str] = "tanuki.hook.failed"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("hook", "attempts")
 
     event_id: UUID
     hook: str

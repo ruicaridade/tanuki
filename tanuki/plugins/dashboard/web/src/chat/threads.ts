@@ -1,4 +1,5 @@
-import { base, botPath, type Bot } from '../api'
+import { infiniteQueryOptions } from '@tanstack/react-query'
+import { base, botPath, request, type Bot } from '../api'
 export type Thread = {
   id: string
   bot_id: string
@@ -22,3 +23,14 @@ export const threadKeys = {
   messages: (userId: string, botId: string, id?: string) => ['thread', userId, botId, id] as const,
 }
 export const pageSize = 40
+
+export const threadList = (userId: string, search = '', archived = false) => {
+  const params = new URLSearchParams({ search, archived: String(archived) }).toString()
+  return infiniteQueryOptions({
+    queryKey: threadKeys.list(userId, params),
+    queryFn: ({ pageParam }) =>
+      request<Thread[]>(base + '/threads?' + params + (pageParam ? '&before=' + pageParam : '')),
+    initialPageParam: '',
+    getNextPageParam: (page) => (page.length === pageSize ? page.at(-1)?.last_message_id : undefined),
+  })
+}

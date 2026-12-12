@@ -29,7 +29,7 @@ class SubscriptionService(SubscriptionManageProtocol):
     ) -> Subscription:
         await self._validate(bot=bot, draft=draft)
 
-        return await self._create(
+        return await self.create_managed_subscription(
             bot=bot, draft=draft, created_by=created_by, created_by_user_id=created_by_user_id
         )
 
@@ -42,16 +42,15 @@ class SubscriptionService(SubscriptionManageProtocol):
         ):
             return
 
-        await self._create(bot=bot, draft=draft, created_by=created_by, created_by_user_id=created_by_user_id)
+        await self.create_managed_subscription(
+            bot=bot, draft=draft, created_by=created_by, created_by_user_id=created_by_user_id
+        )
 
     @override
     async def list_subscriptions(self, bot: Bot) -> list[Subscription]:
         found = await subscriptions.list_bot_subscriptions(db=self.db, bot_id=bot.id)
-        return [
-            subscription
-            for subscription in found
-            if self.catalog.observer(event_type=subscription.event_type) is not None
-        ]
+        available = {item.event_type for item in self.catalog.subscribable_types()}
+        return [subscription for subscription in found if subscription.event_type in available]
 
     @override
     async def unsubscribe(
@@ -77,10 +76,12 @@ class SubscriptionService(SubscriptionManageProtocol):
     @override
     async def connected_plugins(self, bot: Bot) -> frozenset[str]:
         event_types = await subscriptions.list_bot_event_types(db=self.db, bot_id=bot.id)
-        owners = (self.catalog.owner(event_type=event_type) for event_type in event_types)
-        return frozenset(owner for owner in owners if owner is not None)
+        return frozenset(
+            item.plugin for item in self.catalog.subscribable_types() if item.event_type in event_types
+        )
 
-    async def _create(
+    @override
+    async def create_managed_subscription(
         self, bot: Bot, draft: SubscriptionCreate, created_by: str, created_by_user_id: UUID | None
     ) -> Subscription:
         created = await subscriptions.create_subscription(

@@ -14,6 +14,7 @@ class GoogleDriveFileReference(Schema):
 
 class GoogleDocCreated(Event):
     type: ClassVar[str] = "google_drive.document.created"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("document.id", "folder")
 
     bot_id: UUID
     connection_id: UUID
@@ -24,6 +25,7 @@ class GoogleDocCreated(Event):
 
 class GoogleDriveCommentAdded(Event):
     type: ClassVar[str] = "google_drive.comment.added"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("file.id",)
 
     bot_id: UUID
     connection_id: UUID
@@ -34,6 +36,7 @@ class GoogleDriveCommentAdded(Event):
 
 class GoogleDriveFileUploaded(Event):
     type: ClassVar[str] = "google_drive.file.uploaded"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("file.id", "folder")
 
     bot_id: UUID
     connection_id: UUID
@@ -44,6 +47,7 @@ class GoogleDriveFileUploaded(Event):
 
 class GoogleDriveFileUpdated(Event):
     type: ClassVar[str] = "google_drive.file.updated"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("file.id",)
 
     bot_id: UUID
     connection_id: UUID
@@ -59,6 +63,7 @@ class GoogleDriveSyncRequested(Event):
 
 class GoogleDriveSyncCompleted(Event):
     type: ClassVar[str] = "google_drive.sync.completed"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("targets",)
 
     connection_id: UUID
     targets: int
@@ -66,6 +71,7 @@ class GoogleDriveSyncCompleted(Event):
 
 class GoogleDriveNotificationReceived(Event):
     type: ClassVar[str] = "google_drive.notification.received"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("change", "file_id")
 
     connection_id: UUID
     change: str

@@ -258,3 +258,118 @@
 .canvas .react-flow__node.dragging {
   will-change: transform;
 }
+.trigger-select,
+.trigger-results button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-align: left;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-weight: 550;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.trigger-select {
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.trigger-select small,
+.trigger-results small {
+  display: block;
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 0.76rem;
+}
+.trigger-select:hover,
+.trigger-results button:hover,
+.trigger-results button:focus-visible {
+  background: var(--accent);
+}
+.trigger-filters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 38%);
+  gap: 8px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+.trigger-filters input[type='search'] {
+  padding-left: 36px;
+}
+.trigger-results {
+  height: min(460px, 52dvh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin: 8px -6px -6px;
+  padding: 4px;
+}
+.trigger-results h3 {
+  color: var(--muted);
+  font-weight: 580;
+  margin: 18px 12px 6px;
+  font-size: 0.74rem;
+}
+.trigger-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  background: var(--accent);
+}
+.trigger-results button[aria-pressed='true'] {
+  color: var(--primary);
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+.condition-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 96px 32px;
+  gap: 5px;
+  align-items: center;
+}
+.condition-row select {
+  padding-left: 9px;
+  padding-right: 20px;
+}
+.trigger-fields {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.trigger-fields summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.trigger-fields summary::-webkit-details-marker {
+  display: none;
+}
+.trigger-fields[open] svg {
+  transform: rotate(90deg);
+}
+.trigger-fields div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+}
+.trigger-fields span {
+  padding: 3px 7px;
+  background: var(--accent);
+  color: var(--ink);
+  border-radius: 5px;
+  font-size: 0.74rem;
+}
+@media (max-width: 460px) {
+  .trigger-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .trigger-results {
+    height: min(430px, 49dvh);
+  }
+}

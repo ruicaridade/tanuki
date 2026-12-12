@@ -14,6 +14,7 @@ from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
 from tanuki.models.user import User
 from tanuki.plugins.dashboard import queries
+from tanuki.plugins.dashboard import triggers as signals
 from tanuki.plugins.dashboard.errors import InvalidWorkflowError
 from tanuki.plugins.dashboard.events import (
     NotificationDelivered,
@@ -39,6 +40,7 @@ from tanuki.plugins.dashboard.schema import (
 )
 from tanuki.proto import BotAccessProtocol, BotRegistryProtocol, IdentityProtocol, SubscriptionManageProtocol
 from tanuki.schema.access import BotAccessLevel
+from tanuki.schema.events.base import Conversational
 from tanuki.schema.events.bot import (
     BotAccessGranted,
     BotAccessRevoked,
@@ -162,6 +164,12 @@ class DashboardService(DashboardProtocol):
             for item in registry.subscribable_types()
             if (observer := registry.observer(event_type=item.event_type)) is not None
         ]
+        admin = self.identities.is_admin(user=user)
+        triggers.extend(
+            signal
+            for kind in registry.events.types.values()
+            if (signal := signals.option(registry=registry, kind=kind, admin=admin)) is not None
+        )
         return WorkspaceDetail(
             user=self.identities.detail(user=user),
             bots=bots,
@@ -185,7 +193,7 @@ class DashboardService(DashboardProtocol):
         ]
 
     async def _agents(
-        self, bot: Bot, user: User, draft: WorkflowCreate, graph: WorkflowGraph
+        self, bot: Bot, user: User, draft: WorkflowCreate, graph: WorkflowGraph, signal: TriggerOption | None
     ) -> dict[UUID, Bot]:
         primary = graph.roots[0]
         requested = draft.subscription
@@ -199,7 +207,8 @@ class DashboardService(DashboardProtocol):
             or len(replies) > 1
             or any(step.inputs != (primary.id,) for step in replies)
             or (
-                not scheduled
+                not signal
+                and not scheduled
                 and (len(graph.roots) > 1 or any(step.delivery == "notification" for step in graph.outputs))
             )
         ):
@@ -210,13 +219,15 @@ class DashboardService(DashboardProtocol):
         }
         if any(step.bot_id not in allowed for step in graph.agents):
             raise InvalidWorkflowError()
+        if signal and not signals.valid(option=signal, draft=requested, bots=set(allowed)):
+            raise InvalidWorkflowError()
         return allowed
 
     async def _register_steps(
-        self, graph: WorkflowGraph, subscription: Subscription, agents: dict[UUID, Bot]
+        self, graph: WorkflowGraph, subscription: Subscription, agents: dict[UUID, Bot], signal: bool
     ) -> None:
         for step in graph.agents:
-            if step == graph.roots[0]:
+            if not signal and step == graph.roots[0]:
                 continue
             condition = SubscriptionCondition(
                 field="route", operator=SubscriptionOperator.EQUALS, value=f"{subscription.id}:{step.id}"
@@ -251,7 +262,17 @@ class DashboardService(DashboardProtocol):
             raise InvalidWorkflowError()
 
         graph = draft.graph
-        agents = await self._agents(bot=bot, user=user, draft=draft, graph=graph) if graph else {}
+        kind = self.plugins.events.types.get(requested.event_type)
+        signal = None
+        if kind and not issubclass(kind, Conversational):
+            signal = signals.option(
+                registry=self.plugins, kind=kind, admin=self.identities.is_admin(user=user)
+            )
+            if not signal or not graph:
+                raise InvalidWorkflowError()
+        agents = (
+            await self._agents(bot=bot, user=user, draft=draft, graph=graph, signal=signal) if graph else {}
+        )
         subscription = None
         if draft.replaces:
             previous = await queries.find_subscription_for_update(db=self.db, subscription_id=draft.replaces)
@@ -288,12 +309,17 @@ class DashboardService(DashboardProtocol):
                 )
 
         if subscription is None:
-            subscription = await self.subscriptions.subscribe(
+            create = (
+                self.subscriptions.create_managed_subscription if signal else self.subscriptions.subscribe
+            )
+            subscription = await create(
                 bot=bot, draft=requested, created_by=user.actor_id, created_by_user_id=user.id
             )
 
             if graph:
-                await self._register_steps(graph=graph, subscription=subscription, agents=agents)
+                await self._register_steps(
+                    graph=graph, subscription=subscription, agents=agents, signal=signal is not None
+                )
 
         await queries.create_layout(db=self.db, subscription=subscription, layout=draft)
         await self.sink.emit(

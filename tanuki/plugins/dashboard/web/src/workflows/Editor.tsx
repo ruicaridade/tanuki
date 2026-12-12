@@ -48,7 +48,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
             ...position,
             kind,
             title: '',
-            delivery: draft.trigger === schedule ? 'notification' : 'activity',
+            delivery: draft.trigger === schedule || trigger?.scope ? 'notification' : 'activity',
           }
     update({ steps: [...draft.steps, step] })
     refit((previous) => previous + 1)
@@ -63,6 +63,12 @@ export const Editor = ({ workspace, workflow }: Props) => {
     mutationFn: async () => {
       if (!bot || !trigger || !primary) {
         throw new Error('Connect the trigger to an agent.')
+      }
+      if (
+        trigger.scope &&
+        draft.conditions.some((c) => typeof c.value === 'string' && !c.value.trim())
+      ) {
+        throw new Error('Choose a value for each filter or remove the empty filter.')
       }
       if (!draft.title.trim()) {
         throw new Error('Give your workflow a name.')
@@ -84,7 +90,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
           )
         }
       }
-      if (draft.trigger !== schedule && roots(draft.steps).length > 1) {
+      if (!trigger.scope && draft.trigger !== schedule && roots(draft.steps).length > 1) {
         throw new Error('For this trigger, connect one agent first, then branch from that agent.')
       }
       if (

@@ -18,11 +18,13 @@ Set `TANUKI_OIDC_BROWSER_CLIENT_ID` or Helm’s `oidc.browserClientId` alongside
 
 ## Workflows
 
-Choose one trigger. Use **Add agent** or **Add output** to place a block, or use **+ Agent** and **+ Output** on a card to attach a step directly. Drag headers to snap cards to the grid and drag between dots to connect them. Click a line to disconnect it. **Arrange** lays out branches automatically. In List mode, open a card’s inputs to select its sources.
+Open the trigger card to search by source, event or field. Choose a schedule or an event and add optional filters. All filters must match. Use **Add agent** or **Add output** to place a block, or use **+ Agent** and **+ Output** on a card to attach a step directly. Drag headers to snap cards to the grid and drag between dots to connect them. Click a line to disconnect it. **Arrange** lays out branches automatically. In List mode, open a card’s inputs to select its sources.
 
 An agent can send its result to several steps. A step with multiple inputs waits for all of them to finish successfully and receives their results in connection order. Workflows allow up to 128 steps and cannot contain loops. You need edit access to every bot in the workflow.
 
-Schedules can start several agents in parallel. Other triggers start one agent, which can branch. Private events keep results within the original bot. Only the first agent can reply at the source when the plugin supports it. Dashboard notifications deliver scheduled results to the workflow creator’s inbox.
+Schedules and event triggers can start several agents in parallel and send results to the workflow creator’s inbox. Conversation triggers start one agent, which can branch. Private conversations keep results within the original bot. Only the first agent can reply at the source when the plugin supports it.
+
+Event triggers watch bots you can edit. Chat messages, thread changes and notifications are scoped to their owner. Workspace events require admin access. Agents get the event type, time and listed fields. They never receive private messages through these triggers. Dashboard agent turns do not trigger turn watchers. A workflow cannot restart itself from its own steps in the same event chain.
 
 Schedules use local time in the selected time zone or a five-field cron expression. **Run now** queues a real run with the bots’ connected tools. Moving cards preserves the subscription. Changing the execution plan replaces it, stops pending handoffs from the old plan and makes the editor the new creator.
 
@@ -30,4 +32,4 @@ Schedules use local time in the selected time zone or a five-field cron expressi
 
 Run `make setup`, `make migrate` and `make run` from the repository root with PostgreSQL running. To rebuild just the frontend, use `make dashboard`. For hot reload, run `npm run --prefix tanuki/plugins/dashboard/web dev` alongside Tanuki. Register the development server’s callback URL too if using single sign-on.
 
-The UI uses TypeScript, Preact’s React compatibility layer, Tailwind, shadcn/ui components and React Flow. The server reports registered observers, trigger fields, reply support and active bot connections. New observers get a generic filter editor. Register a dedicated trigger editor or bot tab by plugin name in [the extension registry](web/src/extensions/registry.tsx). Keep data access and authorization in the owning plugin’s API. The browser loads only bundled extension code.
+The UI uses TypeScript, Preact’s React compatibility layer, Tailwind, shadcn/ui components and React Flow. The server reports registered observers, trigger fields, reply support and active bot connections. New observers get a generic filter editor. Registered non-conversation events appear automatically, except internal steps and scheduler ticks. An event class can list safe scalar fields in `trigger_fields`, including nested paths such as `issue.project`. These fields are available both as filters and as agent input. A UUID `bot_id` automatically scopes events to editors of the source bot. Events without one are admin-only. Register a dedicated trigger editor or bot tab by plugin name in [the extension registry](web/src/extensions/registry.tsx). Keep data access and authorization in the owning plugin’s API. The browser loads only bundled extension code.

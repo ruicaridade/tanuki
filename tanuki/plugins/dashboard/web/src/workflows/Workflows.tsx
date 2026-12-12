@@ -1,3 +1,4 @@
+import { triggerTitle } from './TriggerPicker'
 import { lazy, Suspense, useState } from 'react'
 import { Clock, Plus, Zap, Trash2, Play, ArrowUpRight, Workflow as Flow } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
@@ -146,7 +147,10 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
             ? timing(valueOf(sub.filter.conditions, 'cron', '')).summary +
               ' · ' +
               valueOf(sub.filter.conditions, 'timezone', 'UTC')
-            : label(sub.event_type)
+            : trigger
+              ? (trigger.scope && trigger.plugin !== 'bot' ? label(trigger.plugin) + ' · ' : '') +
+                triggerTitle(trigger)
+              : label(sub.event_type)
           return (
             <article key={sub.id} className="box p-5 flex items-center gap-4 flex-wrap">
               <div className="tile">{scheduled ? <Clock /> : <Zap />}</div>

@@ -1,8 +1,19 @@
 import { useState } from 'react'
-import { Bell, Bot as Agent, Clock, GripHorizontal, Zap, Trash2, Plus, Cable } from 'lucide-react'
+import {
+  Bell,
+  Bot as Agent,
+  Clock,
+  GripHorizontal,
+  ChevronRight,
+  Zap,
+  Trash2,
+  Plus,
+  Cable,
+} from 'lucide-react'
 import { label, modelName, type WorkflowStep, type OutputStep, type Workspace } from '../api'
 import { Portrait } from '../ui/Portrait'
 import { available, roots, schedule, type Draft } from './workflow'
+import { TriggerPicker } from './TriggerPicker'
 import { Conditions } from './Conditions'
 import { triggerEditor } from '../extensions/registry'
 import { Button } from '../ui/Button'
@@ -18,8 +29,9 @@ export type StepProps = {
 export const Step = ({ step, workspace, draft, update, add, full }: StepProps) => {
   const [showInputs, setShowInputs] = useState(step.kind !== 'trigger' && !step.inputs.length)
   const trigger = workspace.triggers.find((t) => t.event_type === draft.trigger)
-  const TriggerEditor = trigger && triggerEditor(trigger.plugin)
+  const TriggerEditor = trigger && !trigger.scope && triggerEditor(trigger.plugin)
   const scheduled = draft.trigger === schedule
+  const automated = scheduled || trigger?.scope
   const bots = available(workspace)
   const id = step.kind
   const primary = roots(draft.steps)[0]
@@ -67,57 +79,85 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
       <div className="step-content nodrag nopan nowheel">
         {id === 'trigger' && (
           <>
-            <label>
-              <span className="sr-only">Trigger type</span>
-              <select
-                value={draft.trigger}
-                onChange={(e) => {
-                  const next = e.target.value
-                  const nextTrigger = workspace.triggers.find((t) => t.event_type === next)
-                  const connected =
-                    nextTrigger?.requires_connection && !bot?.connections.includes(nextTrigger.plugin)
-                      ? bots.find((b) => b.connections.includes(nextTrigger.plugin))
-                      : undefined
-                  update({
-                    steps: draft.steps.map((s) => {
-                      if (s.kind === 'output') {
-                        return { ...s, delivery: next === schedule ? 'notification' : 'activity' }
+            <TriggerPicker
+              value={trigger}
+              options={workspace.triggers}
+              choose={(nextTrigger) => {
+                const next = nextTrigger.event_type
+                const automatic = next === schedule || nextTrigger.scope
+                const connected =
+                  nextTrigger.requires_connection && !bot?.connections.includes(nextTrigger.plugin)
+                    ? bots.find((b) => b.connections.includes(nextTrigger.plugin))
+                    : undefined
+                update({
+                  steps: draft.steps.map((s) => {
+                    if (s.kind === 'output') {
+                      if (s.delivery === 'activity' || (automatic && s.delivery === 'notification')) {
+                        return s
                       }
-                      if (s === primary && connected) {
-                        return { ...s, bot_id: connected.id }
-                      }
-                      return s
-                    }),
-                    trigger: next,
-                    conditions: [],
-                    inConversation: false,
-                  })
-                }}
-              >
-                {workspace.triggers.map((t) => (
-                  <option key={t.event_type} value={t.event_type}>
-                    {t.event_type === schedule ? 'Schedule' : label(t.event_type)}
-                  </option>
-                ))}
-              </select>
-            </label>
+                      return { ...s, delivery: automatic ? 'notification' : 'activity' }
+                    }
+                    if (s === primary && connected) {
+                      return { ...s, bot_id: connected.id }
+                    }
+                    return s
+                  }),
+                  trigger: next,
+                  conditions: [],
+                  inConversation: false,
+                })
+              }}
+            />
+            {trigger?.scope && (
+              <p>
+                {trigger.scope === 'personal'
+                  ? 'Only your own activity can start this workflow.'
+                  : trigger.scope === 'bot'
+                    ? 'Watches bots you can edit.'
+                    : 'Watches workspace activity.'}{' '}
+                {draft.trigger.startsWith('bot.turn.') || trigger.scope === 'personal'
+                  ? 'Message text stays private.'
+                  : ''}
+              </p>
+            )}
+            {trigger?.scope && trigger.fields.length > 0 && (
+              <details className="trigger-fields">
+                <summary>
+                  <ChevronRight size={14} />
+                  Details sent to the agent
+                </summary>
+                <div>
+                  {[
+                    'Event type',
+                    'Time',
+                    ...trigger.fields.map((f) => (f === 'bot_id' ? 'Bot ID' : label(f))),
+                  ].map((f) => (
+                    <span key={f}>{f}</span>
+                  ))}
+                </div>
+              </details>
+            )}
             {TriggerEditor ? (
               <TriggerEditor draft={draft} update={update} />
             ) : (
               <>
                 <Conditions
-                  fields={trigger?.fields ?? []}
+                  trigger={trigger}
+                  bots={bots}
+                  workspace={workspace}
                   conditions={draft.conditions}
                   set={(conditions) => update({ conditions })}
                 />
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={draft.inConversation}
-                    onChange={(e) => update({ inConversation: e.target.checked })}
-                  />
-                  Only in an active conversation
-                </label>
+                {!trigger?.scope && (
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={draft.inConversation}
+                      onChange={(e) => update({ inConversation: e.target.checked })}
+                    />
+                    Only in an active conversation
+                  </label>
+                )}
               </>
             )}
           </>
@@ -140,7 +180,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
             {showInputs &&
               draft.steps.map((source, index) => {
                 const selected = step.inputs.includes(source.id)
-                if (!selected && !canConnect(draft, source.id, step.id)) {
+                if (!selected && !canConnect(draft, workspace, source.id, step.id)) {
                   return null
                 }
                 const name =
@@ -179,7 +219,11 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
             <label>
               Task
               <textarea
-                placeholder="Find the top five stories from the past day. Include a link to each one."
+                placeholder={
+                  trigger?.scope
+                    ? 'What should this bot do when the event happens?'
+                    : 'Find the top five stories from the past day. Include a link to each one.'
+                }
                 required
                 value={step.instruction}
                 rows={5}
@@ -206,7 +250,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                 {[modelName(workspace, bot), ...bot.connections.map(label)].join(' · ')}
               </p>
             )}
-            {!scheduled && primary && step.bot_id !== primary.bot_id && (
+            {!automated && primary && step.bot_id !== primary.bot_id && (
               <p>
                 Private triggers can only pass results to the first bot. This step will run on public
                 triggers.
@@ -229,13 +273,13 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                   replace({ ...step, delivery: e.target.value as OutputStep['delivery'] })
                 }
               >
-                {scheduled && <option value="notification">Dashboard notification</option>}
+                {automated && <option value="notification">Dashboard notification</option>}
                 {(reply || step.delivery === 'origin') && (
                   <option disabled={!reply} value="origin">
                     Reply where it started
                   </option>
                 )}
-                <option value="activity">{scheduled ? 'Activity only' : 'No automatic reply'}</option>
+                <option value="activity">{automated ? 'Activity only' : 'No automatic reply'}</option>
               </select>
             </label>
             {step.delivery === 'notification' ? (
@@ -255,7 +299,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
               <p>
                 {step.delivery === 'origin'
                   ? 'Send the bot’s response back to the conversation.'
-                  : scheduled
+                  : automated
                     ? 'Track the run in Activity. No notification will be sent.'
                     : 'To send the result elsewhere, describe where to send it in the task and connect the right tools.'}
               </p>
@@ -263,7 +307,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
           </>
         )}
       </div>
-      {(id === 'agent' || (id === 'trigger' && (scheduled || !primary))) && (
+      {(id === 'agent' || (id === 'trigger' && (automated || !primary))) && (
         <footer className="flex gap-1 border-t p-2 nodrag nopan">
           <Button
             disabled={full}

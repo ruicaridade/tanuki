@@ -40,6 +40,8 @@ export type Workspace = {
     plugin: string
     event_type: string
     fields: string[]
+    scope: 'bot' | 'personal' | 'workspace' | null
+    boolean_fields: string[]
     reply: boolean
     requires_connection: boolean
   }[]

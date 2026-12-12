@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { Archive, ArrowLeft, MessageCircle, Search, SquarePen } from 'lucide-react'
-import { base, request, timeAgo, type Workspace } from '../api'
+import { timeAgo, type Workspace } from '../api'
 import { href } from '../navigation'
 import { Button } from '../ui/Button'
 import { Notice } from '../ui/Notice'
 import { Portrait } from '../ui/Portrait'
 import { Conversation } from './Conversation'
 import { BotPicker } from './BotPicker'
-import { pageSize, threadKeys, type Thread } from './threads'
+import { threadList } from './threads'
 import './chat.css'
 type Props = { workspace: Workspace; name?: string; threadId?: string }
 export const Chat = ({ workspace, name, threadId }: Props) => {
@@ -20,14 +20,7 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
   }, [search])
   const [archived, setArchived] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const params = new URLSearchParams({ search: term, archived: String(archived) }).toString()
-  const threads = useInfiniteQuery({
-    queryKey: threadKeys.list(workspace.user.id, params),
-    queryFn: ({ pageParam }) =>
-      request<Thread[]>(base + '/threads?' + params + (pageParam ? '&before=' + pageParam : '')),
-    initialPageParam: '',
-    getNextPageParam: (page) => (page.length === pageSize ? page.at(-1)?.last_message_id : undefined),
-  })
+  const threads = useInfiniteQuery(threadList(workspace.user.id, term, archived))
   const rows = threads.data?.pages.flat() ?? []
   const active = workspace.bots.find((bot) => bot.name === name)
   const draftKey = threadId ?? active?.id ?? ''

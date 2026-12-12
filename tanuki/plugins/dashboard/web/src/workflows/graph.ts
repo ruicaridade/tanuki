@@ -1,7 +1,7 @@
-import type { WorkflowStep } from '../api'
+import type { WorkflowStep, Workspace } from '../api'
 import { roots, schedule, type Draft } from './workflow'
 
-export const canConnect = (draft: Draft, source: string, target: string) => {
+export const canConnect = (draft: Draft, workspace: Workspace, source: string, target: string) => {
   const parent = draft.steps.find((s) => s.id === source)
   const child = draft.steps.find((s) => s.id === target)
   if (
@@ -17,7 +17,9 @@ export const canConnect = (draft: Draft, source: string, target: string) => {
     return (
       child.kind === 'agent' &&
       !child.inputs.length &&
-      (draft.trigger === schedule || !roots(draft.steps).length)
+      (draft.trigger === schedule ||
+        workspace.triggers.some((t) => t.event_type === draft.trigger && t.scope) ||
+        !roots(draft.steps).length)
     )
   }
   if (draft.steps.some((s) => s.kind === 'trigger' && child.inputs.includes(s.id))) {

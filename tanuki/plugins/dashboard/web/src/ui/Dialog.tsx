@@ -16,6 +16,17 @@ export const Dialog = ({ title, children, onClose }: Props) => (
     <DialogPrimitive.Portal>
       <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-black/55 backdrop-blur-xs" />
       <DialogPrimitive.Content
+        onOpenAutoFocus={(event) => {
+          const target = event.target
+          const input =
+            target instanceof HTMLElement
+              ? target.querySelector<HTMLElement>('[data-initial-focus]')
+              : null
+          if (input) {
+            event.preventDefault()
+            input.focus()
+          }
+        }}
         aria-describedby={undefined}
         className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-24px)] max-h-[92dvh] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-2xl bg-card border shadow-2xl max-w-md"
       >

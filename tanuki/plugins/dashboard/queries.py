@@ -139,7 +139,7 @@ async def list_turns(
             EventRecord.occurred_at,
             outcome.occurred_at.label("completed_at"),
             outcome.type.label("outcome"),
-            func.coalesce(origin.type, "event").label("trigger"),
+            func.coalesce(origin.payload["trigger_type"].astext, origin.type, "event").label("trigger"),
             prompt.label("prompt"),
             case((or_(public, automation), False), else_=True).label("private"),
             outcome.payload["usage"].label("usage"),
@@ -331,3 +331,10 @@ async def list_thread_messages(
         statement = statement.where(EventRecord.id < before)
     result = await db.execute(statement.order_by(EventRecord.id.desc()).limit(limit))
     return result.mappings().all()
+
+
+async def list_started_workflows(db: AsyncSession, correlation_id: UUID) -> set[str]:
+    statement = select(EventRecord.payload["workflow_id"].astext).where(
+        EventRecord.correlation_id == correlation_id, EventRecord.type == StepReady.type
+    )
+    return set(await db.scalars(statement))

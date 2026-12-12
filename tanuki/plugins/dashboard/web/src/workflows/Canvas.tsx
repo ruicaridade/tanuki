@@ -112,9 +112,9 @@ const Surface = (props: Props) => {
           ),
         })
       }
-      isValidConnection={({ source, target }) => canConnect(draft, source, target)}
+      isValidConnection={({ source, target }) => canConnect(draft, props.workspace, source, target)}
       onConnect={({ source, target }) => {
-        if (canConnect(draft, source, target)) {
+        if (canConnect(draft, props.workspace, source, target)) {
           toggle(source, target)
         }
       }}

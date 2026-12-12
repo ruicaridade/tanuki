@@ -6,14 +6,15 @@ from tanuki.lib.events import EventStore
 from tanuki.lib.hooks import HookContext
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
 from tanuki.models.subscription import Subscription
-from tanuki.plugins.dashboard import queries
+from tanuki.plugins.dashboard import queries, triggers
 from tanuki.plugins.dashboard.events import NotificationDelivered, StepBlocked, StepCompleted, StepReady
 from tanuki.plugins.dashboard.models import WorkflowLayout
 from tanuki.plugins.dashboard.schema import AgentStep, ConnectedStep, OutputStep
-from tanuki.proto import BotAccessProtocol
+from tanuki.proto import BotAccessProtocol, IdentityProtocol
 from tanuki.queries.subscription import find_subscription
+from tanuki.queries.user import find_user
 from tanuki.schema.access import BotAccessLevel
-from tanuki.schema.events.base import Conversational
+from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.bot import BotTurnCompleted, BotTurnRequested
 
 
@@ -28,6 +29,7 @@ async def _dispatch(
     run_id: UUID,
     step: AgentStep,
     results: tuple[UUID, ...],
+    trigger: Event | None = None,
 ) -> None:
     route = f"{subscription.id}:{step.id}"
     await context.events.emit(
@@ -39,16 +41,20 @@ async def _dispatch(
             route=route,
             bot_id=step.bot_id,
             result_ids=results,
+            trigger_type=trigger.type if trigger else None,
+            trigger_details=triggers.details(event=trigger) if trigger else None,
         )
     )
 
 
 async def _authorized(
-    context: HookContext, access: BotAccessProtocol, layout: WorkflowLayout
+    context: HookContext, access: BotAccessProtocol, layout: WorkflowLayout, source: UUID | None = None
 ) -> Subscription | None:
     if layout.graph is None:
         return None
     bot_ids = {step.bot_id for step in layout.graph.agents}
+    if source is not None:
+        bot_ids.add(source)
     subscription = await find_subscription(db=context.db, subscription_id=layout.subscription_id)
     if subscription is None or subscription.created_by_user_id is None:
         return None
@@ -59,6 +65,42 @@ async def _authorized(
     ):
         return None
     return subscription
+
+
+async def start_event(
+    *,
+    subscription_id: UUID,
+    event: Event,
+    context: HookContext,
+    access: BotAccessProtocol,
+    identities: IdentityProtocol,
+) -> None:
+    layout = await queries.find_layout(db=context.db, subscription_id=subscription_id)
+    if not layout or not layout.graph:
+        return
+    source = getattr(event, "bot_id", None)
+    admin = triggers.requires_admin(kind=type(event))
+    subscription = await _authorized(
+        context=context,
+        access=access,
+        layout=layout,
+        source=source if not admin and isinstance(source, UUID) else None,
+    )
+    if (
+        not subscription
+        or not subscription.created_by_user_id
+        or not triggers.matches(event=event, subscription=subscription)
+    ):
+        return
+    if admin:
+        user = await find_user(db=context.db, user_id=subscription.created_by_user_id)
+        if not user or not identities.is_admin(user=user):
+            return
+
+    for step in layout.graph.roots:
+        await _dispatch(
+            context=context, subscription=subscription, run_id=event.id, step=step, results=(), trigger=event
+        )
 
 
 async def start_branches(event: BotTurnRequested, context: HookContext, access: BotAccessProtocol) -> None:
@@ -142,7 +184,9 @@ async def advance(event: BotTurnCompleted, context: HookContext, access: BotAcce
         step.bot_id != subscription.bot_id for step in graph.agents
     ):
         origin = await context.store.get_event(db=context.db, event_id=run_id)
-        restricted = not isinstance(origin, Conversational) or origin.memory_actor_id != PUBLIC_MEMORY_ACTOR
+        restricted = origin is None or (
+            isinstance(origin, Conversational) and origin.memory_actor_id != PUBLIC_MEMORY_ACTOR
+        )
     await context.events.emit(
         event=StepCompleted(
             key=_result_key(workflow_id=workflow_id, run_id=run_id, step_id=source),

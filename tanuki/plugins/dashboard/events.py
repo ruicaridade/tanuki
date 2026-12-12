@@ -21,6 +21,8 @@ class StepReady(Conversational):
     bot_id: UUID
     result_ids: tuple[UUID, ...]
     route: str
+    trigger_type: str | None = None
+    trigger_details: str | None = None
 
     @property
     @override
