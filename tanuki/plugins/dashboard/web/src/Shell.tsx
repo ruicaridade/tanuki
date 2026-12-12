@@ -79,7 +79,7 @@ export const Shell = ({ workspace, light, onTheme }: Props) => {
               href={href(key)}
               onClick={() => setMenu(false)}
               aria-current={current?.key === key ? 'page' : undefined}
-              aria-label={key === 'bots' ? title + ' ' + workspace.bots.length : title}
+              aria-label={compact ? title : undefined}
               title={title}
             >
               <Icon size={18} aria-hidden />
