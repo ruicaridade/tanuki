@@ -16,8 +16,8 @@ export const Schedule = ({ cron, zone, update }: Props) => {
   }
   return (
     <>
-      <div className="flex gap-2">
-        <Label className="flex-1">
+      <div className="flex flex-wrap gap-2">
+        <Label className="min-w-28 flex-1">
           Repeat
           <NativeSelect
             value={custom ? 'Custom' : frequency}
@@ -38,7 +38,7 @@ export const Schedule = ({ cron, zone, update }: Props) => {
           <Label>
             At
             <Input
-              className="w-32"
+              className="w-34 px-2"
               type="time"
               required
               value={time}

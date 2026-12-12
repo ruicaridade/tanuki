@@ -1,7 +1,7 @@
 import { Input } from '@/components/ui/input'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { ArrowLeft, Check, Play, Plus, LayoutGrid, Workflow as Flow, List } from 'lucide-react'
+import { ArrowLeft, Check, Play, Bot, Send, LayoutGrid, Workflow as Flow, List } from 'lucide-react'
 import {
   base,
   botPath,
@@ -137,9 +137,16 @@ export const Editor = ({ workspace, workflow }: Props) => {
         event.preventDefault()
       }
     }
+    const guardJump = (event: Event) => {
+      if (!confirm('Discard unsaved changes?')) {
+        event.preventDefault()
+      }
+    }
+    window.addEventListener('tanuki:jump', guardJump)
     document.addEventListener('click', guard, true)
     window.addEventListener('beforeunload', warn)
     return () => {
+      window.removeEventListener('tanuki:jump', guardJump)
       document.removeEventListener('click', guard, true)
       window.removeEventListener('beforeunload', warn)
     }
@@ -162,14 +169,42 @@ export const Editor = ({ workspace, workflow }: Props) => {
         </Button>
         <h1 className="sr-only">Workflow editor</h1>
         <Input
-          className="max-w-sm flex-1 basis-3/4 border-transparent font-semibold shadow-none hover:border-input md:basis-44 md:text-base dark:bg-transparent"
+          className="min-w-0 flex-1 basis-3/4 border-transparent font-semibold shadow-none hover:border-input md:basis-44 md:text-base dark:bg-transparent"
           maxLength={90}
           aria-label="Workflow name"
           value={draft.title}
           onFocus={(e) => e.target.select()}
           onChange={(e) => update({ title: e.target.value })}
         />
-        <div className="flex gap-2 items-center ml-auto">
+        <div className="order-last flex w-full flex-wrap items-center gap-1 max-sm:[&_button]:px-1.5 rounded-lg border bg-sidebar p-0.5 lg:order-none lg:w-auto">
+          <Button size="sm" variant="ghost" disabled={full} onClick={() => add('agent')}>
+            <Bot className="text-chart-2" />
+            Add agent
+          </Button>
+          <Button size="sm" variant="ghost" disabled={full} onClick={() => add('output')}>
+            <Send className="text-chart-3" />
+            Add output
+          </Button>
+          {!list && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="ml-auto"
+              onClick={() => {
+                update({ steps: arrange(draft.steps) })
+                refit((previous) => previous + 1)
+              }}
+            >
+              <LayoutGrid />
+              Arrange
+            </Button>
+          )}
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2 max-sm:[&_button]:px-1.5">
+          <small className="mr-2 hidden xl:inline">
+            {full ? 'Step limit reached' : draft.steps.length + ' steps'}
+            {dirty ? ' · Unsaved' : ''}
+          </small>
           <Button size="sm" variant="outline" onClick={() => setList(!list)}>
             {list ? (
               <>
@@ -213,41 +248,14 @@ export const Editor = ({ workspace, workflow }: Props) => {
       {workflow?.subscription.expires_at && (
         <p className="px-5 py-2">Expires {dateTime(workflow.subscription.expires_at)}</p>
       )}
-      <div className="flex items-center gap-1.5 border-b bg-card p-2 md:px-6 [&_button]:max-sm:px-2">
-        <Button size="sm" variant="outline" disabled={full} onClick={() => add('agent')}>
-          <Plus />
-          Add agent
-        </Button>
-        <Button size="sm" variant="outline" disabled={full} onClick={() => add('output')}>
-          <Plus />
-          Add output
-        </Button>
-        <span className="hidden sm:block text-muted-foreground text-xs">
-          {full ? 'Step limit reached' : draft.steps.length + ' steps'}
-        </span>
-        {!list && (
-          <Button
-            className="ml-auto"
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              update({ steps: arrange(draft.steps) })
-              refit((previous) => previous + 1)
-            }}
-          >
-            <LayoutGrid />
-            Arrange
-          </Button>
-        )}
-      </div>
       {list ? (
-        <div className="grid grid-cols-1 [&>[data-slot=card]]:w-full [&>[data-slot=card]]:max-w-xl [&_.grip]:cursor-default [&_.grip>svg]:hidden [&_.grip>button]:ml-auto content-start justify-items-center gap-5 overflow-auto bg-muted/40 p-4">
+        <div className="grid grid-cols-1 [&>[data-slot=card]]:w-full [&>[data-slot=card]]:max-w-xl [&_.grip]:cursor-default [&_.grip>svg]:hidden [&_.grip>button]:ml-auto content-start justify-items-center gap-5 overflow-auto bg-sidebar p-4">
           {draft.steps.map((step) => (
             <Step key={step.id} step={step} {...props} />
           ))}
         </div>
       ) : (
-        <div className="canvas min-h-72 flex-1">
+        <div className="canvas min-h-72 flex-1 bg-sidebar">
           <Suspense fallback={<Notice loading />}>
             <Canvas {...props} revision={revision} />
           </Suspense>

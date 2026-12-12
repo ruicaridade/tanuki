@@ -2,8 +2,8 @@
 @reference '../styles.css';
 
 .react-flow {
-  --xy-edge-stroke: var(--primary);
-  --xy-edge-stroke-width: 2.5;
+  --xy-edge-stroke: color-mix(in srgb, var(--primary) 72%, var(--muted-foreground));
+  --xy-edge-stroke-width: 2;
   --xy-connectionline-stroke: var(--primary);
   --xy-controls-button-background-color: var(--card);
   --xy-controls-button-color: var(--foreground);
@@ -11,13 +11,13 @@
   --xy-controls-button-background-color-hover: var(--accent);
 }
 .react-flow__edge path:first-child {
-  stroke-dasharray: 6 6;
+  stroke-linecap: round;
 }
 .react-flow__edge:hover path:first-child {
   @apply stroke-destructive;
 }
 .react-flow__node.selected [data-slot='card'] {
-  @apply border-primary;
+  @apply border-primary ring-2 ring-primary/15;
 }
 .react-flow__attribution,
 .react-flow__attribution a {

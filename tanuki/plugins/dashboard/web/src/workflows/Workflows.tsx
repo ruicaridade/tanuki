@@ -3,7 +3,7 @@ import { Card } from '@/components/ui/card'
 import { SearchInput } from '@/ui/SearchInput'
 import { triggerTitle } from './TriggerPicker'
 import { lazy, Suspense, useState } from 'react'
-import { Clock, Plus, Zap, Trash2, Play, ArrowUpRight, Workflow as Flow } from 'lucide-react'
+import { Plus, Trash2, Play, ArrowUpRight } from 'lucide-react'
 import { useMutation } from '@tanstack/react-query'
 import {
   botPath,
@@ -22,7 +22,8 @@ import { Notice } from '../ui/Notice'
 import { Button } from '@/components/ui/button'
 import { Portrait } from '../ui/Portrait'
 import { Editor } from './Editor'
-import { available, run, schedule, timing, titleOf, valueOf } from './workflow'
+import { Diagram } from './Diagram'
+import { available, draftFor, run, schedule, timing, titleOf, valueOf } from './workflow'
 const Dialog = lazy(() => import('../ui/Dialog').then((m) => ({ default: m.Dialog })))
 type Pair = { bot: Bot; workflow: Workflow }
 export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: string }) => {
@@ -91,12 +92,12 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
         {!reason && workflows.length > 0 && create}
       </div>
       <p className="mt-2 mb-6 leading-relaxed text-muted-foreground">
-        Connect a trigger to one or more agents, then choose where their results go.
+        Run bots on a schedule or when something happens in a connected app.
       </p>
       {reason && <Notice>{reason}</Notice>}
       {workflows.length > 0 && (
         <SearchInput
-          className="mb-5 max-w-sm"
+          className="mb-6 max-w-sm"
           placeholder="Search workflows…"
           aria-label="Search workflows"
           value={search}
@@ -104,13 +105,9 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
         />
       )}
       {!workflows.length && !reason && (
-        <Card className="text-center grid justify-items-center py-16 px-4 gap-5">
-          <div className="flex gap-4 text-primary items-center">
-            <Clock />
-            <span>······</span>
-            <Flow />
-            <span>······</span>
-            <Zap />
+        <Card className="grid justify-items-center gap-4 overflow-hidden pb-12 pt-0 text-center [&_p]:px-4">
+          <div className="mb-4 w-full border-b bg-sidebar py-6">
+            <Diagram workspace={workspace} draft={draftFor(workspace)} />
           </div>
           <h2>Create your first workflow</h2>
           <p className="text-muted-foreground max-w-sm">
@@ -132,7 +129,7 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
         </p>
       )}
       {!rows.length && !!workflows.length && <Notice>No matching workflows.</Notice>}
-      <div className="grid gap-3">
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {rows.map((workflow) => {
           const { subscription: sub } = workflow
           const bot = workspace.bots.find((b) => b.id === workflow.bot_id)
@@ -153,28 +150,52 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
               ? (trigger.scope && trigger.plugin !== 'bot' ? label(trigger.plugin) + ' · ' : '') +
                 triggerTitle(trigger)
               : label(sub.event_type)
+          const draft = draftFor(workspace, workflow)
+          const canEdit = sub.instruction && trigger
           return (
-            <Card key={sub.id} className="p-5 flex-row items-center gap-4 flex-wrap">
-              <div className="grid size-11 place-items-center rounded-lg bg-primary/10 text-primary [&_svg]:size-5">
-                {scheduled ? <Clock /> : <Zap />}
+            <Card
+              key={sub.id}
+              className="relative min-w-0 gap-0 overflow-hidden py-0 shadow-xs transition-shadow has-[a:hover]:shadow-md"
+            >
+              <Diagram workspace={workspace} draft={draft} />
+              <div className="grid gap-2 border-t p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="truncate" title={titleOf(workflow)}>
+                    {canEdit ? (
+                      <a
+                        href={href('workflows', sub.id)}
+                        className="after:absolute after:inset-0 hover:text-primary"
+                      >
+                        {titleOf(workflow)}
+                      </a>
+                    ) : (
+                      titleOf(workflow)
+                    )}
+                  </h2>
+                  {canEdit && (
+                    <ArrowUpRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                  )}
+                </div>
+                <p className="truncate text-sm text-muted-foreground" title={info}>
+                  {info}
+                </p>
+                <div className="mt-2 flex items-center gap-2">
+                  <Portrait bot={bot} size={24} />
+                  <span className="truncate text-xs font-medium">{bot.display_name}</span>
+                  <small className="shrink-0">· {draft.steps.length} steps</small>
+                  <Badge
+                    variant="secondary"
+                    className={
+                      active
+                        ? 'ml-auto bg-success/10 text-success before:size-1.5 before:rounded-full before:bg-current'
+                        : 'ml-auto'
+                    }
+                  >
+                    {active ? 'Active' : 'Unavailable'}
+                  </Badge>
+                </div>
               </div>
-              <div className="min-w-0 flex-1 basis-48">
-                <h2 className="truncate">{titleOf(workflow)}</h2>
-                <p className="text-muted-foreground mt-1 text-xs">{info}</p>
-              </div>
-              <div className="flex gap-2 items-center">
-                <Portrait bot={bot} size={28} />
-                {bot.display_name}
-                {workflow.layout?.graph && (
-                  <span className="text-muted-foreground text-xs">
-                    · {workflow.layout.graph.steps.length} steps
-                  </span>
-                )}
-              </div>
-              <Badge variant="secondary" className={active ? 'bg-success/10 text-success' : ''}>
-                {active ? 'Active' : 'Unavailable'}
-              </Badge>
-              <div className="flex items-center gap-1 ml-auto">
+              <div className="relative mt-auto flex items-center gap-1 border-t p-2.5">
                 {scheduled && active && (
                   <Button
                     variant="outline"
@@ -186,17 +207,15 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
                     Run now
                   </Button>
                 )}
-                {sub.instruction && trigger && (
+                {canEdit && (
                   <Button variant="ghost" size="sm" asChild>
-                    <a href={href('workflows', sub.id)}>
-                      Edit
-                      <ArrowUpRight />
-                    </a>
+                    <a href={href('workflows', sub.id)}>Edit</a>
                   </Button>
                 )}
                 <Button
                   variant="ghost"
                   size="icon-sm"
+                  className="ml-auto text-muted-foreground hover:text-destructive"
                   aria-label={'Delete ' + titleOf(workflow)}
                   onClick={() => setDeleting({ bot, workflow })}
                 >

@@ -14,7 +14,9 @@ type Props = {
 export const Jump = ({ workspace, routes, onClose }: Props) => {
   const open = (...path: string[]) => {
     onClose()
-    go(...path)
+    if (window.dispatchEvent(new Event('tanuki:jump', { cancelable: true }))) {
+      go(...path)
+    }
   }
   return (
     <Dialog open onOpenChange={onClose}>

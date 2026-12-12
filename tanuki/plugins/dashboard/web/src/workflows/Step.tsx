@@ -56,9 +56,12 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
   return (
     <Card
       id={'step-' + step.id}
-      className={cn('min-w-0 scroll-m-5 gap-0 py-0 shadow-md ', id === 'agent' ? 'w-81' : 'w-77')}
+      className={cn(
+        'min-w-0 scroll-m-5 gap-0 rounded-2xl py-0 shadow-md shadow-foreground/5 ',
+        id === 'agent' ? 'w-84' : 'w-80',
+      )}
     >
-      <header className="grip flex cursor-grab items-center gap-2.5 border-b px-4 py-3 active:cursor-grabbing">
+      <header className="grip flex cursor-grab items-center gap-2.5 rounded-t-2xl border-b bg-muted/40 px-4 py-3 active:cursor-grabbing">
         <span
           className={cn(
             'grid size-8 place-items-center rounded-lg bg-current/10',
@@ -67,9 +70,8 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
         >
           <Icon size={18} />
         </span>
-        <h2>
-          {number} · {label(id)}
-        </h2>
+        <h2 className="text-sm">{label(id)}</h2>
+        <span className="text-xs tabular-nums text-muted-foreground">#{number}</span>
         <GripHorizontal className="ml-auto text-muted-foreground" size={20} />
         {id !== 'trigger' && (
           <Button
@@ -92,7 +94,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
           </Button>
         )}
       </header>
-      <div className="nodrag nopan nowheel grid min-w-0 grid-cols-1 gap-3 p-4 [&_p]:text-xs [&_p]:leading-relaxed [&_p:not(.text-destructive)]:text-muted-foreground">
+      <div className="nodrag nopan nowheel grid min-w-0 grid-cols-1 gap-3 p-4 [&_textarea]:font-normal [&_input]:font-normal [&_select]:font-normal [&_p]:text-xs [&_p]:leading-relaxed [&_p:not(.text-destructive)]:text-muted-foreground">
         {id === 'trigger' && (
           <>
             <TriggerPicker
@@ -181,7 +183,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
         )}
         {step.kind !== 'trigger' && (
           <details
-            className="group/sources min-w-0 text-xs text-muted-foreground open:border-b open:pb-2"
+            className="group/sources min-w-0 rounded-lg bg-muted/70 p-2.5 text-xs text-muted-foreground"
             open={showInputs}
             onToggle={(event) => setShowInputs(event.currentTarget.open)}
           >
