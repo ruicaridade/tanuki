@@ -17,11 +17,14 @@ const names: Record<string, string> = {
   'slack.message.received': 'Slack message',
 }
 export const ActivityRow = ({ bot, event, at, status, stats, children }: Props) => (
-  <details className="group/row @container">
-    <summary className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto_1rem] items-center gap-x-3 gap-y-2 p-4 text-xs text-muted-foreground transition-colors hover:bg-muted/60 group-open/row:bg-muted/60 @xl:grid-cols-[2.25rem_minmax(0,1fr)_auto_auto_1rem] @xl:px-6 @4xl:grid-cols-[2.25rem_minmax(0,1fr)_auto_auto_auto_1rem] @4xl:gap-x-5 [&::-webkit-details-marker]:hidden">
+  <details className="group/row @container first:rounded-t-xl last:rounded-b-xl">
+    <summary className="grid grid-cols-[2.25rem_minmax(0,1fr)_auto_1rem] items-center gap-x-3 gap-y-1 rounded-[inherit] px-3 py-4 text-xs text-muted-foreground transition-colors hover:bg-muted/60 group-open/row:bg-muted/60 @xl:grid-cols-[2.25rem_minmax(0,1fr)_7rem_8rem_1rem] @xl:px-5 @4xl:grid-cols-[2.25rem_minmax(0,1fr)_7rem_19rem_8rem_1rem] @4xl:gap-x-4 [&::-webkit-details-marker]:hidden">
       <Portrait bot={bot} size={36} />
-      <span className="grid gap-0.5 [&>*]:truncate">
-        <strong className="text-sm font-medium text-foreground">{bot.display_name}</strong>
+      <span
+        data-event-only={!status}
+        className="grid data-[event-only=true]:@xl:col-end-[-3] data-[event-only=true]:@xl:col-start-2 gap-0.5 [&>*]:truncate @5xl:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] @5xl:items-center @5xl:gap-4"
+      >
+        <strong className="text-sm font-semibold text-foreground">{bot.display_name}</strong>
         <span title={event}>{names[event] ?? label(event)}</span>
       </span>
       {status}
@@ -38,6 +41,6 @@ export const ActivityRow = ({ bot, event, at, status, stats, children }: Props) 
         aria-hidden
       />
     </summary>
-    <div className="p-4 @xl:px-6 @xl:pl-18">{children}</div>
+    <div className="border-t bg-sidebar/50 p-4 @xl:px-6 @xl:pl-17">{children}</div>
   </details>
 )

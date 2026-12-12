@@ -7,19 +7,23 @@ import { ActivityRow } from './ActivityRow'
 import type { FeedProps } from './Activity'
 export const EventLog = ({ workspace, query, search }: FeedProps) => {
   const events = usePages<Change>('events', base + '/events' + query, 40, true)
+  const bots = new Map(workspace.bots.map((bot) => [bot.id, bot]))
   const rows =
     events.data?.pages
       .flat()
       .filter((row) =>
-        [row.id, row.type, row.correlation_id, label(row.type)].join(' ').toLowerCase().includes(search),
+        [bots.get(row.bot_id)?.display_name, row.id, row.type, row.correlation_id, label(row.type)]
+          .join(' ')
+          .toLowerCase()
+          .includes(search),
       ) ?? []
   if (events.error || events.isPending) {
     return <Notice error={events.error} loading />
   }
   return (
-    <Card className="gap-0 py-0 divide-y [&>button]:self-start">
+    <Card className="gap-0 py-0 divide-y shadow-xs [&>button]:self-start">
       {rows.map((row) => {
-        const bot = workspace.bots.find((item) => item.id === row.bot_id)
+        const bot = bots.get(row.bot_id)
         return (
           bot && (
             <ActivityRow key={row.id} bot={bot} event={row.type} at={row.occurred_at}>

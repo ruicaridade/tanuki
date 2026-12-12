@@ -2,7 +2,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { NativeSelect } from '@/components/ui/native-select'
 import { SearchInput } from '@/ui/SearchInput'
 import { useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { useIsFetching } from '@tanstack/react-query'
+import { RefreshCw, ListTree, PlayCircle } from 'lucide-react'
 import { client, label, type Workspace } from '../api'
 import { go } from '../navigation'
 import { Button } from '@/components/ui/button'
@@ -15,32 +16,45 @@ export const Activity = ({ workspace, item, filter }: Props) => {
   const [search, setSearch] = useState('')
   const page = item === 'events' ? 'events' : 'turns'
   const query = filter ? '?bot_id=' + encodeURIComponent(filter) : ''
+  const refreshing = useIsFetching({ queryKey: [page] }) > 0
   const props = { workspace, query, search: search.trim().toLowerCase() }
   return (
     <>
       <div className="flex items-center gap-3 justify-between">
         <h1>Activity</h1>
-        <Button variant="outline" size="sm" onClick={() => void client.invalidateQueries()}>
-          <RefreshCw />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-4">
+          <span className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
+            <span className="size-1.5 rounded-full bg-success" />
+            Auto-refresh on
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={refreshing}
+            onClick={() => void client.invalidateQueries({ queryKey: [page] })}
+          >
+            <RefreshCw className={refreshing ? 'animate-spin' : ''} />
+            Refresh
+          </Button>
+        </div>
       </div>
-      <p className="mt-2 mb-6 leading-relaxed text-muted-foreground">
-        Inspect triggers, timing and usage. Private messages and bot replies stay out of this log.
+      <p className="mt-2 mb-4 leading-relaxed text-muted-foreground">
+        Check what triggered a bot and how it ran. Private messages and replies stay hidden.
       </p>
       <Tabs value={page} onValueChange={(tab) => go('activity', tab, filter ?? '')}>
-        <TabsList aria-label="Activity">
+        <TabsList aria-label="Activity" variant="line">
           {['turns', 'events'].map((tab) => (
-            <TabsTrigger key={tab} className="px-5" value={tab}>
+            <TabsTrigger key={tab} value={tab}>
+              {tab === 'turns' ? <PlayCircle /> : <ListTree />}
               {label(tab)}
             </TabsTrigger>
           ))}
         </TabsList>
-        <div className="my-3 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="my-3 flex items-center gap-2 sm:gap-3">
           <SearchInput
             className="max-w-sm"
             aria-label="Search loaded activity"
-            placeholder="Search recent activity…"
+            placeholder={page === 'turns' ? 'Search turns…' : 'Search events…'}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />

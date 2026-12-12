@@ -1,25 +1,30 @@
+import { useState } from 'react'
 import { ActivityDetails } from './ActivityDetails'
 import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { Timer, Coins, Wrench, LockKeyhole } from 'lucide-react'
-import { base, label, usePages, type Turn } from '../api'
+import { base, label, dateTime, usePages, type Turn } from '../api'
 import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 import { ActivityRow } from './ActivityRow'
 import type { FeedProps } from './Activity'
+const outcome = (turn: Turn) => turn.outcome?.split('.').at(-1) ?? 'running'
+const tone =
+  'text-success data-[outcome=running]:text-chart-3 data-[outcome=skipped]:text-muted-foreground data-[outcome=failed]:text-destructive'
 export const Turns = ({ workspace, query, search }: FeedProps) => {
+  const [selected, setSelected] = useState('all')
   const turns = usePages<Turn>('turns', base + '/turns' + query, 40, true)
   if (turns.error || turns.isPending) {
     return <Notice loading error={turns.error} />
   }
   const bots = new Map(workspace.bots.map((bot) => [bot.id, bot]))
-  const rows = turns.data.pages
+  const matching = turns.data.pages
     .flat()
     .filter((turn) =>
       [
         bots.get(turn.bot_id)?.display_name,
         turn.trigger,
-        turn.prompt,
+        turn.private ? null : turn.prompt,
         turn.source,
         turn.id,
         turn.correlation_id,
@@ -29,8 +34,52 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
         .toLowerCase()
         .includes(search),
     )
+  const rows = selected === 'all' ? matching : matching.filter((turn) => outcome(turn) === selected)
+  const counts = new Map<string, number>()
+  for (const turn of matching) {
+    const status = outcome(turn)
+    counts.set(status, (counts.get(status) ?? 0) + 1)
+  }
+  if (selected !== 'all' && !counts.has(selected)) {
+    counts.set(selected, 0)
+  }
   return (
-    <Card className="gap-0 py-0 divide-y [&>button]:self-start">
+    <Card className="gap-0 divide-y py-0 shadow-xs [&>button]:self-start">
+      <div
+        className="flex flex-wrap items-center gap-1 rounded-t-xl bg-sidebar px-2 py-2 sm:px-4"
+        role="group"
+        aria-label="Filter loaded turns by outcome"
+      >
+        {[['all', matching.length] as const, ...counts].map(([status, count]) => (
+          <Button
+            key={status}
+            variant="ghost"
+            size="sm"
+            className="border border-transparent text-xs text-muted-foreground aria-pressed:border-border aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
+            aria-pressed={selected === status}
+            onClick={() => setSelected(status)}
+          >
+            {status !== 'all' && (
+              <span className={tone + ' size-1.5 rounded-full bg-current'} data-outcome={status} />
+            )}
+            {status === 'all' ? 'All turns' : label(status)}{' '}
+            <span className="text-muted-foreground tabular-nums">{count}</span>
+          </Button>
+        ))}
+        <div className="ml-auto mr-1 hidden items-center gap-1 sm:flex" aria-hidden>
+          {matching
+            .slice(0, 40)
+            .reverse()
+            .map((turn) => (
+              <span
+                key={turn.id}
+                title={dateTime(turn.occurred_at) + ' · ' + label(outcome(turn))}
+                data-outcome={outcome(turn)}
+                className={tone + ' h-5 w-1 rounded-sm bg-current opacity-75'}
+              />
+            ))}
+        </div>
+      </div>
       {rows.map((turn) => {
         const bot = bots.get(turn.bot_id)
         const usage = turn.usage
@@ -44,14 +93,17 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
               status={
                 <Badge
                   variant="secondary"
-                  className="justify-self-end rounded-full bg-current/10 text-success before:size-1.5 before:rounded-full before:bg-current data-[outcome=running]:text-chart-3 data-[outcome=skipped]:text-muted-foreground data-[outcome=failed]:text-destructive @xl:justify-self-start"
-                  data-outcome={turn.outcome?.split('.').at(-1) ?? 'running'}
+                  className={
+                    tone +
+                    ' justify-self-end rounded-full bg-current/10 before:size-1.5 before:rounded-full before:bg-current @xl:justify-self-start'
+                  }
+                  data-outcome={outcome(turn)}
                 >
-                  {label(turn.outcome?.split('.').at(-1) ?? 'running')}
+                  {label(outcome(turn))}
                 </Badge>
               }
               stats={
-                <span className="col-span-full row-start-3 flex flex-wrap items-center gap-x-4 gap-y-1 tabular-nums @xl:col-start-2 @xl:row-start-2 @4xl:col-start-4 @4xl:col-end-5 @4xl:row-start-1 @4xl:justify-end">
+                <span className="col-span-full row-start-3 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums empty:hidden @xl:mt-0 @xl:col-start-2 @xl:row-start-2 @4xl:col-start-4 @4xl:col-end-5 @4xl:row-start-1 @4xl:grid @4xl:grid-cols-[4rem_1fr_6rem]">
                   {turn.completed_at && (
                     <span className="inline-flex items-center gap-1.5 [&_svg]:size-3.5">
                       <Timer />
@@ -84,7 +136,7 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
               ) : turn.prompt ? (
                 <>
                   <b>Triggering prompt</b>
-                  <p className="whitespace-pre-wrap break-words my-2">{turn.prompt}</p>
+                  <p className="my-2 whitespace-pre-wrap wrap-anywhere leading-relaxed">{turn.prompt}</p>
                 </>
               ) : (
                 <p>No prompt recorded</p>
