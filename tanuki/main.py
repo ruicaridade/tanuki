@@ -23,6 +23,7 @@ from tanuki.plugins.oidc.plugin import OidcPlugin
 from tanuki.plugins.schedules.plugin import SchedulesPlugin
 from tanuki.plugins.sentry.plugin import SentryPlugin
 from tanuki.plugins.skill_packages.plugin import SkillPackagesPlugin
+from tanuki.plugins.skill_packages.plugin import router as skill_management
 from tanuki.plugins.slack.plugin import SlackPlugin, get_slack
 from tanuki.plugins.slack.router import management_router as slack_management
 from tanuki.schema.bot import BotModelAlternative, BotThinking
@@ -275,7 +276,9 @@ def build_tanuki() -> Tanuki:
     tanuki.register(plugin=OidcPlugin())
     slack = APIRouter(prefix="/slack")
     slack.include_router(slack_management(services=get_slack))
-    tanuki.register(plugin=DashboardPlugin(management=(slack, drive_management)))
+    packages = APIRouter(prefix="/skill_packages")
+    packages.include_router(skill_management)
+    tanuki.register(plugin=DashboardPlugin(management=(slack, drive_management, packages)))
     tanuki.register(plugin=BedrockPlugin(models=MODELS))
     tanuki.register(plugin=CodeInterpreterPlugin(internet=True))
     tanuki.register(plugin=MemoryPlugin())

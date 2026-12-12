@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { client, request } from '../api'
+import { base, client, request } from '../api'
 
 export type PackageSkill = {
   name: string
@@ -24,7 +24,7 @@ export type SkillPackage = {
 }
 
 type Library = { shared: string[]; packages: SkillPackage[] }
-export const packages = '/plugins/skill_packages/packages'
+export const packages = base + '/skill_packages/packages'
 const queryKey = ['systemSkills']
 export const reload = () => client.invalidateQueries({ queryKey })
 export const useLibrary = () =>
