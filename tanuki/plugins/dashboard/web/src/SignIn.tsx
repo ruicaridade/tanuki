@@ -57,9 +57,9 @@ export const SignIn = ({
     </form>
   )
   return (
-    <main className="grid min-h-dvh place-items-center p-5">
-      <Card className="w-full max-w-sm shadow-xl gap-0 p-0 overflow-hidden">
-        <div className="h-32 bg-primary bg-[url('./landscape.svg')] bg-cover bg-right bg-blend-luminosity" />
+    <main className="grid min-h-dvh place-items-center bg-sidebar p-5">
+      <Card className="w-full max-w-sm shadow-lg gap-0 p-0 overflow-hidden">
+        <div className="h-32 bg-sidebar bg-[url('./landscape.svg')] bg-cover bg-center" />
         <div className="p-7 grid gap-5">
           <img
             src={mark}

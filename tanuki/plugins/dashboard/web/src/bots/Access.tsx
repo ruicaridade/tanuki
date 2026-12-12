@@ -21,24 +21,27 @@ export const Access = ({ bot }: { bot: Bot }) => {
   })
   return (
     <div className="grid gap-4">
-      <p className="text-muted-foreground">
-        Editors can change this bot and its workflows. Owners can also delete it and manage access.
-      </p>
+      <div>
+        <h3 className="font-semibold">Manage access</h3>
+        <p className="mt-1 leading-relaxed text-muted-foreground">
+          Editors can change this bot and its workflows. Owners can also delete it and manage access.
+        </p>
+      </div>
       <form
-        className="flex flex-wrap items-end gap-2"
+        className="flex flex-wrap items-end gap-3 rounded-xl border bg-sidebar p-4"
         onSubmit={(e) => {
           e.preventDefault()
           update.mutate(new FormData(e.currentTarget))
           e.currentTarget.reset()
         }}
       >
-        <Label className="flex-1 min-w-40">
+        <Label className="min-w-40 flex-1 max-@lg:basis-full">
           Email
-          <Input type="email" name="email" required />
+          <Input type="email" className="bg-card" placeholder="name@example.com" name="email" required />
         </Label>
         <Label>
           Access
-          <NativeSelect name="level">
+          <NativeSelect className="bg-card" name="level">
             <option value="use">Can use</option>
             <option value="edit">Editor</option>
             <option value="owner">Owner</option>
@@ -49,7 +52,7 @@ export const Access = ({ bot }: { bot: Bot }) => {
       {(grants.error || update.error) && <Notice error={grants.error ?? update.error} />}
       {grants.data?.map((row) => (
         <div key={row.email} className="flex gap-3 items-center border-t pt-3">
-          <span className="truncate">{row.email}</span>
+          <span className="truncate font-medium">{row.email}</span>
           <Badge variant="secondary" className="ml-auto">
             {label(row.level)}
           </Badge>

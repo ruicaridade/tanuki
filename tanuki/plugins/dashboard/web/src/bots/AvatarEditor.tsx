@@ -28,7 +28,7 @@ export const AvatarEditor = ({ bot, avatar, onChange }: Props) => {
       <PawPrint className="size-7 text-primary" />
     )
   return (
-    <div className="relative grid size-12 shrink-0 place-items-center rounded-xl bg-muted @lg:size-16">
+    <div className="relative grid size-18 shrink-0 place-items-center rounded-[28%] bg-muted ring-4 ring-background @lg:size-23">
       {onChange ? (
         <Button
           type="button"
@@ -40,7 +40,7 @@ export const AvatarEditor = ({ bot, avatar, onChange }: Props) => {
           onClick={() => setOpen(true)}
         >
           {image}
-          <span className="absolute -right-1.5 -bottom-1 grid size-6 place-items-center rounded-full border bg-card text-foreground shadow-sm">
+          <span className="absolute -right-1.5 -bottom-1 grid size-7 place-items-center rounded-full border bg-card text-foreground shadow-sm">
             <Pencil className="size-3" />
           </span>
         </Button>

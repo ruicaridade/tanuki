@@ -10,7 +10,7 @@ import { NativeSelect } from '@/components/ui/native-select'
 import { Label } from '@/components/ui/label'
 import { SearchInput } from '@/ui/SearchInput'
 import { useState } from 'react'
-import { ChevronRight, Plus, SlidersHorizontal } from 'lucide-react'
+import { ChevronRight, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { Level, modelName, type Workspace } from '../api'
 import { href } from '../navigation'
 import { Button } from '@/components/ui/button'
@@ -44,7 +44,12 @@ export const Bots = ({ workspace, item, action }: Props) => {
       <Directory aria-label="Bot directory">
         <DirectoryHeader>
           <div className="flex items-center justify-between gap-2">
-            <h1>Your bots</h1>
+            <h1>
+              Bots{' '}
+              <span className="ml-1 align-middle text-sm font-medium text-muted-foreground">
+                {workspace.bots.length}
+              </span>
+            </h1>
             <Button size="sm" asChild>
               <a href={href('bots', 'new', 'create')}>
                 <Plus />
@@ -83,6 +88,12 @@ export const Bots = ({ workspace, item, action }: Props) => {
               </NativeSelect>
             </Label>
           </div>
+          {role !== 'all' && (
+            <Button className="w-fit" size="xs" variant="secondary" onClick={() => setRole('all')}>
+              {Object.entries(roles).find(([key]) => key === role)?.[1]} <X />
+              <span className="sr-only">Clear access filter</span>
+            </Button>
+          )}
         </DirectoryHeader>
         <DirectoryList>
           {bots.map((bot) => (
@@ -94,7 +105,7 @@ export const Bots = ({ workspace, item, action }: Props) => {
               <Portrait bot={bot} size={42} />
               <div className="min-w-0 flex-1">
                 <strong>{bot.display_name}</strong>
-                <small>@{bot.name}</small>
+                <small>{bot.description || '@' + bot.name}</small>
               </div>
               {drafts[bot.id] ? (
                 <span className="size-2 rounded-full bg-primary" title="Unsaved changes">

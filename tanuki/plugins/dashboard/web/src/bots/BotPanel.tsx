@@ -1,7 +1,9 @@
+import landscape from '../landscape.svg'
+import { cn } from '@/lib/utils'
 import { lazy, Suspense } from 'react'
 import { DirectoryBack } from '@/ui/Directory'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ArrowLeft, MessageSquarePlus } from 'lucide-react'
+import { ArrowLeft, MessageSquarePlus, Activity } from 'lucide-react'
 import { editable, type Workspace, type Bot, Level } from '../api'
 import { go, href } from '../navigation'
 import { Button } from '@/components/ui/button'
@@ -26,60 +28,95 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
   const owner = bot?.level === Level.Owner
   const tabs = ['Profile', 'Skills', ...panels.map((panel) => panel.title), ...(owner ? ['Access'] : [])]
   const current = tabs.find((tab) => tab.toLowerCase() === action) ?? 'Profile'
+  const color = draft?.avatar?.color ?? bot?.avatar.color
   return (
-    <div className="mx-auto w-full max-w-4xl p-5 pb-0 @lg:p-8 @lg:pb-0 @3xl:p-12 @3xl:pb-0">
+    <div className="mx-auto w-full max-w-[62rem] px-4 pt-4 @lg:px-8 @lg:pt-7 @3xl:px-12 @3xl:pt-9">
       {workspace.bots.length > 0 && (
         <DirectoryBack href={href('bots')}>
           <ArrowLeft size={16} />
           All bots
         </DirectoryBack>
       )}
+
+      {(bot || action === 'create') && (
+        <header>
+          <img
+            alt=""
+            src={landscape}
+            className={cn(
+              'h-26 w-full rounded-2xl object-cover @lg:h-32 @3xl:h-37 dark:brightness-80',
+              color === 'rose' || color === 'grape'
+                ? '-hue-rotate-30'
+                : (color === 'sky' || color === 'slate') && '-hue-rotate-75',
+            )}
+          />
+          <div className="flex items-end gap-3 pb-5 @lg:gap-5 @lg:px-5">
+            <div className="relative -mt-8 ml-2 self-start @lg:ml-0">
+              <AvatarEditor
+                bot={bot}
+                avatar={draft?.avatar}
+                onChange={
+                  current === 'Profile' && (!bot || (editable(bot) && !bot.builtin))
+                    ? (avatar) => onChange({ ...draft, avatar })
+                    : undefined
+                }
+              />
+            </div>
+            <div className="min-w-0 flex-1 pt-3">
+              <h2 className="truncate text-xl tracking-tight @lg:text-2xl">
+                {bot?.display_name ?? 'New bot'}
+              </h2>
+              {bot && (
+                <div className="flex items-center gap-2 text-xs text-muted-foreground @lg:text-sm">
+                  <span className="truncate">@{bot.name}</span>
+                  <span>·</span>
+                  <span className="shrink-0">
+                    {bot.builtin
+                      ? 'Built-in'
+                      : owner
+                        ? 'Owner'
+                        : bot.level === Level.Edit
+                          ? 'Editor'
+                          : 'View only'}
+                  </span>
+                </div>
+              )}
+            </div>
+            {bot && (
+              <div className="flex items-center gap-2 @lg:mb-1">
+                <Button variant="outline" className="hidden @lg:inline-flex" asChild>
+                  <a href={href('activity', 'turns', bot.id)}>
+                    <Activity />
+                    Activity
+                  </a>
+                </Button>
+                <Button asChild>
+                  <a href={href('chat', bot.name)}>
+                    <MessageSquarePlus />
+                    Chat
+                  </a>
+                </Button>
+              </div>
+            )}
+          </div>
+        </header>
+      )}
       {bot ? (
         <>
-          <header className="flex items-center gap-3 pb-5 @lg:gap-5">
-            <AvatarEditor
-              bot={bot}
-              avatar={draft?.avatar}
-              onChange={
-                current === 'Profile' && editable(bot) && !bot.builtin
-                  ? (avatar) => onChange({ ...draft, avatar })
-                  : undefined
-              }
-            />
-            <div className="min-w-0 flex-1">
-              <h2 className="truncate text-xl @lg:text-2xl">{bot.display_name}</h2>
-              <p className="truncate text-muted-foreground">
-                @{bot.name} <span className="mx-1">·</span>{' '}
-                {bot.builtin
-                  ? 'Built-in'
-                  : owner
-                    ? 'Owner'
-                    : bot.level === Level.Edit
-                      ? 'Editor'
-                      : 'View only'}
-              </p>
-            </div>
-            <Button variant="outline" asChild>
-              <a href={href('chat', bot.name)}>
-                <MessageSquarePlus />
-                Chat
-              </a>
-            </Button>
-          </header>
           <Tabs
             value={current}
             onValueChange={(tab) => go('bots', bot.name, tab.toLowerCase())}
             className="gap-6"
           >
-            <TabsList aria-label="Bot settings" className="w-full @lg:w-fit">
+            <TabsList aria-label="Bot settings" variant="line" className="overflow-x-auto">
               {tabs.map((tab) => (
-                <TabsTrigger key={tab} value={tab} className="px-1 text-xs @lg:px-4 @lg:text-sm">
+                <TabsTrigger key={tab} value={tab} className="max-@sm:text-xs">
                   {tab}
                 </TabsTrigger>
               ))}
             </TabsList>
             {tabs.map((tab) => (
-              <TabsContent key={tab} value={tab} className="min-w-0 outline-offset-2">
+              <TabsContent key={tab} value={tab} className="min-w-0 pb-6 outline-offset-2">
                 {current === tab &&
                   (Panel ? (
                     <Panel bot={bot} />
@@ -97,13 +134,7 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
           </Tabs>
         </>
       ) : action === 'create' ? (
-        <>
-          <header className="mb-6 flex items-center gap-4">
-            <AvatarEditor avatar={draft?.avatar} onChange={(avatar) => onChange({ ...draft, avatar })} />
-            <h2>New bot</h2>
-          </header>
-          <Profile workspace={workspace} draft={draft} onChange={onChange} />
-        </>
+        <Profile workspace={workspace} draft={draft} onChange={onChange} />
       ) : (
         <Notice>You don’t have access to this bot, or it has been removed.</Notice>
       )}

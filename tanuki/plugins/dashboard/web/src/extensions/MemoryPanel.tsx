@@ -1,6 +1,6 @@
 import { Input } from '@/components/ui/input'
 import { useState } from 'react'
-import { Search } from 'lucide-react'
+import { Search, ArrowLeft, MessagesSquare } from 'lucide-react'
 import { botPath, dateTime, usePages, label, type Bot, type Memory } from '../api'
 import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
@@ -20,8 +20,15 @@ export const MemoryPanel = ({ bot }: { bot: Bot }) => {
   const rows = messages.data?.pages.flat() ?? []
   return (
     <div className="grid gap-4">
+      <div>
+        <h3 className="font-semibold">Memory</h3>
+        <p className="mt-1 text-muted-foreground">
+          Public messages and your private Tanuki chats, newest first.
+        </p>
+      </div>
       {conversation ? (
         <Button variant="outline" onClick={() => setConversation('')}>
+          <ArrowLeft />
           Back to memories
         </Button>
       ) : (
@@ -51,9 +58,7 @@ export const MemoryPanel = ({ bot }: { bot: Bot }) => {
           </Button>
         </form>
       )}
-      <p className="text-muted-foreground text-xs">
-        Public messages and your private Tanuki chats, newest first.
-      </p>
+
       {messages.error ? (
         <Notice error={messages.error} />
       ) : messages.isPending ? (
@@ -61,7 +66,7 @@ export const MemoryPanel = ({ bot }: { bot: Bot }) => {
       ) : (
         !rows.length && (
           <Notice>
-            No matching messages.
+            <MessagesSquare /> {search ? 'No matching messages.' : 'No messages yet.'}
             <Button size="sm" variant="outline" onClick={() => void messages.refetch()}>
               Refresh
             </Button>
@@ -69,9 +74,9 @@ export const MemoryPanel = ({ bot }: { bot: Bot }) => {
         )
       )}
       {rows.map((row) => (
-        <article key={row.id} className="border-t pt-3 grid gap-2">
+        <article key={row.id} className="grid gap-2 rounded-xl border bg-card p-4">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-            <strong>{label(row.role)}</strong>
+            <strong className="font-semibold text-foreground">{label(row.role)}</strong>
             {dateTime(row.occurred_at)}
             {!conversation && (
               <Button
