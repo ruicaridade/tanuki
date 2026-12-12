@@ -24,7 +24,14 @@ spec:
       {{- end }}
       http:
         paths:
-          {{- range list "/events/slack" "/plugins/slack/oauth/callback" }}
+          {{- $paths := list "/events/slack" "/plugins/slack/oauth/callback" }}
+          {{- range .Values.ingress.eventPlugins }}
+          {{- if not (regexMatch "^[a-z][a-z0-9_]*$" .) }}
+          {{- fail "ingress.eventPlugins must contain plugin names" }}
+          {{- end }}
+          {{- $paths = append $paths (printf "/events/%s" .) }}
+          {{- end }}
+          {{- range uniq $paths }}
           - path: {{ . }}
             pathType: Exact
             backend:

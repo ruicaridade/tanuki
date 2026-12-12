@@ -18,6 +18,7 @@ oidc:
 
 ingress:
   enabled: false
+  eventPlugins: []
   className: ""
   annotations: {}
   host: ""

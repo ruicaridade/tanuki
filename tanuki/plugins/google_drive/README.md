@@ -18,7 +18,7 @@ Drive tools work without notifications. To let bots subscribe to changes, config
 }
 ```
 
-Expose only the exact integration path `/events/google_drive` on the public API host. Keep the dashboard and management routes private. A push must identify exactly one configured subscription and carry a Google-signed token for its audience and verified service account.
+Expose only the exact integration path `/events/google_drive` on the public API host. When using the bundled Ingress, add `google_drive` to `ingress.eventPlugins`. Keep the dashboard and management routes private. A push must identify exactly one configured subscription and carry a Google-signed token for its audience and verified service account.
 
 ## Verify delivery
 
