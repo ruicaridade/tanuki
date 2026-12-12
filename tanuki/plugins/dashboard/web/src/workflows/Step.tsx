@@ -1,6 +1,7 @@
 import { Card } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
-import { NativeSelect } from '@/components/ui/native-select'
+import { SelectItem } from '@/components/ui/select'
+import { SelectField } from '@/ui/SelectField'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
@@ -94,7 +95,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
           </Button>
         )}
       </header>
-      <div className="nodrag nopan nowheel grid min-w-0 grid-cols-1 gap-3 p-4 [&_textarea]:font-normal [&_input]:font-normal [&_select]:font-normal [&_p]:text-xs [&_p]:leading-relaxed [&_p:not(.text-destructive)]:text-muted-foreground">
+      <div className="nodrag nopan nowheel grid min-w-0 grid-cols-1 gap-3 p-4 [&_textarea]:font-normal [&_input]:font-normal [&_p]:text-xs [&_p]:leading-relaxed [&_p:not(.text-destructive)]:text-muted-foreground">
         {id === 'trigger' && (
           <>
             <TriggerPicker
@@ -261,17 +262,17 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
             </Label>
             <div className="flex items-center gap-2">
               {bot && <Portrait bot={bot} size={38} />}
-              <NativeSelect
+              <SelectField
                 aria-label="Choose bot"
                 value={step.bot_id}
-                onChange={(e) => replace({ ...step, bot_id: e.target.value })}
+                onValueChange={(value) => replace({ ...step, bot_id: value })}
               >
                 {bots.map((b) => (
-                  <option key={b.id} value={b.id}>
+                  <SelectItem key={b.id} value={b.id}>
                     {b.display_name}
-                  </option>
+                  </SelectItem>
                 ))}
-              </NativeSelect>
+              </SelectField>
             </div>
             {bot && (
               <p className="text-xs text-muted-foreground break-words">
@@ -295,20 +296,22 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
           <>
             <Label>
               Delivery
-              <NativeSelect
+              <SelectField
                 value={step.delivery}
-                onChange={(e) =>
-                  replace({ ...step, delivery: e.target.value as OutputStep['delivery'] })
+                onValueChange={(value) =>
+                  replace({ ...step, delivery: value as OutputStep['delivery'] })
                 }
               >
-                {automated && <option value="notification">Dashboard notification</option>}
+                {automated && <SelectItem value="notification">Dashboard notification</SelectItem>}
                 {(reply || step.delivery === 'origin') && (
-                  <option disabled={!reply} value="origin">
+                  <SelectItem disabled={!reply} value="origin">
                     Reply where it started
-                  </option>
+                  </SelectItem>
                 )}
-                <option value="activity">{automated ? 'Activity only' : 'No automatic reply'}</option>
-              </NativeSelect>
+                <SelectItem value="activity">
+                  {automated ? 'Activity only' : 'No automatic reply'}
+                </SelectItem>
+              </SelectField>
             </Label>
             {step.delivery === 'notification' ? (
               <>

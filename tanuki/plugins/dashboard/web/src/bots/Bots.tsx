@@ -6,12 +6,18 @@ import {
   DirectoryItem,
   Detail,
 } from '@/ui/Directory'
-import { NativeSelect } from '@/components/ui/native-select'
-import { Label } from '@/components/ui/label'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+} from '@/components/ui/dropdown-menu'
+import { accessLevels } from './accessLevels'
 import { SearchInput } from '@/ui/SearchInput'
 import { lazy, Suspense, useState } from 'react'
 import { ChevronRight, Plus, SlidersHorizontal, X } from 'lucide-react'
-import { Level, modelName, type Workspace } from '../api'
+import { modelName, type Workspace } from '../api'
 import { href } from '../navigation'
 import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
@@ -24,11 +30,12 @@ const [, initialPage, initialBot] = location.hash.split('/')
 if ((!initialPage || initialPage === 'bots') && (initialBot || isWide())) {
   void loadPanel()
 }
-const roles = { [Level.Use]: 'Can use', [Level.Edit]: 'Editor', [Level.Owner]: 'Owner' }
+const roles = Object.entries({ all: 'All access', ...accessLevels })
 type Props = { workspace: Workspace; item?: string; action?: string }
 export const Bots = ({ workspace, item, action }: Props) => {
   const sideBySide = useWideLayout()
   const [search, setSearch] = useState('')
+  const [filterOpen, setFilterOpen] = useState(false)
   const [role, setRole] = useState('all')
   const [drafts, setDrafts] = useState<Record<string, ProfileDraft | undefined>>({})
   const bots = workspace.bots.filter(
@@ -72,33 +79,46 @@ export const Bots = ({ workspace, item, action }: Props) => {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-            <Label
-              className={
-                'relative size-9 shrink-0 cursor-pointer place-items-center rounded-md border border-input shadow-xs focus-within:ring-2 focus-within:ring-ring ' +
-                (role === 'all' ? 'bg-card text-muted-foreground' : 'bg-accent text-primary')
-              }
-              title="Filter by access"
-            >
-              <SlidersHorizontal size={16} aria-hidden />
-              <NativeSelect
-                wrapperClassName="absolute inset-0 size-full opacity-0"
-                className="size-full"
+            <DropdownMenu open={filterOpen} onOpenChange={setFilterOpen}>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  aria-label="Filter by access"
+                  title="Filter by access"
+                  className="border-input text-muted-foreground data-[state=open]:bg-accent data-[state=open]:text-primary data-[filtered=true]:bg-accent data-[filtered=true]:text-primary"
+                  data-filtered={role !== 'all'}
+                  onContextMenu={(event) => {
+                    event.preventDefault()
+                    setFilterOpen(true)
+                  }}
+                >
+                  <SlidersHorizontal aria-hidden />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                align="end"
+                sideOffset={6}
+                className="w-44 rounded-lg"
                 aria-label="Filter by access"
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
               >
-                <option value="all">All access</option>
-                {Object.entries(roles).map(([value, title]) => (
-                  <option key={value} value={value}>
-                    {title}
-                  </option>
-                ))}
-              </NativeSelect>
-            </Label>
+                <DropdownMenuRadioGroup value={role} onValueChange={setRole}>
+                  {roles.map(([value, title]) => (
+                    <DropdownMenuRadioItem
+                      key={value}
+                      value={value}
+                      className="cursor-pointer rounded-md py-2 data-[state=checked]:font-medium [&_svg]:text-primary"
+                    >
+                      {title}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
           {role !== 'all' && (
             <Button className="w-fit" size="xs" variant="secondary" onClick={() => setRole('all')}>
-              {Object.entries(roles).find(([key]) => key === role)?.[1]} <X />
+              {roles.find(([key]) => key === role)?.[1]} <X />
               <span className="sr-only">Clear access filter</span>
             </Button>
           )}

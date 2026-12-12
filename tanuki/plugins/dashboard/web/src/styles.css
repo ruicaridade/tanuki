@@ -59,7 +59,6 @@
     @apply bg-background text-foreground text-sm antialiased;
   }
   button:enabled,
-  select:enabled,
   summary {
     @apply cursor-pointer;
   }

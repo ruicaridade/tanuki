@@ -1,5 +1,6 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { NativeSelect } from '@/components/ui/native-select'
+import { SelectItem } from '@/components/ui/select'
+import { SelectField } from '@/ui/SelectField'
 import { SearchInput } from '@/ui/SearchInput'
 import { useState } from 'react'
 import { useIsFetching } from '@tanstack/react-query'
@@ -58,19 +59,19 @@ export const Activity = ({ workspace, item, filter }: Props) => {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
-          <NativeSelect
-            wrapperClassName="max-w-32 sm:max-w-52"
+          <SelectField
+            className="max-w-32 sm:max-w-52"
             aria-label="Filter by bot"
-            value={filter ?? ''}
-            onChange={(e) => go('activity', page, e.target.value)}
+            value={filter || 'all'}
+            onValueChange={(value) => go('activity', page, value === 'all' ? '' : value)}
           >
-            <option value="">All bots</option>
+            <SelectItem value="all">All bots</SelectItem>
             {workspace.bots.map((bot) => (
-              <option key={bot.id} value={bot.id}>
+              <SelectItem key={bot.id} value={bot.id}>
                 {bot.display_name}
-              </option>
+              </SelectItem>
             ))}
-          </NativeSelect>
+          </SelectField>
         </div>
         <TabsContent value="events">
           <EventLog {...props} />

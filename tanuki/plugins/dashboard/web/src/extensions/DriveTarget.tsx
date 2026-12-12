@@ -1,5 +1,6 @@
 import { Label } from '@/components/ui/label'
-import { NativeSelect } from '@/components/ui/native-select'
+import { SelectItem } from '@/components/ui/select'
+import { SelectField } from '@/ui/SelectField'
 import { Input } from '@/components/ui/input'
 import type { TriggerProps } from './registry'
 export const DriveTarget = ({ draft, update }: TriggerProps) => {
@@ -17,10 +18,10 @@ export const DriveTarget = ({ draft, update }: TriggerProps) => {
     <>
       <Label>
         Watch
-        <NativeSelect value={field} onChange={(e) => change(e.target.value, '')}>
-          <option value="folder_id">Files in a folder</option>
-          <option value="file_id">One file</option>
-        </NativeSelect>
+        <SelectField value={field} onValueChange={(value) => change(value, '')}>
+          <SelectItem value="folder_id">Files in a folder</SelectItem>
+          <SelectItem value="file_id">One file</SelectItem>
+        </SelectField>
       </Label>
       <Label>
         {field === 'folder_id' ? 'Folder ID' : 'File ID'}

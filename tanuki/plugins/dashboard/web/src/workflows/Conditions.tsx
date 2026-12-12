@@ -1,4 +1,5 @@
-import { NativeSelect } from '@/components/ui/native-select'
+import { SelectItem } from '@/components/ui/select'
+import { SelectField } from '@/ui/SelectField'
 import { Input } from '@/components/ui/input'
 import { X, Plus } from 'lucide-react'
 import type { Trigger } from './TriggerPicker'
@@ -23,7 +24,9 @@ export const Conditions = ({ trigger, bots, workspace, conditions, set }: Props)
     }
     switch (field) {
       case 'origin_plugin':
-        return ['api', ...new Set(workspace.triggers.filter((t) => !t.scope).map((t) => t.plugin))]
+        return Array.from(
+          new Set(['api', ...workspace.triggers.filter((t) => !t.scope).map((t) => t.plugin)]),
+        )
       case 'plugin':
         return workspace.plugins
       case 'level':
@@ -42,27 +45,29 @@ export const Conditions = ({ trigger, bots, workspace, conditions, set }: Props)
       {conditions.length > 1 && <p>All filters must match.</p>}
       {conditions.map((c, index) => (
         <fieldset className="grid gap-2" key={index}>
-          <div className="grid grid-cols-[minmax(0,1fr)_6.25rem_2rem] items-center gap-1 [&_select]:pl-2 [&_select]:pr-6">
-            <NativeSelect
+          <div className="grid grid-cols-[minmax(0,1fr)_6.25rem_2rem] items-center gap-1 [&_[data-slot=select-trigger]]:px-2 [&_[data-slot=select-trigger]]:gap-1">
+            <SelectField
               aria-label="Field"
               value={c.field}
-              onChange={(e) => edit(index, initial(e.target.value))}
+              onValueChange={(value) => edit(index, initial(value))}
             >
               {fields.map((field) => (
-                <option key={field} value={field}>
+                <SelectItem key={field} value={field}>
                   {sourceBot(field) ? 'Bot' : field === 'origin_plugin' ? 'Source' : label(field)}
-                </option>
+                </SelectItem>
               ))}
-            </NativeSelect>
-            <NativeSelect
+            </SelectField>
+            <SelectField
               aria-label="Comparison"
               value={c.operator}
-              onChange={(e) => edit(index, { operator: e.target.value })}
+              onValueChange={(value) => edit(index, { operator: value })}
             >
-              <option value="equals">is</option>
-              <option value="not_equals">is not</option>
-              {!isBoolean(c.field) && !sourceBot(c.field) && <option value="contains">contains</option>}
-            </NativeSelect>
+              <SelectItem value="equals">is</SelectItem>
+              <SelectItem value="not_equals">is not</SelectItem>
+              {!isBoolean(c.field) && !sourceBot(c.field) && (
+                <SelectItem value="contains">contains</SelectItem>
+              )}
+            </SelectField>
             <Button
               variant="ghost"
               size="icon-sm"
@@ -74,62 +79,57 @@ export const Conditions = ({ trigger, bots, workspace, conditions, set }: Props)
             </Button>
           </div>
           {sourceBot(c.field) ? (
-            <NativeSelect
+            <SelectField
               required
+              placeholder="Choose a bot"
               aria-label="Source bot"
               value={String(c.value)}
-              onChange={(e) => edit(index, { value: e.target.value })}
+              onValueChange={(value) => edit(index, { value })}
             >
-              <option disabled value="">
-                Choose a bot
-              </option>
               {bots.map((bot) => (
-                <option key={bot.id} value={bot.id}>
+                <SelectItem key={bot.id} value={bot.id}>
                   {bot.display_name}
-                </option>
+                </SelectItem>
               ))}
-            </NativeSelect>
+            </SelectField>
           ) : isBoolean(c.field) ? (
-            <NativeSelect
+            <SelectField
               aria-label="Value"
               value={String(c.value)}
-              onChange={(e) => edit(index, { value: e.target.value === 'true' })}
+              onValueChange={(value) => edit(index, { value: value === 'true' })}
             >
-              <option value="true">Yes</option>
-              <option value="false">No</option>
-            </NativeSelect>
+              <SelectItem value="true">Yes</SelectItem>
+              <SelectItem value="false">No</SelectItem>
+            </SelectField>
           ) : choices(c.field).length && c.operator !== 'contains' ? (
-            <NativeSelect
+            <SelectField
               required
+              placeholder="Choose a value"
               aria-label="Value"
               value={String(c.value)}
-              onChange={(e) => edit(index, { value: e.target.value })}
+              onValueChange={(value) => edit(index, { value })}
             >
-              <option disabled value="">
-                Choose a value
-              </option>
               {choices(c.field).map((item) => (
-                <option key={item} value={item}>
+                <SelectItem key={item} value={item}>
                   {item === 'api' ? 'Chat and API' : item === 'origin' ? 'Reply at source' : label(item)}
-                </option>
+                </SelectItem>
               ))}
-            </NativeSelect>
+            </SelectField>
           ) : (
             <div className="flex gap-2">
               {!trigger?.scope && (
-                <NativeSelect
+                <SelectField
                   aria-label="Value type"
                   value={typeof c.value === 'string' ? 'text' : String(c.value)}
-                  onChange={(e) => {
-                    const v = e.target.value
+                  onValueChange={(v) => {
                     edit(index, { value: v === 'text' ? '' : v === 'null' ? null : v === 'true' })
                   }}
                 >
-                  <option value="text">Text</option>
-                  <option value="true">Yes</option>
-                  <option value="false">No</option>
-                  <option value="null">Empty</option>
-                </NativeSelect>
+                  <SelectItem value="text">Text</SelectItem>
+                  <SelectItem value="true">Yes</SelectItem>
+                  <SelectItem value="false">No</SelectItem>
+                  <SelectItem value="null">Empty</SelectItem>
+                </SelectField>
               )}
               {typeof c.value === 'string' && (
                 <Input

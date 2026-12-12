@@ -1,15 +1,19 @@
+import { useState } from 'react'
+import { accessLevels } from './accessLevels'
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
-import { NativeSelect } from '@/components/ui/native-select'
+import { SelectItem } from '@/components/ui/select'
+import { SelectField } from '@/ui/SelectField'
 import { Input } from '@/components/ui/input'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { X } from 'lucide-react'
-import { botPath, request, client, type Bot, type Level, label } from '../api'
+import { botPath, request, client, type Bot, Level, label } from '../api'
 import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 
 type Grant = { email: string; level: Level }
 export const Access = ({ bot }: { bot: Bot }) => {
+  const [level, setLevel] = useState<string>(Level.Use)
   const url = botPath(bot) + '/grants'
   const grants = useQuery({ queryKey: ['grants', bot.id], queryFn: () => request<Grant[]>(url) })
   const update = useMutation({
@@ -31,8 +35,13 @@ export const Access = ({ bot }: { bot: Bot }) => {
         className="flex flex-wrap items-end gap-3 rounded-xl border bg-sidebar p-4"
         onSubmit={(e) => {
           e.preventDefault()
-          update.mutate(new FormData(e.currentTarget))
-          e.currentTarget.reset()
+          const form = e.currentTarget
+          update.mutate(new FormData(form), {
+            onSuccess: () => {
+              form.reset()
+              setLevel(Level.Use)
+            },
+          })
         }}
       >
         <Label className="min-w-40 flex-1 max-@lg:basis-full">
@@ -41,11 +50,13 @@ export const Access = ({ bot }: { bot: Bot }) => {
         </Label>
         <Label>
           Access
-          <NativeSelect className="bg-card" name="level">
-            <option value="use">Can use</option>
-            <option value="edit">Editor</option>
-            <option value="owner">Owner</option>
-          </NativeSelect>
+          <SelectField className="min-w-28 bg-card" name="level" value={level} onValueChange={setLevel}>
+            {Object.entries(accessLevels).map(([value, title]) => (
+              <SelectItem key={value} value={value}>
+                {title}
+              </SelectItem>
+            ))}
+          </SelectField>
         </Label>
         <Button disabled={update.isPending}>Set access</Button>
       </form>

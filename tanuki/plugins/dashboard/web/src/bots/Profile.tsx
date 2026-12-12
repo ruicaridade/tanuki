@@ -1,6 +1,7 @@
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
-import { NativeSelect } from '@/components/ui/native-select'
+import { SelectItem } from '@/components/ui/select'
+import { SelectField } from '@/ui/SelectField'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -119,7 +120,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
       }}
     >
       <fieldset
-        className="grid gap-6 min-w-0 [&_input]:font-normal [&_textarea]:font-normal [&_select]:font-normal"
+        className="grid gap-6 min-w-0 [&_input]:font-normal [&_textarea]:font-normal"
         disabled={locked || save.isPending}
       >
         <section className="grid min-w-0 grid-cols-1 gap-4 @2xl:grid-cols-[minmax(11rem,1fr)_minmax(0,2.4fr)] @2xl:gap-8">
@@ -212,32 +213,34 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
             <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
               <Label>
                 Model
-                <NativeSelect
+                <SelectField
+                  disabled={locked || save.isPending}
                   name="model_id"
                   value={draft?.model_id ?? bot?.model_id ?? workspace.default_model}
                   required
-                  onChange={(event) => update({ model_id: event.target.value })}
+                  onValueChange={(value) => update({ model_id: value })}
                 >
                   {workspace.models.map((model) => (
-                    <option key={model.id} value={model.id}>
+                    <SelectItem key={model.id} value={model.id}>
                       {model.name}
-                    </option>
+                    </SelectItem>
                   ))}
                   {bot && !workspace.models.some((model) => model.id === bot.model_id) && (
-                    <option>{bot.model_id}</option>
+                    <SelectItem value={bot.model_id}>{bot.model_id}</SelectItem>
                   )}
-                </NativeSelect>
+                </SelectField>
               </Label>
               <Label>
                 Thinking
-                <NativeSelect
+                <SelectField
+                  disabled={locked || save.isPending}
                   name="thinking"
                   value={draft?.thinking ?? bot?.config.thinking ?? 'fast'}
-                  onChange={(event) => update({ thinking: event.target.value })}
+                  onValueChange={(value) => update({ thinking: value })}
                 >
-                  <option value="fast">Fast</option>
-                  <option value="deep">Deep</option>
-                </NativeSelect>
+                  <SelectItem value="fast">Fast</SelectItem>
+                  <SelectItem value="deep">Deep</SelectItem>
+                </SelectField>
               </Label>
             </div>
           </div>

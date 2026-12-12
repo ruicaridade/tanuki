@@ -1,5 +1,6 @@
 import { Button } from '@/components/ui/button'
-import { NativeSelect } from '@/components/ui/native-select'
+import { SelectItem } from '@/components/ui/select'
+import { SelectField } from '@/ui/SelectField'
 import { SearchInput } from '@/ui/SearchInput'
 import { lazy, Suspense, useState } from 'react'
 import { Activity, Bot, Check, ChevronDown, Clock, Mail, Zap } from 'lucide-react'
@@ -135,16 +136,18 @@ export const TriggerPicker = ({ options, value, choose }: Props) => {
                 }}
               />
 
-              <NativeSelect
-                value={group}
+              <SelectField
+                value={group || 'all'}
                 aria-label="Filter by source"
-                onChange={(e) => setGroup(e.target.value)}
+                onValueChange={(value) => setGroup(value === 'all' ? '' : value)}
               >
-                <option value="">All sources</option>
+                <SelectItem value="all">All sources</SelectItem>
                 {Array.from(new Set(sorted.map(source))).map((name) => (
-                  <option key={name}>{name}</option>
+                  <SelectItem key={name} value={name}>
+                    {name}
+                  </SelectItem>
                 ))}
-              </NativeSelect>
+              </SelectField>
             </div>
             <div
               className="nowheel -mx-1 mt-2 h-[min(28rem,50dvh)] overflow-auto overscroll-contain p-1"
