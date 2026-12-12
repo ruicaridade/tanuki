@@ -46,7 +46,11 @@ class ModelCatalog:
             )
 
     def listed(self) -> list[CatalogEntry]:
-        return list(self.entries.values())
+        return [
+            entry
+            for entry in self.entries.values()
+            if not entry.choice.deprecated or entry.model_id == self.default_model_id
+        ]
 
     def exists(self, model_id: str) -> bool:
         return model_id in self.entries
