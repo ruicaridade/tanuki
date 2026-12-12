@@ -22,6 +22,7 @@ from tanuki.lib.events import EventSink
 from tanuki.lib.hooks import HookContext, Schedule
 from tanuki.lib.queue import MATCHES, REACT, REACTIONS, SERIAL, TURN_HOOK
 from tanuki.lib.runtime import TanukiRuntime
+from tanuki.lib.schedules import FIRE
 from tanuki.lib.tracing import event_span
 from tanuki.queries import checkpoint as checkpoints
 from tanuki.queries import event as records
@@ -31,7 +32,6 @@ from tanuki.schema.events.tanuki import HookFailed, ScheduleFired
 APPLICATION = "tanuki"
 APPLICATION_VERSION = "tanuki"
 SCHEMA = "dbos"
-FIRE = "tanuki.fire"
 POLL_INTERVAL = 0.5
 RETRY_DELAYS = (timedelta(seconds=10), timedelta(minutes=1), timedelta(minutes=5))
 LINK_AFTER = timedelta(minutes=1)
@@ -47,6 +47,7 @@ def configure(database_url: str) -> DBOSClient:
             "name": APPLICATION,
             "system_database_url": database_url,
             "application_version": APPLICATION_VERSION,
+            "scheduler_polling_interval_sec": 1.0,
         },
     )
     return DBOSClient(system_database_url=database_url, application_name=APPLICATION, lazy=True)
@@ -73,6 +74,13 @@ class Execution:
         Execution.active = self
         DBOS.launch()
 
+        declared = list(schedules)
+        async with self.runtime.session_factory() as db:
+            for plugin in self.runtime.plugin_registry.plugins.values():
+                declared.extend(await plugin.load_schedules(db=db))
+
+        await self.runtime.scheduler.reconcile(schedules=declared)
+
         await DBOS.register_queue_async(
             name=REACTIONS, worker_concurrency=self.concurrency, polling_interval_sec=POLL_INTERVAL
         )
@@ -83,23 +91,6 @@ class Execution:
                 partition_concurrency=1,
                 polling_interval_sec=POLL_INTERVAL,
             )
-        declared = {schedule.name for schedule in schedules}
-
-        for stale in await DBOS.list_schedules_async(workflow_name=FIRE):
-            if stale["schedule_name"] not in declared:
-                await DBOS.delete_schedule_async(name=stale["schedule_name"])
-
-        await DBOS.apply_schedules_async(
-            [
-                {
-                    "schedule_name": schedule.name,
-                    "workflow_fn": fire,
-                    "schedule": schedule.cron,
-                    "context": schedule.name,
-                }
-                for schedule in schedules
-            ],
-        )
 
     @staticmethod
     async def stop() -> None:

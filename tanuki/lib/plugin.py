@@ -14,7 +14,7 @@ from pydantic_ai.workspaces import WorkspaceBackend
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PayloadTooLargeError
-from tanuki.lib.hooks import Hooks
+from tanuki.lib.hooks import Hooks, Schedule
 from tanuki.lib.models import BotModel, ModelChoice
 from tanuki.models.bot import Bot
 from tanuki.schema.access import TurnInitiator
@@ -22,7 +22,7 @@ from tanuki.schema.bot import BotThinking
 from tanuki.schema.connection import ConnectionTypeListItem, UnsealedConnection
 from tanuki.schema.events.base import Event
 from tanuki.schema.identity import VerifiedIdentity
-from tanuki.schema.subscription import SubscriptionFilter
+from tanuki.schema.subscription import SubscriptionCreate
 from tanuki.schema.turn import TurnInput
 
 if TYPE_CHECKING:
@@ -48,6 +48,9 @@ class Plugin(Hooks):
     @asynccontextmanager
     async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
         yield
+
+    async def load_schedules(self, db: AsyncSession) -> Sequence[Schedule]:
+        return ()
 
     def routers(self) -> list[APIRouter]:
         return []
@@ -102,9 +105,7 @@ class Observer(Plugin, ABC):
     supports_origin_delivery: ClassVar[bool] = True
 
     @abstractmethod
-    async def can_observe(
-        self, db: AsyncSession, bot: Bot, event_filter: SubscriptionFilter
-    ) -> str | None: ...
+    async def can_observe(self, db: AsyncSession, bot: Bot, draft: SubscriptionCreate) -> str | None: ...
 
 
 class SandboxPlugin(Plugin, ABC):

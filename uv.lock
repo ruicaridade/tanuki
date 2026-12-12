@@ -1849,6 +1849,10 @@ linear = [
 oidc = [
     { name = "pyjwt", extra = ["crypto"] },
 ]
+schedules = [
+    { name = "croniter" },
+    { name = "tzdata" },
+]
 slack = [
     { name = "slack-sdk" },
 ]
@@ -1873,6 +1877,7 @@ requires-dist = [
     { name = "alembic", specifier = ">=1.20" },
     { name = "anyio", specifier = ">=4.10" },
     { name = "asyncpg", specifier = ">=0.32.0" },
+    { name = "croniter", marker = "extra == 'schedules'", specifier = ">=7.0.0" },
     { name = "cryptography", specifier = ">=51.0.1" },
     { name = "dbos", specifier = ">=3.7.0" },
     { name = "defusedxml", marker = "extra == 'google-drive'", specifier = ">=0.7" },
@@ -1901,9 +1906,10 @@ requires-dist = [
     { name = "resvg-py", specifier = ">=0.5.0" },
     { name = "slack-sdk", marker = "extra == 'slack'", specifier = ">=3.49.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1" },
+    { name = "tzdata", marker = "extra == 'schedules'", specifier = ">=2026.6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55" },
 ]
-provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive", "linear", "slack", "archive"]
+provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive", "linear", "slack", "archive", "schedules"]
 
 [package.metadata.requires-dev]
 dev = [

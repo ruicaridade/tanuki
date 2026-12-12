@@ -72,7 +72,7 @@ from tanuki.schema.events.bot import (
 )
 from tanuki.schema.events.connection import ConnectionUpdated
 from tanuki.schema.events.tanuki import ScheduleFired, TanukiStarted
-from tanuki.schema.subscription import SubscriptionFilter
+from tanuki.schema.subscription import SubscriptionCreate
 from tanuki.schema.turn import TurnInput
 from tanuki.tools.base import Tool, ToolContext
 
@@ -235,9 +235,9 @@ class GoogleDrivePlugin(
         return inject(provider=get_watches, runtime=self.runtime, events=events)
 
     @override
-    async def can_observe(self, db: AsyncSession, bot: Bot, event_filter: SubscriptionFilter) -> str | None:
+    async def can_observe(self, db: AsyncSession, bot: Bot, draft: SubscriptionCreate) -> str | None:
         async with self._watches(db=db) as watches:
-            return await watches.check(bot=bot, event_filter=event_filter)
+            return await watches.check(bot=bot, event_filter=draft.filter)
 
     @override
     async def compose_turn(self, db: AsyncSession, event: Event, bot: Bot) -> TurnInput | None:

@@ -23,6 +23,7 @@ from tanuki.lib.plugin import Plugin
 from tanuki.lib.queue import QUEUES, ReactionQueue
 from tanuki.lib.registry import PluginRegistry
 from tanuki.lib.runtime import TanukiRuntime
+from tanuki.lib.schedules import CronScheduler
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.skills import load_global_skills
 from tanuki.lib.state import TanukiState
@@ -115,6 +116,7 @@ class Tanuki:
                 models=models,
                 workspace=self.registry.sandbox or LocalWorkspace(root=settings.workspace_dir),
                 event_store=store,
+                scheduler=CronScheduler(client=client),
                 plugin_registry=self.registry,
                 hooks=self.hooks,
                 skills=skills,
