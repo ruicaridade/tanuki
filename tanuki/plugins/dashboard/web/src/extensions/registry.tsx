@@ -5,7 +5,7 @@ import { MemoryPanel } from './MemoryPanel'
 import { DriveTarget } from './DriveTarget'
 import { Schedule } from './Schedule'
 
-export type TriggerProps = { draft: Draft; update: (changes: Partial<Draft>) => void }
+export type TriggerProps = { bot?: Bot; draft: Draft; update: (changes: Partial<Draft>) => void }
 type Extension = {
   tab?: { title: string; component: ComponentType<{ bot: Bot }>; visible?: (bot: Bot) => boolean }
   trigger?: ComponentType<TriggerProps>

@@ -13,6 +13,9 @@ import { Profile, type ProfileDraft } from './Profile'
 import { Access } from './Access'
 import { botTabs } from '../extensions/registry'
 
+const BotConnections = lazy(() =>
+  import('../connections/BotConnections').then((module) => ({ default: module.BotConnections })),
+)
 const Skills = lazy(() => import('./Skills').then((module) => ({ default: module.Skills })))
 
 type Props = {
@@ -26,7 +29,13 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
   const panels = bot ? botTabs(workspace, bot) : []
   const Panel = panels.find((panel) => panel.title.toLowerCase() === action)?.component
   const owner = bot?.level === Level.Owner
-  const tabs = ['Profile', 'Skills', ...panels.map((panel) => panel.title), ...(owner ? ['Access'] : [])]
+  const tabs = [
+    'Profile',
+    'Skills',
+    'Connections',
+    ...panels.map((panel) => panel.title),
+    ...(owner ? ['Access'] : []),
+  ]
   const current = tabs.find((tab) => tab.toLowerCase() === action) ?? 'Profile'
   const color = draft?.avatar?.color ?? bot?.avatar.color
   return (
@@ -122,6 +131,10 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
                     <Panel bot={bot} />
                   ) : current === 'Access' && owner ? (
                     <Access bot={bot} />
+                  ) : current === 'Connections' ? (
+                    <Suspense fallback={<Notice loading />}>
+                      <BotConnections bot={bot} workspace={workspace} />
+                    </Suspense>
                   ) : current === 'Skills' ? (
                     <Suspense fallback={<Notice loading />}>
                       <Skills bot={bot} />

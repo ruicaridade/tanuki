@@ -2,6 +2,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import ClassVar, override
+from uuid import uuid4
 
 import httpx2
 from fastapi import APIRouter
@@ -79,6 +80,16 @@ class LinearPlugin(IntegrationPlugin[LinearCredential, LinearSettings, LinearBot
     @override
     def routers(self) -> list[APIRouter]:
         return [create_router()]
+
+    @override
+    async def check_connection(self, credential: LinearCredential, settings: LinearSettings) -> None:
+        client, _ = self._started()
+        await LinearTokens(client=client).token(
+            connection_id=uuid4(),
+            connection=self.name,
+            app=LinearApp(client_id=settings.client_id, client_secret=credential.client_secret),
+            scopes=READ_SCOPES if settings.read_only else WRITE_SCOPES,
+        )
 
     @asynccontextmanager
     @override

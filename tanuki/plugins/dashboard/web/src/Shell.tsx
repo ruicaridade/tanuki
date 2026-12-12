@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Bot as BotIcon, Workflow, Activity, MessagesSquare, Search } from 'lucide-react'
+import { Bot as BotIcon, Workflow, Activity, MessagesSquare, Search, Cable } from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import type { Workspace } from './api'
 import { href, useRoute } from './navigation'
@@ -14,6 +14,9 @@ const loadWorkflows = () => import('./workflows/Workflows').then((m) => ({ defau
 const loadChat = () => import('./chat/Chat').then((m) => ({ default: m.Chat }))
 const Workflows = lazy(loadWorkflows)
 const Chat = lazy(loadChat)
+const Connections = lazy(() =>
+  import('./connections/Connections').then((m) => ({ default: m.Connections })),
+)
 const initialRoute = location.hash.split('/')[1]
 if (initialRoute === 'activity') {
   void loadActivity()
@@ -24,21 +27,23 @@ if (initialRoute === 'workflows') {
 if (initialRoute === 'chat') {
   void loadChat()
 }
-const routes = [
+const pages = [
   { key: 'bots', title: 'Bots', icon: BotIcon },
   { key: 'chat', title: 'Chat', icon: MessagesSquare },
   { key: 'workflows', title: 'Workflows', icon: Workflow },
   { key: 'activity', title: 'Activity', icon: Activity },
 ]
+const adminPages = [...pages, { key: 'connections', title: 'Connections', icon: Cable }]
 const Appearance = lazy(() => import('./Appearance').then((m) => ({ default: m.Appearance })))
 const Jump = lazy(() => import('./Jump').then((m) => ({ default: m.Jump })))
 export const Shell = ({ workspace }: { workspace: Workspace }) => {
+  const routes = workspace.user.admin ? adminPages : pages
   const [page, item, action] = useRoute()
   const [appearance, setAppearance] = useState(false)
   const [search, setSearch] = useState(false)
   const chat = page === 'chat' || (page === 'bots' && action === 'chat')
   const current = routes.find((entry) => entry.key === (chat ? 'chat' : page)) ?? routes[0]
-  const split = current?.key === 'bots' || chat
+  const split = current?.key === 'bots' || current?.key === 'connections' || chat
   const username = workspace.user.email.split('@')[0] ?? workspace.user.email
   const initials = username.slice(0, 2).toUpperCase()
   const modifier = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'
@@ -80,14 +85,14 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
       </a>
       <nav
         aria-label="Workspace"
-        className="z-10 col-span-full row-start-3 flex justify-evenly border-t bg-card pb-[env(safe-area-inset-bottom)] md:col-span-1 md:col-start-2 md:row-start-1 md:justify-start md:gap-5 md:border-b md:border-t-0 md:pb-0 lg:gap-8"
+        className="z-10 col-span-full row-start-3 flex justify-evenly border-t bg-card pb-[env(safe-area-inset-bottom)] md:col-span-1 md:col-start-2 md:row-start-1 md:justify-start md:gap-3 md:border-b md:border-t-0 md:pb-0 lg:gap-8"
       >
         {routes.map(({ key, title, icon: Icon }) => (
           <a
             key={key}
             href={href(key)}
             aria-current={current?.key === key ? 'page' : undefined}
-            className="relative flex min-h-15 flex-1 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current]:text-foreground aria-[current]:after:absolute aria-[current]:after:inset-x-0 aria-[current]:after:bottom-0 aria-[current]:after:h-0.5 aria-[current]:after:bg-primary md:flex-none md:flex-row md:gap-2 md:text-sm [&[aria-current]_svg]:text-primary"
+            className="relative flex min-h-15 flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current]:text-foreground aria-[current]:after:absolute aria-[current]:after:inset-x-0 aria-[current]:after:bottom-0 aria-[current]:after:h-0.5 aria-[current]:after:bg-primary md:flex-none md:flex-row md:gap-1 md:text-xs lg:gap-2 lg:text-sm [&[aria-current]_svg]:text-primary"
           >
             <Icon className="size-5 md:size-4.5" aria-hidden />
             {title}
@@ -148,7 +153,9 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
           }
         >
           <Suspense fallback={<Notice loading />}>
-            {page === 'workflows' ? (
+            {page === 'connections' && workspace.user.admin ? (
+              <Connections workspace={workspace} plugin={item} name={action} />
+            ) : page === 'workflows' ? (
               <Workflows workspace={workspace} item={item} />
             ) : page === 'activity' ? (
               <ActivityPage workspace={workspace} item={item} filter={action} />

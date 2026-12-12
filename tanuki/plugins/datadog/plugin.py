@@ -36,6 +36,25 @@ class DatadogPlugin(IntegrationPlugin[DatadogCredential, DatadogSettings, Datado
         self.transport = transport
         self.timeout = timeout
 
+    credential_bound_fields = ("site",)
+
+    def _client(self, credential: DatadogCredential, settings: DatadogSettings) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(
+            base_url=f"https://api.{settings.site}",
+            headers={
+                "DD-API-KEY": credential.api_key.get_secret_value(),
+                "DD-APPLICATION-KEY": credential.application_key.get_secret_value(),
+                "accept": "application/json",
+            },
+            timeout=self.timeout,
+            transport=self.transport,
+        )
+
+    @override
+    async def check_connection(self, credential: DatadogCredential, settings: DatadogSettings) -> None:
+        async with self._client(credential=credential, settings=settings) as client:
+            await DatadogApi(client=client).search_monitors(query="", limit=1)
+
     @asynccontextmanager
     @override
     async def integrate(
@@ -47,16 +66,7 @@ class DatadogPlugin(IntegrationPlugin[DatadogCredential, DatadogSettings, Datado
         site = connection.settings.site
         defaults = connection.bot_settings
 
-        async with httpx2.AsyncClient(
-            base_url=f"https://api.{site}",
-            headers={
-                "DD-API-KEY": connection.credential.api_key.get_secret_value(),
-                "DD-APPLICATION-KEY": connection.credential.application_key.get_secret_value(),
-                "accept": "application/json",
-            },
-            timeout=self.timeout,
-            transport=self.transport,
-        ) as client:
+        async with self._client(credential=connection.credential, settings=connection.settings) as client:
             yield PluginTurn(
                 tools=[DatadogTool(api=DatadogApi(client=client), defaults=defaults)],
                 instructions=render(template=TEMPLATE, site=site, service=defaults.service, env=defaults.env),

@@ -151,11 +151,16 @@ class GithubApi:
         if key in self.installations:
             return self.installations[key]
 
+        found = await self.find_installation(credential=connection.credential, owner=owner)
+        self.installations[key] = found
+        return found
+
+    async def find_installation(self, credential: GithubCredential, owner: str) -> int:
         response = await self._send(
             action="list the app's installations",
             method="GET",
             url=f"{self.api_url}/app/installations?per_page={INSTALLATIONS_PAGE}",
-            token=SecretStr(_app_jwt(credential=connection.credential)),
+            token=SecretStr(_app_jwt(credential=credential)),
         )
 
         try:
@@ -177,7 +182,6 @@ class GithubApi:
         if found is None:
             raise GithubInstallationNotFoundError(owner=owner)
 
-        self.installations[key] = found
         return found
 
     async def _send(

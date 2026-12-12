@@ -4,7 +4,7 @@ from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
 from typing import Annotated, ClassVar, override
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx2
 from fastapi import Depends, Request, Response, status
@@ -178,6 +178,23 @@ class GoogleDrivePlugin(
             self.tokens = None
             requests.removeFilter(redaction)
             parser.setLevel(parser_level)
+
+    @override
+    async def check_connection(
+        self, credential: GoogleDriveCredential, settings: GoogleDriveSettings
+    ) -> None:
+        if self.http is None:
+            raise PluginRegistrationError("Google Drive has not started")
+        account = GoogleServiceAccount(
+            connection_id=uuid4(),
+            credential=credential,
+            subject=settings.subject,
+            scope=READ_SCOPE if settings.read_only else WRITE_SCOPE,
+        )
+        client = GoogleWorkspaceClient(
+            http=self.http, tokens=GoogleTokens(token_url=self.oauth_url, margin=TOKEN_SLACK), account=account
+        )
+        await client.list_files(query="trashed = false", drive=None, order_by=None, limit=1)
 
     @asynccontextmanager
     @override

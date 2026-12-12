@@ -52,6 +52,14 @@ async def create_connection(
     return created
 
 
+@router.post("/{plugin}/{name}/check", status_code=status.HTTP_204_NO_CONTENT)
+async def check_connection(
+    plugin: PluginHandle, name: ConnectionHandle, connections: ConnectionDep
+) -> Response:
+    await connections.check_connection(plugin=plugin, name=name)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @router.get("/{plugin}/{name}", responses={status.HTTP_404_NOT_FOUND: {"model": ErrorDetail}})
 async def read_connection(
     plugin: PluginHandle, name: ConnectionHandle, connections: ConnectionDep, db: Database

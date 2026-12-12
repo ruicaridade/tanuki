@@ -314,6 +314,9 @@ class ConnectionManageProtocol(Protocol):
     async def list_connections(self) -> list[ConnectionListItem]: ...
 
     @abstractmethod
+    async def check_connection(self, plugin: str, name: str) -> None: ...
+
+    @abstractmethod
     async def read_connection(self, plugin: str, name: str) -> ConnectionDetail: ...
 
     @abstractmethod

@@ -1,6 +1,8 @@
 from decimal import Decimal
 from enum import StrEnum
 
+from fastapi import APIRouter
+
 from tanuki.app import Tanuki
 from tanuki.lib.models import ModelPrice
 from tanuki.plugins.archive.plugin import S3ArchivePlugin
@@ -14,12 +16,14 @@ from tanuki.plugins.dashboard.plugin import DashboardPlugin
 from tanuki.plugins.datadog.plugin import DatadogPlugin
 from tanuki.plugins.github.plugin import GithubPlugin
 from tanuki.plugins.google_drive.plugin import GoogleDrivePlugin
+from tanuki.plugins.google_drive.router import router as drive_management
 from tanuki.plugins.linear.plugin import LinearPlugin
 from tanuki.plugins.memory.plugin import MemoryPlugin
 from tanuki.plugins.oidc.plugin import OidcPlugin
 from tanuki.plugins.schedules.plugin import SchedulesPlugin
 from tanuki.plugins.sentry.plugin import SentryPlugin
-from tanuki.plugins.slack.plugin import SlackPlugin
+from tanuki.plugins.slack.plugin import SlackPlugin, get_slack
+from tanuki.plugins.slack.router import management_router as slack_management
 from tanuki.schema.bot import BotModelAlternative, BotThinking
 
 
@@ -247,7 +251,9 @@ def build_tanuki() -> Tanuki:
         tanuki.register(plugin=CloudflareAccessPlugin(application=application))
 
     tanuki.register(plugin=OidcPlugin())
-    tanuki.register(plugin=DashboardPlugin())
+    slack = APIRouter(prefix="/slack")
+    slack.include_router(slack_management(services=get_slack))
+    tanuki.register(plugin=DashboardPlugin(management=(slack, drive_management)))
     tanuki.register(plugin=BedrockPlugin(models=MODELS))
     tanuki.register(plugin=CodeInterpreterPlugin(internet=True))
     tanuki.register(plugin=MemoryPlugin())

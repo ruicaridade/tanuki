@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { cn } from '@/lib/utils'
 import { Checkbox } from '@/components/ui/checkbox'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import {
   Bell,
   Bot as Agent,
@@ -27,6 +27,9 @@ import { Conditions } from './Conditions'
 import { triggerEditor } from '../extensions/registry'
 import { Button } from '@/components/ui/button'
 import { canConnect, toggleInput, withoutStep } from './graph'
+const WorkflowSetup = lazy(() =>
+  import('../connections/WorkflowSetup').then((module) => ({ default: module.WorkflowSetup })),
+)
 export type StepProps = {
   step: WorkflowStep
   workspace: Workspace
@@ -168,7 +171,11 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
               </details>
             )}
             {TriggerEditor ? (
-              <TriggerEditor draft={draft} update={update} />
+              <TriggerEditor
+                draft={draft}
+                update={update}
+                bot={workspace.user.admin ? bot : undefined}
+              />
             ) : (
               <>
                 <Conditions
@@ -294,14 +301,21 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                 triggers.
               </p>
             )}
-            {primary === step &&
-              trigger?.requires_connection &&
-              !bot?.connections.includes(trigger.plugin) && (
-                <p className="text-destructive">
-                  Connect this bot to {label(trigger.plugin)} before activation. You can save a draft
-                  now.
-                </p>
-              )}
+            {primary === step && trigger?.requires_connection && (
+              <>
+                {!bot?.connections.includes(trigger.plugin) && (
+                  <p className="text-destructive">
+                    Connect this bot to {label(trigger.plugin)} before activation. You can save a draft
+                    now.
+                  </p>
+                )}
+                {workspace.user.admin && bot && (
+                  <Suspense fallback={null}>
+                    <WorkflowSetup bot={bot} workspace={workspace} plugin={trigger.plugin} />
+                  </Suspense>
+                )}
+              </>
+            )}
           </>
         )}
         {step.kind === 'output' && (
@@ -346,6 +360,11 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                   />
                 </Label>
                 <p>{workspace.destinations[step.plugin]}</p>
+                {workspace.user.admin && bot && step.plugin === 'slack' && (
+                  <Suspense fallback={null}>
+                    <WorkflowSetup bot={bot} workspace={workspace} plugin={step.plugin} />
+                  </Suspense>
+                )}
                 <p>
                   Only bot owners can activate this output. Everyone at the destination will see the full
                   result.

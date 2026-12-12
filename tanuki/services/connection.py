@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import Mapping
 from typing import override
 from uuid import UUID
@@ -6,9 +7,11 @@ from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.errors.base import TanukiError
 from tanuki.errors.connection import (
     BotConnectionExistsError,
     BotConnectionNotFoundError,
+    ConnectionCheckError,
     ConnectionExistsError,
     ConnectionInUseError,
     ConnectionInvalidError,
@@ -72,17 +75,32 @@ class ConnectionService(ConnectionProtocol):
 
     @override
     async def list_connections(self) -> list[ConnectionListItem]:
-        found = await connections.list_connections(db=self.db)
+        assignments: dict[tuple[str, str], list[str]] = {}
+        for plugin, name, bot in await connections.list_connections(db=self.db):
+            bots = assignments.setdefault((plugin, name), [])
+            if bot is not None:
+                bots.append(bot)
+
         return [
-            ConnectionListItem(
-                plugin=connection.plugin,
-                name=connection.name,
-                bots=list(
-                    await connections.list_connected_bot_names(db=self.db, connection_id=connection.id)
-                ),
-            )
-            for connection in found
+            ConnectionListItem(plugin=plugin, name=name, bots=bots)
+            for (plugin, name), bots in assignments.items()
         ]
+
+    @override
+    async def check_connection(self, plugin: str, name: str) -> None:
+        integration = self._integration(plugin=plugin)
+        connection = await self._find(plugin=plugin, name=name)
+
+        try:
+            async with asyncio.timeout(15):
+                await integration.check_connection(
+                    credential=integration.credential_model.model_validate_json(
+                        self.secrets.open(sealed=connection.credential)
+                    ),
+                    settings=integration.settings_model.model_validate(connection.settings),
+                )
+        except (TanukiError, TimeoutError, ValidationError) as error:
+            raise ConnectionCheckError() from error
 
     @override
     async def read_connection(self, plugin: str, name: str) -> ConnectionDetail:
@@ -145,6 +163,16 @@ class ConnectionService(ConnectionProtocol):
                 plugin=plugin, field="settings", model=integration.settings_model, value=changes.settings
             )
         )
+        if changes.credential is None and any(
+            settings.get(field) != connection.settings.get(field)
+            for field in integration.credential_bound_fields
+        ):
+            raise ConnectionInvalidError(
+                plugin=plugin,
+                field="settings",
+                reason="provide new credentials when changing the provider address",
+            )
+
         updated = await connections.update_connection(
             db=self.db, connection=connection, credential=credential, settings=settings
         )
