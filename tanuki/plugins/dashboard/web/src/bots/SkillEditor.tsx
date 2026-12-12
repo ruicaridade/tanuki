@@ -1,24 +1,19 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import remarkBreaks from 'remark-breaks'
-import remarkGfm from 'remark-gfm'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { ArrowLeft, Check, CodeXml, Eye, Pencil } from 'lucide-react'
+import { ArrowLeft, Check } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog } from '@/ui/Dialog'
-import { Markdown } from '@/ui/Markdown'
+import { MarkdownInput } from './MarkdownInput'
+import { MarkdownPreview } from './MarkdownPreview'
+import { MarkdownTabs } from './MarkdownTabs'
 import { Notice } from '@/ui/Notice'
 import { ApiError, base, botPath, client, keys, request, type Bot } from '../api'
 import { manifestPath, maxBytes, manifestHeader, parseHeader, validateManifest } from './skillDocument'
 import type { Skill } from './Skills'
-
-const MarkdownEditor = lazy(() =>
-  import('./MarkdownEditor').then((module) => ({ default: module.MarkdownEditor })),
-)
 
 type FileDetail = { text: string; version: string }
 export type SkillTarget = { name: string; path: string }
@@ -168,21 +163,7 @@ const Editor = ({
             {!manifest && ' / ' + target.path}
           </h3>
         </div>
-        {markdown && (
-          <Tabs value={mode} onValueChange={setMode}>
-            <TabsList aria-label="Skill editor">
-              <TabsTrigger value="write">
-                <Pencil /> Write
-              </TabsTrigger>
-              <TabsTrigger value="preview">
-                <Eye /> Preview
-              </TabsTrigger>
-              <TabsTrigger value="source">
-                <CodeXml /> Source
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
-        )}
+        {markdown && <MarkdownTabs label="Skill editor" mode={mode} onChange={setMode} />}
       </header>
       {skill?.disabled && (
         <p className="text-sm text-muted-foreground">
@@ -199,13 +180,7 @@ const Editor = ({
               </p>
             </header>
           )}
-          <div className="prose prose-sm max-w-none overflow-x-auto dark:prose-invert wrap-anywhere prose-pre:bg-muted prose-pre:text-foreground">
-            {body.trim() ? (
-              <Markdown remarkPlugins={[remarkGfm, remarkBreaks]}>{body}</Markdown>
-            ) : (
-              <p>Nothing to preview yet.</p>
-            )}
-          </div>
+          <MarkdownPreview>{body}</MarkdownPreview>
         </Card>
       )}
       <fieldset
@@ -268,20 +243,12 @@ const Editor = ({
             />
           </Label>
         ) : (
-          <Suspense
-            fallback={
-              <div className="min-h-64">
-                <Notice loading />
-              </div>
-            }
-          >
-            <MarkdownEditor
-              label={manifest ? 'Instructions' : target.path}
-              value={body}
-              disabled={save.isPending}
-              onChange={(value) => change(prefix + value)}
-            />
-          </Suspense>
+          <MarkdownInput
+            label={manifest ? 'Instructions' : target.path}
+            value={body}
+            disabled={save.isPending}
+            onChange={(value) => change(prefix + value)}
+          />
         )}
       </fieldset>
       {save.error instanceof ApiError && save.error.status === 409 && !target.name ? (

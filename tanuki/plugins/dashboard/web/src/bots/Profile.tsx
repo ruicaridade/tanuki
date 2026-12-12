@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useState } from 'react'
-import { Check, Trash2, Maximize2, Minimize2 } from 'lucide-react'
+import { Check, Trash2 } from 'lucide-react'
 import { z } from 'zod/mini'
 import {
   botPath,
@@ -25,7 +25,10 @@ import { go } from '../navigation'
 import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 
+const SoulEditor = lazy(() => import('./SoulEditor').then((module) => ({ default: module.SoulEditor })))
 const Dialog = lazy(() => import('../ui/Dialog').then((m) => ({ default: m.Dialog })))
+const soulLimit = 20_000
+type SavedProfile = { name: string; soul: string; updated_at: string }
 const handle = z.string().check(z.regex(/^[a-z][a-z0-9_]{0,31}$/))
 export type ProfileDraft = {
   display_name?: string
@@ -45,13 +48,19 @@ type Props = {
 }
 export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
   const [deleting, setDeleting] = useState(false)
-  const [expanded, setExpanded] = useState(false)
+  const [discardCount, setDiscardCount] = useState(0)
   const profile = useQuery({
     queryKey: keys.profile(bot?.name ?? ''),
-    queryFn: () => (bot ? request<{ soul: string }>(botPath(bot)) : null),
+    queryFn: () => (bot ? request<SavedProfile>(botPath(bot)) : null),
     enabled: !!bot,
   })
   const instructions = draft?.soul ?? profile.data?.soul ?? ''
+  const soulLength = Array.from(instructions.trim()).length
+  const soulError = !soulLength
+    ? 'Add instructions for the bot.'
+    : soulLength > soulLimit
+      ? 'Shorten the instructions to 20,000 characters or fewer.'
+      : undefined
   const locked = bot && (!editable(bot) || bot.builtin)
   const name = draft?.display_name ?? bot?.display_name ?? ''
   const slug =
@@ -76,16 +85,12 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
         )
       }
       const { thinking, ...fields } = draft ?? {}
-      return request<{ name: string; soul: string }>(
-        bot ? botPath(bot) : '/bots',
-        bot ? 'PATCH' : 'POST',
-        {
-          ...fields,
-          name: bot ? undefined : slug,
-          config: thinking ? { ...bot?.config, thinking } : undefined,
-          model_id: bot ? fields.model_id : (fields.model_id ?? workspace.default_model),
-        },
-      )
+      return request<SavedProfile>(bot ? botPath(bot) : '/bots', bot ? 'PATCH' : 'POST', {
+        ...fields,
+        name: bot ? undefined : slug,
+        config: thinking ? { ...bot?.config, thinking } : undefined,
+        model_id: bot ? fields.model_id : (fields.model_id ?? workspace.default_model),
+      })
     },
     onSuccess: async (saved) => {
       if (saved) {
@@ -114,7 +119,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
       className="grid gap-5 pb-6 has-[footer]:pb-0"
       onSubmit={(event) => {
         event.preventDefault()
-        if (!locked && !save.isPending) {
+        if (!locked && !save.isPending && !soulError) {
           save.mutate('save')
         }
       }}
@@ -172,44 +177,29 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
         </section>
         <section className="grid min-w-0 grid-cols-1 gap-4 @2xl:grid-cols-[minmax(11rem,1fr)_minmax(0,2.4fr)] @2xl:gap-8 border-t pt-6">
           <div>
-            <h3 className="font-semibold">Behavior</h3>
+            <h3 className="font-semibold">Soul</h3>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
               Set the bot’s role, tone and boundaries.
             </p>
           </div>
           <div className="grid min-w-0 gap-4">
-            <div className="grid gap-2">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="instructions">Instructions</Label>
-                <div className="flex items-center gap-2">
-                  <small className="tabular-nums">{instructions.length.toLocaleString()} / 20,000</small>
-                  {!locked && (
-                    <Button
-                      type="button"
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-expanded={expanded}
-                      aria-controls="instructions"
-                      aria-label={expanded ? 'Collapse instructions' : 'Expand instructions'}
-                      onClick={() => setExpanded(!expanded)}
-                    >
-                      {expanded ? <Minimize2 /> : <Maximize2 />}
-                    </Button>
-                  )}
-                </div>
-              </div>
-              <Textarea
-                id="instructions"
-                className="leading-relaxed"
-                name="soul"
-                required
-                rows={expanded ? 18 : 5}
-                maxLength={20000}
-                placeholder="You are a research assistant. Write short summaries with a link to each source."
-                value={instructions}
-                onChange={(event) => update({ soul: event.target.value })}
-              />
-            </div>
+            {locked ? (
+              <Label>
+                Instructions
+                <Textarea name="soul" rows={8} readOnly value={instructions} />
+              </Label>
+            ) : (
+              <Suspense fallback={<Notice loading />}>
+                <SoulEditor
+                  key={`${profile.data?.updated_at}-${discardCount}`}
+                  value={instructions}
+                  length={soulLength}
+                  limit={soulLimit}
+                  saving={save.isPending}
+                  onChange={(soul) => update({ soul })}
+                />
+              </Suspense>
+            )}
             <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
               <Label>
                 Model
@@ -336,6 +326,11 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
       )}
       {!locked && (draft || !bot || save.isPending || save.error || save.isSuccess) && (
         <footer className="sticky bottom-0 z-10 grid gap-2 border-t bg-background py-3">
+          {soulError && draft?.soul !== undefined && (
+            <p role="alert" className="text-sm text-destructive">
+              {soulError}
+            </p>
+          )}
           {save.error && <Notice error={save.error} />}
           <div className="flex items-center gap-2">
             {draft && (
@@ -356,13 +351,14 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                     disabled={save.isPending}
                     onClick={() => {
                       save.reset()
+                      setDiscardCount((count) => count + 1)
                       onChange()
                     }}
                   >
                     Discard
                   </Button>
                 )}
-                <Button disabled={save.isPending || (!!bot && !draft)}>
+                <Button disabled={save.isPending || !!soulError || (!!bot && !draft)}>
                   <Check />
                   {save.isPending ? 'Saving…' : bot ? 'Save changes' : 'Create bot'}
                 </Button>
