@@ -1,0 +1,24 @@
+---
+name: tanuki-workflows
+description: Design or debug event-driven and scheduled Tanuki workflows, including subscription matching, bot turns, delivery and recovery after interruptions.
+---
+
+# Trace a workflow
+
+Pick one occurrence and its intended result. For an incident, follow event and correlation IDs. For a design, identify the code that would produce each event.
+
+## Find the trigger
+
+- **Schedule.** Trace registration through `tanuki/lib/schedules.py` and firing through `tanuki/lib/execution.py`. For a saved bot schedule, follow `SchedulesPlugin.fire` to the event it emits.
+- **Conversation.** Start at `SubscriptionHooks.match` in `tanuki/hooks/subscriptions.py`. Follow the matcher and the access checks in `tanuki/hooks/turns.py`.
+- **Dashboard.** For other event triggers, trace `triggers.candidates` through the dashboard plugin to `execution.start_event`. Compare the saved graph with `tanuki/plugins/dashboard/execution.py` to see which inputs each step awaits and where it delivers output.
+
+## Follow delivery
+
+Trace `EventStore.append` in `tanuki/lib/events.py` through matching and enqueueing. Resolve the hook in `tanuki/lib/hooks.py` and follow it through execution. For a bot turn, continue to its completion event and delivery handler. For an incident, report the last confirmed effect and the first missing one with their event or hook identifiers.
+
+## Check recovery
+
+For each external write, identify what survives a crash on either side of provider acceptance. Compare hook reservations in `tanuki/lib/execution.py` with `tests/test_events.py`, or turn checkpoints in `tanuki/lib/checkpoints.py` with `tests/test_recovery.py`. Identify where duplicates are suppressed and where repeat delivery remains possible.
+
+Use `tanuki/routers/events.py` and `tanuki/services/reactions.py` to distinguish retry from resolution. For an uncertain write, reconcile the operation ID with the provider before deciding whether any work remains.

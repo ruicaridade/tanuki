@@ -2,6 +2,15 @@
 
 Write no comments or docstrings anywhere, including migrations, templates and config files. Add tests only when asked.
 
+## Repository skills
+
+- [Discover capabilities](.agents/skills/tanuki-capabilities/SKILL.md) to check what a deployment or a particular bot can do.
+- [Build a plugin](.agents/skills/tanuki-plugins/SKILL.md) to add or extend an integration, tool or provider.
+- [Trace a workflow](.agents/skills/tanuki-workflows/SKILL.md) to design triggers or schedules, follow bot turns and delivery, or investigate retries.
+- [Deploy Tanuki](.agents/skills/tanuki-deploy/SKILL.md) to plan, configure or verify an installation or upgrade on a chosen host.
+
+Skill paths are relative to the repository root.
+
 ## Python
 
 - Keep everything async: routes, dependencies, database sessions, model runs and migrations. Never block the event loop; use an async client or library, not a sync one wrapped in a thread. The exceptions are PydanticAI's `BedrockConverseModel`, which runs boto3 in worker threads, and DBOS, whose system database client runs in worker threads and whose `DBOS.launch()` blocks once at startup.
@@ -33,7 +42,7 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 
 - A plugin is a `Plugin` subclass registered as an instance in `tanuki/main.py`: an integration someone running Tanuki adds, drops or swaps. Core never imports a plugin, and core code is never a plugin.
 - An integration lives entirely in `tanuki/plugins/<name>/`: its models, queries, schema, events, errors, protos, services, prompts, router and tools. Its tables join the shared migration tree and never hold a foreign key to core tables.
-- A plugin declares where it plugs in by subclassing the roles in `tanuki/lib/plugin.py` (`ModelPlugin`, `SandboxPlugin`, `EventSource`, `IdentitySource`, `TurnSource`, `Observer`, `IntegrationPlugin`), combining as many as it needs. Any number of plugins provide models; at most one provides a sandbox. A tool a bot is switched on for through its `tools` column is declared in a plugin's `bot_tools`.
+- Combine roles from `tanuki/lib/plugin.py` as needed. Check `PluginRegistry.register` for constraints on combining providers. Declare tools that bots can switch on in the plugin's `bot_tools`.
 - Core never depends on a cloud: Bedrock and Code Interpreter are the `bedrock` and `code_interpreter` plugins, and a plugin's third-party dependencies go in its own extra in `pyproject.toml`.
 - A capability a bot uses through tools, such as Slack, the browser or memory, is a plugin. Its `turn` context manager runs around every turn and yields a `PluginTurn` with that turn's tools, a system prompt section, skill directories, the environment variables its shell commands run with, and secret ones the shell masks in their output; it releases what it opened on exit, and reads `PluginTurn.messages` after the yield to see what the turn added. Only bot building, profiles and subscriptions stay core tools.
 - A service bots act in under their own identity, such as GitHub, Sentry or Google Drive, is an `IntegrationPlugin`. Admins store its credentials as named connections, one per level of access, and assign a bot at most one per plugin; the plugin declares the credential, connection-settings and bot-settings schemas, and its `integrate` replaces `turn`, runs only for connected bots and receives the connection unsealed. Long-lived credentials never reach the sandbox or chat; the shell gets only short-lived, narrowly scoped tokens.
@@ -70,4 +79,4 @@ Write no comments or docstrings anywhere, including migrations, templates and co
 
 ## Verification
 
-Before finishing, run `make check`.
+Before finishing, run `make check`. If overriding the database in `scripts/check-migrations`, use a dedicated disposable database.
