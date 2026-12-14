@@ -41,6 +41,8 @@ from tanuki.plugins.dashboard.schema import (
     ThreadListItem,
     ThreadPatch,
     TurnListItem,
+    UsageDays,
+    UsageDetail,
     WorkflowCreate,
     WorkflowDetail,
     WorkspaceDetail,
@@ -223,14 +225,22 @@ async def discard_draft(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.get("/usage")
+async def usage(
+    user: CurrentUser, dashboard: DashboardDep, bot_id: UUID | None = None, days: UsageDays = 7
+) -> UsageDetail:
+    return await dashboard.usage(user=user, bot_id=bot_id, days=days)
+
+
 @router.get("/turns")
 async def turns(
     user: CurrentUser,
     dashboard: DashboardDep,
     bot_id: UUID | None = None,
     before: UUID | None = None,
+    days: UsageDays | None = None,
 ) -> list[TurnListItem]:
-    return await dashboard.turns(user=user, bot_id=bot_id, before=before)
+    return await dashboard.turns(user=user, bot_id=bot_id, before=before, days=days)
 
 
 @router.get("/events")

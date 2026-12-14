@@ -1,5 +1,6 @@
 from base64 import b64encode
 from collections import defaultdict
+from datetime import timedelta
 from typing import override
 from uuid import UUID, uuid7
 
@@ -35,6 +36,9 @@ from tanuki.plugins.dashboard.schema import (
     NotificationListItem,
     TriggerOption,
     TurnListItem,
+    TurnScope,
+    UsageDetail,
+    UsageListItem,
     WorkflowCreate,
     WorkflowDetail,
     WorkflowGraph,
@@ -472,17 +476,33 @@ class DashboardService(DashboardProtocol):
             for identifier, owner, kind, at, chain in rows
         ]
 
-    @override
-    async def turns(self, user: User, bot_id: UUID | None, before: UUID | None) -> list[TurnListItem]:
+    async def _turn_scope(self, user: User, bot_id: UUID | None, days: int | None) -> TurnScope:
         visible = [
             (str(bot.id), level)
             for bot, level in await self._visible(user=user)
             if bot_id is None or bot.id == bot_id
         ]
-        rows = await queries.list_turns(
-            db=self.db,
+        return TurnScope(
+            since=utc_now() - timedelta(days=days) if days is not None else None,
             bot_ids=[identifier for identifier, _ in visible],
             editable=[identifier for identifier, level in visible if level != BotAccessLevel.USE],
+        )
+
+    @override
+    async def usage(self, user: User, bot_id: UUID | None, days: int) -> UsageDetail:
+        scope = await self._turn_scope(user=user, bot_id=bot_id, days=days)
+        rows = await queries.list_usage(db=self.db, scope=scope)
+        total, *bots = [UsageListItem.model_validate(row) for row in rows]
+        return UsageDetail(total=total, bots=bots)
+
+    @override
+    async def turns(
+        self, user: User, bot_id: UUID | None, before: UUID | None, days: int | None = None
+    ) -> list[TurnListItem]:
+        scope = await self._turn_scope(user=user, bot_id=bot_id, days=days)
+        rows = await queries.list_turns(
+            db=self.db,
+            scope=scope,
             before=before,
             limit=PAGE_SIZE,
         )

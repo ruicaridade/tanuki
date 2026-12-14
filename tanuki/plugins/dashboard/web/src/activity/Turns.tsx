@@ -1,3 +1,4 @@
+import { formatCost } from './pricing'
 import { cn } from '@/lib/utils'
 import { feedLayout, filtersLayout, statsLayout, statusLayout } from './layout'
 import { FeedSkeleton } from './FeedSkeleton'
@@ -126,9 +127,16 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
                         <Coins />
                         {(usage.input_tokens + usage.output_tokens).toLocaleString()} tokens
                       </span>
-                      <span className="inline-flex items-center gap-1.5 [&_svg]:size-3.5">
+                      <span className="hidden @md:inline-flex items-center gap-1.5 [&_svg]:size-3.5">
                         <Wrench />
                         {usage.tool_calls} {usage.tool_calls === 1 ? 'tool call' : 'tool calls'}
+                      </span>
+                      <span
+                        className="ml-auto font-semibold text-foreground @4xl:text-right"
+                        title={usage.cost_usd === null ? 'Price unavailable' : 'Estimated cost in USD'}
+                      >
+                        <span className="sr-only">Estimated cost </span>
+                        {formatCost(usage.cost_usd)}
                       </span>
                     </>
                   )}
@@ -153,16 +161,19 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
                   <>
                     <dt>Model requests</dt>
                     <dd>{usage.requests}</dd>
-                    <dt>Input / output</dt>
+                    <dt>Tool calls</dt>
+                    <dd>{usage.tool_calls.toLocaleString()}</dd>
+                    <dt>Input tokens</dt>
+                    <dd>{usage.input_tokens.toLocaleString()}</dd>
+                    <dt>Cache reads / writes (included in input)</dt>
                     <dd>
-                      {usage.input_tokens} / {usage.output_tokens}
+                      {usage.cache_read_tokens.toLocaleString()} /{' '}
+                      {usage.cache_write_tokens.toLocaleString()}
                     </dd>
-                    {usage.cost_usd !== null && (
-                      <>
-                        <dt>Cost</dt>
-                        <dd>${usage.cost_usd}</dd>
-                      </>
-                    )}
+                    <dt>Output tokens</dt>
+                    <dd>{usage.output_tokens.toLocaleString()}</dd>
+                    <dt>Estimated cost (USD)</dt>
+                    <dd>{usage.cost_usd === null ? 'Price unavailable' : '$' + usage.cost_usd}</dd>
                   </>
                 )}
                 <dt>Trigger</dt>

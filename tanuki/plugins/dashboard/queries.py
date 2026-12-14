@@ -2,7 +2,20 @@ from collections.abc import Sequence
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import String, and_, case, cast, delete, desc, func, or_, select
+from sqlalchemy import (
+    BigInteger,
+    ColumnElement,
+    Numeric,
+    String,
+    and_,
+    case,
+    cast,
+    delete,
+    desc,
+    func,
+    or_,
+    select,
+)
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,7 +28,7 @@ from tanuki.models.event import EventRecord
 from tanuki.models.subscription import Subscription
 from tanuki.plugins.dashboard.events import NotificationDelivered, StepReady
 from tanuki.plugins.dashboard.models import ChatThread, WorkflowLayout
-from tanuki.plugins.dashboard.schema import WorkflowMetadata
+from tanuki.plugins.dashboard.schema import TurnScope, WorkflowMetadata
 from tanuki.schema.events.api import ApiMessageReceived
 from tanuki.schema.events.bot import TURN_OUTCOMES, BotTurnCompleted, BotTurnRequested
 from tanuki.schema.subscription import SubscriptionDetail
@@ -130,11 +143,51 @@ async def list_events(
     return result.tuples().all()
 
 
+def _visible_turns(scope: TurnScope) -> ColumnElement[bool]:
+    identifier = EventRecord.payload["bot_id"].astext
+    visible = and_(
+        EventRecord.type == BotTurnRequested.type,
+        identifier.in_(scope.bot_ids),
+        or_(
+            EventRecord.payload["memory_actor_id"].astext == PUBLIC_MEMORY_ACTOR,
+            identifier.in_(scope.editable),
+        ),
+    )
+    if scope.since is not None:
+        return and_(visible, EventRecord.occurred_at >= scope.since)
+    return visible
+
+
+async def list_usage(db: AsyncSession, scope: TurnScope) -> Sequence[RowMapping]:
+    outcome = aliased(EventRecord)
+    identifier = EventRecord.payload["bot_id"].astext
+    usage = outcome.payload["usage"]
+    cost = cast(usage["cost_usd"].astext, Numeric)
+    inputs = cast(usage["input_tokens"].astext, BigInteger)
+    outputs = cast(usage["output_tokens"].astext, BigInteger)
+    statement = (
+        select(
+            identifier.label("bot_id"),
+            func.count().label("turns"),
+            func.count(inputs).label("metered"),
+            func.count(cost).label("priced"),
+            func.coalesce(func.sum(inputs), 0).label("input_tokens"),
+            func.coalesce(func.sum(outputs), 0).label("output_tokens"),
+            func.sum(cost).label("cost_usd"),
+        )
+        .select_from(EventRecord)
+        .join(outcome, and_(outcome.causation_id == EventRecord.id, outcome.type == BotTurnCompleted.type))
+        .where(_visible_turns(scope=scope))
+        .group_by(func.rollup(identifier))
+        .order_by(func.grouping(identifier).desc(), func.sum(cost).desc().nulls_last(), identifier)
+    )
+    return (await db.execute(statement)).mappings().all()
+
+
 async def list_turns(
     *,
     db: AsyncSession,
-    bot_ids: Sequence[str],
-    editable: Sequence[str],
+    scope: TurnScope,
     before: UUID | None,
     limit: int,
 ) -> Sequence[RowMapping]:
@@ -143,7 +196,7 @@ async def list_turns(
     source = EventRecord.payload["origin_plugin"].astext
     identifier = EventRecord.payload["bot_id"].astext
     public = EventRecord.payload["memory_actor_id"].astext == PUBLIC_MEMORY_ACTOR
-    automation = and_(source.in_(["schedules", "dashboard"]), identifier.in_(editable))
+    automation = and_(source.in_(["schedules", "dashboard"]), identifier.in_(scope.editable))
     prompt = case(
         (automation, EventRecord.payload["instruction"].astext),
         (public, origin.payload["text"].astext),
@@ -167,11 +220,7 @@ async def list_turns(
         .select_from(EventRecord)
         .outerjoin(outcome, and_(outcome.causation_id == EventRecord.id, outcome.type.in_(TURN_OUTCOMES)))
         .outerjoin(origin, origin.id == EventRecord.causation_id)
-        .where(
-            EventRecord.type == BotTurnRequested.type,
-            identifier.in_(bot_ids),
-            or_(public, identifier.in_(editable)),
-        )
+        .where(_visible_turns(scope=scope))
     )
     if before is not None:
         statement = statement.where(EventRecord.id < before)

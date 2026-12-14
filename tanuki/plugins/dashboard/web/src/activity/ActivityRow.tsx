@@ -33,7 +33,7 @@ export const ActivityRow = ({ bot, event, at, status, stats, children }: Props) 
       </span>
       {status}
       {stats}
-      <time className={timeLayout} dateTime={at}>
+      <time data-event-only={!status} className={timeLayout} dateTime={at}>
         {dateTime(at)}
       </time>
       <ChevronRight
