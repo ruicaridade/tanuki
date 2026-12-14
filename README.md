@@ -20,6 +20,10 @@ def create_app(provider: ModelPlugin) -> Tanuki:
 
 Pass your [model provider](tanuki/lib/plugin.py) to `create_app`. Register an identity plugin for sign-in. Call `app.run()` to start the server or `app.api()` to get the FastAPI application.
 
+## Extending Tanuki
+
+Clone this repository alongside your app and point your coding agent at [AGENTS.md](AGENTS.md). The [repository skills](.agents/skills) guide it through the source and [existing plugins](tanuki/plugins) to build your extension.
+
 ## Deploy
 
 Build your application's image and run one worker. Stop the previous worker before applying migrations. For Kubernetes, use the [Helm chart](charts/tanuki) with your image and [settings](charts/tanuki/values.yaml).
