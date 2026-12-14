@@ -1,8 +1,9 @@
-import { useState } from 'react'
-import { KeyRound, LockKeyhole } from 'lucide-react'
+import { useId, useState } from 'react'
+import { KeyRound, LockKeyhole, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { Notice } from '@/ui/Notice'
 import { request, type Workspace } from '../api'
 import { collect, DriveKey, Fields } from './Fields'
@@ -32,6 +33,13 @@ export const ConnectionForm = ({
   const [error, setError] = useState<Error>()
   const [saved, setSaved] = useState(false)
   const schema = provider.settings_schema
+  const { read_only: readOnly, ...otherFields } = schema.properties ?? {}
+  const driveAccess = provider.plugin === 'google_drive' && readOnly?.type === 'boolean'
+  const writeId = useId()
+  const updateSettings = (value: Values) => {
+    setSettings(value)
+    setSaved(false)
+  }
   return (
     <form
       className="grid gap-6"
@@ -122,21 +130,39 @@ export const ConnectionForm = ({
       {Object.keys(schema.properties ?? {}).length > 0 && (
         <section className="grid gap-4">
           <h3 className="font-semibold">Settings</h3>
+          {driveAccess && (
+            <div className="grid gap-2 rounded-xl border bg-card p-4">
+              <div className="flex items-center justify-between gap-4">
+                <Label htmlFor={writeId}>Allow write access</Label>
+                <Switch
+                  id={writeId}
+                  aria-describedby={writeId + '-warning'}
+                  checked={settings.read_only === false}
+                  disabled={saving}
+                  onCheckedChange={(enabled) => updateSettings({ ...settings, read_only: !enabled })}
+                />
+              </div>
+              <p
+                id={writeId + '-warning'}
+                className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"
+              >
+                <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                When enabled, every bot using this connection can post comments, create files and
+                overwrite existing content wherever Drive permits.
+              </p>
+            </div>
+          )}
           {provider.plugin === 'google_drive' && (
             <p className="text-sm leading-relaxed text-muted-foreground">
               Tanuki checks watched files and folders every minute. Leave the delegated user blank to use
-              the service account directly. To create or edit files, turn off Read only and grant write
-              access in Drive.
+              the service account directly.
             </p>
           )}
           <Fields
-            schema={schema}
+            schema={driveAccess ? { ...schema, properties: otherFields } : schema}
             bots={workspace.bots}
             value={settings}
-            onChange={(value) => {
-              setSettings(value)
-              setSaved(false)
-            }}
+            onChange={updateSettings}
           />
         </section>
       )}

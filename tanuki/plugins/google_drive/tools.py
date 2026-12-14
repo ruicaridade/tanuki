@@ -186,7 +186,11 @@ class GoogleDriveWriteTool(Tool):
         )
         return document
 
-    @tool("Add a comment to a Google Drive file. Comment only when someone asks.")
+    @tool(
+        "Post a comment on the whole Google Drive file. It is visible to others with access and cannot "
+        "be anchored to a passage. Quote the relevant text or cite its location. Only post when the "
+        "user or saved workflow explicitly asks for comments on the file."
+    )
     async def add_google_drive_comment(
         self, comment: GoogleDriveCommentCreate, context: ToolContext
     ) -> GoogleDriveCommentDetail:
