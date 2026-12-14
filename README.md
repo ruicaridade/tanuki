@@ -4,7 +4,16 @@ Tanuki is a Python framework for building AI bots that react to events, run on s
 
 ## Setup
 
-Install a [built wheel](#development) in your Python 3.15+ project with `uv add /path/to/dist/tanuki-*.whl`. Set `TANUKI_DATABASE_URL` to a PostgreSQL URL using `postgresql+asyncpg`, supply a persistent random `TANUKI_SECRET_KEY` and run `uv run tanuki-migrate`.
+Choose a [release](https://github.com/ruicaridade/tanuki/releases) and install its wheel in your Python 3.15+ project. The wheel includes the compiled dashboard and database migrations.
+
+```sh
+version=0.1.0
+uv add --raw "tanuki @ https://github.com/ruicaridade/tanuki/releases/download/v${version}/tanuki-${version}-py3-none-any.whl"
+```
+
+Include the extras your plugins need, for example `tanuki[bedrock,slack]` in place of `tanuki`. Commit `pyproject.toml` and `uv.lock` together and use `uv sync --locked` in deployment builds. To upgrade, run the same command with the new version and review the lockfile changes.
+
+Set `TANUKI_DATABASE_URL` to a PostgreSQL URL using `postgresql+asyncpg`, supply a persistent random `TANUKI_SECRET_KEY` and run `uv run tanuki-migrate`.
 
 ```python
 from tanuki import ModelPlugin, Tanuki
@@ -31,3 +40,9 @@ Build your application's image and run one worker. Stop the previous worker befo
 ## Development
 
 Install uv, Node.js 24, Docker and Helm. Run `make setup`, then `make db` and `make migrate` for local PostgreSQL. Use `make check` to verify changes and `make build` to package Tanuki with the [dashboard](tanuki/plugins/dashboard/README.md).
+
+## Releases
+
+Every push to `main` that passes CI publishes a wheel and a source distribution on GitHub Releases. The tag points to the commit that was built. Pull requests build both packages without publishing.
+
+During early access, [pyproject.toml](pyproject.toml) records the base version `0.1.0`. CI counts first-parent commits since `v0.1.0` to set the patch number in the build. Reruns keep the same version. A push with multiple commits or a failed build can leave gaps. Applications stay on their pinned release until you upgrade them.
