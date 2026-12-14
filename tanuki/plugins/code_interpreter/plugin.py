@@ -24,8 +24,11 @@ class CodeInterpreterPlugin(SandboxPlugin):
     backend: WorkspaceProtocol | None = None
 
     def __init__(
-        self, internet: bool = False, *, workflow_code: bool = False, workflow_timeout_seconds: int = 30
+        self, internet: bool = False, *, workflow_code: bool | None = None, workflow_timeout_seconds: int = 30
     ) -> None:
+        self.settings = CodeInterpreterSettings()
+        if workflow_code is None:
+            workflow_code = self.settings.workflow_code
         if workflow_code:
             self.workflow_code = WorkflowCodePolicy(
                 isolation="isolated", network=internet, timeout_seconds=workflow_timeout_seconds
@@ -35,14 +38,13 @@ class CodeInterpreterPlugin(SandboxPlugin):
     @asynccontextmanager
     @override
     async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
-        settings = CodeInterpreterSettings()
-        identifier = await self._identifier(settings=settings)
+        identifier = await self._identifier(settings=self.settings)
 
         async with AioSession().create_client(
             "bedrock-agentcore", config=AioConfig(read_timeout=runtime.settings.turn_timeout)
         ) as client:
             self.backend = CodeInterpreterSandbox(
-                client=client, identifier=identifier, timeout=settings.timeout, internet=self.internet
+                client=client, identifier=identifier, timeout=self.settings.timeout, internet=self.internet
             )
 
             try:
