@@ -1,3 +1,4 @@
+import { ActivityHeading } from './ActivityHeading'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { SelectItem } from '@/components/ui/select'
 import { SelectField } from '@/ui/SelectField'
@@ -21,8 +22,7 @@ export const Activity = ({ workspace, item, filter }: Props) => {
   const props = { workspace, query, search: search.trim().toLowerCase() }
   return (
     <>
-      <div className="flex items-center gap-3 justify-between">
-        <h1>Activity</h1>
+      <ActivityHeading>
         <div className="flex items-center gap-4">
           <span className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
             <span className="size-1.5 rounded-full bg-success" />
@@ -38,10 +38,7 @@ export const Activity = ({ workspace, item, filter }: Props) => {
             Refresh
           </Button>
         </div>
-      </div>
-      <p className="mt-2 mb-4 leading-relaxed text-muted-foreground">
-        Check what triggered a bot and how it ran. Private messages and replies stay hidden.
-      </p>
+      </ActivityHeading>
       <Tabs value={page} onValueChange={(tab) => go('activity', tab, filter ?? '')}>
         <TabsList aria-label="Activity" variant="line">
           {['turns', 'events'].map((tab) => (

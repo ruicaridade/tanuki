@@ -1,3 +1,6 @@
+import { profileSection } from './BotSkeleton'
+import { SoulSkeleton } from './EditorSkeleton'
+import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
 import { SelectItem } from '@/components/ui/select'
@@ -111,24 +114,23 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
   if (profile.error) {
     return <Notice error={profile.error} retry={() => void profile.refetch()} />
   }
-  if (bot && !profile.data) {
-    return <Notice loading />
-  }
+  const loading = !!bot && !profile.data
+  const disabled = locked || loading || save.isPending
   return (
     <form
       className="grid gap-5 pb-6 has-[footer]:pb-0"
       onSubmit={(event) => {
         event.preventDefault()
-        if (!locked && !save.isPending && !soulError) {
+        if (!disabled && !soulError) {
           save.mutate('save')
         }
       }}
     >
       <fieldset
         className="grid gap-6 min-w-0 [&_input]:font-normal [&_textarea]:font-normal"
-        disabled={locked || save.isPending}
+        disabled={disabled}
       >
-        <section className="grid min-w-0 grid-cols-1 gap-4 @2xl:grid-cols-[minmax(11rem,1fr)_minmax(0,2.4fr)] @2xl:gap-8">
+        <section className={profileSection}>
           <div>
             <h3 className="font-semibold">Identity</h3>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
@@ -175,7 +177,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
             </Label>
           </div>
         </section>
-        <section className="grid min-w-0 grid-cols-1 gap-4 @2xl:grid-cols-[minmax(11rem,1fr)_minmax(0,2.4fr)] @2xl:gap-8 border-t pt-6">
+        <section className={cn(profileSection, 'border-t pt-6')}>
           <div>
             <h3 className="font-semibold">Soul</h3>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
@@ -186,10 +188,19 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
             {locked ? (
               <Label>
                 Instructions
-                <Textarea name="soul" rows={8} readOnly value={instructions} />
+                <Textarea
+                  name="soul"
+                  rows={8}
+                  readOnly
+                  value={instructions}
+                  aria-busy={loading}
+                  className="aria-busy:motion-safe:animate-pulse aria-busy:bg-muted"
+                />
               </Label>
+            ) : loading ? (
+              <SoulSkeleton />
             ) : (
-              <Suspense fallback={<Notice loading />}>
+              <Suspense fallback={<SoulSkeleton />}>
                 <SoulEditor
                   key={`${profile.data?.updated_at}-${discardCount}`}
                   value={instructions}
@@ -204,7 +215,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
               <Label>
                 Model
                 <SelectField
-                  disabled={locked || save.isPending}
+                  disabled={disabled}
                   name="model_id"
                   value={draft?.model_id ?? bot?.model_id ?? workspace.default_model}
                   required
@@ -223,7 +234,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
               <Label>
                 Thinking
                 <SelectField
-                  disabled={locked || save.isPending}
+                  disabled={disabled}
                   name="thinking"
                   value={draft?.thinking ?? bot?.config.thinking ?? 'fast'}
                   onValueChange={(value) => update({ thinking: value })}
@@ -236,7 +247,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
           </div>
         </section>
         {(workspace.tools.length > 0 || !!bot?.connections.length) && (
-          <section className="grid min-w-0 grid-cols-1 gap-4 @2xl:grid-cols-[minmax(11rem,1fr)_minmax(0,2.4fr)] @2xl:gap-8 border-t pt-6">
+          <section className={cn(profileSection, 'border-t pt-6')}>
             <div>
               <h3 className="font-semibold">Capabilities</h3>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
@@ -292,7 +303,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
             variant="ghost"
             size="sm"
             className="text-destructive hover:text-destructive"
-            disabled={save.isPending}
+            disabled={disabled}
             onClick={() => setDeleting(true)}
           >
             <Trash2 />
@@ -348,7 +359,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                   <Button
                     type="button"
                     variant="ghost"
-                    disabled={save.isPending}
+                    disabled={disabled}
                     onClick={() => {
                       save.reset()
                       setDiscardCount((count) => count + 1)
@@ -358,7 +369,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                     Discard
                   </Button>
                 )}
-                <Button disabled={save.isPending || !!soulError || (!!bot && !draft)}>
+                <Button disabled={disabled || !!soulError || (!!bot && !draft)}>
                   <Check />
                   {save.isPending ? 'Saving…' : bot ? 'Save changes' : 'Create bot'}
                 </Button>

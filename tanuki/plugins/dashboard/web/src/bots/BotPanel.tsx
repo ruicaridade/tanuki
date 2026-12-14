@@ -1,3 +1,5 @@
+import { panelLayout, bannerLayout } from './BotSkeleton'
+import { ListSkeleton, CardSkeleton } from '@/ui/Loading'
 import landscape from '../landscape.svg'
 import { cn } from '@/lib/utils'
 import { lazy, Suspense } from 'react'
@@ -39,7 +41,7 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
   const current = tabs.find((tab) => tab.toLowerCase() === action) ?? 'Profile'
   const color = draft?.avatar?.color ?? bot?.avatar.color
   return (
-    <div className="mx-auto w-full max-w-[62rem] px-4 pt-4 @lg:px-8 @lg:pt-7 @3xl:px-12 @3xl:pt-9">
+    <div className={panelLayout}>
       {workspace.bots.length > 0 && (
         <DirectoryBack href={href('bots')}>
           <ArrowLeft size={16} />
@@ -53,7 +55,8 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
             alt=""
             src={landscape}
             className={cn(
-              'h-26 w-full rounded-2xl object-cover @lg:h-32 @3xl:h-37 dark:brightness-80',
+              bannerLayout,
+              'dark:brightness-80',
               color === 'rose' || color === 'grape'
                 ? '-hue-rotate-30'
                 : (color === 'sky' || color === 'slate') && '-hue-rotate-75',
@@ -132,11 +135,11 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
                   ) : current === 'Access' && owner ? (
                     <Access bot={bot} />
                   ) : current === 'Connections' ? (
-                    <Suspense fallback={<Notice loading />}>
+                    <Suspense fallback={<ListSkeleton label="bot connections" />}>
                       <BotConnections bot={bot} workspace={workspace} />
                     </Suspense>
                   ) : current === 'Skills' ? (
-                    <Suspense fallback={<Notice loading />}>
+                    <Suspense fallback={<CardSkeleton label="custom skills" />}>
                       <Skills bot={bot} />
                     </Suspense>
                   ) : (

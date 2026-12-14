@@ -43,7 +43,7 @@ export const SoulEditor = ({ value, length, limit, saving, onChange }: Props) =>
           'min-w-0',
           expanded
             ? '[&_.bn-editor]:min-h-[50dvh]'
-            : '[&_.bn-container]:max-h-80 [&_.bn-container]:overflow-auto',
+            : '[&_.bn-container]:h-80 [&_.bn-container]:overflow-auto',
         )}
       >
         {preview && (

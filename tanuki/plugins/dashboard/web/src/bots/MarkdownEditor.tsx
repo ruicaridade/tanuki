@@ -109,7 +109,7 @@ export const MarkdownEditor = ({ label, value, disabled, onChange }: Props) => {
         formattingToolbar={false}
         emojiPicker={false}
         className={cn(
-          'rounded-lg border border-input bg-background shadow-xs focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30',
+          'min-h-80 rounded-lg border border-input bg-background shadow-xs focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30',
           '[--bn-colors-editor-background:var(--background)]! [--bn-colors-editor-text:var(--foreground)]!',
           '[&_.bn-editor]:min-h-64 [&_.bn-editor]:py-4 [&_.bn-editor]:pr-4! [&_.bn-editor]:font-sans! [&_.bn-editor]:text-base! md:[&_.bn-editor]:text-sm!',
           '[&_h1]:text-2xl! [&_h2]:text-xl! [&_h3]:text-lg! [&_a]:text-primary!',

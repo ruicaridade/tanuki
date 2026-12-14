@@ -1,3 +1,6 @@
+import { cn } from '@/lib/utils'
+import { feedLayout, filtersLayout, statsLayout, statusLayout } from './layout'
+import { FeedSkeleton } from './FeedSkeleton'
 import { useState } from 'react'
 import { ActivityDetails } from './ActivityDetails'
 import { Badge } from '@/components/ui/badge'
@@ -15,7 +18,11 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
   const [selected, setSelected] = useState('all')
   const turns = usePages<Turn>('turns', base + '/turns' + query, 40, true)
   if (turns.error || turns.isPending) {
-    return <Notice loading error={turns.error} />
+    return turns.error ? (
+      <Notice error={turns.error} retry={() => void turns.refetch()} />
+    ) : (
+      <FeedSkeleton events={false} />
+    )
   }
   const bots = new Map(workspace.bots.map((bot) => [bot.id, bot]))
   const matching = turns.data.pages
@@ -44,12 +51,8 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
     counts.set(selected, 0)
   }
   return (
-    <Card className="gap-0 divide-y py-0 shadow-xs [&>button]:self-start">
-      <div
-        className="flex flex-wrap items-center gap-1 rounded-t-xl bg-sidebar px-2 py-2 sm:px-4"
-        role="group"
-        aria-label="Filter loaded turns by outcome"
-      >
+    <Card className={feedLayout}>
+      <div className={filtersLayout} role="group" aria-label="Filter loaded turns by outcome">
         {[['all', matching.length] as const, ...counts].map(([status, count]) => (
           <Button
             key={status}
@@ -66,7 +69,10 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
             <span className="text-muted-foreground tabular-nums">{count}</span>
           </Button>
         ))}
-        <div className="ml-auto mr-1 hidden items-center gap-1 sm:flex" aria-hidden>
+        <div
+          className="ml-auto mr-1 hidden min-w-0 justify-end items-center gap-1 overflow-hidden sm:flex"
+          aria-hidden
+        >
           {matching
             .slice(0, 40)
             .reverse()
@@ -75,7 +81,7 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
                 key={turn.id}
                 title={dateTime(turn.occurred_at) + ' · ' + label(outcome(turn))}
                 data-outcome={outcome(turn)}
-                className={tone + ' h-5 w-1 rounded-sm bg-current opacity-75'}
+                className={tone + ' h-5 w-1 shrink-0 rounded-sm bg-current opacity-75'}
               />
             ))}
         </div>
@@ -93,17 +99,18 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
               status={
                 <Badge
                   variant="secondary"
-                  className={
-                    tone +
-                    ' justify-self-end rounded-full bg-current/10 before:size-1.5 before:rounded-full before:bg-current @xl:justify-self-start'
-                  }
+                  className={cn(
+                    tone,
+                    statusLayout,
+                    'bg-current/10 before:size-1.5 before:rounded-full before:bg-current',
+                  )}
                   data-outcome={outcome(turn)}
                 >
                   {label(outcome(turn))}
                 </Badge>
               }
               stats={
-                <span className="col-span-full row-start-3 mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums empty:hidden @xl:mt-0 @xl:col-start-2 @xl:row-start-2 @4xl:col-start-4 @4xl:col-end-5 @4xl:row-start-1 @4xl:grid @4xl:grid-cols-[4rem_1fr_6rem]">
+                <span className={statsLayout}>
                   {turn.completed_at && (
                     <span className="inline-flex items-center gap-1.5 [&_svg]:size-3.5">
                       <Timer />
@@ -115,7 +122,7 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
                   )}
                   {usage && (
                     <>
-                      <span className="inline-flex items-center gap-1.5 [&_svg]:size-3.5">
+                      <span className="inline-flex items-center gap-1.5 @4xl:col-start-2 [&_svg]:size-3.5">
                         <Coins />
                         {(usage.input_tokens + usage.output_tokens).toLocaleString()} tokens
                       </span>

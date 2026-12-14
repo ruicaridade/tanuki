@@ -1,3 +1,4 @@
+import { EditorSkeleton } from './EditorSkeleton'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ArrowLeft, Check } from 'lucide-react'
@@ -45,7 +46,11 @@ export const SkillEditor = (props: Props) => {
         <Button variant="ghost" onClick={() => onClose()}>
           <ArrowLeft /> All skills
         </Button>
-        <Notice loading error={error} retry={() => void refetch()} />
+        {error ? (
+          <Notice error={error} retry={() => void refetch()} />
+        ) : (
+          <EditorSkeleton label="skill" />
+        )}
       </div>
     )
   }

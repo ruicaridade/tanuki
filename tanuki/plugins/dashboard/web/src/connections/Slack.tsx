@@ -1,3 +1,4 @@
+import { ListSkeleton } from '@/ui/Loading'
 import { useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { ExternalLink, MessageSquare, RefreshCw } from 'lucide-react'
@@ -195,7 +196,11 @@ export const SlackPanel = ({ team, workspace }: { team: string; workspace: Works
 export const SlackSetup = ({ bot }: { bot: Bot }) => {
   const teams = useResource<SlackTeam[]>(slackTeams)
   if (!teams.data) {
-    return <Notice error={teams.error} loading />
+    return teams.error ? (
+      <Notice error={teams.error} retry={() => void teams.refetch()} />
+    ) : (
+      <ListSkeleton label="Slack workspaces" count={1} />
+    )
   }
   if (!teams.data.length) {
     return <SlackGrant onSaved={() => void teams.refetch()} />

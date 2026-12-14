@@ -1,17 +1,14 @@
 import { Alert } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { LoaderCircle } from 'lucide-react'
 import type { ReactNode } from 'react'
 export const Notice = ({
   children,
   error,
   retry,
-  loading,
 }: {
   children?: ReactNode
   error?: Error | null
   retry?: () => void
-  loading?: boolean
 }) => {
   if (error) {
     return (
@@ -33,8 +30,7 @@ export const Notice = ({
       role="status"
       className="grid justify-items-center text-center text-muted-foreground gap-3 px-4 py-12"
     >
-      {loading && <LoaderCircle className="animate-spin" aria-hidden />}
-      {children ?? 'Loading…'}
+      {children}
     </div>
   )
 }

@@ -1,3 +1,5 @@
+import { Skeleton } from '@/components/ui/skeleton'
+import { Loading } from '@/ui/Loading'
 import { useState } from 'react'
 import { Dices, RotateCcw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -103,8 +105,16 @@ export const AvatarStudio = ({ initial, layers, error, retry, onApply, onClose }
               ))}
             </Tabs>
           </div>
+        ) : error ? (
+          <Notice error={error} retry={retry} />
         ) : (
-          <Notice loading error={error} retry={retry} />
+          <Loading
+            label="avatar options"
+            className="grid min-h-0 content-start grid-cols-4 gap-3 overflow-hidden border-y p-5 sm:grid-cols-6"
+            count={18}
+          >
+            <Skeleton className="aspect-square rounded-2xl" />
+          </Loading>
         )}
         <div className="flex justify-end gap-2 px-4 py-3">
           <Button variant="ghost" onClick={onClose}>
