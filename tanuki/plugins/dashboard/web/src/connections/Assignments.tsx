@@ -1,3 +1,4 @@
+import { CardSkeleton } from '@/ui/Loading'
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { Plus, Settings2, Unplug } from 'lucide-react'
@@ -134,7 +135,7 @@ const SelectConnection = (props: LinkProps) => {
   const active = chosen ?? previous?.connection ?? options[0]?.name
   const error = providers.error ?? list.error ?? assigned.error
   if (error || !providers.data || !list.data || !assigned.data) {
-    return <Notice loading error={error} />
+    return error ? <Notice error={error} /> : <CardSkeleton label="connections" count={1} />
   }
   if (!provider) {
     return <Notice>This integration is unavailable.</Notice>
@@ -210,7 +211,11 @@ const BoundOptions = (
   const detail = useResource<Detail>(connectionPath(props))
   const [editing, setEditing] = useState(false)
   if (!detail.data) {
-    return <Notice error={detail.error} loading />
+    return detail.error ? (
+      <Notice error={detail.error} />
+    ) : (
+      <CardSkeleton label="connection settings" count={1} />
+    )
   }
   const bound = detail.data.settings.bot_id
   if (bound && bound !== props.bot.id && props.previous?.connection !== props.name) {

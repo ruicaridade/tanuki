@@ -1,3 +1,6 @@
+import { ListSkeleton } from '@/ui/Loading'
+import { PageSkeleton } from '@/PageSkeleton'
+import { ConnectionSkeleton, connectionLayout } from './ConnectionSkeleton'
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import { ArrowLeft, ArrowUpRight, Check, ChevronRight, Plus, Radio, Trash2 } from 'lucide-react'
@@ -72,8 +75,17 @@ const Uses = ({ connection, workspace }: { connection: Connection; workspace: Wo
   return (
     <section className="grid gap-3">
       <h3 className="font-semibold">Workflow triggers and outputs</h3>
+      <p className="text-xs text-muted-foreground">
+        {slack
+          ? 'Only workflows that name this workspace are shown.'
+          : 'Agents can also use this connection while running other tasks.'}
+      </p>
       {!matches ? (
-        <Notice error={flows.error} loading />
+        flows.error ? (
+          <Notice error={flows.error} retry={() => void flows.refetch()} />
+        ) : (
+          <ListSkeleton label="workflows" count={1} />
+        )
       ) : matches.length ? (
         matches.map((flow) => (
           <a
@@ -94,11 +106,6 @@ const Uses = ({ connection, workspace }: { connection: Connection; workspace: Wo
       ) : (
         <p className="text-sm text-muted-foreground">No matching workflows.</p>
       )}
-      <p className="text-xs text-muted-foreground">
-        {slack
-          ? 'Only workflows that name this workspace are shown.'
-          : 'Agents can also use this connection while running other tasks.'}
-      </p>
     </section>
   )
 }
@@ -125,7 +132,11 @@ const Settings = ({
   const check = useMutation({ mutationFn: () => request(path + '/check', 'POST') })
   const connection = query.data
   if (!connection) {
-    return <Notice error={query.error} loading retry={() => void query.refetch()} />
+    return query.error ? (
+      <Notice error={query.error} retry={() => void query.refetch()} />
+    ) : (
+      <ConnectionSkeleton />
+    )
   }
   return (
     <div className="grid gap-6">
@@ -213,7 +224,11 @@ export const Connections = ({ workspace, plugin, name }: PageProps) => {
   const teams = useResource<SlackTeam[]>(slackTeams, slack)
   const error = providers.error ?? list.error ?? teams.error
   if (!providers.data || !list.data || (slack && !teams.data)) {
-    return <Notice loading error={error} />
+    return error ? (
+      <Notice error={error} retry={() => void refresh()} />
+    ) : (
+      <PageSkeleton page="connections" item={plugin} />
+    )
   }
   const rows = [
     ...list.data.map((item) => ({
@@ -282,8 +297,12 @@ export const Connections = ({ workspace, plugin, name }: PageProps) => {
           )}
         </DirectoryList>
       </Directory>
-      <Detail key={[plugin, name, current?.name].join('/')} aria-label="Connection details">
-        <div className="mx-auto grid max-w-3xl min-w-0 gap-6 px-5 py-6 @lg:px-10 @lg:py-10">
+      <Detail
+        key={[plugin, name, current?.name].join('/')}
+        className="[scrollbar-gutter:stable]"
+        aria-label="Connection details"
+      >
+        <div className={connectionLayout}>
           {(rows.length > 0 || name) && (
             <DirectoryBack
               className={adding && name ? 'mb-0 min-[900px]:inline-flex' : undefined}

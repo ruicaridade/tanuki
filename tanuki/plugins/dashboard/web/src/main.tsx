@@ -1,3 +1,6 @@
+import { WorkspaceSkeleton } from './WorkspaceSkeleton'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Loading } from '@/ui/Loading'
 import { createRoot } from 'react-dom/client'
 import { lazy, Suspense, useEffect } from 'react'
 import { QueryClientProvider, useQuery } from '@tanstack/react-query'
@@ -9,7 +12,7 @@ import './styles.css'
 import './theme'
 
 const SignIn = lazy(() => import('./SignIn').then((m) => ({ default: m.SignIn })))
-const loading = <Notice loading>Opening your workspace…</Notice>
+
 type Session = Workspace | { oidc: boolean }
 const audience = (session: Session | undefined) => {
   if (!session || !('user' in session)) {
@@ -48,7 +51,20 @@ const App = () => {
   }, [unauthorized])
   if (unauthorized || (workspace.data && 'oidc' in workspace.data)) {
     return (
-      <Suspense fallback={loading}>
+      <Suspense
+        fallback={
+          <main className="grid min-h-dvh place-items-center bg-sidebar p-5">
+            <Loading
+              label="sign in"
+              className="grid w-full max-w-sm gap-5 overflow-hidden rounded-xl border bg-card pb-7"
+            >
+              <Skeleton className="h-32 rounded-none" />
+              <Skeleton className="mx-7 h-8 w-1/2" />
+              <Skeleton className="mx-7 h-9" />
+            </Loading>
+          </main>
+        }
+      >
         <SignIn
           oidc={workspace.data && 'oidc' in workspace.data ? workspace.data.oidc : true}
           pending={workspace.isFetching}
@@ -67,7 +83,7 @@ const App = () => {
     )
   }
   if (!workspace.data) {
-    return loading
+    return <WorkspaceSkeleton />
   }
   return <Shell key={audience(workspace.data)} workspace={workspace.data} />
 }
@@ -77,6 +93,7 @@ if (root) {
   const start = async () => {
     const params = new URLSearchParams(location.search)
     if (params.has('state') && (params.has('code') || params.has('error'))) {
+      mount.render(<WorkspaceSkeleton />)
       try {
         await (await import('./auth')).complete()
       } catch {

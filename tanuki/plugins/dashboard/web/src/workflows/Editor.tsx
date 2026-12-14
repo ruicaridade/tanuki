@@ -1,3 +1,4 @@
+import { CanvasSkeleton } from './WorkflowSkeleton'
 import { useWideLayout } from '@/hooks/useWideLayout'
 import { Input } from '@/components/ui/input'
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -283,7 +284,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
         </div>
       ) : (
         <div className="canvas min-h-72 flex-1 bg-sidebar">
-          <Suspense fallback={<Notice loading />}>
+          <Suspense fallback={<CanvasSkeleton />}>
             <Canvas {...props} revision={revision} />
           </Suspense>
         </div>

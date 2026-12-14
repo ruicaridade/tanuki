@@ -1,3 +1,4 @@
+import { ListSkeleton } from '@/ui/Loading'
 import { useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useState } from 'react'
 import { Bell } from 'lucide-react'
@@ -31,7 +32,13 @@ export const Inbox = ({ workspace }: { workspace: Workspace }) => {
         {unread && <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />}
       </Button>
       {open && (
-        <Suspense fallback={<Notice loading />}>
+        <Suspense
+          fallback={
+            <span role="status" className="sr-only">
+              Opening notifications…
+            </span>
+          }
+        >
           <Dialog
             title="Notifications"
             onClose={() => {
@@ -43,7 +50,11 @@ export const Inbox = ({ workspace }: { workspace: Workspace }) => {
             }}
           >
             {error || !data ? (
-              <Notice error={error} loading />
+              error ? (
+                <Notice error={error} />
+              ) : (
+                <ListSkeleton label="notifications" />
+              )
             ) : data.length ? (
               data.map((item) => {
                 const bot = workspace.bots.find((bot) => bot.id === item.bot_id)

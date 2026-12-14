@@ -1,3 +1,8 @@
+import { groups } from './groups'
+import { WorkflowSkeleton, workflowGrid } from './WorkflowSkeleton'
+import { PageSkeleton } from '@/PageSkeleton'
+import { ListSkeleton } from '@/ui/Loading'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Card } from '@/components/ui/card'
 import { SearchInput } from '@/ui/SearchInput'
@@ -29,25 +34,6 @@ import { SystemRules } from './SystemRules'
 import { WorkflowStatus } from './WorkflowStatus'
 import { available, draftFor, run, schedule, statusOf, timing, titleOf, valueOf } from './workflow'
 const Dialog = lazy(() => import('../ui/Dialog').then((m) => ({ default: m.Dialog })))
-const groups = [
-  {
-    origin: WorkflowOrigin.User,
-    title: 'User-created',
-    description: 'Workflows you and your team create in the dashboard or through the API.',
-  },
-  {
-    origin: WorkflowOrigin.Bot,
-    title: 'Bot-created',
-    description:
-      'Automations your bots set up through their tools, including schedules and event subscriptions.',
-  },
-  {
-    origin: WorkflowOrigin.System,
-    title: 'System',
-    description:
-      'Plugins add these read-only rules automatically. Each one tells a bot when to respond.',
-  },
-]
 type Pair = { bot: Bot; workflow: Workflow }
 export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: string }) => {
   const query = useWorkflows(item !== 'new')
@@ -69,9 +55,10 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
     mutationFn: ({ bot, workflow }: Pair) => run(bot, workflow.subscription.id),
     onSuccess: () => client.invalidateQueries({ queryKey: keys.turns }),
   })
-  if (item !== 'new' && (query.error || !query.data)) {
-    return <Notice error={query.error} loading retry={() => void query.refetch()} />
+  if (item !== 'new' && query.error) {
+    return <Notice error={query.error} retry={() => void query.refetch()} />
   }
+  const loading = item !== 'new' && !query.data
   const workflows = (query.data ?? []).filter((row) =>
     workspace.bots.some((bot) => bot.id === row.bot_id && editable(bot)),
   )
@@ -96,6 +83,9 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
     )
   }
   if (item && !group) {
+    if (loading) {
+      return <PageSkeleton page="workflows" item={item} />
+    }
     if (reason || (!current && item !== 'new')) {
       return (
         <Notice>
@@ -132,9 +122,11 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
   )
   return (
     <>
-      <div className="flex justify-between items-center gap-2 flex-wrap">
+      <div className="flex min-h-9 justify-between items-center gap-2 flex-wrap">
         <h1>Workflows</h1>
-        {!reason && selected === WorkflowOrigin.User && category.length > 0 && create}
+        {!reason &&
+          selected === WorkflowOrigin.User &&
+          (loading ? <Skeleton className="h-9 w-36" /> : category.length > 0 && create)}
       </div>
       <Tabs
         value={selected}
@@ -153,38 +145,48 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
           {groups.map(({ origin, title }) => (
             <TabsTrigger key={origin} value={origin} className="gap-1 text-xs sm:gap-1.5 sm:text-sm">
               {title}
-              <span className="rounded-md bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground max-[350px]:sr-only">
-                {workflows.filter((flow) => flow.subscription.origin === origin).length}
+              <span className="min-w-6 text-center rounded-md bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground max-[350px]:sr-only">
+                {loading ? '…' : workflows.filter((flow) => flow.subscription.origin === origin).length}
               </span>
             </TabsTrigger>
           ))}
         </TabsList>
         <TabsContent value={selected}>
-          <div className="my-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="my-6 flex min-h-9 flex-wrap items-center justify-between gap-3">
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
               {group?.description}
             </p>
-            {category.length > 0 && (
-              <SearchInput
-                className="w-full sm:max-w-64"
-                placeholder={
-                  selected === WorkflowOrigin.System ? 'Search rules or bots…' : 'Search workflows…'
-                }
-                aria-label="Search workflows"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
+            {loading ? (
+              <Skeleton className="h-9 w-full sm:max-w-64" />
+            ) : (
+              category.length > 0 && (
+                <SearchInput
+                  className="w-full flex-none sm:max-w-64"
+                  placeholder={
+                    selected === WorkflowOrigin.System ? 'Search rules or bots…' : 'Search workflows…'
+                  }
+                  aria-label="Search workflows"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              )
             )}
           </div>
-          {reason && selected === WorkflowOrigin.User && <Notice>{reason}</Notice>}
-          {!category.length && selected !== WorkflowOrigin.User && (
+          {loading &&
+            (selected === WorkflowOrigin.System ? (
+              <ListSkeleton label="system rules" />
+            ) : (
+              <WorkflowSkeleton />
+            ))}
+          {!loading && reason && selected === WorkflowOrigin.User && <Notice>{reason}</Notice>}
+          {!loading && !category.length && selected !== WorkflowOrigin.User && (
             <Notice>
               {selected === WorkflowOrigin.Bot
                 ? 'No bot-created workflows yet.'
                 : 'No system rules yet.'}
             </Notice>
           )}
-          {!category.length && selected === WorkflowOrigin.User && !reason && (
+          {!loading && !category.length && selected === WorkflowOrigin.User && !reason && (
             <Card className="grid justify-items-center gap-4 overflow-hidden pb-12 pt-0 text-center [&_p]:px-4">
               <div className="mb-4 w-full border-b bg-sidebar py-6">
                 <Diagram workspace={workspace} draft={draftFor(workspace)} />
@@ -212,7 +214,7 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
           {selected === WorkflowOrigin.System ? (
             <SystemRules workflows={rows} allRules={system} workspace={workspace} />
           ) : (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
+            <div className={workflowGrid}>
               {rows.map((workflow) => {
                 const { subscription: sub } = workflow
                 const bot = workspace.bots.find((b) => b.id === workflow.bot_id)
@@ -308,7 +310,13 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
         </TabsContent>
       </Tabs>
       {deleting && (
-        <Suspense fallback={<Notice loading />}>
+        <Suspense
+          fallback={
+            <span role="status" className="sr-only">
+              Opening confirmation…
+            </span>
+          }
+        >
           <Dialog title="Delete workflow?" onClose={() => setDeleting(undefined)}>
             <p className="mb-4">
               “{titleOf(deleting.workflow)}”{' '}

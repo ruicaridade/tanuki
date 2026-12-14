@@ -1,3 +1,4 @@
+import { MessagesSkeleton } from './MessagesSkeleton'
 import { UserMessage } from './UserMessage'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
@@ -220,7 +221,7 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
         }}
       >
         {loading ? (
-          <Notice loading />
+          <MessagesSkeleton />
         ) : !thread && !send.isPending ? (
           <div className="mx-auto flex h-full min-h-60 max-w-md flex-col items-center justify-center text-center">
             <Portrait bot={bot} size={96} />

@@ -1,3 +1,4 @@
+import { ListSkeleton } from '@/ui/Loading'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -37,7 +38,8 @@ const ManageBot = ({ bot, workspace }: Props) => {
   const connections = useConnections()
   const [open, setOpen] = useState('')
   if (!providers.data || !connections.data) {
-    return <Notice loading error={providers.error ?? connections.error} />
+    const error = providers.error ?? connections.error
+    return error ? <Notice error={error} /> : <ListSkeleton label="bot connections" />
   }
   const rows = providers.data
     .map(({ plugin }) => ({

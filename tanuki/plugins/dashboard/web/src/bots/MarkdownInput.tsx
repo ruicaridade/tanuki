@@ -1,18 +1,12 @@
 import { lazy, Suspense, type ComponentProps } from 'react'
-import { Notice } from '@/ui/Notice'
+import { EditorSkeleton } from './EditorSkeleton'
 
 const MarkdownEditor = lazy(() =>
   import('./MarkdownEditor').then((module) => ({ default: module.MarkdownEditor })),
 )
 
 export const MarkdownInput = (props: ComponentProps<typeof MarkdownEditor>) => (
-  <Suspense
-    fallback={
-      <div className="min-h-64">
-        <Notice loading />
-      </div>
-    }
-  >
+  <Suspense fallback={<EditorSkeleton label={props.label} />}>
     <MarkdownEditor {...props} />
   </Suspense>
 )

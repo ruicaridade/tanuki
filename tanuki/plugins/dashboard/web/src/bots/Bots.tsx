@@ -1,3 +1,4 @@
+import { BotSkeleton } from './BotSkeleton'
 import {
   SplitView,
   Directory,
@@ -166,9 +167,9 @@ export const Bots = ({ workspace, item, action }: Props) => {
           )}
         </DirectoryList>
       </Directory>
-      <Detail key={draftKey} aria-label="Bot settings">
+      <Detail key={draftKey} className="[scrollbar-gutter:stable]" aria-label="Bot settings">
         {(creating || item || sideBySide) && (
-          <Suspense fallback={<Notice loading />}>
+          <Suspense fallback={<BotSkeleton action={action} />}>
             <BotPanel
               bot={active}
               workspace={workspace}

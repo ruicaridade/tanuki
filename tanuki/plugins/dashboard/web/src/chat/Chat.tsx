@@ -1,3 +1,4 @@
+import { ListSkeleton } from '@/ui/Loading'
 import {
   SplitView,
   Directory,
@@ -78,7 +79,7 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
           {threads.error ? (
             <Notice error={threads.error} retry={() => void threads.refetch()} />
           ) : threads.isPending ? (
-            <Notice loading />
+            <ListSkeleton label="threads" avatarClassName="size-9.5 rounded-[28%]" />
           ) : (
             rows.map((thread) => {
               const bot = workspace.bots.find((item) => item.id === thread.bot_id)

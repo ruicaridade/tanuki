@@ -119,7 +119,13 @@ export const TriggerPicker = ({ options, value, choose }: Props) => {
         <ChevronDown size={16} className="ml-auto shrink-0 text-muted-foreground" />
       </Button>
       {open && (
-        <Suspense fallback={<span role="status">Opening triggers…</span>}>
+        <Suspense
+          fallback={
+            <span className="sr-only" role="status">
+              Opening triggers…
+            </span>
+          }
+        >
           <Dialog title="Choose a trigger" onClose={() => setOpen(false)}>
             <div className="grid grid-cols-1 gap-2 border-b pb-3 min-[460px]:grid-cols-[minmax(0,1fr)_38%]">
               <SearchInput

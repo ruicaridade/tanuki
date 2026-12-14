@@ -1,3 +1,4 @@
+import { CardSkeleton } from '@/ui/Loading'
 import { Input } from '@/components/ui/input'
 import { useState } from 'react'
 import { Search, ArrowLeft, MessagesSquare } from 'lucide-react'
@@ -62,7 +63,7 @@ export const MemoryPanel = ({ bot }: { bot: Bot }) => {
       {messages.error ? (
         <Notice error={messages.error} />
       ) : messages.isPending ? (
-        <Notice loading />
+        <CardSkeleton label="memories" />
       ) : (
         !rows.length && (
           <Notice>

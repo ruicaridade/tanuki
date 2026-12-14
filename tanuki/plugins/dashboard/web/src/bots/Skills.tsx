@@ -1,3 +1,5 @@
+import { SkillsSkeleton } from './SkillsSkeleton'
+import { EditorSkeleton } from './EditorSkeleton'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Check, FileText, Pencil, Plus, Upload } from 'lucide-react'
@@ -46,7 +48,7 @@ export const Skills = ({ bot }: { bot: Bot }) => {
   }
   if (canEdit && target) {
     return (
-      <Suspense fallback={<Notice loading />}>
+      <Suspense fallback={<EditorSkeleton label="skill" />}>
         <SkillEditor
           bot={bot}
           target={target}
@@ -67,13 +69,13 @@ export const Skills = ({ bot }: { bot: Bot }) => {
       </Suspense>
     )
   }
-  if (!data) {
-    return <Notice error={error} loading retry={() => void refetch()} />
+  if (error && !data) {
+    return <Notice error={error} retry={() => void refetch()} />
   }
   const pending = preview.data
-  const busy = preview.isPending || upload.isPending || !!pending
+  const busy = !data || preview.isPending || upload.isPending || !!pending
   const confirmation = saved ?? upload.data?.name
-  const updating = data.some((skill) => skill.name === pending?.name)
+  const updating = data?.some((skill) => skill.name === pending?.name)
   return (
     <section className="grid grid-cols-1 gap-4 pb-6">
       <header className="grid gap-2">
@@ -100,7 +102,7 @@ export const Skills = ({ bot }: { bot: Bot }) => {
               <Button
                 variant="outline"
                 onClick={() => input.current?.click()}
-                disabled={preview.isPending || upload.isPending}
+                disabled={!data || preview.isPending || upload.isPending}
               >
                 <Upload />
                 {preview.isPending ? 'Reading…' : pending ? 'Choose another file' : 'Upload skill'}
@@ -164,7 +166,8 @@ export const Skills = ({ bot }: { bot: Bot }) => {
           <Check className="size-4 shrink-0" /> Saved {confirmation}. Changes apply from the next turn.
         </p>
       )}
-      {data.map((skill) => (
+      {!data && <SkillsSkeleton canEdit={canEdit} />}
+      {data?.map((skill) => (
         <Card className="gap-2 p-4 wrap-anywhere" key={skill.name}>
           <div className="flex items-center justify-between gap-3">
             <h4 className="font-semibold">{skill.name}</h4>
@@ -208,7 +211,7 @@ export const Skills = ({ bot }: { bot: Bot }) => {
           </details>
         </Card>
       ))}
-      {!data.length && !pending && (
+      {data && !data.length && !pending && (
         <Card className="items-center gap-2 border-dashed px-5 py-8 text-center shadow-none">
           <FileText aria-hidden className="size-6 text-muted-foreground" />
           <p className="font-medium">No custom skills yet</p>

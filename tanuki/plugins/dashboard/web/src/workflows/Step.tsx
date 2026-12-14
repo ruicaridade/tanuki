@@ -1,3 +1,4 @@
+import { Skeleton } from '@/components/ui/skeleton'
 import { Card } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { SelectItem } from '@/components/ui/select'
@@ -310,7 +311,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                   </p>
                 )}
                 {workspace.user.admin && bot && (
-                  <Suspense fallback={null}>
+                  <Suspense fallback={<Skeleton className="h-8 w-full" />}>
                     <WorkflowSetup bot={bot} workspace={workspace} plugin={trigger.plugin} />
                   </Suspense>
                 )}
@@ -361,7 +362,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                 </Label>
                 <p>{workspace.destinations[step.plugin]}</p>
                 {workspace.user.admin && bot && step.plugin === 'slack' && (
-                  <Suspense fallback={null}>
+                  <Suspense fallback={<Skeleton className="h-8 w-full" />}>
                     <WorkflowSetup bot={bot} workspace={workspace} plugin={step.plugin} />
                   </Suspense>
                 )}

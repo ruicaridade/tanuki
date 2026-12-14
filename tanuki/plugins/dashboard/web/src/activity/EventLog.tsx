@@ -1,3 +1,5 @@
+import { feedLayout } from './layout'
+import { FeedSkeleton } from './FeedSkeleton'
 import { ActivityDetails } from './ActivityDetails'
 import { Card } from '@/components/ui/card'
 import { base, label, usePages, type Change } from '../api'
@@ -18,10 +20,14 @@ export const EventLog = ({ workspace, query, search }: FeedProps) => {
           .includes(search),
       ) ?? []
   if (events.error || events.isPending) {
-    return <Notice error={events.error} loading />
+    return events.error ? (
+      <Notice error={events.error} retry={() => void events.refetch()} />
+    ) : (
+      <FeedSkeleton events />
+    )
   }
   return (
-    <Card className="gap-0 py-0 divide-y shadow-xs [&>button]:self-start">
+    <Card className={feedLayout}>
       {rows.map((row) => {
         const bot = bots.get(row.bot_id)
         return (

@@ -1,3 +1,4 @@
+import { ListSkeleton } from '@/ui/Loading'
 import { useState } from 'react'
 import { FolderSearch, Search } from 'lucide-react'
 import { useQuery } from '@tanstack/react-query'
@@ -49,7 +50,11 @@ export const DriveFolders = ({ bot, onSelect }: { bot: Bot; onSelect: (id: strin
             </Button>
           </form>
           {folders.error || !folders.data ? (
-            <Notice loading error={folders.error} />
+            folders.error ? (
+              <Notice error={folders.error} retry={() => void folders.refetch()} />
+            ) : (
+              <ListSkeleton label="folders" />
+            )
           ) : (
             <>
               {!folders.data.files.length && (

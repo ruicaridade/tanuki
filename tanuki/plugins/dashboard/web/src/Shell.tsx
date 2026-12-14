@@ -12,7 +12,8 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import type { Workspace } from './api'
 import { href, useRoute } from './navigation'
 import { Button } from '@/components/ui/button'
-import { Notice } from './ui/Notice'
+import { PageSkeleton } from './PageSkeleton'
+import { shellLayout, brandLayout, mainLayout, pageLayout } from './layout'
 import { Bots } from './bots/Bots'
 import mark from './mark.svg'
 import { Inbox } from './Inbox'
@@ -59,11 +60,11 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
   const [search, setSearch] = useState(false)
   const chat = page === 'chat' || (page === 'bots' && action === 'chat')
   const current = routes.find((entry) => entry.key === (chat ? 'chat' : page)) ?? routes[0]
-  const split = current?.key === 'bots' || current?.key === 'connections' || chat
+  const activePage = current?.key ?? 'bots'
   const username = workspace.user.email.split('@')[0] ?? workspace.user.email
   const initials = username.slice(0, 2).toUpperCase()
   const modifier = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'
-  const editor = page === 'workflows' && !!item && item !== 'system' && item !== 'bot'
+
   useEffect(() => {
     document.title = (current?.title ?? 'Bots') + ' · Tanuki'
   }, [current])
@@ -80,7 +81,7 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
   return (
-    <div className="grid h-dvh grid-cols-[auto_1fr_auto] grid-rows-[3.5rem_minmax(0,1fr)_auto] md:grid-rows-[4rem_minmax(0,1fr)]">
+    <div className={shellLayout}>
       <a
         className="fixed -top-32 left-3 z-60 rounded-lg border bg-card p-3 focus:top-2"
         href="#main"
@@ -92,11 +93,7 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
         Skip to content
       </a>
 
-      <a
-        href={href('bots')}
-        className="flex items-center gap-2 border-b bg-card pl-4 pr-6 text-xl font-bold tracking-[-0.045em] md:px-6 lg:pr-10"
-        aria-label="Tanuki home"
-      >
+      <a href={href('bots')} className={brandLayout} aria-label="Tanuki home">
         <img src={mark} alt="" width={36} height={36} /> Tanuki
       </a>
       <nav
@@ -157,22 +154,9 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
         {appearance && <Appearance workspace={workspace} onClose={() => setAppearance(false)} />}
         {search && <Jump workspace={workspace} routes={routes} onClose={() => setSearch(false)} />}
       </Suspense>
-      <main
-        key={current?.key}
-        id="main"
-        tabIndex={-1}
-        className="col-span-full row-start-2 min-w-0 overflow-auto outline-none"
-      >
-        <div
-          className={
-            editor
-              ? 'flex h-full flex-col'
-              : split
-                ? 'h-full'
-                : 'mx-auto w-full max-w-6xl px-4 py-7 md:px-8 md:py-10 lg:py-12'
-          }
-        >
-          <Suspense fallback={<Notice loading />}>
+      <main key={current?.key} id="main" tabIndex={-1} className={mainLayout(activePage, item)}>
+        <div className={pageLayout(activePage, item)}>
+          <Suspense fallback={<PageSkeleton page={activePage} item={item} action={action} />}>
             {page === 'skills' && canManageSkills ? (
               <SystemSkills />
             ) : page === 'connections' && workspace.user.admin ? (
