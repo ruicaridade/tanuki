@@ -108,7 +108,11 @@ class AgentBuilderService(AgentBuilderProtocol):
                 *_capabilities(
                     bot=bot,
                     skills=[*self.skill_directories, *(skill for turn in turns for skill in turn.skills)],
-                    library=library,
+                    libraries=[
+                        source
+                        for source in [*(turn.skill_library for turn in turns), library]
+                        if source is not None
+                    ],
                     environment=environment,
                     secrets=secrets,
                 ),
@@ -138,7 +142,7 @@ def _environment(
 def _capabilities(
     bot: Bot,
     skills: list[Path],
-    library: WorkspaceBackend | None,
+    libraries: Sequence[WorkspaceBackend],
     environment: dict[str, str],
     secrets: dict[str, str],
 ) -> list[AbstractCapability[None]]:
@@ -150,10 +154,10 @@ def _capabilities(
         Skills([str(skill) for skill in skills], workspace=LocalWorkspaceBackend(PACKAGE), read_files=True),
     ]
 
-    if library is not None:
-        capabilities.append(
-            Skills([BOT_SKILLS], workspace=library, duplicate_names="keep_first", read_files=True)
-        )
+    capabilities.extend(
+        Skills([BOT_SKILLS], workspace=library, duplicate_names="keep_first", read_files=True)
+        for library in libraries
+    )
 
     if BotBuiltinTool.WEB_FETCH in builtin:
         capabilities.append(WebFetch(native=False, local=True))

@@ -67,7 +67,7 @@ class GoogleDriveSettings(Schema):
         GoogleDriveNotifications | None,
         Field(
             description=(
-                "Dedicated Pub/Sub topic and authenticated push subscription for this connection, "
+                "Optional replacement for polling. Use a dedicated Pub/Sub topic and push subscription, "
                 "with the push token audience and service account email"
             )
         ),

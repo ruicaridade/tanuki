@@ -1,5 +1,6 @@
 import logging
 import re
+from collections.abc import AsyncIterator
 from typing import override
 from uuid import uuid4
 
@@ -28,7 +29,8 @@ FILES_PATH = "drive/v3/files"
 DRIVES_PATH = "drive/v3/drives"
 UPLOAD_PATH = "upload/drive/v3/files"
 FILE_FIELDS = (
-    "id,name,mimeType,version,trashed,modifiedTime,webViewLink,driveId,parents,size,shortcutDetails(targetId)"
+    "id,name,mimeType,version,trashed,createdTime,modifiedTime,webViewLink,driveId,parents,size,"
+    "shortcutDetails(targetId)"
 )
 DOCUMENT_TYPE = "application/vnd.google-apps.document"
 ALL_DRIVES = (("supportsAllDrives", "true"),)
@@ -87,9 +89,28 @@ class GoogleDriveClient:
     async def list_files(
         self, *, query: str, drive: str | None, order_by: str | None, limit: int
     ) -> GoogleApiFileList:
+        found: list[GoogleApiFile] = []
+        incomplete = False
+        page = None
+        pages = 0
+        async for listed in self.file_pages(query=query, drive=drive, order_by=order_by, page_size=limit):
+            found.extend(listed.files)
+            incomplete = incomplete or listed.incomplete_search
+            page = listed.next_page_token
+            pages += 1
+            if len(found) >= limit or pages >= SEARCH_PAGE_LIMIT:
+                break
+
+        return GoogleApiFileList(
+            files=found[:limit], next_page_token=page, incomplete_search=incomplete or page is not None
+        )
+
+    async def file_pages(
+        self, *, query: str, drive: str | None, order_by: str | None, page_size: int
+    ) -> AsyncIterator[GoogleApiFileList]:
         base = [
             ("q", query),
-            ("pageSize", str(limit)),
+            ("pageSize", str(page_size)),
             ("fields", f"files({FILE_FIELDS}),nextPageToken,incompleteSearch"),
             ("includeItemsFromAllDrives", "true"),
             *ALL_DRIVES,
@@ -103,24 +124,15 @@ class GoogleDriveClient:
         if order_by is not None:
             base.append(("orderBy", order_by))
 
-        found: list[GoogleApiFile] = []
-        incomplete = False
         page: str | None = None
-
-        for _ in range(SEARCH_PAGE_LIMIT):
+        while True:
             params = [*base, ("pageToken", page)] if page is not None else base
             response = await self._send(method="GET", path=FILES_PATH, params=tuple(params))
             listed = _parse(adapter=FILES, response=response)
-            found.extend(listed.files)
-            incomplete = incomplete or listed.incomplete_search
+            yield listed
             page = listed.next_page_token
-
-            if page is None or len(found) >= limit:
-                break
-
-        return GoogleApiFileList(
-            files=found[:limit], next_page_token=page, incomplete_search=incomplete or page is not None
-        )
+            if page is None:
+                return
 
     async def get_file(self, file_id: str) -> GoogleApiFile:
         response = await self._send(

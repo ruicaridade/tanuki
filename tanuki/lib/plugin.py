@@ -38,6 +38,7 @@ class PluginTurn:
     toolsets: list[AbstractToolset[None]] = field(default_factory=list)
     instructions: str | None = None
     skills: list[Path] = field(default_factory=list)
+    skill_library: WorkspaceBackend | None = None
     environment: dict[str, str] = field(default_factory=dict)
     secrets: dict[str, str] = field(default_factory=dict)
     messages: list[ModelMessage] = field(default_factory=list)

@@ -1,5 +1,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import timedelta
+from hashlib import sha256
 from http import HTTPStatus
 from typing import override
 from uuid import UUID
@@ -12,11 +14,12 @@ from tanuki.lib.events import EventSink
 from tanuki.models.bot import Bot
 from tanuki.models.connection import BotConnection, Connection
 from tanuki.models.subscription import Subscription
-from tanuki.plugins.google_drive import queries
+from tanuki.plugins.google_drive import polling, queries
 from tanuki.plugins.google_drive.api import GoogleApiFile
 from tanuki.plugins.google_drive.errors import GoogleDriveRequestError, GoogleDriveWatchError
 from tanuki.plugins.google_drive.events import (
     DRIVE_CHANGES,
+    POLL_TYPES,
     WORKSPACE_TYPES,
     GoogleDocCreated,
     GoogleDriveChange,
@@ -27,8 +30,10 @@ from tanuki.plugins.google_drive.events import (
     GoogleDriveFileUpdated,
     GoogleDriveFileUploaded,
     GoogleDriveNotificationReceived,
+    GoogleDrivePollFailed,
     GoogleDriveSyncCompleted,
 )
+from tanuki.plugins.google_drive.models import GoogleDriveSnapshot
 from tanuki.plugins.google_drive.proto import GoogleDriveWatchProtocol
 from tanuki.plugins.google_drive.schema import (
     PLUGIN_NAME,
@@ -51,13 +56,19 @@ from tanuki.schema.turn import TurnInput
 FOLDER = "application/vnd.google-apps.folder"
 IDENTIFIER = TypeAdapter(GoogleDriveId)
 NO_ACCESS = "the bot cannot access that Google Drive target"
-NO_NOTIFICATIONS = "an admin must configure notifications on the bot's Google Drive connection"
+STALE_AFTER = timedelta(minutes=3)
+type Entries = list[tuple[Subscription, BotConnection]]
 
 
 @dataclass(frozen=True)
 class Target:
     identifier: str
     folder: bool
+
+    def validate_kind(self, file: GoogleApiFile) -> str | None:
+        if self.folder != (file.mime_type == FOLDER):
+            return "use folder_id for a folder's direct children and file_id for an individual file"
+        return None
 
     def covers(self, file: GoogleApiFile) -> bool:
         return self.identifier in file.parents if self.folder else self.identifier == file.id
@@ -95,11 +106,30 @@ async def _file(client: GoogleWorkspaceClient, identifier: str) -> GoogleApiFile
         raise
 
 
+async def _scan(
+    client: GoogleWorkspaceClient, target: Target, entries: Entries
+) -> tuple[Entries, list[GoogleApiFile]]:
+    item = await _file(client=client, identifier=target.identifier)
+    if item is None or item.id != target.identifier or target.validate_kind(file=item) is not None:
+        return [], []
+
+    allowed = [
+        (subscription, assignment)
+        for subscription, assignment in entries
+        if _visible(assignment=assignment, file=item)
+    ]
+    if not allowed:
+        return [], []
+
+    files = await polling.children(client=client, folder=item) if target.folder else [item]
+    return allowed, files
+
+
 async def _sync_target(
     client: GoogleWorkspaceClient,
     topic: str,
     target: Target,
-    entries: list[tuple[Subscription, BotConnection]],
+    entries: Entries,
     watch: WorkspaceSubscription | None,
 ) -> bool:
     file = await _file(client=client, identifier=target.identifier)
@@ -138,7 +168,7 @@ class GoogleDriveWatchService(GoogleDriveWatchProtocol):
         self.client = client
 
     @override
-    async def check(self, bot: Bot, event_filter: SubscriptionFilter) -> str | None:
+    async def check(self, bot: Bot, event_filter: SubscriptionFilter, event_type: str) -> str | None:
         target = _target(event_filter=event_filter)
 
         if target is None:
@@ -150,16 +180,17 @@ class GoogleDriveWatchService(GoogleDriveWatchProtocol):
 
         connection = assignment.connection
         if GoogleDriveSettings.model_validate(connection.settings).notifications is None:
-            return NO_NOTIFICATIONS
+            if event_type not in POLL_TYPES:
+                return "this event needs Google Workspace push delivery. Polling supports file changes only"
+            if not target.folder and event_type == GoogleDriveFileCreated.type:
+                return "watch a folder for new files"
 
         file = await _file(client=self.client(connection), identifier=target.identifier)
 
         if file is None or file.id != target.identifier or not _visible(assignment=assignment, file=file):
             return NO_ACCESS
-        if target.folder != (file.mime_type == FOLDER):
-            return "use folder_id for a folder's direct children and file_id for an individual file"
 
-        return None
+        return target.validate_kind(file=file)
 
     @override
     async def status(self, bot: Bot) -> list[GoogleDriveWatchListItem]:
@@ -168,16 +199,18 @@ class GoogleDriveWatchService(GoogleDriveWatchProtocol):
             return []
 
         settings = GoogleDriveSettings.model_validate(assignment.connection.settings).notifications
-        if settings is None:
-            return []
-
         subscriptions = await queries.list_subscriptions(
             db=self.db,
             connection_id=assignment.connection_id,
             event_types=tuple(WORKSPACE_TYPES),
             now=utc_now(),
         )
-        watches = await self.client(assignment.connection).list_watches(topic=settings.topic)
+        watches = {}
+        checked = {}
+        if settings is None:
+            checked = await queries.list_poll_times(db=self.db, connection_id=assignment.connection_id)
+        else:
+            watches = await self.client(assignment.connection).list_watches(topic=settings.topic)
         result: list[GoogleDriveWatchListItem] = []
 
         for subscription, _ in subscriptions:
@@ -186,6 +219,22 @@ class GoogleDriveWatchService(GoogleDriveWatchProtocol):
 
             target = _target(event_filter=subscription.filter)
             if target is None:
+                continue
+
+            if settings is None:
+                last = checked.get(subscription.id)
+                state = "ACTIVE"
+                if subscription.event_type not in POLL_TYPES:
+                    state = "UNSUPPORTED"
+                elif last is None or last < max(
+                    subscription.created_at, assignment.updated_at, assignment.connection.updated_at
+                ):
+                    state = "PENDING"
+                elif utc_now() - last > STALE_AFTER:
+                    state = "STALE"
+                result.append(
+                    GoogleDriveWatchListItem(subscription_id=subscription.id, state=state, expires_at=None)
+                )
                 continue
 
             watch = watches.get(f"{FILE_PREFIX}{target.identifier}")
@@ -208,27 +257,33 @@ class GoogleDriveWatchService(GoogleDriveWatchProtocol):
     async def synchronize(self, connection_id: UUID) -> None:
         connection = await queries.find_connection(db=self.db, connection_id=connection_id)
         if connection is None:
+            await queries.delete_snapshots(db=self.db, connection_id=connection_id)
             return
 
         settings = GoogleDriveSettings.model_validate(connection.settings).notifications
+        subscriptions = await queries.list_subscriptions(
+            db=self.db,
+            connection_id=connection_id,
+            event_types=tuple(WORKSPACE_TYPES) if settings else POLL_TYPES,
+            now=utc_now(),
+        )
+        targets: dict[Target, Entries] = {}
+        for subscription, assignment in subscriptions:
+            target = _target(event_filter=subscription.filter)
+            if target is not None:
+                targets.setdefault(target, []).append((subscription, assignment))
+
         if settings is None:
+            await self._poll(connection=connection, targets=targets)
             return
 
+        await queries.delete_snapshots(db=self.db, connection_id=connection_id)
         if await queries.exists_conflicting_connection(
             db=self.db, connection_id=connection_id, topic=settings.topic, subscription=settings.subscription
         ):
             raise GoogleDriveWatchError("each connection needs its own Pub/Sub topic and push subscription")
 
         client = self.client(connection)
-        subscriptions = await queries.list_subscriptions(
-            db=self.db, connection_id=connection_id, event_types=tuple(WORKSPACE_TYPES), now=utc_now()
-        )
-        targets: dict[Target, list[tuple[Subscription, BotConnection]]] = {}
-        for subscription, assignment in subscriptions:
-            target = _target(event_filter=subscription.filter)
-            if target is not None:
-                targets.setdefault(target, []).append((subscription, assignment))
-
         watches = await client.list_watches(topic=settings.topic)
         errors: list[GoogleDriveRequestError | GoogleDriveWatchError] = []
         active = 0
@@ -255,13 +310,91 @@ class GoogleDriveWatchService(GoogleDriveWatchProtocol):
 
         await self.events.emit(event=GoogleDriveSyncCompleted(connection_id=connection_id, targets=active))
 
+    async def _poll(self, connection: Connection, targets: dict[Target, Entries]) -> None:
+        snapshots = {
+            row.target_id: row
+            for row in await queries.list_snapshots(db=self.db, connection_id=connection.id)
+        }
+        if not targets:
+            if snapshots:
+                await queries.delete_snapshots(db=self.db, connection_id=connection.id)
+            return
+
+        client = self.client(connection)
+        detected: dict[tuple[str, str, str], set[UUID]] = {}
+        keep: list[str] = []
+        for target, entries in targets.items():
+            snapshot = snapshots.get(target.identifier)
+            checked_at = utc_now()
+            try:
+                allowed, files = await _scan(client=client, target=target, entries=entries)
+            except (GoogleDriveRequestError, GoogleDriveWatchError) as error:
+                keep.append(target.identifier)
+                await self.events.emit(
+                    event=GoogleDrivePollFailed(
+                        connection_id=connection.id,
+                        target_id=target.identifier,
+                        status_code=error.status_code if isinstance(error, GoogleDriveRequestError) else None,
+                    )
+                )
+                continue
+
+            if not allowed:
+                continue
+
+            keep.append(target.identifier)
+            current = polling.states(files=files)
+            if snapshot is None:
+                snapshot = GoogleDriveSnapshot(connection_id=connection.id, target_id=target.identifier)
+            elif snapshot.checked_at >= connection.updated_at:
+                previous = set(snapshot.subscription_ids)
+                for change, file in polling.changes(snapshot=snapshot, files=files, current=current):
+                    eligible = {
+                        subscription.id
+                        for subscription, assignment in allowed
+                        if subscription.event_type == change.type
+                        and subscription.id in previous
+                        and assignment.updated_at <= snapshot.checked_at
+                        and _visible(assignment=assignment, file=file)
+                    }
+                    if eligible:
+                        version = file.version or snapshot.checked_at.isoformat()
+                        detected.setdefault((change.type, file.id, version), set()).update(eligible)
+
+            await queries.update_snapshot(
+                db=self.db,
+                snapshot=snapshot,
+                checked_at=checked_at,
+                subscription_ids=[subscription.id for subscription, _ in allowed],
+                files=polling.STATES.dump_python(current, mode="json"),
+            )
+
+        if snapshots.keys() - set(keep):
+            await queries.delete_snapshots(db=self.db, connection_id=connection.id, keep=keep)
+
+        for (event_type, file_id, version), identifiers in detected.items():
+            digest = sha256(f"{connection.id}:{event_type}:{file_id}:{version}".encode()).hexdigest()
+            await self.events.emit(
+                event=GoogleDriveNotificationReceived(
+                    key=f"google_drive.poll:{digest}",
+                    connection_id=connection.id,
+                    file_id=file_id,
+                    change=WORKSPACE_TYPES[event_type],
+                    polled_subscriptions=frozenset(identifiers),
+                )
+            )
+
     @override
     async def dispatch(self, notification: GoogleDriveNotificationReceived) -> None:
         connection = await queries.find_connection(db=self.db, connection_id=notification.connection_id)
-        if (
-            connection is None
-            or GoogleDriveSettings.model_validate(connection.settings).notifications is None
-        ):
+        if connection is None:
+            return
+
+        if connection.updated_at > notification.occurred_at:
+            return
+
+        polling_enabled = GoogleDriveSettings.model_validate(connection.settings).notifications is None
+        if polling_enabled != (notification.polled_subscriptions is not None):
             return
 
         change = DRIVE_CHANGES[notification.change]
@@ -281,6 +414,10 @@ class GoogleDriveWatchService(GoogleDriveWatchProtocol):
             for subscription, assignment in subscriptions
             if subscription.created_at <= notification.occurred_at
             and assignment.updated_at <= notification.occurred_at
+            and (
+                notification.polled_subscriptions is None
+                or subscription.id in notification.polled_subscriptions
+            )
             and subscription.bot_id != author
             and _visible(assignment=assignment, file=file)
             and (target := _target(event_filter=subscription.filter)) is not None
@@ -334,7 +471,7 @@ class GoogleDriveWatchService(GoogleDriveWatchProtocol):
             assignment is None
             or assignment.connection_id != event.connection_id
             or assignment.updated_at > event.occurred_at
-            or GoogleDriveSettings.model_validate(assignment.connection.settings).notifications is None
+            or assignment.connection.updated_at > event.occurred_at
         ):
             return None
 

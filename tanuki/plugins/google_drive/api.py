@@ -38,6 +38,7 @@ class GoogleApiFile(GoogleApiSchema):
     id: str
     name: str
     mime_type: Annotated[str, Field(alias="mimeType")]
+    created_time: Annotated[datetime | None, Field(alias="createdTime")] = None
     modified_time: Annotated[datetime | None, Field(alias="modifiedTime")] = None
     web_view_link: Annotated[str | None, Field(alias="webViewLink")] = None
     drive_id: Annotated[str | None, Field(alias="driveId")] = None

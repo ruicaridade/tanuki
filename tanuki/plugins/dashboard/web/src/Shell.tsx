@@ -1,5 +1,13 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
-import { Bot as BotIcon, Workflow, Activity, MessagesSquare, Search, Cable } from 'lucide-react'
+import {
+  BookOpen,
+  Bot as BotIcon,
+  Workflow,
+  Activity,
+  MessagesSquare,
+  Search,
+  Cable,
+} from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import type { Workspace } from './api'
 import { href, useRoute } from './navigation'
@@ -16,6 +24,9 @@ const Workflows = lazy(loadWorkflows)
 const Chat = lazy(loadChat)
 const Connections = lazy(() =>
   import('./connections/Connections').then((m) => ({ default: m.Connections })),
+)
+const SystemSkills = lazy(() =>
+  import('./system-skills/SystemSkills').then((m) => ({ default: m.SystemSkills })),
 )
 const initialRoute = location.hash.split('/')[1]
 if (initialRoute === 'activity') {
@@ -37,7 +48,12 @@ const adminPages = [...pages, { key: 'connections', title: 'Connections', icon: 
 const Appearance = lazy(() => import('./Appearance').then((m) => ({ default: m.Appearance })))
 const Jump = lazy(() => import('./Jump').then((m) => ({ default: m.Jump })))
 export const Shell = ({ workspace }: { workspace: Workspace }) => {
-  const routes = workspace.user.admin ? adminPages : pages
+  const canManageSkills = workspace.user.admin && workspace.plugins.includes('skill_packages')
+  const routes = canManageSkills
+    ? [...adminPages, { key: 'skills', title: 'Skills', icon: BookOpen }]
+    : workspace.user.admin
+      ? adminPages
+      : pages
   const [page, item, action] = useRoute()
   const [appearance, setAppearance] = useState(false)
   const [search, setSearch] = useState(false)
@@ -85,17 +101,21 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
       </a>
       <nav
         aria-label="Workspace"
-        className="z-10 col-span-full row-start-3 flex justify-evenly border-t bg-card pb-[env(safe-area-inset-bottom)] md:col-span-1 md:col-start-2 md:row-start-1 md:justify-start md:gap-3 md:border-b md:border-t-0 md:pb-0 lg:gap-8"
+        className="z-10 col-span-full row-start-3 flex justify-evenly border-t bg-card pb-[env(safe-area-inset-bottom)] md:col-span-1 md:col-start-2 md:row-start-1 md:justify-start md:gap-3 md:border-b md:border-t-0 md:pb-0 lg:gap-4 xl:gap-8"
       >
         {routes.map(({ key, title, icon: Icon }) => (
           <a
             key={key}
+            title={title}
             href={href(key)}
             aria-current={current?.key === key ? 'page' : undefined}
             className="relative flex min-h-15 flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current]:text-foreground aria-[current]:after:absolute aria-[current]:after:inset-x-0 aria-[current]:after:bottom-0 aria-[current]:after:h-0.5 aria-[current]:after:bg-primary md:flex-none md:flex-row md:gap-1 md:text-xs lg:gap-2 lg:text-sm [&[aria-current]_svg]:text-primary"
           >
-            <Icon className="size-5 md:size-4.5" aria-hidden />
-            {title}
+            <Icon
+              className={canManageSkills ? 'size-5 md:max-lg:hidden lg:size-4.5' : 'size-5 md:size-4.5'}
+              aria-hidden
+            />
+            <span className={canManageSkills ? 'max-[360px]:sr-only' : undefined}>{title}</span>
           </a>
         ))}
       </nav>
@@ -153,7 +173,9 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
           }
         >
           <Suspense fallback={<Notice loading />}>
-            {page === 'connections' && workspace.user.admin ? (
+            {page === 'skills' && canManageSkills ? (
+              <SystemSkills />
+            ) : page === 'connections' && workspace.user.admin ? (
               <Connections workspace={workspace} plugin={item} name={action} />
             ) : page === 'workflows' ? (
               <Workflows workspace={workspace} item={item} />

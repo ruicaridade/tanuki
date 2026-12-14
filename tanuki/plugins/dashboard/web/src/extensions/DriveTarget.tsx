@@ -35,7 +35,12 @@ export const DriveTarget = ({ draft, update, bot }: TriggerProps) => {
       {field === 'folder_id' && bot?.connections.includes('google_drive') && (
         <DriveFolders key={bot.id} bot={bot} onSelect={(id) => change(field, id)} />
       )}
-      <p>Use the ID from the Google Drive link. Folder triggers apply to direct children only.</p>
+      <p>
+        {field === 'folder_id' && 'Only files directly in this folder are watched. '}
+        {draft.trigger.startsWith('google_drive.file.')
+          ? 'By default, Tanuki checks every minute. The first check skips existing files.'
+          : 'This trigger requires Google Workspace push on the connection.'}
+      </p>
     </>
   )
 }
