@@ -17,6 +17,7 @@ from tanuki.schema.bot import BotCreate, BotMessageCreate, BotMessageDetail, Bot
 from tanuki.schema.connection import (
     BotConnectionDetail,
     BotConnectionUpdate,
+    BotConnectionVersion,
     ConnectionCreate,
     ConnectionDetail,
     ConnectionListItem,
@@ -372,6 +373,9 @@ class ConnectionManageProtocol(Protocol):
 
 
 class ConnectionResolverProtocol(Protocol):
+    @abstractmethod
+    async def resolve_assignment(self, plugin: str, binding: BotConnectionVersion) -> UnsealedConnection: ...
+
     @abstractmethod
     async def unsealed(self, bot: Bot) -> dict[str, UnsealedConnection]: ...
 

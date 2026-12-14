@@ -1,28 +1,23 @@
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
-from tanuki.lib.events import EventStore
 from tanuki.lib.hooks import HookContext
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
-from tanuki.lib.plugin import WorkflowDestination
+from tanuki.lib.plugin import Observer, WorkflowAction
 from tanuki.lib.registry import PluginRegistry
 from tanuki.models.subscription import Subscription
-from tanuki.plugins.dashboard import queries, triggers
-from tanuki.plugins.dashboard.events import NotificationDelivered, StepBlocked, StepCompleted, StepReady
+from tanuki.plugins.dashboard import queries, results, triggers
+from tanuki.plugins.dashboard.code import run_code
+from tanuki.plugins.dashboard.events import ActionRequested, NotificationDelivered, StepCompleted, StepReady
 from tanuki.plugins.dashboard.models import WorkflowLayout
-from tanuki.plugins.dashboard.schema import AgentStep, ConnectedStep, OutputStep
+from tanuki.plugins.dashboard.schema import AgentStep, CodeStep, OutputStep
 from tanuki.proto import BotAccessProtocol, IdentityProtocol
 from tanuki.queries.bot import find_bot_by_id
 from tanuki.queries.subscription import find_subscription
 from tanuki.queries.user import find_user
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.events.base import Conversational, Event
-from tanuki.schema.events.bot import BotTurnCompleted, BotTurnRequested
-
-
-def _result_key(workflow_id: UUID, run_id: UUID, step_id: str) -> str:
-    return f"{StepCompleted.type}:{workflow_id}:{run_id}:{step_id}"
+from tanuki.schema.events.bot import BotTurnCompleted, BotTurnRequested, TurnDelivery
+from tanuki.schema.workflow import WorkflowInvocation, WorkflowReceipt, WorkflowStepRun
 
 
 async def _dispatch(
@@ -31,7 +26,7 @@ async def _dispatch(
     subscription: Subscription,
     run_id: UUID,
     step: AgentStep,
-    results: tuple[UUID, ...],
+    result_ids: tuple[UUID, ...],
     trigger: Event | None = None,
 ) -> None:
     route = f"{subscription.id}:{step.id}"
@@ -43,7 +38,7 @@ async def _dispatch(
             step_id=step.id,
             route=route,
             bot_id=step.bot_id,
-            result_ids=results,
+            result_ids=result_ids,
             trigger_type=trigger.type if trigger else None,
             trigger_details=triggers.details(event=trigger) if trigger else None,
         )
@@ -63,7 +58,7 @@ async def _authorized(
         return None
     bots = await queries.list_workflow_bots(db=context.db, bot_ids=bot_ids)
     levels = await access.levels(bots=bots, user_id=subscription.created_by_user_id)
-    if any(output.delivery == "plugin" for output in layout.graph.outputs) and any(
+    if layout.graph.requires_owner and any(
         levels.get(identifier) != BotAccessLevel.OWNER for identifier in bot_ids
     ):
         return None
@@ -106,7 +101,12 @@ async def start_event(
 
     for step in layout.graph.roots:
         await _dispatch(
-            context=context, subscription=subscription, run_id=event.id, step=step, results=(), trigger=event
+            context=context,
+            subscription=subscription,
+            run_id=event.id,
+            step=step,
+            result_ids=(),
+            trigger=event,
         )
 
 
@@ -125,33 +125,8 @@ async def start_branches(event: BotTurnRequested, context: HookContext, access: 
         return
     for step in layout.graph.roots[1:]:
         await _dispatch(
-            context=context, subscription=subscription, run_id=event.origin_event_id, step=step, results=()
+            context=context, subscription=subscription, run_id=event.origin_event_id, step=step, result_ids=()
         )
-
-
-async def _results(
-    context: HookContext, workflow_id: UUID, run_id: UUID, step: ConnectedStep
-) -> tuple[UUID, ...] | None:
-    results = []
-    for source in step.inputs:
-        key = _result_key(workflow_id=workflow_id, run_id=run_id, step_id=source)
-        marker = await context.store.find_event(db=context.db, key=key)
-        if not isinstance(marker, StepCompleted):
-            return None
-        results.append(marker.result_id)
-    return tuple(results)
-
-
-async def result_text(store: EventStore, db: AsyncSession, results: tuple[UUID, ...]) -> str | None:
-    texts = []
-    for identifier in results:
-        reply = await store.get_event(db=db, event_id=identifier)
-        if not isinstance(reply, BotTurnCompleted):
-            return None
-        texts.append(reply.text)
-    if len(texts) == 1:
-        return texts[0]
-    return "\n\n".join(f"Result {index}\n{text}" for index, text in enumerate(texts, start=1))
 
 
 async def _locate(event: BotTurnCompleted, context: HookContext) -> tuple[UUID, UUID, str | None] | None:
@@ -168,126 +143,222 @@ async def _locate(event: BotTurnCompleted, context: HookContext) -> tuple[UUID, 
     return ready.workflow_id, ready.run_id, ready.step_id
 
 
+async def finish_turn(event: BotTurnCompleted, context: HookContext, access: BotAccessProtocol) -> None:
+    location = await _locate(event=event, context=context)
+    if location is None:
+        return
+    workflow_id, run_id, step_id = location
+    layout = await queries.find_layout(db=context.db, subscription_id=workflow_id)
+    if not layout or not layout.graph:
+        return
+    if not await _authorized(context=context, access=access, layout=layout):
+        return
+
+    source = step_id or layout.graph.roots[0].id
+    if not any(agent.id == source and agent.bot_id == event.bot_id for agent in layout.graph.agents):
+        return
+    step = WorkflowStepRun(workflow_id=workflow_id, run_id=run_id, step_id=source)
+    await results.complete(context=context, step=step, bot_id=event.bot_id)
+
+
+async def advance(event: StepCompleted, context: HookContext, access: BotAccessProtocol) -> None:
+    if event.step is None:
+        return
+    source = event.step
+    layout = await queries.find_layout(db=context.db, subscription_id=source.workflow_id, lock=True)
+    if not layout or not layout.graph:
+        return
+    subscription = await _authorized(context=context, access=access, layout=layout)
+    if subscription is None:
+        return
+
+    for target in layout.graph.children(step_id=source.step_id):
+        step = WorkflowStepRun(workflow_id=source.workflow_id, run_id=source.run_id, step_id=target.id)
+        result_ids = await results.dependencies(context=context, step=step, inputs=target.inputs)
+        if result_ids is None:
+            continue
+        if isinstance(target, AgentStep):
+            if target.bot_id != subscription.bot_id:
+                origin = await context.store.get_event(db=context.db, event_id=source.run_id)
+                if origin is None or (
+                    isinstance(origin, Conversational)
+                    and origin.memory_actor_id != PUBLIC_MEMORY_ACTOR
+                    and subscription.event_type != "schedules.trigger.fired"
+                ):
+                    await results.block(context=context, step=step, bot_id=subscription.bot_id)
+                    continue
+            await _dispatch(
+                context=context,
+                subscription=subscription,
+                run_id=source.run_id,
+                step=target,
+                result_ids=result_ids,
+            )
+        elif isinstance(target, CodeStep) or target.delivery != "origin":
+            await context.events.emit(
+                event=ActionRequested(
+                    key=step.key(event_type=ActionRequested.type),
+                    step=step,
+                    kind=target.kind,
+                    result_ids=result_ids,
+                )
+            )
+
+
 async def _deliver(
     *,
     context: HookContext,
     plugins: PluginRegistry,
     subscription: Subscription,
-    run_id: UUID,
     target: OutputStep,
-    results: tuple[UUID, ...],
-) -> None:
+    invocation: WorkflowInvocation,
+    needs_receipt: bool,
+) -> bool:
     observer = plugins.observer(event_type=subscription.event_type)
     destination = plugins.plugins.get(target.plugin)
-    origin = await context.store.get_event(db=context.db, event_id=run_id)
+    origin = await context.store.get_event(db=context.db, event_id=invocation.step.run_id)
     bot = await find_bot_by_id(db=context.db, bot_id=subscription.bot_id)
     if (
-        bot
-        and observer
-        and observer.supports_external_delivery
-        and isinstance(destination, WorkflowDestination)
-        and origin
-        and origin.type == subscription.event_type
+        not bot
+        or not observer
+        or not observer.supports_external_delivery
+        or not isinstance(destination, WorkflowAction)
+        or (needs_receipt and destination.delivery_receipt is None)
+        or not origin
+        or origin.type != subscription.event_type
+        or not invocation.text().strip()
     ):
-        text = await result_text(store=context.store, db=context.db, results=results)
-        if text is not None and text.strip():
-            source = await observer.related_event(events=context.events, event=origin, bot=bot)
-            request = await destination.plan_delivery(
-                events=context.events, bot=bot, target=target.target, text=text, source=source
-            )
-            if request:
-                key = f"{request.type}:{subscription.id}:{run_id}:{target.id}"
-                await context.events.emit(event=request.model_copy(update={"key": key}))
-                return
-
-    await context.events.emit(
-        event=StepBlocked(
-            key=f"{StepBlocked.type}:{subscription.id}:{run_id}:{target.id}",
-            bot_id=subscription.bot_id,
-            workflow_id=subscription.id,
-            step_id=target.id,
-        )
+        return False
+    source = await observer.related_event(events=context.events, event=origin, bot=bot)
+    request = await destination.plan_action(
+        events=context.events, bot=bot, target=target.target, invocation=invocation, source=source
     )
+    if request is None:
+        return False
+    key = invocation.step.key(event_type=request.type)
+    await context.events.emit(event=request.model_copy(update={"key": key}))
+    return True
 
 
-async def advance(
-    event: BotTurnCompleted, context: HookContext, access: BotAccessProtocol, plugins: PluginRegistry
+async def execute(
+    event: ActionRequested,
+    context: HookContext,
+    access: BotAccessProtocol,
+    identities: IdentityProtocol,
+    plugins: PluginRegistry,
 ) -> None:
-    location = await _locate(event=event, context=context)
-    if location is None:
-        return
-    workflow_id, run_id, step_id = location
-    layout = await queries.find_layout(db=context.db, subscription_id=workflow_id, lock=True)
+    step = event.step
+    layout = await queries.find_layout(db=context.db, subscription_id=step.workflow_id)
     if not layout or not layout.graph:
         return
-    subscription = await _authorized(
-        context=context,
-        access=access,
-        layout=layout,
-    )
-    if subscription is None:
+    subscription = await _authorized(context=context, access=access, layout=layout)
+    if not subscription or not subscription.created_by_user_id:
+        await results.block(context=context, step=step, bot_id=layout.bot_id)
         return
-
-    graph = layout.graph
-    source = step_id or graph.roots[0].id
-    restricted = False
-    if subscription.event_type != "schedules.trigger.fired" and any(
-        step.bot_id != subscription.bot_id for step in graph.agents
-    ):
-        origin = await context.store.get_event(db=context.db, event_id=run_id)
-        restricted = origin is None or (
-            isinstance(origin, Conversational) and origin.memory_actor_id != PUBLIC_MEMORY_ACTOR
-        )
-    await context.events.emit(
-        event=StepCompleted(
-            key=_result_key(workflow_id=workflow_id, run_id=run_id, step_id=source),
-            bot_id=event.bot_id,
-            result_id=event.id,
-        )
+    target = next((item for item in layout.graph.steps if item.id == step.step_id), None)
+    if not isinstance(target, (CodeStep, OutputStep)) or target.kind != event.kind:
+        return
+    invocation = await results.resolve(
+        store=context.store, db=context.db, step=step, result_ids=event.result_ids, inputs=target.inputs
     )
-    for target in graph.steps:
-        if not isinstance(target, ConnectedStep) or source not in target.inputs:
-            continue
-        results = await _results(context=context, workflow_id=workflow_id, run_id=run_id, step=target)
-        if results is None:
-            continue
-        if isinstance(target, AgentStep):
-            if restricted and target.bot_id != subscription.bot_id:
-                await context.events.emit(
-                    event=StepBlocked(
-                        key=f"{StepBlocked.type}:{workflow_id}:{run_id}:{target.id}",
-                        bot_id=subscription.bot_id,
-                        workflow_id=workflow_id,
-                        step_id=target.id,
-                    )
-                )
-                continue
-            await _dispatch(
-                context=context, subscription=subscription, run_id=run_id, step=target, results=results
-            )
-        elif isinstance(target, OutputStep) and target.delivery == "plugin":
-            await _deliver(
-                context=context,
-                plugins=plugins,
-                subscription=subscription,
-                run_id=run_id,
-                target=target,
-                results=results,
-            )
-        elif (
-            isinstance(target, OutputStep)
-            and target.delivery == "notification"
-            and subscription.created_by_user_id
+    bot_id = subscription.bot_id
+    if invocation is None:
+        await results.block(context=context, step=step, bot_id=bot_id)
+    elif isinstance(target, CodeStep):
+        user = await find_user(db=context.db, user_id=subscription.created_by_user_id)
+        observer = plugins.observer(event_type=subscription.event_type)
+        result = None
+        if user and identities.is_admin(user=user) and observer and observer.supports_external_delivery:
+            result = await run_code(sandbox=plugins.sandbox, invocation=invocation, step=target)
+        if result is None:
+            await results.block(context=context, step=step, bot_id=bot_id)
+        else:
+            await results.complete(context=context, step=step, bot_id=bot_id, result=result)
+    elif target.delivery == "plugin":
+        if not await _deliver(
+            context=context,
+            plugins=plugins,
+            subscription=subscription,
+            target=target,
+            invocation=invocation.model_copy(update={"title": target.title or layout.title}),
+            needs_receipt=bool(layout.graph.children(step_id=step.step_id)),
         ):
-            text = await result_text(store=context.store, db=context.db, results=results)
-            if text is not None and text:
-                await context.events.emit(
-                    event=NotificationDelivered(
-                        key=f"{NotificationDelivered.type}:{workflow_id}:{run_id}:{target.id}",
-                        workflow_id=workflow_id,
-                        bot_id=subscription.bot_id,
-                        user_id=subscription.created_by_user_id,
-                        title=target.title or layout.title,
-                        text=text,
-                    )
+            await results.block(context=context, step=step, bot_id=bot_id)
+    elif target.delivery in {"notification", "activity"}:
+        if target.delivery == "notification":
+            await context.events.emit(
+                event=NotificationDelivered(
+                    key=step.key(event_type=NotificationDelivered.type),
+                    workflow_id=step.workflow_id,
+                    bot_id=bot_id,
+                    user_id=subscription.created_by_user_id,
+                    title=target.title or layout.title,
+                    text=invocation.text(),
                 )
+            )
+        await results.complete(context=context, step=step, bot_id=bot_id, result=invocation.result())
+
+
+async def _reply_step(
+    event: WorkflowReceipt, request: BotTurnCompleted, context: HookContext, plugins: PluginRegistry
+) -> WorkflowStepRun | None:
+    observer = plugins.plugins.get(request.origin_plugin or "")
+    if (
+        request.delivery != TurnDelivery.ORIGIN
+        or request.silent
+        or request.bot_id != event.bot_id
+        or not isinstance(observer, Observer)
+        or observer.reply_receipt is not type(event)
+    ):
+        return None
+    location = await _locate(event=request, context=context)
+    if not location:
+        return None
+    workflow_id, run_id, _ = location
+    layout = await queries.find_layout(db=context.db, subscription_id=workflow_id)
+    if not layout or not layout.graph or layout.bot_id != event.bot_id:
+        return None
+    output = next((item for item in layout.graph.outputs if item.delivery == "origin"), None)
+    if not output:
+        return None
+    return WorkflowStepRun(workflow_id=workflow_id, run_id=run_id, step_id=output.id)
+
+
+async def _delivery_step(
+    event: WorkflowReceipt, request: Event, context: HookContext, plugins: PluginRegistry
+) -> WorkflowStepRun | None:
+    if not request.causation_id:
+        return None
+    action = await context.store.get_event(db=context.db, event_id=request.causation_id)
+    if (
+        not isinstance(action, ActionRequested)
+        or action.kind != "output"
+        or request.key != action.step.key(event_type=request.type)
+    ):
+        return None
+    layout = await queries.find_layout(db=context.db, subscription_id=action.step.workflow_id)
+    if not layout or not layout.graph or layout.bot_id != event.bot_id:
+        return None
+    output = next((item for item in layout.graph.outputs if item.id == action.step.step_id), None)
+    if not output or output.delivery != "plugin":
+        return None
+    destination = plugins.plugins.get(output.plugin)
+    if not isinstance(destination, WorkflowAction) or destination.delivery_receipt is not type(event):
+        return None
+    return action.step
+
+
+async def confirm(event: WorkflowReceipt, context: HookContext, plugins: PluginRegistry) -> None:
+    if not event.causation_id:
+        return
+    request = await context.store.get_event(db=context.db, event_id=event.causation_id)
+    if not request:
+        return
+    if isinstance(request, BotTurnCompleted):
+        step = await _reply_step(event=event, request=request, context=context, plugins=plugins)
+    else:
+        step = await _delivery_step(event=event, request=request, context=context, plugins=plugins)
+    if step is not None:
+        await results.complete(
+            context=context, step=step, bot_id=event.bot_id, result=event.workflow_result()
+        )

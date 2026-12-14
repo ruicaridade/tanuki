@@ -1,4 +1,5 @@
 import logging
+import re
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import timedelta
@@ -14,11 +15,15 @@ from pydantic_ai.toolsets import AbstractToolset
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
-from tanuki.lib.dependencies import BotRegistryDep, ConnectionDep
-from tanuki.lib.plugin import IntegrationPlugin, PluginTurn
+from tanuki.lib.dependencies import BotRegistryDep, ConnectionDep, ConnectionResolverDep
+from tanuki.lib.events import EventSink
+from tanuki.lib.hooks import HookContext, hook
+from tanuki.lib.plugin import PluginTurn
 from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.secrets import SecretSeal
+from tanuki.lib.workflow import IntegrationAction
+from tanuki.models.bot import Bot
 from tanuki.plugins.github.api import HTTP_LOGGER, GithubApi, GithubConnection, ManifestCodeFilter
 from tanuki.plugins.github.errors import (
     GithubApiError,
@@ -27,6 +32,7 @@ from tanuki.plugins.github.errors import (
 )
 from tanuki.plugins.github.events import (
     GithubCommentCreated,
+    GithubCommentRequested,
     GithubCommitCreated,
     GithubPullRequestOpened,
     GithubReviewSubmitted,
@@ -36,14 +42,18 @@ from tanuki.plugins.github.router import create_router
 from tanuki.plugins.github.schema import (
     PLUGIN_NAME,
     GithubBotSettings,
+    GithubCommentPost,
     GithubConnectionSettings,
     GithubCredential,
 )
 from tanuki.plugins.github.service import CLONE_VARIABLE, GithubService, GithubSetupService
 from tanuki.plugins.github.settings import GithubSettings
 from tanuki.plugins.github.tools import GithubCloneTool, GithubTool
+from tanuki.queries.bot import get_bot_by_id
 from tanuki.schema.bot import BotBuiltinTool
+from tanuki.schema.connection import BotConnectionVersion
 from tanuki.schema.events.base import Event
+from tanuki.schema.workflow import WorkflowDelivery
 from tanuki.tools.base import Tool, ToolContext
 
 PROMPTS = template_environment(directory=Path(__file__).resolve().parent / "prompts")
@@ -52,8 +62,11 @@ UNAVAILABLE_TEMPLATE = PROMPTS.get_template("unavailable.md.j2")
 TOKEN_SLACK = timedelta(minutes=2)
 
 
-class GithubPlugin(IntegrationPlugin[GithubCredential, GithubConnectionSettings, GithubBotSettings]):
+class GithubPlugin(IntegrationAction[GithubCredential, GithubConnectionSettings, GithubBotSettings]):
     name: ClassVar[str] = PLUGIN_NAME
+    delivery_receipt = GithubCommentCreated
+    action_label = "GitHub comment"
+    target_hint = "Paste an issue or pull request link, or enter owner/repository#123."
     description: ClassVar[str] = (
         "GitHub, as the bot's own GitHub App: read code, issues and pull requests, clone repositories, "
         "commit to the bot's branches, open pull requests, review and comment"
@@ -63,6 +76,7 @@ class GithubPlugin(IntegrationPlugin[GithubCredential, GithubConnectionSettings,
         GithubPullRequestOpened,
         GithubReviewSubmitted,
         GithubCommentCreated,
+        GithubCommentRequested,
     )
     credential_model = GithubCredential
     settings_model = GithubConnectionSettings
@@ -108,6 +122,56 @@ class GithubPlugin(IntegrationPlugin[GithubCredential, GithubConnectionSettings,
     ) -> None:
         await self._started().find_installation(credential=credential, owner=settings.owner)
 
+    @override
+    async def prepare(
+        self,
+        *,
+        db: AsyncSession,
+        binding: BotConnectionVersion,
+        settings: GithubConnectionSettings,
+        bot_settings: GithubBotSettings,
+        delivery: WorkflowDelivery,
+    ) -> GithubCommentRequested | None:
+        if settings.bot_id != binding.bot_id:
+            return None
+
+        web = re.escape(self._settings().web_url.rstrip("/"))
+        match = re.fullmatch(r"([^/]+)/([^/#]+)#([1-9][0-9]*)", delivery.target) or re.fullmatch(
+            rf"{web}/([^/]+)/([^/]+)/(?:issues|pull)/([1-9][0-9]*)/?(?:[?#].*)?", delivery.target
+        )
+        if not match:
+            return None
+        owner, repository, number = match.groups()
+        if (
+            owner.lower() != settings.owner.lower()
+            or repository in {".", ".."}
+            or (bot_settings.repositories is not None and repository not in bot_settings.repositories)
+        ):
+            return None
+
+        return GithubCommentRequested(
+            binding=binding,
+            draft=GithubCommentPost(repository=repository, number=int(number), body=delivery.text),
+        )
+
+    @hook(GithubCommentRequested, name="post_comment", external_write=True)
+    async def post_comment(
+        self, event: GithubCommentRequested, context: HookContext, connections: ConnectionResolverDep
+    ) -> None:
+        connection = await self.delivery_connection(connections=connections, event=event)
+        bot = await get_bot_by_id(db=context.db, bot_id=event.binding.bot_id)
+        service = self._service(connection=connection, bot=bot, events=context.events)
+        await service.comment(request=event.draft)
+
+    def _service(self, *, connection: GithubConnection, bot: Bot, events: EventSink) -> GithubService:
+        return GithubService(
+            api=self._started(),
+            connection=connection,
+            bot=bot,
+            events=events,
+            web_url=self._settings().web_url,
+        )
+
     @asynccontextmanager
     @override
     async def integrate(
@@ -124,13 +188,7 @@ class GithubPlugin(IntegrationPlugin[GithubCredential, GithubConnectionSettings,
             return
 
         settings = self._settings()
-        service = GithubService(
-            api=self._started(),
-            connection=connection,
-            bot=context.bot,
-            events=context.events,
-            web_url=settings.web_url,
-        )
+        service = self._service(connection=connection, bot=context.bot, events=context.events)
         clone = BotBuiltinTool.SHELL in context.bot.config.builtin_tools
 
         try:

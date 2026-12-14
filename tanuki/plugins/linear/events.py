@@ -1,7 +1,9 @@
-from typing import ClassVar
+from typing import ClassVar, override
 from uuid import UUID
 
+from tanuki.plugins.linear.schema import LinearCommentCreate
 from tanuki.schema.events.base import Event
+from tanuki.schema.workflow import WorkflowReceipt, WorkflowResult, WorkflowWriteRequested
 
 
 class LinearIssueCreated(Event):
@@ -29,12 +31,22 @@ class LinearIssueUpdated(Event):
     fields: list[str]
 
 
-class LinearCommentCreated(Event):
+class LinearCommentRequested(WorkflowWriteRequested):
+    type: ClassVar[str] = "linear.comment.requested"
+    draft: LinearCommentCreate
+
+
+class LinearCommentCreated(WorkflowReceipt):
     type: ClassVar[str] = "linear.comment.created"
     trigger_fields: ClassVar[tuple[str, ...]] = ("issue", "url")
 
-    bot_id: UUID
     connection_id: UUID
     comment_id: str
     issue: str
     url: str
+
+    @override
+    def workflow_result(self) -> WorkflowResult:
+        return WorkflowResult(
+            text=self.url, data={"issue": self.issue, "comment_id": self.comment_id, "url": self.url}
+        )

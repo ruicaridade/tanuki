@@ -18,6 +18,7 @@ from tanuki.schema.subscription import (
     SubscriptionTypeListItem,
 )
 from tanuki.schema.turn import TurnUsage
+from tanuki.schema.workflow import StepId, WorkflowCodePolicy
 
 
 class SkillFileDetail(Schema):
@@ -52,12 +53,20 @@ class TriggerOption(SubscriptionTypeListItem):
     scope: Literal["personal", "bot", "workspace"] | None = None
     boolean_fields: tuple[str, ...] = ()
     reply: bool
+    reply_result: bool = False
     requires_connection: bool
     external_delivery: bool = False
 
 
 class SignInDetail(Schema):
     oidc: bool
+
+
+class WorkflowActionOption(Schema):
+    label: str | None
+    title_label: str | None
+    requires_connection: bool
+    returns_result: bool
 
 
 class WorkspaceDetail(Schema):
@@ -69,6 +78,8 @@ class WorkspaceDetail(Schema):
     tools: list[str]
     plugins: list[str]
     triggers: list[TriggerOption]
+    workflow_code: WorkflowCodePolicy | None = None
+    actions: dict[str, WorkflowActionOption] = Field(default_factory=dict)
     destinations: dict[str, str] = Field(default_factory=dict)
 
 
@@ -128,7 +139,6 @@ class TurnListItem(Schema):
     subscription_id: UUID | None
 
 
-StepId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,48}$")]
 Coordinate = Annotated[int, Field(ge=-100000, le=100000)]
 
 
@@ -152,6 +162,12 @@ class AgentStep(ConnectedStep):
     instruction: SubscriptionInstruction
 
 
+class CodeStep(ConnectedStep):
+    kind: Literal["code"]
+    policy: WorkflowCodePolicy
+    source: Annotated[str, StringConstraints(pattern=r"\S", max_length=16000)]
+
+
 class OutputStep(ConnectedStep):
     kind: Literal["output"]
     delivery: Literal["activity", "notification", "origin", "plugin"]
@@ -160,7 +176,7 @@ class OutputStep(ConnectedStep):
     title: Annotated[str, StringConstraints(strip_whitespace=True, max_length=300)] = ""
 
 
-type WorkflowStep = Annotated[TriggerStep | AgentStep | OutputStep, Field(discriminator="kind")]
+type WorkflowStep = Annotated[TriggerStep | AgentStep | CodeStep | OutputStep, Field(discriminator="kind")]
 
 
 class WorkflowGraph(Schema):
@@ -181,8 +197,8 @@ class WorkflowGraph(Schema):
                 raise ValueError("Connect each pair of steps just once.")
             for source in step.inputs:
                 parent = nodes.get(source)
-                if not isinstance(parent, (AgentStep, TriggerStep)):
-                    raise ValueError("Connect steps from the trigger or an agent.")
+                if parent is None:
+                    raise ValueError("Choose an existing input step.")
                 if isinstance(parent, TriggerStep) and (
                     not isinstance(step, AgentStep) or len(step.inputs) != 1
                 ):
@@ -208,6 +224,17 @@ class WorkflowGraph(Schema):
     @property
     def outputs(self) -> list[OutputStep]:
         return [step for step in self.steps if isinstance(step, OutputStep)]
+
+    @property
+    def code_steps(self) -> list[CodeStep]:
+        return [step for step in self.steps if isinstance(step, CodeStep)]
+
+    @property
+    def requires_owner(self) -> bool:
+        return bool(self.code_steps) or any(output.delivery == "plugin" for output in self.outputs)
+
+    def children(self, step_id: str) -> list[AgentStep | CodeStep | OutputStep]:
+        return [step for step in self.steps if not isinstance(step, TriggerStep) and step_id in step.inputs]
 
     def same_plan(self, other: Self) -> bool:
         return [step.model_copy(update={"x": 0, "y": 0}) for step in self.steps] == [

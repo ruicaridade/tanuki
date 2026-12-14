@@ -16,6 +16,7 @@ from tanuki.lib.plugin import (
     PluginTurn,
     SandboxPlugin,
     TurnSource,
+    WorkflowAction,
 )
 from tanuki.proto import SubscriptionCatalogProtocol, TurnPluginsProtocol
 from tanuki.schema.connection import UnsealedConnection
@@ -44,6 +45,13 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
             raise PluginRegistrationError(
                 f"plugin {plugin.name!r} provides a sandbox, but {self.sandbox.name!r} already does"
             )
+
+        receipts = (
+            plugin.delivery_receipt if isinstance(plugin, WorkflowAction) else None,
+            plugin.reply_receipt if isinstance(plugin, Observer) else None,
+        )
+        if any(receipt is not None and receipt not in plugin.events for receipt in receipts):
+            raise PluginRegistrationError(f"plugin {plugin.name!r} must register its workflow receipts")
 
         for tool_name in plugin.bot_tools:
             if tool_name in self.bot_tools:

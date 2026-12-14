@@ -9,16 +9,27 @@ from pydantic_ai.workspaces import WorkspaceBackend
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.plugin import SandboxPlugin
 from tanuki.lib.runtime import TanukiRuntime
-from tanuki.plugins.code_interpreter.service import CodeInterpreterProvisioner, CodeInterpreterSandbox
+from tanuki.plugins.code_interpreter.service import (
+    CodeInterpreterProvisioner,
+    CodeInterpreterSandbox,
+    CodeInterpreterWorkspace,
+)
 from tanuki.plugins.code_interpreter.settings import CodeInterpreterSettings
 from tanuki.proto import WorkspaceProtocol
+from tanuki.schema.workflow import WorkflowCodePolicy
 
 
 class CodeInterpreterPlugin(SandboxPlugin):
     name: ClassVar[str] = "code_interpreter"
     backend: WorkspaceProtocol | None = None
 
-    def __init__(self, internet: bool = False) -> None:
+    def __init__(
+        self, internet: bool = False, *, workflow_code: bool = False, workflow_timeout_seconds: int = 30
+    ) -> None:
+        if workflow_code:
+            self.workflow_code = WorkflowCodePolicy(
+                isolation="isolated", network=internet, timeout_seconds=workflow_timeout_seconds
+            )
         self.internet = internet
 
     @asynccontextmanager
@@ -42,6 +53,16 @@ class CodeInterpreterPlugin(SandboxPlugin):
     @override
     async def attach(self, workspace_id: str | None) -> WorkspaceBackend:
         return await self._started().attach(workspace_id=workspace_id)
+
+    @asynccontextmanager
+    @override
+    async def workflow_workspace(self) -> AsyncGenerator[WorkspaceBackend]:
+        workspace = await self.attach(workspace_id=None)
+        try:
+            yield workspace
+        finally:
+            if isinstance(workspace, CodeInterpreterWorkspace):
+                await workspace.close()
 
     @override
     def workspace_id(self, backend: WorkspaceBackend) -> str | None:

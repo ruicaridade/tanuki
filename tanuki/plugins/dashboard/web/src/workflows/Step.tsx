@@ -13,6 +13,7 @@ import {
   Bell,
   Bot as Agent,
   Clock,
+  CodeXml,
   GripHorizontal,
   ChevronRight,
   Zap,
@@ -24,10 +25,11 @@ import { label, modelName, type WorkflowStep, type OutputStep, type Workspace } 
 import { Portrait } from '../ui/Portrait'
 import { available, roots, schedule, type Draft } from './workflow'
 import { TriggerPicker } from './TriggerPicker'
+import { CodeFields } from './CodeFields'
 import { Conditions } from './Conditions'
 import { triggerEditor } from '../extensions/registry'
 import { Button } from '@/components/ui/button'
-import { canConnect, toggleInput, withoutStep } from './graph'
+import { canConnect, hasResult, toggleInput, withoutStep } from './graph'
 const WorkflowSetup = lazy(() =>
   import('../connections/WorkflowSetup').then((module) => ({ default: module.WorkflowSetup })),
 )
@@ -36,7 +38,7 @@ export type StepProps = {
   workspace: Workspace
   draft: Draft
   update: (changes: Partial<Draft>) => void
-  add: (kind: 'agent' | 'output', parent?: WorkflowStep) => void
+  add: (kind: Exclude<WorkflowStep['kind'], 'trigger'>, parent?: WorkflowStep) => void
   full: boolean
 }
 export const Step = ({ step, workspace, draft, update, add, full }: StepProps) => {
@@ -57,7 +59,24 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
     step.kind === 'output' &&
     step.inputs.length === 1 &&
     step.inputs[0] === primary?.id
-  const Icon = id === 'trigger' ? (scheduled ? Clock : Zap) : id === 'agent' ? Agent : Bell
+  const action =
+    step.kind === 'output' && step.delivery === 'plugin' && step.plugin
+      ? workspace.actions[step.plugin]
+      : undefined
+  const chainable = hasResult(step, draft, workspace)
+  const hasChildren = draft.steps.some(
+    (next) => next.kind !== 'trigger' && next.inputs.includes(step.id),
+  )
+  const Icon =
+    id === 'trigger'
+      ? scheduled
+        ? Clock
+        : Zap
+      : id === 'agent'
+        ? Agent
+        : id === 'code'
+          ? CodeXml
+          : Bell
   return (
     <Card
       id={'step-' + step.id}
@@ -70,7 +89,13 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
         <span
           className={cn(
             'grid size-8 place-items-center rounded-lg bg-current/10',
-            id === 'trigger' ? 'text-chart-1' : id === 'agent' ? 'text-chart-2' : 'text-chart-3',
+            id === 'trigger'
+              ? 'text-chart-1'
+              : id === 'agent'
+                ? 'text-chart-2'
+                : id === 'code'
+                  ? 'text-chart-4'
+                  : 'text-chart-3',
           )}
         >
           <Icon size={18} />
@@ -86,8 +111,8 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
             aria-label={'Remove step ' + number}
             onClick={() => {
               if (
-                step.kind === 'agent' &&
-                step.instruction.trim() &&
+                ((step.kind === 'agent' && step.instruction.trim()) ||
+                  (step.kind === 'code' && step.source.trim())) &&
                 !confirm('Remove this task and its connections?')
               ) {
                 return
@@ -231,7 +256,9 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                 const name =
                   source.kind === 'agent'
                     ? bots.find((b) => b.id === source.bot_id)?.display_name
-                    : label(source.kind)
+                    : source.kind === 'output'
+                      ? label(source.delivery === 'plugin' ? source.plugin || 'output' : source.delivery)
+                      : label(source.kind)
                 return (
                   <Label
                     className="flex cursor-pointer items-center gap-2 rounded-md p-1.5 text-xs hover:bg-muted"
@@ -319,6 +346,14 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
             )}
           </>
         )}
+        {step.kind === 'code' && (
+          <CodeFields
+            step={step}
+            number={number}
+            policy={trigger?.external_delivery ? workspace.workflow_code : null}
+            replace={replace}
+          />
+        )}
         {step.kind === 'output' && (
           <>
             <Label>
@@ -328,20 +363,27 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                 onValueChange={(value) =>
                   replace(
                     value.startsWith('plugin:')
-                      ? { ...step, delivery: 'plugin', plugin: value.slice(7), target: '' }
+                      ? { ...step, delivery: 'plugin', plugin: value.slice(7), target: '', title: '' }
                       : { ...step, delivery: value as OutputStep['delivery'], plugin: '', target: '' },
                   )
                 }
               >
                 {trigger?.external_delivery &&
                   Object.keys(workspace.destinations).map((name) => (
-                    <SelectItem key={name} value={'plugin:' + name}>
-                      {label(name)}
+                    <SelectItem
+                      key={name}
+                      value={'plugin:' + name}
+                      disabled={hasChildren && !workspace.actions[name]?.returns_result}
+                    >
+                      {workspace.actions[name]?.label ?? label(name)}
                     </SelectItem>
                   ))}
                 {automated && <SelectItem value="notification">Dashboard notification</SelectItem>}
                 {(reply || step.delivery === 'origin') && (
-                  <SelectItem disabled={!reply} value="origin">
+                  <SelectItem
+                    disabled={!reply || (hasChildren && !trigger?.reply_result)}
+                    value="origin"
+                  >
                     Reply where it started
                   </SelectItem>
                 )}
@@ -361,6 +403,23 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                   />
                 </Label>
                 <p>{workspace.destinations[step.plugin]}</p>
+                {action?.title_label && (
+                  <Label>
+                    {action.title_label}
+                    <Input
+                      placeholder={draft.title}
+                      value={step.title}
+                      maxLength={200}
+                      onChange={(event) => replace({ ...step, title: event.target.value })}
+                    />
+                  </Label>
+                )}
+                {action?.requires_connection && bot && !bot.connections.includes(step.plugin) && (
+                  <p className="text-destructive">
+                    Connect {bot.display_name} to {label(step.plugin)} with write access before
+                    activating.
+                  </p>
+                )}
                 {workspace.user.admin && bot && step.plugin === 'slack' && (
                   <Suspense fallback={<Skeleton className="h-8 w-full" />}>
                     <WorkflowSetup bot={bot} workspace={workspace} plugin={step.plugin} />
@@ -393,11 +452,18 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                     : 'To send the result elsewhere, describe where to send it in the task and connect the right tools.'}
               </p>
             )}
+            <p className="border-t pt-2">
+              {!chainable
+                ? 'This destination does not confirm delivery. The branch ends here.'
+                : step.delivery === 'plugin' || step.delivery === 'origin'
+                  ? 'Next steps receive a receipt once delivery is confirmed.'
+                  : 'Next steps receive the original result.'}
+            </p>
           </>
         )}
       </div>
-      {(id === 'agent' || (id === 'trigger' && (automated || !primary))) && (
-        <footer className="flex gap-1 border-t p-2 nodrag nopan">
+      {chainable && (id !== 'trigger' || automated || !primary) && (
+        <footer className="flex flex-wrap gap-1 border-t p-2 nodrag nopan">
           <Button
             disabled={full}
             variant="ghost"
@@ -408,7 +474,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
             <Plus />
             Agent
           </Button>
-          {id === 'agent' && (
+          {id !== 'trigger' && (
             <Button
               disabled={full}
               variant="ghost"
@@ -418,6 +484,18 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
             >
               <Plus />
               Output
+            </Button>
+          )}
+          {id !== 'trigger' && workspace.workflow_code && trigger?.external_delivery && (
+            <Button
+              disabled={full}
+              variant="ghost"
+              size="sm"
+              onClick={() => add('code', step)}
+              aria-label={'Add code after step ' + number}
+            >
+              <Plus />
+              Code
             </Button>
           )}
         </footer>

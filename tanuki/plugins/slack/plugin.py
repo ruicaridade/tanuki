@@ -163,6 +163,8 @@ async def get_turn_tools(
 
 
 class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination):
+    delivery_receipt = SlackMessagePosted
+    reply_receipt = SlackMessagePosted
     target_hint: ClassVar[str] = (
         "Paste an app.slack.com/client link or T…/C… with an optional /thread timestamp. "
         "A matching source thread in this channel is reused."

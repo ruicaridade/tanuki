@@ -37,6 +37,20 @@ export type Workspace = {
   tools: string[]
   plugins: string[]
   destinations: Record<string, string>
+  actions: Record<
+    string,
+    {
+      label: string | null
+      title_label: string | null
+      requires_connection: boolean
+      returns_result: boolean
+    }
+  >
+  workflow_code: {
+    isolation: 'isolated' | 'local'
+    network: boolean
+    timeout_seconds: number
+  } | null
   triggers: {
     plugin: string
     event_type: string
@@ -44,6 +58,7 @@ export type Workspace = {
     scope: 'bot' | 'personal' | 'workspace' | null
     boolean_fields: string[]
     reply: boolean
+    reply_result: boolean
     requires_connection: boolean
     external_delivery: boolean
   }[]
@@ -115,6 +130,12 @@ export type AgentStep = Position & {
   instruction: string
   inputs: string[]
 }
+export type CodeStep = Position & {
+  kind: 'code'
+  policy: NonNullable<Workspace['workflow_code']>
+  source: string
+  inputs: string[]
+}
 export type OutputStep = Position & {
   kind: 'output'
   delivery: 'activity' | 'notification' | 'origin' | 'plugin'
@@ -123,7 +144,7 @@ export type OutputStep = Position & {
   title: string
   inputs: string[]
 }
-export type WorkflowStep = (Position & { kind: 'trigger' }) | AgentStep | OutputStep
+export type WorkflowStep = (Position & { kind: 'trigger' }) | AgentStep | OutputStep | CodeStep
 export type Workflow = {
   draft: boolean
   bot_id: string

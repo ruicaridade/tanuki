@@ -1,13 +1,26 @@
 import type { WorkflowStep, Workspace } from '../api'
 import { roots, schedule, type Draft } from './workflow'
 
+export const hasResult = (step: WorkflowStep, draft: Draft, workspace: Workspace) => {
+  if (step.kind !== 'output') {
+    return true
+  }
+  if (step.delivery === 'plugin') {
+    return workspace.actions[step.plugin ?? '']?.returns_result ?? false
+  }
+  if (step.delivery === 'origin') {
+    return workspace.triggers.some((t) => t.event_type === draft.trigger && t.reply_result)
+  }
+  return true
+}
+
 export const canConnect = (draft: Draft, workspace: Workspace, source: string, target: string) => {
   const parent = draft.steps.find((s) => s.id === source)
   const child = draft.steps.find((s) => s.id === target)
   if (
     !parent ||
     !child ||
-    parent.kind === 'output' ||
+    !hasResult(parent, draft, workspace) ||
     child.kind === 'trigger' ||
     child.inputs.includes(source)
   ) {
@@ -53,6 +66,9 @@ export const withoutStep = (steps: WorkflowStep[], id: string) =>
     .filter((s) => s.id !== id)
     .map((s) => (s.kind === 'trigger' ? s : { ...s, inputs: s.inputs.filter((input) => input !== id) }))
 
+const rowHeight = 600
+const columnWidth = 420
+
 export const arrange = (steps: WorkflowStep[]) => {
   const depths = new Map<string, number>()
   const depth = (step: WorkflowStep): number => {
@@ -76,16 +92,16 @@ export const arrange = (steps: WorkflowStep[]) => {
     const level = depth(step)
     const column = columns.get(level) ?? []
     const row = column.indexOf(step)
-    return { ...step, x: level * 420, y: (2 * row - column.length + 1) * 240 }
+    return { ...step, x: level * columnWidth, y: (row - (column.length - 1) / 2) * rowHeight }
   })
 }
 export const place = (steps: WorkflowStep[], parent?: WorkflowStep) => {
-  const x = parent ? parent.x + 420 : Math.max(...steps.map((s) => s.x))
+  const x = parent ? parent.x + columnWidth : Math.max(...steps.map((s) => s.x))
   let y = parent?.y ?? Math.min(...steps.map((s) => s.y))
   const column = steps.filter((s) => Math.abs(s.x - x) < 380).sort((a, b) => a.y - b.y)
   for (const other of column) {
-    if (Math.abs(other.y - y) < 440) {
-      y = other.y + 480
+    if (Math.abs(other.y - y) < rowHeight) {
+      y = other.y + rowHeight
     }
   }
   return { x, y }

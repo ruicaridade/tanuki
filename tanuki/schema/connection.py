@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import Field, JsonValue, StringConstraints
+from pydantic import AliasChoices, AliasPath, Field, JsonValue, StringConstraints
 
 from tanuki.schema.base import Schema
 from tanuki.schema.bot import BotName
@@ -93,3 +93,14 @@ class ConnectionBuilderAssign(Schema):
 class ConnectionBuilderUnassign(Schema):
     bot: Annotated[BotName, Field(description="Handle of the bot to disconnect")]
     plugin: PluginName
+
+
+class BotConnectionVersion(Schema):
+    bot_id: UUID
+    connection_id: UUID
+    id: UUID
+    updated_at: datetime
+    connection_updated_at: Annotated[
+        datetime,
+        Field(validation_alias=AliasChoices("connection_updated_at", AliasPath("connection", "updated_at"))),
+    ]

@@ -18,7 +18,13 @@ class InvalidWorkflowError(HttpError):
 
 
 class WorkflowDestinationError(HttpError):
-    detail = "Check the bot installation, destination and channel access before activating."
+    def __init__(self, *, position: int, bot: str | None = None) -> None:
+        if bot is None:
+            super().__init__(detail=f"Choose an available output for step {position}.")
+        else:
+            super().__init__(
+                detail=f"Check the destination for step {position} and @{bot}'s connection and write access."
+            )
 
 
 class ThreadNotFoundError(HttpError):

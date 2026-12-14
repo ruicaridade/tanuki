@@ -11,7 +11,7 @@ from tanuki.lib.avatars import compose_avatar
 from tanuki.lib.clock import utc_now
 from tanuki.lib.events import EventSink
 from tanuki.lib.model_catalog import ModelCatalog
-from tanuki.lib.plugin import WorkflowDestination
+from tanuki.lib.plugin import WorkflowAction
 from tanuki.lib.registry import PluginRegistry
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
@@ -34,11 +34,13 @@ from tanuki.plugins.dashboard.schema import (
     EventListItem,
     ModelOption,
     NotificationListItem,
+    OutputStep,
     TriggerOption,
     TurnListItem,
     TurnScope,
     UsageDetail,
     UsageListItem,
+    WorkflowActionOption,
     WorkflowCreate,
     WorkflowDetail,
     WorkflowGraph,
@@ -168,6 +170,7 @@ class DashboardService(DashboardProtocol):
                 plugin=item.plugin,
                 fields=item.fields,
                 reply=observer.supports_origin_delivery,
+                reply_result=observer.reply_receipt is not None,
                 external_delivery=observer.supports_external_delivery,
                 requires_connection=item.plugin in registry.integrations,
             )
@@ -188,10 +191,21 @@ class DashboardService(DashboardProtocol):
             models=[ModelOption(id=entry.model_id, name=entry.choice.name) for entry in self.models.listed()],
             default_model=self.models.default_model_id,
             triggers=triggers,
+            workflow_code=registry.sandbox.workflow_code if admin and registry.sandbox else None,
+            actions={
+                name: WorkflowActionOption(
+                    label=plugin.action_label,
+                    title_label=plugin.title_label,
+                    requires_connection=name in registry.integrations,
+                    returns_result=plugin.delivery_receipt is not None,
+                )
+                for name, plugin in registry.plugins.items()
+                if isinstance(plugin, WorkflowAction)
+            },
             destinations={
                 name: plugin.target_hint
                 for name, plugin in registry.plugins.items()
-                if isinstance(plugin, WorkflowDestination)
+                if isinstance(plugin, WorkflowAction)
             },
         )
 
@@ -246,9 +260,20 @@ class DashboardService(DashboardProtocol):
             raise InvalidWorkflowError()
         if signal and not signals.valid(option=signal, draft=requested, bots=set(allowed)):
             raise InvalidWorkflowError()
-        destinations = [step for step in graph.outputs if step.delivery == "plugin"]
-        if destinations:
-            observer = self.plugins.observer(event_type=requested.event_type)
+        observer = self.plugins.observer(event_type=requested.event_type)
+        if (
+            replies
+            and graph.children(step_id=replies[0].id)
+            and (not observer or observer.reply_receipt is None)
+        ):
+            raise InvalidWorkflowError()
+        if graph.code_steps and (
+            not self.identities.is_admin(user=user)
+            or not self.plugins.sandbox
+            or any(step.policy != self.plugins.sandbox.workflow_code for step in graph.code_steps)
+        ):
+            raise InvalidWorkflowError()
+        if graph.requires_owner:
             if signal or not observer or not observer.supports_external_delivery:
                 raise InvalidWorkflowError()
             if not draft.draft:
@@ -256,15 +281,22 @@ class DashboardService(DashboardProtocol):
                     await self.access.require(
                         bot=allowed[identifier], user_id=user.id, level=BotAccessLevel.OWNER
                     )
-            for output in destinations:
-                plugin = self.plugins.plugins.get(output.plugin)
-                if not isinstance(plugin, WorkflowDestination):
-                    raise WorkflowDestinationError()
-                if not draft.draft and not await plugin.plan_delivery(
-                    events=self.sink, bot=bot, target=output.target, text="Validate destination", source=None
-                ):
-                    raise WorkflowDestinationError()
+        await self._validate_outputs(bot=bot, draft=draft, graph=graph)
         return allowed
+
+    async def _validate_outputs(self, bot: Bot, draft: WorkflowCreate, graph: WorkflowGraph) -> None:
+        for position, output in enumerate(graph.steps, start=1):
+            if not isinstance(output, OutputStep) or output.delivery != "plugin":
+                continue
+            plugin = self.plugins.plugins.get(output.plugin)
+            if not isinstance(plugin, WorkflowAction) or (
+                graph.children(step_id=output.id) and plugin.delivery_receipt is None
+            ):
+                raise WorkflowDestinationError(position=position)
+            if not draft.draft and not await plugin.accepts_target(
+                events=self.sink, bot=bot, target=output.target, title=output.title or draft.title
+            ):
+                raise WorkflowDestinationError(position=position, bot=bot.name)
 
     async def _register_steps(
         self, graph: WorkflowGraph, subscription: Subscription, agents: dict[UUID, Bot], signal: bool

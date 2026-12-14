@@ -1,0 +1,88 @@
+from abc import abstractmethod
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import Field, JsonValue, StringConstraints
+
+from tanuki.schema.base import Schema
+from tanuki.schema.connection import BotConnectionVersion
+from tanuki.schema.events.base import Event
+
+StepId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,48}$")]
+
+
+class WorkflowStepRun(Schema):
+    workflow_id: UUID
+    run_id: UUID
+    step_id: StepId
+
+    def key(self, event_type: str) -> str:
+        return f"{event_type}:{self.workflow_id}:{self.run_id}:{self.step_id}"
+
+
+class WorkflowFile(Schema):
+    provider: str
+    identifier: str
+    name: str
+    media_type: str
+
+
+class WorkflowResult(Schema):
+    text: str = ""
+    data: JsonValue = None
+    files: tuple[WorkflowFile, ...] = ()
+
+    def render(self, *, structured: bool) -> str:
+        if (not structured and self.text) or (self.data is None and not self.files):
+            return self.text
+        return self.model_dump_json(exclude_defaults=True)
+
+
+class WorkflowInput(Schema):
+    step_id: StepId
+    result: WorkflowResult
+
+
+class WorkflowInvocation(Schema):
+    title: str = ""
+    step: WorkflowStepRun
+    inputs: tuple[WorkflowInput, ...]
+
+    def text(self, *, structured: bool = False) -> str:
+        if len(self.inputs) == 1:
+            return self.inputs[0].result.render(structured=structured)
+        return "\n\n".join(
+            f"Result {index}\n{item.result.render(structured=structured)}"
+            for index, item in enumerate(self.inputs, start=1)
+        )
+
+    def result(self) -> WorkflowResult:
+        if len(self.inputs) == 1:
+            return self.inputs[0].result
+        return WorkflowResult(
+            data=[item.model_dump(mode="json", exclude_defaults=True) for item in self.inputs]
+        )
+
+
+class WorkflowReceipt(Event):
+    bot_id: UUID
+
+    @abstractmethod
+    def workflow_result(self) -> WorkflowResult: ...
+
+
+class WorkflowCodePolicy(Schema):
+    isolation: Literal["isolated", "local"]
+    network: bool
+    timeout_seconds: Annotated[int, Field(ge=1, le=600)] = 30
+
+
+class WorkflowDelivery(Schema):
+    target: str
+    text: str
+    title: str
+    source_id: UUID | None = None
+
+
+class WorkflowWriteRequested(Event):
+    binding: BotConnectionVersion
