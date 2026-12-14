@@ -1,6 +1,6 @@
 # Dashboard
 
-Open `/plugins/dashboard/` on your Tanuki server. The dashboard runs as a plugin in the same process as the API. Remove its registration in `tanuki/main.py` to disable it. Existing subscriptions and DBOS schedules continue running without the dashboard.
+Register `DashboardPlugin` in your application and open `/plugins/dashboard/` on your Tanuki server. The dashboard runs in the API process.
 
 ## Sign in
 
@@ -59,7 +59,7 @@ Schedules use local time in the selected time zone or a five-field cron expressi
 
 ## Development
 
-Run `make setup`, `make migrate` and `make run` from the repository root with PostgreSQL running. To rebuild just the frontend, use `make dashboard`. For hot reload, run `npm run --prefix tanuki/plugins/dashboard/web dev` alongside Tanuki. Register the development server’s callback URL too if using single sign-on.
+Wheels built with `make build` include the dashboard. From a source checkout, run `make setup` and `make dashboard` before starting your application. For hot reload, run `npm run --prefix tanuki/plugins/dashboard/web dev` alongside the API. Register the development server’s callback URL too if using single sign-on.
 
 The UI uses React, TypeScript, Tailwind, shadcn/ui and React Flow. Open **Appearance** to switch palettes and choose light, dark or system mode. Preferences stay in this browser. To experiment with a theme, edit the shadcn variables in [theme.css](web/src/theme.css). Use [shared components](web/src/components/ui) and semantic Tailwind utilities such as `bg-card` and `text-foreground` so pages and plugins follow the active palette.
 

@@ -1,5 +1,6 @@
 [project]
 name = "tanuki"
+description = "A Python framework for building AI bots with plugins and durable workflows"
 version = "0.1.0"
 requires-python = ">=3.15"
 dependencies = [
@@ -25,7 +26,7 @@ dependencies = [
 ]
 
 [project.scripts]
-tanuki = "tanuki.main:run"
+tanuki-migrate = "tanuki.lib.migrations:migrate"
 
 [project.optional-dependencies]
 bedrock = [
@@ -96,7 +97,6 @@ exclude-newer = "1 day"
 [tool.uv.build-backend]
 module-root = ""
 source-exclude = ["tanuki/plugins/dashboard/web/node_modules/**"]
-wheel-exclude = ["tanuki/plugins/dashboard/web/**"]
 
 [tool.ruff]
 line-length = 110
@@ -124,8 +124,8 @@ ban-relative-imports = "all"
 
 [tool.ruff.lint.per-file-ignores]
 "!tanuki/{services/**,tools/**,proto.py,plugins/*/service.py,plugins/*/proto.py,plugins/*/tools.py}" = ["TID251"]
-"migrations/env.py" = ["E402"]
-"migrations/versions/*.py" = ["ERA001"]
+"tanuki/migrations/env.py" = ["E402"]
+"tanuki/migrations/versions/*.py" = ["ERA001"]
 "tanuki/routers/*.py" = ["FAST003"]
 "tanuki/plugins/*/router.py" = ["FAST003"]
 "tanuki/lib/hooks.py" = ["N818"]

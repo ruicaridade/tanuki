@@ -62,6 +62,7 @@ postgresql:
 
 migrations:
   enabled: true
+  command: [tanuki-migrate]
 
 archiveBucket: ""
 

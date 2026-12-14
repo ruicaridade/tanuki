@@ -21,12 +21,6 @@ class TanukiSettings(BaseSettings):
     health_check_timeout: PositiveFloat = 0.4
     hop_limit: int = 4
     execution_concurrency: PositiveInt = 10
-    archive_bucket: str | None = None
-    archive_region: str | None = None
-    archive_endpoint_url: str | None = None
-    archive_after_days: PositiveInt = 30
-    archive_batch_size: PositiveInt = 500
-    archive_batches: PositiveInt = 20
     host: str = "127.0.0.1"
     port: int = 7434
 

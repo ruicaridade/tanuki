@@ -1,34 +1,33 @@
 # Tanuki
 
-Tanuki lets teams create AI bots by describing what they need in Slack or through the API. Bots can react to events, work with tools like GitHub and Linear through plugins, and resume interrupted tasks.
+Tanuki is a Python framework for building AI bots that react to events, run on schedules and resume interrupted workflows. Your application chooses the models, tools and integrations.
 
 ## Setup
 
-Install [uv](https://docs.astral.sh/uv/), Node.js 24 and Docker. Run `make setup` to install dependencies and create `.env`. Configure credentials for the [plugins you enable](tanuki/main.py), including a model provider.
+Install a [built wheel](#development) in your Python 3.15+ project with `uv add /path/to/dist/tanuki-*.whl`. Set `TANUKI_DATABASE_URL` to a PostgreSQL URL using `postgresql+asyncpg`, supply a persistent random `TANUKI_SECRET_KEY` and run `uv run tanuki-migrate`.
+
+```python
+from tanuki import ModelPlugin, Tanuki
+from tanuki.plugins.dashboard.plugin import DashboardPlugin
+
+
+def create_app(provider: ModelPlugin) -> Tanuki:
+    app = Tanuki()
+    app.register(plugin=provider)
+    app.register(plugin=DashboardPlugin())
+    return app
+```
+
+Pass your [model provider](tanuki/lib/plugin.py) to `create_app`. Register an identity plugin for sign-in. Call `app.run()` to start the server or `app.api()` to get the FastAPI application.
+
+## Extending Tanuki
+
+Clone this repository alongside your app and point your coding agent at [AGENTS.md](AGENTS.md). The [repository skills](.agents/skills) guide it through the source and [existing plugins](tanuki/plugins) to build your extension.
 
 ## Deploy
 
-Set `IMAGE` to your registry path and tag, then build and push the image. For upgrades, stop the old worker before applying [migrations](migrations/versions).
-
-```sh
-docker build -t "$IMAGE" .
-docker push "$IMAGE"
-```
-
-For Kubernetes, set `image.repository`, `image.tag`, `oidc.issuer`, `oidc.audience`, `adminEmails` and `publicUrl` in [your Helm values](charts/tanuki/values.yaml).
-
-```sh
-helm upgrade --install tanuki charts/tanuki -n tanuki --create-namespace -f values.yaml
-```
+Build your application's image and run one worker. Stop the previous worker before applying migrations. For Kubernetes, use the [Helm chart](charts/tanuki) with your image and [settings](charts/tanuki/values.yaml).
 
 ## Development
 
-In `.env`, fill in the OIDC issuer and audience, admin emails, a random secret key and the local URL (`http://127.0.0.1:7434`).
-
-```sh
-make db
-make migrate
-make run
-```
-
-Open the [dashboard](tanuki/plugins/dashboard/README.md) at `http://127.0.0.1:7434/plugins/dashboard/`. Run `make check` with Docker and Helm installed.
+Install uv, Node.js 24, Docker and Helm. Run `make setup`, then `make db` and `make migrate` for local PostgreSQL. Use `make check` to verify changes and `make build` to package Tanuki with the [dashboard](tanuki/plugins/dashboard/README.md).
