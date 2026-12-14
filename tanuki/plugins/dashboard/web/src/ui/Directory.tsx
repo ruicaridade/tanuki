@@ -32,7 +32,7 @@ export const DirectoryItem = ({ className, ...props }: ComponentProps<'a'>) => (
 export const Detail = ({ className, ...props }: ComponentProps<'section'>) => (
   <section
     className={cn(
-      '@container min-h-0 min-w-0 overflow-auto max-[900px]:group-data-[detail=hidden]/split:hidden',
+      '@container relative min-h-0 min-w-0 overflow-auto max-[900px]:group-data-[detail=hidden]/split:hidden',
       className,
     )}
     {...props}
