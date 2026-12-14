@@ -6,4 +6,3 @@ __pycache__/
 /data/
 dist/
 node_modules/
-infra/cdk.out/
