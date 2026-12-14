@@ -8,7 +8,7 @@ Install [uv](https://docs.astral.sh/uv/), Node.js 24 and Docker. Run `make setup
 
 ## Deploy
 
-Set `IMAGE` to your registry path and tag, then build and push the image. For upgrades, read the [migration notes](docs/recovery.md#upgrading-and-checking).
+Set `IMAGE` to your registry path and tag, then build and push the image. For upgrades, stop the old worker before applying [migrations](migrations/versions).
 
 ```sh
 docker build -t "$IMAGE" .
