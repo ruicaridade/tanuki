@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from graphlib import CycleError, TopologicalSorter
 from typing import Annotated, Literal, Self
 from uuid import UUID
@@ -85,6 +86,30 @@ class EventListItem(Schema):
     type: str
     occurred_at: datetime
     correlation_id: UUID
+
+
+UsageDays = Annotated[int, Field(ge=1, le=30)]
+
+
+class TurnScope(Schema):
+    bot_ids: list[str]
+    editable: list[str]
+    since: datetime | None
+
+
+class UsageListItem(Schema):
+    bot_id: UUID | None
+    turns: int
+    metered: int
+    priced: int
+    input_tokens: int
+    output_tokens: int
+    cost_usd: Decimal | None
+
+
+class UsageDetail(Schema):
+    total: UsageListItem
+    bots: list[UsageListItem]
 
 
 class TurnListItem(Schema):

@@ -36,11 +36,12 @@ export const FeedSkeleton = ({ events }: { events: boolean }) => (
               <div className={statsLayout}>
                 <Skeleton className="my-0.5 h-3 w-10" />
                 <Skeleton className="my-0.5 h-3 w-22" />
-                <Skeleton className="my-0.5 h-3 w-18" />
+                <Skeleton className="my-0.5 hidden h-3 w-18 @md:block" />
+                <Skeleton className="my-0.5 ml-auto h-3 w-14" />
               </div>
             </>
           )}
-          <Skeleton className={cn(timeLayout, 'my-0.5 h-3 w-24 max-w-full')} />
+          <Skeleton data-event-only={events} className={cn(timeLayout, 'my-0.5 h-3 w-24 max-w-full')} />
           <Skeleton className={cn(chevronLayout, 'size-3 justify-self-center rounded-sm')} />
         </div>
       </div>

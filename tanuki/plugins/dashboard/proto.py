@@ -12,6 +12,7 @@ from tanuki.plugins.dashboard.schema import (
     ThreadListItem,
     ThreadPatch,
     TurnListItem,
+    UsageDetail,
     WorkflowCreate,
     WorkflowDetail,
     WorkspaceDetail,
@@ -32,7 +33,12 @@ class DashboardProtocol(Protocol):
     async def save(self, bot: Bot, user: User, draft: WorkflowCreate) -> WorkflowDetail: ...
 
     @abstractmethod
-    async def turns(self, user: User, bot_id: UUID | None, before: UUID | None) -> list[TurnListItem]: ...
+    async def usage(self, user: User, bot_id: UUID | None, days: int) -> UsageDetail: ...
+
+    @abstractmethod
+    async def turns(
+        self, user: User, bot_id: UUID | None, before: UUID | None, days: int | None = None
+    ) -> list[TurnListItem]: ...
 
     @abstractmethod
     async def notifications(self, user: User) -> list[NotificationListItem]: ...

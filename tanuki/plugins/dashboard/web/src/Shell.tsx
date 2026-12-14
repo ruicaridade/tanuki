@@ -164,7 +164,7 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
             ) : page === 'workflows' ? (
               <Workflows workspace={workspace} item={item} />
             ) : page === 'activity' ? (
-              <ActivityPage workspace={workspace} item={item} filter={action} />
+              <ActivityPage workspace={workspace} />
             ) : chat ? (
               <Chat workspace={workspace} name={item} threadId={page === 'chat' ? action : undefined} />
             ) : (
