@@ -3,8 +3,11 @@ import zipfile
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from functools import partial
+from typing import override
+from uuid import uuid7
 from xml.etree.ElementTree import ParseError
 
+import anyio.to_process
 import anyio.to_thread
 from pydantic_ai.workspaces import WorkspaceBackend
 from pypdf.errors import PyPdfError
@@ -26,6 +29,7 @@ from tanuki.plugins.google_drive.errors import (
 )
 from tanuki.plugins.google_drive.office import read_docx, read_pptx, read_xlsx
 from tanuki.plugins.google_drive.pdf import read_pdf
+from tanuki.plugins.google_drive.proto import GoogleDriveReadProtocol, GoogleDriveWriteProtocol
 from tanuki.plugins.google_drive.render import render_document, render_presentation, render_spreadsheet
 from tanuki.plugins.google_drive.schema import (
     GoogleDocCreate,
@@ -48,7 +52,10 @@ from tanuki.plugins.google_drive.schema import (
     GoogleDriveSearch,
     GoogleDriveSearchDetail,
     GoogleSharedDriveListItem,
+    WordEdit,
+    WordEditDetail,
 )
+from tanuki.plugins.google_drive.word import edit_docx
 from tanuki.plugins.google_drive.workspace import DriveWorkspace
 
 GOOGLE_PREFIX = "application/vnd.google-apps."
@@ -144,12 +151,27 @@ EARLIEST = datetime.min.replace(tzinfo=UTC)
 PARSE_ERRORS = (GoogleDriveFormatError, zipfile.BadZipFile, ParseError, PyPdfError, ValueError, KeyError)
 
 
-class GoogleDriveService:
+class GoogleDriveService(GoogleDriveReadProtocol, GoogleDriveWriteProtocol):
     def __init__(self, client: GoogleDriveClient, drives: Sequence[str], all_drives: bool) -> None:
         self.client = client
         self.allowed = frozenset(drives)
         self.all_drives = all_drives
 
+    @override
+    async def edit_word(
+        self, edit: WordEdit, workspace: WorkspaceBackend | None, author: str
+    ) -> WordEditDetail:
+        source = DriveWorkspace(backend=workspace)
+        _, data = await source.read(path=edit.path, limit=PARSE_LIMIT)
+        revised = await anyio.to_process.run_sync(edit_docx, data, edit, author)
+        path = await source.write(path=f"edited-{uuid7()}.docx", data=revised)
+        return WordEditDetail(
+            path=path,
+            replacements=sum(change.occurrences for change in edit.replacements),
+            tracked=edit.tracked,
+        )
+
+    @override
     async def list_drives(self) -> list[GoogleSharedDriveListItem]:
         return [
             GoogleSharedDriveListItem(id=drive.id, name=drive.name)
@@ -157,6 +179,7 @@ class GoogleDriveService:
             if self._visible(drive=drive.id)
         ]
 
+    @override
     async def search(self, search: GoogleDriveSearch) -> GoogleDriveSearchDetail:
         clauses = ["trashed = false"]
         drives: list[str | None] = [None] if self.all_drives else [*sorted(self.allowed)]
@@ -204,6 +227,7 @@ class GoogleDriveService:
             incomplete=incomplete or len(visible) > search.limit,
         )
 
+    @override
     async def read(self, read: GoogleDriveFileRead) -> GoogleDriveFileDetail:
         file = await self._resolved(file_id=read.file)
 
@@ -233,6 +257,7 @@ class GoogleDriveService:
             notices=extract.notices,
         )
 
+    @override
     async def comments(self, read: GoogleDriveCommentsRead) -> GoogleDriveCommentPage:
         file = await self._resolved(file_id=read.file)
 
@@ -260,6 +285,7 @@ class GoogleDriveService:
             file=_item(file=file), comments=comments, next_cursor=next_cursor, notices=notices
         )
 
+    @override
     async def download(
         self, download: GoogleDriveFileDownload, workspace: WorkspaceBackend | None
     ) -> GoogleDriveFileDownloadDetail:
@@ -290,6 +316,7 @@ class GoogleDriveService:
             file=_item(file=file), path=saved, mime_type=mime_type, size=len(data)
         )
 
+    @override
     async def upload(
         self, upload: GoogleDriveFileUpload, workspace: WorkspaceBackend | None
     ) -> GoogleDriveFileListItem:
@@ -314,6 +341,7 @@ class GoogleDriveService:
         )
         return _item(file=uploaded)
 
+    @override
     async def update(
         self, update: GoogleDriveFileUpdate, workspace: WorkspaceBackend | None
     ) -> GoogleDriveFileListItem:
@@ -331,6 +359,7 @@ class GoogleDriveService:
         )
         return _item(file=updated)
 
+    @override
     async def create_document(self, create: GoogleDocCreate) -> GoogleDriveFileListItem:
         folder = await self._folder(folder_id=create.folder)
         created = await self.client.create_document(
@@ -338,6 +367,7 @@ class GoogleDriveService:
         )
         return _item(file=created)
 
+    @override
     async def add_comment(self, comment: GoogleDriveCommentCreate) -> GoogleDriveCommentDetail:
         file = await self._resolved(file_id=comment.file)
         created = await self.client.create_comment(file_id=file.id, text=comment.text)
@@ -507,6 +537,7 @@ def _safe_character(character: str) -> str:
 
 def _item(file: GoogleApiFile) -> GoogleDriveFileListItem:
     return GoogleDriveFileListItem(
+        version=file.version,
         id=file.id,
         name=file.name,
         mime_type=file.mime_type,

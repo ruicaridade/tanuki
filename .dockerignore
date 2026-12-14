@@ -6,3 +6,5 @@
 !tanuki/
 !uv.lock
 **/__pycache__
+**/node_modules
+**/dist

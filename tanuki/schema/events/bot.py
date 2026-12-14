@@ -19,10 +19,12 @@ class TurnSkipReason(StrEnum):
     HOP_LIMIT = "hop_limit"
     BOT_MISSING = "bot_missing"
     ACCESS_DENIED = "access_denied"
+    ANSWERED = "answered"
 
 
 class BotCreated(Event):
     type: ClassVar[str] = "bot.created"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("name",)
 
     bot_id: UUID
     name: str
@@ -30,6 +32,7 @@ class BotCreated(Event):
 
 class BotUpdated(Event):
     type: ClassVar[str] = "bot.updated"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("name",)
 
     bot_id: UUID
     name: str
@@ -37,6 +40,7 @@ class BotUpdated(Event):
 
 class BotAvatarChanged(Event):
     type: ClassVar[str] = "bot.avatar.changed"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("name",)
 
     bot_id: UUID
     name: str
@@ -45,6 +49,7 @@ class BotAvatarChanged(Event):
 
 class BotDeleted(Event):
     type: ClassVar[str] = "bot.deleted"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("name",)
 
     bot_id: UUID
     name: str
@@ -52,6 +57,7 @@ class BotDeleted(Event):
 
 class BotAccessGranted(Event):
     type: ClassVar[str] = "bot.access.granted"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("level", "previous_level")
 
     bot_id: UUID
     user_id: UUID
@@ -63,6 +69,7 @@ class BotAccessGranted(Event):
 
 class BotAccessRevoked(Event):
     type: ClassVar[str] = "bot.access.revoked"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("level",)
 
     bot_id: UUID
     user_id: UUID
@@ -73,6 +80,7 @@ class BotAccessRevoked(Event):
 
 class BotSubscriptionCreated(Event):
     type: ClassVar[str] = "bot.subscription.created"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("event_type",)
 
     bot_id: UUID
     subscription_id: UUID
@@ -83,6 +91,7 @@ class BotSubscriptionCreated(Event):
 
 class BotSubscriptionDeleted(Event):
     type: ClassVar[str] = "bot.subscription.deleted"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("event_type",)
 
     bot_id: UUID
     subscription_id: UUID
@@ -93,6 +102,7 @@ class BotSubscriptionDeleted(Event):
 
 class BotConnectionAssigned(Event):
     type: ClassVar[str] = "bot.connection.assigned"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("plugin",)
 
     bot_id: UUID
     plugin: str
@@ -104,6 +114,7 @@ class BotConnectionAssigned(Event):
 
 class BotConnectionUnassigned(Event):
     type: ClassVar[str] = "bot.connection.unassigned"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("plugin",)
 
     bot_id: UUID
     plugin: str
@@ -114,6 +125,7 @@ class BotConnectionUnassigned(Event):
 
 class BotSkillUpdated(Event):
     type: ClassVar[str] = "bot.skill.updated"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("skill", "replaced")
 
     bot_id: UUID
     skill: str
@@ -124,6 +136,7 @@ class BotSkillUpdated(Event):
 
 class BotSkillDeleted(Event):
     type: ClassVar[str] = "bot.skill.deleted"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("skill",)
 
     bot_id: UUID
     skill: str
@@ -131,6 +144,7 @@ class BotSkillDeleted(Event):
 
 
 class BotTurnEvent(Event):
+    trigger_fields: ClassVar[tuple[str, ...]] = ("origin_plugin", "delivery")
     bot_id: UUID
     origin_event_id: UUID
     origin_plugin: str | None
@@ -146,11 +160,11 @@ class BotTurnRequested(BotTurnEvent):
     actor_id: str
     memory_actor_id: str
     instruction: str | None
-    max_concurrency: int
 
 
 class BotTurnCompleted(BotTurnEvent):
     type: ClassVar[str] = "bot.turn.completed"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("origin_plugin", "delivery", "silent")
 
     text: str
     silent: bool
@@ -159,8 +173,10 @@ class BotTurnCompleted(BotTurnEvent):
 
 class BotTurnSkipped(BotTurnEvent):
     type: ClassVar[str] = "bot.turn.skipped"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("origin_plugin", "delivery", "reason")
 
     reason: TurnSkipReason
+    answered_by: UUID | None = None
     owner_emails: Annotated[list[str], Field(default_factory=list)]
 
 
@@ -168,3 +184,8 @@ class BotTurnFailed(BotTurnEvent):
     type: ClassVar[str] = "bot.turn.failed"
 
     reason: str
+
+
+type TurnOutcome = BotTurnCompleted | BotTurnSkipped | BotTurnFailed
+TURN_OUTCOME_TYPES = (BotTurnCompleted, BotTurnSkipped, BotTurnFailed)
+TURN_OUTCOMES = tuple(event.type for event in TURN_OUTCOME_TYPES)

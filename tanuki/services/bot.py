@@ -13,20 +13,20 @@ from tanuki.errors.bot import (
 )
 from tanuki.lib.avatars import default_avatar
 from tanuki.lib.builtins import BUILTIN_BOTS, BuiltinBot
+from tanuki.lib.events import EventSink
+from tanuki.lib.model_catalog import ModelCatalog
 from tanuki.models.bot import Bot
-from tanuki.proto import BotRegistryProtocol, BotSyncProtocol
+from tanuki.proto import BotRegistryProtocol
 from tanuki.queries import bot as bots
 from tanuki.schema.bot import BotCreate, BotPatch, BotProfilePatch
 from tanuki.schema.events.bot import BotAvatarChanged, BotCreated, BotDeleted, BotUpdated
-from tanuki.services.events import EventSink
-from tanuki.services.model_catalog import ModelCatalog
 
 
 def default_display_name(name: str) -> str:
     return name.replace("_", " ").title()
 
 
-class BotService(BotRegistryProtocol, BotSyncProtocol):
+class BotService(BotRegistryProtocol):
     def __init__(
         self,
         db: AsyncSession,
@@ -45,17 +45,16 @@ class BotService(BotRegistryProtocol, BotSyncProtocol):
 
     @override
     async def get_bot(self, name: str) -> Bot:
-        if not await bots.exists_bot(db=self.db, name=name):
+        bot = await bots.find_bot(db=self.db, name=name)
+
+        if bot is None:
             raise BotNotFoundError(name=name)
 
-        return await bots.get_bot(db=self.db, name=name)
+        return bot
 
     @override
     async def find_bot(self, bot_id: UUID) -> Bot | None:
-        if not await bots.exists_bot_id(db=self.db, bot_id=bot_id):
-            return None
-
-        return await bots.get_bot_by_id(db=self.db, bot_id=bot_id)
+        return await bots.find_bot_by_id(db=self.db, bot_id=bot_id)
 
     @override
     async def create_bot(self, draft: BotCreate) -> Bot:
@@ -168,7 +167,9 @@ class BotService(BotRegistryProtocol, BotSyncProtocol):
         display_name = draft.display_name or default_display_name(name=draft.name)
         avatar = draft.avatar or default_avatar(name=draft.name)
 
-        if not await bots.exists_bot(db=self.db, name=draft.name):
+        bot = await bots.find_bot(db=self.db, name=draft.name)
+
+        if bot is None:
             bot = await bots.create_bot(
                 db=self.db,
                 name=draft.name,
@@ -185,7 +186,6 @@ class BotService(BotRegistryProtocol, BotSyncProtocol):
             await self._announce_avatar(bot=bot)
             return
 
-        bot = await bots.get_bot(db=self.db, name=draft.name)
         definition_unchanged = (
             bot.model_id,
             bot.display_name,

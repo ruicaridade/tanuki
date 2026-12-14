@@ -1,21 +1,13 @@
 from uuid import UUID
 
 from pydantic_ai.messages import ModelMessage
-from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.session import BotSession
 
 
-async def exists_session(db: AsyncSession, session_id: str) -> bool:
-    result = await db.execute(select(exists().where(BotSession.id == session_id)))
-    return result.scalar_one()
-
-
-async def get_session(db: AsyncSession, session_id: str, lock: bool) -> BotSession:
-    statement = select(BotSession).where(BotSession.id == session_id)
-    result = await db.execute(statement.with_for_update() if lock else statement)
-    return result.scalar_one()
+async def find_session(db: AsyncSession, session_id: str) -> BotSession | None:
+    return await db.get(BotSession, session_id)
 
 
 async def create_session(
@@ -39,3 +31,8 @@ async def update_session(
     session.workspace_id = workspace_id
     await db.flush()
     return session
+
+
+async def update_workspace(db: AsyncSession, session: BotSession, workspace_id: str) -> None:
+    session.workspace_id = workspace_id
+    await db.flush()

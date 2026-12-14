@@ -242,3 +242,7 @@ class SlackMessengerProtocol(Protocol):
         origin: Event | None,
         initiator_user_id: UUID | None,
     ) -> SlackMessageRequested: ...
+
+
+class SlackManagementProtocol(SlackWorkspaceProtocol, SlackAppProtocol, Protocol):
+    pass

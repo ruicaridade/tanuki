@@ -1,3 +1,4 @@
+from typing import override
 from uuid import UUID
 
 from pydantic_ai.messages import (
@@ -16,12 +17,13 @@ from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
 from tanuki.models.bot import Bot
 from tanuki.plugins.memory import queries
 from tanuki.plugins.memory.errors import ConversationNotFoundError
+from tanuki.plugins.memory.proto import MemoryRecallProtocol
 from tanuki.plugins.memory.schema import TranscriptExcerpt, TranscriptLine, TranscriptMatch, TranscriptRole
 
 MAX_TEXT = 200_000
 
 
-class MemoryService:
+class MemoryService(MemoryRecallProtocol):
     def __init__(self, db: AsyncSession, recall_tools: frozenset[str]) -> None:
         self.db = db
         self.recall_tools = recall_tools
@@ -39,6 +41,7 @@ class MemoryService:
             entries=[(*self._render(message=message), message) for message in messages],
         )
 
+    @override
     async def search(self, bot: Bot, memory_actor_id: str, query: str, limit: int) -> list[TranscriptMatch]:
         rows = await queries.list_memory_matches(
             db=self.db,
@@ -58,6 +61,7 @@ class MemoryService:
             for session_id, position, role, occurred_at, excerpt in rows
         ]
 
+    @override
     async def read(
         self, bot: Bot, memory_actor_id: str, session_id: str, start: int, count: int
     ) -> TranscriptExcerpt:

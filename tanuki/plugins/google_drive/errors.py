@@ -1,4 +1,4 @@
-from tanuki.errors.base import TanukiError
+from tanuki.errors.base import HttpError, TanukiError
 
 
 class GoogleDriveRequestError(TanukiError):
@@ -86,4 +86,12 @@ class GoogleDriveParseError(TanukiError):
 
 
 class GoogleDriveWorkspaceError(TanukiError):
+    pass
+
+
+class GoogleDriveNotificationError(HttpError):
+    detail = "invalid Google Workspace notification"
+
+
+class GoogleDriveWatchError(TanukiError):
     pass

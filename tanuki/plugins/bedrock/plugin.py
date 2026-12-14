@@ -42,11 +42,10 @@ class BedrockPlugin(ModelPlugin):
         if self.provider is None:
             raise PluginRegistrationError(f"plugin {self.name!r} hasn't started")
 
+        choice = self.choices[model_id]
         return BotModel(
-            model=BedrockConverseModel(model_name=model_id, provider=self.provider),
+            model=BedrockConverseModel(model_name=model_id, provider=self.provider, profile=choice.profile),
             settings=BedrockModelSettings(
-                bedrock_additional_model_requests_fields=self.choices[model_id].request_fields(
-                    thinking=thinking
-                )
+                bedrock_additional_model_requests_fields=choice.request_fields(thinking=thinking)
             ),
         )

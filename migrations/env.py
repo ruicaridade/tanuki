@@ -28,6 +28,18 @@ def run_migrations(connection: Connection) -> None:
 
     with context.begin_transaction():
         connection.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": MIGRATION_LOCK_KEY})
+        connection.execute(
+            text("""
+            DO $$
+            BEGIN
+                IF to_regclass('invocations') IS NOT NULL THEN
+                    LOCK TABLE invocations IN ACCESS EXCLUSIVE MODE;
+                    IF EXISTS (SELECT FROM invocations WHERE status IN ('PENDING', 'RUNNING')) THEN
+                        RAISE EXCEPTION 'Drain legacy invocations before upgrading to DBOS';
+                    END IF;
+                END IF;
+            END $$""")
+        )
         context.run_migrations()
 
 

@@ -3,6 +3,11 @@ from fastapi import status
 from tanuki.errors.base import HttpError
 
 
+class ConnectionCheckError(HttpError):
+    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
+    detail = "Could not verify access. Check the credentials, permissions and provider settings."
+
+
 class IntegrationNotFoundError(HttpError):
     status_code = status.HTTP_404_NOT_FOUND
 

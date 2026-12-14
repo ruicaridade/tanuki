@@ -5,6 +5,11 @@ from fastapi import status
 from tanuki.errors.base import HttpError, TanukiError
 
 
+class SkillFileConflictError(HttpError):
+    status_code = status.HTTP_409_CONFLICT
+    detail = "This file has changed or was removed. Copy your edits before reopening it."
+
+
 class SkillNotFoundError(HttpError):
     status_code = status.HTTP_404_NOT_FOUND
 

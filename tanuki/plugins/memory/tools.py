@@ -1,5 +1,6 @@
 from typing import ClassVar
 
+from tanuki.plugins.memory.proto import MemoryRecallProtocol
 from tanuki.plugins.memory.schema import (
     PLUGIN_NAME,
     TranscriptExcerpt,
@@ -7,14 +8,14 @@ from tanuki.plugins.memory.schema import (
     TranscriptRead,
     TranscriptSearch,
 )
-from tanuki.plugins.memory.service import MemoryService
 from tanuki.tools.base import Tool, ToolContext, tool
 
 
 class MemoryTool(Tool):
+    external_write = False
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, memory: MemoryService) -> None:
+    def __init__(self, memory: MemoryRecallProtocol) -> None:
         self.memory = memory
 
     @tool(

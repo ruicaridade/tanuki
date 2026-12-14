@@ -1,8 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" data-bounds="153 347 359 373">
-  <circle cx="158" cy="356" r="4.5" fill="#241F31" opacity="0.28"/>
-  <circle cx="172" cy="368" r="4.5" fill="#241F31" opacity="0.28"/>
-  <circle cx="178" cy="352" r="4.5" fill="#241F31" opacity="0.28"/>
-  <circle cx="334" cy="352" r="4.5" fill="#241F31" opacity="0.28"/>
-  <circle cx="340" cy="368" r="4.5" fill="#241F31" opacity="0.28"/>
-  <circle cx="354" cy="356" r="4.5" fill="#241F31" opacity="0.28"/>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="34" cy="84" rx="1.6" ry="1.6" fill="#352432"/><ellipse cx="40" cy="87" rx="1.6" ry="1.6" fill="#352432"/><ellipse cx="43" cy="82" rx="1.6" ry="1.6" fill="#352432"/><g transform="translate(128 0) scale(-1 1)"><ellipse cx="34" cy="84" rx="1.6" ry="1.6" fill="#352432"/><ellipse cx="40" cy="87" rx="1.6" ry="1.6" fill="#352432"/><ellipse cx="43" cy="82" rx="1.6" ry="1.6" fill="#352432"/></g></svg>

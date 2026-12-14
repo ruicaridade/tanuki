@@ -7,26 +7,38 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.subscription import Subscription
 from tanuki.schema.events.bot import TurnDelivery
-from tanuki.schema.subscription import SubscriptionFilter
+from tanuki.schema.subscription import SubscriptionFilter, SubscriptionOrigin
 
 
 async def list_active_subscriptions(
-    db: AsyncSession, event_type: str, now: datetime
+    db: AsyncSession,
+    event_type: str,
+    now: datetime,
+    subscription_ids: frozenset[UUID] | None = None,
+    bot_id: UUID | None = None,
 ) -> Sequence[Subscription]:
-    result = await db.execute(
+    statement = (
         select(Subscription)
         .where(
             Subscription.event_type == event_type,
             or_(Subscription.expires_at.is_(None), Subscription.expires_at > now),
         )
-        .order_by(Subscription.created_at),
+        .order_by(Subscription.created_at, Subscription.id)
     )
+    if bot_id is not None:
+        statement = statement.where(Subscription.bot_id == bot_id)
+    if subscription_ids is not None:
+        statement = statement.where(Subscription.id.in_(subscription_ids))
+
+    result = await db.execute(statement)
     return result.scalars().all()
 
 
 async def list_bot_subscriptions(db: AsyncSession, bot_id: UUID) -> Sequence[Subscription]:
     result = await db.execute(
-        select(Subscription).where(Subscription.bot_id == bot_id).order_by(Subscription.created_at)
+        select(Subscription)
+        .where(Subscription.bot_id == bot_id)
+        .order_by(Subscription.created_at, Subscription.id)
     )
     return result.scalars().all()
 
@@ -36,14 +48,8 @@ async def list_bot_event_types(db: AsyncSession, bot_id: UUID) -> Sequence[str]:
     return result.scalars().all()
 
 
-async def get_subscription(db: AsyncSession, subscription_id: UUID) -> Subscription:
-    result = await db.execute(select(Subscription).where(Subscription.id == subscription_id))
-    return result.scalar_one()
-
-
-async def exists_subscription(db: AsyncSession, subscription_id: UUID) -> bool:
-    result = await db.execute(select(exists().where(Subscription.id == subscription_id)))
-    return result.scalar_one()
+async def find_subscription(db: AsyncSession, subscription_id: UUID) -> Subscription | None:
+    return await db.get(Subscription, subscription_id)
 
 
 async def exists_matching_subscription(
@@ -72,6 +78,7 @@ async def create_subscription(
     created_by: str,
     created_by_user_id: UUID | None,
     expires_at: datetime | None,
+    origin: SubscriptionOrigin = SubscriptionOrigin.USER,
 ) -> Subscription:
     subscription = Subscription(
         bot_id=bot_id,
@@ -79,6 +86,7 @@ async def create_subscription(
         filter=event_filter,
         instruction=instruction,
         delivery=delivery,
+        origin=origin,
         created_by=created_by,
         created_by_user_id=created_by_user_id,
         expires_at=expires_at,

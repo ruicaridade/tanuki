@@ -6,17 +6,14 @@ from pathlib import Path
 import resvg_py
 
 from tanuki.lib.avatars import compose_avatar
-from tanuki.schema.avatar import (
-    AvatarColor,
-    AvatarEars,
-    AvatarExtra,
-    AvatarEyes,
-    AvatarGlasses,
-    AvatarHat,
-    AvatarMouth,
-    AvatarShape,
-    BotAvatar,
-)
+from tanuki.schema.avatar import AvatarAnimal as Animal
+from tanuki.schema.avatar import AvatarColor as Color
+from tanuki.schema.avatar import AvatarExtra as Extra
+from tanuki.schema.avatar import AvatarEyes as Eyes
+from tanuki.schema.avatar import AvatarGlasses as Glasses
+from tanuki.schema.avatar import AvatarHat as Hat
+from tanuki.schema.avatar import AvatarMouth as Mouth
+from tanuki.schema.avatar import BotAvatar
 
 CELL = 200
 GAP = 16
@@ -48,84 +45,62 @@ def sheet(path: Path, items: list[tuple[str, BotAvatar]], columns: int) -> None:
     path.write_bytes(resvg_py.svg_to_bytes(svg_string=document))
 
 
+def gallery() -> list[tuple[str, BotAvatar]]:
+    looks = (
+        (Animal.TANUKI, Color.MINT, Eyes.OPEN, Mouth.CAT, Hat.LEAF, None, None),
+        (Animal.FOX, Color.SKY, Eyes.HAPPY, Mouth.GRIN, Hat.SPROUT, Extra.SCARF, None),
+        (Animal.CAT, Color.GRAPE, Eyes.SPARKLE, Mouth.BLEP, None, Extra.FLOWER, None),
+        (Animal.SHIBA, Color.ROSE, Eyes.WINK, Mouth.SMILE, Hat.CAP, Extra.BANDANA, None),
+        (Animal.BUNNY, Color.LEMON, Eyes.CLOSED, Mouth.CAT, Hat.YUZU, None, None),
+        (Animal.PANDA, Color.LIME, Eyes.OPEN, Mouth.SMILE, Hat.BERET, Extra.BOWTIE, Glasses.ROUND),
+        (Animal.BEAR, Color.SKY, Eyes.LIDDED, Mouth.SMIRK, Hat.WIZARD, None, None),
+        (Animal.KOALA, Color.TANGERINE, Eyes.DOTS, Mouth.OH, Hat.CROWN, Extra.STAR, None),
+        (Animal.OTTER, Color.GRAPE, Eyes.WIDE, Mouth.GRIN, Hat.CHEF, Extra.FRECKLES, None),
+        (Animal.TIGER, Color.MINT, Eyes.HAPPY, Mouth.FANG, None, Extra.BELL, Glasses.SHADES),
+        (Animal.RED_PANDA, Color.LEMON, Eyes.WINK, Mouth.BLEP, Hat.DUCK, Extra.SCARF, None),
+        (Animal.MOUSE, Color.ROSE, Eyes.OPEN, Mouth.CAT, Hat.TOPHAT, Extra.BOWTIE, Glasses.SQUARE),
+        (Animal.FROG, Color.SKY, Eyes.HAPPY, Mouth.GRIN, Hat.PARTY, Extra.BLUSH, None),
+        (Animal.AXOLOTL, Color.GRAPE, Eyes.SPARKLE, Mouth.SMILE, Hat.ANTENNA, None, None),
+        (Animal.PENGUIN, Color.TANGERINE, Eyes.OPEN, None, Hat.BEANIE, Extra.SCARF, None),
+        (Animal.SEAL, Color.MINT, Eyes.DOTS, Mouth.CAT, None, Extra.FLOWER, Glasses.HEARTS),
+    )
+    return [
+        (
+            animal.value.replace("_", " ").title(),
+            BotAvatar(
+                animal=animal, color=color, eyes=eyes, mouth=mouth, hat=hat, extra=extra, glasses=glasses
+            ),
+        )
+        for animal, color, eyes, mouth, hat, extra, glasses in looks
+    ]
+
+
 def main() -> None:
     output = Path(sys.argv[1])
     output.mkdir(parents=True, exist_ok=True)
-    shapes = list(AvatarShape)
-    colors = list(AvatarColor)
+    sheet(path=output / "gallery.png", items=gallery(), columns=4)
     sheet(
         path=output / "faces.png",
         items=[
             (
                 f"{eyes.value} + {mouth.value}",
-                BotAvatar(shape=AvatarShape.ROUND, color=AvatarColor.SKY, eyes=eyes, mouth=mouth),
+                BotAvatar(animal=Animal.TANUKI, eyes=eyes, mouth=mouth),
             )
-            for eyes, mouth in itertools.product(AvatarEyes, AvatarMouth)
+            for eyes, mouth in itertools.product(Eyes, Mouth)
         ],
-        columns=len(AvatarMouth),
-    )
-    sheet(
-        path=output / "ears.png",
-        items=[
-            (
-                f"{ears.value} / {shape.value}",
-                BotAvatar(
-                    shape=shape,
-                    color=colors[index % len(colors)],
-                    eyes=AvatarEyes.OPEN,
-                    mouth=AvatarMouth.SMILE,
-                    ears=ears,
-                ),
-            )
-            for index, (ears, shape) in enumerate(itertools.product(AvatarEars, shapes))
-        ],
-        columns=len(shapes),
+        columns=len(Mouth),
     )
     sheet(
         path=output / "hats.png",
         items=[
             (
-                f"{hat.value} / {shape.value}",
-                BotAvatar(
-                    shape=shape,
-                    color=colors[index % len(colors)],
-                    eyes=AvatarEyes.OPEN,
-                    mouth=AvatarMouth.SMILE,
-                    hat=hat,
-                ),
+                f"{hat.value} / {animal.value}",
+                BotAvatar(animal=animal, hat=hat),
             )
-            for index, (hat, shape) in enumerate(itertools.product(AvatarHat, shapes))
+            for hat, animal in itertools.product(Hat, Animal)
         ],
-        columns=len(shapes),
+        columns=len(Animal),
     )
-    extras = [None, *AvatarExtra]
-    glasses = [None, *AvatarGlasses]
-    toppers: list[tuple[AvatarEars | None, AvatarHat | None]] = [
-        (None, None),
-        *((ears, None) for ears in AvatarEars),
-        *((None, hat) for hat in AvatarHat),
-    ]
-    eyes_options = list(AvatarEyes)
-    mouth_options = [None, *AvatarMouth]
-    gallery: list[tuple[str, BotAvatar]] = []
-
-    for index in range(24):
-        ears, hat = toppers[(index * 7) % len(toppers)]
-        avatar = BotAvatar(
-            shape=shapes[(index * 5) % len(shapes)],
-            color=colors[(index * 4) % len(colors)],
-            eyes=eyes_options[(index * 3) % len(eyes_options)],
-            mouth=mouth_options[(index * 5 + 1) % len(mouth_options)],
-            glasses=glasses[(index * 3) % len(glasses)] if index % 3 == 0 else None,
-            ears=ears,
-            hat=hat,
-            extra=extras[(index * 2) % len(extras)],
-        )
-        gallery.append(
-            (" ".join(value for value in avatar.model_dump(mode="json").values() if value)[:34], avatar)
-        )
-
-    sheet(path=output / "gallery.png", items=gallery, columns=6)
 
 
 if __name__ == "__main__":

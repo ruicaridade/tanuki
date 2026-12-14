@@ -1,20 +1,31 @@
 from decimal import Decimal
 from enum import StrEnum
 
+from fastapi import APIRouter
+
 from tanuki.app import Tanuki
-from tanuki.lib.models import ModelPrice
-from tanuki.plugins.bedrock.choices import BedrockChoice, ReasoningStyle
+from tanuki.lib.models import LongContextPrice, ModelPrice
+from tanuki.plugins.archive.plugin import S3ArchivePlugin
+from tanuki.plugins.bedrock.choices import ASTRA_6_3_PROFILE, BedrockChoice, ReasoningStyle
 from tanuki.plugins.bedrock.plugin import BedrockPlugin
 from tanuki.plugins.browser.plugin import BrowserPlugin
+from tanuki.plugins.cloudflare_access.plugin import CloudflareAccessPlugin
+from tanuki.plugins.cloudflare_access.schema import AccessSettings
 from tanuki.plugins.code_interpreter.plugin import CodeInterpreterPlugin
+from tanuki.plugins.dashboard.plugin import DashboardPlugin
 from tanuki.plugins.datadog.plugin import DatadogPlugin
 from tanuki.plugins.github.plugin import GithubPlugin
 from tanuki.plugins.google_drive.plugin import GoogleDrivePlugin
+from tanuki.plugins.google_drive.router import router as drive_management
 from tanuki.plugins.linear.plugin import LinearPlugin
 from tanuki.plugins.memory.plugin import MemoryPlugin
 from tanuki.plugins.oidc.plugin import OidcPlugin
+from tanuki.plugins.schedules.plugin import SchedulesPlugin
 from tanuki.plugins.sentry.plugin import SentryPlugin
-from tanuki.plugins.slack.plugin import SlackPlugin
+from tanuki.plugins.skill_packages.plugin import SkillPackagesPlugin
+from tanuki.plugins.skill_packages.plugin import router as skill_management
+from tanuki.plugins.slack.plugin import SlackPlugin, get_slack
+from tanuki.plugins.slack.router import management_router as slack_management
 from tanuki.schema.bot import BotModelAlternative, BotThinking
 
 
@@ -23,7 +34,8 @@ class BedrockModelName(StrEnum):
     CLAUDE_SONNET = "Claude Sonnet 5.5"
     CLAUDE_HAIKU = "Claude Haiku 5.5"
     AMAZON_ERGO = "Amazon Ergo"
-    GPT_ASTRA = "GPT-6.2 Astra"
+    GPT_ASTRA = "GPT-6.3 Astra"
+    GPT_ASTRA_6_2 = "GPT-6.2 Astra"
     GPT_SOL = "GPT-6.2 Sol"
     GROK = "Grok 4.7"
     GLM = "GLM 5.4"
@@ -68,10 +80,7 @@ MODELS = (
         alternatives=(
             BotModelAlternative(
                 name=BedrockModelName.GPT_ASTRA,
-                difference=(
-                    "Similar top tier and stronger on professional documents, spreadsheets "
-                    "and science, but about twice the price."
-                ),
+                difference="An OpenAI option for document review, spreadsheets and technical analysis.",
             ),
             BotModelAlternative(
                 name=BedrockModelName.KIMI,
@@ -122,27 +131,50 @@ MODELS = (
         ),
     ),
     BedrockChoice(
-        model_id="global.openai.gpt-6.2-astra",
+        model_id="global.openai.gpt-6.3-astra",
         name=BedrockModelName.GPT_ASTRA,
         reasoning=ReasoningStyle.REASONING,
-        efforts={BotThinking.FAST: "medium", BotThinking.DEEP: "xhigh"},
-        summary=(
-            "OpenAI's flagship for hard professional work: documents, financial models, legal "
-            "drafting and science. The most expensive model here."
+        profile=ASTRA_6_3_PROFILE,
+        price=ModelPrice(
+            input=Decimal("8"),
+            output=Decimal("40"),
+            cache_read=Decimal("0.40"),
+            cache_write=Decimal("10"),
+            long_context=LongContextPrice(
+                above_input_tokens=272_000,
+                price=ModelPrice(
+                    input=Decimal("16"),
+                    output=Decimal("60"),
+                    cache_read=Decimal("0.80"),
+                    cache_write=Decimal("20"),
+                ),
+            ),
         ),
-        best_for=("Bots that produce professional deliverables or do scientific and technical analysis."),
+        summary=(
+            "OpenAI's reasoning model for complex work across text and images, with a "
+            "1.05 million token context window."
+        ),
+        best_for="Contract review, financial analysis, coding and tasks that combine many sources.",
         alternatives=(
             BotModelAlternative(
                 name=BedrockModelName.CLAUDE_OPUS,
-                difference="Stronger at coding and long agentic work and about half the price.",
+                difference="An Anthropic option for long coding tasks and careful writing.",
             ),
             BotModelAlternative(
                 name=BedrockModelName.GPT_SOL,
-                difference=(
-                    "Matches it on coding at a quarter of the price; escalate to Astra only "
-                    "for professional and science work."
-                ),
+                difference="A lower-cost OpenAI option for everyday writing and coding.",
             ),
+        ),
+    ),
+    BedrockChoice(
+        model_id="global.openai.gpt-6.2-astra",
+        name=BedrockModelName.GPT_ASTRA_6_2,
+        reasoning=ReasoningStyle.REASONING,
+        deprecated=True,
+        summary="Previous Astra release retained for existing bots.",
+        best_for="Keeping existing workflows on their original model.",
+        alternatives=(
+            BotModelAlternative(name=BedrockModelName.GPT_ASTRA, difference="Current Astra release."),
         ),
     ),
     BedrockChoice(
@@ -150,7 +182,7 @@ MODELS = (
         name=BedrockModelName.GPT_SOL,
         reasoning=ReasoningStyle.REASONING,
         efforts={BotThinking.FAST: "medium", BotThinking.DEEP: "xhigh"},
-        summary=("OpenAI's everyday model, within a point of Astra on coding at a quarter of the price."),
+        summary="OpenAI's everyday model for writing, coding and working with tools.",
         best_for="Coding, writing and agent loops, especially for people who prefer GPT.",
         alternatives=(
             BotModelAlternative(
@@ -235,10 +267,23 @@ MODELS = (
 
 def build_tanuki() -> Tanuki:
     tanuki = Tanuki()
+    if tanuki.settings.archive_bucket is not None:
+        tanuki.register(plugin=S3ArchivePlugin(bucket=tanuki.settings.archive_bucket))
+
+    if application := AccessSettings().cloudflare_access:
+        tanuki.register(plugin=CloudflareAccessPlugin(application=application))
+
     tanuki.register(plugin=OidcPlugin())
+    slack = APIRouter(prefix="/slack")
+    slack.include_router(slack_management(services=get_slack))
+    packages = APIRouter(prefix="/skill_packages")
+    packages.include_router(skill_management)
+    tanuki.register(plugin=DashboardPlugin(management=(slack, drive_management, packages)))
     tanuki.register(plugin=BedrockPlugin(models=MODELS))
     tanuki.register(plugin=CodeInterpreterPlugin(internet=True))
     tanuki.register(plugin=MemoryPlugin())
+    tanuki.register(plugin=SchedulesPlugin())
+    tanuki.register(plugin=SkillPackagesPlugin())
     tanuki.register(plugin=SlackPlugin())
     tanuki.register(plugin=BrowserPlugin())
     tanuki.register(plugin=DatadogPlugin())

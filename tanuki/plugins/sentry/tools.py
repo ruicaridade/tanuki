@@ -7,6 +7,7 @@ from tanuki.plugins.sentry.events import (
     SentryIssueStatusChanged,
     SentryNoteAdded,
 )
+from tanuki.plugins.sentry.proto import SentryReadProtocol, SentryWriteProtocol
 from tanuki.plugins.sentry.schema import (
     PLUGIN_NAME,
     SentryEventDetail,
@@ -23,14 +24,14 @@ from tanuki.plugins.sentry.schema import (
     SentryNoteDetail,
     SentryProjectListItem,
 )
-from tanuki.plugins.sentry.service import SentryService
 from tanuki.tools.base import Tool, ToolContext, tool
 
 
 class SentryReadTool(Tool):
+    external_write = False
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, service: SentryService) -> None:
+    def __init__(self, service: SentryReadProtocol) -> None:
         self.service = service
 
     @tool("List the Sentry projects you can see.")
@@ -63,7 +64,7 @@ class SentryReadTool(Tool):
 class SentryWriteTool(Tool):
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, service: SentryService, connection_id: UUID, organization: str) -> None:
+    def __init__(self, service: SentryWriteProtocol, connection_id: UUID, organization: str) -> None:
         self.service = service
         self.connection_id = connection_id
         self.organization = organization

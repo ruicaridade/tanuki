@@ -16,7 +16,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.secret import SecretUnreadableError
 from tanuki.lib.avatars import avatar_digest, render_avatar
 from tanuki.lib.clock import utc_now
+from tanuki.lib.events import EventSink, EventStore
 from tanuki.lib.prompts import render, template_environment
+from tanuki.lib.secrets import SecretSeal
 from tanuki.models.bot import Bot
 from tanuki.plugins.slack import queries as slack
 from tanuki.plugins.slack.errors import (
@@ -70,11 +72,10 @@ from tanuki.plugins.slack.files import (
 from tanuki.plugins.slack.models import SlackApp, SlackWorkspace
 from tanuki.plugins.slack.proto import (
     SlackApiProtocol,
-    SlackAppProtocol,
     SlackAppSyncProtocol,
     SlackIntakeProtocol,
+    SlackManagementProtocol,
     SlackMessengerProtocol,
-    SlackWorkspaceProtocol,
 )
 from tanuki.plugins.slack.schema import (
     INSTALLABLE_APP_STATUSES,
@@ -102,9 +103,8 @@ from tanuki.plugins.slack.schema import (
     SlackUrlVerification,
     SlackWorkspaceCreate,
 )
-from tanuki.proto import SubscriptionManageProtocol
+from tanuki.proto import SubscriptionManageProtocol, TurnHistoryProtocol
 from tanuki.queries import bot as bots
-from tanuki.queries import event as invocations
 from tanuki.queries import subscription as subscriptions
 from tanuki.queries import user as users
 from tanuki.schema.access import TurnInitiator
@@ -116,10 +116,9 @@ from tanuki.schema.subscription import (
     SubscriptionCreate,
     SubscriptionFilter,
     SubscriptionOperator,
+    SubscriptionOrigin,
 )
 from tanuki.schema.turn import TurnInput
-from tanuki.services.events import EventSink, EventStore
-from tanuki.services.secrets import SecretSeal
 
 EVENTS_PATH = "/events/slack"
 CALLBACK_PATH = "/plugins/slack/oauth/callback"
@@ -190,8 +189,7 @@ logger = logging.getLogger(__name__)
 
 
 class SlackService(
-    SlackWorkspaceProtocol,
-    SlackAppProtocol,
+    SlackManagementProtocol,
     SlackAppSyncProtocol,
     SlackIntakeProtocol,
     SlackMessengerProtocol,
@@ -207,6 +205,7 @@ class SlackService(
         store: EventStore,
         hop_limit: int,
         subscriptions: SubscriptionManageProtocol,
+        history: TurnHistoryProtocol,
     ) -> None:
         self.db = db
         self.api = api
@@ -216,6 +215,7 @@ class SlackService(
         self.store = store
         self.hop_limit = hop_limit
         self.subscriptions = subscriptions
+        self.history = history
 
     @override
     async def grant_workspace(self, grant: SlackWorkspaceCreate) -> SlackWorkspace:
@@ -453,7 +453,11 @@ class SlackService(
 
         for draft in self.default_subscriptions(team_id=team_id, bot_user_id=bot_user_id):
             await self.subscriptions.ensure_subscription(
-                bot=bot, draft=draft, created_by=SUBSCRIPTION_CREATOR, created_by_user_id=None
+                bot=bot,
+                draft=draft,
+                created_by=SUBSCRIPTION_CREATOR,
+                created_by_user_id=None,
+                origin=SubscriptionOrigin.SYSTEM,
             )
 
     @override
@@ -506,10 +510,7 @@ class SlackService(
     async def _verify_challenge(
         self, challenge: SlackUrlVerification, body: bytes, timestamp: str | None, signature: str | None
     ) -> SlackUrlVerification:
-        awaiting = await slack.list_slack_app_ids_awaiting_secret(db=self.db)
-        keys = [slack_app_key(slack_app_id=slack_app_id) for slack_app_id in awaiting]
-
-        if keys and await invocations.exists_running_invocation_key(db=self.db, keys=keys, now=utc_now()):
+        if await slack.exists_slack_app_awaiting_secret(db=self.db):
             return challenge
 
         for sealed in await slack.list_slack_app_signing_secrets(db=self.db):
@@ -634,6 +635,7 @@ class SlackService(
                 omitted=excerpt.omitted,
                 describe_size=describe_size,
             ),
+            steerable=not message.files,
         )
 
     @override
@@ -860,8 +862,9 @@ class SlackService(
 
         external_id = member_identity(team_id=message.team_id, user_id=message.user_id)
 
-        if await users.exists_identity(db=self.db, plugin=PLUGIN_NAME, external_id=external_id):
-            known = await users.get_identity(db=self.db, plugin=PLUGIN_NAME, external_id=external_id)
+        known = await users.find_identity(db=self.db, plugin=PLUGIN_NAME, external_id=external_id)
+
+        if known is not None:
             return TurnInitiator(user_id=known.user_id)
 
         email = await self._read_member_email(message=message)
@@ -1112,9 +1115,7 @@ class SlackService(
         return SlackThreadExcerpt(messages=root + recent, omitted=len(unseen) - len(root) - len(recent))
 
     async def _last_seen(self, bot_id: UUID, message: SlackMessageReceived) -> str | None:
-        turn = await self.store.find_last_turn(
-            db=self.db, bot_id=bot_id, conversation_key=message.conversation_key
-        )
+        turn = await self.history.find_last_turn(bot_id=bot_id, conversation_key=message.conversation_key)
 
         if turn is None:
             return None

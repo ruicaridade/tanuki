@@ -6,6 +6,7 @@ from tanuki.schema.events.base import Event
 
 class GithubCommitCreated(Event):
     type: ClassVar[str] = "github.commit.created"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("repository", "branch", "sha", "url")
 
     bot_id: UUID
     connection_id: UUID
@@ -17,6 +18,7 @@ class GithubCommitCreated(Event):
 
 class GithubPullRequestOpened(Event):
     type: ClassVar[str] = "github.pull_request.opened"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("repository", "number", "head", "base", "draft", "url")
 
     bot_id: UUID
     connection_id: UUID
@@ -30,6 +32,7 @@ class GithubPullRequestOpened(Event):
 
 class GithubReviewSubmitted(Event):
     type: ClassVar[str] = "github.review.submitted"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("repository", "number", "state", "url")
 
     bot_id: UUID
     connection_id: UUID
@@ -42,6 +45,7 @@ class GithubReviewSubmitted(Event):
 
 class GithubCommentCreated(Event):
     type: ClassVar[str] = "github.comment.created"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("repository", "number", "url")
 
     bot_id: UUID
     connection_id: UUID

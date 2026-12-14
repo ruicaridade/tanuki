@@ -4,12 +4,12 @@ from tanuki.lib.prompts import GEPPETTO_TEMPLATE, render
 from tanuki.models.bot import Bot
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.avatar import (
+    AvatarAnimal,
     AvatarColor,
     AvatarEyes,
     AvatarGlasses,
     AvatarHat,
     AvatarMouth,
-    AvatarShape,
     BotAvatar,
 )
 from tanuki.schema.bot import BotCreate
@@ -47,7 +47,7 @@ GEPPETTO = BuiltinBot(
             disconnect_bot=ConnectionTool.disconnect_bot.__name__,
         ),
         avatar=BotAvatar(
-            shape=AvatarShape.ROUND,
+            animal=AvatarAnimal.TANUKI,
             color=AvatarColor.COCOA,
             eyes=AvatarEyes.OPEN,
             mouth=AvatarMouth.SMILE,

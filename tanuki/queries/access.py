@@ -12,13 +12,13 @@ from tanuki.schema.access import BotAccessLevel
 GRANT_RELATIONS = (joinedload(BotGrant.user), joinedload(BotGrant.granter))
 
 
-async def get_bot_grant(db: AsyncSession, bot_id: UUID, user_id: UUID) -> BotGrant:
+async def find_bot_grant(db: AsyncSession, bot_id: UUID, user_id: UUID) -> BotGrant | None:
     result = await db.execute(
         select(BotGrant)
         .options(*GRANT_RELATIONS)
         .where(BotGrant.bot_id == bot_id, BotGrant.user_id == user_id),
     )
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
 async def exists_bot_grant(db: AsyncSession, bot_id: UUID, user_id: UUID) -> bool:
@@ -46,9 +46,9 @@ async def list_bot_owner_emails(db: AsyncSession, bot_id: UUID) -> Sequence[str]
     return result.scalars().all()
 
 
-async def list_granted_bot_ids(db: AsyncSession, user_id: UUID) -> Sequence[UUID]:
-    result = await db.execute(select(BotGrant.bot_id).where(BotGrant.user_id == user_id))
-    return result.scalars().all()
+async def list_bot_levels(db: AsyncSession, user_id: UUID) -> Sequence[tuple[UUID, BotAccessLevel]]:
+    result = await db.execute(select(BotGrant.bot_id, BotGrant.level).where(BotGrant.user_id == user_id))
+    return result.tuples().all()
 
 
 async def create_bot_grant(

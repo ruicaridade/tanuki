@@ -10,11 +10,11 @@ from pydantic_ai.messages import BinaryContent
 from pydantic_ai.workspaces import WorkspaceBackend
 
 from tanuki.errors.tool import ToolDefinitionError
+from tanuki.lib.events import EventSink
 from tanuki.models.bot import Bot
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.events.base import Event
 from tanuki.schema.tool import ToolImage, ToolNoInput
-from tanuki.services.events import EventSink
 
 CORE_PLUGIN = "tanuki"
 
@@ -37,6 +37,7 @@ class ToolDeclaration:
     description: str
     scope: ToolScope
     level: BotAccessLevel
+    external_write: bool | None
 
 
 DECLARATIONS: dict[ToolMethod, ToolDeclaration] = {}
@@ -49,11 +50,17 @@ class ToolContext:
     actor_id: str
     memory_actor_id: str
     initiator_user_id: UUID | None
+    participants: list[UUID | None]
     origin: Event | None
     origin_plugin: str | None
     connected: frozenset[str]
     events: EventSink
     workspace: WorkspaceBackend | None = None
+    operation_id: UUID | None = None
+
+    @property
+    def speaker_user_id(self) -> UUID | None:
+        return self.initiator_user_id if set(self.participants) == {self.initiator_user_id} else None
 
 
 @dataclass(frozen=True)
@@ -62,6 +69,7 @@ class ToolSpec:
     description: str
     scope: ToolScope
     level: BotAccessLevel
+    external_write: bool
     input_model: type[BaseModel]
     input_parameter: str | None
     context_parameter: str | None
@@ -71,7 +79,7 @@ class ToolSpec:
 class Tool:
     plugin: ClassVar[str] = CORE_PLUGIN
     grant: ClassVar[ToolGrant | None] = None
-    sequential: ClassVar[bool] = False
+    external_write: ClassVar[bool] = True
     specs: ClassVar[dict[str, ToolSpec]] = {}
 
     def __init_subclass__(cls) -> None:
@@ -113,9 +121,12 @@ def tool[Method: ToolMethod](
     description: str,
     scope: ToolScope = ToolScope.ALWAYS,
     level: BotAccessLevel = BotAccessLevel.USE,
+    external_write: bool | None = None,
 ) -> Callable[[Method], Method]:
     def register(method: Method) -> Method:
-        DECLARATIONS[method] = ToolDeclaration(description=description, scope=scope, level=level)
+        DECLARATIONS[method] = ToolDeclaration(
+            description=description, scope=scope, level=level, external_write=external_write
+        )
         return method
 
     return register
@@ -158,6 +169,9 @@ def _read_method(tool_type: type[Tool], name: str, method: ToolMethod) -> ToolSp
         description=declaration.description,
         scope=declaration.scope,
         level=declaration.level,
+        external_write=tool_type.external_write
+        if declaration.external_write is None
+        else declaration.external_write,
         input_model=input_model,
         input_parameter=input_parameter,
         context_parameter=context_parameter,

@@ -1,6 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
+from uuid import UUID
 
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 from pydantic import AfterValidator, Field, SecretStr, StringConstraints
@@ -44,7 +45,33 @@ class GoogleDriveCredential(Schema):
     ]
 
 
+class GoogleDriveNotifications(Schema):
+    topic: Annotated[
+        str, StringConstraints(pattern=r"^projects/[a-z0-9-]+/topics/[A-Za-z][A-Za-z0-9_.~%+-]+$")
+    ]
+    subscription: Annotated[
+        str, StringConstraints(pattern=r"^projects/[a-z0-9-]+/subscriptions/[A-Za-z][A-Za-z0-9_.~%+-]+$")
+    ]
+    audience: Annotated[str, StringConstraints(min_length=1, max_length=500)]
+    service_account: GoogleEmail
+
+
+class GoogleDriveWatchListItem(Schema):
+    subscription_id: UUID
+    state: str
+    expires_at: datetime | None
+
+
 class GoogleDriveSettings(Schema):
+    notifications: Annotated[
+        GoogleDriveNotifications | None,
+        Field(
+            description=(
+                "Optional replacement for polling. Use a dedicated Pub/Sub topic and push subscription, "
+                "with the push token audience and service account email"
+            )
+        ),
+    ] = None
     subject: Annotated[
         GoogleEmail | None,
         Field(
@@ -141,6 +168,7 @@ class GoogleSharedDriveListItem(Schema):
 
 
 class GoogleDriveFileListItem(Schema):
+    version: Annotated[str | None, Field(exclude=True)] = None
     id: str
     name: str
     mime_type: str
@@ -264,3 +292,21 @@ class GoogleDriveFileUpdate(Schema):
 class GoogleDriveCommentDetail(Schema):
     id: str
     file: GoogleDriveFileListItem
+
+
+class WordReplacement(Schema):
+    find: Annotated[str, StringConstraints(min_length=1, max_length=4000)]
+    replace: Annotated[str, StringConstraints(max_length=10000)]
+    occurrences: Annotated[int, Field(ge=1, le=100)] = 1
+
+
+class WordEdit(Schema):
+    path: Annotated[str, StringConstraints(min_length=1, max_length=500, pattern=r"(?i)\.docx$")]
+    replacements: Annotated[list[WordReplacement], Field(min_length=1, max_length=100)]
+    tracked: bool = True
+
+
+class WordEditDetail(Schema):
+    path: str
+    replacements: int
+    tracked: bool

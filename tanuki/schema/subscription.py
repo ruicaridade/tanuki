@@ -14,6 +14,12 @@ SubscriptionInstruction = Annotated[
 ]
 
 
+class SubscriptionOrigin(StrEnum):
+    USER = "user"
+    BOT = "bot"
+    SYSTEM = "system"
+
+
 class SubscriptionOperator(StrEnum):
     EQUALS = "equals"
     NOT_EQUALS = "not_equals"
@@ -51,6 +57,7 @@ class SubscriptionDetail(Schema):
     filter: SubscriptionFilter
     instruction: str | None
     delivery: TurnDelivery
+    origin: SubscriptionOrigin = SubscriptionOrigin.USER
     created_by: str
     expires_at: datetime | None
     created_at: datetime

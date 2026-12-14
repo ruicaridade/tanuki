@@ -2,8 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
 
-from tanuki.lib.database import Database
-from tanuki.lib.dependencies import CurrentUser, EditableBot, SubscriptionDep, UsableBot
+from tanuki.lib.dependencies import CurrentUser, Database, EditableBot, SubscriptionDep, UsableBot
 from tanuki.lib.dependencies import get_current_user as authenticate
 from tanuki.schema.error import ErrorDetail
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionDetail

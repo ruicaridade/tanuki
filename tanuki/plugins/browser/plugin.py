@@ -85,6 +85,6 @@ class BrowserPlugin(Plugin):
         finally:
             await session.close()
 
-    @hook(BotDeleted)
+    @hook(BotDeleted, name="forget_sessions")
     async def forget_sessions(self, event: BotDeleted, context: HookContext) -> None:
         await queries.delete_browser_sessions(db=context.db, bot_id=event.bot_id)

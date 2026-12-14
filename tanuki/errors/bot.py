@@ -44,7 +44,6 @@ class BotToolError(HttpError):
 
 
 class BotTurnError(TanukiError):
-    def __init__(self, reason: str, acted: bool) -> None:
+    def __init__(self, reason: str) -> None:
         super().__init__(f"the bot couldn't finish its turn: {reason}")
         self.reason = reason
-        self.acted = acted

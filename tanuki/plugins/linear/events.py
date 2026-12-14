@@ -6,6 +6,7 @@ from tanuki.schema.events.base import Event
 
 class LinearIssueCreated(Event):
     type: ClassVar[str] = "linear.issue.created"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("team", "identifier", "url")
 
     bot_id: UUID
     connection_id: UUID
@@ -17,6 +18,7 @@ class LinearIssueCreated(Event):
 
 class LinearIssueUpdated(Event):
     type: ClassVar[str] = "linear.issue.updated"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("team", "identifier", "url")
 
     bot_id: UUID
     connection_id: UUID
@@ -29,6 +31,7 @@ class LinearIssueUpdated(Event):
 
 class LinearCommentCreated(Event):
     type: ClassVar[str] = "linear.comment.created"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("issue", "url")
 
     bot_id: UUID
     connection_id: UUID

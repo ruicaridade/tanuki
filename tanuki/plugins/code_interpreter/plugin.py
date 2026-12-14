@@ -11,11 +11,12 @@ from tanuki.lib.plugin import SandboxPlugin
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.plugins.code_interpreter.service import CodeInterpreterProvisioner, CodeInterpreterSandbox
 from tanuki.plugins.code_interpreter.settings import CodeInterpreterSettings
+from tanuki.proto import WorkspaceProtocol
 
 
 class CodeInterpreterPlugin(SandboxPlugin):
     name: ClassVar[str] = "code_interpreter"
-    backend: CodeInterpreterSandbox | None = None
+    backend: WorkspaceProtocol | None = None
 
     def __init__(self, internet: bool = False) -> None:
         self.internet = internet
@@ -62,7 +63,7 @@ class CodeInterpreterPlugin(SandboxPlugin):
             )
             return await provisioner.ensure_public(name=settings.public_name)
 
-    def _started(self) -> CodeInterpreterSandbox:
+    def _started(self) -> WorkspaceProtocol:
         if self.backend is None:
             raise PluginRegistrationError(f"plugin {self.name!r} hasn't started")
 

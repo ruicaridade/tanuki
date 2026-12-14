@@ -23,3 +23,9 @@ class OidcClaims(Schema):
         extra = self.model_extra or {}
         value = extra.get(claim)
         return value if isinstance(value, str) and value.strip() else None
+
+
+class BrowserSignIn(Schema):
+    issuer: str
+    client_id: str
+    audience: str

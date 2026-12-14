@@ -14,6 +14,15 @@ async def get_bot(db: AsyncSession, name: str) -> Bot:
     return result.scalar_one()
 
 
+async def find_bot(db: AsyncSession, name: str) -> Bot | None:
+    result = await db.execute(select(Bot).where(Bot.name == name))
+    return result.scalar_one_or_none()
+
+
+async def find_bot_by_id(db: AsyncSession, bot_id: UUID) -> Bot | None:
+    return await db.get(Bot, bot_id)
+
+
 async def get_bot_by_id(db: AsyncSession, bot_id: UUID) -> Bot:
     result = await db.execute(select(Bot).where(Bot.id == bot_id))
     return result.scalar_one()

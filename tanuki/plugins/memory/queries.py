@@ -108,3 +108,43 @@ async def list_memory_messages(
 async def delete_memory_messages(db: AsyncSession, bot_id: UUID) -> None:
     await db.execute(delete(MemoryMessage).where(MemoryMessage.bot_id == bot_id))
     await db.flush()
+
+
+async def list_visible_messages(
+    *,
+    db: AsyncSession,
+    bot_id: UUID,
+    memory_actor_ids: Sequence[str],
+    search: str,
+    conversation: str | None,
+    before: UUID | None,
+    limit: int,
+) -> Sequence[MemoryMessage]:
+    statement = (
+        select(MemoryMessage)
+        .options(
+            load_only(
+                MemoryMessage.id,
+                MemoryMessage.session_id,
+                MemoryMessage.position,
+                MemoryMessage.role,
+                MemoryMessage.text,
+                MemoryMessage.created_at,
+            )
+        )
+        .where(
+            MemoryMessage.bot_id == bot_id,
+            MemoryMessage.memory_actor_id.in_(memory_actor_ids),
+            MemoryMessage.text != "",
+        )
+    )
+    if search:
+        statement = statement.where(
+            MemoryMessage.search.bool_op("@@")(func.websearch_to_tsquery(SEARCH_CONFIG, search))
+        )
+    if conversation is not None:
+        statement = statement.where(MemoryMessage.session_id == conversation)
+    if before is not None:
+        statement = statement.where(MemoryMessage.id < before)
+    result = await db.execute(statement.order_by(MemoryMessage.id.desc()).limit(limit))
+    return result.scalars().all()

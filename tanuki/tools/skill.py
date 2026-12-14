@@ -17,7 +17,7 @@ from tanuki.tools.base import Tool, ToolContext, tool
 
 
 class SkillTool(Tool):
-    sequential = True
+    external_write = False
 
     def __init__(self, skills: BotSkillProtocol) -> None:
         self.skills = skills

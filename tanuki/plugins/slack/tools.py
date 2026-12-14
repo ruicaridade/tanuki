@@ -27,13 +27,14 @@ class SlackTool(Tool):
         "Post a message to a Slack channel or thread you're subscribed to. Your reply already goes where the "
         "message you're answering came from, so use this only to post somewhere else.",
         scope=ToolScope.CONNECTED,
+        external_write=False,
     )
     async def send_slack_message(self, context: ToolContext, draft: SlackMessageCreate) -> SlackMessageQueued:
         requested = await self.messenger.plan_message(
             bot=context.bot,
             draft=draft,
             origin=context.origin,
-            initiator_user_id=context.initiator_user_id,
+            initiator_user_id=context.speaker_user_id,
         )
         await context.events.emit(event=requested)
         return SlackMessageQueued(
@@ -53,6 +54,7 @@ class SlackTool(Tool):
 
 
 class SlackAppTool(Tool):
+    external_write = False
     plugin: ClassVar[str] = PLUGIN_NAME
     grant: ClassVar[ToolGrant | None] = ToolGrant.BOT_BUILDER
 
@@ -72,7 +74,8 @@ class SlackAppTool(Tool):
     )
     async def connect_slack_app(self, context: ToolContext, request: SlackBotAppCreate) -> SlackAppDetail:
         bot = await self.registry.get_bot(name=request.bot)
-        await self.access.require(bot=bot, user_id=context.initiator_user_id, level=BotAccessLevel.EDIT)
+        for user_id in context.participants:
+            await self.access.require(bot=bot, user_id=user_id, level=BotAccessLevel.EDIT)
 
         team_id = await self.apps.choose_team(team_id=request.team_id, origin=context.origin)
         return await self.apps.connect_app(bot=bot, team_id=team_id, reply=_reply(context=context))
@@ -103,5 +106,5 @@ def _reply(context: ToolContext) -> SlackReply | None:
         team_id=origin.team_id,
         channel_id=origin.channel_id,
         thread_ts=origin.thread_root,
-        initiator_user_id=context.initiator_user_id,
+        initiator_user_id=context.speaker_user_id,
     )

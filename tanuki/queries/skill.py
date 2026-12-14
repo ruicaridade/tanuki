@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from uuid import UUID
 
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload
 
@@ -29,11 +29,6 @@ async def list_skills_with_content(db: AsyncSession, bot_id: UUID) -> Sequence[B
         .execution_options(populate_existing=True)
     )
     return result.unique().scalars().all()
-
-
-async def exists_skill(db: AsyncSession, bot_id: UUID, name: str) -> bool:
-    result = await db.execute(select(exists().where(BotSkill.bot_id == bot_id, BotSkill.name == name)))
-    return result.scalar_one()
 
 
 async def get_skill(db: AsyncSession, bot_id: UUID, name: str) -> BotSkill:
@@ -68,13 +63,6 @@ async def update_skill(
 async def delete_skill(db: AsyncSession, skill: BotSkill) -> None:
     await db.delete(skill)
     await db.flush()
-
-
-async def exists_skill_file(db: AsyncSession, skill_id: UUID, path: str) -> bool:
-    result = await db.execute(
-        select(exists().where(BotSkillFile.skill_id == skill_id, BotSkillFile.path == path))
-    )
-    return result.scalar_one()
 
 
 async def get_skill_file(db: AsyncSession, skill_id: UUID, path: str) -> BotSkillFile:

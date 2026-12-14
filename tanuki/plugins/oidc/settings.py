@@ -20,3 +20,6 @@ class OidcSettings(BaseSettings):
     email_cache_size: PositiveInt = 10_000
     leeway: PositiveFloat = 30
     request_timeout: PositiveFloat = 5
+    browser_client_id: (
+        Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] | None
+    ) = None

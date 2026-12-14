@@ -2,24 +2,28 @@ import inspect
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
 from typing import TYPE_CHECKING, ClassVar, override
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.hook import HookDefinitionError, HookRegistrationError
+from tanuki.lib.events import EventSink, EventStore
+from tanuki.lib.injection import bind_hook
+from tanuki.lib.queue import REACTIONS, SERIAL
 from tanuki.proto import EventMatchProtocol
 from tanuki.schema.events.base import Event
-from tanuki.schema.invocation import ConcurrencyKey, InvocationPlan
-from tanuki.services.events import EventSink, EventStore
+from tanuki.schema.events.tanuki import HookFailed
+from tanuki.schema.reaction import Reaction
 
 if TYPE_CHECKING:
+    from tanuki.lib.checkpoints import TurnJournal
     from tanuki.lib.runtime import TanukiRuntime
 
-DEFAULT_ATTEMPTS = 4
+MAX_HOOK_NAME = 200
 
-type KeyFunction = Callable[[Event], list[ConcurrencyKey]]
 type Predicate = Callable[[Event], bool]
+type Partition = Callable[[Event], str]
 type HookMethod = Callable[..., Awaitable[None]]
 type HookRun = Callable[[Event, HookContext], Awaitable[None]]
 
@@ -27,57 +31,43 @@ type HookRun = Callable[[Event, HookContext], Awaitable[None]]
 @dataclass(frozen=True)
 class Schedule:
     name: str
-    every: timedelta
-
-
-class Retry(Exception):
-    def __init__(self, reason: str, at: datetime | None = None) -> None:
-        super().__init__(reason)
-        self.reason = reason
-        self.at = at
-
-
-class Fail(Exception):
-    def __init__(self, reason: str) -> None:
-        super().__init__(reason)
-        self.reason = reason
+    cron: str
+    timezone: str | None = None
 
 
 @dataclass(frozen=True)
 class HookContext:
     db: AsyncSession
     event: Event
-    attempt: int
-    max_attempts: int
+    final_attempt: bool
     store: EventStore
     events: EventSink
-
-    @property
-    def final_attempt(self) -> bool:
-        return self.attempt >= self.max_attempts
+    journal: TurnJournal | None = None
+    operation_id: UUID | None = None
 
 
 @dataclass(frozen=True)
 class HookSpec:
+    name: str
     event_type: type[Event]
     when: Predicate | None
-    keys: KeyFunction | None
-    attempts: int
+    partition: Partition | None
+    external_write: bool
 
 
 @dataclass(frozen=True)
 class Hook:
     name: str
     run: HookRun
-    attempts: int = DEFAULT_ATTEMPTS
-    keys: KeyFunction | None = None
+    partition: Partition | None = None
+    queue: str | None = None
+    external_write: bool = False
 
-    def plan(self, event: Event) -> InvocationPlan:
-        return InvocationPlan(
-            handler=self.name,
-            keys=[] if self.keys is None else self.keys(event),
-            max_attempts=self.attempts,
-        )
+    def reaction(self, event: Event) -> Reaction:
+        if self.partition is None:
+            return Reaction(hook=self.name, queue=self.queue or REACTIONS, partition=None)
+
+        return Reaction(hook=self.name, queue=self.queue or SERIAL, partition=self.partition(event))
 
 
 @dataclass(frozen=True)
@@ -101,22 +91,30 @@ SPECS: dict[HookMethod, HookSpec] = {}
 def hook[Method: HookMethod, Matched: Event](
     event_type: type[Matched],
     *,
+    name: str,
+    external_write: bool = False,
     when: Callable[[Matched], bool] | None = None,
-    keys: Callable[[Matched], Sequence[ConcurrencyKey]] | None = None,
-    attempts: int = DEFAULT_ATTEMPTS,
+    partition: Callable[[Matched], str] | None = None,
 ) -> Callable[[Method], Method]:
     def matches(event: Event) -> bool:
         return isinstance(event, event_type) and (when is None or when(event))
 
-    def plan(event: Event) -> list[ConcurrencyKey]:
-        return list(keys(event)) if keys is not None and isinstance(event, event_type) else []
+    def partition_of(event: Event) -> str:
+        if partition is None or not isinstance(event, event_type):
+            raise HookDefinitionError(f"{event.type} can't be partitioned as {event_type.type}")
+
+        return partition(event)
 
     def declare(method: Method) -> Method:
+        if not name or method in SPECS:
+            raise HookDefinitionError("a method needs one named hook")
+
         SPECS[method] = HookSpec(
+            name=name,
             event_type=event_type,
+            external_write=external_write,
             when=matches if when is not None else None,
-            keys=plan if keys is not None else None,
-            attempts=attempts,
+            partition=partition_of if partition is not None else None,
         )
         return method
 
@@ -147,17 +145,14 @@ class Hooks:
             if spec is None:
                 continue
 
-            if len(inspect.signature(method).parameters) != len(("self", "event", "context")):
-                raise HookDefinitionError(f"{type(self).__name__}.{method_name} must take event and context")
-
             found.append(
                 Binding(
                     trigger=Trigger(event_type=spec.event_type, when=spec.when),
                     hook=Hook(
-                        name=f"{self.name}.{method_name}",
-                        run=getattr(self, method_name),
-                        attempts=spec.attempts,
-                        keys=spec.keys,
+                        name=f"{self.name}.{spec.name}",
+                        run=bind_hook(owner=self, method=getattr(self, method_name)),
+                        partition=spec.partition,
+                        external_write=spec.external_write,
                     ),
                 ),
             )
@@ -177,19 +172,30 @@ class DeclaredHooks(HookSource):
     def __init__(self) -> None:
         self.owners: set[str] = set()
         self.bindings: dict[str, Binding] = {}
-        self.schedules: dict[str, timedelta] = {}
+        self.schedules: list[Schedule] = []
 
     def add(self, hooks: Hooks) -> None:
         if hooks.name in self.owners:
             raise HookRegistrationError(f"hooks named {hooks.name!r} are already registered")
 
+        bindings = hooks.bindings()
+        names = [binding.hook.name for binding in bindings]
+        schedules = [schedule.name for schedule in (*self.schedules, *hooks.schedules)]
+
+        if any(len(name) > MAX_HOOK_NAME or name.startswith("subscription:") for name in names):
+            raise HookRegistrationError(f"invalid hook name in {hooks.name!r}")
+
+        if len(set(names)) != len(names) or self.bindings.keys() & set(names):
+            raise HookRegistrationError(f"duplicate hook in {hooks.name!r}")
+
+        if len(set(schedules)) != len(schedules):
+            raise HookRegistrationError(f"duplicate schedule in {hooks.name!r}")
+
         self.owners.add(hooks.name)
+        self.schedules.extend(hooks.schedules)
 
-        for binding in hooks.bindings():
+        for binding in bindings:
             self.bindings[binding.hook.name] = binding
-
-        for schedule in hooks.schedules:
-            self.schedules[schedule.name] = schedule.every
 
     @override
     async def match(self, db: AsyncSession, event: Event) -> list[Hook]:
@@ -203,14 +209,15 @@ class DeclaredHooks(HookSource):
 
 class HookRegistry(EventMatchProtocol):
     def __init__(self, sources: Sequence[HookSource]) -> None:
-        self.sources = sources
+        self.sources = list(sources)
 
     @override
-    async def match(self, db: AsyncSession, event: Event) -> list[InvocationPlan]:
+    async def match(self, db: AsyncSession, event: Event) -> list[Reaction]:
         return [
-            matched.plan(event=event)
+            matched.reaction(event=event)
             for source in self.sources
             for matched in await source.match(db=db, event=event)
+            if not isinstance(event, HookFailed) or matched.name != event.hook
         ]
 
     def resolve(self, name: str) -> Hook | None:

@@ -8,6 +8,11 @@ from tanuki.plugins.google_drive.events import (
     GoogleDriveFileUpdated,
     GoogleDriveFileUploaded,
 )
+from tanuki.plugins.google_drive.proto import (
+    GoogleDriveReadProtocol,
+    GoogleDriveWatchProtocol,
+    GoogleDriveWriteProtocol,
+)
 from tanuki.plugins.google_drive.schema import (
     PLUGIN_NAME,
     GoogleDocCreate,
@@ -24,17 +29,31 @@ from tanuki.plugins.google_drive.schema import (
     GoogleDriveFileUpload,
     GoogleDriveSearch,
     GoogleDriveSearchDetail,
+    GoogleDriveWatchListItem,
     GoogleSharedDriveListItem,
+    WordEdit,
+    WordEditDetail,
 )
-from tanuki.plugins.google_drive.service import GoogleDriveService
 from tanuki.tools.base import Tool, ToolContext, tool
 
 
 class GoogleDriveReadTool(Tool):
+    external_write = False
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, service: GoogleDriveService) -> None:
+    def __init__(self, service: GoogleDriveReadProtocol) -> None:
         self.service = service
+
+    @tool(
+        "Edit a workspace DOCX into a new local copy. Specify exact plain text, replacement and expected "
+        "count (default one). Matches across styled runs, including tables and headers. Skips fields and "
+        "pending revisions. Use tracked=false to fill a template. Upload the result separately.",
+        external_write=True,
+    )
+    async def edit_word_copy(self, edit: WordEdit, context: ToolContext) -> WordEditDetail:
+        return await self.service.edit_word(
+            edit=edit, workspace=context.workspace, author=context.bot.display_name
+        )
 
     @tool("List the Google shared drives you can use.")
     async def list_google_shared_drives(self) -> list[GoogleSharedDriveListItem]:
@@ -80,10 +99,25 @@ class GoogleDriveReadTool(Tool):
         return await self.service.download(download=download, workspace=context.workspace)
 
 
+class GoogleDriveWatchTool(Tool):
+    external_write = False
+    plugin: ClassVar[str] = PLUGIN_NAME
+
+    def __init__(self, watches: GoogleDriveWatchProtocol) -> None:
+        self.watches = watches
+
+    @tool(
+        "Check which Drive subscriptions are active and when push subscriptions expire. "
+        "Polling starts after the first successful scan. STALE means recent scans have not succeeded."
+    )
+    async def list_google_drive_watches(self, context: ToolContext) -> list[GoogleDriveWatchListItem]:
+        return await self.watches.status(bot=context.bot)
+
+
 class GoogleDriveWriteTool(Tool):
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, service: GoogleDriveService, connection_id: UUID) -> None:
+    def __init__(self, service: GoogleDriveWriteProtocol, connection_id: UUID) -> None:
         self.service = service
         self.connection_id = connection_id
 
@@ -104,6 +138,7 @@ class GoogleDriveWriteTool(Tool):
                 file=_reference(file=uploaded),
                 folder=upload.folder,
                 uploaded_by=context.initiator_user_id,
+                source_id=context.origin.id if context.origin else None,
             )
         )
         return uploaded
@@ -119,6 +154,11 @@ class GoogleDriveWriteTool(Tool):
 
         await context.events.emit(
             event=GoogleDriveFileUpdated(
+                key=(
+                    f"{GoogleDriveFileUpdated.type}:{self.connection_id}:{updated.id}:{updated.version}"
+                    if updated.version is not None
+                    else None
+                ),
                 bot_id=context.bot.id,
                 connection_id=self.connection_id,
                 file=_reference(file=updated),
@@ -141,11 +181,16 @@ class GoogleDriveWriteTool(Tool):
                 document=_reference(file=document),
                 folder=create.folder,
                 created_by=context.initiator_user_id,
+                source_id=context.origin.id if context.origin else None,
             )
         )
         return document
 
-    @tool("Add a comment to a Google Drive file. Comment only when someone asks.")
+    @tool(
+        "Post a comment on the whole Google Drive file. It is visible to others with access and cannot "
+        "be anchored to a passage. Quote the relevant text or cite its location. Only post when the "
+        "user or saved workflow explicitly asks for comments on the file."
+    )
     async def add_google_drive_comment(
         self, comment: GoogleDriveCommentCreate, context: ToolContext
     ) -> GoogleDriveCommentDetail:

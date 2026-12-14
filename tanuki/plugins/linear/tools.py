@@ -25,7 +25,9 @@ class LinearTool(Tool):
 
     @tool("Create a Linear issue in a team, posted as you. Returns its identifier and URL.")
     async def create_linear_issue(self, draft: LinearIssueCreate, context: ToolContext) -> LinearIssueDetail:
-        issue = await self.issues.create_issue(draft=draft, author=self.author)
+        issue = await self.issues.create_issue(
+            draft=draft, author=self.author, operation_id=context.operation_id
+        )
 
         await context.events.emit(
             event=LinearIssueCreated(
@@ -66,7 +68,9 @@ class LinearTool(Tool):
     async def comment_on_linear_issue(
         self, draft: LinearCommentCreate, context: ToolContext
     ) -> LinearCommentDetail:
-        comment = await self.issues.comment(draft=draft, author=self.author)
+        comment = await self.issues.comment(
+            draft=draft, author=self.author, operation_id=context.operation_id
+        )
 
         await context.events.emit(
             event=LinearCommentCreated(

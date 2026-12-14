@@ -1,4 +1,5 @@
-from collections.abc import Mapping, Sequence
+import asyncio
+from collections.abc import Mapping
 from typing import override
 from uuid import UUID
 
@@ -6,9 +7,11 @@ from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.errors.base import TanukiError
 from tanuki.errors.connection import (
     BotConnectionExistsError,
     BotConnectionNotFoundError,
+    ConnectionCheckError,
     ConnectionExistsError,
     ConnectionInUseError,
     ConnectionInvalidError,
@@ -16,10 +19,12 @@ from tanuki.errors.connection import (
     IntegrationNotFoundError,
 )
 from tanuki.errors.identity import AdminRequiredError
+from tanuki.lib.events import EventSink
 from tanuki.lib.plugin import AnyIntegration
+from tanuki.lib.secrets import SecretSeal
 from tanuki.models.bot import Bot
 from tanuki.models.connection import BotConnection, Connection
-from tanuki.proto import ConnectionManageProtocol, ConnectionResolverProtocol
+from tanuki.proto import ConnectionProtocol, IdentityProtocol
 from tanuki.queries import connection as connections
 from tanuki.queries import user as users
 from tanuki.schema.connection import (
@@ -35,34 +40,29 @@ from tanuki.schema.connection import (
 )
 from tanuki.schema.events.bot import BotConnectionAssigned, BotConnectionUnassigned
 from tanuki.schema.events.connection import ConnectionCreated, ConnectionDeleted, ConnectionUpdated
-from tanuki.services.events import EventSink
-from tanuki.services.secrets import SecretSeal
 
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
 
 
-class ConnectionService(ConnectionManageProtocol, ConnectionResolverProtocol):
+class ConnectionService(ConnectionProtocol):
     def __init__(
         self,
         db: AsyncSession,
         events: EventSink,
         secrets: SecretSeal,
         integrations: Mapping[str, AnyIntegration],
-        admin_emails: Sequence[str],
+        identities: IdentityProtocol,
     ) -> None:
         self.db = db
         self.events = events
         self.secrets = secrets
         self.integrations = integrations
-        self.admins = frozenset(email.strip().lower() for email in admin_emails if email.strip())
+        self.identities = identities
 
     @override
     async def is_admin(self, user_id: UUID | None) -> bool:
-        if user_id is None or not await users.exists_user_id(db=self.db, user_id=user_id):
-            return False
-
-        person = await users.get_user(db=self.db, user_id=user_id)
-        return person.email in self.admins
+        person = None if user_id is None else await users.find_user(db=self.db, user_id=user_id)
+        return person is not None and self.identities.is_admin(user=person)
 
     @override
     async def require_admin(self, user_id: UUID | None) -> None:
@@ -75,17 +75,32 @@ class ConnectionService(ConnectionManageProtocol, ConnectionResolverProtocol):
 
     @override
     async def list_connections(self) -> list[ConnectionListItem]:
-        found = await connections.list_connections(db=self.db)
+        assignments: dict[tuple[str, str], list[str]] = {}
+        for plugin, name, bot in await connections.list_connections(db=self.db):
+            bots = assignments.setdefault((plugin, name), [])
+            if bot is not None:
+                bots.append(bot)
+
         return [
-            ConnectionListItem(
-                plugin=connection.plugin,
-                name=connection.name,
-                bots=list(
-                    await connections.list_connected_bot_names(db=self.db, connection_id=connection.id)
-                ),
-            )
-            for connection in found
+            ConnectionListItem(plugin=plugin, name=name, bots=bots)
+            for (plugin, name), bots in assignments.items()
         ]
+
+    @override
+    async def check_connection(self, plugin: str, name: str) -> None:
+        integration = self._integration(plugin=plugin)
+        connection = await self._find(plugin=plugin, name=name)
+
+        try:
+            async with asyncio.timeout(15):
+                await integration.check_connection(
+                    credential=integration.credential_model.model_validate_json(
+                        self.secrets.open(sealed=connection.credential)
+                    ),
+                    settings=integration.settings_model.model_validate(connection.settings),
+                )
+        except (TanukiError, TimeoutError, ValidationError) as error:
+            raise ConnectionCheckError() from error
 
     @override
     async def read_connection(self, plugin: str, name: str) -> ConnectionDetail:
@@ -148,6 +163,16 @@ class ConnectionService(ConnectionManageProtocol, ConnectionResolverProtocol):
                 plugin=plugin, field="settings", model=integration.settings_model, value=changes.settings
             )
         )
+        if changes.credential is None and any(
+            settings.get(field) != connection.settings.get(field)
+            for field in integration.credential_bound_fields
+        ):
+            raise ConnectionInvalidError(
+                plugin=plugin,
+                field="settings",
+                reason="provide new credentials when changing the provider address",
+            )
+
         updated = await connections.update_connection(
             db=self.db, connection=connection, credential=credential, settings=settings
         )
@@ -194,14 +219,15 @@ class ConnectionService(ConnectionManageProtocol, ConnectionResolverProtocol):
             plugin=plugin, field="bot settings", model=integration.bot_settings_model, value=request.settings
         )
 
-        if not await connections.exists_bot_connection(db=self.db, bot_id=bot.id, plugin=plugin):
+        held = await connections.find_bot_connection(db=self.db, bot_id=bot.id, plugin=plugin)
+
+        if held is None:
             created = await connections.create_bot_connection(
                 db=self.db, bot_id=bot.id, connection=connection, settings=settings, assigned_by=assigned_by
             )
             await self._assigned(bot=bot, connection=connection, previous=None, assigned_by=assigned_by)
             return _assignment_detail(assignment=created)
 
-        held = await connections.get_bot_connection(db=self.db, bot_id=bot.id, plugin=plugin)
         previous = held.connection_id
         unchanged = previous == connection.id and held.settings == settings
         updated = await connections.update_bot_connection(
@@ -243,10 +269,11 @@ class ConnectionService(ConnectionManageProtocol, ConnectionResolverProtocol):
 
     @override
     async def unassign(self, bot: Bot, plugin: str, unassigned_by: UUID | None) -> None:
-        if not await connections.exists_bot_connection(db=self.db, bot_id=bot.id, plugin=plugin):
+        held = await connections.find_bot_connection(db=self.db, bot_id=bot.id, plugin=plugin)
+
+        if held is None:
             raise BotConnectionNotFoundError(bot=bot.name, plugin=plugin)
 
-        held = await connections.get_bot_connection(db=self.db, bot_id=bot.id, plugin=plugin)
         connection_id = held.connection_id
         connection_name = held.connection.name
 
@@ -305,10 +332,12 @@ class ConnectionService(ConnectionManageProtocol, ConnectionResolverProtocol):
         return self.secrets.seal(value=JSON_OBJECT.dump_json(credential).decode())
 
     async def _find(self, plugin: str, name: str) -> Connection:
-        if not await connections.exists_connection(db=self.db, plugin=plugin, name=name):
+        connection = await connections.find_connection(db=self.db, plugin=plugin, name=name)
+
+        if connection is None:
             raise ConnectionNotFoundError(plugin=plugin, name=name)
 
-        return await connections.get_connection(db=self.db, plugin=plugin, name=name)
+        return connection
 
     async def _detail(self, connection: Connection) -> ConnectionDetail:
         return ConnectionDetail(

@@ -1,12 +1,11 @@
-from typing import Annotated, Protocol
+from collections.abc import Awaitable, Callable
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import RedirectResponse
-from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.database import Database
-from tanuki.lib.dependencies import EditableBot, EventSinkDep, UsableBot, get_admin_user
-from tanuki.plugins.slack.proto import SlackAppProtocol, SlackWorkspaceProtocol
+from tanuki.lib.dependencies import Database, EditableBot, UsableBot, get_admin_user
+from tanuki.plugins.slack.proto import SlackAppProtocol, SlackManagementProtocol, SlackWorkspaceProtocol
 from tanuki.plugins.slack.schema import (
     SlackAppCreate,
     SlackAppDetail,
@@ -15,26 +14,14 @@ from tanuki.plugins.slack.schema import (
     SlackWorkspaceDetail,
     SlackWorkspaceListItem,
 )
-from tanuki.plugins.slack.service import SlackService
 from tanuki.schema.error import ErrorDetail
-from tanuki.services.events import EventSink
 
 
-class SlackServiceFactory(Protocol):
-    def __call__(self, db: AsyncSession, events: EventSink) -> SlackService: ...
-
-
-def create_router(services: SlackServiceFactory) -> APIRouter:
+def management_router(services: Callable[..., Awaitable[SlackManagementProtocol]]) -> APIRouter:
     router = APIRouter(tags=["slack"])
 
-    def get_workspaces(db: Database, sink: EventSinkDep) -> SlackWorkspaceProtocol:
-        return services(db=db, events=sink)
-
-    def get_apps(db: Database, sink: EventSinkDep) -> SlackAppProtocol:
-        return services(db=db, events=sink)
-
-    workspaces_dependency = Annotated[SlackWorkspaceProtocol, Depends(get_workspaces)]
-    apps_dependency = Annotated[SlackAppProtocol, Depends(get_apps)]
+    workspaces_dependency = Annotated[SlackWorkspaceProtocol, Depends(services)]
+    apps_dependency = Annotated[SlackAppProtocol, Depends(services)]
 
     @router.put(
         "/workspaces",
@@ -81,23 +68,6 @@ def create_router(services: SlackServiceFactory) -> APIRouter:
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     @router.get(
-        "/oauth/callback",
-        response_class=RedirectResponse,
-        status_code=status.HTTP_303_SEE_OTHER,
-        responses={status.HTTP_400_BAD_REQUEST: {"model": ErrorDetail}},
-    )
-    async def finish_install(
-        state: str,
-        apps: apps_dependency,
-        db: Database,
-        code: str | None = None,
-        error: str | None = None,
-    ) -> RedirectResponse:
-        messages_url = await apps.install_app(state=state, code=code, error=error)
-        await db.commit()
-        return RedirectResponse(url=messages_url, status_code=status.HTTP_303_SEE_OTHER)
-
-    @router.get(
         "/bots/{name}/apps",
         responses={
             status.HTTP_403_FORBIDDEN: {"model": ErrorDetail},
@@ -124,5 +94,29 @@ def create_router(services: SlackServiceFactory) -> APIRouter:
         detail = await apps.connect_app(bot=bot, team_id=connection.team_id, reply=None)
         await db.commit()
         return detail
+
+    return router
+
+
+def create_router(services: Callable[..., Awaitable[SlackManagementProtocol]]) -> APIRouter:
+    router = management_router(services=services)
+    apps_dependency = Annotated[SlackAppProtocol, Depends(services)]
+
+    @router.get(
+        "/oauth/callback",
+        response_class=RedirectResponse,
+        status_code=status.HTTP_303_SEE_OTHER,
+        responses={status.HTTP_400_BAD_REQUEST: {"model": ErrorDetail}},
+    )
+    async def finish_install(
+        state: str,
+        apps: apps_dependency,
+        db: Database,
+        code: str | None = None,
+        error: str | None = None,
+    ) -> RedirectResponse:
+        messages_url = await apps.install_app(state=state, code=code, error=error)
+        await db.commit()
+        return RedirectResponse(url=messages_url, status_code=status.HTTP_303_SEE_OTHER)
 
     return router

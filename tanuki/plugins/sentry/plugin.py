@@ -40,6 +40,21 @@ class SentryPlugin(IntegrationPlugin[SentryCredential, SentrySettings, SentryBot
         self.timeout = timeout
         self.transport = transport
 
+    credential_bound_fields = ("base_url",)
+
+    def _client(self, credential: SentryCredential, settings: SentrySettings) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(
+            base_url=f"{str(settings.base_url).rstrip('/')}/{API_PATH}",
+            headers={"Authorization": f"Bearer {credential.token.get_secret_value()}"},
+            timeout=self.timeout,
+            transport=self.transport,
+        )
+
+    @override
+    async def check_connection(self, credential: SentryCredential, settings: SentrySettings) -> None:
+        async with self._client(credential=credential, settings=settings) as http:
+            await SentryClient(http=http, organization=settings.organization).list_projects()
+
     @asynccontextmanager
     @override
     async def integrate(
@@ -47,12 +62,7 @@ class SentryPlugin(IntegrationPlugin[SentryCredential, SentrySettings, SentryBot
     ) -> AsyncGenerator[PluginTurn]:
         settings = connection.settings
 
-        async with httpx2.AsyncClient(
-            base_url=f"{str(settings.base_url).rstrip('/')}/{API_PATH}",
-            headers={"Authorization": f"Bearer {connection.credential.token.get_secret_value()}"},
-            timeout=self.timeout,
-            transport=self.transport,
-        ) as http:
+        async with self._client(credential=connection.credential, settings=settings) as http:
             service = SentryService(
                 client=SentryClient(http=http, organization=settings.organization),
                 projects=connection.bot_settings.projects,

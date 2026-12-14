@@ -1,6 +1,7 @@
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
+from uuid import UUID
 
 from pydantic import Field, StringConstraints
 
@@ -49,3 +50,8 @@ class TranscriptExcerpt(Schema):
     conversation_id: str
     total: int
     lines: list[TranscriptLine]
+
+
+class MemoryListItem(TranscriptLine):
+    conversation_id: str
+    id: UUID

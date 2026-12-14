@@ -10,9 +10,9 @@ from tanuki.models.bot import Bot
 from tanuki.models.connection import BotConnection, Connection
 
 
-async def get_connection(db: AsyncSession, plugin: str, name: str) -> Connection:
+async def find_connection(db: AsyncSession, plugin: str, name: str) -> Connection | None:
     result = await db.execute(select(Connection).where(Connection.plugin == plugin, Connection.name == name))
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
 async def exists_connection(db: AsyncSession, plugin: str, name: str) -> bool:
@@ -20,9 +20,14 @@ async def exists_connection(db: AsyncSession, plugin: str, name: str) -> bool:
     return result.scalar_one()
 
 
-async def list_connections(db: AsyncSession) -> Sequence[Connection]:
-    result = await db.execute(select(Connection).order_by(Connection.plugin, Connection.name))
-    return result.scalars().all()
+async def list_connections(db: AsyncSession) -> Sequence[tuple[str, str, str | None]]:
+    result = await db.execute(
+        select(Connection.plugin, Connection.name, Bot.name)
+        .outerjoin(BotConnection, BotConnection.connection_id == Connection.id)
+        .outerjoin(Bot, Bot.id == BotConnection.bot_id)
+        .order_by(Connection.plugin, Connection.name, Bot.name)
+    )
+    return result.tuples().all()
 
 
 async def list_connected_bot_names(db: AsyncSession, connection_id: UUID) -> Sequence[str]:
@@ -68,13 +73,13 @@ async def delete_connection(db: AsyncSession, connection: Connection) -> None:
     await db.flush()
 
 
-async def get_bot_connection(db: AsyncSession, bot_id: UUID, plugin: str) -> BotConnection:
+async def find_bot_connection(db: AsyncSession, bot_id: UUID, plugin: str) -> BotConnection | None:
     result = await db.execute(
         select(BotConnection)
         .options(joinedload(BotConnection.connection))
         .where(BotConnection.bot_id == bot_id, BotConnection.plugin == plugin),
     )
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
 async def exists_bot_connection(db: AsyncSession, bot_id: UUID, plugin: str) -> bool:
@@ -104,14 +109,14 @@ async def create_bot_connection(
 ) -> BotConnection:
     assignment = BotConnection(
         bot_id=bot_id,
-        connection_id=connection.id,
+        connection=connection,
         plugin=connection.plugin,
         settings=settings,
         assigned_by=assigned_by,
     )
     db.add(assignment)
     await db.flush()
-    return await get_bot_connection(db=db, bot_id=bot_id, plugin=connection.plugin)
+    return assignment
 
 
 async def update_bot_connection(
@@ -121,13 +126,12 @@ async def update_bot_connection(
     settings: dict[str, JsonValue],
     assigned_by: UUID | None,
 ) -> BotConnection:
-    bot_id = assignment.bot_id
-    assignment.connection_id = connection.id
+    assignment.connection = connection
     assignment.settings = settings
     assignment.assigned_by = assigned_by
     await db.flush()
-    db.expire(assignment)
-    return await get_bot_connection(db=db, bot_id=bot_id, plugin=connection.plugin)
+    await db.refresh(assignment, attribute_names=["updated_at"])
+    return assignment
 
 
 async def delete_bot_connection(db: AsyncSession, assignment: BotConnection) -> None:

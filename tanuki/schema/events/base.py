@@ -8,14 +8,14 @@ from pydantic import ConfigDict, Field
 from tanuki.lib.clock import utc_now
 from tanuki.schema.base import Schema
 
-EVENT_TYPES: dict[str, type[Event]] = {}
-
 
 class Event(Schema):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     type: ClassVar[str]
+    trigger_fields: ClassVar[tuple[str, ...]] = ()
     store_unmatched: ClassVar[bool] = True
+    counts_as_hop: ClassVar[bool] = True
 
     id: UUID = Field(default_factory=uuid7)
     key: str | None = None
@@ -24,13 +24,6 @@ class Event(Schema):
     correlation_id: UUID | None = None
     trace_parent: str | None = None
     hops: int = 0
-
-    def __init_subclass__(cls) -> None:
-        super().__init_subclass__()
-        event_type = cls.__dict__.get("type")
-
-        if isinstance(event_type, str):
-            EVENT_TYPES[event_type] = cls
 
     @property
     def dedupe_key(self) -> str:
@@ -42,6 +35,8 @@ class Event(Schema):
 
 
 class Conversational(Event):
+    subscription_ids: frozenset[UUID] | None = None
+
     @property
     @abstractmethod
     def conversation_key(self) -> str: ...
@@ -57,7 +52,3 @@ class Conversational(Event):
     @property
     @abstractmethod
     def author_bot_id(self) -> UUID | None: ...
-
-
-def parse_event(event_type: str, payload: object) -> Event:
-    return EVENT_TYPES[event_type].model_validate(payload)

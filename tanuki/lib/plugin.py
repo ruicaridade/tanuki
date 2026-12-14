@@ -13,8 +13,9 @@ from pydantic_ai.toolsets import AbstractToolset
 from pydantic_ai.workspaces import WorkspaceBackend
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.errors.connection import ConnectionCheckError
 from tanuki.errors.plugin import PayloadTooLargeError
-from tanuki.lib.hooks import Hooks
+from tanuki.lib.hooks import Hooks, Schedule
 from tanuki.lib.models import BotModel, ModelChoice
 from tanuki.models.bot import Bot
 from tanuki.schema.access import TurnInitiator
@@ -22,10 +23,11 @@ from tanuki.schema.bot import BotThinking
 from tanuki.schema.connection import ConnectionTypeListItem, UnsealedConnection
 from tanuki.schema.events.base import Event
 from tanuki.schema.identity import VerifiedIdentity
-from tanuki.schema.subscription import SubscriptionFilter
+from tanuki.schema.subscription import SubscriptionCreate
 from tanuki.schema.turn import TurnInput
 
 if TYPE_CHECKING:
+    from tanuki.lib.events import EventSink
     from tanuki.lib.runtime import TanukiRuntime
     from tanuki.tools.base import Tool, ToolContext
 
@@ -36,6 +38,7 @@ class PluginTurn:
     toolsets: list[AbstractToolset[None]] = field(default_factory=list)
     instructions: str | None = None
     skills: list[Path] = field(default_factory=list)
+    skill_library: WorkspaceBackend | None = None
     environment: dict[str, str] = field(default_factory=dict)
     secrets: dict[str, str] = field(default_factory=dict)
     messages: list[ModelMessage] = field(default_factory=list)
@@ -48,6 +51,9 @@ class Plugin(Hooks):
     @asynccontextmanager
     async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
         yield
+
+    async def load_schedules(self, db: AsyncSession) -> Sequence[Schedule]:
+        return ()
 
     def routers(self) -> list[APIRouter]:
         return []
@@ -92,17 +98,31 @@ class IdentitySource(Plugin, ABC):
 
 class TurnSource(Plugin, ABC):
     @abstractmethod
-    async def compose_turn(self, db: AsyncSession, event: Event, bot: Bot) -> TurnInput: ...
+    async def compose_turn(self, db: AsyncSession, event: Event, bot: Bot) -> TurnInput | None: ...
 
     @abstractmethod
     async def initiator(self, db: AsyncSession, event: Event) -> TurnInitiator | None: ...
 
 
-class Observer(Plugin, ABC):
+class WorkflowDestination(Plugin, ABC):
+    target_hint: ClassVar[str]
+
     @abstractmethod
-    async def can_observe(
-        self, db: AsyncSession, bot: Bot, event_filter: SubscriptionFilter
-    ) -> str | None: ...
+    async def plan_delivery(
+        self, events: EventSink, bot: Bot, target: str, text: str, source: Event | None
+    ) -> Event | None: ...
+
+
+class Observer(Plugin, ABC):
+    supports_external_delivery: ClassVar[bool] = False
+
+    async def related_event(self, events: EventSink, event: Event, bot: Bot) -> Event | None:
+        return None
+
+    supports_origin_delivery: ClassVar[bool] = True
+
+    @abstractmethod
+    async def can_observe(self, db: AsyncSession, bot: Bot, draft: SubscriptionCreate) -> str | None: ...
 
 
 class SandboxPlugin(Plugin, ABC):
@@ -139,10 +159,16 @@ class IntegrationPlugin[Credential: BaseModel, Settings: BaseModel, BotSettings:
     settings_model: type[Settings]
     bot_settings_model: type[BotSettings]
 
+    credential_bound_fields: ClassVar[tuple[str, ...]] = ()
+
+    async def check_connection(self, credential: Credential, settings: Settings) -> None:
+        raise ConnectionCheckError()
+
     def describe(self) -> ConnectionTypeListItem:
         return ConnectionTypeListItem(
             plugin=self.name,
             description=self.description,
+            checkable=type(self).check_connection is not IntegrationPlugin.check_connection,
             credential_schema=self.credential_model.model_json_schema(),
             settings_schema=self.settings_model.model_json_schema(),
             bot_settings_schema=self.bot_settings_model.model_json_schema(),

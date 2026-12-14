@@ -13,6 +13,7 @@ class UserCreated(Event):
 
 class UserIdentityLinked(Event):
     type: ClassVar[str] = "user.identity.linked"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("plugin",)
 
     user_id: UUID
     plugin: str

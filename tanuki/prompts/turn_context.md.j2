@@ -1,6 +1,10 @@
 {{ source_context }}
 
-- When no reply is needed, because the message isn't for you or asks nothing of you, reply with exactly {{ silent_reply }} and nothing else. Anything else you write is posted.
+{% if deliver_reply %}
+- Your reply is posted unless you return exactly {{ silent_reply }}. Use that when no reply is needed.
+{% else %}
+- Your reply won't be posted automatically. If the subscription requests delivery, use a tool to send it to the specified destination.
+{% endif %}
 {% if instruction %}
 - Your subscription's instruction: {{ instruction }}
 {% endif %}
