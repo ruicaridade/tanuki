@@ -71,6 +71,14 @@ class GoogleDriveSyncCompleted(Event):
     targets: int
 
 
+class GoogleDrivePollFailed(Event):
+    type: ClassVar[str] = "google_drive.poll.failed"
+
+    connection_id: UUID
+    target_id: str
+    status_code: int | None
+
+
 class GoogleDriveNotificationReceived(Event):
     type: ClassVar[str] = "google_drive.notification.received"
     trigger_fields: ClassVar[tuple[str, ...]] = ("change", "file_id")
@@ -78,6 +86,7 @@ class GoogleDriveNotificationReceived(Event):
     connection_id: UUID
     change: str
     file_id: str
+    polled_subscriptions: frozenset[UUID] | None = None
     resource_id: str | None = None
     comment_id: str | None = None
 
@@ -201,3 +210,10 @@ DRIVE_CHANGES: dict[str, type[GoogleDriveChange]] = {
     "google.workspace.drive.permission.v3.deleted": GoogleDrivePermissionDeleted,
 }
 WORKSPACE_TYPES = {event.type: name for name, event in DRIVE_CHANGES.items()}
+
+POLL_TYPES = (
+    GoogleDriveFileCreated.type,
+    GoogleDriveFileMoved.type,
+    GoogleDriveFileModified.type,
+    GoogleDriveFileRenamed.type,
+)

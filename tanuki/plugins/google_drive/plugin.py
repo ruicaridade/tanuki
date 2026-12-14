@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.identity import UnauthenticatedError
 from tanuki.errors.plugin import PluginRegistrationError
+from tanuki.lib.clock import utc_now
 from tanuki.lib.events import EventSink
 from tanuki.lib.hooks import HookContext, Schedule, hook
 from tanuki.lib.injection import inject
@@ -38,6 +39,7 @@ from tanuki.plugins.google_drive.client import HTTP_LOGGER, GoogleQueryFilter
 from tanuki.plugins.google_drive.errors import GoogleDriveNotificationError
 from tanuki.plugins.google_drive.events import (
     DRIVE_CHANGES,
+    POLL_TYPES,
     WORKSPACE_TYPES,
     GoogleDocCreated,
     GoogleDriveChange,
@@ -45,6 +47,7 @@ from tanuki.plugins.google_drive.events import (
     GoogleDriveFileUpdated,
     GoogleDriveFileUploaded,
     GoogleDriveNotificationReceived,
+    GoogleDrivePollFailed,
     GoogleDriveSyncCompleted,
     GoogleDriveSyncRequested,
 )
@@ -77,6 +80,7 @@ from tanuki.schema.turn import TurnInput
 from tanuki.tools.base import Tool, ToolContext
 
 SYNC = "google_drive.watches"
+POLL = "google_drive.poll"
 BODY_LIMIT = 1024 * 1024
 
 PACKAGE = Path(__file__).resolve().parent
@@ -116,7 +120,10 @@ class GoogleDrivePlugin(
     name: ClassVar[str] = PLUGIN_NAME
     supports_origin_delivery: ClassVar[bool] = False
     supports_external_delivery: ClassVar[bool] = True
-    schedules: ClassVar[tuple[Schedule, ...]] = (Schedule(name=SYNC, cron="0 0 * * * *"),)
+    schedules: ClassVar[tuple[Schedule, ...]] = (
+        Schedule(name=SYNC, cron="0 0 * * * *"),
+        Schedule(name=POLL, cron="0 * * * * *"),
+    )
     http: httpx2.AsyncClient | None = None
     verifier: GooglePushVerifier | None = None
     description: ClassVar[str] = (
@@ -132,6 +139,7 @@ class GoogleDrivePlugin(
         GoogleDriveSyncRequested,
         GoogleDriveSyncCompleted,
         GoogleDriveNotificationReceived,
+        GoogleDrivePollFailed,
         *DRIVE_CHANGES.values(),
     )
     credential_model = GoogleDriveCredential
@@ -226,10 +234,6 @@ class GoogleDrivePlugin(
             ),
         )
 
-        if settings.notifications is None:
-            yield turn
-            return
-
         async with self._watches(db=db) as watches:
             tools.append(GoogleDriveWatchTool(watches=watches))
             yield turn
@@ -255,7 +259,7 @@ class GoogleDrivePlugin(
     @override
     async def can_observe(self, db: AsyncSession, bot: Bot, draft: SubscriptionCreate) -> str | None:
         async with self._watches(db=db) as watches:
-            return await watches.check(bot=bot, event_filter=draft.filter)
+            return await watches.check(bot=bot, event_filter=draft.filter, event_type=draft.event_type)
 
     @override
     async def compose_turn(self, db: AsyncSession, event: Event, bot: Bot) -> TurnInput | None:
@@ -312,10 +316,21 @@ class GoogleDrivePlugin(
     @hook(TanukiStarted, name="restore_watches")
     async def restore_watches(self, event: TanukiStarted, context: HookContext) -> None:
         await self._sync_all(context=context)
+        await self._poll(context=context)
 
     @hook(ScheduleFired, name="renew_watches", when=lambda event: event.name == SYNC)
     async def renew_watches(self, event: ScheduleFired, context: HookContext) -> None:
         await self._sync_all(context=context)
+
+    @hook(ScheduleFired, name="poll_files", when=lambda event: event.name == POLL)
+    async def poll_files(self, event: ScheduleFired, context: HookContext) -> None:
+        await self._poll(context=context)
+
+    async def _poll(self, context: HookContext) -> None:
+        for identifier in await queries.list_poll_connection_ids(
+            db=context.db, event_types=POLL_TYPES, now=utc_now()
+        ):
+            await self._request(context=context, connection_id=identifier)
 
     async def _sync_all(self, context: HookContext) -> None:
         for identifier in await queries.list_connection_ids(db=context.db):

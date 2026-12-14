@@ -107,8 +107,8 @@ class GoogleDriveWatchTool(Tool):
         self.watches = watches
 
     @tool(
-        "Check Google's watch state and renewal deadline for each of your Drive subscriptions. "
-        "A saved subscription can be waiting for Google to activate it."
+        "Check which Drive subscriptions are active and when push subscriptions expire. "
+        "Polling starts after the first successful scan. STALE means recent scans have not succeeded."
     )
     async def list_google_drive_watches(self, context: ToolContext) -> list[GoogleDriveWatchListItem]:
         return await self.watches.status(bot=context.bot)

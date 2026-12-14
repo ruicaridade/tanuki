@@ -124,8 +124,9 @@ export const ConnectionForm = ({
           <h3 className="font-semibold">Settings</h3>
           {provider.plugin === 'google_drive' && (
             <p className="text-sm leading-relaxed text-muted-foreground">
-              File and folder triggers need Drive event delivery. For bots that create or edit files,
-              turn off Read only and grant write access in Drive.
+              Tanuki checks watched files and folders every minute. Leave the delegated user blank to use
+              the service account directly. To create or edit files, turn off Read only and grant write
+              access in Drive.
             </p>
           )}
           <Fields

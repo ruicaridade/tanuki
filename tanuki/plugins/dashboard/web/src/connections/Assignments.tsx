@@ -237,11 +237,12 @@ const BoundOptions = (
         <div className="grid gap-2 rounded-lg border p-3 text-sm">
           <span>
             {detail.data.settings.read_only ? 'Read only' : 'Read and write'} ·{' '}
-            {detail.data.settings.notifications ? 'Event delivery configured' : 'Event delivery off'}
+            {detail.data.settings.notifications ? 'Google Workspace push' : 'Checks every minute'}
           </span>
           {!detail.data.settings.notifications && (
             <p className="text-muted-foreground">
-              Enable event delivery to use file or folder triggers.
+              File triggers work automatically. Comments, replies, approvals and permissions need Google
+              Workspace push.
             </p>
           )}
           <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>

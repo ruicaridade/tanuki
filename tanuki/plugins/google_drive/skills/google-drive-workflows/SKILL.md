@@ -9,7 +9,7 @@ Process existing files only for a requested check or backfill. For ongoing work,
 
 For folder arrivals, cover both creation and moves into the folder. For discussions, establish whether replies count. Choose the matching events from `list_event_types`.
 
-If Drive notifications are disabled or coverage is incomplete, explain the gap and offer a manual check or a signal in a supported channel. Wait for agreement before changing scope or trigger.
+With polling, the first scan establishes a baseline. Watch a folder for arrivals and a file or folder for moves, renames or edits. A file that leaves before the next scan may go unseen. Comments, replies, approvals and permission changes require push delivery. If coverage is incomplete, explain the gap before offering another trigger.
 
 ## Set up future runs
 

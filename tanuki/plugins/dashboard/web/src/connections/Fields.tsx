@@ -28,7 +28,7 @@ const names: Record<string, string> = {
   drives: 'Shared drive IDs',
   subject: 'Delegated user email',
   all_drives: 'Allow all drives',
-  notifications: 'Drive event delivery',
+  notifications: 'Use Google Workspace push instead of polling',
   read_only: 'Read only',
   env: 'Environment',
 }
