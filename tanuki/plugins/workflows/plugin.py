@@ -1,5 +1,8 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from dataclasses import replace
 from functools import partial
+from pathlib import Path
 from typing import override
 from uuid import UUID
 
@@ -8,25 +11,38 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.dependencies import AccessDep, BotRegistryDep, IdentityDep, SubscriptionDep
 from tanuki.lib.hooks import Hook, HookContext, HookSource, hook
-from tanuki.lib.injection import bind_hook
+from tanuki.lib.injection import bind_hook, inject
+from tanuki.lib.plugin import PluginTurn
 from tanuki.plugins.workflows import execution, queries, triggers
-from tanuki.plugins.workflows.dependencies import WorkflowCodeDep
+from tanuki.plugins.workflows.dependencies import WorkflowCodeDep, get_workflows
 from tanuki.plugins.workflows.events import (
     ActionRequested,
     StepCompleted,
     StepReady,
+    StepSkipped,
 )
 from tanuki.plugins.workflows.router import legacy_router, router
 from tanuki.plugins.workflows.source import WorkflowSource
+from tanuki.plugins.workflows.tools import WorkflowTool
 from tanuki.proto import BotRegistryProtocol, SubscriptionManageProtocol
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import BotDeleted, BotSubscriptionDeleted, BotTurnCompleted, BotTurnRequested
 from tanuki.schema.workflow import WorkflowReceiptMixin
+from tanuki.tools.base import ToolContext
 
 TRIGGER_PREFIX = "workflows.trigger:"
 
 
 class WorkflowsPlugin(WorkflowSource, HookSource):
+    @asynccontextmanager
+    @override
+    async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
+        async with inject(provider=get_workflows, runtime=self.runtime, events=context.events) as workflows:
+            yield PluginTurn(
+                tools=[WorkflowTool(db=db, workflows=workflows)],
+                skills=[Path(__file__).parent / "skills"],
+            )
+
     @override
     def routers(self) -> list[APIRouter]:
         return [router]
@@ -89,6 +105,10 @@ class WorkflowsPlugin(WorkflowSource, HookSource):
 
     @hook(StepCompleted, name="continue_workflow")
     async def continue_workflow(self, event: StepCompleted, context: HookContext, access: AccessDep) -> None:
+        await execution.advance(event=event, context=context, access=access)
+
+    @hook(StepSkipped, name="skip_workflow_branch")
+    async def skip_workflow_branch(self, event: StepSkipped, context: HookContext, access: AccessDep) -> None:
         await execution.advance(event=event, context=context, access=access)
 
     @hook(

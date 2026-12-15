@@ -1,4 +1,4 @@
-import type { WorkflowStep, Workspace } from './api'
+import type { ConnectionCondition, WorkflowStep, Workspace } from './api'
 import { roots, schedule, type Draft } from './workflow'
 
 export const hasResult = (step: WorkflowStep, draft: Draft, workspace: Workspace) => {
@@ -14,6 +14,48 @@ export const hasResult = (step: WorkflowStep, draft: Draft, workspace: Workspace
   return true
 }
 
+export type StepKind = Exclude<WorkflowStep['kind'], 'trigger'>
+export type Placement = {
+  parent?: WorkflowStep
+  child?: WorkflowStep
+  position?: Pick<WorkflowStep, 'x' | 'y'>
+}
+
+const canBranchFromTrigger = (draft: Draft, workspace: Workspace) =>
+  draft.trigger === schedule ||
+  workspace.triggers.some((t) => t.event_type === draft.trigger && t.scope) ||
+  !roots(draft.steps).length
+
+const hasTriggerInput = (draft: Draft, inputs: string[]) =>
+  draft.steps.some((s) => s.kind === 'trigger' && inputs.includes(s.id))
+
+export const stepKinds = (
+  draft: Draft,
+  workspace: Workspace,
+  { parent, child }: Placement = {},
+): StepKind[] => {
+  if (parent?.kind === 'trigger') {
+    return canBranchFromTrigger(draft, workspace) ? ['agent'] : []
+  }
+  if (parent && !hasResult(parent, draft, workspace)) {
+    return []
+  }
+  if (
+    child &&
+    (child.kind === 'trigger' ||
+      hasTriggerInput(draft, child.inputs) ||
+      (child.kind === 'output' && child.delivery === 'origin'))
+  ) {
+    return []
+  }
+  const trigger = workspace.triggers.find((t) => t.event_type === draft.trigger)
+  const kinds: StepKind[] = ['agent', 'output']
+  if (workspace.workflow_code && workspace.runners.length && trigger?.external_delivery) {
+    kinds.push('code')
+  }
+  return kinds
+}
+
 export const canConnect = (draft: Draft, workspace: Workspace, source: string, target: string) => {
   const parent = draft.steps.find((s) => s.id === source)
   const child = draft.steps.find((s) => s.id === target)
@@ -27,15 +69,9 @@ export const canConnect = (draft: Draft, workspace: Workspace, source: string, t
     return false
   }
   if (parent.kind === 'trigger') {
-    return (
-      child.kind === 'agent' &&
-      !child.inputs.length &&
-      (draft.trigger === schedule ||
-        workspace.triggers.some((t) => t.event_type === draft.trigger && t.scope) ||
-        !roots(draft.steps).length)
-    )
+    return child.kind === 'agent' && !child.inputs.length && canBranchFromTrigger(draft, workspace)
   }
-  if (draft.steps.some((s) => s.kind === 'trigger' && child.inputs.includes(s.id))) {
+  if (hasTriggerInput(draft, child.inputs)) {
     return false
   }
   const seen = new Set<string>()
@@ -51,20 +87,48 @@ export const canConnect = (draft: Draft, workspace: Workspace, source: string, t
   }
   return !reachesTarget(parent)
 }
+export type Connection = { source: string; target: string }
+type ConnectedStep = Exclude<WorkflowStep, { kind: 'trigger' }>
+const withCondition = (step: ConnectedStep, source: string, condition?: ConnectionCondition) => {
+  const rules = { ...step.input_conditions }
+  if (condition) {
+    return { ...step, input_conditions: { ...rules, [source]: condition } }
+  }
+  delete rules[source]
+  return { ...step, input_conditions: Object.keys(rules).length ? rules : undefined }
+}
+
+const removeInput = (step: WorkflowStep, source: string) =>
+  step.kind === 'trigger' || !step.inputs.includes(source)
+    ? step
+    : { ...withCondition(step, source), inputs: step.inputs.filter((id) => id !== source) }
+
+export const setCondition = (
+  steps: WorkflowStep[],
+  { source, target }: Connection,
+  condition?: ConnectionCondition,
+) =>
+  steps.map((step) =>
+    step.id === target && step.kind !== 'trigger' && step.inputs.includes(source)
+      ? withCondition(step, source, condition)
+      : step,
+  )
+
+export const disconnect = (steps: WorkflowStep[], { source, target }: Connection) =>
+  steps.map((step) => (step.id === target ? removeInput(step, source) : step))
+
 export const toggleInput = (steps: WorkflowStep[], source: string, target: string) =>
-  steps.map((s) => {
-    if (s.id !== target || s.kind === 'trigger') {
-      return s
+  steps.map((step) => {
+    if (step.id !== target || step.kind === 'trigger') {
+      return step
     }
-    return {
-      ...s,
-      inputs: s.inputs.includes(source) ? s.inputs.filter((id) => id !== source) : [...s.inputs, source],
-    }
+    return step.inputs.includes(source)
+      ? removeInput(step, source)
+      : { ...step, inputs: [...step.inputs, source] }
   })
+
 export const withoutStep = (steps: WorkflowStep[], id: string) =>
-  steps
-    .filter((s) => s.id !== id)
-    .map((s) => (s.kind === 'trigger' ? s : { ...s, inputs: s.inputs.filter((input) => input !== id) }))
+  steps.filter((step) => step.id !== id).map((step) => removeInput(step, id))
 
 const rowHeight = 600
 const columnWidth = 420

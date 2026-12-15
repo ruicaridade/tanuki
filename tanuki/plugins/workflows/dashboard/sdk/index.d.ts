@@ -31,26 +31,43 @@ export type Capabilities = {
 }
 export type Condition = { field: string; operator: string; value: string | boolean | null }
 type Position = { id: string; x: number; y: number }
-export type AgentStep = Position & {
+export type ConnectionCondition = {
+  operator:
+    | 'equals'
+    | 'not_equals'
+    | 'contains'
+    | 'starts_with'
+    | 'greater_than'
+    | 'less_than'
+    | 'at_least'
+    | 'at_most'
+    | 'exists'
+    | 'missing'
+    | 'otherwise'
+  field?: string | null
+  value?: string | number | boolean | null
+}
+type ConnectedStep = Position & {
+  inputs: string[]
+  input_conditions?: Record<string, ConnectionCondition>
+}
+export type AgentStep = ConnectedStep & {
   kind: 'agent'
   bot_id: string
   instruction: string
-  inputs: string[]
 }
-export type CodeStep = Position & {
+export type CodeStep = ConnectedStep & {
   kind: 'code'
   language: string
   policy: NonNullable<Capabilities['workflow_code']>
   source: string
-  inputs: string[]
 }
-export type OutputStep = Position & {
+export type OutputStep = ConnectedStep & {
   kind: 'output'
   delivery: 'activity' | 'notification' | 'origin' | 'plugin'
   plugin?: string
   target?: string
   title: string
-  inputs: string[]
 }
 export type WorkflowStep = (Position & { kind: 'trigger' }) | AgentStep | OutputStep | CodeStep
 export type Draft = {

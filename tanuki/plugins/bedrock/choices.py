@@ -39,7 +39,14 @@ class BedrockChoice(ModelChoice):
 
         match self.reasoning:
             case ReasoningStyle.OUTPUT_CONFIG:
-                return {"output_config": {"effort": effort}}
+                fields: dict[str, JsonValue] = {"output_config": {"effort": effort}}
+                if self.model_id.endswith("anthropic.claude-haiku-5-5"):
+                    fields["anthropic_beta"] = ["thinking-binding-controls-2026-08-01"]
+                    fields["thinking"] = {
+                        "type": "adaptive",
+                        "block_binding": {"prefix_mismatch_behavior": "drop_block"},
+                    }
+                return fields
             case ReasoningStyle.REASONING:
                 return {"reasoning": {"effort": effort}}
             case ReasoningStyle.REASONING_EFFORT:

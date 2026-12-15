@@ -30,7 +30,7 @@ class StepReady(Conversational):
     run_id: UUID
     step_id: str
     bot_id: UUID
-    result_ids: tuple[UUID, ...]
+    result_ids: tuple[UUID | None, ...]
     route: str
     trigger_type: str | None = None
     trigger_details: str | None = None
@@ -60,7 +60,14 @@ class ActionRequested(Event):
     type: ClassVar[str] = "dashboard.action.requested"
     step: WorkflowStepRun
     kind: Literal["code", "output"]
-    result_ids: tuple[UUID, ...]
+    result_ids: tuple[UUID | None, ...]
+
+
+class StepSkipped(Event):
+    activity: ClassVar[bool] = True
+    type: ClassVar[str] = "workflows.step.skipped"
+    bot_id: UUID
+    step: WorkflowStepRun
 
 
 class StepBlocked(Event):

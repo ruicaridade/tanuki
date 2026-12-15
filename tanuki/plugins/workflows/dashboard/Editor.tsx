@@ -29,7 +29,7 @@ import {
 import { go, href } from '@/navigation'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/ui/Notice'
-import { Step } from './Step'
+import { Step, type StepProps } from './Step'
 import {
   draftFor,
   roots,
@@ -40,18 +40,21 @@ import {
   matchesPolicy,
   type Draft,
 } from './workflow'
-import { arrange, hasResult, place } from './graph'
+import { ConnectionEditor } from './ConnectionEditor'
+import { arrange, hasResult, place, stepKinds, toggleInput, type Connection } from './graph'
 const Canvas = lazy(() => import('./Canvas').then((m) => ({ default: m.Canvas })))
 type Props = { workspace: Workspace; workflow?: Workflow }
 export const Editor = ({ workspace, workflow }: Props) => {
   const back = () =>
     workflow?.subscription.origin === WorkflowOrigin.Bot ? go('workflows', 'bot') : go('workflows')
-  const [draft, setDraft] = useState(() => {
+  const [baseline] = useState(() => {
     const initial = draftFor(workspace, workflow)
     return initial.steps.every((step) => step.x === 0 && step.y === 0)
       ? { ...initial, steps: arrange(initial.steps) }
       : initial
   })
+  const [draft, setDraft] = useState(baseline)
+  const [connection, editConnection] = useState<Connection>()
   const [revision, refit] = useState(0)
   const wide = useWideLayout()
   const [view, setView] = useState<boolean>()
@@ -60,10 +63,11 @@ export const Editor = ({ workspace, workflow }: Props) => {
   const primary = roots(draft.steps)[0]
   const bot = workspace.bots.find((b) => b.id === primary?.bot_id)
   const full = draft.steps.length >= 128
-  const add = (kind: Exclude<WorkflowStep['kind'], 'trigger'>, parent?: WorkflowStep) => {
+  const kinds = stepKinds(draft, workspace)
+  const add: StepProps['add'] = (kind, { parent, child, position: drop } = {}) => {
     const position = {
       id: 'step_' + crypto.getRandomValues(new Uint32Array(2)).join('_'),
-      ...place(draft.steps, parent),
+      ...(drop ?? place(draft.steps, parent)),
       inputs: parent ? [parent.id] : [],
     }
     let step: WorkflowStep
@@ -95,13 +99,17 @@ export const Editor = ({ workspace, workflow }: Props) => {
         delivery: draft.trigger === schedule || trigger?.scope ? 'notification' : 'activity',
       }
     }
-    update({ steps: [...draft.steps, step] })
-    refit((previous) => previous + 1)
+    const steps = [...draft.steps, step]
+    update({ steps: child ? toggleInput(steps, step.id, child.id) : steps })
+    if (!drop) {
+      refit((previous) => previous + 1)
+    }
     if (list) {
       requestAnimationFrame(() =>
         document.getElementById('step-' + step.id)?.scrollIntoView({ block: 'center' }),
       )
     }
+    return step.id
   }
   const trigger = workspace.triggers.find((t) => t.event_type === draft.trigger)
   const save = useMutation({
@@ -196,7 +204,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
       return run(bot, workflow.subscription.id)
     },
   })
-  const dirty = JSON.stringify(draft) !== JSON.stringify(draftFor(workspace, workflow))
+  const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
   useEffect(() => {
     if (!dirty || save.isSuccess) {
       return
@@ -227,7 +235,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
       window.removeEventListener('beforeunload', warn)
     }
   }, [dirty, save.isSuccess])
-  const props = { workspace, draft, update, add, full }
+  const props = { workspace, draft, update, add, full, editConnection }
   return (
     <>
       <div className="flex flex-wrap items-center gap-1 border-b bg-card p-2 sm:gap-2 sm:p-3 md:px-6">
@@ -261,7 +269,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
             <Send className="text-chart-3" />
             Add output
           </Button>
-          {workspace.workflow_code && trigger?.external_delivery && (
+          {kinds.includes('code') && (
             <Button size="sm" variant="ghost" disabled={full} onClick={() => add('code')}>
               <CodeXml className="text-chart-4" />
               Add code
@@ -347,6 +355,17 @@ export const Editor = ({ workspace, workflow }: Props) => {
       )}
       {workflow?.subscription.expires_at && (
         <p className="px-5 py-2">Expires {dateTime(workflow.subscription.expires_at)}</p>
+      )}
+      {connection && (
+        <ConnectionEditor
+          steps={draft.steps}
+          connection={connection}
+          close={() => editConnection(undefined)}
+          update={(steps) => {
+            update({ steps })
+            editConnection(undefined)
+          }}
+        />
       )}
       {list ? (
         <div className="grid grid-cols-1 [&>[data-slot=card]]:w-full [&>[data-slot=card]]:max-w-xl [&_.grip]:cursor-default [&_.grip>svg]:hidden [&_.grip>button]:ml-auto content-start justify-items-center gap-5 overflow-auto bg-sidebar p-4">

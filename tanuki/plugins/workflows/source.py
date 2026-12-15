@@ -15,6 +15,7 @@ from tanuki.plugins.workflows.events import (
     StepBlocked,
     StepCompleted,
     StepReady,
+    StepSkipped,
     WorkflowSaved,
 )
 from tanuki.queries.subscription import find_subscription
@@ -31,6 +32,7 @@ class WorkflowSource(TurnSource):
         WorkflowSaved,
         DraftDeleted,
         StepReady,
+        StepSkipped,
         ActionRequested,
         StepBlocked,
         StepCompleted,

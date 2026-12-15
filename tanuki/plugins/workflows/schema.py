@@ -3,12 +3,15 @@ from graphlib import CycleError, TopologicalSorter
 from typing import Annotated, Literal, Self
 from uuid import UUID
 
-from pydantic import Field, StringConstraints, model_validator
+from pydantic import Field, FiniteFloat, StringConstraints, model_validator
 
+from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.base import Schema
+from tanuki.schema.events.bot import TurnDelivery
 from tanuki.schema.subscription import (
     SubscriptionCreate,
     SubscriptionDetail,
+    SubscriptionFilter,
     SubscriptionInstruction,
     SubscriptionTypeListItem,
 )
@@ -69,7 +72,53 @@ class TriggerStep(Position):
     kind: Literal["trigger"]
 
 
+class ConnectionCondition(Schema):
+    operator: Literal[
+        "equals",
+        "not_equals",
+        "contains",
+        "starts_with",
+        "greater_than",
+        "less_than",
+        "at_least",
+        "at_most",
+        "exists",
+        "missing",
+        "otherwise",
+    ]
+    field: (
+        Annotated[str, StringConstraints(pattern=r"^(text|data(\.[a-zA-Z0-9_-]+)*)$", max_length=200)] | None
+    ) = None
+    value: Annotated[str, StringConstraints(max_length=500)] | bool | int | FiniteFloat | None = None
+
+    @model_validator(mode="after")
+    def validate_operand(self) -> Self:
+        if self.operator == "otherwise":
+            if self.field is not None or self.value is not None:
+                raise ValueError("Otherwise does not take a field or value.")
+            return self
+        if self.field is None:
+            raise ValueError("Choose a result field.")
+        if self.operator in {"exists", "missing"}:
+            if self.value is not None:
+                raise ValueError("Presence checks do not take a value.")
+        elif self.value is None or self.value == "":
+            raise ValueError("Enter a comparison value.")
+        elif self.operator in {"contains", "starts_with"} and not isinstance(self.value, str):
+            raise ValueError("Use text for this comparison.")
+        elif self.operator in {"greater_than", "less_than", "at_least", "at_most"} and (
+            isinstance(self.value, bool) or not isinstance(self.value, (int, float))
+        ):
+            raise ValueError("Use a number for this comparison.")
+        elif self.field == "text" and not isinstance(self.value, str):
+            raise ValueError("Compare result text with text.")
+        return self
+
+
 class ConnectedStep(Position):
+    input_conditions: dict[StepId, ConnectionCondition] = Field(
+        default_factory=dict, exclude_if=lambda value: not value
+    )
     inputs: Annotated[tuple[StepId, ...], Field(min_length=1, max_length=128)]
 
 
@@ -101,6 +150,23 @@ class WorkflowGraph(Schema):
     steps: Annotated[tuple[WorkflowStep, ...], Field(min_length=2, max_length=128)]
 
     @model_validator(mode="after")
+    def validate_conditions(self) -> Self:
+        fallbacks: set[str] = set()
+        for step in self.steps:
+            if isinstance(step, TriggerStep):
+                continue
+            if not step.input_conditions.keys() <= set(step.inputs):
+                raise ValueError("Conditions must belong to a connected input.")
+            if step.input_conditions and isinstance(step, OutputStep) and step.delivery == "origin":
+                raise ValueError("Direct replies cannot be conditional.")
+            for source, condition in step.input_conditions.items():
+                if condition.operator == "otherwise":
+                    if source in fallbacks:
+                        raise ValueError("Choose only one otherwise path per step.")
+                    fallbacks.add(source)
+        return self
+
+    @model_validator(mode="after")
     def validate_connections(self) -> Self:
         nodes = {step.id: step for step in self.steps}
         triggers = [step.id for step in self.steps if isinstance(step, TriggerStep)]
@@ -118,9 +184,9 @@ class WorkflowGraph(Schema):
                 if parent is None:
                     raise ValueError("Choose an existing input step.")
                 if isinstance(parent, TriggerStep) and (
-                    not isinstance(step, AgentStep) or len(step.inputs) != 1
+                    not isinstance(step, AgentStep) or len(step.inputs) != 1 or step.input_conditions
                 ):
-                    raise ValueError("Connect the trigger directly to an agent without other inputs.")
+                    raise ValueError("Connect the trigger to an agent with no other inputs or conditions.")
             graph.add(step.id, *step.inputs)
 
         try:
@@ -154,15 +220,60 @@ class WorkflowGraph(Schema):
     def children(self, step_id: str) -> list[AgentStep | CodeStep | OutputStep]:
         return [step for step in self.steps if not isinstance(step, TriggerStep) and step_id in step.inputs]
 
+    def without_positions(self) -> Self:
+        steps = tuple(step.model_copy(update={"x": 0, "y": 0}) for step in self.steps)
+        return self.model_copy(update={"steps": steps})
+
     def same_plan(self, other: Self) -> bool:
-        return [step.model_copy(update={"x": 0, "y": 0}) for step in self.steps] == [
-            step.model_copy(update={"x": 0, "y": 0}) for step in other.steps
-        ]
+        return self.without_positions() == other.without_positions()
+
+
+WorkflowTitle = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=90)]
+
+
+class WorkflowAgentOption(Schema):
+    id: UUID
+    name: str
+    access: BotAccessLevel
+
+
+class WorkflowAuthoringDetail(WorkflowCapabilities):
+    primary_bot_id: UUID
+    agents: list[WorkflowAgentOption]
+    connected_plugins: list[str]
+
+
+class WorkflowActivation(Schema):
+    draft_id: UUID
+
+
+class WorkflowPlan(Schema):
+    title: WorkflowTitle
+    event_type: Annotated[str, StringConstraints(max_length=100)]
+    filter: SubscriptionFilter
+    graph: WorkflowGraph
+    activate: bool = Field(default=False, strict=True)
+    expires_at: datetime | None = None
+
+    def workflow(self) -> WorkflowCreate:
+        reply = any(output.delivery == "origin" for output in self.graph.outputs)
+        return WorkflowCreate(
+            title=self.title,
+            graph=self.graph.without_positions(),
+            draft=not self.activate,
+            subscription=SubscriptionCreate(
+                event_type=self.event_type,
+                filter=self.filter,
+                instruction=self.graph.roots[0].instruction,
+                delivery=TurnDelivery.ORIGIN if reply else TurnDelivery.NONE,
+                expires_at=self.expires_at,
+            ),
+        )
 
 
 class WorkflowMetadata(Schema):
     graph: WorkflowGraph | None = None
-    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=90)]
+    title: WorkflowTitle
     positions: Annotated[
         list[Annotated[int, Field(ge=-100000, le=100000)]], Field(min_length=6, max_length=6)
     ] = Field(default_factory=lambda: [0, 80, 400, 0, 800, 80])

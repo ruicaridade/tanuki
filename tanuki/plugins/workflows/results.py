@@ -4,8 +4,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.events import EventStore
 from tanuki.lib.hooks import HookContext
-from tanuki.plugins.workflows import queries
-from tanuki.plugins.workflows.events import StepBlocked, StepCompleted, StepReady
+from tanuki.plugins.workflows import queries, routing
+from tanuki.plugins.workflows.events import StepBlocked, StepCompleted, StepReady, StepSkipped
+from tanuki.plugins.workflows.schema import ConnectedStep, WorkflowGraph
 from tanuki.schema.events.bot import BotTurnCompleted
 from tanuki.schema.workflow import WorkflowInput, WorkflowInvocation, WorkflowResult, WorkflowStepRun
 
@@ -39,15 +40,33 @@ async def block(context: HookContext, step: WorkflowStepRun, bot_id: UUID) -> No
 
 
 async def dependencies(
-    context: HookContext, step: WorkflowStepRun, inputs: tuple[str, ...]
-) -> tuple[UUID, ...] | None:
-    identifiers = []
-    for source in inputs:
+    context: HookContext, step: WorkflowStepRun, graph: WorkflowGraph, target: ConnectedStep
+) -> tuple[UUID | None, ...] | None:
+    identifiers: list[UUID | None] = []
+    for source in target.inputs:
         parent = WorkflowStepRun(workflow_id=step.workflow_id, run_id=step.run_id, step_id=source)
         marker = await context.store.find_event(db=context.db, key=parent.key(event_type=StepCompleted.type))
         if not isinstance(marker, StepCompleted):
-            return None
-        identifiers.append(marker.id if marker.step else marker.result_id)
+            skipped = await context.store.find_event(
+                db=context.db, key=parent.key(event_type=StepSkipped.type)
+            )
+            if not isinstance(skipped, StepSkipped):
+                return None
+            identifiers.append(None)
+            continue
+
+        identifier = marker.id if marker.step else marker.result_id
+        condition = target.input_conditions.get(source)
+        if condition is not None:
+            result = marker.result or await _result(
+                store=context.store, db=context.db, identifier=marker.result_id, parent=parent
+            )
+            if result is None:
+                return None
+            if not routing.matches(graph=graph, source=source, condition=condition, result=result):
+                identifiers.append(None)
+                continue
+        identifiers.append(identifier)
     return tuple(identifiers)
 
 
@@ -68,14 +87,16 @@ async def resolve(
     store: EventStore,
     db: AsyncSession,
     step: WorkflowStepRun,
-    result_ids: tuple[UUID, ...],
+    result_ids: tuple[UUID | None, ...],
     inputs: tuple[str, ...],
 ) -> WorkflowInvocation | None:
-    if len(result_ids) != len(inputs):
+    if len(result_ids) != len(inputs) or not any(result_ids):
         return None
     values: list[WorkflowInput] = []
     size = 0
     for source, identifier in zip(inputs, result_ids, strict=True):
+        if identifier is None:
+            continue
         parent = WorkflowStepRun(workflow_id=step.workflow_id, run_id=step.run_id, step_id=source)
         result = await _result(store=store, db=db, identifier=identifier, parent=parent)
         if result is None:

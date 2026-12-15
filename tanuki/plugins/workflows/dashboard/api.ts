@@ -4,7 +4,15 @@ import { request, base, keys as commonKeys, type Workspace as BaseWorkspace } fr
 import { useQuery } from '@tanstack/react-query'
 export const keys = { ...commonKeys, workflows: ['workflows'] }
 export type Workspace = BaseWorkspace & Capabilities
-export type { Capabilities, Condition, AgentStep, CodeStep, OutputStep, WorkflowStep } from './sdk'
+export type {
+  Capabilities,
+  Condition,
+  ConnectionCondition,
+  AgentStep,
+  CodeStep,
+  OutputStep,
+  WorkflowStep,
+} from './sdk'
 export enum WorkflowOrigin {
   User = 'user',
   Bot = 'bot',

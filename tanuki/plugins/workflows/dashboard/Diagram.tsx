@@ -31,6 +31,7 @@ export const Diagram = ({ workspace, draft }: Props) => {
                 d={`M${from.x} ${from.y} C${mid} ${from.y} ${mid} ${step.y} ${step.x} ${step.y}`}
                 className="fill-none stroke-muted-foreground/60"
                 strokeWidth={1.5}
+                strokeDasharray={step.input_conditions?.[input] ? '4 3' : undefined}
               />
             )
           }),
