@@ -39,6 +39,15 @@ class PersonalEvent(Event):
     user_id: UUID
 
 
+class ReplyReaction(Event):
+    store_unmatched: ClassVar[bool] = False
+    bot_id: UUID
+    request_id: UUID
+    actor_id: str
+    emoji: str
+    added: bool
+
+
 class Conversational(Event):
     subscription_ids: frozenset[UUID] | None = None
 

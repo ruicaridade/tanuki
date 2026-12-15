@@ -25,12 +25,20 @@ class TranscriptSearch(Schema):
     limit: Annotated[int, Field(ge=1, le=25)] = 10
 
 
+class ReactionDetail(Schema):
+    actor_id: str
+    emoji: str
+    added: bool
+    occurred_at: datetime
+
+
 class TranscriptMatch(Schema):
     conversation_id: str
     position: int
     role: TranscriptRole
     occurred_at: datetime
     excerpt: str
+    reactions: list[ReactionDetail]
 
 
 class TranscriptRead(Schema):
@@ -46,10 +54,14 @@ class TranscriptLine(Schema):
     text: str
 
 
+class TranscriptMessage(TranscriptLine):
+    reactions: list[ReactionDetail]
+
+
 class TranscriptExcerpt(Schema):
     conversation_id: str
     total: int
-    lines: list[TranscriptLine]
+    lines: list[TranscriptMessage]
 
 
 class MemoryListItem(TranscriptLine):

@@ -9,7 +9,7 @@ from pydantic import Field
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.base import Schema
-from tanuki.schema.events.base import Conversational, Event
+from tanuki.schema.events.base import Conversational, Event, ReplyReaction
 from tanuki.schema.workflow import WorkflowField, WorkflowReceiptMixin
 
 PLUGIN_NAME = "slack"
@@ -77,6 +77,10 @@ class SlackMessageReceived(Conversational):
     @override
     def author_bot_id(self) -> UUID | None:
         return self.posted_by_bot_id
+
+
+class SlackReactionChanged(ReplyReaction):
+    type: ClassVar[str] = "slack.reaction.changed"
 
 
 class SlackMessagePosted(Event, WorkflowReceiptMixin):
