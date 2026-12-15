@@ -1,4 +1,4 @@
-import { Slot } from '@/extensions/Slot'
+import { ExtensionSlot } from '@/extensions/ExtensionSlot'
 import { ListSkeleton } from '@/ui/Loading'
 import { PageSkeleton } from '@/PageSkeleton'
 import { ConnectionSkeleton, connectionLayout } from './ConnectionSkeleton'
@@ -39,17 +39,12 @@ import {
 } from './api'
 
 type PageProps = { workspace: Workspace; plugin?: string; name?: string }
-const Panels = ({ workspace, connection }: ConnectionProps) => (
-  <>
-    {extensionsFor(workspace).map(
-      ({ name, extension: { connectionPanel: Panel } }) =>
-        Panel && (
-          <Slot name={name} key={name} fallback={<ListSkeleton count={1} label="connection details" />}>
-            <Panel workspace={workspace} connection={connection} />
-          </Slot>
-        ),
-    )}
-  </>
+const Panels = (context: ConnectionProps) => (
+  <ExtensionSlot
+    name="connections.panels"
+    context={context}
+    loading={<ListSkeleton count={1} label="connection details" />}
+  />
 )
 const Settings = ({
   workspace,

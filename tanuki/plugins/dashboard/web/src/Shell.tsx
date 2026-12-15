@@ -1,3 +1,4 @@
+import { ExtensionSlot } from '@/extensions/ExtensionSlot'
 import { Slot } from '@/extensions/Slot'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { Search } from 'lucide-react'
@@ -94,14 +95,7 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
             {modifier} K
           </kbd>
         </Button>
-        {extensions.map(
-          ({ name, extension: { header: Header } }) =>
-            Header && (
-              <Slot name={name} key={name} fallback={null}>
-                <Header workspace={workspace} />
-              </Slot>
-            ),
-        )}
+        <ExtensionSlot name="dashboard.header" context={{ workspace }} />
         <Button
           variant="ghost"
           size="icon"

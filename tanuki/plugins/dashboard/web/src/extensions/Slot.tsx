@@ -1,6 +1,6 @@
 import { Component, Suspense, type ReactNode } from 'react'
 import { Notice } from '@/ui/Notice'
-type Props = { children: ReactNode; fallback?: ReactNode; name: string }
+type Props = { children: ReactNode; fallback?: ReactNode; onError?: ReactNode; name: string }
 export class Slot extends Component<Props, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() {
@@ -8,6 +8,9 @@ export class Slot extends Component<Props, { failed: boolean }> {
   }
   render() {
     if (this.state.failed) {
+      if (this.props.onError !== undefined) {
+        return this.props.onError
+      }
       return (
         <Notice
           error={new Error('Could not display ' + this.props.name + '.')}

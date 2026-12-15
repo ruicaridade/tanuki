@@ -2,7 +2,7 @@ import { Label } from '@/components/ui/label'
 import { SelectItem } from '@/components/ui/select'
 import { SelectField } from '@/ui/SelectField'
 import { Input } from '@/components/ui/input'
-import type { TriggerProps } from '@plugins/workflows/dashboard/extensions'
+import type { TriggerProps } from '@plugins/workflows/dashboard/sdk'
 import { DriveFolders } from './DriveFolders'
 export const DriveTarget = ({ draft, update, bot }: TriggerProps) => {
   const target = draft.conditions.find((c) => c.field === 'folder_id' || c.field === 'file_id')

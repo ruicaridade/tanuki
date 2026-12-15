@@ -28,14 +28,36 @@ export type SettingsProps = {
 }
 export type ConnectionProps = { workspace: Workspace; connection: Connection }
 type BotProps = { bot: Bot; workspace: Workspace }
+export interface SlotMap {
+  'dashboard.header': { workspace: Workspace }
+  'bots.profile.actions': BotProps
+  'connections.panels': ConnectionProps
+}
+
+export type Contribution<Context> = {
+  component: ComponentType<Context>
+  when?: (context: Context) => boolean
+  order?: number
+  mode?: 'append' | 'replace'
+}
+
+export type SlotProps<Name extends keyof SlotMap> = {
+  name: Name
+  context: SlotMap[Name]
+  children?: ReactNode
+  loading?: ReactNode
+}
+
+export function ExtensionSlot<Name extends keyof SlotMap>(props: SlotProps<Name>): ReactElement
+
 export interface DashboardExtension {
+  contributions?: {
+    [Name in keyof SlotMap]?: Contribution<SlotMap[Name]> | Contribution<SlotMap[Name]>[]
+  }
   visible?: (workspace: Workspace) => boolean
   pages?: Page[]
   commands?: (workspace: Workspace) => { group: string; items: Command[] }[]
-  header?: ComponentType<{ workspace: Workspace }>
-  botAction?: ComponentType<BotProps>
   botTab?: { title: string; component: ComponentType<BotProps>; visible?: (bot: Bot) => boolean }
-  connectionPanel?: ComponentType<ConnectionProps>
   connection?: {
     description: string
     list: () => Promise<{ name: string; subtitle: string }[]>

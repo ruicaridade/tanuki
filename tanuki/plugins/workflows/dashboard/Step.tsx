@@ -1,3 +1,4 @@
+import { ExtensionSlot } from '@/extensions/ExtensionSlot'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Card } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
@@ -44,8 +45,6 @@ export type StepProps = {
 export const Step = ({ step, workspace, draft, update, add, full }: StepProps) => {
   const [showInputs, setShowInputs] = useState(step.kind !== 'trigger' && !step.inputs.length)
   const trigger = workspace.triggers.find((t) => t.event_type === draft.trigger)
-  const TriggerEditor =
-    trigger && !trigger.scope && extensionFor(workspace, trigger.plugin)?.workflow?.trigger
   const scheduled = draft.trigger === schedule
   const automated = scheduled || trigger?.scope
   const bots = available(workspace)
@@ -197,32 +196,29 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                 </div>
               </details>
             )}
-            {TriggerEditor ? (
-              <TriggerEditor
-                draft={draft}
-                update={update}
-                bot={workspace.user.admin ? bot : undefined}
+            <ExtensionSlot
+              key={draft.trigger}
+              name="workflows.trigger.editor"
+              context={{ trigger, draft, update, bot: workspace.user.admin ? bot : undefined }}
+              loading={<Skeleton className="h-20 w-full" />}
+            >
+              <Conditions
+                trigger={trigger}
+                bots={bots}
+                workspace={workspace}
+                conditions={draft.conditions}
+                set={(conditions) => update({ conditions })}
               />
-            ) : (
-              <>
-                <Conditions
-                  trigger={trigger}
-                  bots={bots}
-                  workspace={workspace}
-                  conditions={draft.conditions}
-                  set={(conditions) => update({ conditions })}
-                />
-                {!trigger?.scope && (
-                  <Label className="flex cursor-pointer items-center gap-2 rounded-md p-1.5 text-xs hover:bg-muted">
-                    <Checkbox
-                      checked={draft.inConversation}
-                      onCheckedChange={(checked) => update({ inConversation: checked === true })}
-                    />
-                    Only in an active conversation
-                  </Label>
-                )}
-              </>
-            )}
+              {!trigger?.scope && (
+                <Label className="flex cursor-pointer items-center gap-2 rounded-md p-1.5 text-xs hover:bg-muted">
+                  <Checkbox
+                    checked={draft.inConversation}
+                    onCheckedChange={(checked) => update({ inConversation: checked === true })}
+                  />
+                  Only in an active conversation
+                </Label>
+              )}
+            </ExtensionSlot>
           </>
         )}
         {step.kind !== 'trigger' && (
@@ -396,26 +392,36 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
             </Label>
             {step.delivery === 'plugin' && step.plugin ? (
               <>
-                <Label>
-                  {label(step.plugin)} destination
-                  <Input
-                    value={step.target ?? ''}
-                    maxLength={500}
-                    onChange={(event) => replace({ ...step, target: event.target.value })}
-                  />
-                </Label>
-                <p>{workspace.destinations[step.plugin]}</p>
-                {action?.title_label && (
+                <ExtensionSlot
+                  key={step.plugin}
+                  name="workflows.output.editor"
+                  context={{
+                    step,
+                    bot: workspace.user.admin ? bot : undefined,
+                    update: (changes) => replace({ ...step, ...changes }),
+                  }}
+                >
                   <Label>
-                    {action.title_label}
+                    {label(step.plugin)} destination
                     <Input
-                      placeholder={draft.title}
-                      value={step.title}
-                      maxLength={200}
-                      onChange={(event) => replace({ ...step, title: event.target.value })}
+                      value={step.target ?? ''}
+                      maxLength={500}
+                      onChange={(event) => replace({ ...step, target: event.target.value })}
                     />
                   </Label>
-                )}
+                  <p>{workspace.destinations[step.plugin]}</p>
+                  {action?.title_label && (
+                    <Label>
+                      {action.title_label}
+                      <Input
+                        placeholder={draft.title}
+                        value={step.title}
+                        maxLength={200}
+                        onChange={(event) => replace({ ...step, title: event.target.value })}
+                      />
+                    </Label>
+                  )}
+                </ExtensionSlot>
                 {action?.requires_connection && bot && !bot.connections.includes(step.plugin) && (
                   <p className="text-destructive">
                     Connect {bot.display_name} to {label(step.plugin)} with write access before

@@ -1,4 +1,4 @@
-import { extensionsFor } from '@/extensions/registry'
+import { ExtensionSlot } from '@/extensions/ExtensionSlot'
 import { groups } from './groups'
 import { WorkflowSkeleton, workflowGrid } from './WorkflowSkeleton'
 import { PageSkeleton } from './PageSkeleton'
@@ -202,10 +202,7 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
           {execute.isSuccess && (
             <p role="status" className="mb-4">
               Run queued.{' '}
-              {extensionsFor(workspace).map(({ name, extension }) => {
-                const Action = extension.workflow?.runAction
-                return Action && <Action key={name} bot={execute.variables.bot} />
-              })}
+              <ExtensionSlot name="workflows.run.actions" context={{ bot: execute.variables.bot }} />
             </p>
           )}
           {!rows.length && !!category.length && <Notice>No matches in this tab.</Notice>}

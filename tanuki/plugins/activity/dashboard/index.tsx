@@ -15,19 +15,23 @@ export default {
       skeleton: PageSkeleton,
     },
   ],
-  workflow: {
-    runAction: ({ bot }) => (
-      <a className="text-primary underline" href={href('activity', 'turns', bot.id)}>
-        Follow in Activity
-      </a>
-    ),
+  contributions: {
+    'workflows.run.actions': {
+      component: ({ bot }) => (
+        <a className="text-primary underline" href={href('activity', 'turns', bot.id)}>
+          Follow in Activity
+        </a>
+      ),
+    },
+    'bots.profile.actions': {
+      component: ({ bot }) => (
+        <Button variant="outline" className="hidden @lg:inline-flex" asChild>
+          <a href={href('activity', 'turns', bot.id)}>
+            <Activity />
+            Activity
+          </a>
+        </Button>
+      ),
+    },
   },
-  botAction: ({ bot }) => (
-    <Button variant="outline" className="hidden @lg:inline-flex" asChild>
-      <a href={href('activity', 'turns', bot.id)}>
-        <Activity />
-        Activity
-      </a>
-    </Button>
-  ),
 } satisfies DashboardExtension

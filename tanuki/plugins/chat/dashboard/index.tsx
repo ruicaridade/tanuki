@@ -30,12 +30,16 @@ export default {
       })),
     },
   ],
-  botAction: ({ bot }) => (
-    <Button asChild>
-      <a href={href('chat', bot.name)}>
-        <MessageSquarePlus />
-        Chat
-      </a>
-    </Button>
-  ),
+  contributions: {
+    'bots.profile.actions': {
+      component: ({ bot }) => (
+        <Button asChild>
+          <a href={href('chat', bot.name)}>
+            <MessageSquarePlus />
+            Chat
+          </a>
+        </Button>
+      ),
+    },
+  },
 } satisfies DashboardExtension
