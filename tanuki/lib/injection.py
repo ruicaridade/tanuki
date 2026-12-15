@@ -1,5 +1,5 @@
 import inspect
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from functools import partial
 from types import SimpleNamespace
@@ -59,20 +59,26 @@ def _validate(dependencies: Dependant) -> None:
 
 @asynccontextmanager
 async def inject[Value](
-    provider: Callable[..., Awaitable[Value]], runtime: TanukiRuntime, events: EventSink
+    provider: Callable[..., Awaitable[Value]],
+    runtime: TanukiRuntime,
+    events: EventSink,
+    overrides: Mapping[Callable[..., object], Callable[..., object]] | None = None,
 ) -> AsyncGenerator[Value]:
     async def receive(value: Annotated[Value, Depends(provider)]) -> Value:
         return value
 
     dependencies = get_dependant(path="/", call=receive)
     _validate(dependencies=dependencies)
-    async with _solve(dependencies=dependencies, runtime=runtime, events=events) as solved:
+    async with _solve(dependencies=dependencies, runtime=runtime, events=events, local=overrides) as solved:
         yield cast(Value, solved.values["value"])
 
 
 @asynccontextmanager
 async def _solve(
-    dependencies: Dependant, runtime: TanukiRuntime, events: EventSink
+    dependencies: Dependant,
+    runtime: TanukiRuntime,
+    events: EventSink,
+    local: Mapping[Callable[..., object], Callable[..., object]] | None = None,
 ) -> AsyncGenerator[SolvedDependency]:
     async def session() -> AsyncSession:
         return events.db
@@ -82,6 +88,7 @@ async def _solve(
 
     overrides = SimpleNamespace(
         dependency_overrides={
+            **(local or {}),
             **runtime.app.dependency_overrides,
             get_session: session,
             get_event_sink: sink,

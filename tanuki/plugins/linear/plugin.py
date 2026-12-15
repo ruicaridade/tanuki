@@ -1,12 +1,12 @@
 import re
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from pathlib import Path
-from typing import ClassVar, override
+from typing import Annotated, ClassVar, override
 from uuid import UUID, uuid4
 
 import httpx2
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic_ai import RunContext
 from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.tools import ToolDefinition
@@ -20,6 +20,7 @@ from tanuki.lib.hooks import HookContext, hook
 from tanuki.lib.plugin import ActiveConnection, PluginTurn
 from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.runtime import TanukiRuntime
+from tanuki.lib.state import CurrentRuntime, EventSinkDep
 from tanuki.lib.workflow import IntegrationAction
 from tanuki.models.bot import Bot
 from tanuki.plugins.linear import queries
@@ -30,6 +31,7 @@ from tanuki.plugins.linear.events import (
     LinearIssueCreated,
     LinearIssueUpdated,
 )
+from tanuki.plugins.linear.proto import LinearIssuesProtocol
 from tanuki.plugins.linear.router import avatar_path, create_router
 from tanuki.plugins.linear.schema import (
     PLUGIN_NAME,
@@ -43,7 +45,6 @@ from tanuki.plugins.linear.service import LinearGraphqlIssues
 from tanuki.plugins.linear.tokens import LinearAccess, LinearApp, LinearBearer, LinearTokens
 from tanuki.plugins.linear.tools import LinearTool
 from tanuki.queries import connection as connections
-from tanuki.queries.bot import get_bot_by_id
 from tanuki.schema.connection import BotConnectionVersion
 from tanuki.schema.events.base import Event
 from tanuki.schema.workflow import WorkflowDelivery
@@ -60,6 +61,33 @@ TEMPLATE = PROMPTS.get_template("linear.md.j2")
 UNAVAILABLE_TEMPLATE = PROMPTS.get_template("unavailable.md.j2")
 
 type LinearConnection = ActiveConnection[LinearCredential, LinearSettings, LinearBotSettings]
+
+
+async def get_linear_target(
+    runtime: CurrentRuntime, events: EventSinkDep, connections: ConnectionResolverDep
+) -> tuple[Bot, LinearConnection]:
+    plugin = runtime.plugin_registry.plugin(kind=LinearPlugin)
+    bot, connection = await plugin.delivery_target(connections=connections, events=events)
+    if not await plugin.writable(db=events.db, settings=connection.settings, connection_id=connection.id):
+        raise ConnectionChangedError()
+    return bot, connection
+
+
+LinearTargetDep = Annotated[tuple[Bot, LinearConnection], Depends(get_linear_target)]
+
+
+async def get_linear_issues(runtime: CurrentRuntime, target: LinearTargetDep) -> LinearIssuesProtocol:
+    plugin = runtime.plugin_registry.plugin(kind=LinearPlugin)
+    _, connection = target
+    client, _ = plugin.started()
+    return LinearGraphqlIssues(
+        client=client,
+        access=plugin.access(connection=connection, writable=True),
+        teams=connection.bot_settings.teams,
+    )
+
+
+LinearIssuesDep = Annotated[LinearIssuesProtocol, Depends(get_linear_issues)]
 
 
 class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBotSettings]):
@@ -105,7 +133,7 @@ class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBot
 
     @override
     async def check_connection(self, credential: LinearCredential, settings: LinearSettings) -> None:
-        client, _ = self._started()
+        client, _ = self.started()
         await LinearTokens(client=client).token(
             connection_id=uuid4(),
             connection=self.name,
@@ -113,7 +141,7 @@ class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBot
             scopes=READ_SCOPES if settings.read_only else WRITE_SCOPES,
         )
 
-    async def _writable(self, db: AsyncSession, settings: LinearSettings, connection_id: UUID) -> bool:
+    async def writable(self, db: AsyncSession, settings: LinearSettings, connection_id: UUID) -> bool:
         if settings.read_only or await queries.list_connection_names_by_client_id(
             db=db, client_id=settings.client_id, excluding=connection_id
         ):
@@ -135,7 +163,7 @@ class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBot
         if (
             not re.fullmatch(r"[A-Z0-9_]{1,10}-[1-9][0-9]*", issue)
             or (bot_settings.teams is not None and issue.partition("-")[0] not in bot_settings.teams)
-            or not await self._writable(db=db, settings=settings, connection_id=binding.connection_id)
+            or not await self.writable(db=db, settings=settings, connection_id=binding.connection_id)
         ):
             return None
         return LinearCommentRequested(
@@ -144,17 +172,14 @@ class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBot
 
     @hook(LinearCommentRequested, name="post_comment", external_write=True)
     async def post_comment(
-        self, event: LinearCommentRequested, context: HookContext, resolver: ConnectionResolverDep
+        self,
+        event: LinearCommentRequested,
+        context: HookContext,
+        target: LinearTargetDep,
+        issues: LinearIssuesDep,
     ) -> None:
-        connection = await self.delivery_connection(connections=resolver, event=event)
-        if not await self._writable(db=context.db, settings=connection.settings, connection_id=connection.id):
-            raise ConnectionChangedError()
-
-        bot = await get_bot_by_id(db=context.db, bot_id=event.binding.bot_id)
-        client, _ = self._started()
-        access = self._access(connection=connection, writable=True)
-        service = LinearGraphqlIssues(client=client, access=access, teams=connection.bot_settings.teams)
-        comment = await service.comment(
+        bot, connection = target
+        comment = await issues.comment(
             draft=event.draft, author=self._author(bot=bot), operation_id=context.operation_id
         )
         await context.events.emit(
@@ -172,7 +197,6 @@ class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBot
     async def integrate(
         self, db: AsyncSession, context: ToolContext, connection: LinearConnection
     ) -> AsyncGenerator[PluginTurn]:
-        client, _ = self._started()
         sharing = await queries.list_connection_names_by_client_id(
             db=db, client_id=connection.settings.client_id, excluding=connection.id
         )
@@ -191,42 +215,47 @@ class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBot
             if name != context.bot.name
         ]
         writable = not connection.settings.read_only and not shared_with
-        access = self._access(connection=connection, writable=writable)
+        access = self.access(connection=connection, writable=writable)
         teams = connection.bot_settings.teams
-        tools: list[Tool] = (
-            [
-                LinearTool(
-                    issues=LinearGraphqlIssues(client=client, access=access, teams=teams),
-                    author=self._author(bot=context.bot),
-                    connection_id=connection.id,
+        async with AsyncExitStack() as stack:
+            tools: list[Tool] = []
+            if writable:
+                issues = await stack.enter_async_context(
+                    self.turn_service(
+                        provider=get_linear_issues,
+                        target=get_linear_target,
+                        context=context,
+                        connection=connection,
+                    )
                 )
-            ]
-            if writable
-            else []
-        )
+                tools.append(
+                    LinearTool(
+                        issues=issues, author=self._author(bot=context.bot), connection_id=connection.id
+                    )
+                )
 
-        async with httpx2.AsyncClient(
-            transport=self.transport,
-            timeout=TIMEOUT,
-            auth=LinearBearer(access=access),
-        ) as reader:
-            yield PluginTurn(
-                tools=tools,
-                toolsets=[
-                    MCPToolset[None](MCP_URL, id=MCP_PREFIX, http_client=reader)
-                    .filtered(_reads_only)
-                    .prefixed(MCP_PREFIX)
-                ],
-                instructions=render(
-                    template=TEMPLATE,
-                    writable=writable,
-                    teams=teams,
-                    shared_with=shared_with if not connection.settings.read_only else [],
-                ),
-            )
+            async with httpx2.AsyncClient(
+                transport=self.transport,
+                timeout=TIMEOUT,
+                auth=LinearBearer(access=access),
+            ) as reader:
+                yield PluginTurn(
+                    tools=tools,
+                    toolsets=[
+                        MCPToolset[None](MCP_URL, id=MCP_PREFIX, http_client=reader)
+                        .filtered(_reads_only)
+                        .prefixed(MCP_PREFIX)
+                    ],
+                    instructions=render(
+                        template=TEMPLATE,
+                        writable=writable,
+                        teams=teams,
+                        shared_with=shared_with if not connection.settings.read_only else [],
+                    ),
+                )
 
-    def _access(self, connection: LinearConnection, writable: bool) -> LinearAccess:
-        _, tokens = self._started()
+    def access(self, connection: LinearConnection, writable: bool) -> LinearAccess:
+        _, tokens = self.started()
         return tokens.access(
             connection_id=connection.id,
             connection=connection.name,
@@ -248,7 +277,7 @@ class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBot
             + avatar_path(bot_id=bot.id, digest=avatar_digest(avatar=bot.avatar)),
         )
 
-    def _started(self) -> tuple[httpx2.AsyncClient, LinearTokens]:
+    def started(self) -> tuple[httpx2.AsyncClient, LinearTokens]:
         if self.client is None or self.tokens is None:
             raise PluginRegistrationError(f"plugin {self.name!r} hasn't started")
 
