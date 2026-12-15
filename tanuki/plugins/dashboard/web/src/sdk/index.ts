@@ -5,6 +5,7 @@ export { Button } from '@/components/ui/button'
 export { Input } from '@/components/ui/input'
 export { CardSkeleton } from '@/ui/Loading'
 export { Notice } from '@/ui/Notice'
+export { ExtensionSlot } from '@/extensions/ExtensionSlot'
 export { useWorkspace } from '@/extensions/context'
 
 export const defineExtension = (extension: DashboardExtension) => extension

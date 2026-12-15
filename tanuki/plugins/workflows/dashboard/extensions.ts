@@ -1,15 +1,8 @@
-import type { ComponentType } from 'react'
 import { Zap, type LucideIcon } from 'lucide-react'
-import { label, type Bot, type Subscription, type Workflow } from './api'
-import type { Draft } from './workflow'
-export type TriggerProps = { bot?: Bot; draft: Draft; update: (changes: Partial<Draft>) => void }
+import { label, type Subscription, type Workflow } from './api'
 declare module '@tanuki/dashboard' {
   interface DashboardExtension {
-    workflow?: {
-      runAction?: ComponentType<{ bot: Bot }>
-      trigger?: ComponentType<TriggerProps>
-      matches?: (flow: Workflow, name: string) => boolean
-    }
+    workflow?: { matches?: (flow: Workflow, name: string) => boolean }
   }
 }
 type Rule = (

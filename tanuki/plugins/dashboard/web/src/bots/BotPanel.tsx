@@ -1,3 +1,4 @@
+import { ExtensionSlot } from '@/extensions/ExtensionSlot'
 import { safely } from '@/extensions/loader'
 import { Slot } from '@/extensions/Slot'
 import { panelLayout, bannerLayout } from './BotSkeleton'
@@ -103,14 +104,7 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
             </div>
             {bot && (
               <div className="flex items-center gap-2 @lg:mb-1">
-                {extensions.map(
-                  ({ name, extension: { botAction: Action } }) =>
-                    Action && (
-                      <Slot name={name} key={name} fallback={null}>
-                        <Action bot={bot} workspace={workspace} />
-                      </Slot>
-                    ),
-                )}
+                <ExtensionSlot name="bots.profile.actions" context={{ bot, workspace }} />
               </div>
             )}
           </div>

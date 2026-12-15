@@ -15,3 +15,44 @@ export default extensionConfig('src/extension.tsx', 'my_plugin/dist')
 Run `vite build` before building the Python wheel. Use a dedicated output directory because Vite clears it. Package that directory, including the generated manifest. Implement `dashboard_assets` on the plugin as in [MemoryPlugin](../../../memory/plugin.py), then install and enable the plugin and restart Tanuki. The host dashboard build stays unchanged.
 
 Only enable trusted packages. Extensions run with the dashboard's privileges. Compiled assets are static and must contain no secrets. Set `admin_only=True` on `DashboardAssets` to limit discovery to admins. Always authorize operations in the owning API.
+
+## Slots
+
+Add controls to a named slot or replace its default content. The slot owner defines the context. For example, install the [workflow declarations](../../../workflows/dashboard/sdk) alongside this SDK to extend its editors.
+
+```tsx
+import { defineExtension } from '@tanuki/dashboard'
+import type {} from '@tanuki/workflow-slots'
+import { FolderPicker } from './FolderPicker'
+
+export default defineExtension({
+  contributions: {
+    'workflows.trigger.editor': {
+      mode: 'replace',
+      order: 10,
+      when: ({ trigger }) => trigger?.plugin === 'files',
+      component: FolderPicker,
+    },
+  },
+})
+```
+
+Declare your own slots in a shared type package by augmenting `SlotMap`. Other plugins can import those types independently.
+
+```tsx
+import { ExtensionSlot } from '@tanuki/dashboard'
+
+declare module '@tanuki/dashboard' {
+  interface SlotMap {
+    'reports.toolbar': { reportId: string }
+  }
+}
+
+export const Toolbar = ({ reportId }: { reportId: string }) => (
+  <ExtensionSlot name="reports.toolbar" context={{ reportId }}>
+    <span>Report actions</span>
+  </ExtensionSlot>
+)
+```
+
+Each slot accepts one contribution or an array. Matching contributions sort by ascending order (default 100), plugin name, then declaration order. The first replacement wins. The slot's children are the default and return if the replacement throws. All matching append contributions follow. Keep permissions, validation and required warnings outside replaceable content.

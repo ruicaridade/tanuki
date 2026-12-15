@@ -1,0 +1,6 @@
+{
+  "name": "@tanuki/workflow-slots",
+  "version": "1.0.0",
+  "types": "./index.d.ts",
+  "peerDependencies": { "@tanuki/dashboard": "^1" }
+}

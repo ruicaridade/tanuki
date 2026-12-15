@@ -1,3 +1,5 @@
+import type { Draft } from './sdk'
+export type { Draft } from './sdk'
 import {
   botPath,
   editable,
@@ -90,15 +92,6 @@ export const timing = (cron: string) => {
       ? (frequency === 'Weekly' ? 'Every ' + days[Number(day)] : frequency) + ' at ' + time
       : cron,
   }
-}
-export type Draft = {
-  title: string
-  trigger: string
-  conditions: Condition[]
-  inConversation: boolean
-  cron: string
-  zone: string
-  steps: WorkflowStep[]
 }
 export const available = (workspace: Workspace) => workspace.bots.filter(editable)
 export const draftFor = (workspace: Workspace, workflow?: Workflow): Draft => {

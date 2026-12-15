@@ -25,6 +25,8 @@ export default {
           },
         ]
       : [],
-  header: Inbox,
-  connectionPanel: lazy(() => import('./Uses')),
+  contributions: {
+    'dashboard.header': { component: Inbox },
+    'connections.panels': { component: lazy(() => import('./Uses')) },
+  },
 } satisfies DashboardExtension
