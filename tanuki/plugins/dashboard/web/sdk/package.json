@@ -1,0 +1,18 @@
+{
+  "name": "@tanuki/dashboard",
+  "version": "1.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts"
+    },
+    "./vite": "./vite.mjs"
+  },
+  "peerDependencies": {
+    "react": "^19",
+    "react-dom": "^19",
+    "lucide-react": "^1",
+    "@tanstack/react-query": "^5",
+    "vite": "^8"
+  }
+}

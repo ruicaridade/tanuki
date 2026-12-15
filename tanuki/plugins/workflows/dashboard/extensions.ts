@@ -3,7 +3,7 @@ import { Zap, type LucideIcon } from 'lucide-react'
 import { label, type Bot, type Subscription, type Workflow } from './api'
 import type { Draft } from './workflow'
 export type TriggerProps = { bot?: Bot; draft: Draft; update: (changes: Partial<Draft>) => void }
-declare module '@/extensions/types' {
+declare module '@tanuki/dashboard' {
   interface DashboardExtension {
     workflow?: {
       runAction?: ComponentType<{ bot: Bot }>

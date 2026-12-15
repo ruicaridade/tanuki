@@ -1,6 +1,8 @@
 {
   "compilerOptions": {
     "paths": {
+      "@tanuki/dashboard": ["./sdk/index.d.ts"],
+      "react-dom": ["./node_modules/@types/react-dom/index.d.ts"],
       "react-dom/*": ["./node_modules/@types/react-dom/*"],
       "@/*": ["./src/*"],
       "@plugins/*": ["../../*"],

@@ -1,3 +1,4 @@
+import { safely } from '@/extensions/loader'
 import { Command } from 'cmdk'
 import { ArrowUpRight, Plus, Search, type LucideIcon } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
@@ -65,7 +66,7 @@ export const Jump = ({ workspace, routes, onClose }: Props) => {
               ))}
             </Command.Group>
             {extensionsFor(workspace).flatMap(({ name, extension }) =>
-              extension.commands?.(workspace).map(
+              safely(name, () => extension.commands?.(workspace) ?? [], []).map(
                 ({ group, items }) =>
                   items.length > 0 && (
                     <Command.Group key={name + group} heading={group}>

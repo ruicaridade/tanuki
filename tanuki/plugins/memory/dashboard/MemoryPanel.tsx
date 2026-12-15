@@ -1,11 +1,17 @@
-import { CardSkeleton } from '@/ui/Loading'
-import { Input } from '@/components/ui/input'
+import {
+  CardSkeleton,
+  Input,
+  Button,
+  Notice,
+  botPath,
+  dateTime,
+  usePages,
+  label,
+  type Bot,
+} from '@tanuki/dashboard'
 import { useState } from 'react'
 import { Search, ArrowLeft, MessagesSquare } from 'lucide-react'
-import { botPath, dateTime, usePages, label, type Bot } from '@/api'
 import type { Memory } from './api'
-import { Button } from '@/components/ui/button'
-import { Notice } from '@/ui/Notice'
 
 export const MemoryPanel = ({ bot }: { bot: Bot }) => {
   const [search, setSearch] = useState('')

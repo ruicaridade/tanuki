@@ -1,3 +1,5 @@
+import { WorkspaceContext } from './extensions/context'
+import { loadExtensions } from './extensions/loader'
 import { WorkspaceSkeleton } from './WorkspaceSkeleton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Loading } from '@/ui/Loading'
@@ -21,6 +23,7 @@ const audience = (session: Session | undefined) => {
     session.user.id,
     session.user.admin,
     ...session.plugins,
+    ...(session.extensions ?? []).map((item) => item.entry),
     ...session.bots.map((bot) => bot.id + ':' + bot.level),
   ].join('/')
 }
@@ -29,6 +32,9 @@ const loadWorkspace = async () => {
   const previous = client.getQueryData<Session>(keys.workspace)
   if (previous && audience(previous) !== audience(next)) {
     client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'workspace' && q.queryKey[0] !== 'sso' })
+  }
+  if ('user' in next) {
+    await loadExtensions(next)
   }
   return next
 }
@@ -82,7 +88,11 @@ const App = () => {
   if (!workspace.data) {
     return <WorkspaceSkeleton />
   }
-  return <Shell key={audience(workspace.data)} workspace={workspace.data} />
+  return (
+    <WorkspaceContext value={workspace.data}>
+      <Shell key={audience(workspace.data)} workspace={workspace.data} />
+    </WorkspaceContext>
+  )
 }
 const root = document.getElementById('root')
 if (root) {

@@ -1,24 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { base, botPath, client, keys, request, type Bot } from '../api'
 
-export type FieldSchema = {
-  title?: string
-  type?: string
-  format?: string
-  description?: string
-  default?: unknown
-  enum?: string[]
-  anyOf?: FieldSchema[]
-  $ref?: string
-  $defs?: Record<string, FieldSchema>
-  properties?: Record<string, FieldSchema>
-  required?: string[]
-  minimum?: number
-  minLength?: number
-  maxLength?: number
-  items?: FieldSchema
-}
-export type Values = Record<string, unknown>
+import type { FieldSchema, Connection, Values } from '../../sdk/models'
+export type { FieldSchema, Connection, Values } from '../../sdk/models'
 export type Provider = {
   plugin: string
   description: string
@@ -27,7 +11,6 @@ export type Provider = {
   settings_schema: FieldSchema
   bot_settings_schema: FieldSchema
 }
-export type Connection = { plugin: string; name: string; bots: string[] }
 export type Detail = Connection & { settings: Values; updated_at: string }
 export type Assignment = { plugin: string; connection: string; settings: Values }
 export const connections = base + '/connections'

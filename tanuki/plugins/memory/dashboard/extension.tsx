@@ -1,8 +1,8 @@
 import { lazy } from 'react'
-import type { DashboardExtension } from '@/extensions/types'
-export default {
+import { defineExtension } from '@tanuki/dashboard'
+export default defineExtension({
   botTab: {
     title: 'Memory',
     component: lazy(() => import('./MemoryPanel').then((m) => ({ default: m.MemoryPanel }))),
   },
-} satisfies DashboardExtension
+})

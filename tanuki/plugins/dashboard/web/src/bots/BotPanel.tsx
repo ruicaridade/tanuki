@@ -1,3 +1,4 @@
+import { safely } from '@/extensions/loader'
 import { Slot } from '@/extensions/Slot'
 import { panelLayout, bannerLayout } from './BotSkeleton'
 import { ListSkeleton, CardSkeleton } from '@/ui/Loading'
@@ -36,7 +37,7 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
     { key: 'skills', title: 'Skills' },
     { key: 'connections', title: 'Connections' },
     ...extensions.flatMap(({ name, extension: { botTab: tab } }) =>
-      bot && tab && (!tab.visible || tab.visible(bot)) && !reserved.has(name)
+      bot && tab && safely(name, () => tab.visible?.(bot) ?? true, false) && !reserved.has(name)
         ? [{ key: name, title: tab.title }]
         : [],
     ),
