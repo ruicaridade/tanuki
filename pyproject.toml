@@ -28,6 +28,24 @@ dependencies = [
 [project.scripts]
 tanuki-migrate = "tanuki.lib.migrations:migrate"
 
+[project.entry-points."tanuki.plugins"]
+activity = "tanuki.plugins.activity.plugin:ActivityPlugin"
+browser = "tanuki.plugins.browser.plugin:BrowserPlugin"
+chat = "tanuki.plugins.chat.plugin:ChatPlugin"
+code_interpreter = "tanuki.plugins.code_interpreter.plugin:CodeInterpreterPlugin"
+dashboard = "tanuki.plugins.dashboard.plugin:DashboardPlugin"
+datadog = "tanuki.plugins.datadog.plugin:DatadogPlugin"
+github = "tanuki.plugins.github.plugin:GithubPlugin"
+google_drive = "tanuki.plugins.google_drive.plugin:GoogleDrivePlugin"
+linear = "tanuki.plugins.linear.plugin:LinearPlugin"
+memory = "tanuki.plugins.memory.plugin:MemoryPlugin"
+oidc = "tanuki.plugins.oidc.plugin:OidcPlugin"
+schedules = "tanuki.plugins.schedules.plugin:SchedulesPlugin"
+sentry = "tanuki.plugins.sentry.plugin:SentryPlugin"
+skill_packages = "tanuki.plugins.skill_packages.plugin:SkillPackagesPlugin"
+slack = "tanuki.plugins.slack.plugin:SlackPlugin"
+workflows = "tanuki.plugins.workflows.plugin:WorkflowsPlugin"
+
 [project.optional-dependencies]
 bedrock = [
   "pydantic-ai-slim[bedrock]>=2.79",

@@ -13,6 +13,7 @@ from tanuki.hooks.subscriptions import SubscriptionHooks
 from tanuki.hooks.turns import TurnHooks
 from tanuki.lib.access_log import SecretQueryFilter
 from tanuki.lib.database import create_engine, create_session_factory
+from tanuki.lib.discovery import load_plugins
 from tanuki.lib.events import EventStore
 from tanuki.lib.execution import SCHEMA, Execution, configure
 from tanuki.lib.hooks import DeclaredHooks, HookRegistry, HookSource
@@ -46,6 +47,7 @@ class Tanuki:
         settings: TanukiSettings | None = None,
         skill_directories: Sequence[Path] = (),
         *,
+        plugins: Sequence[str] | None = None,
         subscription_matcher: SubscriptionMatchProtocol | None = None,
     ) -> None:
         self.settings = settings or TanukiSettings()
@@ -65,6 +67,9 @@ class Tanuki:
 
         for hooks in self.core:
             self.declared.add(hooks=hooks)
+
+        for plugin in load_plugins(names=self.settings.plugins if plugins is None else plugins):
+            self.register(plugin=plugin)
 
     def register(self, plugin: Plugin) -> None:
         self.registry.register(plugin=plugin)

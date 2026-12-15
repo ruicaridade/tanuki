@@ -10,6 +10,7 @@ class TanukiSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TANUKI_", env_file=".env", extra="ignore")
 
     database_url: str
+    plugins: Annotated[tuple[str, ...], NoDecode] = ()
     admin_emails: Annotated[tuple[str, ...], NoDecode] = ()
     version: str | None = None
     default_model_id: str | None = None
@@ -23,6 +24,14 @@ class TanukiSettings(BaseSettings):
     execution_concurrency: PositiveInt = 10
     host: str = "127.0.0.1"
     port: int = 7434
+
+    @field_validator("plugins", mode="before")
+    @classmethod
+    def read_plugins(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+
+        return tuple(name.strip() for name in value.split(",")) if value.strip() else ()
 
     @field_validator("admin_emails", mode="before")
     @classmethod
