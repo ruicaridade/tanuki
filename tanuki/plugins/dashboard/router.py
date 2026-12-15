@@ -1,11 +1,13 @@
 from base64 import b64encode
+from collections.abc import Mapping
 from mimetypes import guess_type
 from pathlib import Path
+from secrets import token_urlsafe
 from typing import Annotated
 
 import anyio
 from fastapi import APIRouter, Depends, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import StringConstraints
 
 from tanuki.lib.avatars import LAYERS, compose_avatar
@@ -17,6 +19,7 @@ from tanuki.lib.dependencies import (
     OptionalUser,
 )
 from tanuki.lib.state import CurrentRuntime, Database
+from tanuki.plugins.dashboard.assets import Bundle
 from tanuki.plugins.dashboard.errors import AssetNotFoundError, DashboardMissingError
 from tanuki.plugins.dashboard.proto import DashboardProtocol
 from tanuki.plugins.dashboard.schema import (
@@ -60,18 +63,20 @@ DashboardDep = Annotated[DashboardProtocol, Depends(get_dashboard)]
 
 
 @router.get("/", include_in_schema=False)
-async def dashboard_index() -> FileResponse:
+async def dashboard_index() -> HTMLResponse:
     index = DIST / "index.html"
     if not await anyio.Path(index).is_file():
         raise DashboardMissingError()
-    return FileResponse(
-        index,
+    nonce = token_urlsafe(24)
+    html = await anyio.Path(index).read_text(encoding="utf-8")
+    return HTMLResponse(
+        content=html.replace("TANUKI_IMPORT_NONCE", nonce),
         headers={
             "Cache-Control": "no-cache",
             "X-Frame-Options": "DENY",
             "Referrer-Policy": "no-referrer",
             "Content-Security-Policy": (
-                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                f"default-src 'self'; script-src 'self' 'nonce-{nonce}'; style-src 'self' 'unsafe-inline'; "
                 "img-src 'self' data:; connect-src 'self' https:; object-src 'none'; "
                 "frame-ancestors 'none'; base-uri 'none'"
             ),
@@ -96,27 +101,48 @@ async def dashboard_asset(
     return FileResponse(path, headers=headers)
 
 
-@router.get("/workspace")
-async def workspace(
-    *,
-    request: Request,
-    user: OptionalUser,
-    dashboard: DashboardDep,
-    db: Database,
-    runtime: CurrentRuntime,
-    response: Response,
-) -> WorkspaceDetail | SignInDetail:
-    response.headers["Cache-Control"] = "private, no-store"
-    if user is None:
-        return SignInDetail(oidc="oidc" in runtime.plugin_registry.plugins)
+def extension_routes(*, bundles: Mapping[str, Bundle]) -> APIRouter:
+    routes = APIRouter(tags=["dashboard"])
 
-    result = await dashboard.workspace(user=user)
-    logout_path = getattr(request.state, "logout_path", None)
-    if logout_path:
-        result = result.model_copy(update={"logout_path": logout_path})
+    @routes.get("/extensions/{name}/{version}/{asset}", include_in_schema=False)
+    async def extension_asset(name: str, version: str, asset: str) -> FileResponse:
+        bundle = bundles.get(name)
+        if not bundle or asset not in bundle.files or bundle.version != version:
+            raise AssetNotFoundError()
 
-    await db.commit()
-    return result
+        return FileResponse(
+            path=bundle.directory / asset,
+            headers={
+                "Cache-Control": "public, max-age=31536000, immutable",
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    @routes.get("/workspace")
+    async def workspace(
+        *,
+        request: Request,
+        user: OptionalUser,
+        dashboard: DashboardDep,
+        db: Database,
+        runtime: CurrentRuntime,
+        response: Response,
+    ) -> WorkspaceDetail | SignInDetail:
+        response.headers["Cache-Control"] = "private, no-store"
+        if user is None:
+            return SignInDetail(oidc="oidc" in runtime.plugin_registry.plugins)
+
+        result = await dashboard.workspace(user=user)
+        extensions = tuple(
+            bundle.detail for bundle in bundles.values() if not bundle.admin_only or result.user.admin
+        )
+        logout_path = getattr(request.state, "logout_path", None)
+        result = result.model_copy(update={"logout_path": logout_path, "extensions": extensions})
+
+        await db.commit()
+        return result
+
+    return routes
 
 
 @router.get("/portrait")

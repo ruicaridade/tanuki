@@ -4,7 +4,7 @@ from typing import Protocol, runtime_checkable
 from fastapi import APIRouter
 
 from tanuki.models.user import User
-from tanuki.plugins.dashboard.schema import WorkspaceDetail
+from tanuki.plugins.dashboard.schema import DashboardAssets, WorkspaceDetail
 
 
 class DashboardProtocol(Protocol):
@@ -16,3 +16,9 @@ class DashboardProtocol(Protocol):
 class DashboardRoutes(Protocol):
     @abstractmethod
     def dashboard_router(self) -> APIRouter: ...
+
+
+@runtime_checkable
+class DashboardFrontend(Protocol):
+    @abstractmethod
+    def dashboard_assets(self) -> DashboardAssets: ...

@@ -1,0 +1,83 @@
+import type { ComponentProps, ComponentType, ReactNode, ReactElement } from 'react'
+import type { UseInfiniteQueryResult, InfiniteData } from '@tanstack/react-query'
+import type { Bot, Workspace, Connection, FieldSchema, Values } from './models'
+import type { LucideIcon } from 'lucide-react'
+export * from './models'
+
+export type Route = { item?: string; action?: string }
+export type PageProps = Route & { workspace: Workspace }
+export type Layout = 'standard' | 'split' | 'canvas'
+export type Page = {
+  key: string
+  title: string
+  icon: LucideIcon
+  order?: number
+  visible?: (workspace: Workspace) => boolean
+  layout?: Layout | ((route: Route) => Layout)
+  component: ComponentType<PageProps>
+  skeleton?: ComponentType<Route>
+  alias?: (page: string, route: Route) => boolean
+}
+export type Command = { title: string; icon: LucideIcon; path: string[] }
+export type SettingsProps = {
+  schema: FieldSchema
+  settings: Values
+  bots: Bot[]
+  saving: boolean
+  updateSettings: (next: Values) => void
+}
+export type ConnectionProps = { workspace: Workspace; connection: Connection }
+type BotProps = { bot: Bot; workspace: Workspace }
+export interface DashboardExtension {
+  visible?: (workspace: Workspace) => boolean
+  pages?: Page[]
+  commands?: (workspace: Workspace) => { group: string; items: Command[] }[]
+  header?: ComponentType<{ workspace: Workspace }>
+  botAction?: ComponentType<BotProps>
+  botTab?: { title: string; component: ComponentType<BotProps>; visible?: (bot: Bot) => boolean }
+  connectionPanel?: ComponentType<ConnectionProps>
+  connection?: {
+    description: string
+    list: () => Promise<{ name: string; subtitle: string }[]>
+    create: ComponentType<{ onSaved: (name: string) => void }>
+    detail: ComponentType<{ name: string; workspace: Workspace }>
+    setup: ComponentType<{ bot: Bot }>
+  }
+  fields?: {
+    credentials?: ComponentType<{ onChange: (value: Values) => void }>
+    settings?: ComponentType<SettingsProps>
+    hint?: ComponentType<{ settings: Values }>
+    summary?: ComponentType<{ settings: Values; edit: () => void }>
+  }
+}
+
+export function defineExtension(extension: DashboardExtension): DashboardExtension
+export function useWorkspace(): Workspace
+export function request<T>(path: string, method?: string, body?: unknown): Promise<T>
+export function href(...parts: string[]): string
+export function go(...parts: string[]): void
+export function botPath(bot: Bot): string
+export function editable(bot: Bot): boolean
+export function label(name: string): string
+export function dateTime(iso: string): string
+export function usePages<T extends { id: string }>(
+  key: string,
+  url: string,
+  count?: number,
+  live?: boolean,
+  enabled?: boolean,
+): UseInfiniteQueryResult<InfiniteData<T[]>>
+export function Button(
+  props: ComponentProps<'button'> & {
+    variant?: 'default' | 'destructive' | 'outline' | 'secondary' | 'ghost' | 'link'
+    size?: 'default' | 'xs' | 'sm' | 'lg' | 'icon' | 'icon-xs' | 'icon-sm' | 'icon-lg'
+    asChild?: boolean
+  },
+): ReactElement
+export function Input(props: ComponentProps<'input'>): ReactElement
+export function CardSkeleton(props: { label: string; count?: number }): ReactElement
+export function Notice(props: {
+  children?: ReactNode
+  error?: Error | null
+  retry?: () => void
+}): ReactElement

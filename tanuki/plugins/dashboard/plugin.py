@@ -1,12 +1,15 @@
-from collections.abc import Mapping
+from collections.abc import AsyncGenerator, Mapping
+from contextlib import asynccontextmanager
 from typing import ClassVar, override
 
 from fastapi import APIRouter, Depends
 
 from tanuki.lib.dependencies import get_admin_user
 from tanuki.lib.plugin import Plugin, RouterHost
+from tanuki.lib.runtime import TanukiRuntime
+from tanuki.plugins.dashboard.assets import Bundle, load_bundles
 from tanuki.plugins.dashboard.proto import DashboardRoutes
-from tanuki.plugins.dashboard.router import router
+from tanuki.plugins.dashboard.router import extension_routes, router
 from tanuki.routers import bots as bot_routes
 from tanuki.routers import connections as connection_routes
 
@@ -16,6 +19,16 @@ class DashboardPlugin(RouterHost):
 
     def __init__(self, management: tuple[APIRouter, ...] = ()) -> None:
         self.management = management
+        self.bundles: dict[str, Bundle] = {}
+
+    @asynccontextmanager
+    @override
+    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+        self.bundles.update(await load_bundles(plugins=runtime.plugin_registry.plugins))
+        try:
+            yield
+        finally:
+            self.bundles.clear()
 
     @override
     def routers(self) -> list[APIRouter]:
@@ -26,7 +39,7 @@ class DashboardPlugin(RouterHost):
             admin.include_router(extension)
         files = APIRouter(include_in_schema=False)
         files.include_router(bot_routes.skill_files, prefix="/bots")
-        return [router, admin, files]
+        return [router, admin, files, extension_routes(bundles=self.bundles)]
 
     @override
     def collect_routers(self, plugins: Mapping[str, Plugin]) -> list[APIRouter]:

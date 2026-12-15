@@ -1,43 +1,8 @@
 import { QueryClient, useInfiniteQuery } from '@tanstack/react-query'
 
 import { identities } from './extensions/identities'
-export enum Level {
-  Use = 'use',
-  Edit = 'edit',
-  Owner = 'owner',
-}
-export type Avatar = {
-  animal: string
-  color: string
-  eyes: string
-  mouth: string | null
-  hat: string | null
-  glasses: string | null
-  extra: string | null
-}
-export type Bot = {
-  id: string
-  name: string
-  display_name: string
-  description: string
-  level: Level
-  builtin: boolean
-  model_id: string
-  config: { thinking: string; builtin_tools: string[] }
-  avatar: Avatar
-  portrait: string
-  tools: string[]
-  connections: string[]
-}
-export type Workspace = {
-  logout_path: string | null
-  user: { email: string; admin: boolean; id: string }
-  bots: Bot[]
-  models: { name: string; id: string }[]
-  default_model: string
-  tools: string[]
-  plugins: string[]
-}
+import { Level, type Bot, type Workspace } from '../sdk/models'
+export { Level, type Avatar, type Bot, type Workspace } from '../sdk/models'
 export const base = '/plugins/dashboard'
 export const botPath = (bot: Bot) => '/bots/' + encodeURIComponent(bot.name)
 export const editable = (bot: Bot) => bot.level !== Level.Use

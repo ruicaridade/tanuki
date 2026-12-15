@@ -10,6 +10,7 @@ from tanuki.lib.hooks import HookContext, hook
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
 from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.prompts import render, template_environment
+from tanuki.plugins.dashboard.schema import DashboardAssets
 from tanuki.plugins.memory.router import router
 from tanuki.plugins.memory.schema import PLUGIN_NAME
 from tanuki.plugins.memory.service import MemoryService
@@ -25,6 +26,9 @@ RECALL_TOOLS = frozenset(MemoryTool.specs)
 
 class MemoryPlugin(Plugin):
     name: ClassVar[str] = PLUGIN_NAME
+
+    def dashboard_assets(self) -> DashboardAssets:
+        return DashboardAssets(directory=Path(__file__).parent / "dist")
 
     @override
     def routers(self) -> list[APIRouter]:

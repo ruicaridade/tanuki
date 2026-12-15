@@ -5,6 +5,12 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+import { shared } from './sdk/vite.mjs'
+
+const sdkEntries = Object.fromEntries(
+  Object.values(shared).map((name) => ['sdk-' + name, 'src/sdk/' + name + '.ts']),
+)
+
 export default defineConfig({
   base: '/plugins/dashboard/',
   resolve: {
@@ -17,6 +23,27 @@ export default defineConfig({
     ],
   },
   plugins: [
+    {
+      name: 'dashboard-imports',
+      transformIndexHtml(html, { bundle }) {
+        const imports = Object.fromEntries(
+          Object.entries(shared).map(([specifier, name]) => {
+            const entry = Object.values(bundle ?? {}).find(
+              (file) => file.type === 'chunk' && file.isEntry && file.name === 'sdk-' + name,
+            )
+            if (bundle && !entry) {
+              throw new Error('Missing SDK module ' + name)
+            }
+            return [specifier, '/plugins/dashboard/' + (entry?.fileName ?? 'src/sdk/' + name + '.ts')]
+          }),
+        )
+        const map = JSON.stringify({ imports })
+        return html.replace(
+          '<head>',
+          '<head><script type="importmap" nonce="TANUKI_IMPORT_NONCE">' + map + '</script>',
+        )
+      },
+    },
     react(),
     tailwindcss(),
     {
@@ -41,6 +68,8 @@ export default defineConfig({
     emptyOutDir: true,
     license: true,
     rolldownOptions: {
+      input: { main: 'index.html', ...sdkEntries },
+      preserveEntrySignatures: 'strict',
       output: {
         codeSplitting: {
           groups: [

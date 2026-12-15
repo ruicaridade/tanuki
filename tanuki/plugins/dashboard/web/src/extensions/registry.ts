@@ -1,3 +1,4 @@
+import { installed, safely } from './loader'
 import type { Workspace } from '@/api'
 import type { DashboardExtension, Page, Route } from './types'
 const modules = import.meta.glob<DashboardExtension>('../../../../*/dashboard/index.tsx', {
@@ -9,18 +10,24 @@ const entries = [
   ...Object.entries(core).map(([path, extension]) => ({
     name: path.split('/').at(-2)!,
     builtin: true,
+    styles: [] as string[],
     extension,
   })),
   ...Object.entries(modules).map(([path, extension]) => ({
     name: path.split('/').at(-3)!,
     builtin: false,
+    styles: [] as string[],
     extension,
   })),
 ]
 export const extensionsFor = (workspace: Workspace) =>
-  entries.filter(
+  [
+    ...entries,
+    ...installed(workspace).filter((item) => !entries.some((entry) => entry.name === item.name)),
+  ].filter(
     ({ builtin, name, extension }) =>
-      (builtin || workspace.plugins.includes(name)) && (extension.visible?.(workspace) ?? true),
+      (builtin || workspace.plugins.includes(name)) &&
+      safely(name, () => extension.visible?.(workspace) ?? true, false),
   )
 export const extensionFor = (workspace: Workspace, name: string) =>
   extensionsFor(workspace).find((entry) => !entry.builtin && entry.name === name)?.extension
@@ -31,15 +38,19 @@ export const pagesFor = (workspace?: Workspace) => {
     .filter(
       (page, index) =>
         pages.findIndex((other) => other.key === page.key) === index &&
-        (!workspace || (page.visible?.(workspace) ?? true)),
+        (!workspace || safely(page.key, () => page.visible?.(workspace) ?? true, false)),
     )
     .sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || a.key.localeCompare(b.key))
 }
 export const resolvePage = (pages: Page[], key = '', route: Route = {}) => {
-  const alias = pages.find((page) => page.alias?.(key, route))
+  const alias = pages.find((page) => safely(page.key, () => page.alias?.(key, route), false))
   const requested = alias ?? pages.find((page) => page.key === key)
   const page = requested ?? pages.find((page) => page.key === 'bots') ?? pages[0]!
   const props = alias ? { item: route.item } : requested ? route : {}
-  const layout = typeof page.layout === 'function' ? page.layout(props) : page.layout
+  const layout = safely(
+    page.key,
+    () => (typeof page.layout === 'function' ? page.layout(props) : page.layout),
+    undefined,
+  )
   return { page, props, layout }
 }

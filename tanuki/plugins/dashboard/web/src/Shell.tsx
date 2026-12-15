@@ -12,6 +12,7 @@ const Appearance = lazy(() => import('./Appearance').then((m) => ({ default: m.A
 const Jump = lazy(() => import('./Jump').then((m) => ({ default: m.Jump })))
 export const Shell = ({ workspace }: { workspace: Workspace }) => {
   const routes = pagesFor(workspace)
+  const extensions = extensionsFor(workspace)
   const [page, item, action] = useRoute()
   const { page: current, props, layout } = resolvePage(routes, page, { item, action })
   const { component: Content, skeleton: Skeleton } = current
@@ -53,6 +54,9 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
       <a href={href('bots')} className={brandLayout} aria-label="Tanuki home">
         <img src={mark} alt="" width={36} height={36} /> Tanuki
       </a>
+      {extensions.flatMap((entry) =>
+        entry.styles.map((href) => <link key={href} rel="stylesheet" href={href} />),
+      )}
       <nav
         aria-label="Workspace"
         className="z-10 col-span-full row-start-3 flex min-w-0 overflow-x-auto justify-evenly border-t bg-card pb-[env(safe-area-inset-bottom)] md:col-span-1 md:col-start-2 md:row-start-1 md:justify-start md:gap-3 md:border-b md:border-t-0 md:pb-0 lg:gap-4 xl:gap-8"
@@ -90,7 +94,7 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
             {modifier} K
           </kbd>
         </Button>
-        {extensionsFor(workspace).map(
+        {extensions.map(
           ({ name, extension: { header: Header } }) =>
             Header && (
               <Slot name={name} key={name} fallback={null}>
@@ -120,7 +124,11 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
       </Suspense>
       <main key={current.key} id="main" tabIndex={-1} className={mainLayout(layout)}>
         <div className={pageLayout(layout)}>
-          <Slot name={current.title} fallback={Skeleton ? <Skeleton {...props} /> : null}>
+          <Slot
+            key={current.key}
+            name={current.title}
+            fallback={Skeleton ? <Skeleton {...props} /> : null}
+          >
             <Content workspace={workspace} {...props} />
           </Slot>
         </div>
