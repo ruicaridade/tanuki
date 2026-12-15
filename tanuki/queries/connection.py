@@ -89,6 +89,10 @@ async def exists_bot_connection(db: AsyncSession, bot_id: UUID, plugin: str) -> 
     return result.scalar_one()
 
 
+async def list_bot_plugins(db: AsyncSession, bot_id: UUID) -> Sequence[str]:
+    return (await db.scalars(select(BotConnection.plugin).where(BotConnection.bot_id == bot_id))).all()
+
+
 async def list_bot_connections(db: AsyncSession, bot_id: UUID) -> Sequence[BotConnection]:
     result = await db.execute(
         select(BotConnection)

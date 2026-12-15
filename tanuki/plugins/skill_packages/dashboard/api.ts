@@ -1,3 +1,4 @@
+import type { SkillGroup } from '@/ui/SkillGroups'
 import { useQuery } from '@tanstack/react-query'
 import { base, client, request } from '@/api'
 
@@ -23,10 +24,14 @@ export type SkillPackage = {
   skills: PackageSkill[]
 }
 
-type Library = { shared: string[]; packages: SkillPackage[] }
+type Library = { groups: SkillGroup[]; packages: SkillPackage[] }
 export const packages = base + '/skill_packages/packages'
 const queryKey = ['systemSkills']
-export const reload = () => client.invalidateQueries({ queryKey })
+export const reload = () =>
+  Promise.all([
+    client.invalidateQueries({ queryKey }),
+    client.invalidateQueries({ queryKey: ['inheritedSkills'] }),
+  ])
 export const useLibrary = () =>
   useQuery({
     queryKey,

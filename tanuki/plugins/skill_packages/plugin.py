@@ -10,12 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.dependencies import AdminUser
 from tanuki.lib.hooks import HookContext, Schedule, hook
-from tanuki.lib.plugin import Plugin, PluginTurn
+from tanuki.lib.plugin import PluginTurn, SkillProvider
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.secrets import SecretSeal
 from tanuki.lib.skill_workspace import SkillWorkspace
 from tanuki.lib.skills import skill_location
 from tanuki.lib.state import CurrentRuntime, Database, EventSinkDep
+from tanuki.models.bot import Bot
 from tanuki.plugins.skill_packages import queries
 from tanuki.plugins.skill_packages.events import (
     PackageRefreshed,
@@ -30,7 +31,7 @@ from tanuki.plugins.skill_packages.schema import LibraryDetail, PackageCreate, R
 from tanuki.plugins.skill_packages.service import PackageService
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.tanuki import ScheduleFired
-from tanuki.schema.skill import SkillName
+from tanuki.schema.skill import SkillGroup, SkillName, SkillSummary
 from tanuki.tools.base import ToolContext
 
 SYNC = "skill_packages.refresh"
@@ -55,7 +56,7 @@ async def get_packages(
         events=events,
         secrets=SecretSeal(key=runtime.settings.secret_key),
         source=source,
-        reserved=runtime.skills.names,
+        catalog=runtime.skills,
     )
 
 
@@ -101,7 +102,7 @@ async def remove(package_id: UUID, user: AdminUser, packages: PackagesDep, db: D
     await db.commit()
 
 
-class SkillPackagesPlugin(Plugin):
+class SkillPackagesPlugin(SkillProvider):
     name: ClassVar[str] = "skill_packages"
     events: ClassVar[tuple[type[Event], ...]] = (
         PackageRefreshRequested,
@@ -143,6 +144,18 @@ class SkillPackagesPlugin(Plugin):
         self, event: PackageRefreshRequested, context: HookContext, packages: PackagesDep
     ) -> None:
         await packages.synchronize(event=event, final_attempt=context.final_attempt)
+
+    @override
+    async def skill_groups(self, db: AsyncSession, bot: Bot) -> list[SkillGroup]:
+        packages: dict[str, list[SkillSummary]] = {}
+        for package, name, description in await queries.list_enabled_skills(db=db):
+            packages.setdefault(package or "Installed skills", []).append(
+                SkillSummary(name=name, description=description)
+            )
+        return [
+            SkillGroup(plugin=self.name, title=title, skills=tuple(skills))
+            for title, skills in packages.items()
+        ]
 
     @asynccontextmanager
     @override

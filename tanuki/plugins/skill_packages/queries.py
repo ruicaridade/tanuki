@@ -98,6 +98,16 @@ async def delete_package(db: AsyncSession, package: SkillPackage) -> None:
     await db.flush()
 
 
+async def list_enabled_skills(db: AsyncSession) -> Sequence[Row[str | None, str, str]]:
+    result = await db.execute(
+        select(SkillPackage.name, PackageSkill.name, PackageSkill.description)
+        .join(SkillPackage, SkillPackage.id == PackageSkill.package_id)
+        .where(PackageSkill.enabled)
+        .order_by(SkillPackage.name, PackageSkill.name)
+    )
+    return result.all()
+
+
 async def list_enabled_files(db: AsyncSession) -> Sequence[Row[str, str, bytes]]:
     result = await db.execute(
         select(PackageSkill.name, PackageFile.path, PackageFile.content)

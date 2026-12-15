@@ -6,7 +6,7 @@ import stat
 import unicodedata
 import zipfile
 import zlib
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from compression.zstd import ZstdError
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,7 +24,9 @@ from tanuki.errors.skill import (
     SkillPathError,
     SkillTooLargeError,
 )
+from tanuki.lib.plugin import Plugin, SkillDirectory
 from tanuki.lib.skill_workspace import SkillWorkspace
+from tanuki.schema.skill import SkillGroup, SkillScope, SkillSummary
 
 PACKAGE = Path(__file__).resolve().parents[1]
 SKILLS = PACKAGE / "skills"
@@ -51,14 +53,25 @@ CAPABILITY_IDS = frozenset(
 class GlobalSkills:
     directories: tuple[Path, ...]
     names: frozenset[str]
+    groups: tuple[SkillGroup, ...]
+
+    def available(self, connected: set[str]) -> list[SkillGroup]:
+        return [group for group in self.groups if group.scope == "all" or group.plugin in connected]
 
 
-async def load_global_skills(directories: Sequence[Path]) -> GlobalSkills:
-    libraries = [SKILLS, *[Path(await anyio.Path(directory).absolute()) for directory in directories]]
+async def load_global_skills(directories: Sequence[Path], plugins: Collection[Plugin] = ()) -> GlobalSkills:
+    libraries: list[tuple[str | None, SkillDirectory]] = [
+        (None, SkillDirectory(path=path, scope="all")) for path in (SKILLS, *directories)
+    ]
+    libraries.extend((plugin.name, directory) for plugin in plugins for directory in plugin.skill_directories)
     owners: dict[str, Path] = {}
+    shared: list[Path] = []
+    grouped: dict[tuple[str | None, SkillScope], list[SkillSummary]] = {}
+    reserved = set(CAPABILITY_IDS)
 
-    for library in libraries:
-        folder = anyio.Path(library)
+    for plugin, directory in libraries:
+        folder = await anyio.Path(directory.path).absolute()
+        library = Path(folder)
 
         if not await folder.is_dir():
             raise SkillLibraryError(reason=f"{str(library)!r} doesn't exist or isn't a folder")
@@ -82,16 +95,33 @@ async def load_global_skills(directories: Sequence[Path]) -> GlobalSkills:
 
             owners[name] = Path(child)
 
-    catalog = await Skills(
-        [str(library) for library in libraries],
-        workspace=LocalWorkspaceBackend(PACKAGE),
-        missing_directories="error",
-    ).load()
+        catalog = await Skills(
+            [str(library)],
+            workspace=LocalWorkspaceBackend(PACKAGE),
+            missing_directories="error",
+        ).load()
 
-    if catalog.skipped:
-        raise SkillLibraryError(reason=" ".join(skipped.message for skipped in catalog.skipped))
+        if catalog.skipped:
+            raise SkillLibraryError(reason=" ".join(skipped.message for skipped in catalog.skipped))
 
-    return GlobalSkills(directories=tuple(libraries), names=frozenset(owners) | CAPABILITY_IDS)
+        summaries = tuple(
+            SkillSummary(
+                name=skill.name,
+                description=_description(description=skill.description, when_to_use=skill.when_to_use),
+            )
+            for skill in sorted(catalog.skills, key=lambda item: item.name)
+        )
+        if summaries:
+            grouped.setdefault((plugin, directory.scope), []).extend(summaries)
+        if directory.scope == "all":
+            shared.append(library)
+            reserved.update(skill.name for skill in summaries)
+
+    groups = tuple(
+        SkillGroup(plugin=plugin, scope=scope, skills=tuple(skills))
+        for (plugin, scope), skills in grouped.items()
+    )
+    return GlobalSkills(directories=tuple(shared), names=frozenset(reserved), groups=groups)
 
 
 def validate_skill_path(path: str) -> str:
@@ -123,9 +153,12 @@ async def describe_skill(name: str, manifest: bytes) -> str:
         raise SkillManifestError(reason="it has no description")
 
     skill = catalog.skills[0]
-    description = skill.description
-    if skill.when_to_use is not None:
-        description = f"{description} {skill.when_to_use}"
+    return _description(description=skill.description, when_to_use=skill.when_to_use)
+
+
+def _description(description: str, when_to_use: str | None) -> str:
+    if when_to_use is not None:
+        description = f"{description} {when_to_use}"
 
     if "\x00" in description:
         raise SkillManifestError(reason="its description contains a NUL character")

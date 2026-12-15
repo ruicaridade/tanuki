@@ -38,6 +38,7 @@ from tanuki.schema.skill import (
     BotSkillListItem,
     SkillFileDetail,
     SkillFileUpdate,
+    SkillGroup,
     SkillName,
     SkillPath,
 )
@@ -220,6 +221,13 @@ async def delete_bot_connection(
 
 
 router.include_router(connection_router)
+
+
+@router.get("/{name}/inherited-skills")
+async def inherited_skills(bot: UsableBot, skills: SkillDep, db: Database) -> list[SkillGroup]:
+    groups = await skills.inherited(bot=bot)
+    await db.commit()
+    return groups
 
 
 @router.get(

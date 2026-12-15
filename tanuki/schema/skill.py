@@ -19,6 +19,21 @@ SkillPath = Annotated[
 ]
 
 
+type SkillScope = Literal["all", "connected"]
+
+
+class SkillSummary(Schema):
+    name: str
+    description: str
+
+
+class SkillGroup(Schema):
+    plugin: str | None = None
+    title: str | None = None
+    scope: SkillScope = "all"
+    skills: tuple[SkillSummary, ...]
+
+
 class BotSkillFileListItem(Schema):
     model_config = ConfigDict(from_attributes=True)
 

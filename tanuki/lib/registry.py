@@ -53,6 +53,12 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
         if any(receipt is not None and receipt not in plugin.events for receipt in receipts):
             raise PluginRegistrationError(f"plugin {plugin.name!r} must register its workflow receipts")
 
+        for directory in plugin.skill_directories:
+            if directory.scope != "all" and not (
+                directory.scope == "connected" and isinstance(plugin, IntegrationPlugin)
+            ):
+                raise PluginRegistrationError(f"invalid skill scope {directory.scope!r} for {plugin.name!r}")
+
         for tool_name in plugin.bot_tools:
             if tool_name in self.bot_tools:
                 raise PluginRegistrationError(f"two plugins offer a bot tool named {tool_name!r}")
@@ -96,6 +102,10 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
                 )
                 for plugin in active
             ]
+            for plugin, turn in zip(active, turns, strict=True):
+                turn.skills.extend(
+                    directory.path for directory in plugin.skill_directories if directory.scope == "connected"
+                )
             yield active, turns
 
     def plugin[Kind: Plugin](self, kind: type[Kind]) -> Kind:

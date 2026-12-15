@@ -27,6 +27,7 @@ from tanuki.lib.plugin import (
     Ingress,
     Observer,
     PluginTurn,
+    SkillDirectory,
     TurnSource,
     read_body,
 )
@@ -163,6 +164,7 @@ class GoogleDrivePlugin(
     IntegrationAction[GoogleDriveCredential, GoogleDriveSettings, GoogleDriveBotSettings],
 ):
     name: ClassVar[str] = PLUGIN_NAME
+    skill_directories = (SkillDirectory(path=PACKAGE / "skills", scope="connected"),)
     delivery_receipt = GoogleDocCreated
     action_label = "Create Google Doc"
     title_label = "Document title"
@@ -322,7 +324,6 @@ class GoogleDrivePlugin(
 
             turn = PluginTurn(
                 tools=tools,
-                skills=[PACKAGE / "skills"],
                 instructions=render(
                     template=TEMPLATE,
                     subject=settings.subject,

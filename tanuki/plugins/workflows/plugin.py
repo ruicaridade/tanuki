@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.lib.dependencies import AccessDep, BotRegistryDep, IdentityDep, SubscriptionDep
 from tanuki.lib.hooks import Hook, HookContext, HookSource, hook
 from tanuki.lib.injection import bind_hook, inject
-from tanuki.lib.plugin import PluginTurn
+from tanuki.lib.plugin import PluginTurn, SkillDirectory
 from tanuki.plugins.workflows import execution, queries, triggers
 from tanuki.plugins.workflows.dependencies import WorkflowCodeDep, get_workflows
 from tanuki.plugins.workflows.events import (
@@ -34,14 +34,13 @@ TRIGGER_PREFIX = "workflows.trigger:"
 
 
 class WorkflowsPlugin(WorkflowSource, HookSource):
+    skill_directories = (SkillDirectory(path=Path(__file__).parent / "skills", scope="all"),)
+
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
         async with inject(provider=get_workflows, runtime=self.runtime, events=context.events) as workflows:
-            yield PluginTurn(
-                tools=[WorkflowTool(db=db, workflows=workflows)],
-                skills=[Path(__file__).parent / "skills"],
-            )
+            yield PluginTurn(tools=[WorkflowTool(db=db, workflows=workflows)])
 
     @override
     def routers(self) -> list[APIRouter]:
