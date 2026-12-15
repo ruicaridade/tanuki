@@ -7,7 +7,13 @@ from tanuki.lib.plugin import Observer, WorkflowAction
 from tanuki.lib.registry import PluginRegistry
 from tanuki.models.subscription import Subscription
 from tanuki.plugins.workflows import queries, results, triggers
-from tanuki.plugins.workflows.events import ActionRequested, NotificationDelivered, StepCompleted, StepReady
+from tanuki.plugins.workflows.events import (
+    ActionRequested,
+    NotificationDelivered,
+    StepCompleted,
+    StepReady,
+    StepSkipped,
+)
 from tanuki.plugins.workflows.models import WorkflowDefinition
 from tanuki.plugins.workflows.proto import WorkflowCodeProtocol
 from tanuki.plugins.workflows.schema import AgentStep, CodeStep, OutputStep, WorkflowGraph
@@ -28,7 +34,7 @@ async def _dispatch(
     subscription: Subscription,
     run_id: UUID,
     step: AgentStep,
-    result_ids: tuple[UUID, ...],
+    result_ids: tuple[UUID | None, ...],
     trigger: Event | None = None,
 ) -> None:
     route = f"{subscription.id}:{step.id}"
@@ -166,7 +172,9 @@ async def finish_turn(event: BotTurnCompleted, context: HookContext, access: Bot
     await results.complete(context=context, step=step, bot_id=event.bot_id)
 
 
-async def advance(event: StepCompleted, context: HookContext, access: BotAccessProtocol) -> None:
+async def advance(
+    event: StepCompleted | StepSkipped, context: HookContext, access: BotAccessProtocol
+) -> None:
     if event.step is None:
         return
     source = event.step
@@ -179,8 +187,19 @@ async def advance(event: StepCompleted, context: HookContext, access: BotAccessP
 
     for target in definition.graph.children(step_id=source.step_id):
         step = WorkflowStepRun(workflow_id=source.workflow_id, run_id=source.run_id, step_id=target.id)
-        result_ids = await results.dependencies(context=context, step=step, inputs=target.inputs)
+        result_ids = await results.dependencies(
+            context=context, step=step, graph=definition.graph, target=target
+        )
         if result_ids is None:
+            continue
+        if not any(result_ids):
+            await context.events.emit(
+                event=StepSkipped(
+                    key=step.key(event_type=StepSkipped.type),
+                    step=step,
+                    bot_id=target.bot_id if isinstance(target, AgentStep) else subscription.bot_id,
+                )
+            )
             continue
         if isinstance(target, AgentStep):
             if target.bot_id != subscription.bot_id:

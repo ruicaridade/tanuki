@@ -13,6 +13,7 @@ from tanuki.models.subscription import Subscription
 from tanuki.models.user import User
 from tanuki.plugins.workflows import queries
 from tanuki.plugins.workflows import triggers as signals
+from tanuki.plugins.workflows.capabilities import capabilities
 from tanuki.plugins.workflows.errors import InvalidWorkflowError, WorkflowDestinationError
 from tanuki.plugins.workflows.events import (
     DraftDeleted,
@@ -25,12 +26,16 @@ from tanuki.plugins.workflows.schema import (
     NotificationListItem,
     OutputStep,
     TriggerOption,
+    WorkflowAgentOption,
+    WorkflowAuthoringDetail,
     WorkflowCreate,
     WorkflowDetail,
     WorkflowGraph,
     WorkflowMetadata,
+    WorkflowPlan,
 )
 from tanuki.proto import BotAccessProtocol, BotRegistryProtocol, IdentityProtocol, SubscriptionManageProtocol
+from tanuki.queries.connection import list_bot_connections
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.events.base import Conversational
 from tanuki.schema.events.bot import (
@@ -82,6 +87,67 @@ class WorkflowService(WorkflowProtocol):
         bots = await self.bots.list_bots()
         levels = await self.access.levels(bots=bots, user_id=user.id)
         return [(bot, levels[bot.id]) for bot in bots if bot.id in levels]
+
+    @override
+    async def authoring(self, bot: Bot, user: User) -> WorkflowAuthoringDetail:
+        options = capabilities(registry=self.plugins, admin=self.identities.is_admin(user=user))
+        agents = [
+            WorkflowAgentOption(id=item.id, name=item.name, access=level)
+            for item, level in await self._visible(user=user)
+            if level != BotAccessLevel.USE
+        ]
+        assignments = await list_bot_connections(db=self.db, bot_id=bot.id)
+        return WorkflowAuthoringDetail(
+            primary_bot_id=bot.id,
+            agents=agents,
+            connected_plugins=[assignment.plugin for assignment in assignments],
+            triggers=options.triggers,
+            actions=options.actions,
+            destinations=options.destinations,
+            runners=options.runners,
+            workflow_code=options.workflow_code,
+        )
+
+    @override
+    async def create_for_bot(self, bot: Bot, user: User, plan: WorkflowPlan) -> WorkflowDetail:
+        if plan.graph.roots[0].bot_id != bot.id:
+            raise InvalidWorkflowError(detail="Use primary_bot_id for the first agent after the trigger.")
+        options = capabilities(registry=self.plugins, admin=self.identities.is_admin(user=user))
+        trigger = next((item for item in options.triggers if item.event_type == plan.event_type), None)
+        if trigger is None:
+            raise InvalidWorkflowError(detail="Choose a trigger from workflow_capabilities.")
+        if plan.graph.requires_owner and not trigger.external_delivery:
+            raise InvalidWorkflowError(detail="This trigger does not support code or plugin delivery.")
+        if any(output.delivery == "origin" for output in plan.graph.outputs) and not trigger.reply:
+            raise InvalidWorkflowError(detail="This trigger cannot reply where it started.")
+        return await self._save(bot=bot, user=user, draft=plan.workflow(), origin=SubscriptionOrigin.BOT)
+
+    @override
+    async def activate_for_bot(self, bot: Bot, user: User, draft_id: UUID) -> WorkflowDetail:
+        saved = await queries.find_definition(db=self.db, subscription_id=draft_id, lock=True)
+        if (
+            not saved
+            or not saved.draft
+            or not saved.graph
+            or saved.bot_id != bot.id
+            or saved.draft.origin != SubscriptionOrigin.BOT
+            or saved.draft.created_by != user.actor_id
+        ):
+            raise SubscriptionNotFoundError(subscription_id=draft_id)
+
+        draft = WorkflowCreate(
+            title=saved.title,
+            graph=saved.graph,
+            replaces=draft_id,
+            subscription=SubscriptionCreate(
+                event_type=saved.draft.event_type,
+                filter=saved.draft.filter,
+                instruction=saved.draft.instruction,
+                delivery=saved.draft.delivery,
+                expires_at=saved.draft.expires_at,
+            ),
+        )
+        return await self.save(bot=bot, user=user, draft=draft)
 
     @override
     async def workflows(self, user: User) -> list[WorkflowDetail]:
@@ -209,7 +275,9 @@ class WorkflowService(WorkflowProtocol):
         await queries.delete_definition(db=self.db, subscription_id=draft_id)
         await self.sink.emit(event=DraftDeleted(bot_id=bot.id, draft_id=draft_id, user_id=user.id))
 
-    async def _replace_draft(self, draft: WorkflowCreate, agents: dict[UUID, Bot]) -> bool:
+    async def _replace_draft(
+        self, draft: WorkflowCreate, agents: dict[UUID, Bot]
+    ) -> SubscriptionOrigin | None:
         graph = draft.graph
 
         if draft.replaces:
@@ -222,9 +290,9 @@ class WorkflowService(WorkflowProtocol):
                 ):
                     raise InvalidWorkflowError()
                 await queries.delete_definition(db=self.db, subscription_id=draft.replaces)
-                return True
+                return existing.draft.origin
 
-        return False
+        return None
 
     async def _replace_subscription(
         self, draft: WorkflowCreate, agents: dict[UUID, Bot], bot: Bot, user: User
@@ -273,6 +341,11 @@ class WorkflowService(WorkflowProtocol):
 
     @override
     async def save(self, bot: Bot, user: User, draft: WorkflowCreate) -> WorkflowDetail:
+        return await self._save(bot=bot, user=user, draft=draft, origin=SubscriptionOrigin.USER)
+
+    async def _save(
+        self, bot: Bot, user: User, draft: WorkflowCreate, origin: SubscriptionOrigin
+    ) -> WorkflowDetail:
         requested = draft.subscription
         if (
             requested.instruction is None
@@ -305,12 +378,14 @@ class WorkflowService(WorkflowProtocol):
         if draft.draft and (not graph or not kind or requested.event_type == StepReady.type):
             raise InvalidWorkflowError()
 
-        replacing_draft = await self._replace_draft(draft=draft, agents=agents)
+        draft_origin = await self._replace_draft(draft=draft, agents=agents)
+        origin = draft_origin or origin
         if draft.draft:
-            if draft.replaces and not replacing_draft:
+            if draft.replaces and draft_origin is None:
                 raise InvalidWorkflowError()
             planned = SubscriptionDetail(
                 id=draft.replaces or uuid7(),
+                origin=origin,
                 created_by=user.actor_id,
                 created_at=utc_now(),
                 **requested.model_dump(),
@@ -322,8 +397,7 @@ class WorkflowService(WorkflowProtocol):
             return WorkflowDetail(draft=True, bot_id=bot.id, subscription=planned, layout=draft)
 
         subscription = None
-        origin = SubscriptionOrigin.USER
-        if not replacing_draft:
+        if draft.replaces and draft_origin is None:
             subscription, origin = await self._replace_subscription(
                 draft=draft, agents=agents, bot=bot, user=user
             )

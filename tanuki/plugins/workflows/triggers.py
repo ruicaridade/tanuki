@@ -12,6 +12,7 @@ from tanuki.plugins.workflows.events import (
     StepBlocked,
     StepCompleted,
     StepReady,
+    StepSkipped,
     WorkflowSaved,
 )
 from tanuki.plugins.workflows.schema import TriggerOption
@@ -35,6 +36,7 @@ INTERNAL = (
     ScheduleFired,
     ActionRequested,
     StepCompleted,
+    StepSkipped,
     StepBlocked,
 )
 

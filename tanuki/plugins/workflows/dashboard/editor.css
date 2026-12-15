@@ -14,7 +14,7 @@
   stroke-linecap: round;
 }
 .react-flow__edge:hover path:first-child {
-  @apply stroke-destructive;
+  @apply stroke-primary;
 }
 .react-flow__node.selected [data-slot='card'] {
   @apply border-primary ring-2 ring-primary/15;

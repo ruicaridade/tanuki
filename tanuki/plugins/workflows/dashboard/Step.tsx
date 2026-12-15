@@ -21,6 +21,7 @@ import {
   Trash2,
   Plus,
   Cable,
+  GitBranch,
 } from 'lucide-react'
 import { label, modelName, type WorkflowStep, type OutputStep, type Workspace } from './api'
 import { Portrait } from '@/ui/Portrait'
@@ -30,7 +31,17 @@ import { CodeFields } from './CodeFields'
 import { Conditions } from './Conditions'
 import { extensionFor } from '@/extensions/registry'
 import { Button } from '@/components/ui/button'
-import { canConnect, hasResult, toggleInput, withoutStep } from './graph'
+import { describeCondition } from './connectionLabels'
+import {
+  type Connection,
+  type StepKind,
+  type Placement,
+  canConnect,
+  hasResult,
+  stepKinds,
+  toggleInput,
+  withoutStep,
+} from './graph'
 const WorkflowSetup = lazy(() =>
   import('./WorkflowSetup').then((module) => ({ default: module.WorkflowSetup })),
 )
@@ -39,10 +50,11 @@ export type StepProps = {
   workspace: Workspace
   draft: Draft
   update: (changes: Partial<Draft>) => void
-  add: (kind: Exclude<WorkflowStep['kind'], 'trigger'>, parent?: WorkflowStep) => void
+  add: (kind: StepKind, placement?: Placement) => string | undefined
+  editConnection: (connection: Connection) => void
   full: boolean
 }
-export const Step = ({ step, workspace, draft, update, add, full }: StepProps) => {
+export const Step = ({ step, workspace, draft, update, add, full, editConnection }: StepProps) => {
   const [showInputs, setShowInputs] = useState(step.kind !== 'trigger' && !step.inputs.length)
   const trigger = workspace.triggers.find((t) => t.event_type === draft.trigger)
   const scheduled = draft.trigger === schedule
@@ -57,6 +69,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
   const reply =
     trigger?.reply &&
     step.kind === 'output' &&
+    !Object.keys(step.input_conditions ?? {}).length &&
     step.inputs.length === 1 &&
     step.inputs[0] === primary?.id
   const action =
@@ -64,6 +77,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
       ? workspace.actions[step.plugin]
       : undefined
   const chainable = hasResult(step, draft, workspace)
+  const nextSteps = stepKinds(draft, workspace, { parent: step })
   const hasChildren = draft.steps.some(
     (next) => next.kind !== 'trigger' && next.inputs.includes(step.id),
   )
@@ -242,6 +256,9 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                       .join(', ')
                   : 'Choose inputs'}
               </span>
+              {Object.keys(step.input_conditions ?? {}).length > 0 && (
+                <GitBranch size={14} className="shrink-0 text-primary" aria-label="Conditional inputs" />
+              )}
               <ChevronRight size={14} className="ml-auto shrink-0 group-open/sources:rotate-90" />
             </summary>
             {showInputs &&
@@ -250,6 +267,7 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                 if (!selected && !canConnect(draft, workspace, source.id, step.id)) {
                   return null
                 }
+                const condition = step.input_conditions?.[source.id]
                 const name =
                   source.kind === 'agent'
                     ? bots.find((b) => b.id === source.bot_id)?.display_name
@@ -257,29 +275,48 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
                       ? label(source.delivery === 'plugin' ? source.plugin || 'output' : source.delivery)
                       : label(source.kind)
                 return (
-                  <Label
-                    className="flex cursor-pointer items-center gap-2 rounded-md p-1.5 text-xs hover:bg-muted"
-                    key={source.id}
-                    title={source.kind === 'agent' ? source.instruction : undefined}
-                  >
-                    <Checkbox
-                      checked={selected}
-                      onCheckedChange={() =>
-                        update({ steps: toggleInput(draft.steps, source.id, step.id) })
-                      }
-                    />
-                    <span className="truncate min-w-0">
-                      {index + 1} · {name}
-                      {source.kind === 'agent' && source.instruction.trim()
-                        ? ' · ' + source.instruction
-                        : ''}
-                    </span>
-                  </Label>
+                  <div key={source.id} className="flex min-w-0 items-center gap-1">
+                    <Label
+                      className="flex flex-1 cursor-pointer items-center gap-2 rounded-md p-1.5 text-xs hover:bg-muted"
+                      title={source.kind === 'agent' ? source.instruction : undefined}
+                    >
+                      <Checkbox
+                        checked={selected}
+                        onCheckedChange={() =>
+                          update({ steps: toggleInput(draft.steps, source.id, step.id) })
+                        }
+                      />
+                      <span className="truncate min-w-0">
+                        {index + 1} · {name}
+                        {source.kind === 'agent' && source.instruction.trim()
+                          ? ' · ' + source.instruction
+                          : ''}
+                      </span>
+                    </Label>
+                    {selected &&
+                      source.kind !== 'trigger' &&
+                      !(step.kind === 'output' && step.delivery === 'origin') && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 min-w-0 max-w-1/2 gap-1 px-2 text-xs text-primary"
+                          aria-label={'Edit connection from step ' + (index + 1) + ' to step ' + number}
+                          title={condition ? describeCondition(condition) : 'Add a condition'}
+                          onClick={() => editConnection({ source: source.id, target: step.id })}
+                        >
+                          <GitBranch />
+                          <span className="truncate">
+                            {condition ? describeCondition(condition) : 'Add condition'}
+                          </span>
+                        </Button>
+                      )}
+                  </div>
                 )
               })}
             <p>
               {step.inputs.length > 1
-                ? 'Waits for every selected step. Results arrive in the order shown above.'
+                ? 'Waits for all paths to finish. Runs once with matching inputs, or skips if none match.'
                 : 'Select the steps that supply this input.'}
             </p>
           </details>
@@ -473,42 +510,21 @@ export const Step = ({ step, workspace, draft, update, add, full }: StepProps) =
           </>
         )}
       </div>
-      {chainable && (id !== 'trigger' || automated || !primary) && (
+      {nextSteps.length > 0 && (
         <footer className="flex flex-wrap gap-1 border-t p-2 nodrag nopan">
-          <Button
-            disabled={full}
-            variant="ghost"
-            size="sm"
-            onClick={() => add('agent', step)}
-            aria-label={'Add agent after step ' + number}
-          >
-            <Plus />
-            Agent
-          </Button>
-          {id !== 'trigger' && (
+          {nextSteps.map((kind) => (
             <Button
+              key={kind}
               disabled={full}
               variant="ghost"
               size="sm"
-              onClick={() => add('output', step)}
-              aria-label={'Add output after step ' + number}
+              onClick={() => add(kind, { parent: step })}
+              aria-label={'Add ' + kind + ' after step ' + number}
             >
               <Plus />
-              Output
+              {label(kind)}
             </Button>
-          )}
-          {id !== 'trigger' && workspace.workflow_code && trigger?.external_delivery && (
-            <Button
-              disabled={full}
-              variant="ghost"
-              size="sm"
-              onClick={() => add('code', step)}
-              aria-label={'Add code after step ' + number}
-            >
-              <Plus />
-              Code
-            </Button>
-          )}
+          ))}
         </footer>
       )}
     </Card>
