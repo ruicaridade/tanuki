@@ -12,7 +12,7 @@ from tanuki.schema.avatar import (
     AvatarMouth,
     BotAvatar,
 )
-from tanuki.schema.bot import BotCreate
+from tanuki.schema.bot import BotConfig, BotCreate, BotThinking
 from tanuki.tools.base import ToolGrant
 from tanuki.tools.bot_builder import BotBuilderTool
 from tanuki.tools.connection import ConnectionTool
@@ -29,6 +29,7 @@ GEPPETTO = BuiltinBot(
     draft=BotCreate(
         name="geppetto",
         display_name="Geppetto",
+        config=BotConfig(thinking=BotThinking.DEEP),
         description="Interviews people about the bot they want, then creates or changes it.",
         soul=render(
             template=GEPPETTO_TEMPLATE,
