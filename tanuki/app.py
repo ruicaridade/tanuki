@@ -105,7 +105,9 @@ class Tanuki:
     @asynccontextmanager
     async def _lifespan(self, app: FastAPI) -> AsyncGenerator[TanukiState]:
         settings = self.settings
-        skills = await load_global_skills(directories=self.skill_directories)
+        skills = await load_global_skills(
+            directories=self.skill_directories, plugins=self.registry.plugins.values()
+        )
         engine = create_engine(url=settings.database_url)
         client = configure(database_url=settings.database_url)
 

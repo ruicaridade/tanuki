@@ -16,7 +16,7 @@ type Props = {
 
 export const PackageDialog = ({ existing, remove, close }: Props) => {
   const form = useRef<HTMLFormElement>(null)
-  const title = remove ? 'Remove plugin' : existing ? 'Update GitHub access' : 'Install from GitHub'
+  const title = remove ? 'Remove package' : existing ? 'Update GitHub access' : 'Install from GitHub'
   const submit = useMutation({
     mutationFn: async () => {
       const path = packages + '/' + existing?.id
@@ -129,7 +129,7 @@ export const PackageDialog = ({ existing, remove, close }: Props) => {
             Cancel
           </Button>
           <Button variant={remove ? 'destructive' : 'default'} type="submit" disabled={submit.isPending}>
-            {remove ? 'Remove plugin' : existing ? 'Save and check' : 'Install plugin'}
+            {remove ? 'Remove package' : existing ? 'Save and check' : 'Install package'}
           </Button>
         </div>
       </form>

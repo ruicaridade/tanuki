@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { botPath, client, editable, keys, request, type Bot } from '../api'
+import { SkillGroups, SkillGroupsSkeleton, sourceName, type SkillGroup } from '../ui/SkillGroups'
 import { Notice } from '../ui/Notice'
 import { readSkillFile } from './skillFile'
 import type { SkillDraft, SkillTarget } from './SkillEditor'
@@ -31,6 +32,16 @@ export const Skills = ({ bot }: { bot: Bot }) => {
     queryKey,
     queryFn: () => request<Skill[]>(url),
   })
+  const inherited = useQuery({
+    queryKey: ['inheritedSkills', bot.id],
+    queryFn: () => request<SkillGroup[]>(botPath(bot) + '/inherited-skills'),
+    staleTime: 0,
+  })
+  const sources = new Map(
+    inherited.data?.flatMap((group) =>
+      group.skills.map((skill) => [skill.name, sourceName(group)] as const),
+    ),
+  )
   const preview = useMutation({ mutationFn: readSkillFile, gcTime: 0 })
   const upload = useMutation({
     mutationFn: ({ name, manifest }: Awaited<ReturnType<typeof readSkillFile>>) =>
@@ -184,6 +195,11 @@ export const Skills = ({ bot }: { bot: Bot }) => {
               </Button>
             )}
           </div>
+          {sources.has(skill.name) && (
+            <p className="text-sm font-medium">
+              Inactive · {sources.get(skill.name)} supplies a skill with this name.
+            </p>
+          )}
           <p className="text-muted-foreground">{skill.description}</p>
           <details className="mt-1 text-xs text-muted-foreground">
             <summary>{skill.files.length === 1 ? '1 file' : skill.files.length + ' files'}</summary>
@@ -222,6 +238,17 @@ export const Skills = ({ bot }: { bot: Bot }) => {
           )}
         </Card>
       )}
+      <section className="mt-3 grid grid-cols-1 gap-3">
+        <div>
+          <h3 className="font-semibold">Inherited skills</h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {bot.display_name} gets these skills automatically. Select one to see when it applies.
+          </p>
+        </div>
+        {inherited.error && <Notice error={inherited.error} retry={() => void inherited.refetch()} />}
+        {inherited.isPending && <SkillGroupsSkeleton count={2} />}
+        {inherited.data && <SkillGroups groups={inherited.data} />}
+      </section>
     </section>
   )
 }

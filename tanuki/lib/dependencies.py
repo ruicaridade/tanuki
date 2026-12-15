@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from tanuki.errors.identity import AdminRequiredError, UnauthenticatedError
+from tanuki.lib.plugin import SkillProvider
 from tanuki.lib.secrets import SecretSeal
 from tanuki.lib.state import CurrentRuntime, Database, EventSinkDep
 from tanuki.models.bot import Bot
@@ -87,7 +88,10 @@ async def get_connections(
 
 
 async def get_skills(db: Database, events: EventSinkDep, runtime: CurrentRuntime) -> BotSkillProtocol:
-    return BotSkillService(db=db, events=events, reserved=runtime.skills.names)
+    providers = [
+        plugin for plugin in runtime.plugin_registry.plugins.values() if isinstance(plugin, SkillProvider)
+    ]
+    return BotSkillService(db=db, events=events, catalog=runtime.skills, providers=providers)
 
 
 async def get_turn_history(db: Database, events: EventSinkDep) -> TurnHistoryProtocol:

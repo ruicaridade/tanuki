@@ -93,7 +93,7 @@ export const PackageCard = ({ source }: { source: SkillPackage }) => {
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon-sm" aria-label="Plugin actions">
+            <Button variant="ghost" size="icon-sm" aria-label="Package actions">
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
@@ -104,7 +104,7 @@ export const PackageCard = ({ source }: { source: SkillPackage }) => {
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={() => setDialog('remove')}>
               <Trash2 />
-              Remove plugin
+              Remove package
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -119,7 +119,7 @@ export const PackageCard = ({ source }: { source: SkillPackage }) => {
           · Hourly updates · {source.releases_only ? 'GitHub Releases' : 'Default branch'}
         </p>
         {source.skipped > 0 && (
-          <p>Skipped {source.skipped} linked folders. Only files inside this plugin can be imported.</p>
+          <p>Skipped {source.skipped} linked folders. Only files inside this package can be imported.</p>
         )}
         {source.error && (
           <p className="text-sm text-destructive">

@@ -9,7 +9,7 @@ from tanuki.errors.secret import SecretUnreadableError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.events import EventSink
 from tanuki.lib.secrets import SecretSeal
-from tanuki.lib.skills import CAPABILITY_IDS
+from tanuki.lib.skills import GlobalSkills
 from tanuki.plugins.skill_packages import queries
 from tanuki.plugins.skill_packages.archive import read_package
 from tanuki.plugins.skill_packages.errors import (
@@ -44,19 +44,22 @@ class PackageService(PackageManagementProtocol):
         events: EventSink,
         secrets: SecretSeal,
         source: PackageSourceProtocol,
-        reserved: frozenset[str],
+        catalog: GlobalSkills,
     ) -> None:
         self.db = db
         self.events = events
         self.secrets = secrets
         self.source = source
-        self.reserved = reserved
+        self.catalog = catalog
 
     @override
     async def library(self) -> LibraryDetail:
         packages = await queries.list_packages(db=self.db)
         return LibraryDetail(
-            shared=sorted(self.reserved - CAPABILITY_IDS),
+            shared=sorted(
+                skill.name for group in self.catalog.groups if group.plugin is None for skill in group.skills
+            ),
+            groups=self.catalog.groups,
             packages=[
                 PackageDetail(
                     id=package.id,
@@ -221,7 +224,7 @@ class PackageService(PackageManagementProtocol):
             raise PackageConflictError(detail="The package changed. Refresh to review the latest skills.")
         if skill.enabled == patch.enabled:
             return
-        if patch.enabled and name in self.reserved:
+        if patch.enabled and name in self.catalog.names:
             raise PackageConflictError(detail="This name is reserved by a built-in skill or capability.")
         try:
             await queries.update_skill(db=self.db, skill=skill, enabled=patch.enabled)

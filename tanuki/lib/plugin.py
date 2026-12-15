@@ -23,6 +23,7 @@ from tanuki.schema.bot import BotThinking
 from tanuki.schema.connection import ConnectionTypeListItem, UnsealedConnection
 from tanuki.schema.events.base import Event
 from tanuki.schema.identity import VerifiedIdentity
+from tanuki.schema.skill import SkillGroup, SkillScope
 from tanuki.schema.subscription import SubscriptionCreate
 from tanuki.schema.turn import TurnInput
 from tanuki.schema.workflow import WorkflowCodePolicy, WorkflowInvocation, WorkflowReceiptMixin
@@ -45,7 +46,14 @@ class PluginTurn:
     messages: list[ModelMessage] = field(default_factory=list)
 
 
+@dataclass(frozen=True, kw_only=True)
+class SkillDirectory:
+    path: Path
+    scope: SkillScope
+
+
 class Plugin(Hooks):
+    skill_directories: ClassVar[tuple[SkillDirectory, ...]] = ()
     events: ClassVar[tuple[type[Event], ...]] = ()
     bot_tools: ClassVar[Mapping[str, str]] = dict[str, str]()
 
@@ -85,6 +93,11 @@ async def read_body(request: Request, limit: int) -> bytes:
             raise PayloadTooLargeError(limit=limit)
 
     return bytes(body)
+
+
+class SkillProvider(Plugin, ABC):
+    @abstractmethod
+    async def skill_groups(self, db: AsyncSession, bot: Bot) -> Sequence[SkillGroup]: ...
 
 
 class RouterHost(Plugin, ABC):

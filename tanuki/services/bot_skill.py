@@ -1,4 +1,5 @@
 import posixpath
+from collections.abc import Sequence
 from typing import override
 from uuid import UUID
 
@@ -18,10 +19,12 @@ from tanuki.errors.skill import (
     SkillWorkspaceFileError,
 )
 from tanuki.lib.events import EventSink
+from tanuki.lib.plugin import IntegrationPlugin, SkillProvider
 from tanuki.lib.skill_workspace import SkillWorkspace
 from tanuki.lib.skills import (
     SKILL_FILE,
     SKILL_FILE_LIMIT,
+    GlobalSkills,
     check_skill_files,
     describe_skill,
     read_skill_archive,
@@ -31,17 +34,39 @@ from tanuki.lib.skills import (
 from tanuki.models.bot import Bot
 from tanuki.models.skill import BotSkill, BotSkillFile
 from tanuki.proto import BotSkillProtocol
+from tanuki.queries import connection as connections
 from tanuki.queries import lock as locks
 from tanuki.queries import skill as skills
 from tanuki.schema.events.bot import BotSkillDeleted, BotSkillUpdated
-from tanuki.schema.skill import BotSkillFileExportDetail, SkillFileVersion
+from tanuki.schema.skill import BotSkillFileExportDetail, SkillFileVersion, SkillGroup
 
 
 class BotSkillService(BotSkillProtocol):
-    def __init__(self, db: AsyncSession, events: EventSink, reserved: frozenset[str]) -> None:
+    def __init__(
+        self, db: AsyncSession, events: EventSink, catalog: GlobalSkills, providers: Sequence[SkillProvider]
+    ) -> None:
         self.db = db
         self.events = events
-        self.reserved = reserved
+        self.catalog = catalog
+        self.providers = providers
+        self.reserved = catalog.names
+
+    @override
+    async def inherited(self, bot: Bot) -> list[SkillGroup]:
+        connected = set(await connections.list_bot_plugins(db=self.db, bot_id=bot.id))
+        groups = self.catalog.available(connected=connected)
+        seen = {skill.name for group in groups for skill in group.skills}
+
+        for provider in self.providers:
+            if isinstance(provider, IntegrationPlugin) and provider.name not in connected:
+                continue
+            for group in await provider.skill_groups(db=self.db, bot=bot):
+                available = tuple(skill for skill in group.skills if skill.name not in seen)
+                if available:
+                    groups.append(group.model_copy(update={"skills": available}))
+                    seen.update(skill.name for skill in available)
+
+        return groups
 
     @override
     async def list_skills(self, bot: Bot) -> list[BotSkill]:

@@ -5,7 +5,7 @@ from uuid import UUID
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, field_validator
 
 from tanuki.schema.base import Schema
-from tanuki.schema.skill import SkillName
+from tanuki.schema.skill import SkillGroup, SkillName
 
 Repository = Annotated[
     str,
@@ -72,6 +72,7 @@ class PackageDetail(Schema):
 
 class LibraryDetail(Schema):
     shared: list[str]
+    groups: tuple[SkillGroup, ...]
     packages: list[PackageDetail]
 
 
