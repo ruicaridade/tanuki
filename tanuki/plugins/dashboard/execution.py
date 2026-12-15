@@ -17,7 +17,7 @@ from tanuki.queries.user import find_user
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.bot import BotTurnCompleted, BotTurnRequested, TurnDelivery
-from tanuki.schema.workflow import WorkflowInvocation, WorkflowReceipt, WorkflowStepRun
+from tanuki.schema.workflow import WorkflowInvocation, WorkflowReceiptMixin, WorkflowStepRun
 
 
 async def _dispatch(
@@ -300,7 +300,7 @@ async def execute(
 
 
 async def _reply_step(
-    event: WorkflowReceipt, request: BotTurnCompleted, context: HookContext, plugins: PluginRegistry
+    event: WorkflowReceiptMixin, request: BotTurnCompleted, context: HookContext, plugins: PluginRegistry
 ) -> WorkflowStepRun | None:
     observer = plugins.plugins.get(request.origin_plugin or "")
     if (
@@ -325,7 +325,7 @@ async def _reply_step(
 
 
 async def _delivery_step(
-    event: WorkflowReceipt, request: Event, context: HookContext, plugins: PluginRegistry
+    event: WorkflowReceiptMixin, request: Event, context: HookContext, plugins: PluginRegistry
 ) -> WorkflowStepRun | None:
     if not request.causation_id:
         return None
@@ -348,8 +348,8 @@ async def _delivery_step(
     return action.step
 
 
-async def confirm(event: WorkflowReceipt, context: HookContext, plugins: PluginRegistry) -> None:
-    if not event.causation_id:
+async def confirm(event: Event, context: HookContext, plugins: PluginRegistry) -> None:
+    if not isinstance(event, WorkflowReceiptMixin) or not event.causation_id:
         return
     request = await context.store.get_event(db=context.db, event_id=event.causation_id)
     if not request:

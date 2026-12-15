@@ -1,11 +1,16 @@
-from typing import ClassVar, override
+from typing import Annotated, ClassVar, override
 from uuid import UUID
 
 from tanuki.lib.memory import private_memory_actor
 from tanuki.plugins.google_drive.schema import GoogleDocCreate
 from tanuki.schema.base import Schema
 from tanuki.schema.events.base import Conversational, Event
-from tanuki.schema.workflow import WorkflowFile, WorkflowReceipt, WorkflowResult, WorkflowWriteRequested
+from tanuki.schema.workflow import (
+    WorkflowAttachment,
+    WorkflowField,
+    WorkflowReceiptMixin,
+    WorkflowWriteRequested,
+)
 
 
 class GoogleDriveFileReference(Schema):
@@ -20,35 +25,22 @@ class GoogleDocRequested(WorkflowWriteRequested):
     source_id: UUID | None
 
 
-class GoogleDocCreated(WorkflowReceipt):
+class GoogleDocCreated(Event, WorkflowReceiptMixin):
     type: ClassVar[str] = "google_drive.document.created"
     trigger_fields: ClassVar[tuple[str, ...]] = ("document.id", "folder")
 
     connection_id: UUID
     source_id: UUID | None = None
-    document: GoogleDriveFileReference
-    folder: str
+    document: Annotated[
+        GoogleDriveFileReference,
+        WorkflowAttachment(
+            provider="google_drive",
+            media_type="application/vnd.google-apps.document",
+            url_template="https://docs.google.com/document/d/{id}/edit",
+        ),
+    ]
+    folder: Annotated[str, WorkflowField.DATA]
     created_by: UUID | None
-
-    @override
-    def workflow_result(self) -> WorkflowResult:
-        return WorkflowResult(
-            text=self.document.url or f"https://docs.google.com/document/d/{self.document.id}/edit",
-            data={
-                "id": self.document.id,
-                "name": self.document.name,
-                "url": self.document.url,
-                "folder": self.folder,
-            },
-            files=(
-                WorkflowFile(
-                    provider="google_drive",
-                    identifier=self.document.id,
-                    name=self.document.name,
-                    media_type="application/vnd.google-apps.document",
-                ),
-            ),
-        )
 
 
 class GoogleDriveCommentAdded(Event):

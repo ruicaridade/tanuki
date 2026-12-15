@@ -1,9 +1,9 @@
-from typing import ClassVar, override
+from typing import Annotated, ClassVar
 from uuid import UUID
 
 from tanuki.plugins.github.schema import GithubCommentPost
 from tanuki.schema.events.base import Event
-from tanuki.schema.workflow import WorkflowReceipt, WorkflowResult, WorkflowWriteRequested
+from tanuki.schema.workflow import WorkflowField, WorkflowReceiptMixin, WorkflowWriteRequested
 
 
 class GithubCommitCreated(Event):
@@ -50,24 +50,12 @@ class GithubCommentRequested(WorkflowWriteRequested):
     draft: GithubCommentPost
 
 
-class GithubCommentCreated(WorkflowReceipt):
+class GithubCommentCreated(Event, WorkflowReceiptMixin):
     type: ClassVar[str] = "github.comment.created"
     trigger_fields: ClassVar[tuple[str, ...]] = ("repository", "number", "url")
 
     connection_id: UUID
-    repository: str
-    number: int
-    comment_id: int
-    url: str
-
-    @override
-    def workflow_result(self) -> WorkflowResult:
-        return WorkflowResult(
-            text=self.url,
-            data={
-                "repository": self.repository,
-                "number": self.number,
-                "comment_id": self.comment_id,
-                "url": self.url,
-            },
-        )
+    repository: Annotated[str, WorkflowField.DATA]
+    number: Annotated[int, WorkflowField.DATA]
+    comment_id: Annotated[int, WorkflowField.DATA]
+    url: Annotated[str, WorkflowField.TEXT]

@@ -25,7 +25,7 @@ from tanuki.schema.events.base import Event
 from tanuki.schema.identity import VerifiedIdentity
 from tanuki.schema.subscription import SubscriptionCreate
 from tanuki.schema.turn import TurnInput
-from tanuki.schema.workflow import WorkflowCodePolicy, WorkflowInvocation, WorkflowReceipt
+from tanuki.schema.workflow import WorkflowCodePolicy, WorkflowInvocation, WorkflowReceiptMixin
 
 if TYPE_CHECKING:
     from tanuki.lib.events import EventSink
@@ -109,7 +109,7 @@ class WorkflowAction(Plugin, ABC):
     action_label: ClassVar[str | None] = None
     title_label: ClassVar[str | None] = None
     target_hint: ClassVar[str]
-    delivery_receipt: ClassVar[type[WorkflowReceipt] | None] = None
+    delivery_receipt: ClassVar[type[WorkflowReceiptMixin] | None] = None
 
     @abstractmethod
     async def accepts_target(self, events: EventSink, bot: Bot, target: str, title: str) -> bool: ...
@@ -149,7 +149,7 @@ class Observer(Plugin, ABC):
         return None
 
     supports_origin_delivery: ClassVar[bool] = True
-    reply_receipt: ClassVar[type[WorkflowReceipt] | None] = None
+    reply_receipt: ClassVar[type[WorkflowReceiptMixin] | None] = None
 
     @abstractmethod
     async def can_observe(self, db: AsyncSession, bot: Bot, draft: SubscriptionCreate) -> str | None: ...

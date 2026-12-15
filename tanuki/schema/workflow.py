@@ -1,5 +1,6 @@
-from abc import abstractmethod
-from typing import Annotated, Literal
+from dataclasses import dataclass
+from enum import Enum, auto
+from typing import Annotated, ClassVar, Literal
 from uuid import UUID
 
 from pydantic import Field, JsonValue, StringConstraints
@@ -64,11 +65,52 @@ class WorkflowInvocation(Schema):
         )
 
 
-class WorkflowReceipt(Event):
-    bot_id: UUID
+class WorkflowField(Enum):
+    DATA = auto()
+    TEXT = auto()
 
-    @abstractmethod
-    def workflow_result(self) -> WorkflowResult: ...
+
+@dataclass(frozen=True)
+class WorkflowAttachment:
+    provider: str
+    media_type: str
+    url_template: str
+
+
+class WorkflowFileReference(Schema):
+    id: str
+    name: str
+    url: str | None
+
+
+class WorkflowReceiptMixin(Schema):
+    bot_id: UUID
+    workflow_text: ClassVar[str] = ""
+
+    def workflow_result(self) -> WorkflowResult:
+        text = self.workflow_text
+        data: dict[str, JsonValue] = {}
+        files: list[WorkflowFile] = []
+        payload = self.model_dump(mode="json")
+        for name, field in type(self).model_fields.items():
+            for marker in field.metadata:
+                if isinstance(marker, WorkflowField):
+                    data[name] = payload[name]
+                    if marker is WorkflowField.TEXT:
+                        text = payload[name]
+                elif isinstance(marker, WorkflowAttachment):
+                    reference = WorkflowFileReference.model_validate(payload[name])
+                    data.update(reference.model_dump(mode="json"))
+                    text = reference.url or marker.url_template.format(id=reference.id)
+                    files.append(
+                        WorkflowFile(
+                            provider=marker.provider,
+                            identifier=reference.id,
+                            name=reference.name,
+                            media_type=marker.media_type,
+                        )
+                    )
+        return WorkflowResult(text=text, data=data, files=tuple(files))
 
 
 class WorkflowCodePolicy(Schema):

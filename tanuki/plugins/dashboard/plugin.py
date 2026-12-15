@@ -31,7 +31,7 @@ from tanuki.schema.access import TurnInitiator
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import BotDeleted, BotSubscriptionDeleted, BotTurnCompleted, BotTurnRequested
 from tanuki.schema.turn import TurnInput
-from tanuki.schema.workflow import WorkflowReceipt
+from tanuki.schema.workflow import WorkflowReceiptMixin
 
 TRIGGER_PREFIX = "dashboard.trigger:"
 
@@ -144,8 +144,12 @@ class DashboardPlugin(TurnSource, HookSource):
     async def continue_workflow(self, event: StepCompleted, context: HookContext, access: AccessDep) -> None:
         await execution.advance(event=event, context=context, access=access)
 
-    @hook(WorkflowReceipt, name="confirm_delivery", when=lambda event: event.causation_id is not None)
-    async def confirm_delivery(self, event: WorkflowReceipt, context: HookContext) -> None:
+    @hook(
+        Event,
+        name="confirm_delivery",
+        when=lambda event: isinstance(event, WorkflowReceiptMixin) and event.causation_id is not None,
+    )
+    async def confirm_delivery(self, event: Event, context: HookContext) -> None:
         await execution.confirm(event=event, context=context, plugins=self.runtime.plugin_registry)
 
     @hook(ActionRequested, name="deliver", when=lambda event: event.kind == "output")
