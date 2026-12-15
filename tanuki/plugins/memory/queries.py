@@ -1,14 +1,17 @@
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Sequence
 from datetime import datetime
 from uuid import UUID
 
 from pydantic_ai.messages import ModelMessage
-from sqlalchemy import String, delete, exists, func, select
+from sqlalchemy import ColumnElement, String, and_, delete, func, literal, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
-from tanuki.plugins.memory.models import MemoryMessage
+from tanuki.plugins.memory.models import MemoryMessage, MemoryReaction
 from tanuki.plugins.memory.schema import TranscriptRole
+from tanuki.plugins.memory.snapshot import MemoryQuery, MessageRow, ReactionRow
+from tanuki.schema.events.base import ReplyReaction
 
 HEADLINE_OPTIONS = (
     "MaxFragments=2, MaxWords=30, MinWords=12, FragmentDelimiter=' … ', StartSel=**, StopSel=**"
@@ -16,26 +19,67 @@ HEADLINE_OPTIONS = (
 SEARCH_CONFIG = "english"
 
 
-async def exists_memory_session(
-    db: AsyncSession, *, session_id: str, bot_id: UUID, memory_actor_ids: Sequence[str]
-) -> bool:
+def _visible(bot_id: UUID, memory_actor_ids: Sequence[str]) -> ColumnElement[bool]:
+    return and_(MemoryMessage.bot_id == bot_id, MemoryMessage.memory_actor_id.in_(memory_actor_ids))
+
+
+async def get_memory_message_count(
+    db: AsyncSession, *, bot_id: UUID, memory_actor_ids: Sequence[str], session_id: str
+) -> int:
     result = await db.execute(
-        select(
-            exists().where(
-                MemoryMessage.session_id == session_id,
-                MemoryMessage.bot_id == bot_id,
-                MemoryMessage.memory_actor_id.in_(memory_actor_ids),
-            )
+        select(func.count())
+        .select_from(MemoryMessage)
+        .where(
+            _visible(bot_id=bot_id, memory_actor_ids=memory_actor_ids),
+            MemoryMessage.session_id == session_id,
         )
     )
     return result.scalar_one()
 
 
-async def get_memory_message_count(db: AsyncSession, session_id: str) -> int:
-    result = await db.execute(
-        select(func.count()).select_from(MemoryMessage).where(MemoryMessage.session_id == session_id)
+async def create_memory_reaction(db: AsyncSession, event: ReplyReaction) -> None:
+    target = select(
+        literal(event.id),
+        MemoryMessage.id,
+        literal(event.actor_id),
+        literal(event.emoji),
+        literal(event.added),
+        literal(event.occurred_at),
+    ).where(
+        MemoryMessage.bot_id == event.bot_id,
+        MemoryMessage.reply_to_request_id == event.request_id,
     )
-    return result.scalar_one()
+    await db.execute(
+        insert(MemoryReaction)
+        .from_select(["id", "message_id", "actor_id", "emoji", "added", "occurred_at"], target)
+        .on_conflict_do_nothing(index_elements=[MemoryReaction.id])
+    )
+    await db.flush()
+
+
+async def list_memory_reactions(
+    db: AsyncSession, *, message_ids: Sequence[UUID], limit: int
+) -> Sequence[MemoryReaction]:
+    recent = (
+        select(
+            MemoryReaction.id,
+            func.row_number()
+            .over(
+                partition_by=MemoryReaction.message_id,
+                order_by=(MemoryReaction.occurred_at.desc(), MemoryReaction.id.desc()),
+            )
+            .label("position"),
+        )
+        .where(MemoryReaction.message_id.in_(message_ids))
+        .subquery()
+    )
+    result = await db.execute(
+        select(MemoryReaction)
+        .join(recent, recent.c.id == MemoryReaction.id)
+        .where(recent.c.position <= limit)
+        .order_by(MemoryReaction.occurred_at, MemoryReaction.id)
+    )
+    return result.scalars().all()
 
 
 async def create_memory_messages(
@@ -45,6 +89,7 @@ async def create_memory_messages(
     bot_id: UUID,
     memory_actor_id: str,
     start: int,
+    reply_to_request_id: UUID | None,
     entries: Sequence[tuple[TranscriptRole, str, ModelMessage]],
 ) -> None:
     db.add_all(
@@ -53,6 +98,7 @@ async def create_memory_messages(
             bot_id=bot_id,
             memory_actor_id=memory_actor_id,
             position=start + offset,
+            reply_to_request_id=reply_to_request_id if offset == len(entries) - 1 else None,
             role=role,
             text=text,
             message=message,
@@ -64,10 +110,14 @@ async def create_memory_messages(
 
 async def list_memory_matches(
     db: AsyncSession, *, bot_id: UUID, memory_actor_ids: Sequence[str], query: str, limit: int
-) -> Sequence[tuple[str, int, TranscriptRole, datetime, str]]:
+) -> Sequence[tuple[UUID, str, int, TranscriptRole, datetime, str]]:
     terms = func.websearch_to_tsquery(SEARCH_CONFIG, query)
+    scope = _visible(bot_id=bot_id, memory_actor_ids=memory_actor_ids)
+    transcript = select(MemoryMessage.id).where(scope, MemoryMessage.search.bool_op("@@")(terms))
+    reacted = select(MemoryReaction.message_id).where(MemoryReaction.emoji == query.strip(":"))
     result = await db.execute(
         select(
+            MemoryMessage.id,
             MemoryMessage.session_id,
             MemoryMessage.position,
             MemoryMessage.role,
@@ -75,9 +125,8 @@ async def list_memory_matches(
             func.ts_headline(SEARCH_CONFIG, MemoryMessage.text, terms, HEADLINE_OPTIONS, type_=String()),
         )
         .where(
-            MemoryMessage.bot_id == bot_id,
-            MemoryMessage.memory_actor_id.in_(memory_actor_ids),
-            MemoryMessage.search.bool_op("@@")(terms),
+            scope,
+            MemoryMessage.id.in_(transcript.union_all(reacted)),
         )
         .order_by(func.ts_rank(MemoryMessage.search, terms).desc(), MemoryMessage.created_at.desc())
         .limit(limit),
@@ -86,7 +135,13 @@ async def list_memory_matches(
 
 
 async def list_memory_messages(
-    db: AsyncSession, *, session_id: str, start: int, count: int
+    db: AsyncSession,
+    *,
+    bot_id: UUID,
+    memory_actor_ids: Sequence[str],
+    session_id: str,
+    start: int,
+    count: int,
 ) -> Sequence[MemoryMessage]:
     result = await db.execute(
         select(MemoryMessage)
@@ -98,7 +153,11 @@ async def list_memory_messages(
                 MemoryMessage.created_at,
             )
         )
-        .where(MemoryMessage.session_id == session_id, MemoryMessage.position >= start)
+        .where(
+            _visible(bot_id=bot_id, memory_actor_ids=memory_actor_ids),
+            MemoryMessage.session_id == session_id,
+            MemoryMessage.position >= start,
+        )
         .order_by(MemoryMessage.position)
         .limit(count),
     )
@@ -133,8 +192,7 @@ async def list_visible_messages(
             )
         )
         .where(
-            MemoryMessage.bot_id == bot_id,
-            MemoryMessage.memory_actor_id.in_(memory_actor_ids),
+            _visible(bot_id=bot_id, memory_actor_ids=memory_actor_ids),
             MemoryMessage.text != "",
         )
     )
@@ -148,3 +206,40 @@ async def list_visible_messages(
         statement = statement.where(MemoryMessage.id < before)
     result = await db.execute(statement.order_by(MemoryMessage.id.desc()).limit(limit))
     return result.scalars().all()
+
+
+async def list_snapshot_rows(
+    db: AsyncSession, *, bot_id: UUID, memory_actor_ids: Sequence[str], query: MemoryQuery
+) -> AsyncGenerator[MessageRow | ReactionRow]:
+    scope = _visible(bot_id=bot_id, memory_actor_ids=memory_actor_ids)
+    if query.conversation_id is not None:
+        scope &= MemoryMessage.session_id == query.conversation_id
+    if query.since is not None:
+        scope &= MemoryMessage.created_at >= query.since
+    if query.before is not None:
+        scope &= MemoryMessage.created_at < query.before
+
+    messages = select(
+        MemoryMessage.id,
+        MemoryMessage.session_id.label("conversation_id"),
+        MemoryMessage.position,
+        MemoryMessage.role,
+        MemoryMessage.text,
+        MemoryMessage.created_at.label("occurred_at"),
+    ).where(scope)
+    reactions = (
+        select(
+            MemoryReaction.message_id,
+            MemoryReaction.actor_id,
+            MemoryReaction.emoji,
+            MemoryReaction.added,
+            MemoryReaction.occurred_at,
+        )
+        .join(MemoryMessage, MemoryMessage.id == MemoryReaction.message_id)
+        .where(scope)
+    )
+
+    async for row in (await db.stream(messages.execution_options(yield_per=64))).mappings():
+        yield MessageRow.model_validate(row)
+    async for row in (await db.stream(reactions.execution_options(yield_per=64))).mappings():
+        yield ReactionRow.model_validate(row)

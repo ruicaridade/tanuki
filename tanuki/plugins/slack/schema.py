@@ -2,7 +2,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Literal
 
-from pydantic import ConfigDict, Field, StringConstraints, TypeAdapter
+from pydantic import AwareDatetime, ConfigDict, Field, StringConstraints, TypeAdapter
 
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.base import Schema
@@ -203,8 +203,17 @@ class SlackFileInfo(SlackSchema):
     file: SlackFile
 
 
+class SlackReactionItem(SlackSchema):
+    type: str
+    channel: str | None = None
+    ts: str | None = None
+
+
 class SlackEventBody(SlackSchema):
     type: str
+    item: SlackReactionItem | None = None
+    reaction: str | None = None
+    event_ts: AwareDatetime | None = None
     tokens: SlackRevokedTokens | None = None
     subtype: str | None = None
     user: str | None = None

@@ -322,6 +322,28 @@ async def get_slack_turn_message(
     return result.scalar_one()
 
 
+async def find_reply_target(
+    db: AsyncSession, *, app_id: str, team_id: str, channel_id: str, ts: str, user_id: str
+) -> tuple[UUID, UUID] | None:
+    result = await db.execute(
+        select(SlackTurnMessage.bot_id, SlackTurnMessage.reply_to_request_id)
+        .join(SlackApp, SlackApp.bot_id == SlackTurnMessage.bot_id)
+        .join(SlackWorkspace, SlackWorkspace.id == SlackApp.workspace_id)
+        .where(
+            SlackApp.app_id == app_id,
+            SlackApp.bot_user_id != user_id,
+            SlackApp.status.in_(USABLE_APP_STATUSES),
+            SlackWorkspace.team_id == team_id,
+            SlackTurnMessage.team_id == team_id,
+            SlackTurnMessage.channel_id == channel_id,
+            SlackTurnMessage.ts == ts,
+            SlackTurnMessage.reply_to_request_id.is_not(None),
+        )
+    )
+    row = result.one_or_none()
+    return None if row is None or row[1] is None else (row[0], row[1])
+
+
 async def create_slack_turn_message(
     db: AsyncSession,
     *,
@@ -330,6 +352,7 @@ async def create_slack_turn_message(
     ts: str,
     bot_id: UUID,
     initiator_user_id: UUID | None,
+    reply_to_request_id: UUID | None,
 ) -> None:
     statement = (
         insert(SlackTurnMessage)
@@ -339,6 +362,7 @@ async def create_slack_turn_message(
             ts=ts,
             bot_id=bot_id,
             initiator_user_id=initiator_user_id,
+            reply_to_request_id=reply_to_request_id,
         )
         .on_conflict_do_nothing(
             index_elements=[SlackTurnMessage.team_id, SlackTurnMessage.channel_id, SlackTurnMessage.ts]

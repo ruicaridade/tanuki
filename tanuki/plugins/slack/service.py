@@ -50,6 +50,7 @@ from tanuki.plugins.slack.events import (
     SlackMessagePosted,
     SlackMessageReceived,
     SlackMessageRequested,
+    SlackReactionChanged,
     SlackReply,
     SlackUninstallReason,
     SlackWorkspaceConnected,
@@ -139,6 +140,7 @@ BOT_SCOPES = (
     "groups:history",
     "im:history",
     "mpim:history",
+    "reactions:read",
     "reactions:write",
     "users:read",
     "users:read.email",
@@ -149,6 +151,8 @@ BOT_EVENTS = (
     "message.groups",
     "message.im",
     "message.mpim",
+    "reaction_added",
+    "reaction_removed",
     SlackUninstallReason.APP_UNINSTALLED,
     SlackUninstallReason.TOKENS_REVOKED,
 )
@@ -159,8 +163,8 @@ APP_READY_REPLY = (
 )
 APP_INSTALLED_REPLY = "{name}'s Slack app is already installed."
 APP_OUTDATED_REPLY = (
-    "{name}'s Slack app works, but it needs reinstalling to grant new permissions, such as reading "
-    "files people attach. A Slack admin needs to open this link within 30 minutes: {url}"
+    "{name}'s Slack app works, but it needs reinstalling to grant new permissions. "
+    "A Slack admin needs to open this link within 30 minutes: {url}"
 )
 APP_FAILED_REPLY = "I couldn't create {name}'s Slack app: {reason}"
 MESSAGE_SUBTYPES = (None, "thread_broadcast", "file_share")
@@ -542,7 +546,40 @@ class SlackService(
         if callback.event.type in tuple(SlackUninstallReason):
             return await self._read_uninstall(callback=callback)
 
+        if callback.event.type in ("reaction_added", "reaction_removed"):
+            return await self._read_reaction(callback=callback)
+
         return await self._read_message(callback=callback)
+
+    async def _read_reaction(self, callback: SlackEventCallback) -> SlackReactionChanged | None:
+        body = callback.event
+        item = body.item
+        if item is None or item.type != "message" or item.channel is None or item.ts is None:
+            return None
+        if body.user is None or body.reaction is None or body.event_ts is None:
+            return None
+
+        target = await slack.find_reply_target(
+            db=self.db,
+            app_id=callback.api_app_id,
+            team_id=callback.team_id,
+            channel_id=item.channel,
+            ts=item.ts,
+            user_id=body.user,
+        )
+        if target is None:
+            return None
+
+        bot_id, request_id = target
+        return SlackReactionChanged(
+            key=f"{SlackReactionChanged.type}:{callback.team_id}:{callback.event_id}",
+            occurred_at=body.event_ts,
+            bot_id=bot_id,
+            request_id=request_id,
+            actor_id=f"slack-{callback.team_id}-{body.user}",
+            emoji=body.reaction,
+            added=body.type == "reaction_added",
+        )
 
     @override
     async def forget_installation(self, app_id: str) -> None:
@@ -797,6 +834,7 @@ class SlackService(
         thread_ts: str | None,
         text: str,
         initiator_user_id: UUID | None = None,
+        reply_to_request_id: UUID | None = None,
     ) -> None:
         slack_app = await self._require_app(bot_id=bot_id, team_id=team_id)
         ts = await self.api.post_message(
@@ -809,6 +847,7 @@ class SlackService(
             ts=ts,
             bot_id=bot_id,
             initiator_user_id=initiator_user_id,
+            reply_to_request_id=reply_to_request_id,
         )
         await self.events.emit(
             event=SlackMessagePosted(

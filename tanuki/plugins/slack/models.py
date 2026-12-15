@@ -32,6 +32,7 @@ class SlackTurnMessage(TanukiBase):
     ts: Mapped[str] = mapped_column(String(32))
     bot_id: Mapped[UUID]
     initiator_user_id: Mapped[UUID | None]
+    reply_to_request_id: Mapped[UUID | None]
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
 
 

@@ -206,6 +206,7 @@ class SlackMessengerProtocol(Protocol):
         thread_ts: str | None,
         text: str,
         initiator_user_id: UUID | None = None,
+        reply_to_request_id: UUID | None = None,
     ) -> None: ...
 
     @abstractmethod

@@ -58,6 +58,7 @@ from tanuki.plugins.slack.events import (
     SlackMessagePosted,
     SlackMessageReceived,
     SlackMessageRequested,
+    SlackReactionChanged,
     SlackTypingExpired,
     SlackWorkspaceConnected,
     SlackWorkspaceRemovalRequested,
@@ -204,6 +205,7 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination):
         SlackMessageReceived,
         SlackMessagePosted,
         SlackMessageRequested,
+        SlackReactionChanged,
         SlackFileShared,
         SlackAppInstalled,
         SlackTypingExpired,
@@ -438,6 +440,7 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination):
             thread_ts=origin.thread_root,
             text=event.text,
             initiator_user_id=event.initiator_user_id,
+            reply_to_request_id=event.causation_id,
         )
 
     @hook(BotTurnFailed, name="apologise", external_write=True, when=_answers_slack)

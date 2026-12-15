@@ -2,7 +2,7 @@ from datetime import datetime
 from uuid import UUID, uuid7
 
 from pydantic_ai.messages import ModelMessage
-from sqlalchemy import Computed, DateTime, Enum, Index, String, Text, UniqueConstraint, func
+from sqlalchemy import Computed, DateTime, Enum, ForeignKey, Index, String, Text, UniqueConstraint, func
 from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -20,6 +20,7 @@ class MemoryMessage(TanukiBase):
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    reply_to_request_id: Mapped[UUID | None] = mapped_column(unique=True)
     session_id: Mapped[str] = mapped_column(String(100))
     bot_id: Mapped[UUID]
     memory_actor_id: Mapped[str] = mapped_column(String(100))
@@ -29,3 +30,15 @@ class MemoryMessage(TanukiBase):
     message: Mapped[ModelMessage] = mapped_column(ModelMessagePayload)
     search: Mapped[str] = mapped_column(TSVECTOR, Computed("to_tsvector('english', text)", persisted=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class MemoryReaction(TanukiBase):
+    __tablename__ = "memory_reactions"
+    __table_args__ = (Index("ix_memory_reactions_emoji_message", "emoji", "message_id"),)
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    message_id: Mapped[UUID] = mapped_column(ForeignKey("memory_messages.id", ondelete="CASCADE"), index=True)
+    actor_id: Mapped[str]
+    emoji: Mapped[str]
+    added: Mapped[bool]
+    occurred_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

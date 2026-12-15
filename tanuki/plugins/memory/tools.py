@@ -8,6 +8,7 @@ from tanuki.plugins.memory.schema import (
     TranscriptRead,
     TranscriptSearch,
 )
+from tanuki.plugins.memory.snapshot import MemoryDescription, MemoryQuery, MemoryResult, describe
 from tanuki.tools.base import Tool, ToolContext, tool
 
 
@@ -18,11 +19,20 @@ class MemoryTool(Tool):
     def __init__(self, memory: MemoryRecallProtocol) -> None:
         self.memory = memory
 
+    @tool("Inspect the SQLite tables, columns and relationships available in your memory.")
+    async def describe_memory(self) -> MemoryDescription:
+        return describe()
+
     @tool(
-        "Search everything you remember: the full transcripts of your past conversations, including this "
-        "one. Returns matching messages with their conversation and position; read around a match with "
-        "read_conversation when you need the exact words or what led up to it. Search again with other "
-        "words before deciding you don't know something."
+        "Run one read-only SQLite SELECT over your visible messages and reaction history. "
+        "Use describe_memory for the schema. Optional filters scope the messages before SQL runs."
+    )
+    async def query_memory(self, context: ToolContext, query: MemoryQuery) -> MemoryResult:
+        return await self.memory.query(bot=context.bot, memory_actor_id=context.memory_actor_id, query=query)
+
+    @tool(
+        "Search transcripts by keyword or exact emoji name. Returns up to five recent reaction changes "
+        "per message. Use read_conversation for surrounding context. Try fewer words if nothing matches."
     )
     async def search_memory(self, context: ToolContext, search: TranscriptSearch) -> list[TranscriptMatch]:
         return await self.memory.search(
