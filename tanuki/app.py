@@ -19,7 +19,7 @@ from tanuki.lib.hooks import DeclaredHooks, HookRegistry, HookSource
 from tanuki.lib.logs import configure_logging
 from tanuki.lib.migrations import read_migration_heads
 from tanuki.lib.model_catalog import ModelCatalog
-from tanuki.lib.plugin import Plugin
+from tanuki.lib.plugin import Plugin, RouterHost
 from tanuki.lib.queue import QUEUES, ReactionQueue
 from tanuki.lib.registry import PluginRegistry
 from tanuki.lib.runtime import TanukiRuntime
@@ -82,7 +82,10 @@ class Tanuki:
         app.include_router(events.router)
 
         for plugin in self.registry.plugins.values():
-            for router in plugin.routers():
+            routers = plugin.routers()
+            if isinstance(plugin, RouterHost):
+                routers.extend(plugin.collect_routers(plugins=self.registry.plugins))
+            for router in routers:
                 app.include_router(router, prefix=f"/plugins/{plugin.name}")
 
         register_error_handlers(app=app)

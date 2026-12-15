@@ -2,6 +2,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Request, Response, status
 
+from tanuki.errors.bot import BuiltinBotError
+from tanuki.errors.skill import SkillFileBinaryError, SkillTooLargeError
 from tanuki.lib.dependencies import (
     AccessDep,
     AdminUser,
@@ -31,7 +33,14 @@ from tanuki.schema.bot import (
 from tanuki.schema.connection import BotConnectionDetail, BotConnectionUpdate, PluginHandle
 from tanuki.schema.error import ErrorDetail
 from tanuki.schema.identity import UserEmail
-from tanuki.schema.skill import BotSkillDetail, BotSkillListItem, SkillName
+from tanuki.schema.skill import (
+    BotSkillDetail,
+    BotSkillListItem,
+    SkillFileDetail,
+    SkillFileUpdate,
+    SkillName,
+    SkillPath,
+)
 
 router = APIRouter(
     prefix="/bots",
@@ -336,3 +345,54 @@ async def read_message(
     found = await conversation.read_message(bot=bot, message_id=message_id, user=user)
     await db.commit()
     return found
+
+
+skill_files = APIRouter()
+
+
+@skill_files.get("/{name}/skills/{skill}/file")
+async def read_skill_file(
+    bot: EditableBot, skill: SkillName, path: SkillPath, skills: SkillDep, response: Response
+) -> SkillFileDetail:
+    if bot.builtin:
+        raise BuiltinBotError(name=bot.name)
+
+    file = await skills.read_file(bot=bot, name=skill, path=path)
+    try:
+        text = file.content.decode()
+    except UnicodeDecodeError as error:
+        raise SkillFileBinaryError(name=skill, path=path) from error
+
+    if "\x00" in text:
+        raise SkillFileBinaryError(name=skill, path=path)
+
+    response.headers["Cache-Control"] = "private, no-store"
+    return SkillFileDetail(text=text, version=file.updated_at)
+
+
+@skill_files.put("/{name}/skills/{skill}/file", max_body_size=ARCHIVE_LIMIT)
+async def update_skill_file(
+    *,
+    bot: EditableBot,
+    skill: SkillName,
+    path: SkillPath,
+    changes: SkillFileUpdate,
+    user: CurrentUser,
+    skills: SkillDep,
+    db: Database,
+) -> BotSkillDetail:
+    content = changes.text.encode()
+    if len(content) > SKILL_FILE_LIMIT:
+        raise SkillTooLargeError(reason="Skill files must be 5 MB or smaller.")
+
+    if "\x00" in changes.text:
+        raise SkillFileBinaryError(name=skill, path=path)
+
+    saved = await skills.write_file(
+        bot=bot, name=skill, path=path, content=content, user_id=user.id, expected_version=changes.version
+    )
+    await db.commit()
+    return BotSkillDetail.model_validate(saved)
+
+
+router.include_router(skill_files)

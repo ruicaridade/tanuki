@@ -31,7 +31,11 @@ def _signing_key(key: SecretStr) -> SecretStr:
 
 class GoogleDriveCredential(Schema):
     client_email: Annotated[
-        GoogleEmail, Field(description="The service account's email, client_email in its JSON key")
+        GoogleEmail,
+        Field(
+            title="Service account email",
+            description="The service account's email, client_email in its JSON key",
+        ),
     ]
     private_key_id: Annotated[
         str,
@@ -66,21 +70,23 @@ class GoogleDriveSettings(Schema):
     notifications: Annotated[
         GoogleDriveNotifications | None,
         Field(
+            title="Use Google Workspace push instead of polling",
             description=(
                 "Optional replacement for polling. Use a dedicated Pub/Sub topic and push subscription, "
                 "with the push token audience and service account email"
-            )
+            ),
         ),
     ] = None
     subject: Annotated[
         GoogleEmail | None,
         Field(
+            title="Delegated user email",
             description=(
                 "A Google Workspace user for the service account to act as through domain-wide delegation, "
                 "which an admin grants its client id with the drive.readonly scope, or the drive scope for "
                 "connections that aren't read-only; null to act as the service account itself, which sees "
                 "only what's shared with its email"
-            )
+            ),
         ),
     ] = None
     read_only: Annotated[
@@ -92,6 +98,7 @@ class GoogleDriveBotSettings(Schema):
     drives: Annotated[
         list[GoogleDriveId],
         Field(
+            title="Shared drive IDs",
             default_factory=list,
             description="Shared drive ids the bot may use; with none and all_drives off, it can use nothing",
         ),
@@ -99,10 +106,11 @@ class GoogleDriveBotSettings(Schema):
     all_drives: Annotated[
         bool,
         Field(
+            title="Allow all drives",
             description=(
                 "Let the bot use everything the connection can see, including My Drive and files shared "
                 "with it, instead of only the listed shared drives"
-            )
+            ),
         ),
     ] = False
 

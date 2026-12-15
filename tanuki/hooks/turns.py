@@ -258,6 +258,8 @@ class TurnHooks(Hooks):
         self, event: BotTurnRequested, origin: Event, bot: Bot, context: HookContext
     ) -> TurnInput | None:
         source = self._source(plugin=event.origin_plugin)
+        if source is None and isinstance(origin, Conversational):
+            source = self._source(plugin=self.runtime.plugin_registry.owner(event_type=origin.type))
 
         if isinstance(origin, ApiMessageReceived):
             return TurnInput(context="", text=origin.text)

@@ -7,7 +7,6 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { ApiError, base, client, hasToken, keys, request, type Workspace } from './api'
 import { Notice } from './ui/Notice'
 import { Shell } from './Shell'
-import { threadList } from './chat/threads'
 import './styles.css'
 import './theme'
 
@@ -21,6 +20,7 @@ const audience = (session: Session | undefined) => {
   return [
     session.user.id,
     session.user.admin,
+    ...session.plugins,
     ...session.bots.map((bot) => bot.id + ':' + bot.level),
   ].join('/')
 }
@@ -29,9 +29,6 @@ const loadWorkspace = async () => {
   const previous = client.getQueryData<Session>(keys.workspace)
   if (previous && audience(previous) !== audience(next)) {
     client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'workspace' && q.queryKey[0] !== 'sso' })
-  }
-  if (!previous && 'user' in next && location.hash.split('/')[1] === 'chat') {
-    void client.prefetchInfiniteQuery(threadList(next.user.id))
   }
   return next
 }

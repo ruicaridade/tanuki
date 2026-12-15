@@ -313,7 +313,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
             <Suspense fallback={null}>
               <Dialog title={'Delete ' + bot.display_name + '?'} onClose={() => setDeleting(false)}>
                 <p className="text-muted-foreground">
-                  This permanently removes the bot and its workflows. You can’t undo this.
+                  This permanently removes the bot and its saved settings. You can’t undo this.
                 </p>
                 <div className="mt-6 flex justify-end gap-2">
                   <Button type="button" variant="outline" onClick={() => setDeleting(false)}>

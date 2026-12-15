@@ -1,8 +1,9 @@
 import { Command } from 'cmdk'
-import { ArrowUpRight, MessageSquarePlus, Plus, Search, type LucideIcon } from 'lucide-react'
+import { ArrowUpRight, Plus, Search, type LucideIcon } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { type Workspace, editable } from './api'
-import { go } from './navigation'
+import { extensionsFor } from './extensions/registry'
+import { type Workspace } from './api'
+import { go, href } from './navigation'
 import { Portrait } from './ui/Portrait'
 
 type Props = {
@@ -49,12 +50,6 @@ export const Jump = ({ workspace, routes, onClose }: Props) => {
                 <Plus />
                 New bot
               </Command.Item>
-              {workspace.triggers.length > 0 && workspace.bots.some(editable) && (
-                <Command.Item onSelect={() => open('workflows', 'new')}>
-                  <Plus />
-                  New workflow
-                </Command.Item>
-              )}
             </Command.Group>
             <Command.Group heading="Bots">
               {workspace.bots.map((bot) => (
@@ -69,18 +64,25 @@ export const Jump = ({ workspace, routes, onClose }: Props) => {
                 </Command.Item>
               ))}
             </Command.Group>
-            <Command.Group heading="New thread">
-              {workspace.bots.map((bot) => (
-                <Command.Item
-                  key={bot.id}
-                  value={'chat ' + bot.display_name + ' ' + bot.name}
-                  onSelect={() => open('chat', bot.name)}
-                >
-                  <MessageSquarePlus />
-                  <span className="truncate">Chat with {bot.display_name}</span>
-                </Command.Item>
-              ))}
-            </Command.Group>
+            {extensionsFor(workspace).flatMap(({ name, extension }) =>
+              extension.commands?.(workspace).map(
+                ({ group, items }) =>
+                  items.length > 0 && (
+                    <Command.Group key={name + group} heading={group}>
+                      {items.map(({ title, icon: Icon, path }) => (
+                        <Command.Item
+                          key={href(...path)}
+                          value={title + ' ' + href(...path)}
+                          onSelect={() => open(...path)}
+                        >
+                          <Icon />
+                          <span className="truncate">{title}</span>
+                        </Command.Item>
+                      ))}
+                    </Command.Group>
+                  ),
+              ),
+            )}
           </Command.List>
         </Command>
       </DialogContent>

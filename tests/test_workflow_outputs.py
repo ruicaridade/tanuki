@@ -23,14 +23,14 @@ from tanuki.lib.plugin import SandboxPlugin
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.state import get_runtime
-from tanuki.plugins.dashboard.events import NotificationDelivered, StepBlocked
-from tanuki.plugins.dashboard.plugin import DashboardPlugin
 from tanuki.plugins.github.plugin import GithubPlugin
 from tanuki.plugins.github.settings import GithubSettings
 from tanuki.plugins.google_drive.plugin import GoogleDrivePlugin
 from tanuki.plugins.linear.plugin import LinearPlugin
 from tanuki.plugins.schedules.events import ScheduleTriggered
 from tanuki.plugins.schedules.plugin import SchedulesPlugin
+from tanuki.plugins.workflows.events import NotificationDelivered, StepBlocked
+from tanuki.plugins.workflows.plugin import WorkflowsPlugin
 from tanuki.queries import bot as bots
 from tanuki.queries import user as users
 from tanuki.schema.events.base import Event
@@ -40,8 +40,7 @@ from tests.worker import Provider
 DOCUMENT = "https://docs.google.com/document/d/doc/edit"
 PULL_REQUEST = "https://github.com/acme/tools/pull/42"
 ISSUE = "https://linear.app/acme/issue/ENG-12"
-DASHBOARD = "/plugins/dashboard"
-WORKFLOWS = f"{DASHBOARD}/bots/geppetto/workflows"
+WORKFLOWS = "/plugins/workflows/bots/geppetto"
 FORMAT = """
 from pathlib import Path
 
@@ -203,7 +202,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         )
         tanuki = Tanuki(settings=settings)
         transport = httpx2.MockTransport(self._respond)
-        dashboard = DashboardPlugin()
+        workflows = WorkflowsPlugin()
         with tempfile.TemporaryDirectory() as directory:
             folder = anyio.Path(directory)
             tanuki.register(plugin=Model(folder=folder, phase="normal"))
@@ -212,10 +211,10 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
             tanuki.register(plugin=GithubPlugin(settings=GithubSettings(mcp_url=None), transport=transport))
             tanuki.register(plugin=LinearPlugin(transport=transport))
             tanuki.register(plugin=GoogleDrivePlugin(transport=transport))
-            tanuki.register(plugin=dashboard)
+            tanuki.register(plugin=workflows)
             app = tanuki.api()
             async with asyncio.timeout(90), app.router.lifespan_context(app):
-                runtime = dashboard.runtime
+                runtime = workflows.runtime
                 app.dependency_overrides[get_runtime] = lambda: runtime
                 async with runtime.session_factory() as db:
                     started = await runtime.event_store.find_event(
@@ -267,18 +266,18 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         ):
             name = "test-" + uuid7().hex
             created = await client.post(
-                f"{DASHBOARD}/connections",
+                "/connections",
                 json={"plugin": plugin, "name": name, "credential": credential, "settings": settings},
             )
             self.assertEqual(created.status_code, 201, created.text)
             assigned = await client.put(
-                f"{DASHBOARD}/bots/geppetto/connections/{plugin}",
+                f"/bots/geppetto/connections/{plugin}",
                 json={"connection": name, "settings": scope},
             )
             self.assertEqual(assigned.status_code, 200, assigned.text)
 
     async def _run_graph(self, client: httpx2.AsyncClient, runtime: TanukiRuntime, bot_id: UUID) -> None:
-        workspace = (await client.get(f"{DASHBOARD}/workspace")).json()
+        workspace = (await client.get("/plugins/workflows/capabilities")).json()
         policy = workspace["workflow_code"]
         for name in ("linear", "github", "google_drive"):
             self.assertTrue(workspace["actions"][name]["returns_result"])
@@ -360,7 +359,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
             step_id="done",
             outcome=NotificationDelivered,
         )
-        removed = await client.delete(f"{DASHBOARD}/bots/geppetto/connections/google_drive")
+        removed = await client.delete("/bots/geppetto/connections/google_drive")
         self.assertEqual(removed.status_code, 204, removed.text)
         await self._run_until(
             client=client, runtime=runtime, identifier=identifier, step_id="document", outcome=StepBlocked

@@ -1,72 +1,29 @@
+import { Slot } from '@/extensions/Slot'
 import { lazy, Suspense, useEffect, useState } from 'react'
-import {
-  BookOpen,
-  Bot as BotIcon,
-  Workflow,
-  Activity,
-  MessagesSquare,
-  Search,
-  Cable,
-} from 'lucide-react'
+import { Search } from 'lucide-react'
+import { extensionsFor, pagesFor, resolvePage } from './extensions/registry'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import type { Workspace } from './api'
 import { href, useRoute } from './navigation'
 import { Button } from '@/components/ui/button'
-import { PageSkeleton } from './PageSkeleton'
 import { shellLayout, brandLayout, mainLayout, pageLayout } from './layout'
-import { Bots } from './bots/Bots'
 import mark from './mark.svg'
-import { Inbox } from './Inbox'
-const loadActivity = () => import('./activity/Activity').then((m) => ({ default: m.Activity }))
-const ActivityPage = lazy(loadActivity)
-const loadWorkflows = () => import('./workflows/Workflows').then((m) => ({ default: m.Workflows }))
-const loadChat = () => import('./chat/Chat').then((m) => ({ default: m.Chat }))
-const Workflows = lazy(loadWorkflows)
-const Chat = lazy(loadChat)
-const Connections = lazy(() =>
-  import('./connections/Connections').then((m) => ({ default: m.Connections })),
-)
-const SystemSkills = lazy(() =>
-  import('./system-skills/SystemSkills').then((m) => ({ default: m.SystemSkills })),
-)
-const initialRoute = location.hash.split('/')[1]
-if (initialRoute === 'activity') {
-  void loadActivity()
-}
-if (initialRoute === 'workflows') {
-  void loadWorkflows()
-}
-if (initialRoute === 'chat') {
-  void loadChat()
-}
-const pages = [
-  { key: 'bots', title: 'Bots', icon: BotIcon },
-  { key: 'chat', title: 'Chat', icon: MessagesSquare },
-  { key: 'workflows', title: 'Workflows', icon: Workflow },
-  { key: 'activity', title: 'Activity', icon: Activity },
-]
-const adminPages = [...pages, { key: 'connections', title: 'Connections', icon: Cable }]
 const Appearance = lazy(() => import('./Appearance').then((m) => ({ default: m.Appearance })))
 const Jump = lazy(() => import('./Jump').then((m) => ({ default: m.Jump })))
 export const Shell = ({ workspace }: { workspace: Workspace }) => {
-  const canManageSkills = workspace.user.admin && workspace.plugins.includes('skill_packages')
-  const routes = canManageSkills
-    ? [...adminPages, { key: 'skills', title: 'Skills', icon: BookOpen }]
-    : workspace.user.admin
-      ? adminPages
-      : pages
+  const routes = pagesFor(workspace)
   const [page, item, action] = useRoute()
+  const { page: current, props, layout } = resolvePage(routes, page, { item, action })
+  const { component: Content, skeleton: Skeleton } = current
+  const crowded = routes.length > 5
   const [appearance, setAppearance] = useState(false)
   const [search, setSearch] = useState(false)
-  const chat = page === 'chat' || (page === 'bots' && action === 'chat')
-  const current = routes.find((entry) => entry.key === (chat ? 'chat' : page)) ?? routes[0]
-  const activePage = current?.key ?? 'bots'
   const username = workspace.user.email.split('@')[0] ?? workspace.user.email
   const initials = username.slice(0, 2).toUpperCase()
   const modifier = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'
 
   useEffect(() => {
-    document.title = (current?.title ?? 'Bots') + ' · Tanuki'
+    document.title = current.title + ' · Tanuki'
   }, [current])
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
@@ -98,21 +55,21 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
       </a>
       <nav
         aria-label="Workspace"
-        className="z-10 col-span-full row-start-3 flex justify-evenly border-t bg-card pb-[env(safe-area-inset-bottom)] md:col-span-1 md:col-start-2 md:row-start-1 md:justify-start md:gap-3 md:border-b md:border-t-0 md:pb-0 lg:gap-4 xl:gap-8"
+        className="z-10 col-span-full row-start-3 flex min-w-0 overflow-x-auto justify-evenly border-t bg-card pb-[env(safe-area-inset-bottom)] md:col-span-1 md:col-start-2 md:row-start-1 md:justify-start md:gap-3 md:border-b md:border-t-0 md:pb-0 lg:gap-4 xl:gap-8"
       >
         {routes.map(({ key, title, icon: Icon }) => (
           <a
             key={key}
             title={title}
             href={href(key)}
-            aria-current={current?.key === key ? 'page' : undefined}
-            className="relative flex min-h-15 flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current]:text-foreground aria-[current]:after:absolute aria-[current]:after:inset-x-0 aria-[current]:after:bottom-0 aria-[current]:after:h-0.5 aria-[current]:after:bg-primary md:flex-none md:flex-row md:gap-1 md:text-xs lg:gap-2 lg:text-sm [&[aria-current]_svg]:text-primary"
+            aria-current={current.key === key ? 'page' : undefined}
+            className="relative flex min-h-15 min-w-fit px-1 flex-1 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium text-muted-foreground transition-colors hover:text-foreground aria-[current]:text-foreground aria-[current]:after:absolute aria-[current]:after:inset-x-0 aria-[current]:after:bottom-0 aria-[current]:after:h-0.5 aria-[current]:after:bg-primary md:flex-none md:flex-row md:gap-1 md:text-xs lg:gap-2 lg:text-sm [&[aria-current]_svg]:text-primary"
           >
             <Icon
-              className={canManageSkills ? 'size-5 md:max-lg:hidden lg:size-4.5' : 'size-5 md:size-4.5'}
+              className={crowded ? 'size-5 md:max-lg:hidden lg:size-4.5' : 'size-5 md:size-4.5'}
               aria-hidden
             />
-            <span className={canManageSkills ? 'max-[360px]:sr-only' : undefined}>{title}</span>
+            <span className={crowded ? 'max-[360px]:sr-only' : undefined}>{title}</span>
           </a>
         ))}
       </nav>
@@ -133,7 +90,14 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
             {modifier} K
           </kbd>
         </Button>
-        <Inbox workspace={workspace} />
+        {extensionsFor(workspace).map(
+          ({ name, extension: { header: Header } }) =>
+            Header && (
+              <Slot name={name} key={name} fallback={null}>
+                <Header workspace={workspace} />
+              </Slot>
+            ),
+        )}
         <Button
           variant="ghost"
           size="icon"
@@ -154,23 +118,11 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
         {appearance && <Appearance workspace={workspace} onClose={() => setAppearance(false)} />}
         {search && <Jump workspace={workspace} routes={routes} onClose={() => setSearch(false)} />}
       </Suspense>
-      <main key={current?.key} id="main" tabIndex={-1} className={mainLayout(activePage, item)}>
-        <div className={pageLayout(activePage, item)}>
-          <Suspense fallback={<PageSkeleton page={activePage} item={item} action={action} />}>
-            {page === 'skills' && canManageSkills ? (
-              <SystemSkills />
-            ) : page === 'connections' && workspace.user.admin ? (
-              <Connections workspace={workspace} plugin={item} name={action} />
-            ) : page === 'workflows' ? (
-              <Workflows workspace={workspace} item={item} />
-            ) : page === 'activity' ? (
-              <ActivityPage workspace={workspace} />
-            ) : chat ? (
-              <Chat workspace={workspace} name={item} threadId={page === 'chat' ? action : undefined} />
-            ) : (
-              <Bots workspace={workspace} item={item} action={action} />
-            )}
-          </Suspense>
+      <main key={current.key} id="main" tabIndex={-1} className={mainLayout(layout)}>
+        <div className={pageLayout(layout)}>
+          <Slot name={current.title} fallback={Skeleton ? <Skeleton {...props} /> : null}>
+            <Content workspace={workspace} {...props} />
+          </Slot>
         </div>
       </main>
     </div>

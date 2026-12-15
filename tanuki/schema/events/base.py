@@ -14,6 +14,7 @@ class Event(Schema):
 
     type: ClassVar[str]
     trigger_fields: ClassVar[tuple[str, ...]] = ()
+    activity: ClassVar[bool] = False
     store_unmatched: ClassVar[bool] = True
     counts_as_hop: ClassVar[bool] = True
 
@@ -32,6 +33,10 @@ class Event(Schema):
     @property
     def chain_id(self) -> UUID:
         return self.correlation_id or self.id
+
+
+class PersonalEvent(Event):
+    user_id: UUID
 
 
 class Conversational(Event):

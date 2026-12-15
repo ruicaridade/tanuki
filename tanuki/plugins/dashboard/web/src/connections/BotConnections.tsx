@@ -6,7 +6,7 @@ import { Notice } from '@/ui/Notice'
 import { label, type Workspace, type Bot } from '../api'
 import { href } from '../navigation'
 import { ConnectBot } from './Assignments'
-import { SlackSetup } from './Slack'
+import { extensionsFor } from '@/extensions/registry'
 import { ConnectionIcon } from './ConnectionIcon'
 import { useConnections, useProviders } from './api'
 
@@ -25,7 +25,7 @@ export const BotConnections = ({ bot, workspace }: Props) => {
         ))}
         <p className="text-sm text-muted-foreground">
           {bot.connections.length ? '' : 'No named connections assigned. '}Ask an administrator to change
-          access or manage Slack apps.
+          access or manage apps.
         </p>
       </section>
     )
@@ -82,7 +82,10 @@ const ManageBot = ({ bot, workspace }: Props) => {
         ))}
       </div>
       {open && <ConnectBot bot={bot} workspace={workspace} plugin={open} onClose={() => setOpen('')} />}
-      {workspace.plugins.includes('slack') && <SlackSetup bot={bot} />}
+      {extensionsFor(workspace).map(({ name, extension }) => {
+        const Setup = extension.connection?.setup
+        return Setup && <Setup key={name} bot={bot} />
+      })}
     </div>
   )
 }

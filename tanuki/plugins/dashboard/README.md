@@ -1,6 +1,35 @@
 # Dashboard
 
-Register `DashboardPlugin` in your application and open `/plugins/dashboard/` on your Tanuki server. The dashboard runs in the API process.
+Register `DashboardPlugin` in your application and open `/plugins/dashboard/` on your Tanuki server. The dashboard runs in the API process. Bots and Connections come with the shell. Register `ChatPlugin`, `ActivityPlugin` and `WorkflowsPlugin` separately to keep those features when upgrading. Each also works without the dashboard. Existing threads, workflow definitions and event identifiers are preserved.
+
+## Extend the dashboard
+
+Put a default export in `tanuki/plugins/<plugin_name>/dashboard/index.tsx`. The directory name must match the Python plugin’s `name`. For example, a plugin named `reports` could add an admin page.
+
+```tsx
+import { lazy } from 'react'
+import { ChartColumn } from 'lucide-react'
+import type { DashboardExtension } from '@/extensions/types'
+
+export default {
+  visible: ({ user }) => user.admin,
+  pages: [{
+    key: 'reports',
+    title: 'Reports',
+    icon: ChartColumn,
+    order: 70,
+    component: lazy(() => import('./Reports')),
+  }],
+} satisfies DashboardExtension
+```
+
+Export a React component from `Reports.tsx` as the default. It receives the workspace and the optional `item` and `action` segments of `#/reports/<item>/<action>`. Use a unique page key. The shell supplies navigation, quick search and layout.
+
+See [DashboardExtension](web/src/extensions/types.ts) for bot tabs, actions, header controls, commands and connection forms. [Workflows](../workflows/dashboard/extensions.ts) demonstrates how a feature can define its own extension points. [Google Drive](../google_drive/dashboard/index.tsx) contributes a trigger editor and connection controls.
+
+Run `make dashboard` after adding frontend code and `make build` to distribute a wheel. For plugins maintained separately, include their dashboard directories in the source checkout at build time. The wheel ships the compiled UI. Only bundle trusted code. The shell filters contributions using the registered plugins and current user. Enforce permissions on every API route.
+
+Keep feature APIs on the owning Python plugin. If the private dashboard needs an alias, implement `dashboard_router()` returning an `APIRouter` with just those authenticated routes. Dashboard mounts it under `/plugins/dashboard` automatically. Existing applications can remove manual management router wiring for Slack, Google Drive and skill packages.
 
 ## Sign in
 
@@ -14,7 +43,7 @@ Set `TANUKI_OIDC_BROWSER_CLIENT_ID` or Helm’s `oidc.browserClientId` alongside
 - Activity shows events and turn telemetry. Expand a turn for its trigger, duration, usage and trace IDs. Public prompts are visible to people who can use the bot. Editors also see saved automation instructions and private turn metadata. Private messages, conversation identifiers and bot replies are excluded from the Activity API.
 - The memory plugin adds a searchable transcript of public messages and your own API chats. It enforces visibility on every request, including searches and individual threads.
 - Bots keeps the directory open while you edit a profile on desktop. Drafts stay available when switching bots within the page. Connections and plugin tabs appear on the relevant bots.
-- Chat lets you start, search, rename and archive private threads. Each thread uses its own bot session. Only its creator can open it, while they retain access to the bot. The dashboard stores a title (initially the start of the first message) and thread metadata. Message history follows the event store’s retention policy. Archiving a thread moves it out of Recent.
+- Chat lets you start, search, rename and archive private threads. Each thread uses its own bot session. Only its creator can open it, while they retain access to the bot. The chat plugin stores a title (initially the start of the first message) and thread metadata. Message history follows the event store’s retention policy. Archiving a thread moves it out of Recent.
 
 ## System skills
 
@@ -43,6 +72,10 @@ Uploading the same name updates only `SKILL.md`. For a skill with reference file
 
 ## Workflows
 
+Register `WorkflowsPlugin` to enable the editor and inbox. When upgrading an app that used dashboard workflows, add this plugin before starting the new version. It reuses saved graphs, subscriptions and event history. For headless use, register it on its own and see `/plugins/workflows` and `/plugins/workflows/capabilities` in the FastAPI reference.
+
+Code steps require a sandbox that enables workflow code. The editor shows its isolation, network policy and timeout. Only admins who own all participating bots can activate a workflow with code.
+
 Open the trigger card to search by source, event or field. Choose a schedule or an event and add optional filters. All filters must match. Use **Add agent** or **Add output** to place a block, or use **+ Agent** and **+ Output** on a card to attach a step directly. Drag headers to snap cards to the grid and drag between dots to connect them. Click a line to disconnect it. **Arrange** lays out branches automatically. In List mode, open a card’s inputs to select its sources.
 
 Use **Save draft** to keep a connected graph while setting up accounts, filters and destinations. A draft has no subscriptions or scheduled runs. **Activate** checks the configuration and starts the workflow in one transaction. If activation fails, the saved draft stays available.
@@ -53,7 +86,7 @@ An agent can send its result to several steps. A step with multiple inputs waits
 
 Schedules and event triggers can start several agents in parallel and send results to the workflow creator’s inbox. Conversation triggers start one agent, which can branch. Private conversations keep results within the original bot. Only the first agent can reply at the source when the plugin supports it.
 
-Event triggers watch bots you can edit. Chat messages, thread changes and notifications are scoped to their owner. Workspace events require admin access. Agents get the event type, time and listed fields. They never receive private messages through these triggers. Dashboard agent turns do not trigger turn watchers. A workflow cannot restart itself from its own steps in the same event chain.
+Event triggers watch bots you can edit. Chat messages, thread changes and notifications are scoped to their owner. Workspace events require admin access. Agents get the event type, time and listed fields. They never receive private messages through these triggers. Workflow agent turns do not trigger turn watchers. A workflow cannot restart itself from its own steps in the same event chain.
 
 Schedules use local time in the selected time zone or a five-field cron expression. **Run now** queues a real run with the bots’ connected tools. Moving cards preserves the subscription. Changing the execution plan replaces it, stops pending handoffs from the old plan and makes the editor the new creator.
 

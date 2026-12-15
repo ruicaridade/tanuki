@@ -23,6 +23,7 @@ class TurnSkipReason(StrEnum):
 
 
 class BotCreated(Event):
+    activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.created"
     trigger_fields: ClassVar[tuple[str, ...]] = ("name",)
 
@@ -31,6 +32,7 @@ class BotCreated(Event):
 
 
 class BotUpdated(Event):
+    activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.updated"
     trigger_fields: ClassVar[tuple[str, ...]] = ("name",)
 
@@ -39,6 +41,7 @@ class BotUpdated(Event):
 
 
 class BotAvatarChanged(Event):
+    activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.avatar.changed"
     trigger_fields: ClassVar[tuple[str, ...]] = ("name",)
 
@@ -56,6 +59,7 @@ class BotDeleted(Event):
 
 
 class BotAccessGranted(Event):
+    activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.access.granted"
     trigger_fields: ClassVar[tuple[str, ...]] = ("level", "previous_level")
 
@@ -68,6 +72,7 @@ class BotAccessGranted(Event):
 
 
 class BotAccessRevoked(Event):
+    activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.access.revoked"
     trigger_fields: ClassVar[tuple[str, ...]] = ("level",)
 
@@ -79,6 +84,7 @@ class BotAccessRevoked(Event):
 
 
 class BotSubscriptionCreated(Event):
+    activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.subscription.created"
     trigger_fields: ClassVar[tuple[str, ...]] = ("event_type",)
 
@@ -90,6 +96,7 @@ class BotSubscriptionCreated(Event):
 
 
 class BotSubscriptionDeleted(Event):
+    activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.subscription.deleted"
     trigger_fields: ClassVar[tuple[str, ...]] = ("event_type",)
 
@@ -101,6 +108,7 @@ class BotSubscriptionDeleted(Event):
 
 
 class BotConnectionAssigned(Event):
+    activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.connection.assigned"
     trigger_fields: ClassVar[tuple[str, ...]] = ("plugin",)
 
@@ -113,6 +121,7 @@ class BotConnectionAssigned(Event):
 
 
 class BotConnectionUnassigned(Event):
+    activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.connection.unassigned"
     trigger_fields: ClassVar[tuple[str, ...]] = ("plugin",)
 
@@ -124,6 +133,7 @@ class BotConnectionUnassigned(Event):
 
 
 class BotSkillUpdated(Event):
+    activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.skill.updated"
     trigger_fields: ClassVar[tuple[str, ...]] = ("skill", "replaced")
 
@@ -135,6 +145,7 @@ class BotSkillUpdated(Event):
 
 
 class BotSkillDeleted(Event):
+    activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.skill.deleted"
     trigger_fields: ClassVar[tuple[str, ...]] = ("skill",)
 
@@ -144,6 +155,7 @@ class BotSkillDeleted(Event):
 
 
 class BotTurnEvent(Event):
+    activity: ClassVar[bool] = True
     trigger_fields: ClassVar[tuple[str, ...]] = ("origin_plugin", "delivery")
     bot_id: UUID
     origin_event_id: UUID

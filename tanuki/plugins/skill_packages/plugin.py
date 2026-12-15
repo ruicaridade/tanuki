@@ -127,6 +127,11 @@ class SkillPackagesPlugin(Plugin):
     def routers(self) -> list[APIRouter]:
         return [router]
 
+    def dashboard_router(self) -> APIRouter:
+        shared = APIRouter(prefix=f"/{self.name}")
+        shared.include_router(router)
+        return shared
+
     @hook(ScheduleFired, name="refresh_packages", when=lambda event: event.name == SYNC)
     async def refresh_packages(
         self, event: ScheduleFired, context: HookContext, packages: PackagesDep

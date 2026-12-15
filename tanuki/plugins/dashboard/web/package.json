@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && vite build",
-    "check": "prettier --check src && eslint src && tsc --noEmit",
+    "check": "prettier --config .prettierrc --check src '../../*/dashboard/**/*.{ts,tsx}' && tsc --noEmit && cd ../.. && dashboard/web/node_modules/.bin/eslint --config dashboard/web/eslint.config.js dashboard/web/src '*/dashboard/**/*.{ts,tsx}'",
     "dev": "vite"
   },
   "dependencies": {

@@ -1,23 +1,7 @@
-import {
-  Activity,
-  Cable,
-  CircleDot,
-  FolderOpen,
-  GitBranch,
-  MessagesSquare,
-  TriangleAlert,
-  type LucideIcon,
-} from 'lucide-react'
-const icons: Record<string, LucideIcon> = {
-  slack: MessagesSquare,
-  github: GitBranch,
-  google_drive: FolderOpen,
-  linear: CircleDot,
-  datadog: Activity,
-  sentry: TriangleAlert,
-}
+import { Cable } from 'lucide-react'
+import { identities } from '@/extensions/identities'
 export const ConnectionIcon = ({ plugin }: { plugin: string }) => {
-  const Icon = icons[plugin] ?? Cable
+  const Icon = identities[plugin]?.icon ?? Cable
   return (
     <span
       aria-hidden
