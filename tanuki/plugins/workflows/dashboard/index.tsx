@@ -1,0 +1,30 @@
+import { lazy } from 'react'
+import type { DashboardExtension } from '@/extensions/types'
+import { PageSkeleton, isEditor } from './PageSkeleton'
+import { Workflow, Plus } from 'lucide-react'
+import { editable } from '@/api'
+import { Inbox } from './Inbox'
+export default {
+  pages: [
+    {
+      key: 'workflows',
+      title: 'Workflows',
+      icon: Workflow,
+      order: 30,
+      layout: ({ item }) => (isEditor(item) ? 'canvas' : 'standard'),
+      component: lazy(() => import('./Page')),
+      skeleton: PageSkeleton,
+    },
+  ],
+  commands: (workspace) =>
+    workspace.bots.some(editable)
+      ? [
+          {
+            group: 'Workflows',
+            items: [{ title: 'New workflow', icon: Plus, path: ['workflows', 'new'] }],
+          },
+        ]
+      : [],
+  header: Inbox,
+  connectionPanel: lazy(() => import('./Uses')),
+} satisfies DashboardExtension

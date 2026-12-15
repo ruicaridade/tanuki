@@ -17,12 +17,18 @@ Set `TANUKI_DATABASE_URL` to a PostgreSQL URL using `postgresql+asyncpg`, supply
 
 ```python
 from tanuki import ModelPlugin, Tanuki
+from tanuki.plugins.activity.plugin import ActivityPlugin
+from tanuki.plugins.chat.plugin import ChatPlugin
 from tanuki.plugins.dashboard.plugin import DashboardPlugin
+from tanuki.plugins.workflows.plugin import WorkflowsPlugin
 
 
 def create_app(provider: ModelPlugin) -> Tanuki:
     app = Tanuki()
     app.register(plugin=provider)
+    app.register(plugin=ActivityPlugin())
+    app.register(plugin=ChatPlugin())
+    app.register(plugin=WorkflowsPlugin())
     app.register(plugin=DashboardPlugin())
     return app
 ```

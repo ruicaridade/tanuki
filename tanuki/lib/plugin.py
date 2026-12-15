@@ -87,6 +87,11 @@ async def read_body(request: Request, limit: int) -> bytes:
     return bytes(body)
 
 
+class RouterHost(Plugin, ABC):
+    @abstractmethod
+    def collect_routers(self, plugins: Mapping[str, Plugin]) -> Sequence[APIRouter]: ...
+
+
 class EventSource(Plugin, ABC):
     @abstractmethod
     async def receive(self, request: Request, db: AsyncSession) -> Ingress: ...
@@ -98,6 +103,9 @@ class IdentitySource(Plugin, ABC):
 
 
 class TurnSource(Plugin, ABC):
+    show_instructions_to_editors: ClassVar[bool] = False
+    previous_names: ClassVar[tuple[str, ...]] = ()
+
     @abstractmethod
     async def compose_turn(self, db: AsyncSession, event: Event, bot: Bot) -> TurnInput | None: ...
 

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -24,11 +24,6 @@ const names: Record<string, string> = {
   client_id: 'Client ID',
   base_url: 'Server URL',
   private_key_id: 'Private key ID',
-  client_email: 'Service account email',
-  drives: 'Shared drive IDs',
-  subject: 'Delegated user email',
-  all_drives: 'Allow all drives',
-  notifications: 'Use Google Workspace push instead of polling',
   read_only: 'Read only',
   env: 'Environment',
 }
@@ -38,7 +33,7 @@ const resolve = (schema: FieldSchema, definitions: FieldSchema['$defs']) => {
   const key = field.$ref?.split('/').pop()
   return key ? (definitions?.[key] ?? field) : field
 }
-const objectValue = (value: unknown): value is Values =>
+export const objectValue = (value: unknown): value is Values =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 export const Fields = ({ schema, definitions = schema.$defs, bots, value, onChange }: FieldsProps) => {
@@ -51,7 +46,7 @@ export const Fields = ({ schema, definitions = schema.$defs, bots, value, onChan
         const required = schema.required?.includes(key) ?? false
         const current = Object.hasOwn(value, key) ? value[key] : property.default
         const set = (next: unknown) => onChange({ ...value, [key]: next })
-        const title = names[key] ?? label(key)
+        const title = names[key] ?? property.title ?? label(key)
         const hint = property.description ?? field.description
         const optional = !required && (property.default === null || property.default === undefined)
         const text = typeof current === 'string' || typeof current === 'number' ? String(current) : ''
@@ -201,54 +196,4 @@ export const collect = (schema: FieldSchema, values: Values, definitions = schem
     }
   }
   return result
-}
-
-export const DriveKey = ({ onChange }: { onChange: (value: Values) => void }) => {
-  const [error, setError] = useState('')
-  return (
-    <div className="grid gap-2">
-      <Label>
-        Import a service account key
-        <Input
-          type="file"
-          accept=".json,application/json"
-          onChange={async (event) => {
-            const file = event.target.files?.[0]
-            if (!file) {
-              return
-            }
-            setError('')
-            try {
-              if (file.size > 100000) {
-                throw new Error()
-              }
-              const content: unknown = JSON.parse(await file.text())
-              if (
-                !objectValue(content) ||
-                content.type !== 'service_account' ||
-                typeof content.client_email !== 'string' ||
-                typeof content.private_key_id !== 'string' ||
-                typeof content.private_key !== 'string'
-              ) {
-                throw new Error()
-              }
-              onChange({
-                client_email: content.client_email,
-                private_key_id: content.private_key_id,
-                private_key: content.private_key,
-              })
-            } catch {
-              onChange({})
-              setError('Choose a Google service account JSON file.')
-            }
-          }}
-        />
-      </Label>
-      {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
-      )}
-    </div>
-  )
 }

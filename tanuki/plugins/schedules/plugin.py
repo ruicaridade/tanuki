@@ -28,6 +28,7 @@ from tanuki.tools.base import ToolContext
 
 
 class SchedulesPlugin(Observer, TurnSource):
+    show_instructions_to_editors: ClassVar[bool] = True
     name: ClassVar[str] = "schedules"
     events: ClassVar[tuple[type[Event], ...]] = (ScheduleTriggered,)
     supports_origin_delivery: ClassVar[bool] = False

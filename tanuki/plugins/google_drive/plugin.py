@@ -8,14 +8,16 @@ from typing import Annotated, ClassVar, override
 from uuid import UUID, uuid4
 
 import httpx2
-from fastapi import Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.errors.base import TanukiError
+from tanuki.errors.connection import BotConnectionNotFoundError, ConnectionCheckError
 from tanuki.errors.identity import UnauthenticatedError
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
-from tanuki.lib.dependencies import ConnectionResolverDep
+from tanuki.lib.dependencies import ConnectionResolverDep, EditableBot, get_admin_user
 from tanuki.lib.events import EventSink
 from tanuki.lib.hooks import HookContext, Schedule, hook
 from tanuki.lib.injection import inject
@@ -57,12 +59,19 @@ from tanuki.plugins.google_drive.events import (
 )
 from tanuki.plugins.google_drive.notifications import GooglePush, GooglePushVerifier, notifications
 from tanuki.plugins.google_drive.pdf import PDF_LOGGER
-from tanuki.plugins.google_drive.proto import GoogleDriveWatchProtocol, GoogleDriveWriteProtocol
+from tanuki.plugins.google_drive.proto import (
+    GoogleDriveReadProtocol,
+    GoogleDriveWatchProtocol,
+    GoogleDriveWriteProtocol,
+)
 from tanuki.plugins.google_drive.schema import (
     PLUGIN_NAME,
     GoogleDocCreate,
     GoogleDriveBotSettings,
     GoogleDriveCredential,
+    GoogleDriveFileKind,
+    GoogleDriveSearch,
+    GoogleDriveSearchDetail,
     GoogleDriveSettings,
 )
 from tanuki.plugins.google_drive.service import GoogleDriveService
@@ -114,6 +123,10 @@ DriveTargetDep = Annotated[tuple[Bot, GoogleDriveConnection], Depends(get_drive_
 async def get_drive(runtime: CurrentRuntime, target: DriveTargetDep) -> GoogleDriveService:
     plugin = runtime.plugin_registry.plugin(kind=GoogleDrivePlugin)
     _, connection = target
+    return drive_service(plugin=plugin, connection=connection)
+
+
+def drive_service(*, plugin: GoogleDrivePlugin, connection: GoogleDriveConnection) -> GoogleDriveService:
     return GoogleDriveService(
         client=plugin.client(
             identifier=connection.id, credential=connection.credential, settings=connection.settings
@@ -195,6 +208,15 @@ class GoogleDrivePlugin(
         self.oauth_url = oauth_url
         self.timeout = timeout
         self.transport = transport
+
+    @override
+    def routers(self) -> list[APIRouter]:
+        return [folders_router]
+
+    def dashboard_router(self) -> APIRouter:
+        shared = APIRouter(prefix=f"/{self.name}")
+        shared.include_router(folders_router)
+        return shared
 
     @asynccontextmanager
     @override
@@ -465,3 +487,35 @@ class GoogleDrivePlugin(
         self, event: GoogleDriveNotificationReceived, context: HookContext, watches: WatchesDep
     ) -> None:
         await watches.dispatch(notification=event)
+
+
+folders_router = APIRouter(dependencies=[Depends(get_admin_user)])
+
+
+async def get_reader(
+    db: Database, runtime: CurrentRuntime, bot: EditableBot, resolver: ConnectionResolverDep
+) -> GoogleDriveReadProtocol:
+    assignment = await connections.find_bot_connection(db=db, bot_id=bot.id, plugin=PLUGIN_NAME)
+    if assignment is None:
+        raise BotConnectionNotFoundError(bot=bot.name, plugin=PLUGIN_NAME)
+
+    plugin = runtime.plugin_registry.plugin(kind=GoogleDrivePlugin)
+    connection = await resolver.resolve_assignment(
+        plugin=PLUGIN_NAME, binding=BotConnectionVersion.model_validate(assignment, from_attributes=True)
+    )
+    return drive_service(plugin=plugin, connection=plugin.active_connection(connection=connection))
+
+
+ReaderDep = Annotated[GoogleDriveReadProtocol, Depends(get_reader)]
+
+
+@folders_router.get("/bots/{name}/folders")
+async def folders(
+    name: str, reader: ReaderDep, search: Annotated[str, Query(max_length=200)] = ""
+) -> GoogleDriveSearchDetail:
+    try:
+        return await reader.search(
+            search=GoogleDriveSearch(kind=GoogleDriveFileKind.FOLDER, name=search.strip() or None)
+        )
+    except TanukiError as error:
+        raise ConnectionCheckError() from error

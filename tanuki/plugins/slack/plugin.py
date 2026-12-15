@@ -22,6 +22,7 @@ from tanuki.lib.dependencies import (
     EventSinkDep,
     SubscriptionDep,
     TurnHistoryDep,
+    get_admin_user,
 )
 from tanuki.lib.events import EventSink
 from tanuki.lib.hooks import HookContext, hook
@@ -69,7 +70,7 @@ from tanuki.plugins.slack.proto import (
     SlackMessengerProtocol,
     SlackWorkspaceProtocol,
 )
-from tanuki.plugins.slack.router import create_router
+from tanuki.plugins.slack.router import create_router, management_router
 from tanuki.plugins.slack.schema import (
     SlackChallengeDetail,
     SlackEventCallback,
@@ -246,6 +247,11 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination):
     @override
     def routers(self) -> list[APIRouter]:
         return [create_router(services=get_slack)]
+
+    def dashboard_router(self) -> APIRouter:
+        shared = APIRouter(prefix=f"/{self.name}", dependencies=[Depends(get_admin_user)])
+        shared.include_router(management_router(services=get_slack))
+        return shared
 
     @asynccontextmanager
     @override

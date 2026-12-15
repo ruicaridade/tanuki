@@ -8,7 +8,13 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   base: '/plugins/dashboard/',
   resolve: {
-    alias: [{ find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) }],
+    dedupe: Object.keys(
+      JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).dependencies,
+    ),
+    alias: [
+      { find: '@plugins', replacement: fileURLToPath(new URL('../../', import.meta.url)) },
+      { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
+    ],
   },
   plugins: [
     react(),
@@ -46,8 +52,18 @@ export default defineConfig({
     },
   },
   server: {
+    fs: {
+      allow: [
+        fileURLToPath(new URL('.', import.meta.url)),
+        ...readdirSync(new URL('../../', import.meta.url), { withFileTypes: true })
+          .filter((entry) => entry.isDirectory())
+          .map((entry) =>
+            fileURLToPath(new URL('../../' + entry.name + '/dashboard/', import.meta.url)),
+          ),
+      ],
+    },
     proxy: {
-      '^/(bots|users|plugins/(?!dashboard/)|plugins/dashboard/(workspace|threads|notifications|turns|events|workflows|portrait|bots))':
+      '^/(bots|users|plugins/(?!dashboard/)|plugins/dashboard/(?!assets/|@|src/|node_modules/|$))':
         'http://127.0.0.1:7434',
     },
   },

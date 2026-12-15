@@ -1,3 +1,4 @@
+import { extensionFor } from '@/extensions/registry'
 import { CardSkeleton } from '@/ui/Loading'
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
@@ -35,6 +36,7 @@ const Options = ({
   previous,
   onClose,
 }: LinkProps & { name: string; provider: Provider; previous?: Assignment }) => {
+  const Hint = extensionFor(workspace, plugin)?.fields?.hint
   const [settings, setSettings] = useState<Values>(
     previous?.connection === name ? previous.settings : {},
   )
@@ -73,7 +75,7 @@ const Options = ({
           {previous && !current && (
             <p className="rounded-lg bg-muted p-3 text-sm">
               This replaces {bot.display_name}’s connection to <strong>{previous.connection}</strong>.
-              Existing workflows will use {name}.
+              Future runs will use {name}.
             </p>
           )}
           <Fields
@@ -82,13 +84,7 @@ const Options = ({
             onChange={setSettings}
             bots={workspace.bots}
           />
-          {plugin === 'google_drive' &&
-            settings.all_drives !== true &&
-            !String(settings.drives ?? '').trim() && (
-              <p className="text-sm text-muted-foreground">
-                Choose at least one shared drive or explicitly allow all drives to give this bot access.
-              </p>
-            )}
+          {Hint && <Hint settings={settings} />}
         </>
       )}
       {save.error && <Notice error={save.error} />}
@@ -217,6 +213,7 @@ const BoundOptions = (
       <CardSkeleton label="connection settings" count={1} />
     )
   }
+  const Summary = extensionFor(props.workspace, props.plugin)?.fields?.summary
   const bound = detail.data.settings.bot_id
   if (bound && bound !== props.bot.id && props.previous?.connection !== props.name) {
     return <Notice>This connection belongs to another bot.</Notice>
@@ -238,23 +235,7 @@ const BoundOptions = (
   }
   return (
     <>
-      {props.plugin === 'google_drive' && (
-        <div className="grid gap-2 rounded-lg border p-3 text-sm">
-          <span>
-            {detail.data.settings.read_only ? 'Read only' : 'Read and write'} ·{' '}
-            {detail.data.settings.notifications ? 'Google Workspace push' : 'Checks every minute'}
-          </span>
-          {!detail.data.settings.notifications && (
-            <p className="text-muted-foreground">
-              File triggers work automatically. Comments, replies, approvals and permissions need Google
-              Workspace push.
-            </p>
-          )}
-          <Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>
-            Connection settings
-          </Button>
-        </div>
-      )}
+      {Summary && <Summary settings={detail.data.settings} edit={() => setEditing(true)} />}
       <Options {...props} />
     </>
   )

@@ -28,7 +28,7 @@ export const Access = ({ bot }: { bot: Bot }) => {
       <div>
         <h3 className="font-semibold">Manage access</h3>
         <p className="mt-1 leading-relaxed text-muted-foreground">
-          Editors can change this bot and its workflows. Owners can also delete it and manage access.
+          Editors can change this bot and its settings. Owners can also delete it and manage access.
         </p>
       </div>
       <form

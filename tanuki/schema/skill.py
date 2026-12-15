@@ -94,3 +94,13 @@ class BotSkillFileExportDetail(Schema):
     path: str
     destination: str
     size: int
+
+
+class SkillFileDetail(Schema):
+    text: str
+    version: datetime
+
+
+class SkillFileUpdate(Schema):
+    text: str
+    version: SkillFileVersion

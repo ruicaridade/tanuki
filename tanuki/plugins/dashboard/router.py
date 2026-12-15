@@ -2,54 +2,30 @@ from base64 import b64encode
 from mimetypes import guess_type
 from pathlib import Path
 from typing import Annotated
-from uuid import UUID
 
 import anyio
-from fastapi import APIRouter, Depends, Request, Response, status
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import StringConstraints
 
-from tanuki.errors.bot import BuiltinBotError
-from tanuki.errors.skill import SkillFileBinaryError, SkillTooLargeError
 from tanuki.lib.avatars import LAYERS, compose_avatar
 from tanuki.lib.dependencies import (
     AccessDep,
-    BotConversationDep,
     BotRegistryDep,
     CurrentUser,
-    EditableBot,
     IdentityDep,
     OptionalUser,
-    SkillDep,
-    SubscriptionDep,
-    UsableBot,
 )
-from tanuki.lib.skills import ARCHIVE_LIMIT, SKILL_FILE_LIMIT
-from tanuki.lib.state import CurrentRuntime, Database, EventSinkDep
-from tanuki.plugins.dashboard.chat import ChatService
+from tanuki.lib.state import CurrentRuntime, Database
 from tanuki.plugins.dashboard.errors import AssetNotFoundError, DashboardMissingError
-from tanuki.plugins.dashboard.proto import ChatProtocol, DashboardProtocol
+from tanuki.plugins.dashboard.proto import DashboardProtocol
 from tanuki.plugins.dashboard.schema import (
     AvatarLayerDetail,
-    ChatMessageCreate,
-    EventListItem,
-    NotificationListItem,
     SignInDetail,
-    SkillFileDetail,
-    SkillFileUpdate,
-    ThreadDetail,
-    ThreadListItem,
-    ThreadPatch,
-    TurnListItem,
-    UsageDays,
-    UsageDetail,
-    WorkflowCreate,
-    WorkflowDetail,
     WorkspaceDetail,
 )
 from tanuki.plugins.dashboard.service import DashboardService
 from tanuki.schema.avatar import BotAvatar
-from tanuki.schema.skill import BotSkillDetail, SkillName, SkillPath
 
 DIST = Path(__file__).parent / "dist"
 AVATAR_LAYERS = tuple(
@@ -66,21 +42,17 @@ async def get_dashboard(
     *,
     db: Database,
     runtime: CurrentRuntime,
-    events: EventSinkDep,
     bots: BotRegistryDep,
     access: AccessDep,
     identities: IdentityDep,
-    subscriptions: SubscriptionDep,
 ) -> DashboardProtocol:
     return DashboardService(
         db=db,
         models=runtime.models,
         plugins=runtime.plugin_registry,
-        sink=events,
         bots=bots,
         access=access,
         identities=identities,
-        subscriptions=subscriptions,
     )
 
 
@@ -155,160 +127,3 @@ async def portrait_layers(user: CurrentUser) -> tuple[AvatarLayerDetail, ...]:
 @router.post("/portrait")
 async def portrait(user: CurrentUser, avatar: BotAvatar) -> str:
     return b64encode(compose_avatar(avatar=avatar).encode()).decode()
-
-
-@router.get("/bots/{name}/skills/{skill}/file")
-async def read_skill_file(
-    bot: EditableBot, skill: SkillName, path: SkillPath, skills: SkillDep, response: Response
-) -> SkillFileDetail:
-    if bot.builtin:
-        raise BuiltinBotError(name=bot.name)
-
-    file = await skills.read_file(bot=bot, name=skill, path=path)
-    try:
-        text = file.content.decode()
-    except UnicodeDecodeError as error:
-        raise SkillFileBinaryError(name=skill, path=path) from error
-
-    if "\x00" in text:
-        raise SkillFileBinaryError(name=skill, path=path)
-
-    response.headers["Cache-Control"] = "private, no-store"
-    return SkillFileDetail(text=text, version=file.updated_at)
-
-
-@router.put("/bots/{name}/skills/{skill}/file", max_body_size=ARCHIVE_LIMIT)
-async def update_skill_file(
-    *,
-    bot: EditableBot,
-    skill: SkillName,
-    path: SkillPath,
-    changes: SkillFileUpdate,
-    user: CurrentUser,
-    skills: SkillDep,
-    db: Database,
-) -> BotSkillDetail:
-    content = changes.text.encode()
-    if len(content) > SKILL_FILE_LIMIT:
-        raise SkillTooLargeError(reason="Skill files must be 5 MB or smaller.")
-
-    if "\x00" in changes.text:
-        raise SkillFileBinaryError(name=skill, path=path)
-
-    saved = await skills.write_file(
-        bot=bot, name=skill, path=path, content=content, user_id=user.id, expected_version=changes.version
-    )
-    await db.commit()
-    return BotSkillDetail.model_validate(saved)
-
-
-@router.get("/workflows")
-async def workflows(user: CurrentUser, dashboard: DashboardDep) -> list[WorkflowDetail]:
-    return await dashboard.workflows(user=user)
-
-
-@router.post("/bots/{name}/workflows", status_code=status.HTTP_201_CREATED)
-async def save_workflow(
-    user: CurrentUser, bot: EditableBot, draft: WorkflowCreate, dashboard: DashboardDep, db: Database
-) -> WorkflowDetail:
-    saved = await dashboard.save(bot=bot, user=user, draft=draft)
-    await db.commit()
-    return saved
-
-
-@router.delete("/bots/{name}/drafts/{draft_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def discard_draft(
-    user: CurrentUser, bot: EditableBot, draft_id: UUID, dashboard: DashboardDep, db: Database
-) -> Response:
-    await dashboard.discard(bot=bot, user=user, draft_id=draft_id)
-    await db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.get("/usage")
-async def usage(
-    user: CurrentUser, dashboard: DashboardDep, bot_id: UUID | None = None, days: UsageDays = 7
-) -> UsageDetail:
-    return await dashboard.usage(user=user, bot_id=bot_id, days=days)
-
-
-@router.get("/turns")
-async def turns(
-    user: CurrentUser,
-    dashboard: DashboardDep,
-    bot_id: UUID | None = None,
-    before: UUID | None = None,
-    days: UsageDays | None = None,
-) -> list[TurnListItem]:
-    return await dashboard.turns(user=user, bot_id=bot_id, before=before, days=days)
-
-
-@router.get("/events")
-async def events(
-    user: CurrentUser, dashboard: DashboardDep, bot_id: UUID | None = None, before: UUID | None = None
-) -> list[EventListItem]:
-    return await dashboard.events(user=user, bot_id=bot_id, before=before)
-
-
-@router.get("/notifications")
-async def notifications(user: CurrentUser, dashboard: DashboardDep) -> list[NotificationListItem]:
-    return await dashboard.notifications(user=user)
-
-
-async def get_chat(
-    db: Database,
-    bots: BotRegistryDep,
-    access: AccessDep,
-    conversation: BotConversationDep,
-    events: EventSinkDep,
-) -> ChatProtocol:
-    return ChatService(db=db, bots=bots, access=access, conversation=conversation, events=events)
-
-
-ChatDep = Annotated[ChatProtocol, Depends(get_chat)]
-
-
-@router.get("/threads")
-async def threads(
-    *,
-    user: CurrentUser,
-    chat: ChatDep,
-    response: Response,
-    archived: bool = False,
-    before: UUID | None = None,
-    search: Annotated[str, StringConstraints(max_length=100)] = "",
-) -> list[ThreadListItem]:
-    response.headers["Cache-Control"] = "private, no-store"
-    return await chat.threads(user=user, archived=archived, before=before, search=search)
-
-
-@router.get("/bots/{name}/threads/{thread_id}")
-async def thread_history(
-    *,
-    thread_id: UUID,
-    user: CurrentUser,
-    bot: UsableBot,
-    chat: ChatDep,
-    response: Response,
-    before: UUID | None = None,
-) -> ThreadDetail:
-    response.headers["Cache-Control"] = "private, no-store"
-    return await chat.history(user=user, bot=bot, thread_id=thread_id, before=before)
-
-
-@router.post("/bots/{name}/threads", status_code=status.HTTP_202_ACCEPTED)
-async def send_message(
-    message: ChatMessageCreate, user: CurrentUser, bot: UsableBot, chat: ChatDep, db: Database
-) -> ThreadListItem:
-    thread = await chat.send(user=user, bot=bot, message=message)
-    await db.commit()
-    return thread
-
-
-@router.patch("/bots/{name}/threads/{thread_id}")
-async def update_thread(
-    *, thread_id: UUID, changes: ThreadPatch, user: CurrentUser, bot: UsableBot, chat: ChatDep, db: Database
-) -> ThreadListItem:
-    thread = await chat.patch(user=user, bot=bot, thread_id=thread_id, changes=changes)
-    await db.commit()
-    return thread

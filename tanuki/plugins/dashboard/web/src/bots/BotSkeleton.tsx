@@ -38,7 +38,7 @@ export const BotSkeleton = ({ action }: { action?: string }) => (
     </div>
     {action === 'connections' ? (
       <ListSkeleton label="bot connections" />
-    ) : action === 'skills' || action === 'memory' ? (
+    ) : action && !['profile', 'create'].includes(action) ? (
       <CardSkeleton label={action} />
     ) : (
       <Loading label="bot settings" className={profileSection}>

@@ -1,14 +1,13 @@
 from typing import ClassVar
 from uuid import UUID
 
-from tanuki.schema.events.base import Event
+from tanuki.schema.events.base import PersonalEvent
 
 
-class ApiMessageReceived(Event):
+class ApiMessageReceived(PersonalEvent):
     type: ClassVar[str] = "api.message.received"
 
     bot_id: UUID
-    user_id: UUID
     session_id: str
     text: str
 

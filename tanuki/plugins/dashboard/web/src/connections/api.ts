@@ -30,20 +30,10 @@ export type Provider = {
 export type Connection = { plugin: string; name: string; bots: string[] }
 export type Detail = Connection & { settings: Values; updated_at: string }
 export type Assignment = { plugin: string; connection: string; settings: Values }
-export type SlackTeam = { team_id: string; created_at: string }
-export type SlackApp = {
-  team_id: string
-  status: string
-  install_url: string | null
-  app_id: string | null
-}
-
 export const connections = base + '/connections'
 export const connectionPath = ({ plugin, name }: Pick<Connection, 'plugin' | 'name'>) =>
   connections + '/' + encodeURIComponent(plugin) + '/' + encodeURIComponent(name)
 export const assignments = (bot: Bot) => base + botPath(bot) + '/connections'
-export const slackTeams = base + '/slack/workspaces'
-export const slackApps = (bot: Bot) => base + '/slack' + botPath(bot) + '/apps'
 export const managementKey = ['connections']
 export const useResource = <T>(path: string, enabled = true) =>
   useQuery({
@@ -54,9 +44,8 @@ export const useResource = <T>(path: string, enabled = true) =>
 export const useProviders = () => useResource<Provider[]>(connections + '/types')
 export const useConnections = () => useResource<Connection[]>(connections)
 export const refresh = async () => {
-  await Promise.all(
-    [managementKey, keys.workspace, keys.workflows].map((queryKey) =>
-      client.invalidateQueries({ queryKey }),
-    ),
-  )
+  await Promise.all([
+    ...[managementKey, keys.workspace].map((queryKey) => client.invalidateQueries({ queryKey })),
+    client.invalidateQueries({ predicate: (query) => query.meta?.dependsOnConnections === true }),
+  ])
 }

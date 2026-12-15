@@ -1,10 +1,10 @@
+import { Slot } from '@/extensions/Slot'
 import { ListSkeleton } from '@/ui/Loading'
 import { PageSkeleton } from '@/PageSkeleton'
 import { ConnectionSkeleton, connectionLayout } from './ConnectionSkeleton'
 import { useState } from 'react'
-import { useMutation } from '@tanstack/react-query'
-import { ArrowLeft, ArrowUpRight, Check, ChevronRight, Plus, Radio, Trash2 } from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { useMutation, useQueries } from '@tanstack/react-query'
+import { ArrowLeft, Check, ChevronRight, Plus, Radio, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog } from '@/ui/Dialog'
@@ -19,96 +19,38 @@ import {
 } from '@/ui/Directory'
 import { Notice } from '@/ui/Notice'
 import { SearchInput } from '@/ui/SearchInput'
-import { dateTime, label, request, useWorkflows, WorkflowOrigin, type Workspace } from '../api'
+import { dateTime, label, request, type Workspace } from '../api'
 import { go, href } from '../navigation'
-import { titleOf } from '../workflows/workflow'
+import { extensionsFor } from '@/extensions/registry'
+import type { ConnectionProps } from '@/extensions/types'
 import { AssignedBots } from './Assignments'
 import { ConnectionForm } from './ConnectionForm'
 import { ConnectionIcon } from './ConnectionIcon'
-import { SlackGrant, SlackPanel } from './Slack'
+
 import {
   connectionPath,
   refresh,
-  slackTeams,
+  managementKey,
   useConnections,
   useProviders,
   useResource,
   type Detail as ConnectionDetail,
-  type Connection,
   type Provider,
-  type SlackTeam,
 } from './api'
 
 type PageProps = { workspace: Workspace; plugin?: string; name?: string }
-const Uses = ({ connection, workspace }: { connection: Connection; workspace: Workspace }) => {
-  const flows = useWorkflows(true)
-  const ids = new Set(
-    workspace.bots.filter((bot) => connection.bots.includes(bot.name)).map((bot) => bot.id),
-  )
-  const slack = connection.plugin === 'slack'
-  const matches = flows.data?.filter((flow) => {
-    if (!slack && !ids.has(flow.bot_id)) {
-      return false
-    }
-    const trigger = flow.subscription.event_type.startsWith(connection.plugin + '.')
-    const match =
-      !slack ||
-      flow.subscription.filter.conditions.some(
-        (condition) =>
-          condition.field === 'team_id' &&
-          condition.operator === 'equals' &&
-          condition.value === connection.name,
-      )
-    return (
-      (trigger && match) ||
-      flow.layout?.graph?.steps.some(
-        (step) =>
-          step.kind === 'output' &&
-          step.delivery === 'plugin' &&
-          step.plugin === connection.plugin &&
-          (!slack ||
-            step.target?.replace(/^https:\/\/app\.slack\.com\/client\//, '').split('/')[0] ===
-              connection.name),
-      )
-    )
-  })
-  return (
-    <section className="grid gap-3">
-      <h3 className="font-semibold">Workflow triggers and outputs</h3>
-      <p className="text-xs text-muted-foreground">
-        {slack
-          ? 'Only workflows that name this workspace are shown.'
-          : 'Agents can also use this connection while running other tasks.'}
-      </p>
-      {!matches ? (
-        flows.error ? (
-          <Notice error={flows.error} retry={() => void flows.refetch()} />
-        ) : (
-          <ListSkeleton label="workflows" count={1} />
-        )
-      ) : matches.length ? (
-        matches.map((flow) => (
-          <a
-            key={flow.subscription.id}
-            className="flex items-center gap-3 rounded-lg border p-3 text-sm hover:bg-muted"
-            href={href('workflows', flow.subscription.id)}
-          >
-            <span className="truncate">
-              {workspace.bots.find((bot) => bot.id === flow.bot_id)?.display_name} · {titleOf(flow)}
-            </span>
-            {flow.subscription.origin === WorkflowOrigin.System && (
-              <Badge variant="secondary">System · Read only</Badge>
-            )}
-            {flow.draft && <Badge variant="secondary">Draft</Badge>}
-            <ArrowUpRight className="ml-auto size-4" />
-          </a>
-        ))
-      ) : (
-        <p className="text-sm text-muted-foreground">No matching workflows.</p>
-      )}
-    </section>
-  )
-}
+const Panels = ({ workspace, connection }: ConnectionProps) => (
+  <>
+    {extensionsFor(workspace).map(
+      ({ name, extension: { connectionPanel: Panel } }) =>
+        Panel && (
+          <Slot name={name} key={name} fallback={<ListSkeleton count={1} label="connection details" />}>
+            <Panel workspace={workspace} connection={connection} />
+          </Slot>
+        ),
+    )}
+  </>
+)
 const Settings = ({
   workspace,
   provider,
@@ -168,7 +110,7 @@ const Settings = ({
         </TabsList>
         <TabsContent value="access" className="grid gap-7 data-[state=inactive]:hidden">
           <AssignedBots workspace={workspace} connection={connection} />
-          <Uses workspace={workspace} connection={connection} />
+          <Panels workspace={workspace} connection={connection} />
         </TabsContent>
         <TabsContent value="settings" className="grid gap-8 data-[state=inactive]:hidden">
           <ConnectionForm
@@ -220,10 +162,18 @@ export const Connections = ({ workspace, plugin, name }: PageProps) => {
   const [search, setSearch] = useState('')
   const providers = useProviders()
   const list = useConnections()
-  const slack = workspace.plugins.includes('slack')
-  const teams = useResource<SlackTeam[]>(slackTeams, slack)
-  const error = providers.error ?? list.error ?? teams.error
-  if (!providers.data || !list.data || (slack && !teams.data)) {
+  const custom = extensionsFor(workspace).flatMap(({ name, extension }) =>
+    extension.connection ? [{ plugin: name, ...extension.connection }] : [],
+  )
+  const resources = useQueries({
+    queries: custom.map(({ plugin, list }) => ({ queryKey: [...managementKey, plugin], queryFn: list })),
+  })
+  const error = providers.error ?? list.error ?? resources.find((resource) => resource.error)?.error
+  if (
+    !providers.data ||
+    !list.data ||
+    (!list.data.length && resources.some((resource) => resource.isPending))
+  ) {
     return error ? (
       <Notice error={error} retry={() => void refresh()} />
     ) : (
@@ -236,11 +186,10 @@ export const Connections = ({ workspace, plugin, name }: PageProps) => {
       subtitle:
         label(item.plugin) + ' · ' + item.bots.length + (item.bots.length === 1 ? ' bot' : ' bots'),
     })),
-    ...(teams.data ?? []).map((team) => ({
-      plugin: 'slack',
-      name: team.team_id,
-      subtitle: 'Slack workspace',
-    })),
+    ...resources.flatMap(
+      (resource, index) =>
+        resource.data?.map((row) => ({ ...row, plugin: custom[index]!.plugin })) ?? [],
+    ),
   ]
   const visible = rows.filter((row) =>
     (row.name + ' ' + row.subtitle).toLowerCase().includes(search.trim().toLowerCase()),
@@ -248,16 +197,12 @@ export const Connections = ({ workspace, plugin, name }: PageProps) => {
   const current = plugin ? rows.find((row) => row.plugin === plugin && row.name === name) : rows[0]
   const adding = plugin === 'new' || (!plugin && !rows.length)
   const provider = providers.data.find((item) => item.plugin === (adding ? name : current?.plugin))
+  const source = custom.find((entry) => entry.plugin === (adding ? name : current?.plugin))
+  const Create = source?.create
+  const DetailPanel = source?.detail
   const choices = [
     ...providers.data.map((item) => ({ plugin: item.plugin, description: item.description })),
-    ...(slack
-      ? [
-          {
-            plugin: 'slack',
-            description: 'Create a Slack app for each bot and install it in your workspace.',
-          },
-        ]
-      : []),
+    ...custom,
   ].sort((a, b) => label(a.plugin).localeCompare(label(b.plugin)))
   return (
     <SplitView showDetail={!!plugin || !rows.length}>
@@ -320,8 +265,8 @@ export const Connections = ({ workspace, plugin, name }: PageProps) => {
                   <ConnectionIcon plugin={name} />
                   <h2>Connect {label(name)}</h2>
                 </div>
-                {name === 'slack' && slack ? (
-                  <SlackGrant onSaved={(id) => go('connections', 'slack', id)} />
+                {Create ? (
+                  <Create onSaved={(id) => go('connections', name, id)} />
                 ) : provider ? (
                   <ConnectionForm
                     workspace={workspace}
@@ -360,12 +305,12 @@ export const Connections = ({ workspace, plugin, name }: PageProps) => {
                 </div>
               </>
             )
-          ) : current?.plugin === 'slack' ? (
+          ) : current && DetailPanel ? (
             <>
-              <SlackPanel team={current.name} workspace={workspace} />
-              <Uses
+              <DetailPanel name={current.name} workspace={workspace} />
+              <Panels
                 workspace={workspace}
-                connection={{ plugin: 'slack', name: current.name, bots: [] }}
+                connection={{ plugin: current.plugin, name: current.name, bots: [] }}
               />
             </>
           ) : current && provider ? (

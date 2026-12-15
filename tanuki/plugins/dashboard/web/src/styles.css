@@ -86,3 +86,5 @@
     scroll-behavior: auto !important;
   }
 }
+
+@source "../../../*/dashboard/**/*.{tsx,ts}";
