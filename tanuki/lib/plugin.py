@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar
+from typing import TYPE_CHECKING, ClassVar, override
 from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
@@ -25,6 +25,7 @@ from tanuki.schema.events.base import Event
 from tanuki.schema.identity import VerifiedIdentity
 from tanuki.schema.subscription import SubscriptionCreate
 from tanuki.schema.turn import TurnInput
+from tanuki.schema.workflow import WorkflowCodePolicy, WorkflowInvocation, WorkflowReceiptMixin
 
 if TYPE_CHECKING:
     from tanuki.lib.events import EventSink
@@ -104,8 +105,36 @@ class TurnSource(Plugin, ABC):
     async def initiator(self, db: AsyncSession, event: Event) -> TurnInitiator | None: ...
 
 
-class WorkflowDestination(Plugin, ABC):
+class WorkflowAction(Plugin, ABC):
+    action_label: ClassVar[str | None] = None
+    title_label: ClassVar[str | None] = None
     target_hint: ClassVar[str]
+    delivery_receipt: ClassVar[type[WorkflowReceiptMixin] | None] = None
+
+    @abstractmethod
+    async def accepts_target(self, events: EventSink, bot: Bot, target: str, title: str) -> bool: ...
+
+    @abstractmethod
+    async def plan_action(
+        self, events: EventSink, bot: Bot, target: str, invocation: WorkflowInvocation, source: Event | None
+    ) -> Event | None: ...
+
+
+class WorkflowDestination(WorkflowAction, ABC):
+    @override
+    async def accepts_target(self, events: EventSink, bot: Bot, target: str, title: str) -> bool:
+        request = await self.plan_delivery(
+            events=events, bot=bot, target=target, text="Validate destination", source=None
+        )
+        return request is not None
+
+    @override
+    async def plan_action(
+        self, events: EventSink, bot: Bot, target: str, invocation: WorkflowInvocation, source: Event | None
+    ) -> Event | None:
+        return await self.plan_delivery(
+            events=events, bot=bot, target=target, text=invocation.text(), source=source
+        )
 
     @abstractmethod
     async def plan_delivery(
@@ -120,12 +149,19 @@ class Observer(Plugin, ABC):
         return None
 
     supports_origin_delivery: ClassVar[bool] = True
+    reply_receipt: ClassVar[type[WorkflowReceiptMixin] | None] = None
 
     @abstractmethod
     async def can_observe(self, db: AsyncSession, bot: Bot, draft: SubscriptionCreate) -> str | None: ...
 
 
 class SandboxPlugin(Plugin, ABC):
+    workflow_code: WorkflowCodePolicy | None = None
+
+    @asynccontextmanager
+    async def workflow_workspace(self) -> AsyncGenerator[WorkspaceBackend]:
+        yield await self.attach(workspace_id=None)
+
     @abstractmethod
     async def attach(self, workspace_id: str | None) -> WorkspaceBackend: ...
 
@@ -180,13 +216,18 @@ class IntegrationPlugin[Credential: BaseModel, Settings: BaseModel, BotSettings:
         return self.integrate(
             db=db,
             context=context,
-            connection=ActiveConnection(
-                id=connection.id,
-                name=connection.name,
-                credential=self.credential_model.model_validate(connection.credential),
-                settings=self.settings_model.model_validate(connection.settings),
-                bot_settings=self.bot_settings_model.model_validate(connection.bot_settings),
-            ),
+            connection=self.active_connection(connection=connection),
+        )
+
+    def active_connection(
+        self, connection: UnsealedConnection
+    ) -> ActiveConnection[Credential, Settings, BotSettings]:
+        return ActiveConnection(
+            id=connection.id,
+            name=connection.name,
+            credential=self.credential_model.model_validate(connection.credential),
+            settings=self.settings_model.model_validate(connection.settings),
+            bot_settings=self.bot_settings_model.model_validate(connection.bot_settings),
         )
 
     @abstractmethod

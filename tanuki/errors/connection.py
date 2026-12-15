@@ -1,6 +1,6 @@
 from fastapi import status
 
-from tanuki.errors.base import HttpError
+from tanuki.errors.base import HttpError, TanukiError
 
 
 class ConnectionCheckError(HttpError):
@@ -72,3 +72,8 @@ class BotConnectionNotFoundError(HttpError):
         super().__init__(detail=f"{bot} isn't connected to {plugin}")
         self.bot = bot
         self.plugin = plugin
+
+
+class ConnectionChangedError(TanukiError):
+    def __init__(self) -> None:
+        super().__init__("The bot connection changed before delivery.")

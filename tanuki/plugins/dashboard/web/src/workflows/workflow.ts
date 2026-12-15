@@ -6,12 +6,18 @@ import {
   request,
   type Bot,
   type AgentStep,
+  type CodeStep,
   type WorkflowStep,
   type Condition,
   type Workflow,
   type Workspace,
 } from '../api'
 import { systemRule } from '../extensions/systemRules'
+
+export const matchesPolicy = (step: CodeStep, policy: Workspace['workflow_code']) =>
+  step.policy.isolation === policy?.isolation &&
+  step.policy.network === policy.network &&
+  step.policy.timeout_seconds === policy.timeout_seconds
 
 export const statusOf = (workflow: Workflow, workspace: Workspace, bot: Bot) => {
   if (workflow.draft) {
@@ -24,6 +30,24 @@ export const statusOf = (workflow: Workflow, workspace: Workspace, bot: Bot) => 
   }
   if (expires_at && Date.parse(expires_at) <= Date.now()) {
     return 'Expired'
+  }
+  const steps = workflow.layout?.graph?.steps ?? []
+  if (
+    workspace.user.admin &&
+    steps.some((step) => step.kind === 'code' && !matchesPolicy(step, workspace.workflow_code))
+  ) {
+    return workspace.workflow_code ? 'Review sandbox' : 'Code unavailable'
+  }
+  for (const step of steps) {
+    if (step.kind === 'output' && step.delivery === 'plugin' && step.plugin) {
+      const action = workspace.actions[step.plugin]
+      if (!action) {
+        return 'Output unavailable'
+      }
+      if (action.requires_connection && !bot.connections.includes(step.plugin)) {
+        return 'Needs connection'
+      }
+    }
   }
   return trigger.requires_connection && !bot.connections.includes(trigger.plugin)
     ? 'Needs connection'

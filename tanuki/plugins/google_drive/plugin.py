@@ -1,4 +1,5 @@
 import logging
+import re
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import timedelta
@@ -14,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.identity import UnauthenticatedError
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
+from tanuki.lib.dependencies import ConnectionResolverDep
 from tanuki.lib.events import EventSink
 from tanuki.lib.hooks import HookContext, Schedule, hook
 from tanuki.lib.injection import inject
@@ -21,7 +23,6 @@ from tanuki.lib.plugin import (
     ActiveConnection,
     EventSource,
     Ingress,
-    IntegrationPlugin,
     Observer,
     PluginTurn,
     TurnSource,
@@ -31,6 +32,7 @@ from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.secrets import SecretSeal
 from tanuki.lib.state import CurrentRuntime, Database, EventSinkDep
+from tanuki.lib.workflow import IntegrationAction
 from tanuki.models.bot import Bot
 from tanuki.models.connection import Connection
 from tanuki.plugins.google_drive import queries
@@ -42,8 +44,10 @@ from tanuki.plugins.google_drive.events import (
     POLL_TYPES,
     WORKSPACE_TYPES,
     GoogleDocCreated,
+    GoogleDocRequested,
     GoogleDriveChange,
     GoogleDriveCommentAdded,
+    GoogleDriveFileReference,
     GoogleDriveFileUpdated,
     GoogleDriveFileUploaded,
     GoogleDriveNotificationReceived,
@@ -53,9 +57,10 @@ from tanuki.plugins.google_drive.events import (
 )
 from tanuki.plugins.google_drive.notifications import GooglePush, GooglePushVerifier, notifications
 from tanuki.plugins.google_drive.pdf import PDF_LOGGER
-from tanuki.plugins.google_drive.proto import GoogleDriveWatchProtocol
+from tanuki.plugins.google_drive.proto import GoogleDriveWatchProtocol, GoogleDriveWriteProtocol
 from tanuki.plugins.google_drive.schema import (
     PLUGIN_NAME,
+    GoogleDocCreate,
     GoogleDriveBotSettings,
     GoogleDriveCredential,
     GoogleDriveSettings,
@@ -66,6 +71,7 @@ from tanuki.plugins.google_drive.watches import GoogleDriveWatchService
 from tanuki.plugins.google_drive.workspace_events import GoogleWorkspaceClient
 from tanuki.queries import connection as connections
 from tanuki.schema.access import TurnInitiator
+from tanuki.schema.connection import BotConnectionVersion
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import (
     BotConnectionAssigned,
@@ -77,6 +83,7 @@ from tanuki.schema.events.connection import ConnectionUpdated
 from tanuki.schema.events.tanuki import ScheduleFired, TanukiStarted
 from tanuki.schema.subscription import SubscriptionCreate
 from tanuki.schema.turn import TurnInput
+from tanuki.schema.workflow import WorkflowDelivery
 from tanuki.tools.base import Tool, ToolContext
 
 SYNC = "google_drive.watches"
@@ -92,6 +99,31 @@ TOKEN_SLACK = timedelta(minutes=2)
 type GoogleDriveConnection = ActiveConnection[
     GoogleDriveCredential, GoogleDriveSettings, GoogleDriveBotSettings
 ]
+
+
+async def get_drive_target(
+    runtime: CurrentRuntime, events: EventSinkDep, connections: ConnectionResolverDep
+) -> tuple[Bot, GoogleDriveConnection]:
+    plugin = runtime.plugin_registry.plugin(kind=GoogleDrivePlugin)
+    return await plugin.delivery_target(connections=connections, events=events)
+
+
+DriveTargetDep = Annotated[tuple[Bot, GoogleDriveConnection], Depends(get_drive_target)]
+
+
+async def get_drive(runtime: CurrentRuntime, target: DriveTargetDep) -> GoogleDriveService:
+    plugin = runtime.plugin_registry.plugin(kind=GoogleDrivePlugin)
+    _, connection = target
+    return GoogleDriveService(
+        client=plugin.client(
+            identifier=connection.id, credential=connection.credential, settings=connection.settings
+        ),
+        drives=connection.bot_settings.drives,
+        all_drives=connection.bot_settings.all_drives,
+    )
+
+
+DriveWriteDep = Annotated[GoogleDriveWriteProtocol, Depends(get_drive)]
 
 
 async def get_watches(
@@ -115,9 +147,13 @@ class GoogleDrivePlugin(
     EventSource,
     Observer,
     TurnSource,
-    IntegrationPlugin[GoogleDriveCredential, GoogleDriveSettings, GoogleDriveBotSettings],
+    IntegrationAction[GoogleDriveCredential, GoogleDriveSettings, GoogleDriveBotSettings],
 ):
     name: ClassVar[str] = PLUGIN_NAME
+    delivery_receipt = GoogleDocCreated
+    action_label = "Create Google Doc"
+    title_label = "Document title"
+    target_hint = "Paste a Google Drive folder link or ID. Each run creates a new document."
     supports_origin_delivery: ClassVar[bool] = False
     supports_external_delivery: ClassVar[bool] = True
     schedules: ClassVar[tuple[Schedule, ...]] = (
@@ -133,6 +169,7 @@ class GoogleDrivePlugin(
     )
     events: ClassVar[tuple[type[Event], ...]] = (
         GoogleDocCreated,
+        GoogleDocRequested,
         GoogleDriveCommentAdded,
         GoogleDriveFileUploaded,
         GoogleDriveFileUpdated,
@@ -204,39 +241,80 @@ class GoogleDrivePlugin(
         )
         await client.list_files(query="trashed = false", drive=None, order_by=None, limit=1)
 
+    @override
+    async def prepare(
+        self,
+        *,
+        db: AsyncSession,
+        binding: BotConnectionVersion,
+        settings: GoogleDriveSettings,
+        bot_settings: GoogleDriveBotSettings,
+        delivery: WorkflowDelivery,
+    ) -> GoogleDocRequested | None:
+        if settings.read_only or not (bot_settings.all_drives or bot_settings.drives):
+            return None
+        match = re.fullmatch(
+            r"https://drive[.]google[.]com/drive/(?:u/[0-9]+/)?folders/([A-Za-z0-9_-]+)/?(?:[?#].*)?",
+            delivery.target,
+        )
+        return GoogleDocRequested(
+            binding=binding,
+            source_id=delivery.source_id,
+            draft=GoogleDocCreate(
+                folder=match.group(1) if match else delivery.target,
+                name=delivery.title,
+                markdown=delivery.text,
+            ),
+        )
+
+    @hook(GoogleDocRequested, name="create_document", external_write=True)
+    async def create_document(
+        self, event: GoogleDocRequested, context: HookContext, drive: DriveWriteDep
+    ) -> None:
+        document = await drive.create_document(create=event.draft)
+        await context.events.emit(
+            event=GoogleDocCreated(
+                key=f"{GoogleDocCreated.type}:{event.binding.connection_id}:{document.id}",
+                bot_id=event.binding.bot_id,
+                connection_id=event.binding.connection_id,
+                document=GoogleDriveFileReference(id=document.id, name=document.name, url=document.url),
+                folder=event.draft.folder,
+                created_by=None,
+                source_id=event.source_id,
+            )
+        )
+
     @asynccontextmanager
     @override
     async def integrate(
         self, db: AsyncSession, context: ToolContext, connection: GoogleDriveConnection
     ) -> AsyncGenerator[PluginTurn]:
         settings = connection.settings
-        service = GoogleDriveService(
-            client=self.client(identifier=connection.id, credential=connection.credential, settings=settings),
-            drives=connection.bot_settings.drives,
-            all_drives=connection.bot_settings.all_drives,
-        )
-        tools: list[Tool] = [GoogleDriveReadTool(service=service)]
+        async with self.turn_service(
+            provider=get_drive, target=get_drive_target, context=context, connection=connection
+        ) as service:
+            tools: list[Tool] = [GoogleDriveReadTool(service=service)]
 
-        if not settings.read_only:
-            tools.append(GoogleDriveWriteTool(service=service, connection_id=connection.id))
+            if not settings.read_only:
+                tools.append(GoogleDriveWriteTool(service=service, connection_id=connection.id))
 
-        turn = PluginTurn(
-            tools=tools,
-            skills=[PACKAGE / "skills"],
-            instructions=render(
-                template=TEMPLATE,
-                subject=settings.subject,
-                client_email=connection.credential.client_email,
-                drives=connection.bot_settings.drives,
-                all_drives=connection.bot_settings.all_drives,
-                read_only=settings.read_only,
-                notifications=settings.notifications is not None,
-            ),
-        )
+            turn = PluginTurn(
+                tools=tools,
+                skills=[PACKAGE / "skills"],
+                instructions=render(
+                    template=TEMPLATE,
+                    subject=settings.subject,
+                    client_email=connection.credential.client_email,
+                    drives=connection.bot_settings.drives,
+                    all_drives=connection.bot_settings.all_drives,
+                    read_only=settings.read_only,
+                    notifications=settings.notifications is not None,
+                ),
+            )
 
-        async with self._watches(db=db) as watches:
-            tools.append(GoogleDriveWatchTool(watches=watches))
-            yield turn
+            async with self._watches(db=db) as watches:
+                tools.append(GoogleDriveWatchTool(watches=watches))
+                yield turn
 
     def client(
         self, identifier: UUID, credential: GoogleDriveCredential, settings: GoogleDriveSettings

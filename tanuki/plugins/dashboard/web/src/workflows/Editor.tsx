@@ -3,7 +3,17 @@ import { useWideLayout } from '@/hooks/useWideLayout'
 import { Input } from '@/components/ui/input'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { ArrowLeft, Check, Play, Bot, Send, LayoutGrid, Workflow as Flow, List } from 'lucide-react'
+import {
+  ArrowLeft,
+  Check,
+  Play,
+  Bot,
+  CodeXml,
+  Send,
+  LayoutGrid,
+  Workflow as Flow,
+  List,
+} from 'lucide-react'
 import {
   base,
   botPath,
@@ -20,8 +30,17 @@ import { go, href } from '../navigation'
 import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 import { Step } from './Step'
-import { draftFor, roots, available, serialize, schedule, run, type Draft } from './workflow'
-import { arrange, place } from './graph'
+import {
+  draftFor,
+  roots,
+  available,
+  serialize,
+  schedule,
+  run,
+  matchesPolicy,
+  type Draft,
+} from './workflow'
+import { arrange, hasResult, place } from './graph'
 const Canvas = lazy(() => import('./Canvas').then((m) => ({ default: m.Canvas })))
 type Props = { workspace: Workspace; workflow?: Workflow }
 export const Editor = ({ workspace, workflow }: Props) => {
@@ -36,27 +55,39 @@ export const Editor = ({ workspace, workflow }: Props) => {
   const primary = roots(draft.steps)[0]
   const bot = workspace.bots.find((b) => b.id === primary?.bot_id)
   const full = draft.steps.length >= 128
-  const add = (kind: 'agent' | 'output', parent?: WorkflowStep) => {
+  const add = (kind: Exclude<WorkflowStep['kind'], 'trigger'>, parent?: WorkflowStep) => {
     const position = {
       id: 'step_' + crypto.getRandomValues(new Uint32Array(2)).join('_'),
       ...place(draft.steps, parent),
       inputs: parent ? [parent.id] : [],
     }
-    const step: WorkflowStep =
-      kind === 'agent'
-        ? {
-            ...position,
-            kind,
-            instruction: '',
-            bot_id:
-              (parent?.kind === 'agent' ? parent.bot_id : bot?.id) ?? available(workspace)[0]?.id ?? '',
-          }
-        : {
-            ...position,
-            kind,
-            title: '',
-            delivery: draft.trigger === schedule || trigger?.scope ? 'notification' : 'activity',
-          }
+    let step: WorkflowStep
+    if (kind === 'agent') {
+      step = {
+        ...position,
+        kind,
+        instruction: '',
+        bot_id:
+          (parent?.kind === 'agent' ? parent.bot_id : bot?.id) ?? available(workspace)[0]?.id ?? '',
+      }
+    } else if (kind === 'code') {
+      if (!workspace.workflow_code) {
+        return
+      }
+      step = {
+        ...position,
+        kind,
+        policy: workspace.workflow_code,
+        source: 'def main(inputs):\n    return inputs[0]["result"]',
+      }
+    } else {
+      step = {
+        ...position,
+        kind,
+        title: '',
+        delivery: draft.trigger === schedule || trigger?.scope ? 'notification' : 'activity',
+      }
+    }
     update({ steps: [...draft.steps, step] })
     refit((previous) => previous + 1)
     if (list) {
@@ -81,7 +112,29 @@ export const Editor = ({ workspace, workflow }: Props) => {
       if (!draft.title.trim()) {
         throw new Error('Give your workflow a name.')
       }
+      const usesCode = draft.steps.some((step) => step.kind === 'code')
+      if (usesCode && (!workspace.workflow_code || !trigger.external_delivery)) {
+        throw new Error(
+          'Code requires an enabled sandbox, admin access and a trigger that allows external delivery.',
+        )
+      }
       for (const [index, step] of draft.steps.entries()) {
+        if (step.kind === 'code' && !matchesPolicy(step, workspace.workflow_code)) {
+          throw new Error('Review the new sandbox settings for step ' + (index + 1) + '.')
+        }
+        if (step.kind === 'code' && !step.source.trim()) {
+          throw new Error('Add a Python function to step ' + (index + 1) + '.')
+        }
+        if (
+          !hasResult(step, draft, workspace) &&
+          draft.steps.some((next) => next.kind !== 'trigger' && next.inputs.includes(step.id))
+        ) {
+          throw new Error(
+            'Step ' +
+              (index + 1) +
+              ' cannot confirm delivery. Choose a different output or disconnect its next steps.',
+          )
+        }
         if (step.kind !== 'trigger' && !step.inputs.length) {
           throw new Error('Connect step ' + (index + 1) + ' to an earlier step or remove it.')
         }
@@ -195,6 +248,12 @@ export const Editor = ({ workspace, workflow }: Props) => {
             <Send className="text-chart-3" />
             Add output
           </Button>
+          {workspace.workflow_code && trigger?.external_delivery && (
+            <Button size="sm" variant="ghost" disabled={full} onClick={() => add('code')}>
+              <CodeXml className="text-chart-4" />
+              Add code
+            </Button>
+          )}
           {!list && (
             <Button
               size="sm"

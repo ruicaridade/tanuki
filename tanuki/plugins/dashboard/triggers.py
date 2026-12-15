@@ -8,6 +8,7 @@ from tanuki.lib.registry import PluginRegistry
 from tanuki.models.subscription import Subscription
 from tanuki.plugins.dashboard import queries
 from tanuki.plugins.dashboard.events import (
+    ActionRequested,
     NotificationDelivered,
     StepBlocked,
     StepCompleted,
@@ -29,9 +30,17 @@ from tanuki.schema.events.bot import (
 )
 from tanuki.schema.events.tanuki import ScheduleFired
 from tanuki.schema.subscription import SubscriptionCondition, SubscriptionCreate, SubscriptionOperator
+from tanuki.schema.workflow import WorkflowWriteRequested
 
 PRIVATE = (ApiMessageReceived, ThreadCreated, ThreadUpdated, NotificationDelivered)
-INTERNAL = (Conversational, ScheduleFired, StepCompleted, StepBlocked)
+INTERNAL = (
+    WorkflowWriteRequested,
+    Conversational,
+    ScheduleFired,
+    ActionRequested,
+    StepCompleted,
+    StepBlocked,
+)
 
 
 def bot_scoped(kind: type[Event]) -> bool:

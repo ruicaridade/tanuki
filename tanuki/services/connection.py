@@ -11,6 +11,7 @@ from tanuki.errors.base import TanukiError
 from tanuki.errors.connection import (
     BotConnectionExistsError,
     BotConnectionNotFoundError,
+    ConnectionChangedError,
     ConnectionCheckError,
     ConnectionExistsError,
     ConnectionInUseError,
@@ -30,6 +31,7 @@ from tanuki.queries import user as users
 from tanuki.schema.connection import (
     BotConnectionDetail,
     BotConnectionUpdate,
+    BotConnectionVersion,
     ConnectionCreate,
     ConnectionDetail,
     ConnectionListItem,
@@ -289,21 +291,29 @@ class ConnectionService(ConnectionProtocol):
         )
 
     @override
+    async def resolve_assignment(self, plugin: str, binding: BotConnectionVersion) -> UnsealedConnection:
+        assignment = await connections.find_bot_connection(db=self.db, bot_id=binding.bot_id, plugin=plugin)
+        if not assignment or BotConnectionVersion.model_validate(assignment, from_attributes=True) != binding:
+            raise ConnectionChangedError()
+        return self._unseal(assignment=assignment)
+
+    @override
     async def unsealed(self, bot: Bot) -> dict[str, UnsealedConnection]:
         found = await connections.list_bot_connections(db=self.db, bot_id=bot.id)
         return {
-            assignment.plugin: UnsealedConnection(
-                id=assignment.connection.id,
-                name=assignment.connection.name,
-                credential=JSON_OBJECT.validate_json(
-                    self.secrets.open(sealed=assignment.connection.credential)
-                ),
-                settings=assignment.connection.settings,
-                bot_settings=assignment.settings,
-            )
+            assignment.plugin: self._unseal(assignment=assignment)
             for assignment in found
             if assignment.plugin in self.integrations
         }
+
+    def _unseal(self, assignment: BotConnection) -> UnsealedConnection:
+        return UnsealedConnection(
+            id=assignment.connection.id,
+            name=assignment.connection.name,
+            credential=JSON_OBJECT.validate_json(self.secrets.open(sealed=assignment.connection.credential)),
+            settings=assignment.connection.settings,
+            bot_settings=assignment.settings,
+        )
 
     async def _assigned(
         self, *, bot: Bot, connection: Connection, previous: UUID | None, assigned_by: UUID | None

@@ -1,8 +1,9 @@
-from typing import ClassVar, override
+from typing import ClassVar, Literal, override
 from uuid import UUID
 
 from tanuki.lib.memory import private_memory_actor
 from tanuki.schema.events.base import Conversational, Event
+from tanuki.schema.workflow import WorkflowResult, WorkflowStepRun
 
 
 class WorkflowSaved(Event):
@@ -53,17 +54,27 @@ class StepReady(Conversational):
         return None
 
 
+class ActionRequested(Event):
+    type: ClassVar[str] = "dashboard.action.requested"
+    step: WorkflowStepRun
+    kind: Literal["code", "output"]
+    result_ids: tuple[UUID, ...]
+
+
 class StepBlocked(Event):
     type: ClassVar[str] = "dashboard.step.blocked"
     bot_id: UUID
     step_id: str
     workflow_id: UUID
+    run_id: UUID | None = None
 
 
 class StepCompleted(Event):
     type: ClassVar[str] = "dashboard.step.completed"
     bot_id: UUID
     result_id: UUID
+    step: WorkflowStepRun | None = None
+    result: WorkflowResult | None = None
 
 
 class NotificationDelivered(Event):

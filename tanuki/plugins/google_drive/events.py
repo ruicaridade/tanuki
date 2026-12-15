@@ -1,9 +1,16 @@
-from typing import ClassVar, override
+from typing import Annotated, ClassVar, override
 from uuid import UUID
 
 from tanuki.lib.memory import private_memory_actor
+from tanuki.plugins.google_drive.schema import GoogleDocCreate
 from tanuki.schema.base import Schema
 from tanuki.schema.events.base import Conversational, Event
+from tanuki.schema.workflow import (
+    WorkflowAttachment,
+    WorkflowField,
+    WorkflowReceiptMixin,
+    WorkflowWriteRequested,
+)
 
 
 class GoogleDriveFileReference(Schema):
@@ -12,15 +19,27 @@ class GoogleDriveFileReference(Schema):
     url: str | None
 
 
-class GoogleDocCreated(Event):
+class GoogleDocRequested(WorkflowWriteRequested):
+    type: ClassVar[str] = "google_drive.document.requested"
+    draft: GoogleDocCreate
+    source_id: UUID | None
+
+
+class GoogleDocCreated(Event, WorkflowReceiptMixin):
     type: ClassVar[str] = "google_drive.document.created"
     trigger_fields: ClassVar[tuple[str, ...]] = ("document.id", "folder")
 
-    bot_id: UUID
     connection_id: UUID
     source_id: UUID | None = None
-    document: GoogleDriveFileReference
-    folder: str
+    document: Annotated[
+        GoogleDriveFileReference,
+        WorkflowAttachment(
+            provider="google_drive",
+            media_type="application/vnd.google-apps.document",
+            url_template="https://docs.google.com/document/d/{id}/edit",
+        ),
+    ]
+    folder: Annotated[str, WorkflowField.DATA]
     created_by: UUID | None
 
 

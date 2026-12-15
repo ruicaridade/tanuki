@@ -12,7 +12,7 @@ import {
 } from '@xyflow/react'
 import { useEffect, useLayoutEffect, useMemo, memo } from 'react'
 import { Step, type StepProps } from './Step'
-import { canConnect, toggleInput } from './graph'
+import { canConnect, hasResult, toggleInput } from './graph'
 import './editor.css'
 
 const handleClassName = 'size-4 border-4 border-card bg-primary ring-2 ring-primary'
@@ -29,7 +29,7 @@ const StepNode = memo(
         />
       )}
       <Step {...data} />
-      {data.step.kind !== 'output' && (
+      {hasResult(data.step, data.draft, data.workspace) && (
         <Handle
           className={handleClassName}
           type="source"

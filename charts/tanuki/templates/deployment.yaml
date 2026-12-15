@@ -32,7 +32,7 @@ spec:
         - name: migrate
           image: {{ include "tanuki.image" . }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: {{ .Values.migrations.command | toJson }}
+          command: {{ .Values.migrations.command | default (list "tanuki-migrate") | toJson }}
           env:
             {{- include "tanuki.environment" . | nindent 12 }}
           {{- with .Values.envFrom }}

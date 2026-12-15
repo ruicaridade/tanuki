@@ -10,6 +10,7 @@ from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.base import Schema
 from tanuki.schema.events.base import Conversational, Event
+from tanuki.schema.workflow import WorkflowField, WorkflowReceiptMixin
 
 PLUGIN_NAME = "slack"
 DIRECT_CHANNEL = "im"
@@ -78,14 +79,14 @@ class SlackMessageReceived(Conversational):
         return self.posted_by_bot_id
 
 
-class SlackMessagePosted(Event):
+class SlackMessagePosted(Event, WorkflowReceiptMixin):
     type: ClassVar[str] = "slack.message.posted"
+    workflow_text: ClassVar[str] = "Slack message posted."
 
-    bot_id: UUID
-    team_id: str
-    channel_id: str
-    ts: str
-    thread_ts: str | None
+    team_id: Annotated[str, WorkflowField.DATA]
+    channel_id: Annotated[str, WorkflowField.DATA]
+    ts: Annotated[str, WorkflowField.DATA]
+    thread_ts: Annotated[str | None, WorkflowField.DATA]
 
 
 class SlackMessageRequested(Event):

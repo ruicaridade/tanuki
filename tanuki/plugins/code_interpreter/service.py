@@ -127,6 +127,14 @@ class CodeInterpreterWorkspace(WorkspaceBackend, SupportsCommands, SupportsPlatf
 
         return CommandResult(exit_code=exit_code, stdout=stdout, stderr=stderr)
 
+    async def close(self) -> None:
+        if self.session_id is not None:
+            with suppress(ClientError, BotoCoreError):
+                await self.client.stop_code_interpreter_session(
+                    codeInterpreterIdentifier=self.identifier, sessionId=self.session_id
+                )
+            self.session_id = None
+
     async def _session(self) -> str:
         async with self.lock:
             if self.session_id is None:
