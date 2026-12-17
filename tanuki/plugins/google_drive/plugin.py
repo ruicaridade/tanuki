@@ -164,6 +164,7 @@ class GoogleDrivePlugin(
     IntegrationAction[GoogleDriveCredential, GoogleDriveSettings, GoogleDriveBotSettings],
 ):
     name: ClassVar[str] = PLUGIN_NAME
+    simulation_tools = (GoogleDriveReadTool,)
     skill_directories = (SkillDirectory(path=PACKAGE / "skills", scope="connected"),)
     delivery_receipt = GoogleDocCreated
     action_label = "Create Google Doc"

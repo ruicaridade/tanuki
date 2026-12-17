@@ -2,7 +2,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { groups } from './groups'
 import { CanvasSkeleton, WorkflowSkeleton } from './WorkflowSkeleton'
 import { ListSkeleton } from '@/ui/Loading'
-export const isEditor = (item?: string) => !!item && !['system', 'bot', 'user'].includes(item)
+export const isEditor = (item?: string) => !!item && !['system', 'bot', 'user', 'health'].includes(item)
 export const PageSkeleton = ({ item }: { item?: string }) => {
   if (isEditor(item)) {
     return (

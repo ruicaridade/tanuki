@@ -27,6 +27,10 @@ def create_app(provider: ModelPlugin) -> Tanuki:
 
 Use `Tanuki()` with `TANUKI_PLUGINS=activity,chat,workflows,dashboard` to choose installed plugins at deployment. Pass your [model provider](tanuki/lib/plugin.py) to `create_app`. Register an identity plugin for sign-in. Call `app.run()` to start the server or `app.api()` to get the FastAPI application.
 
+## Plugins
+
+Each [bundled plugin](tanuki/plugins) has its own README with setup instructions and usage details.
+
 ## Extending Tanuki
 
 Clone this repository alongside your app and point your coding agent at [AGENTS.md](AGENTS.md). The [repository skills](.agents/skills) guide it through the source and [existing plugins](tanuki/plugins) to build your extension.

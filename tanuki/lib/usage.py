@@ -92,12 +92,12 @@ def response_cost(response: ModelResponse, price: ModelPrice | None) -> Decimal 
         return None
 
 
-def record_usage(bot: Bot, plugin: str | None, usage: TurnUsage) -> None:
+def record_usage(bot: Bot, model_id: str, plugin: str | None, usage: TurnUsage) -> None:
     attributes = {
         "tanuki.bot.id": str(bot.id),
         "tanuki.bot.name": bot.name,
         "tanuki.plugin": plugin or "api",
-        "gen_ai.request.model": bot.model_id,
+        "gen_ai.request.model": model_id,
     }
     tokens = {
         "input": usage.input_tokens,

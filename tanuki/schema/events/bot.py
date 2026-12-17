@@ -167,6 +167,8 @@ class BotTurnEvent(Event):
 
 class BotTurnRequested(BotTurnEvent):
     type: ClassVar[str] = "bot.turn.requested"
+    background: bool = False
+    isolated: bool = False
 
     subscription_id: UUID | None
     actor_id: str
@@ -194,6 +196,7 @@ class BotTurnSkipped(BotTurnEvent):
 
 class BotTurnFailed(BotTurnEvent):
     type: ClassVar[str] = "bot.turn.failed"
+    usage: TurnUsage | None = None
 
     reason: str
 

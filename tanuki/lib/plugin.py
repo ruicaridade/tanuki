@@ -55,6 +55,7 @@ class SkillDirectory:
 class Plugin(Hooks):
     skill_directories: ClassVar[tuple[SkillDirectory, ...]] = ()
     events: ClassVar[tuple[type[Event], ...]] = ()
+    simulation_tools: ClassVar[tuple[type[Tool], ...]] = ()
     bot_tools: ClassVar[Mapping[str, str]] = dict[str, str]()
 
     @asynccontextmanager
@@ -164,6 +165,9 @@ class WorkflowDestination(WorkflowAction, ABC):
 
 
 class Observer(Plugin, ABC):
+    def offers_signal(self, event_type: str) -> bool:
+        return False
+
     supports_external_delivery: ClassVar[bool] = False
 
     async def related_event(self, events: EventSink, event: Event, bot: Bot) -> Event | None:

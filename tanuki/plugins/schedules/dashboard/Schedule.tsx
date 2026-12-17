@@ -5,10 +5,16 @@ import { Input } from '@/components/ui/input'
 import { useState } from 'react'
 import { TimeZonePicker } from './TimeZonePicker'
 import { days, timing } from '@plugins/workflows/dashboard/workflow'
-type Props = { cron: string; zone: string; update: (changes: { cron?: string; zone?: string }) => void }
-export const Schedule = ({ cron, zone, update }: Props) => {
+type Props = {
+  runAt?: string
+  cron: string
+  zone: string
+  update: (changes: { runAt?: string; cron?: string; zone?: string }) => void
+}
+export const Schedule = ({ runAt, cron, zone, update }: Props) => {
   const { day, time, frequency } = timing(cron)
   const [custom, setCustom] = useState(frequency === 'Custom')
+  const once = runAt !== undefined
   const change = (at: string, value: string) => {
     const [h, m] = at.split(':')
     if (h && m) {
@@ -21,22 +27,29 @@ export const Schedule = ({ cron, zone, update }: Props) => {
         <Label className="min-w-28 flex-1">
           Repeat
           <SelectField
-            value={custom ? 'Custom' : frequency}
+            value={once ? 'Once' : custom ? 'Custom' : frequency}
             onValueChange={(next) => {
+              if (next === 'Once') {
+                update({ runAt: new Date(Date.now() + 3600000).toISOString() })
+                return
+              }
+              if (once) {
+                update({ runAt: undefined })
+              }
               setCustom(next === 'Custom')
               if (next !== 'Custom') {
                 change(time, next === 'Daily' ? '*' : next === 'Weekdays' ? '1-5' : '1')
               }
             }}
           >
-            {['Daily', 'Weekdays', 'Weekly', 'Custom'].map((value) => (
+            {['Once', 'Daily', 'Weekdays', 'Weekly', 'Custom'].map((value) => (
               <SelectItem value={value} key={value}>
                 {value}
               </SelectItem>
             ))}
           </SelectField>
         </Label>
-        {!custom && (
+        {!once && !custom && (
           <Label>
             At
             <Input
@@ -49,7 +62,18 @@ export const Schedule = ({ cron, zone, update }: Props) => {
           </Label>
         )}
       </div>
-      {custom ? (
+      {once ? (
+        <Label>
+          Run at (UTC)
+          <Input
+            type="datetime-local"
+            required
+            step="1"
+            value={runAt ? new Date(runAt).toISOString().slice(0, 19) : ''}
+            onChange={(event) => update({ runAt: event.target.value ? event.target.value + 'Z' : '' })}
+          />
+        </Label>
+      ) : custom ? (
         <Label>
           Cron expression
           <Input
@@ -75,10 +99,12 @@ export const Schedule = ({ cron, zone, update }: Props) => {
           </Label>
         )
       )}
-      <Label>
-        Time zone
-        <TimeZonePicker zone={zone} onChange={(zone) => update({ zone })} />
-      </Label>
+      {!once && (
+        <Label>
+          Time zone
+          <TimeZonePicker zone={zone} onChange={(zone) => update({ zone })} />
+        </Label>
+      )}
     </>
   )
 }

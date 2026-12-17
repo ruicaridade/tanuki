@@ -2,7 +2,9 @@ import hashlib
 from typing import ClassVar
 from uuid import UUID
 
-from tanuki.errors.bot import BotTurnError
+from tanuki.errors.bot import BotTurnError, StructuredOutputError
+from tanuki.errors.control import ControlStoppedError
+from tanuki.lib.control import TurnControl
 from tanuki.lib.dependencies import (
     AccessDep,
     BotRegistryDep,
@@ -14,6 +16,7 @@ from tanuki.lib.dependencies import (
 from tanuki.lib.hooks import HookContext, Hooks, hook
 from tanuki.lib.plugin import TurnSource
 from tanuki.lib.prompts import TURN_CONTEXT_TEMPLATE, render
+from tanuki.lib.queue import turn_partition
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
 from tanuki.proto import BotAccessProtocol, IdentityProtocol, TurnHistoryProtocol
@@ -31,7 +34,8 @@ from tanuki.schema.events.bot import (
     TurnDelivery,
     TurnSkipReason,
 )
-from tanuki.schema.turn import SILENT_REPLY, TurnInput
+from tanuki.schema.events.control import ApprovalDecided
+from tanuki.schema.turn import SILENT_REPLY, TurnInput, TurnUsage
 from tanuki.tools.base import ToolContext
 
 EMPTY_REPLY = "the bot returned an empty reply"
@@ -41,11 +45,22 @@ API_ORIGIN = "api"
 
 
 def _conversation(event: BotTurnRequested) -> str:
-    return f"{event.bot_id}:{event.conversation_key}"
+    if event.isolated:
+        return f"isolated:{event.bot_id}"
+    return turn_partition(bot_id=event.bot_id, conversation_key=event.conversation_key)
 
 
 class TurnHooks(Hooks):
     name: ClassVar[str] = "turns"
+
+    @hook(ApprovalDecided, name="resume_approval")
+    async def resume_approval(self, event: ApprovalDecided, context: HookContext) -> None:
+        await context.store.queue.client.send_async(
+            destination_id=event.workflow_id,
+            message=str(event.approval_id),
+            topic=str(event.approval_id),
+            idempotency_key=str(event.id),
+        )
 
     async def request_turn(
         self,
@@ -105,6 +120,8 @@ class TurnHooks(Hooks):
                 bot_id=bot.id,
                 origin_event_id=event.id,
                 origin_plugin=origin_plugin,
+                background=event.background,
+                isolated=event.isolated,
                 conversation_key=event.conversation_key,
                 delivery=subscription.delivery,
                 initiator_user_id=initiator_user_id,
@@ -188,9 +205,23 @@ class TurnHooks(Hooks):
             return
 
         system_context, text = composed
-        reply = await turns.take_turn(
-            context=tools, system_context=system_context, text=text, steer=steer, journal=context.journal
-        )
+        guard = TurnControl(db=context.db, events=context.events, request=event)
+        context.journal.control = guard
+        try:
+            await guard.check()
+            reply = await turns.take_turn(
+                context=tools, system_context=system_context, text=text, steer=steer, journal=context.journal
+            )
+            await guard.check()
+        except (ControlStoppedError, StructuredOutputError) as error:
+            await self._fail(
+                event=event,
+                context=context,
+                reason=str(error),
+                speaker_user_id=tools.speaker_user_id,
+                usage=error.usage if isinstance(error, StructuredOutputError) else None,
+            )
+            return
 
         if not reply.silent and not reply.text.strip():
             raise BotTurnError(reason=EMPTY_REPLY)
@@ -285,6 +316,9 @@ class TurnHooks(Hooks):
 
         if isinstance(origin, ApiMessageReceived):
             return None, turn.text
+
+        if isinstance(origin, Conversational) and origin.isolated:
+            return event.instruction or turn.context, turn.text
 
         system_context = render(
             template=TURN_CONTEXT_TEMPLATE,
@@ -384,9 +418,11 @@ class TurnHooks(Hooks):
         context: HookContext,
         reason: str,
         speaker_user_id: UUID | None,
+        usage: TurnUsage | None = None,
     ) -> None:
         await context.events.emit(
             event=BotTurnFailed(
+                usage=usage,
                 key=f"{BotTurnFailed.type}:{event.id}",
                 causation_id=event.id,
                 correlation_id=event.chain_id,

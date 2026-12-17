@@ -69,12 +69,15 @@ export type OutputStep = ConnectedStep & {
   target?: string
   title: string
 }
-export type WorkflowStep = (Position & { kind: 'trigger' }) | AgentStep | OutputStep | CodeStep
+export type WorkflowStep =
+  (Position & { kind: 'trigger'; text?: string | null }) | AgentStep | OutputStep | CodeStep
 export type Draft = {
   title: string
   trigger: string
   conditions: Condition[]
   inConversation: boolean
+  runAt?: string
+  owner: string
   cron: string
   zone: string
   steps: WorkflowStep[]

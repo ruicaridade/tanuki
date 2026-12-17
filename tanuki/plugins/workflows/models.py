@@ -1,5 +1,5 @@
 from typing import override
-from uuid import UUID
+from uuid import UUID, uuid7
 
 from sqlalchemy import String
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -48,3 +48,34 @@ class WorkflowDefinition(TanukiBase):
     title: Mapped[str] = mapped_column(String(90))
     positions: Mapped[list[int]] = mapped_column(ARRAY(Integer))
     destination: Mapped[str | None] = mapped_column(String(300))
+
+
+class WorkflowState(TanukiBase):
+    __tablename__ = "workflow_state"
+
+    workflow_id: Mapped[UUID] = mapped_column(primary_key=True)
+    bot_id: Mapped[UUID] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(100), primary_key=True)
+    value: Mapped[str]
+    revision: Mapped[int]
+
+
+class WorkflowRecovery(TanukiBase):
+    __tablename__ = "workflow_recovery"
+
+    workflow_id: Mapped[UUID] = mapped_column(primary_key=True)
+    event_id: Mapped[UUID]
+
+
+class WorkflowRevision(TanukiBase):
+    __tablename__ = "workflow_revisions"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    workflow_id: Mapped[UUID] = mapped_column(index=True)
+    family_id: Mapped[UUID] = mapped_column(index=True)
+    bot_id: Mapped[UUID] = mapped_column(index=True)
+    user_id: Mapped[UUID]
+    visibility: Mapped[str | None]
+    requests: Mapped[list[str]] = mapped_column(ARRAY(String))
+    plan: Mapped[str]
+    delegated: Mapped[bool]

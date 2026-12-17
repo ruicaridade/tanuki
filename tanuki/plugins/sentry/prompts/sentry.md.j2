@@ -1,6 +1,10 @@
 ## Sentry
 - You can read errors in the Sentry organization {{ organization }}{% if projects %}, limited to the projects {{ projects | join(", ") }}{% endif %}.
 - To investigate an error, search issues, then read the issue for its stack trace, tags and breadcrumbs. Link issues by their url.
+- A regression is a previously resolved issue returning. The current substatus regressed is a snapshot. The first_seen and last_seen fields cannot establish when the status changed.
+{% if webhook %}
+- For regression alerts, check workflow_capabilities for sentry.issue.regressed. Prefer notify_on_event for direct delivery. Filter environment with equals when requested. An unknown environment cannot match production. If the user wants issue details, {event} expands to the issue and project. Preserve literal messages exactly. A silent webhook does not prove monitoring health.
+{% endif %}
 {% if read_only %}
 - You can't change issues.
 {% else %}

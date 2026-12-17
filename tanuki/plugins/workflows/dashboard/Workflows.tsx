@@ -28,6 +28,7 @@ import { go, href } from '@/navigation'
 import { Notice } from '@/ui/Notice'
 import { Button } from '@/components/ui/button'
 import { Portrait } from '@/ui/Portrait'
+import { Health } from './Health'
 import { Editor } from './Editor'
 import { Diagram } from './Diagram'
 import { SystemRules } from './SystemRules'
@@ -63,7 +64,7 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
     workspace.bots.some((bot) => bot.id === row.bot_id && editable(bot)),
   )
   const group = groups.find(({ origin }) => origin === (item || WorkflowOrigin.User))
-  const selected = group?.origin ?? WorkflowOrigin.User
+  const selected = item === 'health' ? 'health' : (group?.origin ?? WorkflowOrigin.User)
   const system = workflows.filter((row) => row.subscription.origin === WorkflowOrigin.System)
   const current = workflows.find((row) => row.subscription.id === item)
   const reason = !available(workspace).length
@@ -82,7 +83,7 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
       </div>
     )
   }
-  if (item && !group) {
+  if (item && !group && item !== 'health') {
     if (loading) {
       return <PageSkeleton item={item} />
     }
@@ -141,7 +142,7 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
         }}
         className="mt-5 gap-0"
       >
-        <TabsList aria-label="Workflow origin" variant="line" className="gap-2 overflow-x-auto sm:gap-6">
+        <TabsList aria-label="Workflow views" variant="line" className="gap-2 overflow-x-auto sm:gap-6">
           {groups.map(({ origin, title }) => (
             <TabsTrigger key={origin} value={origin} className="gap-1 text-xs sm:gap-1.5 sm:text-sm">
               {title}
@@ -150,8 +151,18 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
               </span>
             </TabsTrigger>
           ))}
+          <TabsTrigger value="health" className="text-xs sm:text-sm">
+            Health
+          </TabsTrigger>
         </TabsList>
-        <TabsContent value={selected}>
+        <TabsContent value="health" className="min-w-0">
+          {loading ? (
+            <ListSkeleton label="workflow health" />
+          ) : (
+            <Health workspace={workspace} workflows={workflows} />
+          )}
+        </TabsContent>
+        <TabsContent value={selected === 'health' ? WorkflowOrigin.User : selected}>
           <div className="my-6 flex min-h-9 flex-wrap items-center justify-between gap-3">
             <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
               {group?.description}
@@ -220,15 +231,16 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
                 const trigger = workspace.triggers.find((t) => t.event_type === sub.event_type)
                 const active = statusOf(workflow, workspace, bot) === 'Active'
                 const info = scheduled
-                  ? timing(valueOf(sub.filter.conditions, 'cron', '')).summary +
-                    ' · ' +
-                    valueOf(sub.filter.conditions, 'timezone', 'UTC')
+                  ? valueOf(sub.filter.conditions, 'run_at', '') ||
+                    timing(valueOf(sub.filter.conditions, 'cron', '')).summary +
+                      ' · ' +
+                      valueOf(sub.filter.conditions, 'timezone', 'UTC')
                   : trigger
                     ? (trigger.scope && trigger.plugin !== 'bot' ? label(trigger.plugin) + ' · ' : '') +
                       triggerTitle(trigger)
                     : label(sub.event_type)
                 const draft = draftFor(workspace, workflow)
-                const canEdit = sub.instruction && trigger
+                const canEdit = (sub.instruction || workflow.layout?.graph) && trigger
                 return (
                   <Card
                     key={sub.id}
@@ -281,6 +293,13 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
                             ? 'Uses the bot’s profile without a custom task.'
                             : 'The trigger is unavailable.'}
                         </span>
+                      )}
+                      {canEdit && (
+                        <small className="truncate text-muted-foreground">
+                          {workflow.maintenance === 'automatic'
+                            ? 'Automatic maintenance'
+                            : 'Manual maintenance'}
+                        </small>
                       )}
                       {canEdit && (
                         <Button variant="ghost" size="sm" asChild>

@@ -15,6 +15,10 @@ MATCHES = "tanuki-matches"
 QUEUES = (REACTIONS, SERIAL, MATCHES)
 
 
+def turn_partition(bot_id: UUID, conversation_key: str) -> str:
+    return f"{bot_id}:{conversation_key}"
+
+
 def match_partition(bot_id: UUID, conversation_key: str) -> str:
     return f"subscription:{bot_id}:{conversation_key}"
 
@@ -30,6 +34,8 @@ class ReactionQueue:
         reaction: Reaction,
         delay: timedelta | None,
         retry_id: UUID | None = None,
+        *,
+        background: bool = False,
     ) -> None:
         options: EnqueueOptions = {
             "workflow_name": REACT,
@@ -39,6 +45,9 @@ class ReactionQueue:
 
         if reaction.partition is not None:
             options["queue_partition_key"] = reaction.partition
+
+        if background and reaction.hook == TURN_HOOK:
+            options["priority"] = 10
 
         if delay is not None:
             options["delay_seconds"] = delay.total_seconds()

@@ -3,7 +3,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Request, Response, status
 
 from tanuki.errors.bot import BuiltinBotError
+from tanuki.errors.control import ApprovalUnavailableError
 from tanuki.errors.skill import SkillFileBinaryError, SkillTooLargeError
+from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import (
     AccessDep,
     AdminUser,
@@ -21,6 +23,8 @@ from tanuki.lib.dependencies import (
 from tanuki.lib.dependencies import get_current_user as authenticate
 from tanuki.lib.plugin import read_body
 from tanuki.lib.skills import ARCHIVE_LIMIT, SKILL_FILE, SKILL_FILE_LIMIT
+from tanuki.lib.state import EventSinkDep
+from tanuki.queries import control
 from tanuki.schema.access import BotGrantCreate, BotGrantListItem
 from tanuki.schema.bot import (
     BotCreate,
@@ -31,7 +35,9 @@ from tanuki.schema.bot import (
     BotPatch,
 )
 from tanuki.schema.connection import BotConnectionDetail, BotConnectionUpdate, PluginHandle
+from tanuki.schema.control import ApprovalDetail, ApprovalUpdate, ControlUpdate
 from tanuki.schema.error import ErrorDetail
+from tanuki.schema.events.control import ApprovalDecided, ControlUpdated
 from tanuki.schema.identity import UserEmail
 from tanuki.schema.skill import (
     BotSkillDetail,
@@ -404,3 +410,71 @@ async def update_skill_file(
 
 
 router.include_router(skill_files)
+
+
+@router.get("/{name}/controls")
+async def controls(bot: OwnedBot, db: Database) -> ControlUpdate:
+    policy = await control.find_control(db=db, bot_id=bot.id)
+    return ControlUpdate.model_validate(policy, from_attributes=True) if policy else ControlUpdate()
+
+
+@router.put("/{name}/controls")
+async def change_controls(
+    bot: OwnedBot, user: CurrentUser, policy: ControlUpdate, db: Database, events: EventSinkDep
+) -> ControlUpdate:
+    await control.update_control(db=db, bot_id=bot.id, policy=policy)
+    await events.emit(event=ControlUpdated(bot_id=bot.id, user_id=user.id, policy=policy))
+    if policy.paused:
+        for pending in await control.list_pending_approvals(db=db, bot_id=bot.id, now=utc_now()):
+            await _decide(
+                db=db, events=events, bot_id=bot.id, user_id=user.id, approval_id=pending.id, approved=False
+            )
+    await db.commit()
+    return policy
+
+
+@router.get("/{name}/approvals")
+async def approvals(bot: OwnedBot, db: Database) -> list[ApprovalDetail]:
+    pending = await control.list_pending_approvals(db=db, bot_id=bot.id, now=utc_now())
+    return [ApprovalDetail.model_validate(item, from_attributes=True) for item in pending]
+
+
+async def _decide(
+    *, db: Database, events: EventSinkDep, bot_id: UUID, user_id: UUID, approval_id: UUID, approved: bool
+) -> ApprovalDetail:
+    item = await control.find_pending_approval(db=db, bot_id=bot_id, approval_id=approval_id, now=utc_now())
+    if not item:
+        raise ApprovalUnavailableError()
+    await control.update_approval(db=db, item=item, user_id=user_id, approved=approved)
+    await events.emit(
+        event=ApprovalDecided(
+            bot_id=bot_id,
+            user_id=user_id,
+            approval_id=item.id,
+            approved=approved,
+            workflow_id=item.workflow_id,
+        )
+    )
+    return ApprovalDetail.model_validate(item, from_attributes=True)
+
+
+@router.put("/{name}/approvals/{approval_id}")
+async def decide_approval(
+    *,
+    bot: OwnedBot,
+    user: CurrentUser,
+    approval_id: UUID,
+    decision: ApprovalUpdate,
+    db: Database,
+    events: EventSinkDep,
+) -> ApprovalDetail:
+    result = await _decide(
+        db=db,
+        events=events,
+        bot_id=bot.id,
+        user_id=user.id,
+        approval_id=approval_id,
+        approved=decision.approved,
+    )
+    await db.commit()
+    return result

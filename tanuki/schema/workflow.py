@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import timedelta
 from enum import Enum, auto
 from typing import Annotated, ClassVar, Literal
 from uuid import UUID
@@ -8,6 +9,8 @@ from pydantic import Field, JsonValue, StringConstraints
 from tanuki.schema.base import Schema
 from tanuki.schema.connection import BotConnectionVersion
 from tanuki.schema.events.base import Event
+
+RUN_GRACE = timedelta(minutes=15)
 
 StepId = Annotated[str, StringConstraints(pattern=r"^[a-zA-Z0-9_-]{1,48}$")]
 
@@ -128,3 +131,9 @@ class WorkflowDelivery(Schema):
 
 class WorkflowWriteRequested(Event):
     binding: BotConnectionVersion
+
+
+class WorkflowSignal(Event):
+    bot_id: UUID
+    binding: BotConnectionVersion
+    message: str

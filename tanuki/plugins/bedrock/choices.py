@@ -40,7 +40,7 @@ class BedrockChoice(ModelChoice):
         match self.reasoning:
             case ReasoningStyle.OUTPUT_CONFIG:
                 fields: dict[str, JsonValue] = {"output_config": {"effort": effort}}
-                if self.model_id.endswith("anthropic.claude-haiku-5-5"):
+                if self.model_id.endswith(("anthropic.claude-haiku-5-5", "anthropic.claude-opus-5-5")):
                     fields["anthropic_beta"] = ["thinking-binding-controls-2026-08-01"]
                     fields["thinking"] = {
                         "type": "adaptive",

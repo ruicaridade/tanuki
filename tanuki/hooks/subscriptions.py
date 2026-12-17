@@ -24,7 +24,11 @@ class SubscriptionHooks(HookSource):
 
     @override
     async def match(self, db: AsyncSession, event: Event) -> list[Hook]:
-        if not isinstance(event, Conversational) or self.catalog.owner(event_type=event.type) is None:
+        if (
+            not isinstance(event, Conversational)
+            or event.workflow_only
+            or self.catalog.owner(event_type=event.type) is None
+        ):
             return []
 
         matched = await self.matcher.match_event(db=db, event=event)
