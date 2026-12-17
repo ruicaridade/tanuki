@@ -8,8 +8,8 @@ from tanuki.lib.events import EventSink
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
 from tanuki.plugins.chat import queries
-from tanuki.plugins.chat.errors import ThreadNotFoundError
-from tanuki.plugins.chat.events import ThreadCreated, ThreadUpdated
+from tanuki.plugins.chat.errors import ThreadNotFoundError, ThreadWorkingError
+from tanuki.plugins.chat.events import ThreadCreated, ThreadStatusChanged, ThreadUpdated
 from tanuki.plugins.chat.models import ChatThread
 from tanuki.plugins.chat.proto import ChatProtocol
 from tanuki.plugins.chat.schema import (
@@ -18,6 +18,7 @@ from tanuki.plugins.chat.schema import (
     ThreadDetail,
     ThreadListItem,
     ThreadPatch,
+    ThreadStatus,
 )
 from tanuki.proto import BotAccessProtocol, BotConversationProtocol, BotRegistryProtocol
 from tanuki.schema.bot import BotMessageCreate
@@ -40,15 +41,24 @@ class ChatService(ChatProtocol):
         self.conversation = conversation
         self.events = events
 
+    async def _bot_ids(self, user: User) -> list[UUID]:
+        bots = await self.access.accessible(bots=await self.bots.list_bots(), user_id=user.id)
+        return [bot.id for bot in bots]
+
+    @override
+    async def settled_count(self, user: User) -> int:
+        return await queries.get_settled_count(
+            db=self.db, user_id=user.id, bot_ids=await self._bot_ids(user=user)
+        )
+
     @override
     async def threads(
         self, user: User, archived: bool, before: UUID | None, search: str
     ) -> list[ThreadListItem]:
-        bots = await self.access.accessible(bots=await self.bots.list_bots(), user_id=user.id)
         rows = await queries.list_threads(
             db=self.db,
             user_id=user.id,
-            bot_ids=[bot.id for bot in bots],
+            bot_ids=await self._bot_ids(user=user),
             archived=archived,
             before=before,
             search=search,
@@ -100,6 +110,7 @@ class ChatService(ChatProtocol):
                 thread=thread,
                 title=thread.title,
                 archived=False,
+                status=ThreadStatus.WORKING,
                 last_message_id=sent.message_id,
                 updated_at=utc_now(),
             )
@@ -113,15 +124,33 @@ class ChatService(ChatProtocol):
         title = changes.title if changes.title is not None else thread.title
         archived = changes.archived if changes.archived is not None else thread.archived
 
-        if title != thread.title or archived != thread.archived:
+        if archived and thread.status == ThreadStatus.WORKING:
+            raise ThreadWorkingError()
+
+        status = thread.status
+        if archived or (
+            changes.acknowledge_message_id == thread.last_message_id
+            and status in (ThreadStatus.DONE, ThreadStatus.FAILED)
+        ):
+            status = ThreadStatus.IDLE
+
+        edited = title != thread.title or archived != thread.archived
+        if edited or status != thread.status:
+            restored = thread.archived and not archived
             await queries.update_thread(
                 db=self.db,
                 thread=thread,
                 title=title,
                 archived=archived,
+                status=status,
                 last_message_id=thread.last_message_id,
-                updated_at=thread.updated_at,
+                updated_at=utc_now() if restored else thread.updated_at,
             )
-            await self.events.emit(event=ThreadUpdated(bot_id=bot.id, thread_id=thread.id, user_id=user.id))
+            if edited:
+                await self.events.emit(
+                    event=ThreadUpdated(bot_id=bot.id, thread_id=thread.id, user_id=user.id)
+                )
+            else:
+                await self.events.emit(event=ThreadStatusChanged.from_thread(thread=thread))
 
         return ThreadListItem.model_validate(thread, from_attributes=True)

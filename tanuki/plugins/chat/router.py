@@ -37,6 +37,12 @@ async def get_chat(
 ChatDep = Annotated[ChatProtocol, Depends(get_chat)]
 
 
+@router.get("/threads/settled-count")
+async def settled_count(user: CurrentUser, chat: ChatDep, response: Response) -> int:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await chat.settled_count(user=user)
+
+
 @router.get("/threads")
 async def threads(
     *,

@@ -14,6 +14,9 @@ from tanuki.plugins.chat.schema import (
 
 class ChatProtocol(Protocol):
     @abstractmethod
+    async def settled_count(self, user: User) -> int: ...
+
+    @abstractmethod
     async def threads(
         self, user: User, archived: bool, before: UUID | None, search: str
     ) -> list[ThreadListItem]: ...
