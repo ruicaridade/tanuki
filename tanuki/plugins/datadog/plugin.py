@@ -25,6 +25,7 @@ TEMPLATE = template_environment(directory=Path(__file__).resolve().parent / "pro
 
 class DatadogPlugin(IntegrationPlugin[DatadogCredential, DatadogSettings, DatadogBotSettings]):
     name: ClassVar[str] = PLUGIN_NAME
+    simulation_tools = (DatadogTool,)
     description: ClassVar[str] = (
         "Read-only Datadog: logs, APM spans and traces, metrics, monitors and Error Tracking issues"
     )
