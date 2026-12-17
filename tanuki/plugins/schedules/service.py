@@ -1,6 +1,6 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import override
-from uuid import UUID
+from uuid import UUID, uuid7
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,7 +12,12 @@ from tanuki.lib.hooks import Schedule
 from tanuki.lib.schedules import CronScheduler
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
-from tanuki.plugins.schedules.events import ScheduleTriggered
+from tanuki.plugins.schedules.events import (
+    ScheduleTriggered,
+    TimerReviewRequested,
+    WakeRequested,
+    trigger_key,
+)
 from tanuki.plugins.schedules.proto import WorkflowScheduleProtocol
 from tanuki.plugins.schedules.schema import (
     ScheduleCreate,
@@ -35,12 +40,15 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
         subscriptions: SubscriptionManageProtocol,
         access: BotAccessProtocol,
         scheduler: CronScheduler,
+        *,
+        review_timers: bool = False,
     ) -> None:
         self.db = db
         self.events = events
         self.subscriptions = subscriptions
         self.access = access
         self.scheduler = scheduler
+        self.review_timers = review_timers
 
     @override
     async def create(
@@ -51,6 +59,18 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
         user_id: UUID | None,
         origin: SubscriptionOrigin = SubscriptionOrigin.USER,
     ) -> ScheduleDetail:
+        if self.review_timers and origin == SubscriptionOrigin.BOT and user_id:
+            identifier = uuid7()
+            await self.events.emit(
+                event=TimerReviewRequested(
+                    draft_id=identifier, bot_id=bot.id, user_id=user_id, subscription=draft.subscription()
+                )
+            )
+            return ScheduleDetail(
+                subscription_id=identifier,
+                next_run=draft.next_after(after=utc_now()),
+                verification_pending=True,
+            )
         subscription = await self.subscriptions.subscribe(
             bot=bot,
             draft=draft.subscription(),
@@ -70,6 +90,8 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
         schedules: list[Schedule] = []
         for subscription in active:
             timing = ScheduleTiming.from_filter(event_filter=subscription.filter)
+            if timing.run_at is not None:
+                continue
             schedules.append(
                 Schedule(
                     name=f"{bot_prefix(bot_id=subscription.bot_id)}{subscription.id}",
@@ -78,6 +100,33 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
                 )
             )
         return schedules
+
+    @override
+    async def start(self, bot_id: UUID, subscription_id: UUID) -> None:
+        subscription = await self._find(subscription_id=subscription_id)
+        if subscription is None:
+            return
+        timing = ScheduleTiming.from_filter(event_filter=subscription.filter)
+        if timing.run_at is None:
+            await self.sync_bot(bot_id=bot_id)
+            return
+        await self.events.emit(
+            event=WakeRequested(
+                key=f"{WakeRequested.type}:{subscription_id}",
+                subscription_id=subscription_id,
+                at=timing.run_at,
+            ),
+            delay=max(timedelta(), timing.run_at - utc_now()),
+        )
+
+    @override
+    async def wake(self, subscription_id: UUID, at: datetime) -> None:
+        subscription = await self._find(subscription_id=subscription_id)
+        if subscription is None:
+            return
+        timing = ScheduleTiming.from_filter(event_filter=subscription.filter)
+        if timing.run_at == at:
+            await self._trigger(subscription=subscription, timing=timing, at=at.astimezone(UTC), manual=False)
 
     @override
     async def sync_bot(self, bot_id: UUID) -> None:
@@ -92,7 +141,7 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
             return
 
         timing = ScheduleTiming.from_filter(event_filter=subscription.filter)
-        if at.astimezone(ZoneInfo(timing.timezone)).fold:
+        if timing.run_at is not None or at.astimezone(ZoneInfo(timing.timezone)).fold:
             return
 
         await self._trigger(subscription=subscription, timing=timing, at=at.astimezone(UTC), manual=False)
@@ -130,8 +179,14 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
     async def _trigger(
         self, subscription: Subscription, timing: ScheduleTiming, at: datetime, manual: bool
     ) -> ScheduleRunDetail:
+        original = next(
+            (condition.value for condition in subscription.filter.conditions if condition.field == "run_at"),
+            None,
+        )
         event = ScheduleTriggered(
-            key=None if manual else f"{ScheduleTriggered.type}:{subscription.id}:{at.isoformat()}",
+            direct=subscription.instruction is None,
+            run_at=original if isinstance(original, str) else None,
+            key=None if manual else trigger_key(subscription_id=subscription.id, at=at),
             subscription_ids=frozenset({subscription.id}),
             cron=timing.cron,
             timezone=timing.timezone,

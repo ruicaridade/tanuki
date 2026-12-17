@@ -16,7 +16,12 @@ async def get_schedules(
     access: AccessDep,
 ) -> WorkflowScheduleProtocol:
     return WorkflowScheduleService(
-        scheduler=runtime.scheduler, db=db, events=events, subscriptions=subscriptions, access=access
+        review_timers="workflows" in runtime.plugin_registry.plugins,
+        scheduler=runtime.scheduler,
+        db=db,
+        events=events,
+        subscriptions=subscriptions,
+        access=access,
     )
 
 
