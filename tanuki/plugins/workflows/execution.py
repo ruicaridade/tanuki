@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+from tanuki.lib.clock import utc_now
 from tanuki.lib.hooks import HookContext
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
 from tanuki.lib.plugin import Observer, WorkflowAction
@@ -20,12 +21,21 @@ from tanuki.plugins.workflows.schema import AgentStep, CodeStep, OutputStep, Wor
 from tanuki.plugins.workflows.source import WorkflowSource
 from tanuki.proto import BotAccessProtocol, IdentityProtocol
 from tanuki.queries.bot import find_bot_by_id
+from tanuki.queries.connection import find_bot_connection
+from tanuki.queries.control import find_control
 from tanuki.queries.subscription import find_subscription
 from tanuki.queries.user import find_user
 from tanuki.schema.access import BotAccessLevel
+from tanuki.schema.connection import BotConnectionVersion
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.bot import BotTurnCompleted, BotTurnRequested, TurnDelivery
-from tanuki.schema.workflow import WorkflowInvocation, WorkflowReceiptMixin, WorkflowStepRun
+from tanuki.schema.workflow import (
+    WorkflowInvocation,
+    WorkflowReceiptMixin,
+    WorkflowResult,
+    WorkflowSignal,
+    WorkflowStepRun,
+)
 
 
 async def _dispatch(
@@ -47,6 +57,7 @@ async def _dispatch(
             route=route,
             bot_id=step.bot_id,
             result_ids=result_ids,
+            isolated=bool(step.examples),
             trigger_type=trigger.type if trigger else None,
             trigger_details=triggers.details(event=trigger) if trigger else None,
         )
@@ -61,12 +72,20 @@ async def _authorized(
 ) -> Subscription | None:
     if definition.graph is None:
         return None
-    bot_ids = {step.bot_id for step in definition.graph.agents}
+    bot_ids = {definition.bot_id, *(step.bot_id for step in definition.graph.agents)}
     if source is not None:
         bot_ids.add(source)
     subscription = await find_subscription(db=context.db, subscription_id=definition.subscription_id)
-    if subscription is None or subscription.created_by_user_id is None:
+    if (
+        subscription is None
+        or subscription.created_by_user_id is None
+        or (subscription.expires_at is not None and subscription.expires_at <= utc_now())
+    ):
         return None
+    for identifier in bot_ids:
+        policy = await find_control(db=context.db, bot_id=identifier)
+        if policy and policy.paused:
+            return None
     bots = await queries.list_workflow_bots(db=context.db, bot_ids=bot_ids)
     levels = await access.levels(bots=bots, user_id=subscription.created_by_user_id)
     if definition.graph.requires_owner and any(
@@ -80,19 +99,30 @@ async def _authorized(
     return subscription
 
 
-async def start_event(
+async def _connected(context: HookContext, event: WorkflowSignal, bot_id: UUID) -> bool:
+    if bot_id != event.bot_id:
+        return False
+    assignment = await find_bot_connection(db=context.db, bot_id=bot_id, plugin=event.type.partition(".")[0])
+    return (
+        assignment is not None
+        and BotConnectionVersion.model_validate(assignment, from_attributes=True) == event.binding
+    )
+
+
+async def authorized_event(
     *,
     subscription_id: UUID,
     event: Event,
     context: HookContext,
     access: BotAccessProtocol,
     identities: IdentityProtocol,
-) -> None:
+) -> tuple[Subscription, WorkflowGraph] | None:
     definition = await queries.find_definition(db=context.db, subscription_id=subscription_id)
     if not definition or not definition.graph:
-        return
+        return None
     source = getattr(event, "bot_id", None)
-    admin = triggers.requires_admin(kind=type(event))
+    scheduled = isinstance(event, Conversational) and event.workflow_only
+    admin = not scheduled and triggers.requires_admin(kind=type(event))
     subscription = await _authorized(
         context=context,
         access=access,
@@ -102,15 +132,50 @@ async def start_event(
     if (
         not subscription
         or not subscription.created_by_user_id
-        or not triggers.matches(event=event, subscription=subscription)
+        or subscription.event_type != event.type
+        or (not scheduled and not triggers.matches(event=event, subscription=subscription))
     ):
-        return
+        return None
+    if isinstance(event, WorkflowSignal) and not await _connected(
+        context=context, event=event, bot_id=subscription.bot_id
+    ):
+        return None
     if admin:
         user = await find_user(db=context.db, user_id=subscription.created_by_user_id)
         if not user or not identities.is_admin(user=user):
-            return
+            return None
 
-    for step in definition.graph.roots:
+    return subscription, definition.graph
+
+
+async def start_event(
+    *,
+    subscription_id: UUID,
+    event: Event,
+    context: HookContext,
+    access: BotAccessProtocol,
+    identities: IdentityProtocol,
+) -> None:
+    authorized = await authorized_event(
+        subscription_id=subscription_id, event=event, context=context, access=access, identities=identities
+    )
+    if authorized is None:
+        return
+    subscription, graph = authorized
+    if graph.direct:
+        trigger = graph.trigger
+        text = trigger.text or triggers.details(event=event)
+        if isinstance(event, WorkflowSignal):
+            text = text.replace("{event}", event.message)
+        await results.complete(
+            context=context,
+            bot_id=subscription.bot_id,
+            step=WorkflowStepRun(workflow_id=subscription.id, run_id=event.id, step_id=trigger.id),
+            result=WorkflowResult(text=text),
+        )
+        return
+
+    for step in graph.roots:
         await _dispatch(
             context=context,
             subscription=subscription,
@@ -154,7 +219,9 @@ async def _locate(event: BotTurnCompleted, context: HookContext) -> tuple[UUID, 
     return ready.workflow_id, ready.run_id, ready.step_id
 
 
-async def finish_turn(event: BotTurnCompleted, context: HookContext, access: BotAccessProtocol) -> None:
+async def finish_turn(
+    event: BotTurnCompleted, context: HookContext, access: BotAccessProtocol, plugins: PluginRegistry
+) -> None:
     location = await _locate(event=event, context=context)
     if location is None:
         return
@@ -165,11 +232,41 @@ async def finish_turn(event: BotTurnCompleted, context: HookContext, access: Bot
     if not await _authorized(context=context, access=access, definition=definition):
         return
 
+    if step_id is None and definition.graph.direct:
+        return
     source = step_id or definition.graph.roots[0].id
     if not any(agent.id == source and agent.bot_id == event.bot_id for agent in definition.graph.agents):
         return
     step = WorkflowStepRun(workflow_id=workflow_id, run_id=run_id, step_id=source)
+    decision = next((item for item in definition.graph.decisions if item.id == source), None)
+    if decision and event.text not in {case.expected for case in decision.examples}:
+        await results.block(context=context, step=step, bot_id=event.bot_id)
+        return
     await results.complete(context=context, step=step, bot_id=event.bot_id)
+    if step_id is None:
+        await _finish_reply(event=event, context=context, plugins=plugins, graph=definition.graph, step=step)
+
+
+async def _finish_reply(
+    *,
+    event: BotTurnCompleted,
+    context: HookContext,
+    plugins: PluginRegistry,
+    graph: WorkflowGraph,
+    step: WorkflowStepRun,
+) -> None:
+    reply = next((output for output in graph.outputs if output.delivery == "origin"), None)
+    if reply is None:
+        return
+    output = step.model_copy(update={"step_id": reply.id})
+    if event.silent:
+        await context.events.emit(
+            event=StepSkipped(key=output.key(event_type=StepSkipped.type), step=output, bot_id=event.bot_id)
+        )
+        return
+    observer = plugins.plugins.get(event.origin_plugin or "")
+    if isinstance(observer, Observer) and observer.reply_receipt is None:
+        await results.complete(context=context, step=output, bot_id=event.bot_id)
 
 
 async def advance(
@@ -253,6 +350,10 @@ async def _deliver(
         or not invocation.text().strip()
     ):
         return False
+    if isinstance(origin, WorkflowSignal) and not await _connected(
+        context=context, event=origin, bot_id=bot.id
+    ):
+        return False
     source = await observer.related_event(events=context.events, event=origin, bot=bot)
     request = await destination.plan_action(
         events=context.events, bot=bot, target=target.target, invocation=invocation, source=source
@@ -261,6 +362,10 @@ async def _deliver(
         return False
     key = invocation.step.key(event_type=request.type)
     await context.events.emit(event=request.model_copy(update={"key": key}))
+    if destination.delivery_receipt is None:
+        await results.complete(
+            context=context, step=invocation.step, bot_id=bot.id, result=invocation.result()
+        )
     return True
 
 
