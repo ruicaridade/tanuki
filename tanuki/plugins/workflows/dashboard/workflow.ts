@@ -33,6 +33,10 @@ export const statusOf = (workflow: Workflow, workspace: Workspace, bot: Bot) => 
   if (expires_at && Date.parse(expires_at) <= Date.now()) {
     return 'Expired'
   }
+  const instant = valueOf(workflow.subscription.filter.conditions, 'run_at', '')
+  if (instant && Date.parse(instant) <= Date.now()) {
+    return 'Past due time'
+  }
   const steps = workflow.layout?.graph?.steps ?? []
   if (
     workspace.user.admin &&
@@ -111,6 +115,8 @@ export const draftFor = (workspace: Workspace, workflow?: Workflow): Draft => {
     trigger,
     conditions: trigger === schedule ? [] : conditions,
     inConversation: sub?.filter.in_conversation ?? false,
+    owner: workflow?.bot_id ?? options.find((bot) => !bot.builtin)?.id ?? options[0]?.id ?? '',
+    runAt: valueOf(conditions, 'run_at', '') || undefined,
     cron: valueOf(conditions, 'cron', '0 8 * * *'),
     zone: valueOf(conditions, 'timezone', sub ? 'UTC' : timezone),
     steps: workflow?.layout?.graph?.steps ?? [
@@ -145,13 +151,29 @@ export const roots = (steps: WorkflowStep[]) => {
     (step): step is AgentStep => step.kind === 'agent' && step.inputs.includes(trigger?.id ?? ''),
   )
 }
-export const serialize = (draft: Draft, primary: AgentStep, workflow?: Workflow) => {
+export const serialize = (
+  draft: Draft,
+  primary: AgentStep | undefined,
+  workflow: Workflow | undefined,
+  unchanged: boolean,
+) => {
+  if (unchanged && workflow) {
+    const { id, event_type, instruction, delivery, filter, expires_at } = workflow.subscription
+    return {
+      title: draft.title.trim(),
+      ...workflow.layout,
+      replaces: id,
+      subscription: { event_type, instruction, delivery, filter, expires_at },
+    }
+  }
   const scheduled = draft.trigger === schedule
   const conditions = scheduled
-    ? [
-        { field: 'cron', operator: 'equals', value: draft.cron },
-        { field: 'timezone', operator: 'equals', value: draft.zone },
-      ]
+    ? draft.runAt !== undefined
+      ? [{ field: 'run_at', operator: 'equals', value: draft.runAt }]
+      : [
+          { field: 'cron', operator: 'equals', value: draft.cron },
+          { field: 'timezone', operator: 'equals', value: draft.zone },
+        ]
     : draft.conditions
   return {
     title: draft.title.trim(),
@@ -159,7 +181,7 @@ export const serialize = (draft: Draft, primary: AgentStep, workflow?: Workflow)
     replaces: workflow?.subscription.id,
     subscription: {
       event_type: draft.trigger,
-      instruction: primary.instruction.trim(),
+      instruction: primary?.instruction.trim() ?? null,
       delivery: draft.steps.some((step) => step.kind === 'output' && step.delivery === 'origin')
         ? 'origin'
         : 'none',

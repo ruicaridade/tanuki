@@ -1,6 +1,9 @@
 import { CanvasSkeleton } from './WorkflowSkeleton'
 import { useWideLayout } from '@/hooks/useWideLayout'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { SelectField } from '@/ui/SelectField'
+import { SelectItem } from '@/components/ui/select'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
 import {
@@ -42,9 +45,25 @@ import {
 } from './workflow'
 import { ConnectionEditor } from './ConnectionEditor'
 import { arrange, hasResult, place, stepKinds, toggleInput, type Connection } from './graph'
+import { Simulator } from './Simulator'
+import { Recovery, useRecovery } from './Recovery'
 const Canvas = lazy(() => import('./Canvas').then((m) => ({ default: m.Canvas })))
 type Props = { workspace: Workspace; workflow?: Workflow }
 export const Editor = ({ workspace, workflow }: Props) => {
+  const { data: review } = useRecovery(workflow?.subscription.id)
+  const [original] = useState(workflow)
+  const [automatic, setAutomatic] = useState(original?.maintenance === 'automatic')
+  const [goals, setGoals] = useState<Record<string, string>>({})
+  const verifying = Boolean(
+    automatic &&
+    workflow?.draft &&
+    review &&
+    ![
+      'workflows.repair.exhausted',
+      'workflows.verification.inconclusive',
+      'workflows.approval.requested',
+    ].includes(review.status),
+  )
   const back = () =>
     workflow?.subscription.origin === WorkflowOrigin.Bot ? go('workflows', 'bot') : go('workflows')
   const [baseline] = useState(() => {
@@ -57,11 +76,15 @@ export const Editor = ({ workspace, workflow }: Props) => {
   const [connection, editConnection] = useState<Connection>()
   const [revision, refit] = useState(0)
   const wide = useWideLayout()
+  const [preview, setPreview] = useState(false)
   const [view, setView] = useState<boolean>()
   const list = view ?? !wide
   const update = (changes: Partial<Draft>) => setDraft((previous) => ({ ...previous, ...changes }))
   const primary = roots(draft.steps)[0]
-  const bot = workspace.bots.find((b) => b.id === primary?.bot_id)
+  const bot = workspace.bots.find((b) => b.id === (primary?.bot_id ?? draft.owner))
+  const maintainer = bot?.id ?? ''
+  const goal =
+    goals[maintainer] ?? (maintainer === original?.bot_id ? (original.maintenance_goal ?? '') : '')
   const full = draft.steps.length >= 128
   const kinds = stepKinds(draft, workspace)
   const add: StepProps['add'] = (kind, { parent, child, position: drop } = {}) => {
@@ -114,7 +137,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
   const trigger = workspace.triggers.find((t) => t.event_type === draft.trigger)
   const save = useMutation({
     mutationFn: async (saveDraft: boolean) => {
-      if (!bot || !trigger || !primary) {
+      if (!bot || !trigger || (!primary && draft.trigger !== schedule && !trigger.scope)) {
         throw new Error('Connect the trigger to an agent.')
       }
       if (
@@ -123,6 +146,25 @@ export const Editor = ({ workspace, workflow }: Props) => {
         draft.conditions.some((c) => typeof c.value === 'string' && !c.value.trim())
       ) {
         throw new Error('Choose a value for each filter or remove the empty filter.')
+      }
+      const start = draft.steps.find((step) => step.kind === 'trigger')
+      if (
+        !primary &&
+        start &&
+        !start.text?.trim() &&
+        draft.steps.some((step) => step.kind === 'output' && step.inputs.includes(start.id))
+      ) {
+        throw new Error('Enter the fixed message on the trigger.')
+      }
+      if (
+        draft.trigger === schedule &&
+        draft.runAt !== undefined &&
+        !(Date.parse(draft.runAt) > Date.now())
+      ) {
+        throw new Error('Choose a future time.')
+      }
+      if (automatic && !goal.trim()) {
+        throw new Error('Enter a goal under Automatic maintenance before saving.')
       }
       if (!draft.title.trim()) {
         throw new Error('Give your workflow a name.')
@@ -168,7 +210,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
         if (
           step.kind === 'output' &&
           step.delivery === 'origin' &&
-          (step.inputs.length !== 1 || step.inputs[0] !== primary.id)
+          (step.inputs.length !== 1 || step.inputs[0] !== primary?.id)
         ) {
           throw new Error(
             'Only the first agent can reply where the workflow started. Choose another delivery or reconnect the output.',
@@ -187,12 +229,16 @@ export const Editor = ({ workspace, workflow }: Props) => {
         throw new Error('The bot needs a connection to this plugin.')
       }
       return request<Workflow>(base + botPath(bot) + '/workflows', 'POST', {
-        ...serialize(draft, primary, workflow),
+        ...serialize(draft, primary, original, !planChanged),
+        maintenance: automatic ? 'automatic' : 'manual',
+        maintenance_goal: automatic ? goal.trim() : null,
+        revision_id: original?.revision_id,
         draft: saveDraft,
       })
     },
     onSuccess: async () => {
       await client.invalidateQueries({ queryKey: keys.workflows })
+      await client.invalidateQueries({ queryKey: ['workflow-recovery', original?.subscription.id] })
       back()
     },
   })
@@ -204,7 +250,11 @@ export const Editor = ({ workspace, workflow }: Props) => {
       return run(bot, workflow.subscription.id)
     },
   })
-  const dirty = JSON.stringify(draft) !== JSON.stringify(baseline)
+  const planChanged = JSON.stringify(draft) !== JSON.stringify(baseline)
+  const dirty =
+    planChanged ||
+    automatic !== (original?.maintenance === 'automatic') ||
+    (automatic && goal !== (original?.maintenance_goal ?? ''))
   useEffect(() => {
     if (!dirty || save.isSuccess) {
       return
@@ -304,6 +354,14 @@ export const Editor = ({ workspace, workflow }: Props) => {
             {list ? <Flow /> : <List />}
             <span className="max-sm:sr-only">{list ? 'Canvas' : 'List'}</span>
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            aria-expanded={preview}
+            onClick={() => setPreview(!preview)}
+          >
+            Simulate
+          </Button>
           {workflow && !workflow.draft && draft.trigger === schedule && (
             <Button
               variant="outline"
@@ -321,12 +379,12 @@ export const Editor = ({ workspace, workflow }: Props) => {
               size="sm"
               variant="outline"
               onClick={() => save.mutate(true)}
-              disabled={save.isPending}
+              disabled={save.isPending || verifying}
             >
               Save draft
             </Button>
           )}
-          <Button size="sm" onClick={() => save.mutate(false)} disabled={save.isPending}>
+          <Button size="sm" onClick={() => save.mutate(false)} disabled={save.isPending || verifying}>
             <Check className="max-sm:hidden" />
             {save.isPending ? (
               'Saving…'
@@ -339,11 +397,51 @@ export const Editor = ({ workspace, workflow }: Props) => {
           </Button>
         </div>
       </div>
-      {workflow?.draft && (
-        <p className="border-b bg-muted px-5 py-2 text-sm" role="status">
-          Draft · This workflow won’t run until you activate it.
-        </p>
-      )}
+      <details
+        className="max-h-64 shrink-0 overflow-auto border-b bg-card px-5 py-2 text-sm"
+        open={automatic && (!original?.maintenance_goal || original.bot_id !== maintainer)}
+      >
+        <summary className="cursor-pointer font-medium">
+          {automatic ? 'Automatic maintenance' : 'Manual maintenance'}
+          <span className="ml-2 font-normal text-muted-foreground">
+            {automatic ? bot?.display_name : 'Notify me of failures'}
+          </span>
+        </summary>
+        <div className="mt-3 flex flex-col items-start gap-3 sm:flex-row">
+          <SelectField
+            aria-label="Maintenance mode"
+            className="sm:w-40"
+            value={automatic ? 'automatic' : 'manual'}
+            onValueChange={(mode) => setAutomatic(mode === 'automatic')}
+          >
+            <SelectItem value="manual">Manual</SelectItem>
+            <SelectItem value="automatic">Automatic</SelectItem>
+          </SelectField>
+          {automatic ? (
+            <label className="w-full max-w-3xl space-y-1">
+              <span>What should {bot?.display_name ?? 'the bot'} maintain?</span>
+              <Textarea
+                rows={2}
+                value={goal}
+                required
+                placeholder="Describe when to act, what to do and when to stay quiet."
+                onChange={(event) => setGoals({ ...goals, [maintainer]: event.target.value })}
+              />
+              <span className="block text-xs text-muted-foreground">
+                Update the goal when you change the intended behaviour. The bot checks the saved workflow
+                and can repair future failures within its permissions. Checks use the bot’s budget.
+              </span>
+            </label>
+          ) : (
+            <p className="py-2 text-muted-foreground">
+              The watchdog reports failures privately. Only you and other editors can change the
+              workflow.
+            </p>
+          )}
+        </div>
+      </details>
+      {preview && <Simulator steps={draft.steps} />}
+      {workflow && <Recovery review={review} workflow={workflow} />}
       {(save.error || execute.error) && <Notice error={save.error ?? execute.error} />}
       {execute.isSuccess && (
         <p role="status" className="px-5 py-2">

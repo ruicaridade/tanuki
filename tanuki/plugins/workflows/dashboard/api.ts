@@ -29,6 +29,9 @@ export type Subscription = {
   created_at: string
 }
 export type Workflow = {
+  maintenance: 'manual' | 'automatic'
+  maintenance_goal: string | null
+  revision_id: string | null
   draft: boolean
   bot_id: string
   subscription: Subscription

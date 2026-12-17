@@ -35,7 +35,21 @@ export const stepKinds = (
   { parent, child }: Placement = {},
 ): StepKind[] => {
   if (parent?.kind === 'trigger') {
-    return canBranchFromTrigger(draft, workspace) ? ['agent'] : []
+    if (!canBranchFromTrigger(draft, workspace)) {
+      return []
+    }
+    const signal = workspace.triggers.find((t) => t.event_type === draft.trigger)
+    if (roots(draft.steps).length || (draft.trigger !== schedule && !signal?.scope)) {
+      return ['agent']
+    }
+    const direct: StepKind[] = ['output']
+    if (workspace.workflow_code && workspace.runners.length && signal?.external_delivery) {
+      direct.push('code')
+    }
+    if (!draft.steps.some((step) => step.kind !== 'trigger' && step.inputs.includes(parent.id))) {
+      direct.unshift('agent')
+    }
+    return direct
   }
   if (parent && !hasResult(parent, draft, workspace)) {
     return []
@@ -69,7 +83,7 @@ export const canConnect = (draft: Draft, workspace: Workspace, source: string, t
     return false
   }
   if (parent.kind === 'trigger') {
-    return child.kind === 'agent' && !child.inputs.length && canBranchFromTrigger(draft, workspace)
+    return !child.inputs.length && stepKinds(draft, workspace, { parent }).includes(child.kind)
   }
   if (hasTriggerInput(draft, child.inputs)) {
     return false

@@ -62,7 +62,9 @@ export const Step = ({ step, workspace, draft, update, add, full, editConnection
   const bots = available(workspace)
   const id = step.kind
   const primary = roots(draft.steps)[0]
-  const bot = bots.find((b) => b.id === (step.kind === 'agent' ? step.bot_id : primary?.bot_id))
+  const bot = bots.find(
+    (b) => b.id === (step.kind === 'agent' ? step.bot_id : (primary?.bot_id ?? draft.owner)),
+  )
   const replace = (next: WorkflowStep) =>
     update({ steps: draft.steps.map((s) => (s.id === next.id ? next : s)) })
   const number = draft.steps.indexOf(step) + 1
@@ -209,6 +211,31 @@ export const Step = ({ step, workspace, draft, update, add, full, editConnection
                   ))}
                 </div>
               </details>
+            )}
+            {automated && !primary && step.kind === 'trigger' && (
+              <>
+                <Label>
+                  Run as
+                  <SelectField value={draft.owner} onValueChange={(owner) => update({ owner })}>
+                    {bots.map((b) => (
+                      <SelectItem key={b.id} value={b.id}>
+                        {b.display_name}
+                      </SelectItem>
+                    ))}
+                  </SelectField>
+                </Label>
+                <Label>
+                  {trigger?.scope && trigger.external_delivery
+                    ? 'Message · use {event} for event details'
+                    : 'Fixed message'}
+                  <Textarea
+                    value={step.text ?? ''}
+                    maxLength={4000}
+                    rows={3}
+                    onChange={(event) => replace({ ...step, text: event.target.value || null })}
+                  />
+                </Label>
+              </>
             )}
             <ExtensionSlot
               key={draft.trigger}
