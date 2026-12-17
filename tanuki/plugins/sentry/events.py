@@ -3,6 +3,7 @@ from uuid import UUID
 
 from tanuki.schema.base import Schema
 from tanuki.schema.events.base import Event
+from tanuki.schema.workflow import WorkflowSignal
 
 
 class SentryIssueReference(Schema):
@@ -62,3 +63,13 @@ class SentryNoteAdded(Event):
     issue: SentryIssueReference
     note_id: str
     added_by: UUID | None
+
+
+class SentryIssueRegressed(WorkflowSignal):
+    type: ClassVar[str] = "sentry.issue.regressed"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("organization", "project", "environment", "issue_id")
+    organization: str
+    project: str
+    environment: str | None
+    issue_id: str
+    transition_id: str

@@ -225,6 +225,7 @@ def _issue(issue: SentryApiIssue) -> SentryIssueListItem:
         short_id=issue.short_id or issue.id,
         title=_clip(text=issue.title, limit=LINE_LIMIT) or "",
         culprit=_clip(text=issue.culprit, limit=LINE_LIMIT),
+        substatus=issue.substatus,
         status=issue.status if issue.substatus is None else f"{issue.status} ({issue.substatus})",
         level=issue.level,
         project=issue.project.slug,

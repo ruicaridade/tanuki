@@ -1,4 +1,4 @@
-from tanuki.errors.base import TanukiError
+from tanuki.errors.base import HttpError, TanukiError
 
 
 class SentryRequestError(TanukiError):
@@ -17,3 +17,8 @@ class SentryProjectNotAllowedError(TanukiError):
     def __init__(self, project: str) -> None:
         super().__init__(f"this bot can't see Sentry project {project!r}; call list_sentry_projects")
         self.project = project
+
+
+class InvalidWebhookError(HttpError):
+    status_code = 400
+    detail = "Invalid Sentry webhook"

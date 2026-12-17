@@ -2,8 +2,10 @@ import re
 from datetime import datetime
 from enum import StrEnum
 from typing import Annotated
+from uuid import UUID
 
 from pydantic import AfterValidator, AnyHttpUrl, Field, SecretStr, StringConstraints
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from tanuki.schema.base import Schema
 
@@ -152,6 +154,7 @@ class SentryIssueListItem(Schema):
     title: str
     culprit: str | None
     status: str
+    substatus: str | None = None
     level: str | None
     project: str
     events: int
@@ -231,3 +234,15 @@ class SentryEventListItem(Schema):
 class SentryNoteDetail(Schema):
     id: str
     issue: SentryIssueListItem
+
+
+class SentryWebhook(Schema):
+    client_secret: Annotated[SecretStr, AfterValidator(_header_safe)]
+    installation_id: UUID
+    organization: SentrySlug
+    regression_rule: Annotated[str, StringConstraints(min_length=1, max_length=200)] | None = None
+
+
+class SentryWebhookSettings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="TANUKI_SENTRY_", extra="ignore")
+    webhook: SentryWebhook | None = None

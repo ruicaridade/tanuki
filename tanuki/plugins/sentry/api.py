@@ -1,8 +1,10 @@
 from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
-from pydantic import ConfigDict, Field, JsonValue
+from pydantic import AnyHttpUrl, AwareDatetime, ConfigDict, Field, JsonValue
 
+from tanuki.plugins.sentry.schema import SentryEventId, SentryIssueId, SentrySlug
 from tanuki.schema.base import Schema
 
 
@@ -160,3 +162,43 @@ class SentryApiNoteCreate(SentryApiSchema):
 
 class SentryApiNote(SentryApiSchema):
     id: str
+
+
+class SentryInstallation(SentryApiSchema):
+    uuid: UUID
+
+
+class SentryEnvelope(SentryApiSchema):
+    action: str
+    installation: SentryInstallation
+
+
+class SentryWebhookProject(SentryApiSchema):
+    slug: SentrySlug
+
+
+class SentryWebhookIssue(SentryApiSchema):
+    id: SentryIssueId
+    project: SentryWebhookProject
+    status: str
+    substatus: str | None = None
+    last_seen: AwareDatetime = Field(alias="lastSeen")
+    environment: str | None = None
+
+
+class SentryWebhookEvent(SentryApiSchema):
+    issue_id: SentryIssueId
+    event_id: SentryEventId
+    url: AnyHttpUrl
+    environment: str | None = None
+    tags: list[tuple[str, str]] = Field(default_factory=list)
+
+
+class SentryWebhookData(SentryApiSchema):
+    issue: SentryWebhookIssue | None = None
+    event: SentryWebhookEvent | None = None
+    triggered_rule: str | None = None
+
+
+class SentryDelivery(SentryEnvelope):
+    data: SentryWebhookData
