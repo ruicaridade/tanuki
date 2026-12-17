@@ -67,11 +67,12 @@ class ModelCatalog:
 
         return model_id
 
-    def model(self, bot: Bot) -> BotModel:
-        entry = self.entries.get(bot.model_id)
+    def model(self, bot: Bot, *, model_id: str | None = None) -> BotModel:
+        model_id = model_id if model_id is not None else bot.model_id
+        entry = self.entries.get(model_id)
 
         if entry is None:
-            raise BotModelError(model_id=bot.model_id)
+            raise BotModelError(model_id=model_id)
 
         return replace(
             entry.plugin.model(model_id=entry.choice.model_id, thinking=bot.config.thinking),

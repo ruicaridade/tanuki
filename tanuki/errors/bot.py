@@ -1,6 +1,7 @@
 from fastapi import status
 
 from tanuki.errors.base import HttpError, TanukiError
+from tanuki.schema.turn import TurnUsage
 
 
 class BotNotFoundError(HttpError):
@@ -47,3 +48,9 @@ class BotTurnError(TanukiError):
     def __init__(self, reason: str) -> None:
         super().__init__(f"the bot couldn't finish its turn: {reason}")
         self.reason = reason
+
+
+class StructuredOutputError(BotTurnError):
+    def __init__(self, usage: TurnUsage) -> None:
+        super().__init__(reason="The model did not return valid structured output.")
+        self.usage = usage

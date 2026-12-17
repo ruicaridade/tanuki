@@ -12,6 +12,7 @@ from tanuki.lib.tracing import current_trace_parent
 from tanuki.proto import EventMatchProtocol
 from tanuki.queries import event as records
 from tanuki.schema.events.base import Event
+from tanuki.schema.events.bot import BotTurnRequested
 from tanuki.schema.events.catalog import EventCatalog
 from tanuki.schema.reaction import ArchivedEvent
 
@@ -42,7 +43,13 @@ class EventStore:
             )
 
             for reaction in reactions:
-                await self.queue.enqueue(db=db, event_id=event.id, reaction=reaction, delay=delay)
+                await self.queue.enqueue(
+                    db=db,
+                    event_id=event.id,
+                    reaction=reaction,
+                    delay=delay,
+                    background=isinstance(event, BotTurnRequested) and event.background,
+                )
 
     async def take_archivable(self, db: AsyncSession, before: datetime, limit: int) -> list[ArchivedEvent]:
         archivable = await records.list_archivable_event_records(db=db, before=before, limit=limit)

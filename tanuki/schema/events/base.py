@@ -49,6 +49,21 @@ class ReplyReaction(Event):
 
 
 class Conversational(Event):
+    isolated: bool = False
+    background: ClassVar[bool] = False
+
+    @property
+    def isolated_output_type(self) -> type[Schema] | None:
+        return None
+
+    @property
+    def isolated_model_id(self) -> str | None:
+        return None
+
+    @property
+    def workflow_only(self) -> bool:
+        return False
+
     subscription_ids: frozenset[UUID] | None = None
 
     @property

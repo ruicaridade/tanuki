@@ -8,8 +8,10 @@ from uuid import UUID, uuid4
 from dbos import DBOS, AsyncSQLAlchemyDatasource, DBOSClient
 from opentelemetry.trace import SpanKind
 from pydantic import ValidationError
+from pydantic_ai.exceptions import ModelRequestRejectedError, UnexpectedModelBehavior
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.errors.control import ApprovalPendingError
 from tanuki.errors.hook import (
     HookRegistrationError,
     MissingEventError,
@@ -26,8 +28,11 @@ from tanuki.lib.schedules import FIRE
 from tanuki.lib.tracing import event_span
 from tanuki.queries import checkpoint as checkpoints
 from tanuki.queries import event as records
+from tanuki.queries.control import find_control
 from tanuki.schema.events.bot import TURN_OUTCOMES, BotTurnFailed, BotTurnRequested
+from tanuki.schema.events.control import OperationBlocked
 from tanuki.schema.events.tanuki import HookFailed, ScheduleFired
+from tanuki.schema.workflow import WorkflowWriteRequested
 
 APPLICATION = "tanuki"
 APPLICATION_VERSION = "tanuki"
@@ -105,13 +110,17 @@ class Execution:
         for attempt, delay in enumerate((*RETRY_DELAYS, None), start=1):
             try:
                 if hook_name == TURN_HOOK:
-                    await DBOS.run_step_async(
-                        {"name": hook_name},
-                        self._turn,
-                        event_id=event_id,
-                        attempt=attempt,
-                        final_attempt=delay is None,
-                    )
+                    while True:
+                        pending = await DBOS.run_step_async(
+                            {"name": hook_name},
+                            self._turn,
+                            event_id=event_id,
+                            attempt=attempt,
+                            final_attempt=delay is None,
+                        )
+                        if pending is None:
+                            break
+                        await DBOS.recv_async(topic=pending, timeout_seconds=86400)
                 else:
                     await self.datasource.run_tx_step_async(
                         {"name": hook_name, "isolation_level": ISOLATION},
@@ -129,12 +138,14 @@ class Execution:
                 declared = self.runtime.hooks.resolve(name=hook_name)
                 if (
                     delay is None
+                    or (hook_name == TURN_HOOK and isinstance(error, UnexpectedModelBehavior))
                     or (declared is not None and declared.external_write)
                     or isinstance(
                         error,
                         (
                             UncertainOperationError,
                             MissingEventError,
+                            ModelRequestRejectedError,
                             HookRegistrationError,
                             ReplayConflictError,
                         ),
@@ -221,20 +232,25 @@ class Execution:
             db=db, hook_name=hook_name, event_id=event_id, attempt=attempt, final_attempt=final_attempt
         )
 
-    async def _turn(self, event_id: UUID, attempt: int, final_attempt: bool) -> None:
+    async def _turn(self, event_id: UUID, attempt: int, final_attempt: bool) -> str | None:
         async with self.runtime.session_factory() as db:
             journal = TurnJournal(db=db, request_id=event_id, commit=db.commit)
             await journal.load()
-            await self._run(
-                db=db,
-                hook_name=TURN_HOOK,
-                event_id=event_id,
-                attempt=attempt,
-                final_attempt=final_attempt,
-                journal=journal,
-            )
+            try:
+                await self._run(
+                    db=db,
+                    hook_name=TURN_HOOK,
+                    event_id=event_id,
+                    attempt=attempt,
+                    final_attempt=final_attempt,
+                    journal=journal,
+                )
+            except ApprovalPendingError as pending:
+                await db.commit()
+                return str(pending.approval_id)
             await checkpoints.delete_checkpoints(db=db, request_id=event_id)
             await db.commit()
+            return None
 
     async def _run(
         self,
@@ -256,8 +272,21 @@ class Execution:
         if event is None:
             raise MissingEventError(str(event_id))
 
+        events = EventSink(db=db, store=store, cause=event)
         operation_id = None
         if hook.external_write:
+            bot_id = (
+                event.binding.bot_id
+                if isinstance(event, WorkflowWriteRequested)
+                else getattr(event, "bot_id", None)
+            )
+            if isinstance(bot_id, UUID):
+                policy = await find_control(db=db, bot_id=bot_id)
+                if policy and policy.paused:
+                    await events.emit(event=OperationBlocked(bot_id=bot_id, hook=hook_name))
+                    await records.delete_reaction(db=db, event_id=event_id, hook=hook_name)
+                    return
+
             operation_id = uuid4()
             async with self.runtime.session_factory.begin() as reservation:
                 if not await records.update_reaction_operation(
@@ -276,7 +305,6 @@ class Execution:
             span.set_attribute("tanuki.event.correlation_id", str(event.chain_id))
             span.set_attribute("tanuki.hook.attempt", attempt)
 
-            events = EventSink(db=db, store=store, cause=event)
             await hook.run(
                 event,
                 HookContext(

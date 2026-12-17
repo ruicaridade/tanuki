@@ -1,11 +1,14 @@
 from dataclasses import replace
 from typing import override
 
+from pydantic_ai import Agent
+from pydantic_ai.exceptions import UnexpectedModelBehavior
 from pydantic_ai.usage import UsageLimits
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.errors.bot import StructuredOutputError
 from tanuki.errors.session import SessionConflictError
-from tanuki.lib.checkpoints import TurnJournal
+from tanuki.lib.checkpoints import CheckpointModel, TurnJournal
 from tanuki.lib.model_catalog import ModelCatalog
 from tanuki.lib.models import BotModel
 from tanuki.lib.steering import Steer
@@ -20,6 +23,8 @@ from tanuki.proto import (
     WorkspaceProtocol,
 )
 from tanuki.queries import session as sessions
+from tanuki.schema.base import Schema
+from tanuki.schema.events.base import Conversational
 from tanuki.schema.turn import TurnReply, parse_turn_reply
 from tanuki.tools.base import ToolContext
 
@@ -52,7 +57,10 @@ class BotTurnService(BotTurnProtocol):
     async def take_turn(
         self, context: ToolContext, system_context: str | None, text: str, steer: Steer, journal: TurnJournal
     ) -> TurnReply:
-        selected = self.models.model(bot=context.bot)
+        model_id = context.bot.model_id
+        if isinstance(context.origin, Conversational) and context.origin.isolated:
+            model_id = context.origin.isolated_model_id or model_id
+        selected = self.models.model(bot=context.bot, model_id=model_id)
         meter = UsageMeter(price=selected.price)
         live_usage = UsageMeter(price=selected.price)
 
@@ -68,7 +76,9 @@ class BotTurnService(BotTurnProtocol):
                 journal=journal,
             )
         finally:
-            record_usage(bot=context.bot, plugin=context.origin_plugin, usage=live_usage.usage())
+            record_usage(
+                bot=context.bot, model_id=model_id, plugin=context.origin_plugin, usage=live_usage.usage()
+            )
 
         return parse_turn_reply(text=output, usage=meter.usage())
 
@@ -85,6 +95,28 @@ class BotTurnService(BotTurnProtocol):
         journal: TurnJournal,
     ) -> str:
         bot = context.bot
+        if isinstance(context.origin, Conversational) and context.origin.isolated:
+            output_type = context.origin.isolated_output_type
+            isolated = Agent[None, str | Schema](
+                output_type=output_type or str,
+                retries=0,
+                model=CheckpointModel(wrapped=selected.model, journal=journal, live_usage=live_usage),
+                model_settings=selected.settings,
+                instructions=system_context or "",
+                capabilities=[meter],
+            )
+            try:
+                response = await isolated.run(
+                    user_prompt=text, usage_limits=UsageLimits(request_limit=1), timeout=self.turn_timeout
+                )
+            except UnexpectedModelBehavior as error:
+                if output_type is None:
+                    raise
+                journal.check_replay()
+                raise StructuredOutputError(usage=meter.usage()) from error
+            journal.check_replay()
+            return response.output if isinstance(response.output, str) else response.output.model_dump_json()
+
         session = await self._open_session(context=context)
         working = self.agents.needs_workspace(bot=bot)
         workspace = await self.workspace.attach(workspace_id=session.workspace_id) if working else None

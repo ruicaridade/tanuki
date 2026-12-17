@@ -24,6 +24,7 @@ from tanuki.schema.events.bot import (
     BotUpdated,
 )
 from tanuki.schema.events.connection import ConnectionCreated, ConnectionDeleted, ConnectionUpdated
+from tanuki.schema.events.control import ApprovalDecided, ApprovalRequested, ControlUpdated, OperationBlocked
 from tanuki.schema.events.tanuki import (
     HookFailed,
     HookFailureResolved,
@@ -34,6 +35,10 @@ from tanuki.schema.events.tanuki import (
 from tanuki.schema.events.user import UserCreated, UserIdentityLinked
 
 CORE_EVENTS = (
+    ControlUpdated,
+    OperationBlocked,
+    ApprovalDecided,
+    ApprovalRequested,
     ApiMessageReceived,
     BotCreated,
     BotUpdated,
