@@ -1,6 +1,17 @@
 import { infiniteQueryOptions } from '@tanstack/react-query'
 import { base, botPath, request, type Bot } from '@/api'
+
+export enum ThreadStatus {
+  Working = 'working',
+  NeedsInput = 'needs_input',
+  Done = 'done',
+  Failed = 'failed',
+  Idle = 'idle',
+}
+
 export type Thread = {
+  status: ThreadStatus
+  awaiting_approval: boolean
   id: string
   bot_id: string
   title: string
@@ -8,6 +19,9 @@ export type Thread = {
   last_message_id: string
   updated_at: string
 }
+export const canAcknowledge = (thread: Thread) =>
+  thread.status === ThreadStatus.Done || thread.status === ThreadStatus.Failed
+
 export type Message = {
   id: string
   occurred_at: string
@@ -19,6 +33,7 @@ export type History = { thread: Thread; messages: Message[] }
 export const threadPath = (bot: Bot) => base + botPath(bot) + '/threads'
 export const threadKeys = {
   all: ['threads'] as const,
+  settledCount: (userId: string) => ['threads', userId, 'settled-count'] as const,
   list: (userId: string, params: string) => ['threads', userId, params] as const,
   messages: (userId: string, botId: string, id?: string) => ['thread', userId, botId, id] as const,
 }
@@ -30,6 +45,13 @@ export const threadList = (userId: string, search = '', archived = false) => {
     queryKey: threadKeys.list(userId, params),
     queryFn: ({ pageParam }) =>
       request<Thread[]>(base + '/threads?' + params + (pageParam ? '&before=' + pageParam : '')),
+    refetchInterval: (query) =>
+      query.state.data?.pages.some((page) =>
+        page.some((thread) => thread.status === ThreadStatus.Working),
+      )
+        ? 2500
+        : 60000,
+    staleTime: 0,
     initialPageParam: '',
     getNextPageParam: (page) => (page.length === pageSize ? page.at(-1)?.last_message_id : undefined),
   })

@@ -3,18 +3,48 @@ from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy import (
+    Select,
     and_,
     delete,
+    exists,
+    func,
     select,
+    update,
 )
 from sqlalchemy.engine import RowMapping
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import aliased
+from sqlalchemy.orm import aliased, with_expression
 
+from tanuki.models.control import ToolApproval
 from tanuki.models.event import EventRecord
 from tanuki.plugins.chat.models import ChatThread
+from tanuki.plugins.chat.schema import ThreadStatus
 from tanuki.schema.events.api import ApiMessageReceived
 from tanuki.schema.events.bot import TURN_OUTCOMES, BotTurnRequested
+
+
+def _threads() -> Select[ChatThread]:
+    pending = exists().where(
+        EventRecord.type == BotTurnRequested.type,
+        EventRecord.causation_id == ChatThread.last_message_id,
+        ToolApproval.request_id == EventRecord.id,
+        ToolApproval.approved.is_(None),
+        ToolApproval.expires_at > func.now(),
+    )
+    return select(ChatThread).options(
+        with_expression(
+            ChatThread.awaiting_approval, and_(ChatThread.status == ThreadStatus.WORKING, pending)
+        )
+    )
+
+
+async def get_settled_count(db: AsyncSession, user_id: UUID, bot_ids: Sequence[UUID]) -> int:
+    statement = (
+        select(func.count())
+        .select_from(ChatThread)
+        .where(ChatThread.user_id == user_id, ChatThread.bot_id.in_(bot_ids), ChatThread.archived)
+    )
+    return (await db.execute(statement)).scalar_one()
 
 
 async def list_threads(
@@ -27,7 +57,7 @@ async def list_threads(
     search: str,
     limit: int,
 ) -> Sequence[ChatThread]:
-    statement = select(ChatThread).where(
+    statement = _threads().where(
         ChatThread.user_id == user_id, ChatThread.bot_id.in_(bot_ids), ChatThread.archived == archived
     )
     if before is not None:
@@ -40,7 +70,7 @@ async def list_threads(
 async def find_thread(
     db: AsyncSession, user_id: UUID, bot_id: UUID, thread_id: UUID, *, lock: bool = False
 ) -> ChatThread | None:
-    statement = select(ChatThread).where(
+    statement = _threads().where(
         ChatThread.user_id == user_id, ChatThread.bot_id == bot_id, ChatThread.id == thread_id
     )
     if lock:
@@ -61,6 +91,7 @@ async def create_thread(
     thread = ChatThread(
         id=thread_id, user_id=user_id, bot_id=bot_id, title=title, last_message_id=message_id, updated_at=at
     )
+    thread.awaiting_approval = False
     db.add(thread)
     await db.flush()
     return thread
@@ -72,14 +103,39 @@ async def update_thread(
     thread: ChatThread,
     title: str,
     archived: bool,
+    status: ThreadStatus,
     last_message_id: UUID,
     updated_at: datetime,
 ) -> None:
+    thread.status = status
     thread.title = title
     thread.archived = archived
     thread.last_message_id = last_message_id
     thread.updated_at = updated_at
     await db.flush()
+
+
+async def update_idle_threads(
+    db: AsyncSession, before: datetime, statuses: Sequence[ThreadStatus], limit: int
+) -> Sequence[ChatThread]:
+    candidates = (
+        select(ChatThread.id)
+        .where(
+            ChatThread.archived.is_(False), ChatThread.updated_at <= before, ChatThread.status.in_(statuses)
+        )
+        .order_by(ChatThread.updated_at)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    statement = (
+        update(ChatThread)
+        .where(ChatThread.id.in_(candidates))
+        .values(archived=True, status=ThreadStatus.IDLE)
+        .returning(ChatThread)
+    )
+    rows = (await db.scalars(statement)).all()
+    await db.flush()
+    return rows
 
 
 async def delete_bot_threads(db: AsyncSession, bot_id: UUID) -> None:

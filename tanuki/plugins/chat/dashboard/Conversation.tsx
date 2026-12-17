@@ -1,34 +1,35 @@
 import { MessagesSkeleton } from './MessagesSkeleton'
 import { UserMessage } from './UserMessage'
-import { Textarea } from '@/components/ui/textarea'
+import { Composer } from './Composer'
+import { ThreadState } from './ThreadState'
+import { useThreadPatch } from './useThreadPatch'
 import { Input } from '@/components/ui/input'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useMutation } from '@tanstack/react-query'
-import { Archive, ArchiveRestore, ArrowLeft, ArrowUp, Check, Pencil, X } from 'lucide-react'
-import { client, request, type Bot } from '@/api'
+import { Archive, ArchiveRestore, ArrowLeft, Check, Pencil, X } from 'lucide-react'
+import { client, request, type Bot, type Workspace } from '@/api'
 import { go, href } from '@/navigation'
 import { DirectoryBack } from '@/ui/Directory'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/ui/Notice'
 import { Portrait } from '@/ui/Portrait'
 import { Exchange } from './Exchange'
-import { pageSize, threadKeys, threadPath, type Thread, type History } from './threads'
+import { pageSize, threadKeys, threadPath, ThreadStatus, type Thread, type History } from './threads'
 
 type Props = {
   bot: Bot
-  userId: string
+  workspace: Workspace
   threadId?: string
   draft: string
   onDraft: (text: string) => void
-  onArchive: (archived: boolean) => void
+  onOpenInbox: () => void
 }
-export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive }: Props) => {
+export const Conversation = ({ bot, workspace, threadId, draft, onDraft, onOpenInbox }: Props) => {
   const [renaming, setRenaming] = useState(false)
-  const editor = useRef<HTMLTextAreaElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
   const nearBottom = useRef(true)
   const column = useRef<HTMLDivElement>(null)
-  const queryKey = threadKeys.messages(userId, bot.id, threadId)
+  const queryKey = threadKeys.messages(workspace.user.id, bot.id, threadId)
   const url = threadPath(bot)
   const endpoint = url + '/' + encodeURIComponent(threadId ?? '')
   const history = useInfiniteQuery({
@@ -39,12 +40,12 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
     getNextPageParam: (page) =>
       page.messages.length === pageSize ? page.messages.at(-1)?.id : undefined,
     refetchInterval: (query) =>
-      query.state.data?.pages[0]?.messages.some((message) => !message.outcome) ? 1200 : false,
+      query.state.data?.pages[0]?.thread.status === ThreadStatus.Working ? 1200 : 60000,
     staleTime: 0,
   })
   const thread = history.data?.pages[0]?.thread
   const latest = history.data?.pages[0]?.messages[0]
-  const waiting = !!latest && !latest.outcome
+  const waiting = thread?.status === ThreadStatus.Working
   const messages = history.data?.pages.flatMap((page) => page.messages).reverse() ?? []
   const send = useMutation({
     mutationFn: ({ text }: { text: string; route: string }) =>
@@ -52,7 +53,7 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
     onSuccess: async (saved, { route }) => {
       nearBottom.current = true
       onDraft('')
-      onArchive(false)
+      onOpenInbox()
       void client.invalidateQueries({ queryKey: threadKeys.all })
       void client.invalidateQueries({ queryKey: ['turns'] })
       if (!threadId && route === location.hash) {
@@ -63,30 +64,16 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
       }
     },
   })
-  const patch = useMutation({
-    mutationFn: (changes: { title: string } | { archived: boolean }) =>
-      request<Thread>(endpoint, 'PATCH', changes),
-    onSuccess: async (saved, changes) => {
-      setRenaming(false)
-      if ('archived' in changes) {
-        onArchive(false)
-        if (saved.archived && location.hash === href('chat', bot.name, saved.id)) {
-          go('chat')
-        }
-      }
-      await Promise.all([
-        client.invalidateQueries({ queryKey: threadKeys.all }),
-        client.invalidateQueries({ queryKey }),
-      ])
-    },
-  })
+  const patch = useThreadPatch(workspace.user.id)
+  const toggleSettled = (thread: Thread) => {
+    patch.mutate({ bot, thread, changes: { archived: !thread.archived } }, { onSuccess: onOpenInbox })
+  }
   useLayoutEffect(() => {
     const viewport = transcript.current
     if (viewport && nearBottom.current) {
       viewport.scrollTop = viewport.scrollHeight
     }
   }, [latest?.id, latest?.outcome, send.isPending])
-  const busy = send.isPending || waiting
   const loading = !!threadId && history.isPending
   useEffect(() => {
     const view = transcript.current
@@ -111,11 +98,14 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
     }
   }, [latest?.id, latest?.outcome])
   useEffect(() => {
-    if (!loading && matchMedia('(pointer: fine)').matches) {
-      editor.current?.focus({ preventScroll: true })
+    if (
+      thread?.status === ThreadStatus.Done ||
+      thread?.status === ThreadStatus.NeedsInput ||
+      thread?.status === ThreadStatus.Failed
+    ) {
+      void client.invalidateQueries({ queryKey: threadKeys.all })
     }
-  }, [loading, send.isSuccess])
-  const disabled = busy || loading || !draft.trim() || !!history.error
+  }, [thread?.status])
   if (threadId && history.error) {
     return (
       <>
@@ -129,11 +119,11 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
   }
   return (
     <>
-      <header className="flex items-center gap-2 border-b bg-card p-3 @lg:gap-3 @lg:px-7 @lg:py-5">
+      <header className="flex items-center gap-2 border-b p-3 @lg:gap-3 @lg:px-6">
         <DirectoryBack className="mb-0 py-2" aria-label="Back to threads" href={href('chat')}>
           <ArrowLeft size={18} />
         </DirectoryBack>
-        <Portrait bot={bot} size={38} />
+        <Portrait bot={bot} size={32} />
         {renaming && thread ? (
           <form
             className="flex-1 flex min-w-0 gap-1 items-center"
@@ -141,7 +131,10 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
               event.preventDefault()
               const title = String(new FormData(event.currentTarget).get('title')).trim()
               if (title) {
-                patch.mutate({ title })
+                patch.mutate(
+                  { bot, thread, changes: { title } },
+                  { onSuccess: () => setRenaming(false) },
+                )
               }
             }}
           >
@@ -175,15 +168,26 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
         ) : (
           <>
             <div className="min-w-0 flex-1">
-              <h2 className="truncate">
+              <h2 className="truncate text-sm @lg:text-base">
                 {thread?.title ?? (loading ? 'Opening thread…' : 'New thread')}
               </h2>
-              <a
-                className="block text-xs truncate text-muted-foreground hover:underline"
-                href={href('bots', bot.name)}
-              >
-                {bot.display_name} · @{bot.name}
-              </a>
+              <div aria-live="polite" className="flex items-center gap-2 text-xs text-muted-foreground">
+                <a className="truncate hover:underline" href={href('bots', bot.name)}>
+                  {bot.display_name}
+                </a>
+                {thread && (
+                  <ThreadState
+                    thread={thread}
+                    onAcknowledge={() =>
+                      patch.mutate({
+                        bot,
+                        thread,
+                        changes: { acknowledge_message_id: thread.last_message_id },
+                      })
+                    }
+                  />
+                )}
+              </div>
             </div>
             {thread && (
               <>
@@ -197,14 +201,15 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
                   <Pencil />
                 </Button>
                 <Button
-                  size="icon-sm"
+                  size="sm"
                   variant="ghost"
-                  title={thread.archived ? 'Restore thread' : 'Archive thread'}
-                  aria-label={thread.archived ? 'Restore thread' : 'Archive thread'}
-                  disabled={patch.isPending || send.isPending}
-                  onClick={() => patch.mutate({ archived: !thread.archived })}
+                  title={thread.archived ? 'Restore thread' : 'Settle thread'}
+                  aria-label={thread.archived ? 'Restore thread' : 'Settle thread'}
+                  disabled={patch.isPending || send.isPending || waiting}
+                  onClick={() => toggleSettled(thread)}
                 >
                   {thread.archived ? <ArchiveRestore /> : <Archive />}
+                  <span className="hidden @md:inline">{thread.archived ? 'Restore' : 'Settle'}</span>
                 </Button>
               </>
             )}
@@ -254,7 +259,12 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
             )}
             {thread && !messages.length && <Notice>Earlier messages are no longer available.</Notice>}
             {messages.map((message) => (
-              <Exchange key={message.id} message={message} bot={bot} />
+              <Exchange
+                key={message.id}
+                message={message}
+                bot={bot}
+                awaitingApproval={thread?.awaiting_approval && message.id === latest?.id}
+              />
             ))}
             {send.isPending && <UserMessage>{send.variables.text}</UserMessage>}
           </div>
@@ -267,52 +277,23 @@ export const Conversation = ({ bot, userId, threadId, draft, onDraft, onArchive 
             variant="outline"
             className="flex mx-auto"
             disabled={patch.isPending}
-            onClick={() => patch.mutate({ archived: false })}
+            onClick={() => toggleSettled(thread)}
           >
             <ArchiveRestore />
             Restore to reply
           </Button>
         ) : (
-          <form
-            className="mx-auto grid max-w-3xl gap-1 rounded-2xl border border-input bg-card p-3 shadow-md shadow-foreground/5 @lg:p-4 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (!disabled) {
-                send.mutate({ text: draft.trim(), route: location.hash })
-              }
-            }}
-          >
-            <Textarea
-              className="field-sizing-content max-h-[26dvh] min-h-12 resize-none border-0 p-0 shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
-              ref={editor}
-              rows={2}
-              aria-label="Message"
-              placeholder={'Message ' + bot.display_name + '…'}
-              maxLength={50000}
-              value={draft}
-              readOnly={send.isPending}
-              disabled={loading}
-              onChange={(event) => onDraft(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                  event.preventDefault()
-                  event.currentTarget.form?.requestSubmit()
-                }
-              }}
-            />
-            <div className="flex items-center justify-between gap-3">
-              <span
-                className="text-xs text-muted-foreground pointer-coarse:data-[busy=false]:invisible"
-                role="status"
-                data-busy={busy}
-              >
-                {busy ? bot.display_name + ' is thinking…' : 'Shift + Enter for a new line'}
-              </span>
-              <Button className="rounded-full" size="icon" aria-label="Send message" disabled={disabled}>
-                <ArrowUp />
-              </Button>
-            </div>
-          </form>
+          <Composer
+            bot={bot}
+            workspace={workspace}
+            draft={draft}
+            onDraft={onDraft}
+            loading={loading}
+            sending={send.isPending}
+            waiting={waiting}
+            needsInput={thread?.status === ThreadStatus.NeedsInput}
+            onSend={() => send.mutate({ text: draft.trim(), route: location.hash })}
+          />
         )}
       </div>
     </>

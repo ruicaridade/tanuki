@@ -1,24 +1,18 @@
-import { ListSkeleton } from '@/ui/Loading'
-import {
-  SplitView,
-  Directory,
-  DirectoryHeader,
-  DirectoryList,
-  DirectoryItem,
-  Detail,
-} from '@/ui/Directory'
-import { SearchInput } from '@/ui/SearchInput'
 import { useEffect, useState } from 'react'
-import { useInfiniteQuery } from '@tanstack/react-query'
-import { Archive, Clock3, MessageCircle, SquarePen } from 'lucide-react'
-import { timeAgo, type Workspace } from '@/api'
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
+import { Archive, ArrowLeft, ChevronRight, MessageCircle, SquarePen } from 'lucide-react'
+import { base, request, type Workspace } from '@/api'
 import { href } from '@/navigation'
 import { Button } from '@/components/ui/button'
+import { SplitView, Directory, DirectoryHeader, DirectoryList, Detail } from '@/ui/Directory'
+import { ListSkeleton } from '@/ui/Loading'
 import { Notice } from '@/ui/Notice'
-import { Portrait } from '@/ui/Portrait'
+import { SearchInput } from '@/ui/SearchInput'
 import { Conversation } from './Conversation'
 import { BotPicker } from './BotPicker'
-import { threadList } from './threads'
+import { ThreadRow } from './ThreadRow'
+import { threadKeys, threadList } from './threads'
+import { useThreadPatch } from './useThreadPatch'
 
 type Props = { workspace: Workspace; name?: string; threadId?: string }
 export const Chat = ({ workspace, name, threadId }: Props) => {
@@ -28,21 +22,44 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
     const delay = setTimeout(() => setTerm(search.trim()), 180)
     return () => clearTimeout(delay)
   }, [search])
-  const [archived, setArchived] = useState(false)
+  const [settled, setSettled] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const threads = useInfiniteQuery(threadList(workspace.user.id, term, archived))
+  const threads = useInfiniteQuery(threadList(workspace.user.id, term, settled))
+  const count = useQuery({
+    queryKey: threadKeys.settledCount(workspace.user.id),
+    queryFn: () => request<number>(base + '/threads/settled-count'),
+    refetchInterval: 60000,
+  })
+  const patch = useThreadPatch(workspace.user.id)
   const rows = threads.data?.pages.flat() ?? []
   const active = workspace.bots.find((bot) => bot.name === name)
   const draftKey = threadId ?? active?.id ?? ''
   const newThread = href('chat', 'new', 'select')
+  const openInbox = () => {
+    setSettled(false)
+    setSearch('')
+    setTerm('')
+  }
   return (
     <SplitView showDetail={Boolean(name)}>
       <Directory aria-label="Chat threads">
-        <DirectoryHeader>
+        <DirectoryHeader className="grid gap-3 px-4 pt-4 pb-3">
           <div className="flex justify-between items-center gap-2">
-            <h1>Chat</h1>
-            <Button size="sm" asChild>
-              <a href={newThread} onClick={() => setArchived(false)}>
+            <div className="flex items-center gap-1">
+              {settled && (
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label="Back to chats"
+                  onClick={() => setSettled(false)}
+                >
+                  <ArrowLeft />
+                </Button>
+              )}
+              <h1 className="text-lg">{settled ? 'Settled' : 'Chats'}</h1>
+            </div>
+            <Button size="sm" variant="ghost" asChild>
+              <a href={newThread} onClick={openInbox}>
                 <SquarePen />
                 New thread
               </a>
@@ -50,55 +67,43 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
           </div>
           <SearchInput
             aria-label="Search threads"
-            placeholder="Search threads…"
+            placeholder={settled ? 'Search settled threads…' : 'Search threads…'}
             maxLength={100}
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <div
-            className="flex items-center gap-1 rounded-lg border bg-muted p-0.5"
-            role="group"
-            aria-label="Thread list"
-          >
-            {[false, true].map((past) => (
-              <Button
-                key={String(past)}
-                variant="ghost"
-                size="sm"
-                className="flex-1 text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
-                aria-pressed={archived === past}
-                onClick={() => setArchived(past)}
-              >
-                {past ? <Archive /> : <Clock3 />}
-                {past ? 'Archived' : 'Recent'}
-              </Button>
-            ))}
-          </div>
         </DirectoryHeader>
-        <DirectoryList>
+        <DirectoryList
+          key={String(settled)}
+          className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-4 pb-3"
+        >
+          {patch.error && <Notice error={patch.error} />}
           {threads.error ? (
             <Notice error={threads.error} retry={() => void threads.refetch()} />
           ) : threads.isPending ? (
-            <ListSkeleton label="threads" avatarClassName="size-9.5 rounded-[28%]" />
+            <ListSkeleton label="threads" avatarClassName="size-5 rounded-[28%]" />
           ) : (
             rows.map((thread) => {
               const bot = workspace.bots.find((item) => item.id === thread.bot_id)
               return (
                 bot && (
-                  <DirectoryItem
+                  <ThreadRow
                     key={thread.id}
-                    href={href('chat', bot.name, thread.id)}
-                    aria-current={thread.id === threadId ? 'page' : undefined}
-                    title={thread.title}
-                  >
-                    <Portrait bot={bot} size={38} />
-                    <div className="min-w-0 flex-1">
-                      <strong>{thread.title}</strong>
-                      <small>
-                        {bot.display_name} · {timeAgo(thread.updated_at)}
-                      </small>
-                    </div>
-                  </DirectoryItem>
+                    thread={thread}
+                    bot={bot}
+                    selected={thread.id === threadId}
+                    pending={patch.isPending && patch.variables.thread.id === thread.id}
+                    onAcknowledge={() =>
+                      patch.mutate({
+                        bot,
+                        thread,
+                        changes: { acknowledge_message_id: thread.last_message_id },
+                      })
+                    }
+                    onSettle={() =>
+                      patch.mutate({ bot, thread, changes: { archived: !thread.archived } })
+                    }
+                  />
                 )
               )
             })
@@ -108,8 +113,8 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
               <MessageCircle size={22} />
               {search
                 ? 'No matching threads.'
-                : archived
-                  ? 'No archived threads.'
+                : settled
+                  ? 'No settled threads.'
                   : 'Start a thread to see it here.'}
             </Notice>
           )}
@@ -124,6 +129,20 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
             </Button>
           )}
         </DirectoryList>
+        {!settled && (
+          <div className="border-t border-sidebar-border px-4 py-2">
+            <Button
+              variant="ghost"
+              className="w-full justify-start text-muted-foreground"
+              onClick={() => setSettled(true)}
+            >
+              <Archive />
+              Settled
+              <span className="ml-auto text-xs tabular-nums">{count.data}</span>
+              <ChevronRight />
+            </Button>
+          </div>
+        )}
       </Directory>
       <Detail className="flex flex-col" aria-label="Conversation">
         {!name || threadId === 'select' ? (
@@ -132,11 +151,11 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
           <Conversation
             key={draftKey}
             bot={active}
-            userId={workspace.user.id}
+            workspace={workspace}
             threadId={threadId}
             draft={drafts[draftKey] ?? ''}
             onDraft={(text) => setDrafts((current) => ({ ...current, [draftKey]: text }))}
-            onArchive={setArchived}
+            onOpenInbox={openInbox}
           />
         ) : (
           <Notice>
