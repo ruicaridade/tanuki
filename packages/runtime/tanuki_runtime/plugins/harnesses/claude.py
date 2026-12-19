@@ -29,6 +29,12 @@ TOOLS = {
 }
 
 
+def usage_for(message: AssistantMessage | ResultMessage) -> Usage:
+    usage = Usage.model_validate(message.usage or {})
+    usage.input_tokens += usage.cache_read_input_tokens + usage.cache_creation_input_tokens
+    return usage
+
+
 class Claude(NativeHarness):
     async def options(self, channel: Channel, skills: Path) -> ClaudeAgentOptions:
         job = channel.assignment
@@ -80,7 +86,7 @@ class Claude(NativeHarness):
                             and message.message_id is not None
                             and message.message_id not in reported
                         ):
-                            usage = Usage.model_validate(message.usage)
+                            usage = usage_for(message=message)
                             await channel.send(
                                 kind="usage.updated", usage=usage.summary(requests=1, calls=tools)
                             )
@@ -92,7 +98,7 @@ class Claude(NativeHarness):
                     if isinstance(message, ResultMessage):
                         if message.is_error:
                             if not reported and message.usage is not None:
-                                usage = Usage.model_validate(message.usage)
+                                usage = usage_for(message=message)
                                 await channel.send(
                                     kind="usage.updated",
                                     usage=usage.summary(requests=message.num_turns, calls=calls),
@@ -108,7 +114,7 @@ class Claude(NativeHarness):
                             output=output,
                             session=message.session_id,
                             requests=message.num_turns,
-                            usage=Usage.model_validate(message.usage or {}),
+                            usage=usage_for(message=message),
                             calls=calls,
                         )
             except asyncio.CancelledError:
