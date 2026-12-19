@@ -2,9 +2,9 @@ import asyncio
 
 lazy from pydantic_ai.providers.bedrock import BedrockProvider
 
-from tanuki_runtime.app import EnvironmentPlugin, Worker, WorkerSettings
+from tanuki_runtime.app import EnvironmentPlugin, RuntimeWorker, WorkerSettings
 from tanuki_runtime.plugins.environments.local import LocalRuntime
-lazy from tanuki_runtime.plugins.environments.agentcore.dispatcher import AgentCoreDispatcher
+lazy from tanuki_runtime.plugins.environments.agentcore.runtime import AgentCoreRuntime
 lazy from tanuki_runtime.plugins.harnesses.claude import Claude
 lazy from tanuki_runtime.plugins.harnesses.codex import Codex
 lazy from tanuki_runtime.plugins.harnesses.pydantic_ai import PydanticHarness
@@ -16,7 +16,7 @@ lazy from tanuki_runtime.plugins.workspaces.local import LocalWorkspace
 
 def select(settings: WorkerSettings) -> EnvironmentPlugin:
     if settings.runtime_arn is not None:
-        return AgentCoreDispatcher(arn=settings.runtime_arn)
+        return AgentCoreRuntime(arn=settings.runtime_arn)
     if settings.harness == "claude":
         return LocalRuntime(harness=Claude(root=settings.workspace_dir))
     if settings.harness == "codex":
@@ -33,7 +33,7 @@ def select(settings: WorkerSettings) -> EnvironmentPlugin:
 
 def main() -> None:
     settings = WorkerSettings()
-    worker = Worker(settings=settings, runtime=select(settings=settings))
+    worker = RuntimeWorker(settings=settings, runtime=select(settings=settings))
     asyncio.run(worker.serve())
 
 

@@ -35,18 +35,18 @@ Assign each trusted pool its own token and exact placement. Set the same JSON in
 
 ## Runtime plugins
 
-A worker polls Core and hands each assignment to its configured environment. The command line selects the plugins from worker settings. A consuming application can also construct them directly.
+The Runtime Worker (`RuntimeWorker`) polls Core and hands each assignment to its configured environment. The command line selects the plugins from worker settings. A consuming application can also construct them directly.
 
 ```python
 from pathlib import Path
 
-from tanuki_runtime.app import Worker, WorkerSettings
+from tanuki_runtime.app import RuntimeWorker, WorkerSettings
 from tanuki_runtime.plugins.environments.local import LocalRuntime
 from tanuki_runtime.plugins.harnesses.codex import Codex
 
 settings = WorkerSettings(harness="codex")
 runtime = LocalRuntime(harness=Codex(root=Path("workspaces/codex")))
-worker = Worker(settings=settings, runtime=runtime)
+worker = RuntimeWorker(settings=settings, runtime=runtime)
 ```
 
 Run `await worker.serve()` in your async entry point. The worker checks the configured harness and placement before polling. Claude and Codex require a local environment and a local workspace. They use the filesystem of the worker process, which can run on a trusted host. Core rejects incompatible native pools at startup.
@@ -74,7 +74,7 @@ runtime = LocalRuntime(
 
 ## AgentCore Runtime
 
-The dispatcher and host run in separate processes. Install the `agentcore` extra on the dispatcher and configure `TANUKI_WORKER_HARNESS=remote`, an AgentCore placement and `TANUKI_WORKER_RUNTIME_ARN`. The command line builds an `AgentCoreDispatcher(arn=...)` and skips model and harness initialization. Give the dispatcher permission to invoke its runtime. Keep model credentials on the host.
+The Runtime Worker and the AgentCore host run in separate processes. Install the `agentcore` extra on the worker and configure `TANUKI_WORKER_HARNESS=remote`, an AgentCore placement and `TANUKI_WORKER_RUNTIME_ARN`. The command line builds an `AgentCoreRuntime(arn=...)` and skips model and harness initialization. Give the Runtime Worker permission to invoke its runtime. Keep model credentials on the host.
 
 The host accepts only subclasses of `PortableHarness`. Native harnesses cannot run there. Install `agentcore`, `pydantic-ai` and the provider extra on the host. For a Code Interpreter workspace, use the following application with the placement shown above.
 

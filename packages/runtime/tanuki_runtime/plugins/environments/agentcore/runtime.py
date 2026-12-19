@@ -10,7 +10,7 @@ from tanuki_runtime.plugins.environments.agentcore.schema import Invocation, Out
 
 
 @dataclass(frozen=True, kw_only=True)
-class AgentCoreDispatcher(EnvironmentPlugin):
+class AgentCoreRuntime(EnvironmentPlugin):
     arn: str
 
     @override
@@ -20,7 +20,7 @@ class AgentCoreDispatcher(EnvironmentPlugin):
             or settings.placement.environment != "agentcore"
             or settings.runtime_arn != self.arn
         ):
-            raise ValueError("Worker registration does not match the AgentCore dispatcher")
+            raise ValueError("Worker registration does not match the configured AgentCore Runtime")
 
     @override
     async def execute(self, channel: Channel) -> HarnessResult:
