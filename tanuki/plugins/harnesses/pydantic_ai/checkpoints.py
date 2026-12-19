@@ -1,6 +1,5 @@
 from decimal import Decimal
 from typing import override
-from uuid import uuid4
 
 from pydantic import TypeAdapter
 from pydantic_ai import ModelResponse, RunContext, ToolCallPart
@@ -29,8 +28,8 @@ from pydantic_ai.tools import ToolDefinition
 from pydantic_ai_harness.compaction import estimate_token_count
 from pydantic_core import to_jsonable_python
 
-from tanuki.errors.control import ControlStoppedError
 from tanuki.lib.checkpoints import OPERATION, TurnJournal
+from tanuki.lib.tool_executor import ToolExecutor
 from tanuki.plugins.harnesses.pydantic_ai.schema import ToolOutcome
 from tanuki.plugins.harnesses.pydantic_ai.usage import UsageMeter, response_cost
 from tanuki.queries import control
@@ -131,62 +130,43 @@ class CheckpointTools(AbstractCapability[None]):
         args: ValidatedToolArgs,
         handler: WrapToolExecuteHandler,
     ) -> object:
-        if OPERATION.get() is not None:
-            if self.journal.control:
-                policy = await self.journal.control.check()
-                if policy and call.tool_name in policy.approval_tools:
-                    raise ControlStoppedError("A nested tool cannot obtain approval")
-            with OPERATION.set(uuid4()):
-                return await handler(args)
+        return await ToolExecutor(journal=self.journal).execute(
+            name=call.tool_name,
+            call_id=call.tool_call_id,
+            arguments=call.args_as_json_str(),
+            external_write=call.tool_name not in self.local,
+            invoke=lambda: handler(args),
+            encode=_encode,
+            decode=_decode,
+            failure=_failure,
+        )
 
-        step = self.journal.next_step(name=f"tool:{call.tool_name}:{call.tool_call_id}")
-        saved = self.journal.recorded.get(step)
 
-        if saved is not None:
-            outcome = ToolOutcome.model_validate_json(saved)
-            if outcome.failed_part is not None:
-                raise ToolFailedError(tool_failed=outcome.failed_part)
-            if outcome.feedback is not None:
-                raise ToolRetryError(tool_retry=outcome.feedback)
-            if outcome.retry is not None:
-                raise ModelRetry(outcome.retry)
-            if outcome.failure is not None:
-                raise ToolFailed(outcome.failure)
-            return outcome.value
+def _encode(value: object) -> str:
+    serialized = value if isinstance(value, (BinaryContent, ToolReturn)) else to_jsonable_python(value)
+    return ToolOutcome(value=serialized).model_dump_json()
 
-        if self.journal.control:
-            await self.journal.control.authorize(
-                step=step, tool=call.tool_name, arguments=call.args_as_json_str()
-            )
-        local = call.tool_name in self.local
-        operation_id = None if local else await self.journal.reserve(step=step)
-        with OPERATION.set(operation_id):
-            try:
-                async with self.journal.db.begin_nested():
-                    value = await handler(args)
-            except ToolFailedError as error:
-                await self._record(step=step, outcome=ToolOutcome(failed_part=error.tool_failed), local=local)
-                raise
-            except ToolRetryError as error:
-                await self._record(step=step, outcome=ToolOutcome(feedback=error.tool_retry), local=local)
-                raise
-            except (ModelRetry, ToolFailed) as error:
-                outcome = (
-                    ToolOutcome(retry=str(error))
-                    if isinstance(error, ModelRetry)
-                    else ToolOutcome(failure=str(error))
-                )
-                await self._record(step=step, outcome=outcome, local=local)
-                raise
 
-            serialized = (
-                value if isinstance(value, (BinaryContent, ToolReturn)) else to_jsonable_python(value)
-            )
-            await self._record(step=step, outcome=ToolOutcome(value=serialized), local=local)
-            return value
+def _decode(saved: str) -> object:
+    outcome = ToolOutcome.model_validate_json(saved)
+    if outcome.failed_part is not None:
+        raise ToolFailedError(tool_failed=outcome.failed_part)
+    if outcome.feedback is not None:
+        raise ToolRetryError(tool_retry=outcome.feedback)
+    if outcome.retry is not None:
+        raise ModelRetry(outcome.retry)
+    if outcome.failure is not None:
+        raise ToolFailed(outcome.failure)
+    return outcome.value
 
-    async def _record(self, step: str, outcome: ToolOutcome, local: bool) -> None:
-        if local:
-            await self.journal.save(step=step, result=outcome.model_dump_json())
-        else:
-            await self.journal.finish(step=step, result=outcome.model_dump_json())
+
+def _failure(error: Exception) -> str | None:
+    if isinstance(error, ToolFailedError):
+        return ToolOutcome(failed_part=error.tool_failed).model_dump_json()
+    if isinstance(error, ToolRetryError):
+        return ToolOutcome(feedback=error.tool_retry).model_dump_json()
+    if isinstance(error, ModelRetry):
+        return ToolOutcome(retry=str(error)).model_dump_json()
+    if isinstance(error, ToolFailed):
+        return ToolOutcome(failure=str(error)).model_dump_json()
+    return None

@@ -29,7 +29,7 @@ from tanuki.schema.events.base import Conversational
 from tanuki.schema.harness import HarnessResult, HarnessState
 from tanuki.schema.turn import TurnReply, parse_turn_reply
 from tanuki.tools.base import Tool, ToolContext
-from tanuki.tools.toolbox import bind_tools
+from tanuki.tools.toolbox import ToolRegistry
 
 
 class BotTurnService(BotTurnProtocol):
@@ -140,10 +140,12 @@ class BotTurnService(BotTurnProtocol):
                 steer=checkpoint_steering(steer=steer, journal=journal, participants=context.participants),
                 state=state,
                 workspace=workspace,
-                tools=bind_tools(
-                    tools=[*self.tools, *(tool for turn in turns for tool in turn.tools)],
-                    context=context,
-                    access=self.access,
+                tools=tuple(
+                    ToolRegistry(
+                        tools=[*self.tools, *(tool for turn in turns for tool in turn.tools)],
+                        context=context,
+                        access=self.access,
+                    ).tools.values()
                 ),
                 servers=[server for turn in turns for server in turn.servers],
                 skills=[*self.skill_directories, *(skill for turn in turns for skill in turn.skills)],

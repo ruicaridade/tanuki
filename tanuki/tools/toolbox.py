@@ -27,17 +27,20 @@ class BoundTool:
         )
 
 
-def bind_tools(tools: Sequence[Tool], context: ToolContext, access: BotAccessProtocol) -> list[BoundTool]:
-    grants = builtin_grants(bot=context.bot)
-    bound = [
-        BoundTool(tool=tool, spec=spec, context=context, access=access)
-        for tool in tools
-        if tool.grant is None or tool.grant in grants
-        for spec in tool.available(context=context)
-    ]
-    names = [item.spec.name for item in bound]
+class ToolRegistry:
+    def __init__(self, tools: Sequence[Tool], context: ToolContext, access: BotAccessProtocol) -> None:
+        grants = builtin_grants(bot=context.bot)
+        bound = [
+            BoundTool(tool=tool, spec=spec, context=context, access=access)
+            for tool in tools
+            if tool.grant is None or tool.grant in grants
+            for spec in tool.available(context=context)
+        ]
+        names = [item.spec.name for item in bound]
 
-    if len(names) != len(set(names)):
-        raise ToolDefinitionError(f"bot {context.bot.name!r} has tools with the same name: {sorted(names)}")
+        if len(names) != len(set(names)):
+            raise ToolDefinitionError(
+                f"bot {context.bot.name!r} has tools with the same name: {sorted(names)}"
+            )
 
-    return bound
+        self.tools = {item.spec.name: item for item in bound}
