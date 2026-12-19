@@ -3,7 +3,7 @@
 DASHBOARD := tanuki/plugins/interfaces/dashboard/web
 
 setup:
-	uv sync --all-extras
+	uv sync --all-packages --all-extras
 	npm ci --prefix $(DASHBOARD)
 	uv run prek install
 	test -f .env || cp .env.example .env
@@ -15,7 +15,7 @@ dashboard:
 	npm run --prefix $(DASHBOARD) build
 
 build: dashboard
-	uv build
+	uv build --all-packages
 
 migrate:
 	uv run tanuki-migrate

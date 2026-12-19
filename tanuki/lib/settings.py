@@ -5,11 +5,14 @@ from typing import Annotated
 from pydantic import AnyHttpUrl, PositiveFloat, PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from tanuki.schema.mcp import McpGrant
+
 
 class TanukiSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="TANUKI_", env_file=".env", extra="ignore")
 
     database_url: str
+    mcp_grants: tuple[McpGrant, ...] = ()
     plugins: Annotated[tuple[str, ...], NoDecode] = ()
     admin_emails: Annotated[tuple[str, ...], NoDecode] = ()
     version: str | None = None

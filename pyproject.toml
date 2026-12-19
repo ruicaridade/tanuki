@@ -21,6 +21,7 @@ dependencies = [
   "pyyaml>=6.0",
   "resvg-py>=0.5.0",
   "sqlalchemy[asyncio]>=2.1",
+  "tanuki-protocol",
   "uvicorn[standard]>=0.55",
 ]
 
@@ -124,6 +125,7 @@ wheel-exclude = ["tanuki/plugins/interfaces/dashboard/web/**", "tanuki/plugins/*
 
 [tool.uv.sources]
 tanuki = { workspace = true }
+tanuki-protocol = { workspace = true }
 
 [tool.ruff]
 line-length = 110
@@ -172,3 +174,6 @@ unsound-assignment = "ignore"
 
 [tool.ty.terminal]
 error-on-warning = true
+
+[tool.uv.workspace]
+members = ["packages/*"]

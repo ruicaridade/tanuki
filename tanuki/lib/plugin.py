@@ -209,6 +209,7 @@ class SandboxPlugin(Plugin, ABC):
 
 
 class HarnessPlugin(Plugin, ABC):
+    manages_workspace: ClassVar[bool] = False
     reserved_skill_names: ClassVar[frozenset[str]] = frozenset()
     accepts_legacy_history: ClassVar[bool] = False
 

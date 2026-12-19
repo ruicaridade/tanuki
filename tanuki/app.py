@@ -30,7 +30,7 @@ from tanuki.lib.skills import load_global_skills
 from tanuki.lib.state import TanukiState
 from tanuki.lib.tracing import configure_telemetry
 from tanuki.proto import SubscriptionMatchProtocol
-from tanuki.routers import bots, connections, events, health, subscriptions, users
+from tanuki.routers import bots, connections, events, health, mcp, subscriptions, users
 from tanuki.routers.errors import register_error_handlers
 from tanuki.schema.events.tanuki import TanukiStarted
 from tanuki.services.subscription_matcher import SubscriptionMatcher
@@ -84,6 +84,7 @@ class Tanuki:
 
         app = FastAPI(title="Tanuki", version=self.version, lifespan=self._lifespan, max_body_size=BODY_LIMIT)
         app.include_router(health.router)
+        app.include_router(mcp.router)
         app.include_router(users.router)
         app.include_router(bots.router)
         app.include_router(subscriptions.router)

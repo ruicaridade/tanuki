@@ -4,7 +4,7 @@ Import a plugin from `tanuki.plugins.<category>.<name>`. Each category is a Pyth
 
 | Subpackage | Plugins |
 | --- | --- |
-| `harnesses` | [PydanticAI](harnesses/pydantic_ai/README.md) |
+| `harnesses` | [PydanticAI](harnesses/pydantic_ai/README.md), [Remote](harnesses/remote/README.md) |
 | `models` | [Amazon Bedrock](models/bedrock/README.md) |
 | `interfaces` | [Activity](interfaces/activity/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
 | `automation` | [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
@@ -22,3 +22,11 @@ A [HarnessPlugin](../lib/plugin.py) runs a turn. It can offer its own models thr
 [Core](../services/bot_turn.py) prepares the instructions, binds tools, opens plugin resources and passes a [HarnessTurn](../lib/harness.py) to the harness. During a conversation, call `await turn.steer()` between steps that can accept new input. Core records the decision and restores participants on replay. An isolated turn has no steering, conversation history or tools and may request a structured output.
 
 Return a [HarnessResult](../schema/harness.py) with output, usage, new transcript messages and JSON state for the next turn. Core records the harness name alongside that state and passes only the payload back to the same harness. Start a new session to switch harnesses.
+
+## External tools
+
+[Grant an MCP client access to bot tools](../tools/README.md).
+
+## Usage reporting
+
+Core owns [telemetry](../../packages/runtime/README.md#telemetry). Harnesses return usage data with their results.

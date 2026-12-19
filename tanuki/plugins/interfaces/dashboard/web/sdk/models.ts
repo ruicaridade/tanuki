@@ -12,6 +12,13 @@ export type Avatar = {
   glasses: string | null
   extra: string | null
 }
+export type Isolation = {
+  harness?: 'isolated' | 'any'
+  workspace?: 'isolated' | 'any'
+  network?: 'offline' | 'any'
+  filesystem?: 'ephemeral' | 'any'
+  timeout_seconds?: number | null
+}
 export type Bot = {
   id: string
   name: string
@@ -20,7 +27,7 @@ export type Bot = {
   level: Level
   builtin: boolean
   model_id: string
-  config: { thinking: string; builtin_tools: string[] }
+  config: { thinking: string; builtin_tools: string[]; isolation?: Isolation }
   avatar: Avatar
   portrait: string
   tools: string[]
