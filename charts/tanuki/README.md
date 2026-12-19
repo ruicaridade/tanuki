@@ -1,0 +1,22 @@
+# Deploying Tanuki workers
+
+Keep core at one replica. Configure [worker pools](../../tanuki/plugins/harnesses/remote/README.md) in the consuming application. The Helm chart accepts independent worker deployments, each with a dedicated image, existing token Secret and optional service account. The Secret must have a `token` key matching that pool. Workers receive no core database configuration. Publish the worker routes over a trusted HTTPS path that supports long polling. Allow the worker to reach core through your ingress and network policy.
+
+```yaml
+workers:
+  - name: assistants
+    image: registry.example/tanuki-runtime:1
+    harness: remote
+    replicas: 2
+    url: https://core.example
+    secretName: assistants-worker
+    models: ["my-model-id"]
+    placement:
+      environment: local
+      workspace: code_interpreter
+      offline: true
+```
+
+Install the matching runtime extras in the image. Use a separate existing volume named by `claimName` for each native account. Keep a single replica for native clients or persistent local directories. Scale independent PydanticAI workers with disposable workspaces. Administrative controls are on the bot profile for the selected harness. Each process has one slot. Drain stops new claims and leaves the current turn running. Wait for it to finish before upgrading. SIGTERM also stops polling after the current request. Set `gracePeriod` above the longest turn plus the claim timeout.
+
+Worker registrations and controls are local to the running core process. Revoking a registration invalidates its live lease. To remove access permanently rotate that pool's secret and restart core after draining. For personal workers, keep access to the deployment and connected channels limited to the account owner. Never provision a personal login into a shared worker image.
