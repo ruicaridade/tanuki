@@ -8,6 +8,7 @@ from aiobotocore.session import AioSession
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.plugin import SandboxPlugin
 from tanuki.lib.runtime import TanukiRuntime
+from tanuki.plugins.infrastructure.code_interpreter.remote import RemoteCommands
 from tanuki.plugins.infrastructure.code_interpreter.service import (
     CodeInterpreterProvisioner,
     CodeInterpreterSandbox,
@@ -23,9 +24,17 @@ class CodeInterpreterPlugin(SandboxPlugin):
     backend: WorkspaceProtocol | None = None
 
     def __init__(
-        self, internet: bool = False, *, workflow_code: bool | None = None, workflow_timeout_seconds: int = 30
+        self,
+        internet: bool = False,
+        *,
+        workflow_code: bool | None = None,
+        workflow_timeout_seconds: int = 30,
+        workflow_runtime_arn: str | None = None,
     ) -> None:
         self.settings = CodeInterpreterSettings()
+        self.workflow_runtime_arn = workflow_runtime_arn
+        if workflow_runtime_arn is not None and internet:
+            raise PluginRegistrationError("Remote workflows require an offline interpreter")
         if workflow_code is None:
             workflow_code = self.settings.workflow_code
         if workflow_code:
@@ -58,6 +67,11 @@ class CodeInterpreterPlugin(SandboxPlugin):
     @asynccontextmanager
     @override
     async def workflow_workspace(self) -> AsyncGenerator[WorkspaceBackend]:
+        if self.workflow_runtime_arn is not None and self.workflow_code is not None:
+            yield RemoteCommands(
+                arn=self.workflow_runtime_arn, timeout_seconds=self.workflow_code.timeout_seconds
+            )
+            return
         workspace = await self.attach(workspace_id=None)
         try:
             yield workspace

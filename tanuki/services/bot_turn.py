@@ -4,7 +4,9 @@ from pathlib import Path
 from typing import override
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from tanuki_protocol.isolation import Placement
 
+from tanuki.errors.harness import HarnessRequestError
 from tanuki.errors.plugin import PluginEnvironmentConflictError
 from tanuki.errors.session import SessionConflictError, SessionHarnessConflictError
 from tanuki.lib.checkpoints import TurnJournal
@@ -14,6 +16,7 @@ from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.lib.skills import SKILL_NAMES
 from tanuki.lib.steering import Steer, checkpoint_steering
+from tanuki.lib.usage import run_harness
 from tanuki.models.session import BotSession
 from tanuki.proto import (
     BotAccessProtocol,
@@ -175,9 +178,14 @@ class BotTurnService(BotTurnProtocol):
         return parse_turn_reply(text=result.output, usage=result.usage)
 
     async def _execute(self, turn: HarnessTurn) -> HarnessResult:
-        result = await turn.model.harness.run(turn=turn)
-        turn.journal.check_replay()
-        return result
+        if not turn.model.harness.manages_workspace and not Placement().satisfies(
+            policy=turn.context.bot.config.isolation
+        ):
+            raise HarnessRequestError("Isolation requirements need a compatible remote worker")
+        limit = turn.context.bot.config.isolation.timeout_seconds
+        if limit is not None:
+            turn = replace(turn, timeout=min(turn.timeout, limit))
+        return await run_harness(turn=turn)
 
     async def _open_session(self, context: ToolContext) -> BotSession:
         session = await sessions.find_session(db=self.db, session_id=context.session_id)

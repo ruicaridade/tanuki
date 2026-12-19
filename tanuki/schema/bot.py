@@ -4,6 +4,7 @@ from typing import Annotated
 from uuid import UUID
 
 from pydantic import ConfigDict, Field, StringConstraints
+from tanuki_protocol.isolation import IsolationPolicy
 
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.base import Schema, describe_choices
@@ -91,6 +92,7 @@ BuilderSoul = Annotated[
 
 
 class BotConfig(Schema):
+    isolation: IsolationPolicy = IsolationPolicy()
     builtin_tools: Annotated[
         list[BotBuiltinTool],
         Field(
