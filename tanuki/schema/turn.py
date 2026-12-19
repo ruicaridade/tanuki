@@ -1,9 +1,11 @@
 import re
 import unicodedata
-from decimal import Decimal
+
+from tanuki_protocol.turns import TurnUsage
 
 from tanuki.schema.base import Schema
 
+__all__ = ["TurnInput", "TurnReply", "TurnUsage", "is_silent_reply", "parse_turn_reply"]
 SILENT_REPLY = "NO_REPLY"
 SILENT_MARKERS = frozenset({"[SILENT]", "SILENT", "NO_REPLY", "NO REPLY"})
 MARKER_LENGTH_CAP = 64
@@ -13,16 +15,6 @@ class TurnInput(Schema):
     context: str
     text: str
     steerable: bool = True
-
-
-class TurnUsage(Schema):
-    requests: int
-    input_tokens: int
-    cache_read_tokens: int
-    cache_write_tokens: int
-    output_tokens: int
-    cost_usd: Decimal | None
-    tool_calls: int = 0
 
 
 class TurnReply(Schema):

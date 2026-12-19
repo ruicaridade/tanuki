@@ -94,7 +94,7 @@ class BotTurnService(BotTurnProtocol):
         else:
             state = session.context or None
 
-        working = any(
+        working = not model.harness.manages_workspace and any(
             tool in bot.config.builtin_tools
             for tool in (BotBuiltinTool.SHELL, BotBuiltinTool.READ, BotBuiltinTool.WRITE, BotBuiltinTool.EDIT)
         )

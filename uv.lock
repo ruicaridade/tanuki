@@ -10,6 +10,12 @@ resolution-markers = [
 exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P1D"
 
+[manifest]
+members = [
+    "tanuki",
+    "tanuki-protocol",
+]
+
 [[package]]
 name = "aiobotocore"
 version = "3.10.0"
@@ -1807,6 +1813,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "resvg-py" },
     { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "tanuki-protocol" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1913,6 +1920,7 @@ requires-dist = [
     { name = "slack-sdk", marker = "extra == 'slack'", specifier = ">=3.49.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1" },
     { name = "tanuki", extras = ["pydantic-ai"], marker = "extra == 'bedrock'", editable = "." },
+    { name = "tanuki-protocol", editable = "packages/protocol" },
     { name = "tzdata", marker = "extra == 'schedules'", specifier = ">=2026.6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55" },
 ]
@@ -1928,6 +1936,17 @@ dev = [
     { name = "types-defusedxml", specifier = ">=0.7.0.20260504" },
     { name = "types-pyyaml" },
 ]
+
+[[package]]
+name = "tanuki-protocol"
+version = "0.1.0"
+source = { editable = "packages/protocol" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.12" }]
 
 [[package]]
 name = "truststore"
