@@ -14,10 +14,14 @@ from tanuki.plugins.harnesses.remote.plugin import RemoteHarness
 from tanuki.plugins.harnesses.remote.schema import RuntimePool
 
 app = Tanuki()
-app.register(plugin=RemoteHarness(pool=RuntimePool(
-    token=environ["TANUKI_WORKER_TOKEN"],
-    models=(environ["BEDROCK_MODEL_ID"],),
-)))
+app.register(
+    plugin=RemoteHarness(
+        pool=RuntimePool(
+            token=environ["TANUKI_WORKER_TOKEN"],
+            models=(environ["BEDROCK_MODEL_ID"],),
+        )
+    )
+)
 api = app.api()
 ```
 
