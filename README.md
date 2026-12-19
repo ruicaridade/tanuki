@@ -62,3 +62,24 @@ A client can list and invoke the intersection of that grant and the bot's availa
 Register a remote harness with a configured model list and a dedicated pool secret of at least 32 characters. The catalogue stays available while workers are offline. A worker posts its registration to `/plugins/remote/claim` and long polls for one assignment. Each assignment gets a new bearer credential for its own `/{execution}/events` and `/{execution}/mcp` routes. Serve these routes over TLS or loopback. The assignment contains no database credentials or plugin secrets.
 
 Core serializes callbacks in the original turn workflow. Retry an interrupted event submission with the same sequence and payload. Steering and MCP calls are deduplicated for that assignment, and the latest 256 completion acknowledgements survive worker disconnects while core stays up. A completed checkpoint can restore the transcript and participants after a core restart. An interrupted dispatch with an unknown outcome requires reconciliation. The single core replica owns live leases. Remote execution rejects unsupported spending limits and withholds tools requiring approval.
+
+### Standalone PydanticAI
+
+Core and the worker are independent applications. The root distribution keeps its existing name and import paths. Both applications depend on `tanuki-protocol`. Install the matching protocol wheel alongside each application when using release artifacts.
+
+```python
+from os import environ
+
+from tanuki import Tanuki
+from tanuki.plugins.harnesses.remote.plugin import RemoteHarness
+from tanuki.plugins.harnesses.remote.schema import RuntimePool
+
+app = Tanuki()
+app.register(plugin=RemoteHarness(pool=RuntimePool(
+    token=environ["TANUKI_WORKER_TOKEN"],
+    models=(environ["BEDROCK_MODEL_ID"],),
+)))
+api = app.api()
+```
+
+Set `TANUKI_WORKER_URL` to the core origin, `TANUKI_WORKER_TOKEN` to the matching secret and `TANUKI_WORKER_MODELS` to a JSON array of model IDs. Give only the worker the AWS credentials and region needed for inference. Run `uv run --package tanuki-runtime --extra pydantic-ai --extra bedrock python -m tanuki_runtime`. Select `remote:<model-id>` for a new conversation. A consuming application can instead pass a model factory to `PydanticHarness` to customize model settings by ID and thinking level. Existing in-process harnesses remain available during migration. Start a new conversation when switching harnesses.

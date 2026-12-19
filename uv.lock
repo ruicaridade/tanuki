@@ -14,6 +14,7 @@ exclude-newer-span = "P1D"
 members = [
     "tanuki",
     "tanuki-protocol",
+    "tanuki-runtime",
 ]
 
 [[package]]
@@ -1947,6 +1948,38 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "pydantic", specifier = ">=2.12" }]
+
+[[package]]
+name = "tanuki-runtime"
+version = "0.1.0"
+source = { editable = "packages/runtime" }
+dependencies = [
+    { name = "anyio" },
+    { name = "httpx2" },
+    { name = "pydantic-settings" },
+    { name = "tanuki-protocol" },
+]
+
+[package.optional-dependencies]
+bedrock = [
+    { name = "pydantic-ai-slim", extra = ["bedrock"] },
+]
+pydantic-ai = [
+    { name = "pydantic-ai-harness" },
+    { name = "pydantic-ai-slim", extra = ["mcp", "web-fetch"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "anyio", specifier = ">=4.16.0" },
+    { name = "httpx2", specifier = ">=2.18.1" },
+    { name = "pydantic-ai-harness", marker = "extra == 'pydantic-ai'", specifier = ">=0.79" },
+    { name = "pydantic-ai-slim", extras = ["bedrock"], marker = "extra == 'bedrock'", specifier = ">=2.79" },
+    { name = "pydantic-ai-slim", extras = ["mcp", "web-fetch"], marker = "extra == 'pydantic-ai'", specifier = ">=2.79" },
+    { name = "pydantic-settings", specifier = ">=2.16.4" },
+    { name = "tanuki-protocol", editable = "packages/protocol" },
+]
+provides-extras = ["pydantic-ai", "bedrock"]
 
 [[package]]
 name = "truststore"

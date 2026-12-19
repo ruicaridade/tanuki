@@ -1,0 +1,100 @@
+import json
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import override
+
+from pydantic_ai import Agent, RunContext
+from pydantic_ai.capabilities import AbstractCapability, Caching, WebFetch
+from pydantic_ai.capabilities.abstract import AgentNode, NodeResult
+from pydantic_ai.mcp import MCPToolset
+from pydantic_ai.messages import ModelMessagesTypeAdapter
+from pydantic_ai.models import Model
+from pydantic_ai.settings import ModelSettings
+from pydantic_ai.usage import UsageLimits
+from pydantic_ai_harness import ClearToolResults, Planning, SubAgents, SummarizingCompaction, TieredCompaction
+from tanuki_protocol.turns import HarnessResult, TurnUsage
+
+from tanuki_runtime.app import Channel, HarnessPlugin
+from tanuki_runtime.plugins.harnesses.transcript import transcript
+
+type ModelFactory = Callable[[str, str], tuple[Model, ModelSettings]]
+
+
+@dataclass
+class Steering(AbstractCapability[None]):
+    channel: Channel
+
+    @override
+    async def after_node_run(
+        self, ctx: RunContext[None], *, node: AgentNode[None], result: NodeResult[None]
+    ) -> NodeResult[None]:
+        receipt = await self.channel.send(kind="steer")
+        if receipt.steering:
+            ctx.enqueue(*receipt.steering)
+        return result
+
+
+def capabilities(channel: Channel) -> list[AbstractCapability[None]]:
+    builtin = channel.assignment.builtin_tools
+    items: list[AbstractCapability[None]] = [
+        Steering(channel=channel),
+        Caching(),
+        TieredCompaction(tiers=[ClearToolResults(), SummarizingCompaction()], target_fraction=0.7),
+    ]
+    if "web_fetch" in builtin:
+        items.append(WebFetch(native=False, local=True))
+    if "todo_write" in builtin:
+        items.append(Planning())
+    if "subagent" in builtin:
+        items.append(SubAgents(include_self=True, max_depth=1))
+    return items
+
+
+class PydanticHarness(HarnessPlugin):
+    def __init__(self, *, model: ModelFactory) -> None:
+        self.model = model
+
+    @override
+    async def run(self, channel: Channel) -> HarnessResult:
+        job = channel.assignment
+        model, settings = self.model(job.model, job.thinking)
+        history = ModelMessagesTypeAdapter.validate_python(job.state if job.state is not None else [])
+        instructions = job.instructions
+        if job.output_schema is not None:
+            instructions += f"\nReturn only JSON conforming to {json.dumps(job.output_schema)}"
+        agent = Agent[None, str](
+            model=model,
+            model_settings=settings,
+            instructions=instructions,
+            toolsets=[]
+            if job.isolated
+            else [
+                MCPToolset[None](
+                    client=channel.mcp_url, headers=channel.headers, id="tanuki", tool_error_behavior="failed"
+                )
+            ],
+            capabilities=[] if job.isolated else capabilities(channel=channel),
+        )
+        with agent.parallel_tool_call_execution_mode(mode="sequential"):
+            result = await agent.run(
+                user_prompt=job.text,
+                message_history=history,
+                usage_limits=UsageLimits(request_limit=job.request_limit),
+                timeout=job.timeout,
+            )
+
+        usage = result.usage
+        return HarnessResult(
+            output=result.output,
+            usage=TurnUsage(
+                requests=usage.requests,
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+                cache_read_tokens=usage.cache_read_tokens,
+                cache_write_tokens=usage.cache_write_tokens,
+                tool_calls=usage.tool_calls,
+                cost_usd=None,
+            ),
+            state=ModelMessagesTypeAdapter.dump_python(result.all_messages(), mode="json"),
+            messages=transcript(messages=result.new_messages()),
+        )
