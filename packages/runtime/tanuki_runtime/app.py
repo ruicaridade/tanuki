@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import signal
 from abc import ABC, abstractmethod
 from contextlib import suppress
 from http import HTTPStatus
@@ -65,7 +66,7 @@ class Channel:
 
     async def send(
         self,
-        kind: Literal["started", "steer", "heartbeat", "failed", "cancelled", "completed"],
+        kind: Literal["started", "steer", "request", "heartbeat", "failed", "cancelled", "completed"],
         result: HarnessResult | None = None,
     ) -> Receipt:
         async with self.lock:
@@ -160,8 +161,17 @@ class Worker:
 
     async def serve(self) -> None:
         url = f"{self.settings.url}/plugins/{self.registration.harness}/"
+        draining = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        loop.add_signal_handler(signal.SIGTERM, draining.set)
+        try:
+            await self.listen(url=url, draining=draining)
+        finally:
+            loop.remove_signal_handler(signal.SIGTERM)
+
+    async def listen(self, url: str, draining: asyncio.Event) -> None:
         async with httpx2.AsyncClient(base_url=url, timeout=30, trust_env=False) as client:
-            while True:
+            while not draining.is_set():
                 try:
                     await self.once(client=client)
                 except Exception as error:

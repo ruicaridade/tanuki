@@ -61,7 +61,7 @@ A client can list and invoke the intersection of that grant and the bot's availa
 
 Register a remote harness with a configured model list and a dedicated pool secret of at least 32 characters. The catalogue stays available while workers are offline. A worker posts its registration to `/plugins/remote/claim` and long polls for one assignment. Each assignment gets a new bearer credential for its own `/{execution}/events` and `/{execution}/mcp` routes. Serve these routes over TLS or loopback. The assignment contains no database credentials or plugin secrets.
 
-Core serializes callbacks in the original turn workflow. Retry an interrupted event submission with the same sequence and payload. Steering and MCP calls are deduplicated for that assignment, and the latest 256 completion acknowledgements survive worker disconnects while core stays up. A completed checkpoint can restore the transcript and participants after a core restart. An interrupted dispatch with an unknown outcome requires reconciliation. The single core replica owns live leases. Remote execution rejects unsupported spending limits and withholds tools requiring approval.
+Core serializes callbacks in the original turn workflow. Retry an interrupted event submission with the same sequence and payload. Steering and MCP calls are deduplicated for that assignment, and the latest 256 completion acknowledgements survive worker disconnects while core stays up. A completed checkpoint can restore the transcript and participants after a core restart. An interrupted dispatch with an unknown outcome requires reconciliation. The single core replica owns live leases. Managed MCP calls can wait for an approval decision within the turn and client deadlines. The PydanticAI worker reserves requests through core. Native workers reject request limits, and all workers reject dollar limits until provider-specific pricing is available.
 
 ### Standalone PydanticAI
 
@@ -106,3 +106,26 @@ TANUKI_WORKER_HARNESS=codex uv run --package tanuki-runtime python -m tanuki_run
 Install Codex on PATH. Use a dedicated CODEX_HOME without extra servers, hooks or plugins. Claude uses the Agent SDK with a strict MCP configuration. Both use the provider's own authentication, so confirm the account and billing method locally. Tanuki never needs a copy of a login token. Keep personal subscription workers limited to their owner. Use credentials authorized for shared automation on hosted workers.
 
 Native sessions store a provider reference. Keep each account on one worker with persistent session storage. Starting a worker on another machine does not migrate provider history. A new assignment gets a temporary bundle of shared, connected and bot skills in precedence order. The worker removes it at turn exit. Native steering is offered at tool boundaries. Native permissions follow each client's capabilities. Codex uses read-only or workspace-write mode and controls shell access separately. The clients can still see their own local configuration. Use trusted local accounts or a separately isolated host. Both native adapters reject a separate Code Interpreter workspace. Remote turns export registered Tanuki tools and skills. Plugin-provided shell credentials and additional third-party MCP servers stay in core.
+
+### Deploying workers
+
+Keep core at one replica. Configure its pools in the consuming application. The Helm chart accepts independent worker deployments, each with a dedicated image, existing token Secret and optional service account. The Secret must have a `token` key matching that pool. Workers receive no core database configuration. Publish the worker routes over a trusted HTTPS path that supports long polling. Allow the worker to reach core through your ingress and network policy.
+
+```yaml
+workers:
+  - name: assistants
+    image: registry.example/tanuki-runtime:1
+    harness: remote
+    replicas: 2
+    url: https://core.example
+    secretName: assistants-worker
+    models: ["my-model-id"]
+    placement:
+      environment: local
+      workspace: code_interpreter
+      offline: true
+```
+
+Install the matching runtime extras in the image. Use a separate existing volume named by `claimName` for each native account. Keep a single replica for native clients or persistent local directories. Scale independent PydanticAI workers with disposable workspaces. Administrative controls are on the bot profile for the selected harness. Each process has one slot. Drain stops new claims and leaves the current turn running. Wait for it to finish before upgrading. SIGTERM also stops polling after the current request. Set `gracePeriod` above the longest turn plus the claim timeout.
+
+Worker registrations and controls are local to the running core process. Revoking a registration invalidates its live lease. To remove access permanently rotate that pool's secret and restart core after draining. For personal workers, keep access to the deployment and connected channels limited to the account owner. Never provision a personal login into a shared worker image.

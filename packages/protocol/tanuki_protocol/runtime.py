@@ -1,7 +1,7 @@
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, JsonValue
+from pydantic import Field, JsonValue, model_validator
 
 from tanuki_protocol.isolation import Placement
 from tanuki_protocol.turns import HarnessResult, Schema
@@ -12,7 +12,7 @@ class Registration(Schema):
     version: Literal[1]
     worker: UUID
     harness: str
-    models: frozenset[str]
+    models: frozenset[str] = Field(min_length=1)
 
 
 class Assignment(Schema):
@@ -36,8 +36,14 @@ class Assignment(Schema):
 
 class RuntimeEvent(Schema):
     sequence: int = Field(ge=1)
-    kind: Literal["started", "steer", "heartbeat", "failed", "cancelled", "completed"]
+    kind: Literal["started", "steer", "request", "heartbeat", "failed", "cancelled", "completed"]
     result: HarnessResult | None = None
+
+    @model_validator(mode="after")
+    def validate_result(self) -> RuntimeEvent:
+        if (self.kind == "completed") != (self.result is not None):
+            raise ValueError("Only completed events must carry a result")
+        return self
 
 
 class Receipt(Schema):

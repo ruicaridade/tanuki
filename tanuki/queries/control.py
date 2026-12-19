@@ -59,7 +59,9 @@ async def update_charge(db: AsyncSession, charge: RequestCharge, cost: Decimal |
 
 async def find_step_approval(db: AsyncSession, request_id: UUID, step: str) -> ToolApproval | None:
     return await db.scalar(
-        select(ToolApproval).where(ToolApproval.request_id == request_id, ToolApproval.step == step)
+        select(ToolApproval)
+        .where(ToolApproval.request_id == request_id, ToolApproval.step == step)
+        .execution_options(populate_existing=True)
     )
 
 
