@@ -110,7 +110,7 @@ class EnvironmentPlugin(ABC):
     async def execute(self, channel: Channel) -> HarnessResult: ...
 
 
-class Worker:
+class RuntimeWorker:
     def __init__(self, *, settings: WorkerSettings, runtime: EnvironmentPlugin) -> None:
         runtime.validate(settings=settings)
 
@@ -168,5 +168,5 @@ class Worker:
                 try:
                     await self.once(client=client)
                 except Exception as error:
-                    logger.warning("Worker attempt failed (%s)", type(error).__name__)
+                    logger.warning("Runtime Worker attempt failed (%s)", type(error).__name__)
                     await asyncio.sleep(2)

@@ -17,7 +17,7 @@ workers:
       offline: true
 ```
 
-Set `harness: remote` and `placement.environment: agentcore` to run a dispatcher. Supply `TANUKI_WORKER_RUNTIME_ARN` through the worker's `env`. Deploy the [host](../../packages/runtime/README.md#agentcore-runtime) separately with a portable harness and matching workspace. Claude and Codex require local execution and local workspaces.
+Set `harness: remote` and `placement.environment: agentcore` to connect the Runtime Worker to AgentCore Runtime. Supply `TANUKI_WORKER_RUNTIME_ARN` through the worker's `env`. Deploy the [host](../../packages/runtime/README.md#agentcore-runtime) separately with a portable harness and matching workspace. Claude and Codex require local execution and local workspaces.
 
 Install the matching runtime extras in the image. Use a separate existing volume named by `claimName` for each native account. Keep a single replica for native clients or persistent local directories. Scale independent PydanticAI workers with disposable workspaces. Administrative controls are on the bot profile for the selected harness. Each process has one slot. Drain stops new claims and leaves the current turn running. Wait for it to finish before upgrading. SIGTERM also stops polling after the current request. Set `gracePeriod` above the longest turn plus the claim timeout.
 
