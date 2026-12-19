@@ -1,0 +1,83 @@
+# Bundled plugins
+
+Import a plugin from `tanuki.plugins.<category>.<name>`. Each category is a Python subpackage. Register plugins individually with their existing names. For example, `Tanuki(plugins=["chat", "memory"])` enables two plugins from different categories.
+
+| Subpackage | Plugins |
+| --- | --- |
+| `harnesses` | [Worker pools](harnesses/remote/README.md) |
+| `interfaces` | [Activity](interfaces/activity/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
+| `automation` | [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
+| `capabilities` | [Browser](capabilities/browser/README.md), [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
+| `integrations` | [AWS](integrations/aws/README.md), [Datadog](integrations/datadog/README.md), [GitHub](integrations/github/README.md), [Google Drive](integrations/google_drive/README.md), [Linear](integrations/linear/README.md), [Sentry](integrations/sentry/README.md), [Slack](integrations/slack/README.md) |
+| `identity` | [Cloudflare Access](identity/cloudflare_access/README.md), [OpenID Connect](identity/oidc/README.md) |
+| `infrastructure` | [Archive](infrastructure/archive/README.md), [Code Interpreter](infrastructure/code_interpreter/README.md) |
+
+## Dispatching turns
+
+A [RuntimePlugin](../lib/plugin.py) registers model choices and dispatches turns. The [model catalog](../lib/model_catalog.py) resolves each bot's `<plugin>:<model>` to a configured pool. [Runtime](../../../runtime/README.md) owns harness implementations and model clients.
+
+[Core](../services/bot_turn.py) gathers instructions, skills and authorized tools. Workers receive skills with the assignment and access tools over MCP. Isolated turns omit conversation history, steering and tools. They can request structured output.
+
+Core stores the returned state with its harness name. Start a new session to switch harnesses.
+
+## Tool permissions
+
+Plugin tools start **denied**. A plugin can request access and suggest a default. Only a bot owner can grant access in **Permissions**. The tab reads the same catalog as Core and shows connected integrations. Replacing a connection, changing its credentials or updating the assignment invalidates its grants. Review and grant the tools again after a change.
+
+Core checks the registered plugin and tool, bot grant, current connection version, participant role, argument limits and any resource scope before dispatch. A managed turn can wait for approval. Core repeats the checks and compares the final arguments with the approved request before execution. [Direct MCP clients](../tools/README.md) need an additional explicit client grant. Direct clients and automatic workflow deliveries cannot use tools that require interactive approval.
+
+Owners can require exact string values or a prefix on any top-level text argument under **Bot limits**. All limits must match. The API exposes the catalog at `GET /bots/{name}/permissions`. For example, send this body to `PUT /bots/{name}/permissions/example_list_issues` to allow the tool for one repository.
+
+```json
+{"decision":"allow","constraints":[{"argument":"repo","values":["frontend"]}]}
+```
+
+Omitting `constraints` preserves existing limits. An empty list clears the owner's limits. Deployment and connection restrictions still apply.
+
+## Third-party MCP integrations
+
+Run third-party code outside Core. Set `TANUKI_MCP_SERVERS` in the deployment to a JSON array of approved HTTPS endpoints and their tool declarations. Use a unique plugin name and upstream tool names without the server prefix.
+
+```json
+[
+  {
+    "name": "example",
+    "url": "https://tools.example.org/mcp",
+    "tools": [
+      {"name": "list_issues", "description": "List repository issues", "default": "approval"}
+    ]
+  }
+]
+```
+
+An admin creates a named connection with a scoped bearer `token` and an `audience` equal to the configured endpoint URL, then assigns it to a bot. Core exposes `example_list_issues` only after the owner grants it and upstream discovery confirms it exists. Core treats every third-party tool as an external write for recovery. Tool descriptions and suggested defaults confer no authority.
+
+The server receives its own connection token and forwarded arguments. It controls what happens downstream. Restrict its credential at the provider and isolate its network and filesystem. Only trust an endpoint with data and credentials intended for it. Native worker tools and independently configured MCP clients operate outside this gateway.
+
+## Trusted Python extensions
+
+Only bundled Python plugins load by name. An application can explicitly call `Tanuki.register` with trusted Python code. That code runs with the privileges of Core, including access to its process, database and secrets. Never load untrusted Python extensions into Core.
+
+Publish a local tool class's declarations with `permissions = ExampleTool.permissions`. Use `ToolPermission` for upstream names and supply matching servers through `PluginTurn.servers`. The [gateway](../lib/gateway.py) discovers schemas over Streamable HTTP. Duplicate tool names are rejected. Use `external_write=False` only for reads or transactional operations.
+
+Use `PluginTurn.bindings` to supply schemas, fixed arguments, allowed values, resource lookups, subscription requirements and event receipts. The adapter supplies provider facts such as an issue's immutable ID and project. [Core](../lib/governance.py) evaluates the requirements against the owner's grant and the current request. A receipt converts a successful result into a domain event in the tool transaction.
+
+## Integration audit
+
+Prefer the official MCP tool when the upstream identity, scope and result fit. Use the provider API when Tanuki needs additional checks, delivery guarantees or events.
+
+| Integration | What the gateway handles or could replace | What stays in Tanuki |
+| --- | --- | --- |
+| [GitHub](https://github.com/github/github-mcp-server) | Reads, comments, branches, pull requests and reviews use the official server. | App authentication, event receipts and an [atomic GraphQL commit](integrations/github/README.md) with expected head and deletions. |
+| [Linear](https://linear.app/docs/mcp) | Declared reads use the read-only server. | Write checks for teams and shared connections, bot attribution and delivery receipts. |
+| [Datadog](https://docs.datadoghq.com/mcp_server/) | Log and trace searches overlap. Verify [authentication](https://docs.datadoghq.com/mcp_server/setup/) and service filtering before switching. | Bounded summaries scoped to configured services and workflow simulation. |
+| [Sentry](https://github.com/getsentry/toolkit/blob/main/plugins/sentry-mcp/agents/sentry-mcp.md) | Issue queries and notes overlap. An issue ID alone does not prove project access. | Resolve project membership, receive webhooks and emit write events. |
+| [Slack](https://docs.slack.dev/ai/slack-mcp-server/) | Posting messages and sharing files overlap. | Per-bot app identity, signed ingress, thread routing and durable delivery. |
+| [Google Drive](https://developers.google.com/workspace/guides/mcp-server-tools) | File operations overlap. Check service-account support and shared drive scope before switching. | Drive restrictions, watches, change events and document processing. |
+| [AWS](https://docs.aws.amazon.com/agent-toolkit/latest/userguide/mcp-server.html) | An IAM-authenticated server could provide API operations. The existing plugin only assumes roles. | Role selection and credential lifetime. Remote shells receive no STS credentials from Core. |
+
+The browser plugin manages a browser session. Automation, memory and skills operate on Tanuki state. None of these plugins supplies an upstream MCP server. Tools that require file access in Core, including Slack file sharing, Drive file transfers and skill file copies, are omitted when the workspace belongs to a remote worker.
+
+## Usage reporting
+
+Core owns [telemetry](../../../runtime/README.md#telemetry). Harnesses return usage data with their results.

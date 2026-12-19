@@ -6,8 +6,8 @@ from pathlib import Path
 from typing import override
 
 from pydantic import BaseModel, Field, JsonValue
-from tanuki_protocol.turns import HarnessResult
 
+from tanuki_protocol.turns import HarnessResult
 from tanuki_runtime.app import Channel
 from tanuki_runtime.plugins.harnesses.native import NativeHarness, Usage, result
 from tanuki_runtime.skills import materialize
@@ -220,6 +220,8 @@ async def collect(server: Server, channel: Channel, thread: str, turn: str) -> H
 
 
 class Codex(NativeHarness):
+    name = "codex"
+
     @override
     async def run(self, channel: Channel) -> HarnessResult:
         folder = await self.workspace(channel=channel)

@@ -24,15 +24,17 @@ from pydantic_ai_harness import (
     SummarizingCompaction,
     TieredCompaction,
 )
+
+from tanuki_protocol.isolation import Placement
+from tanuki_protocol.runtime import BotThinking
 from tanuki_protocol.turns import HarnessResult, TurnUsage
-
-from tanuki_runtime.app import Channel, HarnessPlugin
+from tanuki_runtime.app import Channel
+from tanuki_runtime.plugins.harnesses.base import PortableHarness
 from tanuki_runtime.plugins.harnesses.transcript import transcript
-from tanuki_runtime.plugins.workspaces.local import LocalWorkspace, WorkspacePlugin
+from tanuki_runtime.plugins.workspaces.base import WorkspacePlugin
 from tanuki_runtime.skills import materialize
-lazy from tanuki_runtime.plugins.workspaces.code_interpreter import Interpreter
 
-type ModelFactory = Callable[[str, str], tuple[Model, ModelSettings]]
+type ModelFactory = Callable[[str, BotThinking], tuple[Model, ModelSettings]]
 
 
 @dataclass
@@ -106,10 +108,14 @@ def capabilities(channel: Channel) -> list[AbstractCapability[None]]:
     return items
 
 
-class PydanticHarness(HarnessPlugin):
-    def __init__(self, *, model: ModelFactory, root: Path | None = None) -> None:
+class PydanticHarness(PortableHarness):
+    def __init__(self, *, model: ModelFactory, workspace: WorkspacePlugin) -> None:
         self.model = model
-        self.root = root or Path("workspaces")
+        self.workspace = workspace
+
+    @override
+    def supports_workspace(self, placement: Placement) -> bool:
+        return self.workspace.supports(placement=placement)
 
     @override
     async def run(self, channel: Channel) -> HarnessResult:
@@ -148,10 +154,7 @@ class PydanticHarness(HarnessPlugin):
         async with AsyncExitStack() as stack:
             workspace = None
             if job.builtin_tools.intersection({"read", "write", "edit", "shell"}):
-                plugin: WorkspacePlugin = LocalWorkspace(root=self.root)
-                if job.placement.workspace == "code_interpreter":
-                    plugin = Interpreter(identifier="aws.codeinterpreter.v1")
-                workspace = await stack.enter_async_context(plugin.open(session=job.session))
+                workspace = await stack.enter_async_context(self.workspace.open(session=job.session))
             stack.enter_context(agent.parallel_tool_call_execution_mode(mode="sequential"))
             result = await agent.run(
                 user_prompt=job.text,

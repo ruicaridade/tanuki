@@ -1,10 +1,12 @@
 from pathlib import Path
 
 from pydantic import BaseModel
-from tanuki_protocol.turns import HarnessMessage, HarnessResult, MessagePart, MessageRole, TurnUsage
 
-from tanuki_runtime.app import Channel, HarnessPlugin
+from tanuki_protocol.isolation import Placement
+from tanuki_protocol.turns import HarnessMessage, HarnessResult, MessagePart, MessageRole, TurnUsage
+from tanuki_runtime.app import Channel
 from tanuki_runtime.directory import directory
+from tanuki_runtime.plugins.harnesses.base import HarnessPlugin
 
 
 class Usage(BaseModel):
@@ -31,8 +33,8 @@ class NativeHarness(HarnessPlugin):
 
     async def workspace(self, channel: Channel) -> Path:
         job = channel.assignment
-        if job.placement.workspace != "local":
-            raise ValueError("Native commands need a local workspace")
+        if job.placement != Placement():
+            raise ValueError("Native harnesses require a local environment and workspace")
         return await directory(root=self.root, session=job.session)
 
 

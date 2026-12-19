@@ -9,11 +9,15 @@ from claude_agent_sdk import (
     AssistantMessage,
     ClaudeAgentOptions,
     ClaudeSDKClient,
+    HookContext,
+    HookInput,
+    HookJSONOutput,
+    HookMatcher,
     ResultMessage,
     ToolUseBlock,
 )
-from tanuki_protocol.turns import HarnessResult
 
+from tanuki_protocol.turns import HarnessResult
 from tanuki_runtime.app import Channel
 from tanuki_runtime.plugins.harnesses.native import NativeHarness, Usage, result
 from tanuki_runtime.skills import materialize
@@ -36,8 +40,32 @@ def usage_for(message: AssistantMessage | ResultMessage) -> Usage:
 
 
 class Claude(NativeHarness):
-    async def options(self, channel: Channel, skills: Path) -> ClaudeAgentOptions:
+    name = "claude"
+
+    async def options(self, channel: Channel, skills: Path, texts: list[str]) -> ClaudeAgentOptions:
         job = channel.assignment
+
+        async def steer(event: HookInput, tool_id: str | None, context: HookContext) -> HookJSONOutput:
+            if event.get("agent_id") is not None:
+                return {}
+
+            updates = (await channel.send(kind="steer")).steering
+            if not updates:
+                return {}
+
+            texts.extend(updates)
+            additional = "New user messages for this turn, in order:\n" + json.dumps(
+                updates, ensure_ascii=False
+            )
+            if event["hook_event_name"] == "PostToolUseFailure":
+                return {
+                    "hookSpecificOutput": {
+                        "hookEventName": "PostToolUseFailure",
+                        "additionalContext": additional,
+                    }
+                }
+            return {"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": additional}}
+
         tools = [name for key in job.builtin_tools for name in TOOLS[key]]
         if job.skills:
             tools.append("Skill")
@@ -55,6 +83,12 @@ class Claude(NativeHarness):
             strict_mcp_config=True,
             setting_sources=[],
             permission_mode="dontAsk",
+            hooks=None
+            if job.isolated
+            else {
+                "PostToolUse": [HookMatcher(hooks=[steer])],
+                "PostToolUseFailure": [HookMatcher(hooks=[steer])],
+            },
             mcp_servers={}
             if job.isolated
             else {"tanuki": {"type": "http", "url": channel.mcp_url, "headers": channel.headers}},
@@ -73,7 +107,9 @@ class Claude(NativeHarness):
         reported: set[str] = set()
         async with (
             materialize(job=channel.assignment) as skills,
-            ClaudeSDKClient(options=await self.options(channel=channel, skills=skills)) as client,
+            ClaudeSDKClient(
+                options=await self.options(channel=channel, skills=skills, texts=texts)
+            ) as client,
         ):
             try:
                 await client.query(prompt=texts[0])
@@ -91,10 +127,6 @@ class Claude(NativeHarness):
                                 kind="usage.updated", usage=usage.summary(requests=1, calls=tools)
                             )
                             reported.add(message.message_id)
-                        if not channel.assignment.isolated and tools:
-                            for text in (await channel.send(kind="steer")).steering:
-                                await client.query(prompt=text)
-                                texts.append(text)
                     if isinstance(message, ResultMessage):
                         if message.is_error:
                             if not reported and message.usage is not None:

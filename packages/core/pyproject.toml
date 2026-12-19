@@ -1,0 +1,105 @@
+[project]
+name = "tanuki"
+description = "A Python framework for building AI bots with plugins and durable workflows"
+version = "0.1.0"
+requires-python = ">=3.15"
+dependencies = [
+  "aiohttp>=3.14.5",
+  "alembic>=1.20",
+  "anyio>=4.10",
+  "asyncpg>=0.32.0",
+  "cryptography>=51.0.1",
+  "dbos>=3.7.0",
+  "fastapi>=0.165",
+  "httpx2>=2.18",
+  "jinja2>=3.1.6",
+  "mcp>=2.3,<3",
+  "opentelemetry-api>=1.45.3",
+  "opentelemetry-exporter-otlp-proto-http>=1.45.3",
+  "opentelemetry-sdk>=1.45.3",
+  "pydantic>=2.12",
+  "pydantic-settings>=2.16",
+  "pyyaml>=6.0",
+  "resvg-py>=0.5.0",
+  "sqlalchemy[asyncio]>=2.1",
+  "tanuki-protocol",
+  "uvicorn[standard]>=0.55",
+]
+
+[project.scripts]
+tanuki-migrate = "tanuki.lib.migrations:migrate"
+
+[project.entry-points."tanuki.plugins"]
+activity = "tanuki.plugins.interfaces.activity.plugin:ActivityPlugin"
+browser = "tanuki.plugins.capabilities.browser.plugin:BrowserPlugin"
+chat = "tanuki.plugins.interfaces.chat.plugin:ChatPlugin"
+code_interpreter = "tanuki.plugins.infrastructure.code_interpreter.plugin:CodeInterpreterPlugin"
+dashboard = "tanuki.plugins.interfaces.dashboard.plugin:DashboardPlugin"
+datadog = "tanuki.plugins.integrations.datadog.plugin:DatadogPlugin"
+github = "tanuki.plugins.integrations.github.plugin:GithubPlugin"
+google_drive = "tanuki.plugins.integrations.google_drive.plugin:GoogleDrivePlugin"
+linear = "tanuki.plugins.integrations.linear.plugin:LinearPlugin"
+memory = "tanuki.plugins.capabilities.memory.plugin:MemoryPlugin"
+outcomes = "tanuki.plugins.automation.outcomes.plugin:OutcomesPlugin"
+oidc = "tanuki.plugins.identity.oidc.plugin:OidcPlugin"
+schedules = "tanuki.plugins.automation.schedules.plugin:SchedulesPlugin"
+sentry = "tanuki.plugins.integrations.sentry.plugin:SentryPlugin"
+skill_packages = "tanuki.plugins.capabilities.skill_packages.plugin:SkillPackagesPlugin"
+slack = "tanuki.plugins.integrations.slack.plugin:SlackPlugin"
+workflows = "tanuki.plugins.automation.workflows.plugin:WorkflowsPlugin"
+
+[project.optional-dependencies]
+code-interpreter = [
+  "aiobotocore>=3.10",
+]
+browser = [
+  "aiobotocore>=3.10",
+  "playwright>=1.65.3",
+]
+oidc = [
+  "pyjwt[crypto]>=2.10",
+]
+aws = [
+  "aiobotocore>=3.10",
+]
+datadog = [
+    "httpx2>=2.18",
+]
+github = [
+    "httpx2>=2.18",
+    "pyjwt[crypto]>=2.10",
+]
+google-drive = [
+    "defusedxml>=0.7",
+    "httpx2>=2.18",
+    "pyjwt[crypto]>=2.10",
+    "pypdf>=7.3.1",
+]
+linear = [
+    "httpx2>=2.18",
+]
+slack = [
+    "slack-sdk>=3.49.0",
+]
+archive = [
+    "aiobotocore>=3.10",
+]
+schedules = [
+    "croniter>=7.0.0",
+    "tzdata>=2026.6",
+]
+cloudflare-access = [
+    "pyjwt[crypto]>=2.10",
+]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-root = ""
+source-exclude = ["tanuki/plugins/interfaces/dashboard/web/node_modules/**"]
+wheel-exclude = ["tanuki/plugins/interfaces/dashboard/web/**", "tanuki/plugins/*/*/dashboard/**"]
+
+[tool.uv.sources]
+tanuki-protocol = { workspace = true }

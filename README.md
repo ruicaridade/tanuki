@@ -1,50 +1,47 @@
 # Tanuki
 
-Tanuki is a Python framework for building AI bots that react to events, run on schedules and resume interrupted workflows. Your application chooses the models, tools and integrations.
+Tanuki is a Python framework for building AI bots that respond to messages, react to events and run scheduled workflows. Give each bot a role, connect the tools it can use and choose where its model runs.
 
-## Setup
+## How it works
 
-Choose a [release](https://github.com/ruicaridade/tanuki/releases) and install its wheel in your Python 3.15+ project. The wheel includes the compiled dashboard and database migrations.
+A message, a change in another service or a timer can start a workflow. **Core** records the event and checks which bots and workflows subscribed to it. A workflow can act directly or ask a bot to make a decision.
 
-```sh
-version=0.1.0
-uv add --raw "tanuki @ https://github.com/ruicaridade/tanuki/releases/download/v${version}/tanuki-${version}-py3-none-any.whl"
+```mermaid
+flowchart LR
+    A([Message]) --> C
+    B([Service event]) --> C
+    S([Schedule]) --> C
+    C["Core<br/>Record and match"] --> W[Workflow]
+    C --> T[Bot turn]
+    W --> T
+    W --> A1([Action])
+    T --> R([Reply])
 ```
 
-Include the extras your plugins need, for example `tanuki[bedrock,slack]` in place of `tanuki`. Commit `pyproject.toml` and `uv.lock` together and use `uv sync --locked` in deployment builds. To upgrade, run the same command with the new version and review the lockfile changes.
+## Inside a bot turn
 
-Set `TANUKI_DATABASE_URL` to a PostgreSQL URL using `postgresql+asyncpg`, supply a persistent random `TANUKI_SECRET_KEY` and run `uv run tanuki-migrate`.
+**Runtime** workers run the model and manage its workspace. A worker claims a turn that matches its models and isolation settings. **Protocol** defines the messages Core and Runtime exchange, so they can run on different machines.
 
-```python
-from tanuki import ModelPlugin, Tanuki
-
-
-def create_app(provider: ModelPlugin) -> Tanuki:
-    app = Tanuki(plugins=["activity", "chat", "workflows", "dashboard"])
-    app.register(plugin=provider)
-    return app
+```mermaid
+sequenceDiagram
+    participant C as Core
+    participant R as Runtime
+    participant M as Model
+    R->>C: Claim a compatible turn
+    C-->>R: Instructions, skills and session state
+    R->>M: Ask what to do
+    opt The model needs a Tanuki tool
+        M-->>R: Request a tool
+        R->>C: Call the tool via MCP
+        C->>C: Authorize and run
+        C-->>R: Tool result
+        R->>M: Continue with the result
+    end
+    M-->>R: Answer
+    R->>C: Answer, usage and updated state
+    C->>C: Save the turn and trigger delivery
 ```
 
-Use `Tanuki()` with `TANUKI_PLUGINS=activity,chat,workflows,dashboard` to choose installed plugins at deployment. Pass your [model provider](tanuki/lib/plugin.py) to `create_app`. Register an identity plugin for sign-in. Call `app.run()` to start the server or `app.api()` to get the FastAPI application.
+Core keeps the event history and checkpoints completed work. If a workflow is interrupted, it can resume from a checkpoint. If a write may already have reached another service, Tanuki flags it for review before retrying.
 
-## Plugins
-
-Each [bundled plugin](tanuki/plugins) has its own README with setup instructions and usage details.
-
-## Extending Tanuki
-
-Clone this repository alongside your app and point your coding agent at [AGENTS.md](AGENTS.md). The [repository skills](.agents/skills) guide it through the source and [existing plugins](tanuki/plugins) to build your extension.
-
-## Deploy
-
-Build your application's image and run one worker. Stop the previous worker before applying migrations. For Kubernetes, use the [Helm chart](charts/tanuki) with your image and [settings](charts/tanuki/values.yaml).
-
-## Development
-
-Install uv, Node.js 24, Docker and Helm. Run `make setup`, then `make db` and `make migrate` for local PostgreSQL. Use `make check` to verify changes and `make build` to package Tanuki with the [dashboard](tanuki/plugins/interfaces/dashboard/README.md).
-
-## Releases
-
-Every push to `main` that passes CI publishes a wheel and a source distribution on GitHub Releases. The tag points to the commit that was built. Pull requests build both packages without publishing.
-
-During early access, [pyproject.toml](pyproject.toml) records the base version `0.1.0`. CI counts first-parent commits since `v0.1.0` to set the patch number in the build. Reruns keep the same version. A push with multiple commits or a failed build can leave gaps. Applications stay on their pinned release until you upgrade them.
+[Get started](packages/core) · [Run workers](packages/runtime) · [Explore plugins](packages/core/tanuki/plugins) · [Deploy](charts/tanuki) · [Releases](https://github.com/ruicaridade/tanuki/releases)

@@ -17,6 +17,17 @@ members = [
     "tanuki-runtime",
 ]
 
+[manifest.dependency-groups]
+dev = [
+    { name = "pillow", specifier = ">=13.0.0" },
+    { name = "prek", specifier = ">=0.6" },
+    { name = "ruff", specifier = ">=0.17" },
+    { name = "ty", specifier = ">=1.1" },
+    { name = "types-aiobotocore", extras = ["bedrock-agentcore", "bedrock-agentcore-control", "logs", "s3", "sts"], specifier = ">=3.10" },
+    { name = "types-defusedxml", specifier = ">=0.7.0.20260504" },
+    { name = "types-pyyaml" },
+]
+
 [[package]]
 name = "aiobotocore"
 version = "3.10.0"
@@ -1367,6 +1378,11 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/60/94/dc1dadc000210346cb2a0a80867beff2d3a9faddba762faaa309fa212c0e/pydantic_ai_harness-0.79.0-py3-none-any.whl", hash = "sha256:212bae79a53bf45ed04ec85a32a5f92b70ff5babeacd2bea4243a98763d8a6c9", size = 2594151, upload-time = "2026-12-04T21:58:40.483Z" },
 ]
 
+[package.optional-dependencies]
+skills = [
+    { name = "pyyaml" },
+]
+
 [[package]]
 name = "pydantic-ai-slim"
 version = "2.79.0"
@@ -1823,7 +1839,7 @@ wheels = [
 [[package]]
 name = "tanuki"
 version = "0.1.0"
-source = { editable = "." }
+source = { editable = "packages/core" }
 dependencies = [
     { name = "aiohttp" },
     { name = "alembic" },
@@ -1834,6 +1850,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "httpx2" },
     { name = "jinja2" },
+    { name = "mcp" },
     { name = "opentelemetry-api" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
@@ -1852,10 +1869,6 @@ archive = [
 ]
 aws = [
     { name = "aiobotocore" },
-]
-bedrock = [
-    { name = "pydantic-ai-harness" },
-    { name = "pydantic-ai-slim", extra = ["bedrock", "mcp", "web-fetch"] },
 ]
 browser = [
     { name = "aiobotocore" },
@@ -1886,27 +1899,12 @@ linear = [
 oidc = [
     { name = "pyjwt", extra = ["crypto"] },
 ]
-pydantic-ai = [
-    { name = "pydantic-ai-harness" },
-    { name = "pydantic-ai-slim", extra = ["mcp", "web-fetch"] },
-]
 schedules = [
     { name = "croniter" },
     { name = "tzdata" },
 ]
 slack = [
     { name = "slack-sdk" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "pillow" },
-    { name = "prek" },
-    { name = "ruff" },
-    { name = "ty" },
-    { name = "types-aiobotocore", extra = ["bedrock-agentcore", "bedrock-agentcore-control", "logs", "s3", "sts"] },
-    { name = "types-defusedxml" },
-    { name = "types-pyyaml" },
 ]
 
 [package.metadata]
@@ -1930,14 +1928,12 @@ requires-dist = [
     { name = "httpx2", marker = "extra == 'google-drive'", specifier = ">=2.18" },
     { name = "httpx2", marker = "extra == 'linear'", specifier = ">=2.18" },
     { name = "jinja2", specifier = ">=3.1.6" },
+    { name = "mcp", specifier = ">=2.3,<3" },
     { name = "opentelemetry-api", specifier = ">=1.45.3" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.45.3" },
     { name = "opentelemetry-sdk", specifier = ">=1.45.3" },
     { name = "playwright", marker = "extra == 'browser'", specifier = ">=1.65.3" },
     { name = "pydantic", specifier = ">=2.12" },
-    { name = "pydantic-ai-harness", marker = "extra == 'pydantic-ai'", specifier = ">=0.79" },
-    { name = "pydantic-ai-slim", extras = ["bedrock"], marker = "extra == 'bedrock'", specifier = ">=2.79" },
-    { name = "pydantic-ai-slim", extras = ["mcp", "web-fetch"], marker = "extra == 'pydantic-ai'", specifier = ">=2.79" },
     { name = "pydantic-settings", specifier = ">=2.16" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'cloudflare-access'", specifier = ">=2.10" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'github'", specifier = ">=2.10" },
@@ -1948,23 +1944,11 @@ requires-dist = [
     { name = "resvg-py", specifier = ">=0.5.0" },
     { name = "slack-sdk", marker = "extra == 'slack'", specifier = ">=3.49.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1" },
-    { name = "tanuki", extras = ["pydantic-ai"], marker = "extra == 'bedrock'", editable = "." },
     { name = "tanuki-protocol", editable = "packages/protocol" },
     { name = "tzdata", marker = "extra == 'schedules'", specifier = ">=2026.6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55" },
 ]
-provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive", "linear", "slack", "archive", "schedules", "cloudflare-access", "pydantic-ai"]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "pillow", specifier = ">=13.0.0" },
-    { name = "prek", specifier = ">=0.6" },
-    { name = "ruff", specifier = ">=0.17" },
-    { name = "ty", specifier = ">=1.1" },
-    { name = "types-aiobotocore", extras = ["bedrock-agentcore", "bedrock-agentcore-control", "logs", "s3", "sts"], specifier = ">=3.10" },
-    { name = "types-defusedxml", specifier = ">=0.7.0.20260504" },
-    { name = "types-pyyaml" },
-]
+provides-extras = ["code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive", "linear", "slack", "archive", "schedules", "cloudflare-access"]
 
 [[package]]
 name = "tanuki-protocol"
@@ -2001,7 +1985,7 @@ claude = [
     { name = "claude-agent-sdk" },
 ]
 pydantic-ai = [
-    { name = "pydantic-ai-harness" },
+    { name = "pydantic-ai-harness", extra = ["skills"] },
     { name = "pydantic-ai-slim", extra = ["mcp", "web-fetch"] },
 ]
 
@@ -2012,7 +1996,7 @@ requires-dist = [
     { name = "claude-agent-sdk", marker = "extra == 'claude'", specifier = ">=0.2.199" },
     { name = "fastapi", marker = "extra == 'agentcore'", specifier = ">=0.165.1" },
     { name = "httpx2", specifier = ">=2.18.1" },
-    { name = "pydantic-ai-harness", marker = "extra == 'pydantic-ai'", specifier = ">=0.79" },
+    { name = "pydantic-ai-harness", extras = ["skills"], marker = "extra == 'pydantic-ai'", specifier = ">=0.79" },
     { name = "pydantic-ai-slim", extras = ["bedrock"], marker = "extra == 'bedrock'", specifier = ">=2.79" },
     { name = "pydantic-ai-slim", extras = ["mcp", "web-fetch"], marker = "extra == 'pydantic-ai'", specifier = ">=2.79" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },

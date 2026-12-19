@@ -17,9 +17,10 @@ else
   export TANUKI_DATABASE_URL="postgresql+asyncpg://tanuki:tanuki@127.0.0.1:$port/tanuki"
 fi
 
-uv run --frozen tanuki-migrate
-uv run --frozen alembic -c tanuki/alembic.ini check
+uv run --frozen --package tanuki tanuki-migrate
+uv run --frozen --package tanuki alembic -c packages/core/tanuki/alembic.ini check
 
 if [[ "${1:-}" == "--workflows" ]]; then
-  TANUKI_CHECK_DATABASE_URL="$TANUKI_DATABASE_URL" uv run --frozen python -m unittest discover -b -s tests
+  cd packages/core
+  TANUKI_CHECK_DATABASE_URL="$TANUKI_DATABASE_URL" uv run --frozen --package tanuki --all-extras python -m unittest discover -b -s tests
 fi

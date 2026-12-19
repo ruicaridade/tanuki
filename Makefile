@@ -1,6 +1,6 @@
 .PHONY: setup db dashboard build migrate migration lint format typecheck check
 
-DASHBOARD := tanuki/plugins/interfaces/dashboard/web
+DASHBOARD := packages/core/tanuki/plugins/interfaces/dashboard/web
 
 setup:
 	uv sync --all-packages --all-extras
@@ -18,10 +18,10 @@ build: dashboard
 	uv build --all-packages
 
 migrate:
-	uv run tanuki-migrate
+	uv run --package tanuki tanuki-migrate
 
 migration:
-	uv run alembic -c tanuki/alembic.ini revision --autogenerate -m "$(message)"
+	uv run --package tanuki alembic -c packages/core/tanuki/alembic.ini revision --autogenerate -m "$(message)"
 
 lint:
 	uv run ruff check .

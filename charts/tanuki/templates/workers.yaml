@@ -1,6 +1,10 @@
 {{- range $worker := .Values.workers }}
 {{- $name := required "worker name is required" $worker.name }}
 {{- $harness := required "worker harness is required" $worker.harness }}
+{{- $placement := default dict $worker.placement }}
+{{- if and (ne $harness "remote") (or (ne (default "local" $placement.environment) "local") (ne (default "local" $placement.workspace) "local") $placement.offline) }}
+{{- fail "native harnesses require a local environment and workspace" }}
+{{- end }}
 {{- $replicas := dig "replicas" 1 $worker }}
 {{- if and (ne $harness "remote") (gt (int $replicas) 1) }}
 {{- fail "native harnesses require one worker per account and persistent session directory" }}
@@ -59,7 +63,7 @@ spec:
             - name: TANUKI_WORKER_MODELS
               value: {{ required "worker models are required" $worker.models | toJson | quote }}
             - name: TANUKI_WORKER_PLACEMENT
-              value: {{ default dict $worker.placement | toJson | quote }}
+              value: {{ $placement | toJson | quote }}
             - name: TANUKI_WORKER_TOKEN
               valueFrom:
                 secretKeyRef:

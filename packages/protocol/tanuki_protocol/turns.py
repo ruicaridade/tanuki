@@ -34,14 +34,6 @@ class HarnessMessage(Schema):
     raw: JsonValue
 
 
-class HarnessState(Schema):
-    harness: str
-    payload: JsonValue
-
-
-type SessionContext = HarnessState | list[JsonValue]
-
-
 class HarnessResult(Schema):
     output: str
     usage: TurnUsage
