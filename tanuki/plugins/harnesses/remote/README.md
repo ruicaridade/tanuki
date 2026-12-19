@@ -18,4 +18,6 @@ A single core replica owns live leases. A completed checkpoint can restore the t
 
 ## Controls
 
-Remote execution rejects unsupported spending limits and withholds tools requiring approval.
+Managed MCP calls can wait for approval within the turn and client deadlines. The PydanticAI worker reserves requests through core. Native workers reject request limits. All workers reject dollar limits until provider-specific pricing is available.
+
+See [worker deployment](../../../../charts/tanuki/README.md) for draining and revoking a worker.

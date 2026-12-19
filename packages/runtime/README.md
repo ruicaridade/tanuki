@@ -49,3 +49,13 @@ TANUKI_WORKER_HARNESS=codex uv run --package tanuki-runtime python -m tanuki_run
 Install Codex on PATH. Use a dedicated CODEX_HOME without extra servers, hooks or plugins. Claude uses the Agent SDK with a strict MCP configuration. Both use the provider's own authentication, so confirm the account and billing method locally. Tanuki never needs a copy of a login token. Keep personal subscription workers limited to their owner. Use credentials authorized for shared automation on hosted workers.
 
 Native sessions store a provider reference. Keep each account on one worker with persistent session storage. Starting a worker on another machine does not migrate provider history. A new assignment gets a temporary bundle of shared, connected and bot skills in precedence order. The worker removes it at turn exit. Native steering is offered at tool boundaries. Native permissions follow each client's capabilities. Codex uses read-only or workspace-write mode and controls shell access separately. The clients can still see their own local configuration. Use trusted local accounts or a separately isolated host. Both native adapters reject a separate Code Interpreter workspace. Remote turns export registered Tanuki tools and skills. Plugin-provided shell credentials and additional third-party MCP servers stay in core.
+
+## Kubernetes
+
+See [deploying workers](../../charts/tanuki/README.md) for scaling, persistent sessions, draining and revocation.
+
+## Telemetry
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` on core. Core traces each harness attempt and each authorized Tanuki tool invocation. It counts them in `tanuki.harness.attempts` and `tanuki.tool.calls` using its own bot and execution context. A checkpoint replay can create another attempt without invoking a tool or consuming more tokens. The generic spans replace PydanticAI’s global auto-instrumentation.
+
+Harnesses return usage in `HarnessResult`. Workers can also send `usage.updated` deltas with the existing execution ID and event sequence. Update core before workers. Core ignores retransmissions, excludes restored responses, and reconciles the deltas with the final total. Core publishes `tanuki.bot.requests`, `tanuki.bot.tokens` and, when supplied, `tanuki.bot.cost` when the attempt exits, including partial usage on failure. These numbers depend on provider reports. Native activity outside Tanuki and unreported consumption are invisible to core. Keep billing reconciliation and budget enforcement separate from telemetry.

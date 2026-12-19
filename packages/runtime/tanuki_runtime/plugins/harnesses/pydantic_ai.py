@@ -5,12 +5,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import override
 
-from pydantic_ai import Agent, RunContext
+from pydantic_ai import Agent, ModelResponse, RunContext, ToolCallPart
 from pydantic_ai.capabilities import AbstractCapability, Caching, WebFetch
 from pydantic_ai.capabilities.abstract import AgentNode, NodeResult
 from pydantic_ai.mcp import MCPToolset
 from pydantic_ai.messages import ModelMessagesTypeAdapter
-from pydantic_ai.models import Model
+from pydantic_ai.models import Model, ModelRequestContext
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import UsageLimits
 from pydantic_ai.workspaces import LocalWorkspaceBackend
@@ -33,6 +33,37 @@ from tanuki_runtime.skills import materialize
 lazy from tanuki_runtime.plugins.workspaces.code_interpreter import Interpreter
 
 type ModelFactory = Callable[[str, str], tuple[Model, ModelSettings]]
+
+
+@dataclass
+class Accounting(AbstractCapability[None]):
+    channel: Channel
+
+    @override
+    async def before_model_request(
+        self, ctx: RunContext[None], request_context: ModelRequestContext
+    ) -> ModelRequestContext:
+        await self.channel.send(kind="request")
+        return request_context
+
+    @override
+    async def after_model_request(
+        self, ctx: RunContext[None], *, request_context: ModelRequestContext, response: ModelResponse
+    ) -> ModelResponse:
+        usage = response.usage
+        await self.channel.send(
+            kind="usage.updated",
+            usage=TurnUsage(
+                requests=1,
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+                cache_read_tokens=usage.cache_read_tokens,
+                cache_write_tokens=usage.cache_write_tokens,
+                tool_calls=sum(isinstance(part, ToolCallPart) for part in response.parts),
+                cost_usd=None,
+            ),
+        )
+        return response
 
 
 @dataclass
@@ -94,6 +125,7 @@ class PydanticHarness(HarnessPlugin):
         if job.output_schema is not None:
             instructions += f"\nReturn only JSON conforming to {json.dumps(job.output_schema)}"
         items = [] if job.isolated else capabilities(channel=channel)
+        items.append(Accounting(channel=channel))
         if job.skills and not job.isolated:
             items.append(
                 Skills(

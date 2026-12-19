@@ -1,3 +1,5 @@
+from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import Field, SecretStr
@@ -17,3 +19,16 @@ class Completion(Schema):
     result: HarnessResult
     position: int
     participants: list[UUID | None]
+
+
+class WorkerUpdate(Schema):
+    state: Literal["ready", "draining", "revoked"]
+
+
+class WorkerDetail(WorkerUpdate):
+    worker: UUID
+    models: frozenset[str]
+    placement: Placement
+    seen: datetime
+    online: bool
+    execution: UUID | None

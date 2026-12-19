@@ -1,0 +1,89 @@
+{{- range $worker := .Values.workers }}
+{{- $name := required "worker name is required" $worker.name }}
+{{- $harness := required "worker harness is required" $worker.harness }}
+{{- $replicas := dig "replicas" 1 $worker }}
+{{- if and (ne $harness "remote") (gt (int $replicas) 1) }}
+{{- fail "native harnesses require one worker per account and persistent session directory" }}
+{{- end }}
+{{- if not (hasPrefix "https://" (required "workers need a core URL" $worker.url)) }}
+{{- fail "workers require an HTTPS core URL" }}
+{{- end }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tanuki.fullname" $ }}-worker-{{ $name }}
+  labels:
+    {{- include "tanuki.commonLabels" $ | nindent 4 }}
+spec:
+  replicas: {{ $replicas }}
+  strategy:
+    type: {{ if eq $harness "remote" }}RollingUpdate{{ else }}Recreate{{ end }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: tanuki-worker
+      app.kubernetes.io/instance: {{ $.Release.Name }}
+      tanuki.worker: {{ $name | quote }}
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: tanuki-worker
+        app.kubernetes.io/instance: {{ $.Release.Name }}
+        tanuki.worker: {{ $name | quote }}
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: {{ default 960 $worker.gracePeriod }}
+      securityContext:
+        {{- toYaml $.Values.podSecurityContext | nindent 8 }}
+      {{- with $worker.serviceAccountName }}
+      serviceAccountName: {{ . }}
+      {{- end }}
+      {{- with $.Values.imagePullSecrets }}
+      imagePullSecrets: {{ toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: worker
+          image: {{ required "worker image is required" $worker.image | quote }}
+          command: ["python", "-m", "tanuki_runtime"]
+          securityContext:
+            {{- toYaml $.Values.securityContext | nindent 12 }}
+          env:
+            - name: HOME
+              value: /home/worker
+            - name: TANUKI_WORKER_WORKSPACE_DIR
+              value: /home/worker/workspaces
+            - name: TANUKI_WORKER_URL
+              value: {{ $worker.url | quote }}
+            - name: TANUKI_WORKER_HARNESS
+              value: {{ $harness | quote }}
+            - name: TANUKI_WORKER_MODELS
+              value: {{ required "worker models are required" $worker.models | toJson | quote }}
+            - name: TANUKI_WORKER_PLACEMENT
+              value: {{ default dict $worker.placement | toJson | quote }}
+            - name: TANUKI_WORKER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "worker token secret is required" $worker.secretName }}
+                  key: token
+            {{- with $worker.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          resources: {{ default dict $worker.resources | toYaml | nindent 12 }}
+          volumeMounts:
+            - name: temporary
+              mountPath: /tmp
+            - name: home
+              mountPath: /home/worker
+      volumes:
+        - name: temporary
+          emptyDir: {}
+        - name: home
+          {{- if $worker.claimName }}
+          persistentVolumeClaim:
+            claimName: {{ $worker.claimName }}
+          {{- else if eq $harness "remote" }}
+          emptyDir: {}
+          {{- else }}
+          {{- fail "native harnesses require a dedicated claimName" }}
+          {{- end }}
+{{- end }}

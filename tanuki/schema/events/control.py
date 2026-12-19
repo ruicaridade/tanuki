@@ -32,3 +32,11 @@ class ApprovalDecided(Event):
     user_id: UUID
     approved: bool
     workflow_id: str
+
+
+class WorkerUpdated(Event):
+    type: ClassVar[str] = "runtime.worker.updated"
+    worker: UUID
+    harness: str
+    user_id: UUID
+    state: str
