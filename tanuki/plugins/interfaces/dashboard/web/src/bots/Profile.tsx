@@ -1,3 +1,5 @@
+import type { Isolation } from '../../sdk/models'
+import { Workers } from './Workers'
 import { profileSection } from './BotSkeleton'
 import { SoulSkeleton } from './EditorSkeleton'
 import { cn } from '@/lib/utils'
@@ -41,6 +43,7 @@ export type ProfileDraft = {
   soul?: string
   model_id?: string
   thinking?: string
+  isolation?: Isolation
   tools?: string[]
 }
 type Props = {
@@ -75,6 +78,9 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
       .replace(/[^a-z0-9]+/g, '_')
       .slice(0, 32)
   const tools = draft?.tools ?? bot?.tools ?? []
+  const harness = (draft?.model_id ?? bot?.model_id ?? workspace.default_model).split(':')[0] ?? ''
+  const remote = ['claude', 'codex', 'remote'].includes(harness) && workspace.plugins.includes(harness)
+  const isolation = draft?.isolation ?? bot?.config.isolation ?? {}
   const update = (changes: ProfileDraft) => onChange({ ...draft, ...changes })
   const save = useMutation({
     mutationFn: async (operation: 'save' | 'delete') => {
@@ -87,11 +93,18 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
           'Start the handle with a letter and use lowercase letters, digits or underscores.',
         )
       }
-      const { thinking, ...fields } = draft ?? {}
+      const { thinking, isolation, ...fields } = draft ?? {}
       return request<SavedProfile>(bot ? botPath(bot) : '/bots', bot ? 'PATCH' : 'POST', {
         ...fields,
         name: bot ? undefined : slug,
-        config: thinking ? { ...bot?.config, thinking } : undefined,
+        config:
+          thinking || isolation
+            ? {
+                ...bot?.config,
+                thinking: thinking ?? bot?.config.thinking,
+                isolation: isolation ?? bot?.config.isolation,
+              }
+            : undefined,
         model_id: bot ? fields.model_id : (fields.model_id ?? workspace.default_model),
       })
     },
@@ -246,6 +259,57 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
             </div>
           </div>
         </section>
+        {(remote ||
+          bot?.config.isolation?.harness === 'isolated' ||
+          !!draft?.isolation ||
+          Object.values(isolation).some((value) => value && value !== 'any')) && (
+          <section className={cn(profileSection, 'border-t pt-6')}>
+            <div>
+              <h3 className="font-semibold">Execution</h3>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                A turn requires a worker that meets every selected condition. Deployment limits always
+                apply.
+              </p>
+            </div>
+            <div className="grid gap-3">
+              {(
+                [
+                  ['harness', 'isolated', 'Isolate the harness'],
+                  ['workspace', 'isolated', 'Run commands in a separate sandbox'],
+                  ['network', 'offline', 'Block network access for commands'],
+                  ['filesystem', 'ephemeral', 'Use a fresh command workspace'],
+                ] as const
+              ).map(([key, value, title]) => (
+                <Label key={key} className="flex gap-2 items-center">
+                  <Checkbox
+                    checked={isolation[key] === value}
+                    onCheckedChange={(checked) =>
+                      update({ isolation: { ...isolation, [key]: checked === true ? value : 'any' } })
+                    }
+                  />
+                  {title}
+                </Label>
+              ))}
+              <Label>
+                Time limit in seconds
+                <Input
+                  type="number"
+                  min={1}
+                  placeholder="Deployment default"
+                  value={isolation.timeout_seconds ?? ''}
+                  onChange={(event) =>
+                    update({
+                      isolation: {
+                        ...isolation,
+                        timeout_seconds: event.target.value ? Number(event.target.value) : null,
+                      },
+                    })
+                  }
+                />
+              </Label>
+            </div>
+          </section>
+        )}
         {(workspace.tools.length > 0 || !!bot?.connections.length) && (
           <section className={cn(profileSection, 'border-t pt-6')}>
             <div>
@@ -296,6 +360,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
           </section>
         )}
       </fieldset>
+      {workspace.user.admin && remote && <Workers harness={harness} />}
       {!locked && bot?.level === Level.Owner && (
         <div className="flex items-center justify-between gap-4 border-t pt-5">
           <Button

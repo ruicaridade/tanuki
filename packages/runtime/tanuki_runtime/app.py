@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import signal
 from abc import ABC, abstractmethod
 from contextlib import suppress
 from http import HTTPStatus
@@ -12,8 +13,8 @@ import httpx2
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from tanuki_protocol.isolation import Placement
-from tanuki_protocol.runtime import Assignment, Receipt, Registration, RuntimeEvent
-from tanuki_protocol.turns import HarnessResult
+from tanuki_protocol.runtime import Assignment, Receipt, Registration, RuntimeEvent, RuntimeEventKind
+from tanuki_protocol.turns import HarnessResult, TurnUsage
 
 lazy from tanuki_runtime.plugins.environments.agentcore import AgentCoreEnvironment
 
@@ -27,7 +28,7 @@ class WorkerSettings(BaseSettings):
     runtime_arn: str | None = None
     url: str
     token: SecretStr = Field(min_length=32)
-    harness: Literal["remote"] = "remote"
+    harness: Literal["remote", "claude", "codex"] = "remote"
     models: frozenset[str] = Field(min_length=1)
 
     @field_validator("url")
@@ -65,11 +66,12 @@ class Channel:
 
     async def send(
         self,
-        kind: Literal["started", "steer", "heartbeat", "failed", "cancelled", "completed"],
+        kind: RuntimeEventKind,
+        usage: TurnUsage | None = None,
         result: HarnessResult | None = None,
     ) -> Receipt:
         async with self.lock:
-            event = RuntimeEvent(kind=kind, result=result, sequence=self.sequence + 1)
+            event = RuntimeEvent(kind=kind, usage=usage, result=result, sequence=self.sequence + 1)
             for delay in (0, 0.25, 1, 2):
                 await asyncio.sleep(delay)
                 try:
@@ -160,8 +162,17 @@ class Worker:
 
     async def serve(self) -> None:
         url = f"{self.settings.url}/plugins/{self.registration.harness}/"
+        draining = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        loop.add_signal_handler(signal.SIGTERM, draining.set)
+        try:
+            await self.listen(url=url, draining=draining)
+        finally:
+            loop.remove_signal_handler(signal.SIGTERM)
+
+    async def listen(self, url: str, draining: asyncio.Event) -> None:
         async with httpx2.AsyncClient(base_url=url, timeout=30, trust_env=False) as client:
-            while True:
+            while not draining.is_set():
                 try:
                     await self.once(client=client)
                 except Exception as error:

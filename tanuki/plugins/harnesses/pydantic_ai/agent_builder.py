@@ -24,7 +24,6 @@ from tanuki.plugins.harnesses.pydantic_ai.model import BotModel
 from tanuki.plugins.harnesses.pydantic_ai.skill_workspace import SkillWorkspace
 from tanuki.plugins.harnesses.pydantic_ai.steering import Steering
 from tanuki.plugins.harnesses.pydantic_ai.toolbox import toolsets
-from tanuki.plugins.harnesses.pydantic_ai.usage import UsageMeter
 from tanuki.schema.bot import BotBuiltinTool
 
 RESERVED_SKILL_NAMES = frozenset(
@@ -42,18 +41,15 @@ FILE_TOOLS = {
 }
 
 
-def build_agent(
-    turn: HarnessTurn, selected: BotModel, meter: UsageMeter, live_usage: UsageMeter
-) -> Agent[None, str]:
+def build_agent(turn: HarnessTurn, selected: BotModel) -> Agent[None, str]:
     if turn.steer is None:
         raise PluginRegistrationError("conversation requires steering")
     return Agent[None, str](
-        model=CheckpointModel(wrapped=selected.model, journal=turn.journal, live_usage=live_usage),
+        model=CheckpointModel(wrapped=selected.model, turn=turn),
         model_settings=selected.settings,
         instructions=turn.instructions,
         toolsets=toolsets(turn=turn),
         capabilities=[
-            meter,
             Steering(steer=turn.steer),
             CheckpointTools(
                 journal=turn.journal,
