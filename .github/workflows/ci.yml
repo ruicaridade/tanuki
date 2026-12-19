@@ -44,9 +44,9 @@ jobs:
 
       - run: uv sync --locked --all-packages --all-extras
 
-      - run: npm ci --prefix tanuki/plugins/interfaces/dashboard/web
+      - run: npm ci --prefix packages/core/tanuki/plugins/interfaces/dashboard/web
 
-      - run: npm run --prefix tanuki/plugins/interfaces/dashboard/web check
+      - run: npm run --prefix packages/core/tanuki/plugins/interfaces/dashboard/web check
 
       - run: uv run --frozen ruff check --output-format=github .
 
@@ -65,11 +65,11 @@ jobs:
       - name: Set the package version
         id: version
         run: |
-          base=$(uv version --short)
+          base=$(uv version --package tanuki --short)
           git merge-base --is-ancestor "v$base" HEAD
           patch=$(git rev-list --first-parent --count "v$base..HEAD")
           version="${base%.*}.$patch"
-          uv version --frozen "$version"
+          uv version --frozen --package tanuki "$version"
           uv version --frozen --package tanuki-runtime "$version"
           uv version --frozen --package tanuki-protocol "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"

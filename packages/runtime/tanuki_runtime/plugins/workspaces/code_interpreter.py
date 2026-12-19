@@ -5,6 +5,7 @@ import re
 import shlex
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager, suppress
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 from uuid import uuid7
 
@@ -21,13 +22,14 @@ from pydantic_ai.workspaces import (
     WorkspaceUnavailableError,
 )
 
-from tanuki_runtime.plugins.workspaces.local import WorkspacePlugin
+from tanuki_runtime.plugins.workspaces.base import WorkspacePlugin
 
 if TYPE_CHECKING:
     from types_aiobotocore_bedrock_agentcore import BedrockAgentCoreClient
     from types_aiobotocore_bedrock_agentcore.type_defs import CodeInterpreterResultTypeDef
 
 PROVIDER = "agentcore-code-interpreter"
+OFFLINE_INTERPRETER = "aws.codeinterpreter.v1"
 WORKING_DIR = "/opt/amazon/genesis1p-tools/var"
 MISSING_RESOURCE = "ResourceNotFoundException"
 READY = "READY"
@@ -260,9 +262,15 @@ def _result_text(result: CodeInterpreterResultTypeDef) -> str:
     return "\n".join([*streams, *content])
 
 
-class Interpreter(WorkspacePlugin):
-    def __init__(self, identifier: str) -> None:
-        self.identifier = identifier
+@dataclass(frozen=True, kw_only=True)
+class CodeInterpreter(WorkspacePlugin):
+    kind = "code_interpreter"
+    identifier: str = OFFLINE_INTERPRETER
+
+    @property
+    @override
+    def offline(self) -> bool:
+        return self.identifier == OFFLINE_INTERPRETER
 
     @asynccontextmanager
     @override

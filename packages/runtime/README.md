@@ -1,10 +1,10 @@
 # Tanuki runtime
 
-Workers connect outbound to the [remote harness](../../tanuki/plugins/harnesses/remote/README.md) in core. Run the commands below from the repository root.
+Workers connect outbound to the [remote harness](../core/tanuki/plugins/harnesses/remote/README.md) in core. Run the commands below from the repository root.
 
 ## Standalone PydanticAI
 
-Core and the worker are independent applications. The root distribution keeps its existing name and import paths. Both applications depend on `tanuki-protocol`. Install the matching protocol wheel alongside each application when using release artifacts.
+Core and the worker are independent applications. Both applications depend on `tanuki-protocol`. Install the matching protocol wheel alongside each application when using release artifacts.
 
 ```python
 from os import environ
@@ -25,7 +25,7 @@ app.register(
 api = app.api()
 ```
 
-Set `TANUKI_WORKER_URL` to the core origin, `TANUKI_WORKER_TOKEN` to the matching secret and `TANUKI_WORKER_MODELS` to a JSON array of model IDs. Give only the worker the AWS credentials and region needed for inference. Run `uv run --package tanuki-runtime --extra pydantic-ai --extra bedrock python -m tanuki_runtime`. Select `remote:<model-id>` for a new conversation. A consuming application can instead pass a model factory to `PydanticHarness` to customize model settings by ID and thinking level. Existing in-process harnesses remain available during migration. Start a new conversation when switching harnesses.
+Set `TANUKI_WORKER_URL` to the core origin, `TANUKI_WORKER_TOKEN` to the matching secret and `TANUKI_WORKER_MODELS` to a JSON array of model IDs. Give only the worker the AWS credentials and region needed for inference. Run `uv run --package tanuki-runtime --extra pydantic-ai --extra bedrock python -m tanuki_runtime`. Select `remote:<model-id>` for a new conversation. A consuming application can instead pass a model factory to `PydanticHarness` to customize model settings by ID and thinking level. For Bedrock, pass `BedrockChoice` entries to `BedrockModels(choices=..., provider=...)` to map thinking levels to provider request fields and model profiles. The default worker uses the provider defaults. Set `TANUKI_BEDROCK_READ_TIMEOUT` to change the default read timeout of 900 seconds. Start a new conversation when switching harnesses.
 
 ## Isolation
 
@@ -33,7 +33,65 @@ Set a deployment floor with `RemoteHarness(minimum=..., pool=..., additional=...
 
 Assign each trusted pool its own token and exact placement. Set the same JSON in `TANUKI_WORKER_PLACEMENT`, for example `{"environment":"agentcore","workspace":"code_interpreter","offline":true}`. The default is local for both. The pool credential is the trust boundary. Core rejects claims that differ from the configured placement. The shortest applicable deadline wins. Local workspaces persist under the worker's workspace directory. The built-in Code Interpreter opens a fresh session and closes it on exit.
 
-Install the worker's `agentcore`, `pydantic-ai` and model extras for AWS. Deploy `tanuki_runtime.host.application(base_url="https://core.example/plugins/remote/", harness=harness)` behind AgentCore Runtime's authenticated HTTP invocation endpoint on port 8080. Keep the host private. Set `TANUKI_WORKER_RUNTIME_ARN` on the dispatching worker. Each execution uses a separate runtime session. The host receives the assignment lease only. For offline workflow steps opt in on the host with `workflow=Interpreter(identifier="aws.codeinterpreter.v1")`, then configure `CodeInterpreterPlugin(workflow_code=True, workflow_runtime_arn=arn)` in core. The workflow policy and size checks remain in core.
+## Runtime plugins
+
+A worker polls Core and hands each assignment to its configured environment. The command line selects the plugins from worker settings. A consuming application can also construct them directly.
+
+```python
+from pathlib import Path
+
+from tanuki_runtime.app import Worker, WorkerSettings
+from tanuki_runtime.plugins.environments.local import LocalRuntime
+from tanuki_runtime.plugins.harnesses.codex import Codex
+
+settings = WorkerSettings(harness="codex")
+runtime = LocalRuntime(harness=Codex(root=Path("workspaces/codex")))
+worker = Worker(settings=settings, runtime=runtime)
+```
+
+Run `await worker.serve()` in your async entry point. The worker checks the configured harness and placement before polling. Claude and Codex require a local environment and a local workspace. They use the filesystem of the worker process, which can run on a trusted host. Core rejects incompatible native pools at startup.
+
+PydanticAI accepts a model factory and a workspace plugin. Choose the workspace at construction time. The worker opens it only for turns with file or shell tools.
+
+```python
+from pathlib import Path
+
+from pydantic_ai.providers.bedrock import BedrockProvider
+
+from tanuki_runtime.plugins.environments.local import LocalRuntime
+from tanuki_runtime.plugins.harnesses.pydantic_ai import PydanticHarness
+from tanuki_runtime.plugins.models.bedrock import BedrockModels
+from tanuki_runtime.plugins.workspaces.local import LocalWorkspace
+
+models = BedrockModels(provider=BedrockProvider())
+runtime = LocalRuntime(
+    harness=PydanticHarness(
+        model=models.select,
+        workspace=LocalWorkspace(root=Path("workspaces/bedrock")),
+    )
+)
+```
+
+## AgentCore Runtime
+
+The dispatcher and host run in separate processes. Install the `agentcore` extra on the dispatcher and configure `TANUKI_WORKER_HARNESS=remote`, an AgentCore placement and `TANUKI_WORKER_RUNTIME_ARN`. The command line builds an `AgentCoreDispatcher(arn=...)` and skips model and harness initialization. Give the dispatcher permission to invoke its runtime. Keep model credentials on the host.
+
+The host accepts only subclasses of `PortableHarness`. Native harnesses cannot run there. Install `agentcore`, `pydantic-ai` and the provider extra on the host. For a Code Interpreter workspace, use the following application with the placement shown above.
+
+```python
+from pydantic_ai.providers.bedrock import BedrockProvider
+
+from tanuki_runtime.plugins.environments.agentcore.host import AgentCoreHost
+from tanuki_runtime.plugins.harnesses.pydantic_ai import PydanticHarness
+from tanuki_runtime.plugins.models.bedrock import BedrockModels
+from tanuki_runtime.plugins.workspaces.code_interpreter import CodeInterpreter
+
+models = BedrockModels(provider=BedrockProvider())
+host = AgentCoreHost(harness=PydanticHarness(model=models.select, workspace=CodeInterpreter()))
+app = host.application(base_url="https://core.example/plugins/remote/")
+```
+
+Deploy the application behind AgentCore Runtime's authenticated HTTP invocation endpoint on port 8080. Keep the host private. Each execution uses a separate runtime session. The host receives the execution lease and checks the assignment against its workspace before running the harness. For offline workflow steps opt in separately with `host.application(base_url=..., workflow=CodeInterpreter())`, then configure `CodeInterpreterPlugin(workflow_code=True, workflow_runtime_arn=arn)` in Core. The workflow policy and size checks remain in Core.
 
 ## Claude Code and Codex workers
 
@@ -48,7 +106,7 @@ TANUKI_WORKER_HARNESS=codex uv run --package tanuki-runtime python -m tanuki_run
 
 Install Codex on PATH. Use a dedicated CODEX_HOME without extra servers, hooks or plugins. Claude uses the Agent SDK with a strict MCP configuration. Both use the provider's own authentication, so confirm the account and billing method locally. Tanuki never needs a copy of a login token. Keep personal subscription workers limited to their owner. Use credentials authorized for shared automation on hosted workers.
 
-Native sessions store a provider reference. Keep each account on one worker with persistent session storage. Starting a worker on another machine does not migrate provider history. A new assignment gets a temporary bundle of shared, connected and bot skills in precedence order. The worker removes it at turn exit. Native steering is offered at tool boundaries. Native permissions follow each client's capabilities. Codex uses read-only or workspace-write mode and controls shell access separately. The clients can still see their own local configuration. Use trusted local accounts or a separately isolated host. Both native adapters reject a separate Code Interpreter workspace. Remote turns export registered Tanuki tools and skills. Plugin-provided shell credentials and additional third-party MCP servers stay in core.
+Native sessions store a provider reference. Keep each account on one worker with persistent session storage. Starting a worker on another machine does not migrate provider history. A new assignment gets a temporary bundle of shared, connected and bot skills in precedence order. The worker removes it at turn exit. Native steering is offered at tool boundaries. Native permissions follow each client's capabilities. Codex uses read-only or workspace-write mode and controls shell access separately. The clients can still see their own local configuration. Use trusted local accounts or a separately isolated host. Both native adapters reject a separate Code Interpreter workspace. Remote turns export registered Tanuki tools and skills. Core forwards authorized calls to [upstream MCP servers](../core/tanuki/plugins/README.md#tool-permissions). Their credentials and plugin shell secrets stay in Core. Core has no access to the worker filesystem.
 
 ## Kubernetes
 

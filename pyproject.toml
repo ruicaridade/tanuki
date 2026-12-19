@@ -1,105 +1,3 @@
-[project]
-name = "tanuki"
-description = "A Python framework for building AI bots with plugins and durable workflows"
-version = "0.1.0"
-requires-python = ">=3.15"
-dependencies = [
-  "aiohttp>=3.14.5",
-  "alembic>=1.20",
-  "anyio>=4.10",
-  "asyncpg>=0.32.0",
-  "cryptography>=51.0.1",
-  "dbos>=3.7.0",
-  "fastapi>=0.165",
-  "httpx2>=2.18",
-  "jinja2>=3.1.6",
-  "opentelemetry-api>=1.45.3",
-  "opentelemetry-exporter-otlp-proto-http>=1.45.3",
-  "opentelemetry-sdk>=1.45.3",
-  "pydantic>=2.12",
-  "pydantic-settings>=2.16",
-  "pyyaml>=6.0",
-  "resvg-py>=0.5.0",
-  "sqlalchemy[asyncio]>=2.1",
-  "tanuki-protocol",
-  "uvicorn[standard]>=0.55",
-]
-
-[project.scripts]
-tanuki-migrate = "tanuki.lib.migrations:migrate"
-
-[project.entry-points."tanuki.plugins"]
-activity = "tanuki.plugins.interfaces.activity.plugin:ActivityPlugin"
-browser = "tanuki.plugins.capabilities.browser.plugin:BrowserPlugin"
-chat = "tanuki.plugins.interfaces.chat.plugin:ChatPlugin"
-code_interpreter = "tanuki.plugins.infrastructure.code_interpreter.plugin:CodeInterpreterPlugin"
-dashboard = "tanuki.plugins.interfaces.dashboard.plugin:DashboardPlugin"
-datadog = "tanuki.plugins.integrations.datadog.plugin:DatadogPlugin"
-github = "tanuki.plugins.integrations.github.plugin:GithubPlugin"
-google_drive = "tanuki.plugins.integrations.google_drive.plugin:GoogleDrivePlugin"
-linear = "tanuki.plugins.integrations.linear.plugin:LinearPlugin"
-memory = "tanuki.plugins.capabilities.memory.plugin:MemoryPlugin"
-outcomes = "tanuki.plugins.automation.outcomes.plugin:OutcomesPlugin"
-pydantic_ai = "tanuki.plugins.harnesses.pydantic_ai.plugin:PydanticAIPlugin"
-oidc = "tanuki.plugins.identity.oidc.plugin:OidcPlugin"
-schedules = "tanuki.plugins.automation.schedules.plugin:SchedulesPlugin"
-sentry = "tanuki.plugins.integrations.sentry.plugin:SentryPlugin"
-skill_packages = "tanuki.plugins.capabilities.skill_packages.plugin:SkillPackagesPlugin"
-slack = "tanuki.plugins.integrations.slack.plugin:SlackPlugin"
-workflows = "tanuki.plugins.automation.workflows.plugin:WorkflowsPlugin"
-
-[project.optional-dependencies]
-bedrock = [
-  "pydantic-ai-slim[bedrock]>=2.79",
-  "tanuki[pydantic-ai]",
-]
-code-interpreter = [
-  "aiobotocore>=3.10",
-]
-browser = [
-  "aiobotocore>=3.10",
-  "playwright>=1.65.3",
-]
-oidc = [
-  "pyjwt[crypto]>=2.10",
-]
-aws = [
-  "aiobotocore>=3.10",
-]
-datadog = [
-    "httpx2>=2.18",
-]
-github = [
-    "httpx2>=2.18",
-    "pyjwt[crypto]>=2.10",
-]
-google-drive = [
-    "defusedxml>=0.7",
-    "httpx2>=2.18",
-    "pyjwt[crypto]>=2.10",
-    "pypdf>=7.3.1",
-]
-linear = [
-    "httpx2>=2.18",
-]
-slack = [
-    "slack-sdk>=3.49.0",
-]
-archive = [
-    "aiobotocore>=3.10",
-]
-schedules = [
-    "croniter>=7.0.0",
-    "tzdata>=2026.6",
-]
-cloudflare-access = [
-    "pyjwt[crypto]>=2.10",
-]
-pydantic-ai = [
-    "pydantic-ai-harness>=0.79",
-    "pydantic-ai-slim[mcp,web-fetch]>=2.79",
-]
-
 [dependency-groups]
 dev = [
   "pillow>=13.0.0",
@@ -111,21 +9,8 @@ dev = [
   "types-pyyaml",
 ]
 
-[build-system]
-requires = ["uv_build>=0.13,<0.14"]
-build-backend = "uv_build"
-
 [tool.uv]
 exclude-newer = "1 day"
-
-[tool.uv.build-backend]
-module-root = ""
-source-exclude = ["tanuki/plugins/interfaces/dashboard/web/node_modules/**"]
-wheel-exclude = ["tanuki/plugins/interfaces/dashboard/web/**", "tanuki/plugins/*/*/dashboard/**"]
-
-[tool.uv.sources]
-tanuki = { workspace = true }
-tanuki-protocol = { workspace = true }
 
 [tool.ruff]
 line-length = 110
@@ -139,7 +24,7 @@ select = [
 ignore = ["PLR0913"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["tanuki"]
+known-first-party = ["tanuki", "tanuki_protocol", "tanuki_runtime"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
@@ -152,12 +37,12 @@ ban-relative-imports = "all"
 "tanuki.lib.state".msg = "Keep application state at the HTTP boundary."
 
 [tool.ruff.lint.per-file-ignores]
-"!tanuki/{services/**,tools/**,proto.py,plugins/*/*/service.py,plugins/*/*/proto.py,plugins/*/*/tools.py}" = ["TID251"]
-"tanuki/migrations/env.py" = ["E402"]
-"tanuki/migrations/versions/*.py" = ["ERA001"]
-"tanuki/routers/*.py" = ["FAST003"]
-"tanuki/plugins/*/*/router.py" = ["FAST003"]
-"tanuki/lib/hooks.py" = ["N818"]
+"!packages/core/tanuki/{services/**,tools/**,proto.py,plugins/*/*/service.py,plugins/*/*/proto.py,plugins/*/*/tools.py}" = ["TID251"]
+"packages/core/tanuki/migrations/env.py" = ["E402"]
+"packages/core/tanuki/migrations/versions/*.py" = ["ERA001"]
+"packages/core/tanuki/routers/*.py" = ["FAST003"]
+"packages/core/tanuki/plugins/*/*/router.py" = ["FAST003"]
+"packages/core/tanuki/lib/hooks.py" = ["N818"]
 "scripts/*.py" = ["E501"]
 
 [tool.ty.environment]
@@ -167,7 +52,7 @@ python-version = "3.15"
 all = "error"
 
 [[tool.ty.overrides]]
-include = ["tanuki/models/**", "tanuki/plugins/*/*/models.py"]
+include = ["packages/core/tanuki/models/**", "packages/core/tanuki/plugins/*/*/models.py"]
 
 [tool.ty.overrides.rules]
 unsound-assignment = "ignore"

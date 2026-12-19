@@ -1,3 +1,4 @@
+from enum import StrEnum
 from typing import Literal
 from uuid import UUID
 
@@ -5,6 +6,11 @@ from pydantic import Field, JsonValue, model_validator
 
 from tanuki_protocol.isolation import Placement
 from tanuki_protocol.turns import HarnessResult, Schema, TurnUsage
+
+
+class BotThinking(StrEnum):
+    FAST = "fast"
+    DEEP = "deep"
 
 
 class Registration(Schema):
@@ -26,7 +32,7 @@ class Assignment(Schema):
     instructions: str
     text: str
     state: JsonValue
-    thinking: str
+    thinking: BotThinking
     builtin_tools: frozenset[str]
     isolated: bool
     output_schema: dict[str, JsonValue] | None

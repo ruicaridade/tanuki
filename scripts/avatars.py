@@ -507,7 +507,9 @@ def extras() -> dict[str, str]:
 
 def main() -> None:
     root = (
-        Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[1] / "tanuki" / "avatars"
+        Path(sys.argv[1])
+        if len(sys.argv) > 1
+        else Path(__file__).resolve().parents[1] / "packages" / "core" / "tanuki" / "avatars"
     )
     for folder, parts in (
         ("backgrounds", backgrounds()),

@@ -5,31 +5,38 @@ from abc import ABC, abstractmethod
 from contextlib import suppress
 from http import HTTPStatus
 from pathlib import Path
-from typing import Literal, override
+from typing import Literal, Self
 from urllib.parse import urlparse
 from uuid import uuid4
 
 import httpx2
-from pydantic import Field, SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
 from tanuki_protocol.isolation import Placement
 from tanuki_protocol.runtime import Assignment, Receipt, Registration, RuntimeEvent, RuntimeEventKind
 from tanuki_protocol.turns import HarnessResult, TurnUsage
-
-lazy from tanuki_runtime.plugins.environments.agentcore import AgentCoreEnvironment
 
 logger = logging.getLogger(__name__)
 
 
 class WorkerSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="TANUKI_WORKER_")
+    model_config = SettingsConfigDict(env_prefix="TANUKI_WORKER_", frozen=True)
     placement: Placement = Placement()
     workspace_dir: Path = Path("workspaces")
-    runtime_arn: str | None = None
+    runtime_arn: str | None = Field(default=None, min_length=1, pattern=r"^\S+$")
     url: str
     token: SecretStr = Field(min_length=32)
     harness: Literal["remote", "claude", "codex"] = "remote"
     models: frozenset[str] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_placement(self) -> Self:
+        if self.harness != "remote" and self.placement != Placement():
+            raise ValueError("Claude and Codex require a local environment and workspace")
+        if (self.placement.environment == "agentcore") != (self.runtime_arn is not None):
+            raise ValueError("AgentCore requires a runtime ARN and local workers must omit it")
+        return self
 
     @field_validator("url")
     @classmethod
@@ -95,35 +102,20 @@ class Channel:
             await self.send(kind="heartbeat")
 
 
-class HarnessPlugin(ABC):
-    @abstractmethod
-    async def run(self, channel: Channel) -> HarnessResult: ...
-
-
 class EnvironmentPlugin(ABC):
     @abstractmethod
-    async def execute(self, channel: Channel, harness: HarnessPlugin) -> HarnessResult: ...
+    def validate(self, settings: WorkerSettings) -> None: ...
 
-
-class LocalEnvironment(EnvironmentPlugin):
-    @override
-    async def execute(self, channel: Channel, harness: HarnessPlugin) -> HarnessResult:
-        async with asyncio.TaskGroup() as group:
-            monitor = group.create_task(channel.monitor())
-            result = await harness.run(channel=channel)
-            monitor.cancel()
-        return result
+    @abstractmethod
+    async def execute(self, channel: Channel) -> HarnessResult: ...
 
 
 class Worker:
-    def __init__(self, *, settings: WorkerSettings, harness: HarnessPlugin) -> None:
+    def __init__(self, *, settings: WorkerSettings, runtime: EnvironmentPlugin) -> None:
+        runtime.validate(settings=settings)
+
         self.settings = settings
-        self.harness = harness
-        self.environment: EnvironmentPlugin = LocalEnvironment()
-        if settings.placement.environment == "agentcore":
-            if settings.runtime_arn is None:
-                raise ValueError("AgentCore requires a runtime ARN")
-            self.environment = AgentCoreEnvironment(arn=settings.runtime_arn)
+        self.runtime = runtime
         self.registration = Registration(
             version=1,
             placement=settings.placement,
@@ -150,7 +142,7 @@ class Worker:
         await channel.send(kind="started")
         try:
             async with asyncio.timeout(assignment.timeout):
-                result = await self.environment.execute(channel=channel, harness=self.harness)
+                result = await self.runtime.execute(channel=channel)
         except (Exception, asyncio.CancelledError) as error:
             with suppress(Exception):
                 await channel.send(

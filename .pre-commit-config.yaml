@@ -51,6 +51,6 @@ repos:
         name: alembic check
         entry: scripts/check-migrations
         language: system
-        files: ^tanuki/
+        files: ^packages/core/tanuki/
         pass_filenames: false
         stages: [pre-push]

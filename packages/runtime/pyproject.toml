@@ -11,7 +11,7 @@ dependencies = [
 
 [project.optional-dependencies]
 pydantic-ai = [
-    "pydantic-ai-harness>=0.79",
+    "pydantic-ai-harness[skills]>=0.79",
     "pydantic-ai-slim[mcp,web-fetch]>=2.79",
 ]
 bedrock = [

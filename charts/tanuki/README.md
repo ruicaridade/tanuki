@@ -1,6 +1,6 @@
 # Deploying Tanuki workers
 
-Keep core at one replica. Configure [worker pools](../../tanuki/plugins/harnesses/remote/README.md) in the consuming application. The Helm chart accepts independent worker deployments, each with a dedicated image, existing token Secret and optional service account. The Secret must have a `token` key matching that pool. Workers receive no core database configuration. Publish the worker routes over a trusted HTTPS path that supports long polling. Allow the worker to reach core through your ingress and network policy.
+Keep core at one replica. Configure [worker pools](../../packages/core/tanuki/plugins/harnesses/remote/README.md) in the consuming application. The Helm chart accepts independent worker deployments, each with a dedicated image, existing token Secret and optional service account. The Secret must have a `token` key matching that pool. Workers receive no core database configuration. Publish the worker routes over a trusted HTTPS path that supports long polling. Allow the worker to reach core through your ingress and network policy.
 
 ```yaml
 workers:
@@ -16,6 +16,8 @@ workers:
       workspace: code_interpreter
       offline: true
 ```
+
+Set `harness: remote` and `placement.environment: agentcore` to run a dispatcher. Supply `TANUKI_WORKER_RUNTIME_ARN` through the worker's `env`. Deploy the [host](../../packages/runtime/README.md#agentcore-runtime) separately with a portable harness and matching workspace. Claude and Codex require local execution and local workspaces.
 
 Install the matching runtime extras in the image. Use a separate existing volume named by `claimName` for each native account. Keep a single replica for native clients or persistent local directories. Scale independent PydanticAI workers with disposable workspaces. Administrative controls are on the bot profile for the selected harness. Each process has one slot. Drain stops new claims and leaves the current turn running. Wait for it to finish before upgrading. SIGTERM also stops polling after the current request. Set `gracePeriod` above the longest turn plus the claim timeout.
 
