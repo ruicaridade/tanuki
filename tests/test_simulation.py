@@ -2,7 +2,7 @@ from typing import override
 from unittest import TestCase
 from uuid import uuid7
 
-from tanuki.plugins.workflows.schema import (
+from tanuki.plugins.automation.workflows.schema import (
     AgentStep,
     ConnectionCondition,
     EventMessageCreate,
@@ -15,7 +15,7 @@ from tanuki.plugins.workflows.schema import (
     TriggerStep,
     WorkflowGraph,
 )
-from tanuki.plugins.workflows.simulation import simulate
+from tanuki.plugins.automation.workflows.simulation import simulate
 from tanuki.schema.subscription import SubscriptionFilter
 
 

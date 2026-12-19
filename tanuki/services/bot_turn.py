@@ -1,21 +1,25 @@
+from collections.abc import Sequence
 from dataclasses import replace
+from pathlib import Path
 from typing import override
 
-from pydantic_ai import Agent
-from pydantic_ai.exceptions import UnexpectedModelBehavior
-from pydantic_ai.usage import UsageLimits
 from sqlalchemy.ext.asyncio import AsyncSession
+from tanuki_protocol.isolation import Placement
 
-from tanuki.errors.bot import StructuredOutputError
-from tanuki.errors.session import SessionConflictError
-from tanuki.lib.checkpoints import CheckpointModel, TurnJournal
+from tanuki.errors.harness import HarnessRequestError
+from tanuki.errors.plugin import PluginEnvironmentConflictError
+from tanuki.errors.session import SessionConflictError, SessionHarnessConflictError
+from tanuki.lib.checkpoints import TurnJournal
+from tanuki.lib.harness import HarnessTurn
 from tanuki.lib.model_catalog import ModelCatalog
-from tanuki.lib.models import BotModel
-from tanuki.lib.steering import Steer
-from tanuki.lib.usage import UsageMeter, record_usage
+from tanuki.lib.plugin import Plugin, PluginTurn
+from tanuki.lib.prompts import BOT_TEMPLATE, render
+from tanuki.lib.skills import SKILL_NAMES
+from tanuki.lib.steering import Steer, checkpoint_steering
+from tanuki.lib.usage import run_harness
 from tanuki.models.session import BotSession
 from tanuki.proto import (
-    AgentBuilderProtocol,
+    BotAccessProtocol,
     BotSkillProtocol,
     BotTurnProtocol,
     ConnectionResolverProtocol,
@@ -23,10 +27,12 @@ from tanuki.proto import (
     WorkspaceProtocol,
 )
 from tanuki.queries import session as sessions
-from tanuki.schema.base import Schema
+from tanuki.schema.bot import BotBuiltinTool
 from tanuki.schema.events.base import Conversational
+from tanuki.schema.harness import HarnessResult, HarnessState
 from tanuki.schema.turn import TurnReply, parse_turn_reply
-from tanuki.tools.base import ToolContext
+from tanuki.tools.base import Tool, ToolContext
+from tanuki.tools.toolbox import ToolRegistry
 
 
 class BotTurnService(BotTurnProtocol):
@@ -34,7 +40,9 @@ class BotTurnService(BotTurnProtocol):
         self,
         *,
         db: AsyncSession,
-        agents: AgentBuilderProtocol,
+        tools: list[Tool],
+        access: BotAccessProtocol,
+        skill_directories: Sequence[Path],
         models: ModelCatalog,
         workspace: WorkspaceProtocol,
         plugins: TurnPluginsProtocol,
@@ -44,7 +52,9 @@ class BotTurnService(BotTurnProtocol):
         request_limit: int,
     ) -> None:
         self.db = db
-        self.agents = agents
+        self.tools = tools
+        self.access = access
+        self.skill_directories = skill_directories
         self.models = models
         self.workspace = workspace
         self.plugins = plugins
@@ -57,70 +67,43 @@ class BotTurnService(BotTurnProtocol):
     async def take_turn(
         self, context: ToolContext, system_context: str | None, text: str, steer: Steer, journal: TurnJournal
     ) -> TurnReply:
-        model_id = context.bot.model_id
-        if isinstance(context.origin, Conversational) and context.origin.isolated:
-            model_id = context.origin.isolated_model_id or model_id
-        selected = self.models.model(bot=context.bot, model_id=model_id)
-        meter = UsageMeter(price=selected.price)
-        live_usage = UsageMeter(price=selected.price)
-
-        try:
-            output = await self._run(
-                context=context,
-                system_context=system_context,
-                text=text,
-                steer=steer,
-                selected=selected,
-                meter=meter,
-                live_usage=live_usage,
-                journal=journal,
-            )
-        finally:
-            record_usage(
-                bot=context.bot, model_id=model_id, plugin=context.origin_plugin, usage=live_usage.usage()
-            )
-
-        return parse_turn_reply(text=output, usage=meter.usage())
-
-    async def _run(
-        self,
-        *,
-        context: ToolContext,
-        system_context: str | None,
-        text: str,
-        steer: Steer,
-        selected: BotModel,
-        meter: UsageMeter,
-        live_usage: UsageMeter,
-        journal: TurnJournal,
-    ) -> str:
-        bot = context.bot
-        if isinstance(context.origin, Conversational) and context.origin.isolated:
-            output_type = context.origin.isolated_output_type
-            isolated = Agent[None, str | Schema](
-                output_type=output_type or str,
-                retries=0,
-                model=CheckpointModel(wrapped=selected.model, journal=journal, live_usage=live_usage),
-                model_settings=selected.settings,
-                instructions=system_context or "",
-                capabilities=[meter],
-            )
-            try:
-                response = await isolated.run(
-                    user_prompt=text, usage_limits=UsageLimits(request_limit=1), timeout=self.turn_timeout
+        origin = context.origin
+        if isinstance(origin, Conversational) and origin.isolated:
+            model = self.models.get(model_id=origin.isolated_model_id or context.bot.model_id)
+            result = await self._execute(
+                turn=HarnessTurn(
+                    context=context,
+                    model=model,
+                    instructions=system_context or "",
+                    text=text,
+                    journal=journal,
+                    timeout=self.turn_timeout,
+                    request_limit=1,
+                    isolated=True,
+                    output_type=origin.isolated_output_type,
                 )
-            except UnexpectedModelBehavior as error:
-                if output_type is None:
-                    raise
-                journal.check_replay()
-                raise StructuredOutputError(usage=meter.usage()) from error
-            journal.check_replay()
-            return response.output if isinstance(response.output, str) else response.output.model_dump_json()
+            )
+            return parse_turn_reply(text=result.output, usage=result.usage)
 
+        bot = context.bot
+        model = self.models.get(model_id=bot.model_id)
         session = await self._open_session(context=context)
-        working = self.agents.needs_workspace(bot=bot)
+        if isinstance(session.context, HarnessState):
+            if session.context.harness != model.harness.name:
+                raise SessionHarnessConflictError()
+            state = session.context.payload
+        elif session.context and not model.harness.accepts_legacy_history:
+            raise SessionHarnessConflictError()
+        else:
+            state = session.context or None
+
+        working = not model.harness.manages_workspace and any(
+            tool in bot.config.builtin_tools
+            for tool in (BotBuiltinTool.SHELL, BotBuiltinTool.READ, BotBuiltinTool.WRITE, BotBuiltinTool.EDIT)
+        )
         workspace = await self.workspace.attach(workspace_id=session.workspace_id) if working else None
-        context = replace(context, workspace=workspace)
+        if workspace is not None:
+            context = replace(context, workspace=model.harness.files(backend=workspace))
 
         async def save_workspace() -> None:
             if workspace is None:
@@ -140,43 +123,69 @@ class BotTurnService(BotTurnProtocol):
             plugins,
             turns,
         ):
-            agent = self.agents.build(
+            environment, secrets = _environment(plugins=plugins, turns=turns)
+            instructions = render(
+                template=BOT_TEMPLATE,
+                bot=bot,
+                context=system_context,
+                humanizer="humanizer" if "humanizer" in SKILL_NAMES else None,
+                workspace=self.workspace.facts() if workspace is not None else [],
+                plugins=[turn.instructions for turn in turns if turn.instructions is not None],
+            )
+            request = HarnessTurn(
                 context=context,
-                selected=selected,
-                system_context=system_context,
-                plugins=plugins,
-                turns=turns,
-                library=library,
-                meter=meter,
-                live_usage=live_usage,
-                steer=steer,
+                model=model,
+                instructions=instructions,
+                text=text,
                 journal=journal,
+                timeout=self.turn_timeout,
+                request_limit=self.request_limit,
+                steer=checkpoint_steering(steer=steer, journal=journal, participants=context.participants),
+                state=state,
+                workspace=workspace,
+                tools=tuple(
+                    ToolRegistry(
+                        tools=[*self.tools, *(tool for turn in turns for tool in turn.tools)],
+                        context=context,
+                        access=self.access,
+                    ).tools.values()
+                ),
+                servers=[server for turn in turns for server in turn.servers],
+                skills=[*self.skill_directories, *(skill for turn in turns for skill in turn.skills)],
+                libraries=[
+                    source
+                    for source in [*(turn.skill_library for turn in turns), library]
+                    if source is not None
+                ],
+                environment=environment,
+                secrets=secrets,
             )
 
             await journal.commit()
-            with agent.parallel_tool_call_execution_mode(mode="sequential"):
-                result = await agent.run(
-                    user_prompt=text,
-                    message_history=session.context,
-                    workspace=workspace,
-                    usage_limits=UsageLimits(request_limit=self.request_limit),
-                    timeout=self.turn_timeout,
-                )
-
-            journal.check_replay()
+            result = await self._execute(turn=request)
             await sessions.update_session(
                 db=self.db,
                 session=session,
-                context=result.all_messages(),
+                context=HarnessState(harness=model.harness.name, payload=result.state),
                 workspace_id=session.workspace_id
                 if workspace is None
                 else self.workspace.workspace_id(backend=workspace),
             )
 
             for turn in turns:
-                turn.messages = result.new_messages()
+                turn.messages = result.messages
 
-        return result.output
+        return parse_turn_reply(text=result.output, usage=result.usage)
+
+    async def _execute(self, turn: HarnessTurn) -> HarnessResult:
+        if not turn.model.harness.manages_workspace and not Placement().satisfies(
+            policy=turn.context.bot.config.isolation
+        ):
+            raise HarnessRequestError("Isolation requirements need a compatible remote worker")
+        limit = turn.context.bot.config.isolation.timeout_seconds
+        if limit is not None:
+            turn = replace(turn, timeout=min(turn.timeout, limit))
+        return await run_harness(turn=turn)
 
     async def _open_session(self, context: ToolContext) -> BotSession:
         session = await sessions.find_session(db=self.db, session_id=context.session_id)
@@ -193,3 +202,22 @@ class BotTurnService(BotTurnProtocol):
             raise SessionConflictError(session_id=context.session_id)
 
         return session
+
+
+def _environment(
+    plugins: Sequence[Plugin], turns: Sequence[PluginTurn]
+) -> tuple[dict[str, str], dict[str, str]]:
+    environment: dict[str, str] = {}
+    secrets: dict[str, str] = {}
+    owners: dict[str, str] = {}
+
+    for plugin, turn in zip(plugins, turns, strict=True):
+        for merged, values in ((environment, turn.environment), (secrets, turn.secrets)):
+            for name, value in values.items():
+                if name in owners:
+                    raise PluginEnvironmentConflictError(name=name, plugins=(owners[name], plugin.name))
+
+                merged[name] = value
+                owners[name] = plugin.name
+
+    return environment, secrets

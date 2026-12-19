@@ -1,12 +1,13 @@
 from typing import override
 
-from pydantic_ai.messages import ModelMessage, ModelMessagesTypeAdapter
+from pydantic import JsonValue, TypeAdapter
 from sqlalchemy import Dialect
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import TypeDecorator
 
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.bot import BotConfig
+from tanuki.schema.harness import SessionContext
 from tanuki.schema.subscription import SubscriptionFilter
 
 
@@ -49,27 +50,27 @@ class SubscriptionFilterPayload(TypeDecorator[SubscriptionFilter]):
         return None if value is None else SubscriptionFilter.model_validate(value)
 
 
-class ModelMessagesPayload(TypeDecorator[list[ModelMessage]]):
+SESSION_CONTEXT = TypeAdapter(SessionContext)
+MESSAGE = TypeAdapter(JsonValue)
+
+
+class SessionContextPayload(TypeDecorator[SessionContext]):
     impl = JSONB
     cache_ok = True
 
     @override
-    def process_bind_param(self, value: list[ModelMessage] | None, dialect: Dialect) -> object:
-        return None if value is None else ModelMessagesTypeAdapter.dump_python(value, mode="json")
+    def process_bind_param(self, value: SessionContext | None, dialect: Dialect) -> object:
+        return None if value is None else SESSION_CONTEXT.dump_python(value, mode="json")
 
     @override
-    def process_result_value(self, value: object, dialect: Dialect) -> list[ModelMessage] | None:
-        return None if value is None else ModelMessagesTypeAdapter.validate_python(value)
+    def process_result_value(self, value: object, dialect: Dialect) -> SessionContext | None:
+        return None if value is None else SESSION_CONTEXT.validate_python(value)
 
 
-class ModelMessagePayload(TypeDecorator[ModelMessage]):
+class MessagePayload(TypeDecorator[JsonValue]):
     impl = JSONB
     cache_ok = True
 
     @override
-    def process_bind_param(self, value: ModelMessage | None, dialect: Dialect) -> object:
-        return None if value is None else ModelMessagesTypeAdapter.dump_python([value], mode="json")[0]
-
-    @override
-    def process_result_value(self, value: object, dialect: Dialect) -> ModelMessage | None:
-        return None if value is None else ModelMessagesTypeAdapter.validate_python([value])[0]
+    def process_result_value(self, value: object, dialect: Dialect) -> JsonValue:
+        return MESSAGE.validate_python(value)

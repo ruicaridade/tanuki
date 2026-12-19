@@ -8,10 +8,10 @@ from uuid import UUID, uuid4
 from dbos import DBOS, AsyncSQLAlchemyDatasource, DBOSClient
 from opentelemetry.trace import SpanKind
 from pydantic import ValidationError
-from pydantic_ai.exceptions import ModelRequestRejectedError, UnexpectedModelBehavior
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.control import ApprovalPendingError
+from tanuki.errors.harness import HarnessRequestError
 from tanuki.errors.hook import (
     HookRegistrationError,
     MissingEventError,
@@ -138,14 +138,13 @@ class Execution:
                 declared = self.runtime.hooks.resolve(name=hook_name)
                 if (
                     delay is None
-                    or (hook_name == TURN_HOOK and isinstance(error, UnexpectedModelBehavior))
                     or (declared is not None and declared.external_write)
                     or isinstance(
                         error,
                         (
                             UncertainOperationError,
                             MissingEventError,
-                            ModelRequestRejectedError,
+                            HarnessRequestError,
                             HookRegistrationError,
                             ReplayConflictError,
                         ),

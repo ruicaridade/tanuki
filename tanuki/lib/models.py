@@ -1,9 +1,6 @@
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from pydantic_ai.models import Model
-from pydantic_ai.settings import ModelSettings
-
 from tanuki.schema.bot import BotModelAlternative
 
 
@@ -20,13 +17,6 @@ class ModelPrice:
 class LongContextPrice:
     above_input_tokens: int
     price: ModelPrice
-
-
-@dataclass(frozen=True)
-class BotModel:
-    model: Model
-    settings: ModelSettings
-    price: ModelPrice | None = None
 
 
 @dataclass(frozen=True)

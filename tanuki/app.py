@@ -20,7 +20,7 @@ from tanuki.lib.hooks import DeclaredHooks, HookRegistry, HookSource
 from tanuki.lib.logs import configure_logging
 from tanuki.lib.migrations import read_migration_heads
 from tanuki.lib.model_catalog import ModelCatalog
-from tanuki.lib.plugin import Plugin, RouterHost
+from tanuki.lib.plugin import ModelPlugin, Plugin, RouterHost
 from tanuki.lib.queue import QUEUES, ReactionQueue
 from tanuki.lib.registry import PluginRegistry
 from tanuki.lib.runtime import TanukiRuntime
@@ -30,7 +30,7 @@ from tanuki.lib.skills import load_global_skills
 from tanuki.lib.state import TanukiState
 from tanuki.lib.tracing import configure_telemetry
 from tanuki.proto import SubscriptionMatchProtocol
-from tanuki.routers import bots, connections, events, health, subscriptions, users
+from tanuki.routers import bots, connections, events, health, mcp, subscriptions, users
 from tanuki.routers.errors import register_error_handlers
 from tanuki.schema.events.tanuki import TanukiStarted
 from tanuki.services.subscription_matcher import SubscriptionMatcher
@@ -78,8 +78,13 @@ class Tanuki:
             self.hooks.sources.append(plugin)
 
     def api(self) -> FastAPI:
+        for provider in list(self.registry.model_plugins):
+            if isinstance(provider, ModelPlugin) and provider.harness.name not in self.registry.harnesses:
+                self.register(plugin=provider.harness())
+
         app = FastAPI(title="Tanuki", version=self.version, lifespan=self._lifespan, max_body_size=BODY_LIMIT)
         app.include_router(health.router)
+        app.include_router(mcp.router)
         app.include_router(users.router)
         app.include_router(bots.router)
         app.include_router(subscriptions.router)
@@ -114,7 +119,9 @@ class Tanuki:
         async with AsyncExitStack() as stack:
             stack.push_async_callback(engine.dispose)
             models = ModelCatalog(
-                plugins=self.registry.model_plugins, default_model_id=settings.default_model_id
+                plugins=self.registry.model_plugins,
+                harnesses=self.registry.harnesses,
+                default_model_id=settings.default_model_id,
             )
             store = EventStore(
                 matcher=self.hooks, queue=ReactionQueue(client=client), catalog=self.registry.events

@@ -12,9 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import anyio
-from pydantic_ai.capabilities import Caching, WebFetch
-from pydantic_ai.workspaces import LocalWorkspaceBackend
-from pydantic_ai_harness import Planning, Skills, SubAgents
+import yaml
 
 from tanuki.errors.skill import (
     DuplicateSkillError,
@@ -24,9 +22,8 @@ from tanuki.errors.skill import (
     SkillPathError,
     SkillTooLargeError,
 )
-from tanuki.lib.plugin import Plugin, SkillDirectory
-from tanuki.lib.skill_workspace import SkillWorkspace
-from tanuki.schema.skill import SkillGroup, SkillScope, SkillSummary
+from tanuki.lib.plugin import HarnessPlugin, Plugin, SkillDirectory
+from tanuki.schema.skill import SkillGroup, SkillMetadata, SkillScope, SkillSummary
 
 PACKAGE = Path(__file__).resolve().parents[1]
 SKILLS = PACKAGE / "skills"
@@ -36,17 +33,13 @@ BOT_SKILLS = "/skills"
 SKILL_FILE_LIMIT = 5 * 1024 * 1024
 SKILL_LIMIT = 10 * 1024 * 1024
 SKILL_FILE_COUNT = 100
+SKILL_NAME_LENGTH = 64
 SKILL_PATH_LENGTH = 255
 ARCHIVE_LIMIT = SKILL_LIMIT + 1024 * 1024
 ENCRYPTED = 0x1
 IGNORED_FOLDERS = frozenset({"__MACOSX"})
 IGNORED_FILES = frozenset({".DS_Store"})
 SKILL_PATH = re.compile(r"[^\x00-\x1f\x7f\\:*?\"<>|]+")
-CAPABILITY_IDS = frozenset(
-    capability.id
-    for capability in (Caching, Planning, Skills, SubAgents, WebFetch)
-    if capability.id is not None
-)
 
 
 @dataclass(frozen=True)
@@ -67,7 +60,13 @@ async def load_global_skills(directories: Sequence[Path], plugins: Collection[Pl
     owners: dict[str, Path] = {}
     shared: list[Path] = []
     grouped: dict[tuple[str | None, SkillScope], list[SkillSummary]] = {}
-    reserved = set(CAPABILITY_IDS)
+    capabilities = {
+        name
+        for harness in plugins
+        if isinstance(harness, HarnessPlugin)
+        for name in harness.reserved_skill_names
+    }
+    reserved = capabilities.copy()
 
     for plugin, directory in libraries:
         folder = await anyio.Path(directory.path).absolute()
@@ -81,13 +80,14 @@ async def load_global_skills(directories: Sequence[Path], plugins: Collection[Pl
                 reason=f"{str(library)!r} is a skill itself; pass the folder that holds skill folders"
             )
 
+        summaries: list[SkillSummary] = []
         async for child in folder.iterdir():
             if not await (child / SKILL_FILE).is_file():
                 continue
 
             name = unicodedata.normalize("NFKC", child.name)
 
-            if name in CAPABILITY_IDS:
+            if name in capabilities:
                 raise SkillLibraryError(reason=f"{str(Path(child))!r} is named after a built-in capability")
 
             if name in owners:
@@ -95,22 +95,15 @@ async def load_global_skills(directories: Sequence[Path], plugins: Collection[Pl
 
             owners[name] = Path(child)
 
-        catalog = await Skills(
-            [str(library)],
-            workspace=LocalWorkspaceBackend(PACKAGE),
-            missing_directories="error",
-        ).load()
+            try:
+                description = await describe_skill(
+                    name=name, manifest=await (child / SKILL_FILE).read_bytes()
+                )
+            except SkillManifestError as error:
+                raise SkillLibraryError(reason=f"{child}: {error}") from error
+            summaries.append(SkillSummary(name=name, description=description))
 
-        if catalog.skipped:
-            raise SkillLibraryError(reason=" ".join(skipped.message for skipped in catalog.skipped))
-
-        summaries = tuple(
-            SkillSummary(
-                name=skill.name,
-                description=_description(description=skill.description, when_to_use=skill.when_to_use),
-            )
-            for skill in sorted(catalog.skills, key=lambda item: item.name)
-        )
+        summaries.sort(key=lambda skill: skill.name)
         if summaries:
             grouped.setdefault((plugin, directory.scope), []).extend(summaries)
         if directory.scope == "all":
@@ -138,26 +131,41 @@ def validate_skill_path(path: str) -> str:
 
 
 async def describe_skill(name: str, manifest: bytes) -> str:
-    location = skill_location(name=name, path=SKILL_FILE)
-    workspace = SkillWorkspace(files={location: manifest}, identity=name)
-    catalog = await Skills([BOT_SKILLS], workspace=workspace).load()
+    try:
+        lines = manifest.decode("utf-8-sig").splitlines()
+        if not lines or lines[0] != "---":
+            raise SkillManifestError(reason="missing YAML front matter")
+        end = lines.index("---", 1)
+        loader = yaml.BaseLoader("\n".join(lines[1:end]))
+        try:
+            node = loader.get_single_node()
+            if not isinstance(node, yaml.MappingNode):
+                raise SkillManifestError(reason="expected a mapping in the front matter")
+            keys: set[str] = set()
+            for key, _ in node.value:
+                if not isinstance(key, yaml.ScalarNode) or key.value in keys:
+                    raise SkillManifestError(reason="front matter requires unique scalar keys")
+                keys.add(key.value)
+            metadata = SkillMetadata.model_validate(loader.construct_document(node))
+        finally:
+            loader.dispose()
+    except (ValueError, yaml.YAMLError) as error:
+        raise SkillManifestError(reason=str(error)) from error
 
-    if catalog.skipped:
-        raise SkillManifestError(
-            reason=" ".join(
-                skipped.message.removeprefix(f"Skipping {location}: ") for skipped in catalog.skipped
-            )
-        )
-
-    if not catalog.skills:
-        raise SkillManifestError(reason="it has no description")
-
-    skill = catalog.skills[0]
-    return _description(description=skill.description, when_to_use=skill.when_to_use)
+    normalized = unicodedata.normalize("NFKC", metadata.name if metadata.name is not None else name)
+    if normalized != unicodedata.normalize("NFKC", name):
+        raise SkillManifestError(reason="the name must match the skill directory")
+    if (
+        len(normalized) > SKILL_NAME_LENGTH
+        or normalized != normalized.lower()
+        or not all(item.isalnum() for item in normalized.split("-"))
+    ):
+        raise SkillManifestError(reason="invalid skill name")
+    return _description(description=metadata.description, when_to_use=metadata.when_to_use)
 
 
 def _description(description: str, when_to_use: str | None) -> str:
-    if when_to_use is not None:
+    if when_to_use is not None and when_to_use:
         description = f"{description} {when_to_use}"
 
     if "\x00" in description:

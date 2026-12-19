@@ -12,7 +12,6 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import Link, Span, SpanKind
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
-from pydantic_ai import Agent
 
 SERVICE_NAME = "tanuki"
 TRACE_HEADER = "traceparent"
@@ -20,6 +19,28 @@ EXPORTER_SETTING = "OTEL_EXPORTER_OTLP_ENDPOINT"
 
 propagator = TraceContextTextMapPropagator()
 tracer = trace.get_tracer("tanuki")
+tool_counter = metrics.get_meter("tanuki").create_counter(
+    name="tanuki.tool.calls", unit="{call}", description="Authorized Tanuki tool invocations"
+)
+
+
+@contextmanager
+def tool_span(bot_id: str, bot_name: str, name: str, plugin: str | None) -> Generator[None]:
+    attributes = {
+        "tanuki.bot.id": bot_id,
+        "tanuki.bot.name": bot_name,
+        "tanuki.plugin": plugin or "api",
+        "gen_ai.tool.name": name,
+    }
+    tool_counter.add(amount=1, attributes=attributes)
+    with tracer.start_as_current_span(
+        name="tanuki.tool.run", attributes=attributes, record_exception=False, set_status_on_exception=False
+    ) as span:
+        try:
+            yield
+        except BaseException:
+            span.set_status(status=trace.StatusCode.ERROR)
+            raise
 
 
 def configure_telemetry(version: str) -> None:
@@ -33,7 +54,6 @@ def configure_telemetry(version: str) -> None:
     metrics.set_meter_provider(
         MeterProvider(resource=resource, metric_readers=[PeriodicExportingMetricReader(OTLPMetricExporter())])
     )
-    Agent.instrument_all()
 
 
 def current_trace_parent() -> str | None:

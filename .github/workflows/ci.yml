@@ -42,11 +42,11 @@ jobs:
         with:
           enable-cache: true
 
-      - run: uv sync --locked --all-extras
+      - run: uv sync --locked --all-packages --all-extras
 
-      - run: npm ci --prefix tanuki/plugins/dashboard/web
+      - run: npm ci --prefix tanuki/plugins/interfaces/dashboard/web
 
-      - run: npm run --prefix tanuki/plugins/dashboard/web check
+      - run: npm run --prefix tanuki/plugins/interfaces/dashboard/web check
 
       - run: uv run --frozen ruff check --output-format=github .
 
@@ -70,6 +70,8 @@ jobs:
           patch=$(git rev-list --first-parent --count "v$base..HEAD")
           version="${base%.*}.$patch"
           uv version --frozen "$version"
+          uv version --frozen --package tanuki-runtime "$version"
+          uv version --frozen --package tanuki-protocol "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - run: make build
@@ -109,4 +111,4 @@ jobs:
             exit 0
           fi
           gh release create "$tag" --target "$GITHUB_SHA" --title "Tanuki $VERSION" --generate-notes \
-            "dist/tanuki-$VERSION-py3-none-any.whl" "dist/tanuki-$VERSION.tar.gz"
+            dist/*.whl dist/*.tar.gz

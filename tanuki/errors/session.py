@@ -13,6 +13,11 @@ class SessionConflictError(HttpError):
         self.session_id = session_id
 
 
+class SessionHarnessConflictError(HttpError):
+    status_code = status.HTTP_409_CONFLICT
+    detail = "This session uses another harness. Start a new session to change harnesses."
+
+
 class BotMessageNotFoundError(HttpError):
     status_code = status.HTTP_404_NOT_FOUND
 

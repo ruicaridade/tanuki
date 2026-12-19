@@ -9,7 +9,6 @@ from tanuki.lib.state import CurrentRuntime, Database, EventSinkDep
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
 from tanuki.proto import (
-    AgentBuilderProtocol,
     BotAccessProtocol,
     BotConversationProtocol,
     BotRegistryProtocol,
@@ -27,7 +26,6 @@ from tanuki.proto import (
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.bot import BotName
 from tanuki.services.access import BotAccessService
-from tanuki.services.agent_builder import AgentBuilderService
 from tanuki.services.bot import BotService
 from tanuki.services.bot_message import BotMessageService
 from tanuki.services.bot_skill import BotSkillService
@@ -124,7 +122,7 @@ async def get_bot_conversation(
 BotConversationDep = Annotated[BotConversationProtocol, Depends(get_bot_conversation)]
 
 
-async def get_agent_builder(
+async def get_core_tools(
     *,
     db: Database,
     runtime: CurrentRuntime,
@@ -133,8 +131,8 @@ async def get_agent_builder(
     skills: SkillDep,
     subscriptions: SubscriptionDep,
     connections: ConnectionDep,
-) -> AgentBuilderProtocol:
-    tools: list[Tool] = [
+) -> list[Tool]:
+    return [
         BotBuilderTool(
             db=db,
             registry=bots,
@@ -147,26 +145,24 @@ async def get_agent_builder(
         SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.plugin_registry),
         ConnectionTool(registry=bots, access=access, connections=connections),
     ]
-    return AgentBuilderService(
-        tools=tools,
-        access=access,
-        workspace=runtime.workspace,
-        skill_directories=runtime.skills.directories,
-    )
 
 
-AgentBuilderDep = Annotated[AgentBuilderProtocol, Depends(get_agent_builder)]
+CoreToolsDep = Annotated[list[Tool], Depends(get_core_tools)]
 
 
 async def get_bot_turn(
+    *,
     db: Database,
     runtime: CurrentRuntime,
-    agents: AgentBuilderDep,
+    tools: CoreToolsDep,
+    access: AccessDep,
     connections: ConnectionResolverDep,
     skills: SkillDep,
 ) -> BotTurnProtocol:
     return BotTurnService(
-        agents=agents,
+        tools=tools,
+        access=access,
+        skill_directories=runtime.skills.directories,
         db=db,
         models=runtime.models,
         workspace=runtime.workspace,

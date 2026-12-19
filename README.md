@@ -41,7 +41,7 @@ Build your application's image and run one worker. Stop the previous worker befo
 
 ## Development
 
-Install uv, Node.js 24, Docker and Helm. Run `make setup`, then `make db` and `make migrate` for local PostgreSQL. Use `make check` to verify changes and `make build` to package Tanuki with the [dashboard](tanuki/plugins/dashboard/README.md).
+Install uv, Node.js 24, Docker and Helm. Run `make setup`, then `make db` and `make migrate` for local PostgreSQL. Use `make check` to verify changes and `make build` to package Tanuki with the [dashboard](tanuki/plugins/interfaces/dashboard/README.md).
 
 ## Releases
 

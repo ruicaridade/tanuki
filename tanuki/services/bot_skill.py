@@ -3,7 +3,6 @@ from collections.abc import Sequence
 from typing import override
 from uuid import UUID
 
-from pydantic_ai.workspaces import Workspace, WorkspaceBackend, WorkspaceError
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,7 +19,7 @@ from tanuki.errors.skill import (
 )
 from tanuki.lib.events import EventSink
 from tanuki.lib.plugin import IntegrationPlugin, SkillProvider
-from tanuki.lib.skill_workspace import SkillWorkspace
+from tanuki.lib.skill_workspace import SkillLibrary
 from tanuki.lib.skills import (
     SKILL_FILE,
     SKILL_FILE_LIMIT,
@@ -33,7 +32,7 @@ from tanuki.lib.skills import (
 )
 from tanuki.models.bot import Bot
 from tanuki.models.skill import BotSkill, BotSkillFile
-from tanuki.proto import BotSkillProtocol
+from tanuki.proto import BotSkillProtocol, WorkspaceFiles
 from tanuki.queries import connection as connections
 from tanuki.queries import lock as locks
 from tanuki.queries import skill as skills
@@ -148,15 +147,14 @@ class BotSkillService(BotSkillProtocol):
         bot: Bot,
         name: str,
         path: str,
-        workspace: WorkspaceBackend,
+        workspace: WorkspaceFiles,
         source: str,
         user_id: UUID | None,
     ) -> BotSkill:
-        facade = Workspace(workspace)
-        contained = await _contained(workspace=facade, path=source)
+        contained = await _contained(workspace=workspace, path=source)
 
         try:
-            entry = await facade.stat(contained)
+            entry = await workspace.stat(contained)
 
             if entry.is_dir:
                 raise SkillWorkspaceFileError(path=source, reason="it's a folder")
@@ -164,26 +162,25 @@ class BotSkillService(BotSkillProtocol):
             if entry.size is not None and entry.size > SKILL_FILE_LIMIT:
                 raise SkillTooLargeError(reason=f"{source!r} is larger than {SKILL_FILE_LIMIT} bytes")
 
-            content = await facade.read_bytes(contained)
+            content = await workspace.read_bytes(contained)
         except (FileNotFoundError, NotADirectoryError) as error:
             raise SkillWorkspaceFileError(path=source, reason="it doesn't exist") from error
-        except (WorkspaceError, PermissionError) as error:
+        except (workspace.error, PermissionError) as error:
             raise SkillWorkspaceFileError(path=source, reason=str(error) or type(error).__name__) from error
 
         return await self.write_file(bot=bot, name=name, path=path, content=content, user_id=user_id)
 
     @override
     async def export_file(
-        self, *, bot: Bot, name: str, path: str, workspace: WorkspaceBackend, destination: str | None
+        self, *, bot: Bot, name: str, path: str, workspace: WorkspaceFiles, destination: str | None
     ) -> BotSkillFileExportDetail:
         file = await self.read_file(bot=bot, name=name, path=path)
-        facade = Workspace(workspace)
         target = destination or posixpath.basename(path)
-        contained = await _contained(workspace=facade, path=target)
+        contained = await _contained(workspace=workspace, path=target)
 
         try:
-            await facade.write_bytes(contained, file.content)
-        except (WorkspaceError, OSError) as error:
+            await workspace.write_bytes(contained, file.content)
+        except (workspace.error, OSError) as error:
             raise SkillWorkspaceFileError(path=target, reason=str(error) or type(error).__name__) from error
 
         return BotSkillFileExportDetail(skill=name, path=path, destination=contained, size=file.size)
@@ -250,7 +247,7 @@ class BotSkillService(BotSkillProtocol):
         await self.events.emit(event=BotSkillDeleted(bot_id=bot.id, skill=name, deleted_by=user_id))
 
     @override
-    async def workspace(self, bot: Bot) -> WorkspaceBackend | None:
+    async def workspace(self, bot: Bot) -> SkillLibrary | None:
         found = [
             skill
             for skill in await skills.list_skills_with_content(db=self.db, bot_id=bot.id)
@@ -260,7 +257,7 @@ class BotSkillService(BotSkillProtocol):
         if not found:
             return None
 
-        return SkillWorkspace(
+        return SkillLibrary(
             files={
                 skill_location(name=skill.name, path=file.path): file.content
                 for skill in found
@@ -291,7 +288,7 @@ def _check_custom(bot: Bot) -> None:
         raise BuiltinBotError(name=bot.name)
 
 
-async def _contained(workspace: Workspace, path: str) -> str:
+async def _contained(workspace: WorkspaceFiles, path: str) -> str:
     paths = workspace.paths
     parts = path.replace(paths.sep, "/").split("/")
 
@@ -304,7 +301,7 @@ async def _contained(workspace: Workspace, path: str) -> str:
     try:
         root = paths.normcase(await workspace.realpath(path=await workspace.working_dir()))
         target = await workspace.realpath(path=await workspace.resolve(path))
-    except (WorkspaceError, OSError) as error:
+    except (workspace.error, OSError) as error:
         raise SkillWorkspaceFileError(path=path, reason=str(error) or type(error).__name__) from error
 
     if not paths.normcase(target).startswith(root.rstrip(paths.sep) + paths.sep):
