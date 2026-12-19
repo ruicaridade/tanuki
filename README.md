@@ -16,22 +16,20 @@ Include the extras your plugins need, for example `tanuki[bedrock,slack]` in pla
 Set `TANUKI_DATABASE_URL` to a PostgreSQL URL using `postgresql+asyncpg`, supply a persistent random `TANUKI_SECRET_KEY` and run `uv run tanuki-migrate`.
 
 ```python
-from tanuki import HarnessPlugin, ModelPlugin, Tanuki
+from tanuki import ModelPlugin, Tanuki
 
 
-def create_app(provider: ModelPlugin | HarnessPlugin) -> Tanuki:
+def create_app(provider: ModelPlugin) -> Tanuki:
     app = Tanuki(plugins=["activity", "chat", "workflows", "dashboard"])
     app.register(plugin=provider)
     return app
 ```
 
-Use `Tanuki()` with `TANUKI_PLUGINS=activity,chat,workflows,dashboard` to choose installed plugins at deployment. Pass a [model provider or a harness that offers models](tanuki/lib/plugin.py) to `create_app`. Register an identity plugin for sign-in. Call `app.run()` to start the server or `app.api()` to get the FastAPI application.
+Use `Tanuki()` with `TANUKI_PLUGINS=activity,chat,workflows,dashboard` to choose installed plugins at deployment. Pass your [model provider](tanuki/lib/plugin.py) to `create_app`. Register an identity plugin for sign-in. Call `app.run()` to start the server or `app.api()` to get the FastAPI application.
 
 ## Plugins
 
-Browse the [plugin directory](tanuki/plugins/README.md) by category. Python imports include the category, while registered plugin names and bot model IDs stay the same.
-
-A harness runs the agent loop. A model provider supplies models to a harness. For example, [Bedrock](tanuki/plugins/models/bedrock/README.md) automatically registers [PydanticAI](tanuki/plugins/harnesses/pydantic_ai/README.md). Apps that use only another harness can install Tanuki without PydanticAI.
+Each [bundled plugin](tanuki/plugins) has its own README with setup instructions and usage details.
 
 ## Extending Tanuki
 
