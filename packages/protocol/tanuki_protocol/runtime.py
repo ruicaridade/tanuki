@@ -16,6 +16,7 @@ class Registration(Schema):
 
 
 class Assignment(Schema):
+    skills: dict[str, str] = Field(default_factory=dict, repr=False)
     placement: Placement = Placement()
     version: Literal[1] = 1
     execution: UUID

@@ -13,11 +13,13 @@ from pydantic_ai.messages import ModelMessagesTypeAdapter
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import UsageLimits
+from pydantic_ai.workspaces import LocalWorkspaceBackend
 from pydantic_ai_harness import (
     ClearToolResults,
     FileSystem,
     Planning,
     Shell,
+    Skills,
     SubAgents,
     SummarizingCompaction,
     TieredCompaction,
@@ -27,6 +29,7 @@ from tanuki_protocol.turns import HarnessResult, TurnUsage
 from tanuki_runtime.app import Channel, HarnessPlugin
 from tanuki_runtime.plugins.harnesses.transcript import transcript
 from tanuki_runtime.plugins.workspaces.local import LocalWorkspace, WorkspacePlugin
+from tanuki_runtime.skills import materialize
 lazy from tanuki_runtime.plugins.workspaces.code_interpreter import Interpreter
 
 type ModelFactory = Callable[[str, str], tuple[Model, ModelSettings]]
@@ -80,11 +83,23 @@ class PydanticHarness(HarnessPlugin):
     @override
     async def run(self, channel: Channel) -> HarnessResult:
         job = channel.assignment
+        async with materialize(job=job) as skills:
+            return await self.execute(channel=channel, skills=skills)
+
+    async def execute(self, channel: Channel, skills: Path) -> HarnessResult:
+        job = channel.assignment
         model, settings = self.model(job.model, job.thinking)
         history = ModelMessagesTypeAdapter.validate_python(job.state if job.state is not None else [])
         instructions = job.instructions
         if job.output_schema is not None:
             instructions += f"\nReturn only JSON conforming to {json.dumps(job.output_schema)}"
+        items = [] if job.isolated else capabilities(channel=channel)
+        if job.skills and not job.isolated:
+            items.append(
+                Skills(
+                    [str(skills)], workspace=LocalWorkspaceBackend(working_dir=skills.parent), read_files=True
+                )
+            )
         agent = Agent[None, str](
             model=model,
             model_settings=settings,
@@ -96,7 +111,7 @@ class PydanticHarness(HarnessPlugin):
                     client=channel.mcp_url, headers=channel.headers, id="tanuki", tool_error_behavior="failed"
                 )
             ],
-            capabilities=[] if job.isolated else capabilities(channel=channel),
+            capabilities=items,
         )
         async with AsyncExitStack() as stack:
             workspace = None

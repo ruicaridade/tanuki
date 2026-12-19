@@ -17,6 +17,7 @@ from tanuki.lib.mcp import respond
 from tanuki.lib.models import ModelChoice
 from tanuki.lib.plugin import HarnessPlugin
 from tanuki.plugins.harnesses.remote.schema import Completion, RuntimePool
+from tanuki.plugins.harnesses.remote.skills import bundle
 from tanuki.routers.mcp import handshake
 from tanuki.schema.harness import HarnessResult
 from tanuki.schema.mcp import McpRequest, McpResponse
@@ -216,6 +217,7 @@ class RemoteHarness(HarnessPlugin):
             ):
                 raise ControlStoppedError("The worker cannot enforce this model budget")
         assignment = Assignment(
+            skills=await bundle(turn=turn),
             execution=journal.request_id,
             lease=job.token,
             model=turn.model.choice.model_id,
@@ -304,3 +306,15 @@ class RemoteHarness(HarnessPlugin):
         if message.method == "tools/call":
             job.calls[message.id] = (message, response)
         return response
+
+
+class ClaudeHarness(RemoteHarness):
+    name = "claude"
+
+    @override
+    def eligible(self, turn: HarnessTurn, pool: RuntimePool) -> bool:
+        return pool.placement.workspace == "local" and super().eligible(turn=turn, pool=pool)
+
+
+class CodexHarness(ClaudeHarness):
+    name = "codex"

@@ -1,0 +1,102 @@
+import asyncio
+import json
+from contextlib import suppress
+from pathlib import Path
+from typing import override
+
+import anyio
+from claude_agent_sdk import (
+    AssistantMessage,
+    ClaudeAgentOptions,
+    ClaudeSDKClient,
+    ResultMessage,
+    ToolUseBlock,
+)
+from tanuki_protocol.turns import HarnessResult
+
+from tanuki_runtime.app import Channel
+from tanuki_runtime.plugins.harnesses.native import NativeHarness, Usage, result
+from tanuki_runtime.skills import materialize
+
+TOOLS = {
+    "read": ["Read", "Glob", "Grep"],
+    "edit": ["Edit"],
+    "write": ["Write"],
+    "shell": ["Bash"],
+    "web_fetch": ["WebFetch"],
+    "todo_write": ["TodoWrite"],
+    "subagent": ["Agent"],
+}
+
+
+class Claude(NativeHarness):
+    async def options(self, channel: Channel, skills: Path) -> ClaudeAgentOptions:
+        job = channel.assignment
+        tools = [name for key in job.builtin_tools for name in TOOLS[key]]
+        if job.skills:
+            tools.append("Skill")
+            manifest = anyio.Path(skills.parent) / ".claude-plugin"
+            await manifest.mkdir()
+            await (manifest / "plugin.json").write_text(json.dumps({"name": "tanuki"}))
+        return ClaudeAgentOptions(
+            cwd=await self.workspace(channel=channel),
+            model=job.model,
+            system_prompt=job.instructions,
+            resume=job.state if isinstance(job.state, str) else None,
+            max_turns=job.request_limit,
+            tools=tools,
+            allowed_tools=[*tools, "mcp__tanuki__*"] if not job.isolated else [],
+            strict_mcp_config=True,
+            setting_sources=[],
+            permission_mode="dontAsk",
+            mcp_servers={}
+            if job.isolated
+            else {"tanuki": {"type": "http", "url": channel.mcp_url, "headers": channel.headers}},
+            plugins=[{"type": "local", "path": str(skills.parent)}] if job.skills else [],
+            skills=[f"tanuki:{name}" for name in sorted({path.split("/")[0] for path in job.skills})],
+            output_format={"type": "json_schema", "schema": job.output_schema}
+            if job.output_schema is not None
+            else None,
+            env={"TANUKI_WORKER_TOKEN": ""},
+        )
+
+    @override
+    async def run(self, channel: Channel) -> HarnessResult:
+        texts = [channel.assignment.text]
+        calls = 0
+        async with (
+            materialize(job=channel.assignment) as skills,
+            ClaudeSDKClient(options=await self.options(channel=channel, skills=skills)) as client,
+        ):
+            try:
+                await client.query(prompt=texts[0])
+                async for message in client.receive_response():
+                    if isinstance(message, AssistantMessage):
+                        calls += sum(isinstance(block, ToolUseBlock) for block in message.content)
+                        if not channel.assignment.isolated and any(
+                            isinstance(block, ToolUseBlock) for block in message.content
+                        ):
+                            for text in (await channel.send(kind="steer")).steering:
+                                await client.query(prompt=text)
+                                texts.append(text)
+                    if isinstance(message, ResultMessage):
+                        if message.is_error:
+                            raise RuntimeError("Claude turn failed")
+                        output = (
+                            json.dumps(message.structured_output)
+                            if message.structured_output is not None
+                            else message.result or ""
+                        )
+                        return result(
+                            texts=texts,
+                            output=output,
+                            session=message.session_id,
+                            requests=message.num_turns,
+                            usage=Usage.model_validate(message.usage or {}),
+                            calls=calls,
+                        )
+            except asyncio.CancelledError:
+                with suppress(Exception):
+                    await client.interrupt()
+                raise
+        raise RuntimeError("Claude disconnected before completion")

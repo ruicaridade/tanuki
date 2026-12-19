@@ -27,7 +27,7 @@ class WorkerSettings(BaseSettings):
     runtime_arn: str | None = None
     url: str
     token: SecretStr = Field(min_length=32)
-    harness: Literal["remote"] = "remote"
+    harness: Literal["remote", "claude", "codex"] = "remote"
     models: frozenset[str] = Field(min_length=1)
 
     @field_validator("url")

@@ -91,3 +91,18 @@ Set a deployment floor with `RemoteHarness(minimum=..., pool=..., additional=...
 Assign each trusted pool its own token and exact placement. Set the same JSON in `TANUKI_WORKER_PLACEMENT`, for example `{"environment":"agentcore","workspace":"code_interpreter","offline":true}`. The default is local for both. The pool credential is the trust boundary. Core rejects claims that differ from the configured placement. The shortest applicable deadline wins. Local workspaces persist under the worker's workspace directory. The built-in Code Interpreter opens a fresh session and closes it on exit.
 
 Install the worker's `agentcore`, `pydantic-ai` and model extras for AWS. Deploy `tanuki_runtime.host.application(base_url="https://core.example/plugins/remote/", harness=harness)` behind AgentCore Runtime's authenticated HTTP invocation endpoint on port 8080. Keep the host private. Set `TANUKI_WORKER_RUNTIME_ARN` on the dispatching worker. Each execution uses a separate runtime session. The host receives the assignment lease only. For offline workflow steps opt in on the host with `workflow=Interpreter(identifier="aws.codeinterpreter.v1")`, then configure `CodeInterpreterPlugin(workflow_code=True, workflow_runtime_arn=arn)` in core. The workflow policy and size checks remain in core.
+
+### Claude Code and Codex workers
+
+Register `ClaudeHarness` and `CodexHarness` from `tanuki.plugins.harnesses.remote.plugin` in the same way as `RemoteHarness`, with separate pool secrets and explicit model lists. Their model IDs start with `claude:` and `codex:`. The worker's model list contains the suffixes only.
+
+For personal dogfooding use a dedicated worker account, authenticate the provider's client there and run one of these commands with its matching URL, token and model list.
+
+```sh
+TANUKI_WORKER_HARNESS=claude uv run --package tanuki-runtime --extra claude python -m tanuki_runtime
+TANUKI_WORKER_HARNESS=codex uv run --package tanuki-runtime python -m tanuki_runtime
+```
+
+Install Codex on PATH. Use a dedicated CODEX_HOME without extra servers, hooks or plugins. Claude uses the Agent SDK with a strict MCP configuration. Both use the provider's own authentication, so confirm the account and billing method locally. Tanuki never needs a copy of a login token. Keep personal subscription workers limited to their owner. Use credentials authorized for shared automation on hosted workers.
+
+Native sessions store a provider reference. Keep each account on one worker with persistent session storage. Starting a worker on another machine does not migrate provider history. A new assignment gets a temporary bundle of shared, connected and bot skills in precedence order. The worker removes it at turn exit. Native steering is offered at tool boundaries. Native permissions follow each client's capabilities. Codex uses read-only or workspace-write mode and controls shell access separately. The clients can still see their own local configuration. Use trusted local accounts or a separately isolated host. Both native adapters reject a separate Code Interpreter workspace. Remote turns export registered Tanuki tools and skills. Plugin-provided shell credentials and additional third-party MCP servers stay in core.

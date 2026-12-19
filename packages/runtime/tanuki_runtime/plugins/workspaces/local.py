@@ -1,20 +1,12 @@
 from abc import ABC, abstractmethod
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from hashlib import sha256
 from pathlib import Path
 from typing import override
 
-import anyio
 from pydantic_ai.workspaces import LocalWorkspaceBackend, WorkspaceBackend
 
-
-async def directory(root: Path, session: str) -> Path:
-    folder = anyio.Path(root) / sha256(session.encode()).hexdigest()
-    await folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-    if await folder.is_symlink():
-        raise ValueError("Invalid workspace")
-    return Path(folder)
+from tanuki_runtime.directory import directory
 
 
 class WorkspacePlugin(ABC):
