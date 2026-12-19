@@ -2,6 +2,8 @@
 
 Write no comments or docstrings anywhere, including migrations, templates and config files. Add tests only when asked.
 
+Keep the root README.md focused on the GitHub landing page. Put technical setup, configuration and implementation details in the relevant plugin or package README.
+
 ## Repository skills
 
 - [Discover capabilities](.agents/skills/tanuki-capabilities/SKILL.md) to check what a deployment or a particular bot can do.
