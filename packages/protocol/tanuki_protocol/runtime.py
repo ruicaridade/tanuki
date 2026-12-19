@@ -3,10 +3,12 @@ from uuid import UUID
 
 from pydantic import Field, JsonValue
 
+from tanuki_protocol.isolation import Placement
 from tanuki_protocol.turns import HarnessResult, Schema
 
 
 class Registration(Schema):
+    placement: Placement = Placement()
     version: Literal[1]
     worker: UUID
     harness: str
@@ -14,6 +16,7 @@ class Registration(Schema):
 
 
 class Assignment(Schema):
+    placement: Placement = Placement()
     version: Literal[1] = 1
     execution: UUID
     lease: str = Field(repr=False)

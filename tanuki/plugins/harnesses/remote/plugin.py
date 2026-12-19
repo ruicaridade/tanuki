@@ -7,6 +7,7 @@ from typing import override
 from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
+from tanuki_protocol.isolation import IsolationPolicy, Placement
 from tanuki_protocol.runtime import Assignment, Receipt, Registration, RuntimeEvent
 
 from tanuki.errors.control import ControlStoppedError
@@ -33,6 +34,7 @@ class Exchange:
 @dataclass
 class Job:
     turn: HarnessTurn
+    placement: Placement = field(default_factory=Placement)
     token: str = field(default_factory=lambda: secrets.token_urlsafe(32), repr=False)
     worker: UUID | None = None
     ready: asyncio.Event = field(default_factory=asyncio.Event)
@@ -54,8 +56,17 @@ class RemoteHarness(HarnessPlugin):
     name = "remote"
     manages_workspace = True
 
-    def __init__(self, *, pool: RuntimePool) -> None:
-        self.pool = pool
+    def __init__(
+        self,
+        *,
+        pool: RuntimePool,
+        additional: tuple[RuntimePool, ...] = (),
+        minimum: IsolationPolicy | None = None,
+    ) -> None:
+        self.pools = (pool, *additional)
+        self.minimum = minimum or IsolationPolicy()
+        if len({item.token.get_secret_value() for item in self.pools}) != len(self.pools):
+            raise ValueError("Each pool needs its own credential")
         self.jobs: dict[UUID, Job] = {}
         self.available = asyncio.Event()
         self.completed: deque[tuple[UUID, bytes, bytes, Receipt]] = deque(maxlen=256)
@@ -70,7 +81,7 @@ class RemoteHarness(HarnessPlugin):
                 best_for="Remote turns",
                 alternatives=(),
             )
-            for model in self.pool.models
+            for model in dict.fromkeys(name for item in self.pools for name in item.models)
         ]
 
     @override
@@ -90,15 +101,28 @@ class RemoteHarness(HarnessPlugin):
         return [router]
 
     async def claim(self, request: Request, registration: Registration) -> Assignment | Response:
-        if not authorized(request=request, token=self.pool.token.get_secret_value()):
+        pool = next(
+            (item for item in self.pools if authorized(request=request, token=item.token.get_secret_value())),
+            None,
+        )
+        if pool is None:
             return Response(status_code=401)
-        if registration.harness != self.name or not registration.models.issubset(self.pool.models):
+        if (
+            registration.harness != self.name
+            or not registration.models.issubset(pool.models)
+            or registration.placement != pool.placement
+        ):
             return Response(status_code=403)
         try:
             async with asyncio.timeout(15):
                 while True:
                     for job in self.jobs.values():
-                        if job.worker is None and job.turn.model.choice.model_id in registration.models:
+                        if (
+                            job.worker is None
+                            and job.turn.model.choice.model_id in registration.models
+                            and self.eligible(turn=job.turn, pool=pool)
+                        ):
+                            job.placement = pool.placement
                             job.worker = registration.worker
                             job.ready.set()
                             return await asyncio.shield(job.assignment) or Response(status_code=409)
@@ -134,6 +158,20 @@ class RemoteHarness(HarnessPlugin):
             return Response(status_code=429)
         return await asyncio.shield(future)
 
+    def eligible(self, turn: HarnessTurn, pool: RuntimePool) -> bool:
+        return (
+            turn.model.choice.model_id in pool.models
+            and pool.placement.satisfies(policy=self.minimum)
+            and pool.placement.satisfies(policy=turn.context.bot.config.isolation)
+        )
+
+    def limit(self, turn: HarnessTurn) -> float:
+        return min(
+            turn.timeout,
+            self.minimum.timeout_seconds or turn.timeout,
+            turn.context.bot.config.isolation.timeout_seconds or turn.timeout,
+        )
+
     @override
     async def run(self, turn: HarnessTurn) -> HarnessResult:
         journal = turn.journal
@@ -144,12 +182,14 @@ class RemoteHarness(HarnessPlugin):
             journal.position = completed.position
             return completed.result
 
+        if not any(self.eligible(turn=turn, pool=pool) for pool in self.pools):
+            raise HarnessRequestError("No compatible worker pool")
         identifier = journal.request_id
         job = Job(turn=turn)
         self.jobs[identifier] = job
         self.available.set()
         try:
-            async with asyncio.timeout(turn.timeout):
+            async with asyncio.timeout(self.limit(turn=turn)):
                 await job.ready.wait()
                 await self.dispatch(job=job, step=step)
                 return await self.serve(job=job, step=step)
@@ -187,7 +227,8 @@ class RemoteHarness(HarnessPlugin):
             builtin_tools=frozenset() if turn.isolated else frozenset(turn.context.bot.config.builtin_tools),
             isolated=turn.isolated,
             output_schema=turn.output_type.model_json_schema() if turn.output_type else None,
-            timeout=turn.timeout,
+            timeout=self.limit(turn=turn),
+            placement=job.placement,
             request_limit=turn.request_limit,
         )
         await journal.reserve(step=step)

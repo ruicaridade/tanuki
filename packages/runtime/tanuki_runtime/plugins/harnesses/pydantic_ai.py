@@ -1,6 +1,8 @@
 import json
 from collections.abc import Callable
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
+from pathlib import Path
 from typing import override
 
 from pydantic_ai import Agent, RunContext
@@ -11,11 +13,21 @@ from pydantic_ai.messages import ModelMessagesTypeAdapter
 from pydantic_ai.models import Model
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import UsageLimits
-from pydantic_ai_harness import ClearToolResults, Planning, SubAgents, SummarizingCompaction, TieredCompaction
+from pydantic_ai_harness import (
+    ClearToolResults,
+    FileSystem,
+    Planning,
+    Shell,
+    SubAgents,
+    SummarizingCompaction,
+    TieredCompaction,
+)
 from tanuki_protocol.turns import HarnessResult, TurnUsage
 
 from tanuki_runtime.app import Channel, HarnessPlugin
 from tanuki_runtime.plugins.harnesses.transcript import transcript
+from tanuki_runtime.plugins.workspaces.local import LocalWorkspace, WorkspacePlugin
+lazy from tanuki_runtime.plugins.workspaces.code_interpreter import Interpreter
 
 type ModelFactory = Callable[[str, str], tuple[Model, ModelSettings]]
 
@@ -47,12 +59,23 @@ def capabilities(channel: Channel) -> list[AbstractCapability[None]]:
         items.append(Planning())
     if "subagent" in builtin:
         items.append(SubAgents(include_self=True, max_depth=1))
+    if "shell" in builtin:
+        items.append(Shell(tools=("run_command", "start_command", "check_command", "stop_command")))
+    grants = {
+        "read": ("read_file", "list_directory", "search_files", "find_files", "file_info"),
+        "write": ("write_file", "create_directory"),
+        "edit": ("edit_file",),
+    }
+    files = tuple(name for key, names in grants.items() if key in builtin for name in names)
+    if files:
+        items.append(FileSystem(tools=files))
     return items
 
 
 class PydanticHarness(HarnessPlugin):
-    def __init__(self, *, model: ModelFactory) -> None:
+    def __init__(self, *, model: ModelFactory, root: Path | None = None) -> None:
         self.model = model
+        self.root = root or Path("workspaces")
 
     @override
     async def run(self, channel: Channel) -> HarnessResult:
@@ -75,9 +98,17 @@ class PydanticHarness(HarnessPlugin):
             ],
             capabilities=[] if job.isolated else capabilities(channel=channel),
         )
-        with agent.parallel_tool_call_execution_mode(mode="sequential"):
+        async with AsyncExitStack() as stack:
+            workspace = None
+            if job.builtin_tools.intersection({"read", "write", "edit", "shell"}):
+                plugin: WorkspacePlugin = LocalWorkspace(root=self.root)
+                if job.placement.workspace == "code_interpreter":
+                    plugin = Interpreter(identifier="aws.codeinterpreter.v1")
+                workspace = await stack.enter_async_context(plugin.open(session=job.session))
+            stack.enter_context(agent.parallel_tool_call_execution_mode(mode="sequential"))
             result = await agent.run(
                 user_prompt=job.text,
+                workspace=workspace,
                 message_history=history,
                 usage_limits=UsageLimits(request_limit=job.request_limit),
                 timeout=job.timeout,

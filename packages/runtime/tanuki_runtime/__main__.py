@@ -10,7 +10,9 @@ from tanuki_runtime.plugins.models.bedrock import BedrockModels
 def main() -> None:
     settings = WorkerSettings()
     models = BedrockModels(provider=BedrockProvider())
-    worker = Worker(settings=settings, harness=PydanticHarness(model=models.select))
+    worker = Worker(
+        settings=settings, harness=PydanticHarness(model=models.select, root=settings.workspace_dir)
+    )
     asyncio.run(worker.serve())
 
 

@@ -1961,6 +1961,11 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+agentcore = [
+    { name = "aiobotocore" },
+    { name = "fastapi" },
+    { name = "uvicorn", extra = ["standard"] },
+]
 bedrock = [
     { name = "pydantic-ai-slim", extra = ["bedrock"] },
 ]
@@ -1971,15 +1976,18 @@ pydantic-ai = [
 
 [package.metadata]
 requires-dist = [
+    { name = "aiobotocore", marker = "extra == 'agentcore'", specifier = ">=3.10" },
     { name = "anyio", specifier = ">=4.16.0" },
+    { name = "fastapi", marker = "extra == 'agentcore'", specifier = ">=0.165.1" },
     { name = "httpx2", specifier = ">=2.18.1" },
     { name = "pydantic-ai-harness", marker = "extra == 'pydantic-ai'", specifier = ">=0.79" },
     { name = "pydantic-ai-slim", extras = ["bedrock"], marker = "extra == 'bedrock'", specifier = ">=2.79" },
     { name = "pydantic-ai-slim", extras = ["mcp", "web-fetch"], marker = "extra == 'pydantic-ai'", specifier = ">=2.79" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "tanuki-protocol", editable = "packages/protocol" },
+    { name = "uvicorn", extras = ["standard"], marker = "extra == 'agentcore'", specifier = ">=0.55.0" },
 ]
-provides-extras = ["pydantic-ai", "bedrock"]
+provides-extras = ["pydantic-ai", "bedrock", "agentcore"]
 
 [[package]]
 name = "truststore"
