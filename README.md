@@ -50,3 +50,9 @@ Install uv, Node.js 24, Docker and Helm. Run `make setup`, then `make db` and `m
 Every push to `main` that passes CI publishes a wheel and a source distribution on GitHub Releases. The tag points to the commit that was built. Pull requests build both packages without publishing.
 
 During early access, [pyproject.toml](pyproject.toml) records the base version `0.1.0`. CI counts first-parent commits since `v0.1.0` to set the patch number in the build. Reruns keep the same version. A push with multiple commits or a failed build can leave gaps. Applications stay on their pinned release until you upgrade them.
+
+## External tool access
+
+Enable the stateless Streamable HTTP endpoint at `POST /mcp` by supplying `TanukiSettings.mcp_grants` or the JSON array `TANUKI_MCP_GRANTS`. Each entry binds a distinct random bearer token of at least 32 characters to an existing `user_id` UUID, a `bot` name and an explicit `tools` list. Keep tokens in deployment secrets. Use HTTPS outside loopback and send the token in the Authorization header.
+
+A client can list and invoke the intersection of that grant and the bot's available tools. Tanuki checks access on every request. Paused bots, tools requiring turn approval and browser origins are excluded. Tool calls use the bot's assigned integration accounts. Start with `geppetto` and `["list_bots","list_models"]`. A deployment without model providers can serve tools. Its new built-in bot has no executable model until a provider is registered.

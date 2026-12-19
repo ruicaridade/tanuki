@@ -3,7 +3,7 @@ from collections.abc import Mapping, Sequence
 from pydantic import JsonValue
 
 from tanuki.errors.plugin import PluginRegistrationError
-from tanuki.schema.events.api import ApiMessageReceived
+from tanuki.schema.events.api import ApiMessageReceived, McpCallCompleted, McpCallReceived
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import (
     BotAccessGranted,
@@ -40,6 +40,8 @@ CORE_EVENTS = (
     ApprovalDecided,
     ApprovalRequested,
     ApiMessageReceived,
+    McpCallReceived,
+    McpCallCompleted,
     BotCreated,
     BotUpdated,
     BotAvatarChanged,

@@ -168,6 +168,8 @@ class BotService(BotRegistryProtocol):
         avatar = draft.avatar or default_avatar(name=draft.name)
 
         bot = await bots.find_bot(db=self.db, name=draft.name)
+        if bot is not None and not self.models.entries:
+            return
 
         if bot is None:
             bot = await bots.create_bot(
