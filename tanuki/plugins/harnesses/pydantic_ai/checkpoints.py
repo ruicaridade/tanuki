@@ -29,9 +29,10 @@ from pydantic_ai_harness.compaction import estimate_token_count
 from pydantic_core import to_jsonable_python
 
 from tanuki.lib.checkpoints import OPERATION, TurnJournal
+from tanuki.lib.harness import HarnessTurn
 from tanuki.lib.tool_executor import ToolExecutor
 from tanuki.plugins.harnesses.pydantic_ai.schema import ToolOutcome
-from tanuki.plugins.harnesses.pydantic_ai.usage import UsageMeter, response_cost
+from tanuki.plugins.harnesses.pydantic_ai.usage import response_usage
 from tanuki.queries import control
 
 RESPONSE = TypeAdapter(ModelResponse)
@@ -56,10 +57,10 @@ def estimated_input(messages: list[ModelMessage], parameters: ModelRequestParame
 
 
 class CheckpointModel(WrapperModel):
-    def __init__(self, wrapped: Model, journal: TurnJournal, live_usage: UsageMeter) -> None:
+    def __init__(self, wrapped: Model, turn: HarnessTurn) -> None:
         super().__init__(wrapped=wrapped)
-        self.live_usage = live_usage
-        self.journal = journal
+        self.turn = turn
+        self.journal = turn.journal
 
     @override
     async def request(
@@ -68,17 +69,19 @@ class CheckpointModel(WrapperModel):
         model_settings: ModelSettings | None,
         model_request_parameters: ModelRequestParameters,
     ) -> ModelResponse:
+        price = self.turn.model.choice.price
         step = None
         if OPERATION.get() is None:
             step = self.journal.next_step(name=f"model:{self.wrapped.model_name}")
             saved = self.journal.recorded.get(step)
 
             if saved is not None:
-                return RESPONSE.validate_json(saved)
+                response = RESPONSE.validate_json(saved)
+                self.turn.report_usage(step=step, usage=response_usage(response=response, price=price))
+                return response
 
         charge = None
         if self.journal.control:
-            price = self.live_usage.price
             estimate = Decimal("0.10")
             if price:
                 size = estimated_input(messages=messages, parameters=model_request_parameters)
@@ -103,12 +106,13 @@ class CheckpointModel(WrapperModel):
                     await self.journal.commit()
             raise
 
-        self.live_usage.add(response=response)
+        usage = response_usage(response=response, price=self.turn.model.choice.price)
+        self.turn.report_usage(step=step, usage=usage)
         if charge is not None:
             await control.update_charge(
                 db=self.journal.db,
                 charge=charge,
-                cost=response_cost(response=response, price=self.live_usage.price),
+                cost=usage.cost_usd,
             )
         if step is not None:
             await self.journal.save(step=step, result=RESPONSE.dump_json(response).decode())

@@ -4,6 +4,7 @@ from dataclasses import dataclass, replace
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.lib.builtins import builtin_grants
 from tanuki.lib.checkpoints import OPERATION
+from tanuki.lib.tracing import tool_span
 from tanuki.proto import BotAccessProtocol
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.tool import ToolImage
@@ -22,9 +23,17 @@ class BoundTool:
             for user_id in self.context.participants:
                 await self.access.require(bot=self.context.bot, user_id=user_id, level=self.spec.level)
 
-        return await self.tool.run(
-            context=replace(self.context, operation_id=OPERATION.get()), spec=self.spec, arguments=arguments
-        )
+        with tool_span(
+            bot_id=str(self.context.bot.id),
+            bot_name=self.context.bot.name,
+            name=self.spec.name,
+            plugin=self.context.origin_plugin,
+        ):
+            return await self.tool.run(
+                context=replace(self.context, operation_id=OPERATION.get()),
+                spec=self.spec,
+                arguments=arguments,
+            )
 
 
 class ToolRegistry:

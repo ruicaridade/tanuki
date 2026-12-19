@@ -2,6 +2,8 @@
 
 Register a pool with the models it serves and a dedicated secret of at least 32 characters. Configured models remain in the catalogue while workers are offline.
 
+See [runtime setup](../../../../packages/runtime/README.md) for PydanticAI, Claude Code and Codex registration and worker commands.
+
 ## Worker connections
 
 A worker posts its registration to `/plugins/remote/claim` and long polls for one assignment. Core issues a bearer credential scoped to that execution's `/plugins/remote/{execution}/events` and `/plugins/remote/{execution}/mcp` routes. Use TLS outside loopback. The assignment excludes database credentials and plugin secrets.
@@ -16,4 +18,6 @@ A single core replica owns live leases. A completed checkpoint can restore the t
 
 ## Controls
 
-Remote execution rejects unsupported spending limits and withholds tools requiring approval.
+Managed MCP calls can wait for approval within the turn and client deadlines. The PydanticAI worker reserves requests through core. Native workers reject request limits. All workers reject dollar limits until provider-specific pricing is available.
+
+See [worker deployment](../../../../charts/tanuki/README.md) for draining and revoking a worker.
