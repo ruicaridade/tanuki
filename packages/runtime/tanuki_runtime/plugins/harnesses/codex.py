@@ -23,6 +23,9 @@ class RpcMessage(BaseModel):
 
 class Reference(BaseModel):
     id: str
+
+
+class TurnReference(Reference):
     status: str | None = None
 
 
@@ -47,7 +50,7 @@ class Tokens(BaseModel):
 class Update(BaseModel):
     thread: str | None = Field(alias="threadId", default=None)
     turn_id: str | None = Field(alias="turnId", default=None)
-    turn: Reference | None = None
+    turn: TurnReference | None = None
     item: Item | None = None
     tokens: Tokens | None = Field(alias="tokenUsage", default=None)
 
@@ -129,6 +132,7 @@ async def start(server: Server, channel: Channel, folder: Path) -> tuple[str, st
         config["mcp_servers.tanuki"] = {
             "url": channel.mcp_url,
             "http_headers": dict(channel.headers),
+            "default_tools_approval_mode": "approve",
             "required": True,
         }
     params: dict[str, JsonValue] = {
