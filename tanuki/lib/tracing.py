@@ -12,7 +12,6 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.trace import Link, Span, SpanKind
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
-from pydantic_ai import Agent
 
 SERVICE_NAME = "tanuki"
 TRACE_HEADER = "traceparent"
@@ -33,7 +32,6 @@ def configure_telemetry(version: str) -> None:
     metrics.set_meter_provider(
         MeterProvider(resource=resource, metric_readers=[PeriodicExportingMetricReader(OTLPMetricExporter())])
     )
-    Agent.instrument_all()
 
 
 def current_trace_parent() -> str | None:

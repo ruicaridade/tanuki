@@ -1,6 +1,6 @@
 .PHONY: setup db dashboard build migrate migration lint format typecheck check
 
-DASHBOARD := tanuki/plugins/dashboard/web
+DASHBOARD := tanuki/plugins/interfaces/dashboard/web
 
 setup:
 	uv sync --all-extras

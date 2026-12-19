@@ -18,7 +18,7 @@ from dbos import DBOS
 from pydantic import SecretStr
 from pydantic_ai import ModelMessage, ModelResponse, TextPart, ToolCallPart
 from pydantic_ai.models.function import AgentInfo
-from pydantic_ai.workspaces import LocalWorkspaceBackend, WorkspaceBackend
+from pydantic_ai.workspaces import LocalWorkspaceBackend
 
 from tanuki.app import Tanuki
 from tanuki.lib.clock import utc_now
@@ -29,29 +29,35 @@ from tanuki.lib.plugin import Plugin, SandboxPlugin
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.state import get_runtime
-from tanuki.plugins.github.plugin import GithubPlugin
-from tanuki.plugins.github.settings import GithubSettings
-from tanuki.plugins.google_drive.plugin import GoogleDrivePlugin
-from tanuki.plugins.linear.plugin import LinearPlugin
-from tanuki.plugins.schedules import watchdog
-from tanuki.plugins.schedules.events import ScheduleCheckRequested, ScheduleTriggered
-from tanuki.plugins.schedules.plugin import SchedulesPlugin
-from tanuki.plugins.schedules.service import WorkflowScheduleService
-from tanuki.plugins.sentry.events import SentryIssueRegressed
-from tanuki.plugins.sentry.plugin import SentryPlugin
-from tanuki.plugins.sentry.schema import SentryWebhook
-from tanuki.plugins.workflows import execution
-from tanuki.plugins.workflows import plugin as workflow_plugin
-from tanuki.plugins.workflows.dependencies import get_workflows
-from tanuki.plugins.workflows.errors import InvalidWorkflowError
-from tanuki.plugins.workflows.events import (
+from tanuki.plugins.automation.schedules import watchdog
+from tanuki.plugins.automation.schedules.events import ScheduleCheckRequested, ScheduleTriggered
+from tanuki.plugins.automation.schedules.plugin import SchedulesPlugin
+from tanuki.plugins.automation.schedules.service import WorkflowScheduleService
+from tanuki.plugins.automation.workflows import execution
+from tanuki.plugins.automation.workflows import plugin as workflow_plugin
+from tanuki.plugins.automation.workflows.dependencies import get_workflows
+from tanuki.plugins.automation.workflows.errors import InvalidWorkflowError
+from tanuki.plugins.automation.workflows.events import (
     FailureDetected,
     NotificationDelivered,
     RunCheckRequested,
     StepBlocked,
 )
-from tanuki.plugins.workflows.plugin import WorkflowsPlugin
-from tanuki.plugins.workflows.schema import EventMessageCreate, RecoveryDetail, StateUpdate, WorkflowPlan
+from tanuki.plugins.automation.workflows.plugin import WorkflowsPlugin
+from tanuki.plugins.automation.workflows.schema import (
+    EventMessageCreate,
+    RecoveryDetail,
+    StateUpdate,
+    WorkflowPlan,
+)
+from tanuki.plugins.integrations.github.plugin import GithubPlugin
+from tanuki.plugins.integrations.github.settings import GithubSettings
+from tanuki.plugins.integrations.google_drive.plugin import GoogleDrivePlugin
+from tanuki.plugins.integrations.linear.plugin import LinearPlugin
+from tanuki.plugins.integrations.sentry.events import SentryIssueRegressed
+from tanuki.plugins.integrations.sentry.plugin import SentryPlugin
+from tanuki.plugins.integrations.sentry.schema import SentryWebhook
+from tanuki.proto import WorkspaceBackend
 from tanuki.queries import bot as bots
 from tanuki.queries import user as users
 from tanuki.schema.events.api import ApiMessageReceived

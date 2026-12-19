@@ -1,43 +1,24 @@
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass
-from typing import override
 from uuid import UUID
 
-from pydantic_ai import RunContext
-from pydantic_ai.capabilities import AbstractCapability
-from pydantic_ai.capabilities.abstract import AgentNode, NodeResult
-
-from tanuki.lib.checkpoints import OPERATION, TurnJournal
+from tanuki.lib.checkpoints import TurnJournal
 from tanuki.schema.checkpoint import SteeringDecision
 
 type Steer = Callable[[], Awaitable[Sequence[str]]]
 
 
-@dataclass
-class Steering(AbstractCapability[None]):
-    steer: Steer
-    journal: TurnJournal
-    participants: list[UUID | None]
+def checkpoint_steering(steer: Steer, journal: TurnJournal, participants: list[UUID | None]) -> Steer:
+    async def poll() -> list[str]:
+        step = journal.next_step(name="steering")
+        saved = journal.recorded.get(step)
 
-    @override
-    async def after_node_run(
-        self, ctx: RunContext[None], *, node: AgentNode[None], result: NodeResult[None]
-    ) -> NodeResult[None]:
-        if OPERATION.get() is not None:
-            return result
-
-        step = self.journal.next_step(name="steering")
-        saved = self.journal.recorded.get(step)
-
-        if saved is None:
-            texts = await self.steer()
-            decision = SteeringDecision(texts=list(texts), participants=self.participants)
-            await self.journal.save(step=step, result=decision.model_dump_json())
-        else:
+        if saved is not None:
             decision = SteeringDecision.model_validate_json(saved)
-            self.participants[:] = decision.participants
+            participants[:] = decision.participants
+            return decision.texts
 
-        if decision.texts:
-            ctx.enqueue(*decision.texts)
+        decision = SteeringDecision(texts=list(await steer()), participants=participants)
+        await journal.save(step=step, result=decision.model_dump_json())
+        return decision.texts
 
-        return result
+    return poll

@@ -8,6 +8,7 @@ from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.plugin import (
     AnyIntegration,
     EventSource,
+    HarnessPlugin,
     IdentitySource,
     IntegrationPlugin,
     ModelPlugin,
@@ -32,12 +33,13 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
         self.plugins: dict[str, Plugin] = {}
         self.event_owners: dict[str, str] = {}
         self.sandbox: SandboxPlugin | None = None
-        self.model_plugins: list[ModelPlugin] = []
+        self.model_plugins: list[ModelPlugin | HarnessPlugin] = []
+        self.harnesses: dict[str, HarnessPlugin] = {}
         self.identity_sources: list[IdentitySource] = []
         self.integrations: dict[str, AnyIntegration] = {}
         self.bot_tools: dict[str, str] = {}
 
-    def register(self, plugin: Plugin) -> None:
+    def _validate(self, plugin: Plugin) -> None:
         if plugin.name in self.plugins:
             raise PluginRegistrationError(f"a plugin named {plugin.name!r} is already registered")
 
@@ -45,6 +47,11 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
             raise PluginRegistrationError(
                 f"plugin {plugin.name!r} provides a sandbox, but {self.sandbox.name!r} already does"
             )
+
+        if isinstance(plugin, ModelPlugin):
+            harness = getattr(plugin, "harness", None)
+            if not isinstance(harness, type) or not issubclass(harness, HarnessPlugin):
+                raise PluginRegistrationError(f"model provider {plugin.name!r} must declare a HarnessPlugin")
 
         receipts = (
             plugin.delivery_receipt if isinstance(plugin, WorkflowAction) else None,
@@ -63,18 +70,22 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
             if tool_name in self.bot_tools:
                 raise PluginRegistrationError(f"two plugins offer a bot tool named {tool_name!r}")
 
+    def register(self, plugin: Plugin) -> None:
+        self._validate(plugin=plugin)
         self.events.register(events=plugin.events)
 
         self.plugins[plugin.name] = plugin
         self.bot_tools.update(plugin.bot_tools)
 
-        for event_type in plugin.events:
-            self.event_owners[event_type.type] = plugin.name
+        self.event_owners.update({event.type: plugin.name for event in plugin.events})
 
         if isinstance(plugin, SandboxPlugin):
             self.sandbox = plugin
 
-        if isinstance(plugin, ModelPlugin):
+        if isinstance(plugin, HarnessPlugin):
+            self.harnesses[plugin.name] = plugin
+
+        if isinstance(plugin, (ModelPlugin, HarnessPlugin)):
             self.model_plugins.append(plugin)
 
         if isinstance(plugin, IdentitySource):

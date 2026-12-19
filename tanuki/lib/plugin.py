@@ -6,22 +6,22 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, override
 from uuid import UUID
 
+import httpx2
 from fastapi import APIRouter, Request, Response
-from pydantic import BaseModel
-from pydantic_ai.messages import ModelMessage
-from pydantic_ai.toolsets import AbstractToolset
-from pydantic_ai.workspaces import WorkspaceBackend
+from pydantic import BaseModel, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.connection import ConnectionCheckError
-from tanuki.errors.plugin import PayloadTooLargeError
+from tanuki.errors.plugin import PayloadTooLargeError, PluginRegistrationError
 from tanuki.lib.hooks import Hooks, Schedule
-from tanuki.lib.models import BotModel, ModelChoice
+from tanuki.lib.models import ModelChoice
+from tanuki.lib.skill_workspace import SkillLibrary
 from tanuki.models.bot import Bot
+from tanuki.proto import WorkspaceBackend, WorkspaceFiles
 from tanuki.schema.access import TurnInitiator
-from tanuki.schema.bot import BotThinking
 from tanuki.schema.connection import ConnectionTypeListItem, UnsealedConnection
 from tanuki.schema.events.base import Event
+from tanuki.schema.harness import HarnessMessage, HarnessResult
 from tanuki.schema.identity import VerifiedIdentity
 from tanuki.schema.skill import SkillGroup, SkillScope
 from tanuki.schema.subscription import SubscriptionCreate
@@ -30,20 +30,31 @@ from tanuki.schema.workflow import WorkflowCodePolicy, WorkflowInvocation, Workf
 
 if TYPE_CHECKING:
     from tanuki.lib.events import EventSink
+    from tanuki.lib.harness import HarnessTurn
     from tanuki.lib.runtime import TanukiRuntime
     from tanuki.tools.base import Tool, ToolContext
+
+
+@dataclass(frozen=True, kw_only=True)
+class McpServer:
+    url: str
+    prefix: str
+    token: SecretStr | None = None
+    headers: Mapping[str, str] = field(default_factory=dict)
+    client: httpx2.AsyncClient | None = None
+    read_prefixes: tuple[str, ...] = ()
 
 
 @dataclass
 class PluginTurn:
     tools: list[Tool] = field(default_factory=list)
-    toolsets: list[AbstractToolset[None]] = field(default_factory=list)
+    servers: list[McpServer] = field(default_factory=list)
     instructions: str | None = None
     skills: list[Path] = field(default_factory=list)
-    skill_library: WorkspaceBackend | None = None
+    skill_library: SkillLibrary | None = None
     environment: dict[str, str] = field(default_factory=dict)
-    secrets: dict[str, str] = field(default_factory=dict)
-    messages: list[ModelMessage] = field(default_factory=list)
+    secrets: dict[str, str] = field(default_factory=dict, repr=False)
+    messages: list[HarnessMessage] = field(default_factory=list)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -197,12 +208,25 @@ class SandboxPlugin(Plugin, ABC):
     def facts(self) -> list[str]: ...
 
 
-class ModelPlugin(Plugin, ABC):
-    @abstractmethod
-    def models(self) -> Sequence[ModelChoice]: ...
+class HarnessPlugin(Plugin, ABC):
+    reserved_skill_names: ClassVar[frozenset[str]] = frozenset()
+    accepts_legacy_history: ClassVar[bool] = False
+
+    def models(self) -> Sequence[ModelChoice]:
+        return ()
+
+    def files(self, backend: WorkspaceBackend) -> WorkspaceFiles:
+        raise PluginRegistrationError(f"harness {self.name!r} does not support workspaces")
 
     @abstractmethod
-    def model(self, model_id: str, thinking: BotThinking) -> BotModel: ...
+    async def run(self, turn: HarnessTurn) -> HarnessResult: ...
+
+
+class ModelPlugin(Plugin, ABC):
+    harness: ClassVar[type[HarnessPlugin]]
+
+    @abstractmethod
+    def models(self) -> Sequence[ModelChoice]: ...
 
 
 @dataclass(frozen=True)

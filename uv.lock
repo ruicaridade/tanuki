@@ -1803,9 +1803,8 @@ dependencies = [
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
     { name = "pydantic" },
-    { name = "pydantic-ai-harness" },
-    { name = "pydantic-ai-slim", extra = ["web-fetch"] },
     { name = "pydantic-settings" },
+    { name = "pyyaml" },
     { name = "resvg-py" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "uvicorn", extra = ["standard"] },
@@ -1819,7 +1818,8 @@ aws = [
     { name = "aiobotocore" },
 ]
 bedrock = [
-    { name = "pydantic-ai-slim", extra = ["bedrock"] },
+    { name = "pydantic-ai-harness" },
+    { name = "pydantic-ai-slim", extra = ["bedrock", "mcp", "web-fetch"] },
 ]
 browser = [
     { name = "aiobotocore" },
@@ -1836,7 +1836,6 @@ datadog = [
 ]
 github = [
     { name = "httpx2" },
-    { name = "pydantic-ai-slim", extra = ["mcp"] },
     { name = "pyjwt", extra = ["crypto"] },
 ]
 google-drive = [
@@ -1847,10 +1846,13 @@ google-drive = [
 ]
 linear = [
     { name = "httpx2" },
-    { name = "pydantic-ai-slim", extra = ["mcp"] },
 ]
 oidc = [
     { name = "pyjwt", extra = ["crypto"] },
+]
+pydantic-ai = [
+    { name = "pydantic-ai-harness" },
+    { name = "pydantic-ai-slim", extra = ["mcp", "web-fetch"] },
 ]
 schedules = [
     { name = "croniter" },
@@ -1868,6 +1870,7 @@ dev = [
     { name = "ty" },
     { name = "types-aiobotocore", extra = ["bedrock-agentcore", "bedrock-agentcore-control", "logs", "s3", "sts"] },
     { name = "types-defusedxml" },
+    { name = "types-pyyaml" },
 ]
 
 [package.metadata]
@@ -1896,24 +1899,24 @@ requires-dist = [
     { name = "opentelemetry-sdk", specifier = ">=1.45.3" },
     { name = "playwright", marker = "extra == 'browser'", specifier = ">=1.65.3" },
     { name = "pydantic", specifier = ">=2.12" },
-    { name = "pydantic-ai-harness", specifier = ">=0.79" },
+    { name = "pydantic-ai-harness", marker = "extra == 'pydantic-ai'", specifier = ">=0.79" },
     { name = "pydantic-ai-slim", extras = ["bedrock"], marker = "extra == 'bedrock'", specifier = ">=2.79" },
-    { name = "pydantic-ai-slim", extras = ["mcp"], marker = "extra == 'github'", specifier = ">=2.79" },
-    { name = "pydantic-ai-slim", extras = ["mcp"], marker = "extra == 'linear'", specifier = ">=2.79" },
-    { name = "pydantic-ai-slim", extras = ["web-fetch"], specifier = ">=2.79" },
+    { name = "pydantic-ai-slim", extras = ["mcp", "web-fetch"], marker = "extra == 'pydantic-ai'", specifier = ">=2.79" },
     { name = "pydantic-settings", specifier = ">=2.16" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'cloudflare-access'", specifier = ">=2.10" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'github'", specifier = ">=2.10" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'google-drive'", specifier = ">=2.10" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'oidc'", specifier = ">=2.10" },
     { name = "pypdf", marker = "extra == 'google-drive'", specifier = ">=7.3.1" },
+    { name = "pyyaml", specifier = ">=6.0" },
     { name = "resvg-py", specifier = ">=0.5.0" },
     { name = "slack-sdk", marker = "extra == 'slack'", specifier = ">=3.49.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1" },
+    { name = "tanuki", extras = ["pydantic-ai"], marker = "extra == 'bedrock'", editable = "." },
     { name = "tzdata", marker = "extra == 'schedules'", specifier = ">=2026.6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55" },
 ]
-provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive", "linear", "slack", "archive", "schedules", "cloudflare-access"]
+provides-extras = ["bedrock", "code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive", "linear", "slack", "archive", "schedules", "cloudflare-access", "pydantic-ai"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1923,6 +1926,7 @@ dev = [
     { name = "ty", specifier = ">=1.1" },
     { name = "types-aiobotocore", extras = ["bedrock-agentcore", "bedrock-agentcore-control", "logs", "s3", "sts"], specifier = ">=3.10" },
     { name = "types-defusedxml", specifier = ">=0.7.0.20260504" },
+    { name = "types-pyyaml" },
 ]
 
 [[package]]
@@ -2040,6 +2044,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/da/d2/4553c8fa9cdebfe1e84b950cf790a4d2376a97fa016e43f7c65323fa6c7d/types_defusedxml-0.7.0.20260504.tar.gz", hash = "sha256:2ab2828a3f97111ba1c16cee273ad4124a831fc9198c41bf8368ff6ea48ad300", size = 10729, upload-time = "2026-05-04T05:22:50.192Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/bf/2d/8a4b5ba1d732b8bc691f0efbb1c6f77cb5f6f473b2afe181d83d910773c5/types_defusedxml-0.7.0.20260504-py3-none-any.whl", hash = "sha256:a959e3a0a43b93e464bd625d91ec9193a2703ddc10443bdd627792485fae0b10", size = 13467, upload-time = "2026-05-04T05:22:49.319Z" },
+]
+
+[[package]]
+name = "types-pyyaml"
+version = "6.0.12.20261217"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/9a/37/1e224390143c8abdfba444586e5f393b237aea10ae2811316d02ee108b7d/types_pyyaml-6.0.12.20261217.tar.gz", hash = "sha256:34474947c7dde601b2afef65857add97b9abd5a3f22b84b57202aa5449db892f", size = 19390, upload-time = "2026-12-17T07:51:55.656Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/94/59/bbfe6fc3205ac9bdd33ccf4814ad076e756aedd603bb9bf3454db4c32cfe/types_pyyaml-6.0.12.20261217-py3-none-any.whl", hash = "sha256:046572601c2bbc19561b8dbc9f9c1fdc3e8c560230f9b36f10c1dcc00e50731d", size = 21488, upload-time = "2026-12-17T07:51:54.898Z" },
 ]
 
 [[package]]

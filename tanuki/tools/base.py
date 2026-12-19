@@ -6,12 +6,11 @@ from typing import ClassVar, get_type_hints
 from uuid import UUID
 
 from pydantic import BaseModel, TypeAdapter
-from pydantic_ai.messages import BinaryContent
-from pydantic_ai.workspaces import WorkspaceBackend
 
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.lib.events import EventSink
 from tanuki.models.bot import Bot
+from tanuki.proto import WorkspaceFiles
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.events.base import Event
 from tanuki.schema.tool import ToolImage, ToolNoInput
@@ -55,7 +54,7 @@ class ToolContext:
     origin_plugin: str | None
     connected: frozenset[str]
     events: EventSink
-    workspace: WorkspaceBackend | None = None
+    workspace: WorkspaceFiles | None = None
     operation_id: UUID | None = None
 
     @property
@@ -99,7 +98,7 @@ class Tool:
 
     async def run(
         self, context: ToolContext, spec: ToolSpec, arguments: dict[str, object]
-    ) -> str | BinaryContent:
+    ) -> str | ToolImage:
         parsed = spec.input_model.model_validate(arguments)
         call: dict[str, object] = {}
 
@@ -112,7 +111,7 @@ class Tool:
         result = await getattr(self, spec.name)(**call)
 
         if isinstance(result, ToolImage):
-            return BinaryContent(data=result.data, media_type=result.media_type)
+            return result
 
         return spec.output.dump_json(result).decode()
 

@@ -1,30 +1,44 @@
-from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 
 from tanuki.errors.bot import BotModelError
 from tanuki.errors.plugin import PluginRegistrationError
-from tanuki.lib.models import BotModel, ModelChoice
-from tanuki.lib.plugin import ModelPlugin
-from tanuki.models.bot import Bot
+from tanuki.lib.models import ModelChoice
+from tanuki.lib.plugin import HarnessPlugin, ModelPlugin
 
 
 @dataclass(frozen=True)
 class CatalogEntry:
     model_id: str
-    plugin: ModelPlugin
+    provider: ModelPlugin | None
+    harness: HarnessPlugin
     choice: ModelChoice
 
 
 class ModelCatalog:
-    def __init__(self, plugins: Sequence[ModelPlugin], default_model_id: str | None) -> None:
+    def __init__(
+        self,
+        plugins: Sequence[ModelPlugin | HarnessPlugin],
+        harnesses: Mapping[str, HarnessPlugin],
+        default_model_id: str | None,
+    ) -> None:
         self.entries: dict[str, CatalogEntry] = {}
         self.names: dict[str, str] = {}
 
         for plugin in plugins:
+            harness = plugin if isinstance(plugin, HarnessPlugin) else harnesses.get(plugin.harness.name)
+            if harness is None or (
+                isinstance(plugin, ModelPlugin) and not isinstance(harness, plugin.harness)
+            ):
+                raise PluginRegistrationError(f"missing or incompatible harness for {plugin.name!r}")
+
             for choice in plugin.models():
                 self._add(
                     entry=CatalogEntry(
-                        model_id=f"{plugin.name}:{choice.model_id}", plugin=plugin, choice=choice
+                        model_id=f"{plugin.name}:{choice.model_id}",
+                        provider=plugin if isinstance(plugin, ModelPlugin) else None,
+                        harness=harness,
+                        choice=choice,
                     )
                 )
 
@@ -67,17 +81,11 @@ class ModelCatalog:
 
         return model_id
 
-    def model(self, bot: Bot, *, model_id: str | None = None) -> BotModel:
-        model_id = model_id if model_id is not None else bot.model_id
+    def get(self, model_id: str) -> CatalogEntry:
         entry = self.entries.get(model_id)
-
         if entry is None:
             raise BotModelError(model_id=model_id)
-
-        return replace(
-            entry.plugin.model(model_id=entry.choice.model_id, thinking=bot.config.thinking),
-            price=entry.choice.price,
-        )
+        return entry
 
     def _add(self, entry: CatalogEntry) -> None:
         if entry.model_id in self.entries:

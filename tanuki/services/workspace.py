@@ -4,11 +4,10 @@ from typing import override
 from uuid import uuid7
 
 import anyio
-from pydantic_ai.workspaces import LocalWorkspaceBackend, WorkspaceBackend
 
-from tanuki.proto import WorkspaceProtocol
+from tanuki.lib.workspace import LocalDirectory
+from tanuki.proto import WorkspaceBackend, WorkspaceProtocol
 
-PROVIDER = "local"
 WORKSPACE_NAME = re.compile(r"[0-9a-f]{32}")
 
 
@@ -25,12 +24,11 @@ class LocalWorkspace(WorkspaceProtocol):
         )
         directory = anyio.Path(self.root) / name
         await directory.mkdir(parents=True, exist_ok=True)
-        return LocalWorkspaceBackend(working_dir=Path(directory))
+        return LocalDirectory(path=Path(directory))
 
     @override
     def workspace_id(self, backend: WorkspaceBackend) -> str | None:
-        ref = backend.ref
-        return None if ref is None or ref.provider != PROVIDER else Path(ref.id).name
+        return backend.path.name if isinstance(backend, LocalDirectory) else None
 
     @override
     def facts(self) -> list[str]:

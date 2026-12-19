@@ -17,10 +17,12 @@ from tanuki.app import Tanuki
 from tanuki.lib.dependencies import get_bot_conversation
 from tanuki.lib.events import EventSink
 from tanuki.lib.injection import inject
-from tanuki.lib.models import BotModel, ModelChoice
-from tanuki.lib.plugin import ModelPlugin, PluginTurn
+from tanuki.lib.models import ModelChoice
+from tanuki.lib.plugin import PluginTurn
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.settings import TanukiSettings
+from tanuki.plugins.harnesses.pydantic_ai.model import BotModel
+from tanuki.plugins.harnesses.pydantic_ai.plugin import PydanticAIModelPlugin
 from tanuki.queries import bot as bots
 from tanuki.queries import event as records
 from tanuki.queries import user as users
@@ -64,7 +66,7 @@ class Writer(Tool):
         return Receipt(operation_id=context.operation_id)
 
 
-class Provider(ModelPlugin):
+class Provider(PydanticAIModelPlugin):
     name: ClassVar[str] = "test"
     events: ClassVar[tuple[type[Event], ...]] = (Written,)
 

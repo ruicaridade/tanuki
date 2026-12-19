@@ -1,9 +1,9 @@
 from uuid import UUID
 
-from pydantic_ai.messages import ModelMessage
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.session import BotSession
+from tanuki.schema.harness import SessionContext
 
 
 async def find_session(db: AsyncSession, session_id: str) -> BotSession | None:
@@ -24,7 +24,7 @@ async def update_session(
     db: AsyncSession,
     *,
     session: BotSession,
-    context: list[ModelMessage],
+    context: SessionContext,
     workspace_id: str | None,
 ) -> BotSession:
     session.context = context

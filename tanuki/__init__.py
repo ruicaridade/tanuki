@@ -1,5 +1,5 @@
 from tanuki.app import Tanuki
-from tanuki.lib.plugin import ModelPlugin, Plugin
+from tanuki.lib.plugin import HarnessPlugin, ModelPlugin, Plugin
 from tanuki.lib.settings import TanukiSettings
 
-__all__ = ["ModelPlugin", "Plugin", "Tanuki", "TanukiSettings"]
+__all__ = ["HarnessPlugin", "ModelPlugin", "Plugin", "Tanuki", "TanukiSettings"]

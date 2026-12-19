@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, ConfigDict, Field, StringConstraints
+from pydantic import AwareDatetime, ConfigDict, Field, StringConstraints, field_validator
 
 from tanuki.schema.base import Schema
 
@@ -119,3 +119,19 @@ class SkillFileDetail(Schema):
 class SkillFileUpdate(Schema):
     text: str
     version: SkillFileVersion
+
+
+class SkillMetadata(Schema):
+    model_config = ConfigDict(extra="ignore", str_strip_whitespace=True)
+    name: str | None = None
+    description: Annotated[str, Field(min_length=1)]
+    when_to_use: str | None = None
+    disable_model_invocation: Literal["true", "false"] = Field(
+        default="false", alias="disable-model-invocation"
+    )
+    user_invocable: Literal["true", "false"] = Field(default="true", alias="user-invocable")
+
+    @field_validator("disable_model_invocation", "user_invocable", mode="before")
+    @classmethod
+    def normalize_boolean(cls, value: object) -> object:
+        return value.lower() if isinstance(value, str) else value

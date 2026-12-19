@@ -6,8 +6,8 @@ from uuid import uuid7
 from botocore.exceptions import ClientError
 
 from tanuki.lib.clock import utc_now
-from tanuki.plugins.archive.errors import ArchiveError
-from tanuki.plugins.archive.service import EventArchive
+from tanuki.plugins.infrastructure.archive.errors import ArchiveError
+from tanuki.plugins.infrastructure.archive.service import EventArchive
 from tanuki.schema.reaction import ArchivedEvent
 
 

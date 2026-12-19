@@ -1,12 +1,12 @@
 from abc import abstractmethod
-from collections.abc import Mapping, Sequence
+from collections.abc import Awaitable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 from uuid import UUID
 
-from pydantic_ai.workspaces import WorkspaceBackend
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.lib.skill_workspace import SkillLibrary
 from tanuki.models.access import BotGrant
 from tanuki.models.bot import Bot
 from tanuki.models.skill import BotSkill, BotSkillFile
@@ -36,14 +36,128 @@ from tanuki.schema.subscription import SubscriptionCreate, SubscriptionOrigin, S
 from tanuki.schema.turn import TurnReply
 
 if TYPE_CHECKING:
-    from pydantic_ai import Agent
-
     from tanuki.lib.checkpoints import TurnJournal
-    from tanuki.lib.models import BotModel
     from tanuki.lib.plugin import Observer, Plugin, PluginTurn
     from tanuki.lib.steering import Steer
-    from tanuki.lib.usage import UsageMeter
     from tanuki.tools.base import ToolContext
+
+
+class WorkspaceReference(Protocol):
+    @property
+    @abstractmethod
+    def id(self) -> str: ...
+
+    @property
+    @abstractmethod
+    def provider(self) -> str: ...
+
+
+class WorkspaceBackend(Protocol):
+    @property
+    @abstractmethod
+    def ref(self) -> WorkspaceReference | None: ...
+
+    @abstractmethod
+    async def working_dir(self) -> str: ...
+
+
+class CommandOutput(Protocol):
+    @property
+    @abstractmethod
+    def exit_code(self) -> int: ...
+
+    @property
+    @abstractmethod
+    def stdout(self) -> str: ...
+
+    @property
+    @abstractmethod
+    def stderr(self) -> str: ...
+
+
+type WorkspaceCommand = str | Sequence[str]
+
+
+@runtime_checkable
+class SupportsCommands(WorkspaceBackend, Protocol):
+    @abstractmethod
+    def run(
+        self,
+        command: WorkspaceCommand,
+        *,
+        shell: bool = False,
+        env: Mapping[str, str] | None = None,
+        timeout: float | None = None,
+    ) -> Awaitable[CommandOutput]: ...
+
+
+class WorkspacePaths(Protocol):
+    @property
+    @abstractmethod
+    def sep(self) -> str: ...
+
+    @abstractmethod
+    def normcase(self, path: str, /) -> str: ...
+
+    @abstractmethod
+    def isabs(self, path: str, /) -> bool: ...
+
+    @abstractmethod
+    def splitdrive(self, path: str, /) -> tuple[str, str]: ...
+
+    @abstractmethod
+    def join(self, path: str, /, *paths: str) -> str: ...
+
+
+class WorkspaceEntry(Protocol):
+    @property
+    @abstractmethod
+    def name(self) -> str: ...
+
+    @property
+    @abstractmethod
+    def size(self) -> int | None: ...
+
+    @property
+    @abstractmethod
+    def is_dir(self) -> bool: ...
+
+
+class WorkspaceFiles(Protocol):
+    @property
+    @abstractmethod
+    def paths(self) -> WorkspacePaths: ...
+
+    @property
+    @abstractmethod
+    def error(self) -> type[Exception]: ...
+
+    @abstractmethod
+    async def working_dir(self) -> str: ...
+
+    @abstractmethod
+    async def resolve(self, path: str, *, base: str | None = None) -> str: ...
+
+    @abstractmethod
+    async def realpath(self, path: str) -> str: ...
+
+    @abstractmethod
+    async def stat(self, path: str) -> WorkspaceEntry: ...
+
+    @abstractmethod
+    async def read_bytes(self, path: str) -> bytes: ...
+
+    @abstractmethod
+    async def write_bytes(self, path: str, data: bytes) -> None: ...
+
+    @abstractmethod
+    async def read_text(self, path: str) -> str: ...
+
+    @abstractmethod
+    async def write_text(self, path: str, content: str) -> None: ...
+
+    @abstractmethod
+    async def exists(self, path: str) -> bool: ...
 
 
 class WorkspaceProtocol(Protocol):
@@ -85,27 +199,6 @@ class TurnHistoryProtocol(Protocol):
 
     @abstractmethod
     async def find_last_turn(self, bot_id: UUID, conversation_key: str) -> BotTurnCompleted | None: ...
-
-
-class AgentBuilderProtocol(Protocol):
-    @abstractmethod
-    def needs_workspace(self, bot: Bot) -> bool: ...
-
-    @abstractmethod
-    def build(
-        self,
-        *,
-        context: ToolContext,
-        selected: BotModel,
-        system_context: str | None,
-        plugins: Sequence[Plugin],
-        turns: Sequence[PluginTurn],
-        library: WorkspaceBackend | None,
-        meter: UsageMeter,
-        live_usage: UsageMeter,
-        steer: Steer,
-        journal: TurnJournal,
-    ) -> Agent[None, str]: ...
 
 
 class TurnPluginsProtocol(Protocol):
@@ -236,14 +329,14 @@ class BotSkillProtocol(Protocol):
         bot: Bot,
         name: str,
         path: str,
-        workspace: WorkspaceBackend,
+        workspace: WorkspaceFiles,
         source: str,
         user_id: UUID | None,
     ) -> BotSkill: ...
 
     @abstractmethod
     async def export_file(
-        self, *, bot: Bot, name: str, path: str, workspace: WorkspaceBackend, destination: str | None
+        self, *, bot: Bot, name: str, path: str, workspace: WorkspaceFiles, destination: str | None
     ) -> BotSkillFileExportDetail: ...
 
     @abstractmethod
@@ -256,7 +349,7 @@ class BotSkillProtocol(Protocol):
     async def delete_skill(self, bot: Bot, name: str, user_id: UUID | None) -> None: ...
 
     @abstractmethod
-    async def workspace(self, bot: Bot) -> WorkspaceBackend | None: ...
+    async def workspace(self, bot: Bot) -> SkillLibrary | None: ...
 
 
 class BotConversationProtocol(Protocol):
