@@ -10,6 +10,13 @@ resolution-markers = [
 exclude-newer = "0001-01-01T00:00:00Z" # This has no effect and is included for backwards compatibility when using relative exclude-newer values.
 exclude-newer-span = "P1D"
 
+[manifest]
+members = [
+    "tanuki",
+    "tanuki-protocol",
+    "tanuki-runtime",
+]
+
 [[package]]
 name = "aiobotocore"
 version = "3.10.0"
@@ -407,6 +414,25 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/a3/a5/cc188879ab8e8a36d295f888335f0a2875e39bcdacc6fe3207427c14036f/charset_normalizer-3.5.3-cp37-abi3-win_amd64.whl", hash = "sha256:a5a7e0326566759f9a7bc44f4b9a179cc40a297e09e759b0bc7c848c06347527", size = 200667, upload-time = "2026-11-23T02:46:27.221Z" },
     { url = "https://files.pythonhosted.org/packages/d5/a3/4a6047c40414f170ad09a6d44c1a0663914924619304817c2e33d19fae75/charset_normalizer-3.5.3-cp37-abi3-win_arm64.whl", hash = "sha256:e4f85c34f9be32ec5568a0668fb8bc029d3e729285fb8fccc38695e185379a9b", size = 290628, upload-time = "2026-11-23T02:46:29.06Z" },
     { url = "https://files.pythonhosted.org/packages/d2/0d/07ab8eb9b7015274353eac2add4067bde1ab1b51912bbae505392905eedd/charset_normalizer-3.5.3-py3-none-any.whl", hash = "sha256:96e268b0cbda016ac519513294fcd17032264085b600abaac58b93049477e132", size = 68878, upload-time = "2026-11-23T02:46:50.665Z" },
+]
+
+[[package]]
+name = "claude-agent-sdk"
+version = "0.2.199"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "anyio" },
+    { name = "jsonschema" },
+    { name = "mcp" },
+    { name = "sniffio" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/7c/b9/e9dbeabe707580b48be1343fe42e9f111879a0edc6af8ef8862cd74f9fec/claude_agent_sdk-0.2.199.tar.gz", hash = "sha256:88d372eb67a46f765ec48a7cf8ce661409906d7ff2e774d12501bb6bd4030321", size = 459044, upload-time = "2026-12-17T19:26:13.881Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/da/32/74ba75151a2ddfa340c2baf567ab1a8c35964d0407727c3db35a8635ea5e/claude_agent_sdk-0.2.199-py3-none-macosx_11_0_arm64.whl", hash = "sha256:15bca381dfcd3fc8fad68ff83a158f77544ffa438b0fc588cb0378aee396f7db", size = 148203361, upload-time = "2026-12-17T19:26:20.883Z" },
+    { url = "https://files.pythonhosted.org/packages/c6/e3/7f0e0ffec7de8cb2b96d496dd2bc1892f68191527e31a79c088ac2acfd43/claude_agent_sdk-0.2.199-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:5f539e9a797501285316e2cffa70520141f1e5f738bee41f13f1a79a1e5c067f", size = 149524095, upload-time = "2026-12-17T19:26:27.335Z" },
+    { url = "https://files.pythonhosted.org/packages/77/c2/1a22ffb454e0ca937b982e78406d727082ccaec9908a72ccfe90540fd717/claude_agent_sdk-0.2.199-py3-none-manylinux_2_17_aarch64.whl", hash = "sha256:90cca5d4f9cd2e688f327ed0f7c0728ce64e24d3cb19d6992cec1221a52961c0", size = 157282049, upload-time = "2026-12-17T19:26:34.754Z" },
+    { url = "https://files.pythonhosted.org/packages/54/24/fd99728c08003c18701bc1994d224a72f403bf89e598066dfaebdccf20d1/claude_agent_sdk-0.2.199-py3-none-manylinux_2_17_x86_64.whl", hash = "sha256:bca8dac87bbc664baeb65aa163175d54714d6c300cc54041cbfd2a450747563b", size = 155245519, upload-time = "2026-12-17T19:26:41.962Z" },
+    { url = "https://files.pythonhosted.org/packages/85/50/50c738763f3b9f1576139065b3877cbb16041265630cea9c9e11721b72ff/claude_agent_sdk-0.2.199-py3-none-win_amd64.whl", hash = "sha256:cf5d51411ffb192803a21d648aae1c830ca9cb39b267344164abf1e6db44952f", size = 157795228, upload-time = "2026-12-17T19:26:50.022Z" },
 ]
 
 [[package]]
@@ -1715,6 +1741,15 @@ wheels = [
 ]
 
 [[package]]
+name = "sniffio"
+version = "1.3.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/a2/87/a6771e1546d97e7e041b6ae58d80074f81b7d5121207425c964ddf5cfdbd/sniffio-1.3.1.tar.gz", hash = "sha256:f4324edc670a0f49750a81b895f35c3adb843cca46f0530f79fc1babb23789dc", size = 20372, upload-time = "2024-02-25T23:20:04.057Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e9/44/75a9c9421471a6c4805dbf2356f7c181a29c1879239abab1ea2cc8f38b40/sniffio-1.3.1-py3-none-any.whl", hash = "sha256:2f6da418d1f1e0fddd844478f41680e794e6051915791a034ff65e5f100525a2", size = 10235, upload-time = "2024-02-25T23:20:01.196Z" },
+]
+
+[[package]]
 name = "soupsieve"
 version = "4.1.4"
 source = { registry = "https://pypi.org/simple" }
@@ -1807,6 +1842,7 @@ dependencies = [
     { name = "pyyaml" },
     { name = "resvg-py" },
     { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "tanuki-protocol" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1913,6 +1949,7 @@ requires-dist = [
     { name = "slack-sdk", marker = "extra == 'slack'", specifier = ">=3.49.0" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.1" },
     { name = "tanuki", extras = ["pydantic-ai"], marker = "extra == 'bedrock'", editable = "." },
+    { name = "tanuki-protocol", editable = "packages/protocol" },
     { name = "tzdata", marker = "extra == 'schedules'", specifier = ">=2026.6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55" },
 ]
@@ -1928,6 +1965,61 @@ dev = [
     { name = "types-defusedxml", specifier = ">=0.7.0.20260504" },
     { name = "types-pyyaml" },
 ]
+
+[[package]]
+name = "tanuki-protocol"
+version = "0.1.0"
+source = { editable = "packages/protocol" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.12" }]
+
+[[package]]
+name = "tanuki-runtime"
+version = "0.1.0"
+source = { editable = "packages/runtime" }
+dependencies = [
+    { name = "anyio" },
+    { name = "httpx2" },
+    { name = "pydantic-settings" },
+    { name = "tanuki-protocol" },
+]
+
+[package.optional-dependencies]
+agentcore = [
+    { name = "aiobotocore" },
+    { name = "fastapi" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+bedrock = [
+    { name = "pydantic-ai-slim", extra = ["bedrock"] },
+]
+claude = [
+    { name = "claude-agent-sdk" },
+]
+pydantic-ai = [
+    { name = "pydantic-ai-harness" },
+    { name = "pydantic-ai-slim", extra = ["mcp", "web-fetch"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "aiobotocore", marker = "extra == 'agentcore'", specifier = ">=3.10" },
+    { name = "anyio", specifier = ">=4.16.0" },
+    { name = "claude-agent-sdk", marker = "extra == 'claude'", specifier = ">=0.2.199" },
+    { name = "fastapi", marker = "extra == 'agentcore'", specifier = ">=0.165.1" },
+    { name = "httpx2", specifier = ">=2.18.1" },
+    { name = "pydantic-ai-harness", marker = "extra == 'pydantic-ai'", specifier = ">=0.79" },
+    { name = "pydantic-ai-slim", extras = ["bedrock"], marker = "extra == 'bedrock'", specifier = ">=2.79" },
+    { name = "pydantic-ai-slim", extras = ["mcp", "web-fetch"], marker = "extra == 'pydantic-ai'", specifier = ">=2.79" },
+    { name = "pydantic-settings", specifier = ">=2.16.4" },
+    { name = "tanuki-protocol", editable = "packages/protocol" },
+    { name = "uvicorn", extras = ["standard"], marker = "extra == 'agentcore'", specifier = ">=0.55.0" },
+]
+provides-extras = ["pydantic-ai", "bedrock", "agentcore", "claude"]
 
 [[package]]
 name = "truststore"

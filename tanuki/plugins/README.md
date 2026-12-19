@@ -4,7 +4,7 @@ Import a plugin from `tanuki.plugins.<category>.<name>`. Each category is a Pyth
 
 | Subpackage | Plugins |
 | --- | --- |
-| `harnesses` | [PydanticAI](harnesses/pydantic_ai/README.md) |
+| `harnesses` | [PydanticAI](harnesses/pydantic_ai/README.md), [Remote](harnesses/remote/README.md) |
 | `models` | [Amazon Bedrock](models/bedrock/README.md) |
 | `interfaces` | [Activity](interfaces/activity/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
 | `automation` | [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
@@ -26,3 +26,7 @@ Return a [HarnessResult](../schema/harness.py) with output, usage, new transcrip
 ## External tools
 
 [Grant an MCP client access to bot tools](../tools/README.md).
+
+## Usage reporting
+
+Core owns [telemetry](../../packages/runtime/README.md#telemetry). Harnesses return usage data with their results.
