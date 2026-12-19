@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import override
 
-from pydantic_ai import Agent, RunContext
+from pydantic_ai import Agent, ModelResponse, RunContext, ToolCallPart
 from pydantic_ai.capabilities import AbstractCapability, Caching, WebFetch
 from pydantic_ai.capabilities.abstract import AgentNode, NodeResult
 from pydantic_ai.mcp import MCPToolset
@@ -45,6 +45,25 @@ class Accounting(AbstractCapability[None]):
     ) -> ModelRequestContext:
         await self.channel.send(kind="request")
         return request_context
+
+    @override
+    async def after_model_request(
+        self, ctx: RunContext[None], *, request_context: ModelRequestContext, response: ModelResponse
+    ) -> ModelResponse:
+        usage = response.usage
+        await self.channel.send(
+            kind="usage.updated",
+            usage=TurnUsage(
+                requests=1,
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+                cache_read_tokens=usage.cache_read_tokens,
+                cache_write_tokens=usage.cache_write_tokens,
+                tool_calls=sum(isinstance(part, ToolCallPart) for part in response.parts),
+                cost_usd=None,
+            ),
+        )
+        return response
 
 
 @dataclass

@@ -53,3 +53,9 @@ Native sessions store a provider reference. Keep each account on one worker with
 ## Kubernetes
 
 See [deploying workers](../../charts/tanuki/README.md) for scaling, persistent sessions, draining and revocation.
+
+## Telemetry
+
+Set `OTEL_EXPORTER_OTLP_ENDPOINT` on core. Core traces each harness attempt and each authorized Tanuki tool invocation. It counts them in `tanuki.harness.attempts` and `tanuki.tool.calls` using its own bot and execution context. A checkpoint replay can create another attempt without invoking a tool or consuming more tokens. The generic spans replace PydanticAI’s global auto-instrumentation.
+
+Harnesses return usage in `HarnessResult`. Workers can also send `usage.updated` deltas with the existing execution ID and event sequence. Update core before workers. Core ignores retransmissions, excludes restored responses, and reconciles the deltas with the final total. Core publishes `tanuki.bot.requests`, `tanuki.bot.tokens` and, when supplied, `tanuki.bot.cost` when the attempt exits, including partial usage on failure. These numbers depend on provider reports. Native activity outside Tanuki and unreported consumption are invisible to core. Keep billing reconciliation and budget enforcement separate from telemetry.

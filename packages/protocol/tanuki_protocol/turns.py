@@ -9,13 +9,13 @@ class Schema(BaseModel):
 
 
 class TurnUsage(Schema):
-    requests: int
-    input_tokens: int
-    cache_read_tokens: int
-    cache_write_tokens: int
-    output_tokens: int
-    cost_usd: Decimal | None
-    tool_calls: int = 0
+    requests: int = Field(ge=0)
+    input_tokens: int = Field(ge=0)
+    cache_read_tokens: int = Field(ge=0)
+    cache_write_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    cost_usd: Decimal | None = Field(ge=0, allow_inf_nan=False)
+    tool_calls: int = Field(default=0, ge=0)
 
 
 class MessageRole(StrEnum):

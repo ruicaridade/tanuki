@@ -26,3 +26,7 @@ Return a [HarnessResult](../schema/harness.py) with output, usage, new transcrip
 ## External tools
 
 [Grant an MCP client access to bot tools](../tools/README.md).
+
+## Usage reporting
+
+Core owns [telemetry](../../packages/runtime/README.md#telemetry). Harnesses return usage data with their results.

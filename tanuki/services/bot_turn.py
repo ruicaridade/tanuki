@@ -16,6 +16,7 @@ from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.lib.skills import SKILL_NAMES
 from tanuki.lib.steering import Steer, checkpoint_steering
+from tanuki.lib.usage import run_harness
 from tanuki.models.session import BotSession
 from tanuki.proto import (
     BotAccessProtocol,
@@ -184,9 +185,7 @@ class BotTurnService(BotTurnProtocol):
         limit = turn.context.bot.config.isolation.timeout_seconds
         if limit is not None:
             turn = replace(turn, timeout=min(turn.timeout, limit))
-        result = await turn.model.harness.run(turn=turn)
-        turn.journal.check_replay()
-        return result
+        return await run_harness(turn=turn)
 
     async def _open_session(self, context: ToolContext) -> BotSession:
         session = await sessions.find_session(db=self.db, session_id=context.session_id)
