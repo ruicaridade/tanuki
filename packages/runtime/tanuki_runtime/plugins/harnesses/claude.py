@@ -64,6 +64,7 @@ class Claude(NativeHarness):
     async def run(self, channel: Channel) -> HarnessResult:
         texts = [channel.assignment.text]
         calls = 0
+        reported: set[str] = set()
         async with (
             materialize(job=channel.assignment) as skills,
             ClaudeSDKClient(options=await self.options(channel=channel, skills=skills)) as client,
@@ -72,15 +73,30 @@ class Claude(NativeHarness):
                 await client.query(prompt=texts[0])
                 async for message in client.receive_response():
                     if isinstance(message, AssistantMessage):
-                        calls += sum(isinstance(block, ToolUseBlock) for block in message.content)
-                        if not channel.assignment.isolated and any(
-                            isinstance(block, ToolUseBlock) for block in message.content
+                        tools = sum(isinstance(block, ToolUseBlock) for block in message.content)
+                        calls += tools
+                        if (
+                            message.usage is not None
+                            and message.message_id is not None
+                            and message.message_id not in reported
                         ):
+                            usage = Usage.model_validate(message.usage)
+                            await channel.send(
+                                kind="usage.updated", usage=usage.summary(requests=1, calls=tools)
+                            )
+                            reported.add(message.message_id)
+                        if not channel.assignment.isolated and tools:
                             for text in (await channel.send(kind="steer")).steering:
                                 await client.query(prompt=text)
                                 texts.append(text)
                     if isinstance(message, ResultMessage):
                         if message.is_error:
+                            if not reported and message.usage is not None:
+                                usage = Usage.model_validate(message.usage)
+                                await channel.send(
+                                    kind="usage.updated",
+                                    usage=usage.summary(requests=message.num_turns, calls=calls),
+                                )
                             raise RuntimeError("Claude turn failed")
                         output = (
                             json.dumps(message.structured_output)

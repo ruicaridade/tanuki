@@ -13,8 +13,8 @@ import httpx2
 from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from tanuki_protocol.isolation import Placement
-from tanuki_protocol.runtime import Assignment, Receipt, Registration, RuntimeEvent
-from tanuki_protocol.turns import HarnessResult
+from tanuki_protocol.runtime import Assignment, Receipt, Registration, RuntimeEvent, RuntimeEventKind
+from tanuki_protocol.turns import HarnessResult, TurnUsage
 
 lazy from tanuki_runtime.plugins.environments.agentcore import AgentCoreEnvironment
 
@@ -66,11 +66,12 @@ class Channel:
 
     async def send(
         self,
-        kind: Literal["started", "steer", "request", "heartbeat", "failed", "cancelled", "completed"],
+        kind: RuntimeEventKind,
+        usage: TurnUsage | None = None,
         result: HarnessResult | None = None,
     ) -> Receipt:
         async with self.lock:
-            event = RuntimeEvent(kind=kind, result=result, sequence=self.sequence + 1)
+            event = RuntimeEvent(kind=kind, usage=usage, result=result, sequence=self.sequence + 1)
             for delay in (0, 0.25, 1, 2):
                 await asyncio.sleep(delay)
                 try:

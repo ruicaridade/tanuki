@@ -270,6 +270,7 @@ class RemoteHarness(HarnessPlugin):
             completed = Completion.model_validate_json(saved)
             turn.context.participants[:] = completed.participants
             journal.position = completed.position
+            turn.report_usage(step=step, usage=completed.result.usage)
             return completed.result
 
         if not any(self.eligible(turn=turn, pool=pool) for pool in self.pools):
@@ -385,6 +386,8 @@ class RemoteHarness(HarnessPlugin):
 
     async def acknowledge(self, job: Job, message: RuntimeEvent) -> Receipt:
         journal = job.turn.journal
+        if message.usage is not None:
+            job.turn.report_usage(usage=message.usage)
         if message.kind == "request" and journal.control:
             policy = await journal.control.check(lock=True)
             if policy and (policy.hourly_usd is not None or policy.daily_usd is not None):

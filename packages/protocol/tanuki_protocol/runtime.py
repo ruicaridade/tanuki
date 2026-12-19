@@ -4,7 +4,7 @@ from uuid import UUID
 from pydantic import Field, JsonValue, model_validator
 
 from tanuki_protocol.isolation import Placement
-from tanuki_protocol.turns import HarnessResult, Schema
+from tanuki_protocol.turns import HarnessResult, Schema, TurnUsage
 
 
 class Registration(Schema):
@@ -34,13 +34,21 @@ class Assignment(Schema):
     request_limit: int = Field(gt=0)
 
 
+type RuntimeEventKind = Literal[
+    "started", "steer", "request", "usage.updated", "heartbeat", "failed", "cancelled", "completed"
+]
+
+
 class RuntimeEvent(Schema):
     sequence: int = Field(ge=1)
-    kind: Literal["started", "steer", "request", "heartbeat", "failed", "cancelled", "completed"]
+    kind: RuntimeEventKind
+    usage: TurnUsage | None = None
     result: HarnessResult | None = None
 
     @model_validator(mode="after")
     def validate_result(self) -> RuntimeEvent:
+        if (self.kind == "usage.updated") != (self.usage is not None):
+            raise ValueError("Only usage updates must carry usage")
         if (self.kind == "completed") != (self.result is not None):
             raise ValueError("Only completed events must carry a result")
         return self

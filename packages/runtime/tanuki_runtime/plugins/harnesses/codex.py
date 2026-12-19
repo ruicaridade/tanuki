@@ -41,6 +41,7 @@ class Counts(BaseModel):
 
 class Tokens(BaseModel):
     last: Counts
+    total: Counts | None = None
 
 
 class Update(BaseModel):
@@ -158,6 +159,7 @@ async def collect(server: Server, channel: Channel, thread: str, turn: str) -> H
     output = ""
     usage = Usage()
     requests = calls = 0
+    previous: Counts | None = None
     while True:
         event = server.pending.popleft() if server.pending else await server.read()
         if event.method not in {"item/completed", "turn/completed", "thread/tokenUsage/updated"}:
@@ -166,7 +168,17 @@ async def collect(server: Server, channel: Channel, thread: str, turn: str) -> H
         if update.thread != thread or update.turn_id not in {None, turn}:
             continue
         if update.tokens:
+            if update.tokens.total is not None and previous == update.tokens.total:
+                continue
+            previous = update.tokens.total
             counts = update.tokens.last
+            delta = Usage(
+                input_tokens=counts.input_tokens,
+                output_tokens=counts.output_tokens,
+                cache_read_input_tokens=counts.cached,
+                cache_creation_input_tokens=counts.written,
+            )
+            await channel.send(kind="usage.updated", usage=delta.summary(requests=1))
             usage.input_tokens += counts.input_tokens
             usage.output_tokens += counts.output_tokens
             usage.cache_read_input_tokens += counts.cached
