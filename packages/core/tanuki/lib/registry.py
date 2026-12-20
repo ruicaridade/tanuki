@@ -43,6 +43,11 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
         if plugin.name in self.plugins:
             raise PluginRegistrationError(f"a plugin named {plugin.name!r} is already registered")
 
+        if isinstance(plugin, RuntimePlugin):
+            tokens = [token for runtime in (*self.runtimes, plugin) for token in runtime.worker_tokens]
+            if len(set(tokens)) != len(tokens):
+                raise PluginRegistrationError("Each worker pool needs its own credential")
+
         if isinstance(plugin, SandboxPlugin) and self.sandbox is not None:
             raise PluginRegistrationError(
                 f"plugin {plugin.name!r} provides a sandbox, but {self.sandbox.name!r} already does"

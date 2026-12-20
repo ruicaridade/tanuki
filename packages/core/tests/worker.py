@@ -73,11 +73,10 @@ class Writer(Tool):
 
 class Provider(RemoteHarness):
     permissions = Writer.permissions
-    name: ClassVar[str] = "test"
     events: ClassVar[tuple[type[Event], ...]] = (Written,)
 
     def __init__(self, folder: anyio.Path, phase: str) -> None:
-        super().__init__(pool=RuntimePool(token=SecretStr(uuid7().hex), models=("local",)))
+        super().__init__(name="test", pool=RuntimePool(token=SecretStr(uuid7().hex), models=("local",)))
         self.folder = folder
         self.phase = phase
 
@@ -97,7 +96,13 @@ class Provider(RemoteHarness):
                 worker.cancel()
 
     async def serve_assignments(self, client: httpx2.AsyncClient) -> None:
-        registration = Registration(version=1, worker=uuid7(), harness=self.name, models=frozenset({"local"}))
+        registration = Registration(
+            version=2,
+            worker=uuid7(),
+            runtime=self.name,
+            harness=self.worker_harness,
+            models=frozenset({"local"}),
+        )
         while True:
             response = await client.post(
                 "claim",

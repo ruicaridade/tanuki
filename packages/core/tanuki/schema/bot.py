@@ -56,7 +56,7 @@ BotTools = Annotated[
     Field(description="Tool names from list_tools. Leave empty unless the bot needs them"),
 ]
 BuilderModel = Annotated[
-    str, StringConstraints(min_length=1, max_length=200), Field(description="A model name from list_models")
+    str, StringConstraints(min_length=1, max_length=266), Field(description="A model name from list_models")
 ]
 BuilderHandle = Annotated[
     BotName,

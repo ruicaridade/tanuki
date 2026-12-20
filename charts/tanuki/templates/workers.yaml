@@ -1,12 +1,15 @@
 {{- range $worker := .Values.workers }}
 {{- $name := required "worker name is required" $worker.name }}
 {{- $harness := required "worker harness is required" $worker.harness }}
+{{- if not (has $harness (list "pydantic-ai" "claude" "codex")) }}
+{{- fail "worker harness must be pydantic-ai, claude or codex" }}
+{{- end }}
 {{- $placement := default dict $worker.placement }}
-{{- if and (ne $harness "remote") (or (ne (default "local" $placement.environment) "local") (ne (default "local" $placement.workspace) "local") $placement.offline) }}
+{{- if and (ne $harness "pydantic-ai") (or (ne (default "local" $placement.environment) "local") (ne (default "local" $placement.workspace) "local") $placement.offline) }}
 {{- fail "native harnesses require a local environment and workspace" }}
 {{- end }}
 {{- $replicas := dig "replicas" 1 $worker }}
-{{- if and (ne $harness "remote") (gt (int $replicas) 1) }}
+{{- if and (ne $harness "pydantic-ai") (gt (int $replicas) 1) }}
 {{- fail "native harnesses require one worker per account and persistent session directory" }}
 {{- end }}
 {{- if not (hasPrefix "https://" (required "workers need a core URL" $worker.url)) }}
@@ -22,7 +25,7 @@ metadata:
 spec:
   replicas: {{ $replicas }}
   strategy:
-    type: {{ if eq $harness "remote" }}RollingUpdate{{ else }}Recreate{{ end }}
+    type: {{ if eq $harness "pydantic-ai" }}RollingUpdate{{ else }}Recreate{{ end }}
   selector:
     matchLabels:
       app.kubernetes.io/name: tanuki-worker
@@ -60,6 +63,13 @@ spec:
               value: {{ $worker.url | quote }}
             - name: TANUKI_WORKER_HARNESS
               value: {{ $harness | quote }}
+            {{- if hasKey $worker "runtimeName" }}
+            {{- if not (regexMatch "^[a-z][a-z0-9_-]{0,62}$" $worker.runtimeName) }}
+            {{- fail "invalid worker runtimeName" }}
+            {{- end }}
+            - name: TANUKI_WORKER_NAME
+              value: {{ $worker.runtimeName | quote }}
+            {{- end }}
             - name: TANUKI_WORKER_MODELS
               value: {{ required "worker models are required" $worker.models | toJson | quote }}
             - name: TANUKI_WORKER_PLACEMENT
@@ -85,7 +95,7 @@ spec:
           {{- if $worker.claimName }}
           persistentVolumeClaim:
             claimName: {{ $worker.claimName }}
-          {{- else if eq $harness "remote" }}
+          {{- else if eq $harness "pydantic-ai" }}
           emptyDir: {}
           {{- else }}
           {{- fail "native harnesses require a dedicated claimName" }}

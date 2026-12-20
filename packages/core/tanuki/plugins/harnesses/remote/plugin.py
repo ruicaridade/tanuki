@@ -5,10 +5,11 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
 from hashlib import sha256
-from typing import override
+from typing import ClassVar, override
 from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
+from pydantic import SecretStr, TypeAdapter, ValidationError
 
 from tanuki.errors.control import ApprovalPendingError, ControlStoppedError
 from tanuki.errors.harness import HarnessRequestError
@@ -28,7 +29,15 @@ from tanuki.schema.events.control import ApprovalDecided, WorkerUpdated
 from tanuki.schema.harness import HarnessResult
 from tanuki.schema.mcp import McpRequest, McpResponse
 from tanuki_protocol.isolation import IsolationPolicy, Placement
-from tanuki_protocol.runtime import Assignment, Receipt, Registration, RuntimeEvent
+from tanuki_protocol.runtime import (
+    DEFAULT_RUNTIME_NAMES,
+    Assignment,
+    HarnessKind,
+    Receipt,
+    Registration,
+    RuntimeEvent,
+    RuntimeName,
+)
 
 type Reply = McpResponse | Receipt | Response
 type Message = McpRequest | RuntimeEvent
@@ -70,24 +79,40 @@ class Worker:
 
 
 class RemoteHarness(RuntimePlugin):
-    name = "remote"
+    worker_harness: ClassVar[HarnessKind] = "pydantic-ai"
 
     def __init__(
         self,
         *,
         pool: RuntimePool,
+        name: RuntimeName | None = None,
         additional: tuple[RuntimePool, ...] = (),
         minimum: IsolationPolicy | None = None,
     ) -> None:
+        try:
+            self._name = TypeAdapter(RuntimeName).validate_python(
+                name if name is not None else DEFAULT_RUNTIME_NAMES[self.worker_harness]
+            )
+        except ValidationError as error:
+            raise PluginRegistrationError(f"Invalid runtime name {name!r}") from error
+
         self.pools = (pool, *additional)
         self.minimum = minimum or IsolationPolicy()
-        if len({item.token.get_secret_value() for item in self.pools}) != len(self.pools):
-            raise ValueError("Each pool needs its own credential")
         self.jobs: dict[UUID, Job] = {}
         self.approvals: dict[UUID, asyncio.Event] = {}
         self.workers: dict[UUID, Worker] = {}
         self.available = asyncio.Event()
         self.completed: deque[tuple[UUID, bytes, bytes, Receipt]] = deque(maxlen=256)
+
+    @property
+    @override
+    def name(self) -> str:
+        return self._name
+
+    @property
+    @override
+    def worker_tokens(self) -> tuple[SecretStr, ...]:
+        return tuple(pool.token for pool in self.pools)
 
     @hook(ApprovalDecided, name="resume_worker")
     async def resume_worker(self, event: ApprovalDecided, context: HookContext) -> None:
@@ -100,7 +125,7 @@ class RemoteHarness(RuntimePlugin):
         return [
             ModelChoice(
                 model_id=model,
-                name=f"{self.name} / {model}",
+                name=model,
                 summary=f"Hosted by {self.name}",
                 best_for="Remote turns",
                 alternatives=(),
@@ -155,7 +180,13 @@ class RemoteHarness(RuntimePlugin):
         if worker.control.state == "revoked":
             return Response(status_code=409)
         await events.emit(
-            event=WorkerUpdated(worker=identifier, harness=self.name, user_id=user.id, state=body.state)
+            event=WorkerUpdated(
+                worker=identifier,
+                runtime=self.name,
+                harness=self.worker_harness,
+                user_id=user.id,
+                state=body.state,
+            )
         )
         await db.commit()
         worker.control = body
@@ -178,7 +209,8 @@ class RemoteHarness(RuntimePlugin):
         if pool is None:
             return Response(status_code=401)
         if (
-            registration.harness != self.name
+            registration.runtime != self.name
+            or registration.harness != self.worker_harness
             or not registration.models.issubset(pool.models)
             or registration.placement != pool.placement
         ):
@@ -265,7 +297,7 @@ class RemoteHarness(RuntimePlugin):
     @override
     async def dispatch(self, turn: HarnessTurn) -> HarnessResult:
         journal = turn.journal
-        step = journal.next_step(name=f"remote:{self.name}")
+        step = journal.next_step(name=f"runtime:{self.name}")
         if (saved := journal.recorded.get(step)) is not None:
             completed = Completion.model_validate_json(saved)
             turn.context.participants[:] = completed.participants
@@ -301,14 +333,15 @@ class RemoteHarness(RuntimePlugin):
             if policy and any(
                 value is not None
                 for value in (
-                    policy.hourly_requests if self.name != "remote" else None,
-                    policy.daily_requests if self.name != "remote" else None,
+                    policy.hourly_requests if self.worker_harness != "pydantic-ai" else None,
+                    policy.daily_requests if self.worker_harness != "pydantic-ai" else None,
                     policy.hourly_usd,
                     policy.daily_usd,
                 )
             ):
                 raise ControlStoppedError("The worker cannot enforce this model budget")
         assignment = Assignment(
+            runtime=self.name,
             skills=await bundle(turn=turn),
             execution=journal.request_id,
             lease=job.token,
@@ -436,21 +469,21 @@ class NativeHarness(RemoteHarness):
         self,
         *,
         pool: RuntimePool,
+        name: RuntimeName | None = None,
         additional: tuple[RuntimePool, ...] = (),
         minimum: IsolationPolicy | None = None,
     ) -> None:
+        super().__init__(name=name, pool=pool, additional=additional, minimum=minimum)
         local = Placement()
-        if any(candidate.placement != local for candidate in (pool, *additional)):
+        if any(candidate.placement != local for candidate in self.pools):
             raise PluginRegistrationError(f"{self.name} requires a local environment and workspace")
-        if minimum is not None and not local.satisfies(policy=minimum):
+        if not local.satisfies(policy=self.minimum):
             raise PluginRegistrationError(f"{self.name} cannot meet the requested isolation policy")
-
-        super().__init__(pool=pool, additional=additional, minimum=minimum)
 
 
 class ClaudeHarness(NativeHarness):
-    name = "claude"
+    worker_harness = "claude"
 
 
 class CodexHarness(NativeHarness):
-    name = "codex"
+    worker_harness = "codex"

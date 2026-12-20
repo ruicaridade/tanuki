@@ -121,10 +121,13 @@ def hook[Method: HookMethod, Matched: Event](
     return declare
 
 
-class Hooks:
-    name: ClassVar[str]
+class Hooks(ABC):
     schedules: ClassVar[tuple[Schedule, ...]] = ()
     bound: TanukiRuntime | None = None
+
+    @property
+    @abstractmethod
+    def name(self) -> str: ...
 
     @property
     def runtime(self) -> TanukiRuntime:

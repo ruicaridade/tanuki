@@ -16,7 +16,7 @@ class AgentCoreRuntime(EnvironmentPlugin):
     @override
     def validate(self, settings: WorkerSettings) -> None:
         if (
-            settings.harness != "remote"
+            settings.harness != "pydantic-ai"
             or settings.placement.environment != "agentcore"
             or settings.runtime_arn != self.arn
         ):

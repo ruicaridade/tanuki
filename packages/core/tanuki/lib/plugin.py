@@ -29,6 +29,7 @@ from tanuki.schema.skill import SkillGroup, SkillScope
 from tanuki.schema.subscription import SubscriptionCreate
 from tanuki.schema.turn import TurnInput
 from tanuki.schema.workflow import WorkflowCodePolicy, WorkflowInvocation, WorkflowReceiptMixin
+from tanuki_protocol.runtime import HarnessKind
 
 if TYPE_CHECKING:
     from tanuki.lib.events import EventSink
@@ -239,6 +240,12 @@ class SandboxPlugin(Plugin, ABC):
 
 
 class RuntimePlugin(Plugin, ABC):
+    worker_harness: ClassVar[HarnessKind | None] = None
+
+    @property
+    def worker_tokens(self) -> tuple[SecretStr, ...]:
+        return ()
+
     @abstractmethod
     def models(self) -> Sequence[ModelChoice]: ...
 

@@ -26,6 +26,7 @@ class DashboardBot(BotListItem):
 
 class ModelOption(Schema):
     id: str
+    worker_runtime: str | None
     name: str
 
 

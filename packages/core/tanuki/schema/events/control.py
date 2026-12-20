@@ -37,6 +37,7 @@ class ApprovalDecided(Event):
 class WorkerUpdated(Event):
     type: ClassVar[str] = "runtime.worker.updated"
     worker: UUID
+    runtime: str | None = None
     harness: str
     user_id: UUID
     state: str

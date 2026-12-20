@@ -1,11 +1,19 @@
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, JsonValue, model_validator
+from pydantic import Field, JsonValue, StringConstraints, model_validator
 
 from tanuki_protocol.isolation import Placement
 from tanuki_protocol.turns import HarnessResult, Schema, TurnUsage
+
+type HarnessKind = Literal["pydantic-ai", "claude", "codex"]
+RuntimeName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
+DEFAULT_RUNTIME_NAMES: dict[HarnessKind, str] = {
+    "pydantic-ai": "bedrock",
+    "claude": "claude",
+    "codex": "codex",
+}
 
 
 class BotThinking(StrEnum):
@@ -15,16 +23,18 @@ class BotThinking(StrEnum):
 
 class Registration(Schema):
     placement: Placement = Placement()
-    version: Literal[1]
+    version: Literal[2]
     worker: UUID
-    harness: str
+    runtime: RuntimeName
+    harness: HarnessKind
     models: frozenset[str] = Field(min_length=1)
 
 
 class Assignment(Schema):
     skills: dict[str, str] = Field(default_factory=dict, repr=False)
     placement: Placement = Placement()
-    version: Literal[1] = 1
+    version: Literal[2] = 2
+    runtime: RuntimeName
     execution: UUID
     lease: str = Field(repr=False)
     model: str
