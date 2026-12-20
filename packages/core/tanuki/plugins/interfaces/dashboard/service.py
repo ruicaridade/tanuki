@@ -76,6 +76,13 @@ class DashboardService(DashboardProtocol):
             bots=bots,
             plugins=sorted(registry.plugins),
             tools=sorted(registry.bot_tools),
-            models=[ModelOption(id=entry.model_id, name=entry.choice.name) for entry in self.models.listed()],
+            models=[
+                ModelOption(
+                    id=entry.model_id,
+                    name=entry.choice.name,
+                    worker_runtime=entry.runtime.name if entry.runtime.worker_harness is not None else None,
+                )
+                for entry in self.models.listed()
+            ],
             default_model=self.models.default_model_id,
         )

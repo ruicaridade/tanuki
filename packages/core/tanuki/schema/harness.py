@@ -7,5 +7,6 @@ __all__ = ["HarnessMessage", "HarnessResult", "HarnessState", "MessagePart", "Me
 
 
 class HarnessState(Schema):
-    harness: str
+    runtime: str | None = None
+    harness: str | None
     payload: JsonValue

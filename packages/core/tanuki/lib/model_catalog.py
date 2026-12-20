@@ -1,10 +1,11 @@
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from tanuki.errors.bot import BotModelError
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.models import ModelChoice
 from tanuki.lib.plugin import RuntimePlugin
+from tanuki.schema.bot import BotModelAlternative
 
 
 @dataclass(frozen=True)
@@ -23,22 +24,23 @@ class ModelCatalog:
         self.entries: dict[str, CatalogEntry] = {}
         self.names: dict[str, str] = {}
 
-        for plugin in runtimes:
-            for choice in plugin.models():
-                self._add(
-                    entry=CatalogEntry(
-                        model_id=f"{plugin.name}:{choice.model_id}",
-                        runtime=plugin,
-                        choice=choice,
-                    )
-                )
+        choices = [(plugin, choice) for plugin in runtimes for choice in plugin.models()]
+        labels: dict[str, list[str]] = {}
+        for plugin, choice in choices:
+            labels.setdefault(choice.name, []).append(f"{plugin.name} / {choice.name}")
 
-        for entry in self.entries.values():
-            for alternative in entry.choice.alternatives:
-                if alternative.name not in self.names:
-                    raise PluginRegistrationError(
-                        f"model {entry.model_id!r} suggests {alternative.name!r}, which no plugin provides"
-                    )
+        for plugin, choice in choices:
+            alternatives = tuple(
+                _qualify(alternative=alternative, runtime=plugin.name, labels=labels)
+                for alternative in choice.alternatives
+            )
+            self._add(
+                entry=CatalogEntry(
+                    model_id=f"{plugin.name}:{choice.model_id}",
+                    runtime=plugin,
+                    choice=replace(choice, name=f"{plugin.name} / {choice.name}", alternatives=alternatives),
+                )
+            )
 
         self.default_model_id = default_model_id or next(iter(self.entries), "unassigned")
 
@@ -84,3 +86,17 @@ class ModelCatalog:
 
         self.entries[entry.model_id] = entry
         self.names[entry.choice.name] = entry.model_id
+
+
+def _qualify(
+    *, alternative: BotModelAlternative, runtime: str, labels: dict[str, list[str]]
+) -> BotModelAlternative:
+    candidates = labels.get(alternative.name, [])
+    name = f"{runtime} / {alternative.name}"
+    if name not in candidates:
+        if len(candidates) != 1:
+            raise PluginRegistrationError(
+                f"runtime {runtime!r} suggests an unknown or ambiguous model {alternative.name!r}"
+            )
+        name = candidates[0]
+    return BotModelAlternative(name=name, difference=alternative.difference)

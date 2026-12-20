@@ -39,7 +39,7 @@ export type Workspace = {
   logout_path: string | null
   user: { email: string; admin: boolean; id: string }
   bots: Bot[]
-  models: { name: string; id: string }[]
+  models: { name: string; id: string; worker_runtime: string | null }[]
   default_model: string
   tools: string[]
   plugins: string[]

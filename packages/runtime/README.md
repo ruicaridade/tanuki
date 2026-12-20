@@ -25,7 +25,36 @@ app.register(
 api = app.api()
 ```
 
-Set `TANUKI_WORKER_URL` to the core origin, `TANUKI_WORKER_TOKEN` to the matching secret and `TANUKI_WORKER_MODELS` to a JSON array of model IDs. Give only the worker the AWS credentials and region needed for inference. Run `uv run --package tanuki-runtime --extra pydantic-ai --extra bedrock python -m tanuki_runtime`. Select `remote:<model-id>` for a new conversation. A consuming application can instead pass a model factory to `PydanticHarness` to customize model settings by ID and thinking level. For Bedrock, pass `BedrockChoice` entries to `BedrockModels(choices=..., provider=...)` to map thinking levels to provider request fields and model profiles. The default worker uses the provider defaults. Set `TANUKI_BEDROCK_READ_TIMEOUT` to change the default read timeout of 900 seconds. Start a new conversation when switching harnesses.
+Set `TANUKI_WORKER_URL` to the core origin, `TANUKI_WORKER_TOKEN` to the matching secret and `TANUKI_WORKER_MODELS` to a JSON array of model IDs. Give only the worker the AWS credentials and region needed for inference. Run `uv run --package tanuki-runtime --extra pydantic-ai --extra bedrock python -m tanuki_runtime`. Select `bedrock:<model-id>` for a new conversation. A consuming application can instead pass a model factory to `PydanticHarness` to customize model settings by ID and thinking level. For Bedrock, pass `BedrockChoice` entries to `BedrockModels(choices=..., provider=...)` to map thinking levels to provider request fields and model profiles. The default worker uses the provider defaults. Set `TANUKI_BEDROCK_READ_TIMEOUT` to change the default read timeout of 900 seconds. Start a new conversation when switching runtimes.
+
+## Named runtimes
+
+A bot selects a runtime through its model ID, `<runtime>:<model>`. The default runtime names are `bedrock` for the PydanticAI worker, `claude` for Claude Code and `codex` for Codex. Override any of them with `name=` on the Core plugin and `TANUKI_WORKER_NAME` on the worker. Use a unique name of up to 63 lowercase letters, digits, hyphens or underscores, starting with a letter.
+
+For two PydanticAI runtimes offering the same model, register both before creating the API.
+
+```python
+app = Tanuki()
+for name, token in (("research", "RESEARCH_TOKEN"), ("engineering", "ENGINEERING_TOKEN")):
+    app.register(
+        plugin=RemoteHarness(
+            name=name,
+            pool=RuntimePool(token=environ[token], models=(environ["BEDROCK_MODEL_ID"],)),
+        )
+    )
+api = app.api()
+```
+
+Run a worker for each runtime. Give both the same Core URL and unprefixed model list. Give each its own credentials and workspace directory.
+
+```sh
+TANUKI_WORKER_NAME=research TANUKI_WORKER_TOKEN="$RESEARCH_TOKEN" TANUKI_WORKER_WORKSPACE_DIR=workspaces/research uv run --package tanuki-runtime --extra pydantic-ai --extra bedrock python -m tanuki_runtime
+TANUKI_WORKER_NAME=engineering TANUKI_WORKER_TOKEN="$ENGINEERING_TOKEN" TANUKI_WORKER_WORKSPACE_DIR=workspaces/engineering uv run --package tanuki-runtime --extra pydantic-ai --extra bedrock python -m tanuki_runtime
+```
+
+Choose `research / <model>` or `engineering / <model>` in the bot profile. Only workers registered for the selected runtime can claim the turn. Replicas can share a runtime name and pool credential. Use separate runtime names when bots need to target distinct accounts, regions or workspaces.
+
+`TANUKI_WORKER_HARNESS` selects the implementation (`pydantic-ai`, `claude` or `codex`). The runtime name only controls routing. For example, an `anthropic` runtime using PydanticAI needs a worker configured with an Anthropic model factory. The built-in PydanticAI command uses Bedrock.
 
 ## Isolation
 
@@ -74,7 +103,7 @@ runtime = LocalRuntime(
 
 ## AgentCore Runtime
 
-The Runtime Worker and the AgentCore host run in separate processes. Install the `agentcore` extra on the worker and configure `TANUKI_WORKER_HARNESS=remote`, an AgentCore placement and `TANUKI_WORKER_RUNTIME_ARN`. The command line builds an `AgentCoreRuntime(arn=...)` and skips model and harness initialization. Give the Runtime Worker permission to invoke its runtime. Keep model credentials on the host.
+The Runtime Worker and the AgentCore host run in separate processes. Install the `agentcore` extra on the worker and configure `TANUKI_WORKER_HARNESS=pydantic-ai`, an AgentCore placement and `TANUKI_WORKER_RUNTIME_ARN`. The command line builds an `AgentCoreRuntime(arn=...)` and skips model and harness initialization. Give the Runtime Worker permission to invoke its runtime. Keep model credentials on the host.
 
 The host accepts only subclasses of `PortableHarness`. Native harnesses cannot run there. Install `agentcore`, `pydantic-ai` and the provider extra on the host. For a Code Interpreter workspace, use the following application with the placement shown above.
 
@@ -88,14 +117,14 @@ from tanuki_runtime.plugins.workspaces.code_interpreter import CodeInterpreter
 
 models = BedrockModels(provider=BedrockProvider())
 host = AgentCoreHost(harness=PydanticHarness(model=models.select, workspace=CodeInterpreter()))
-app = host.application(base_url="https://core.example/plugins/remote/")
+app = host.application(base_url="https://core.example")
 ```
 
 Deploy the application behind AgentCore Runtime's authenticated HTTP invocation endpoint on port 8080. Keep the host private. Each execution uses a separate runtime session. The host receives the execution lease and checks the assignment against its workspace before running the harness. For offline workflow steps opt in separately with `host.application(base_url=..., workflow=CodeInterpreter())`, then configure `CodeInterpreterPlugin(workflow_code=True, workflow_runtime_arn=arn)` in Core. The workflow policy and size checks remain in Core.
 
 ## Claude Code and Codex workers
 
-Register `ClaudeHarness` and `CodexHarness` from `tanuki.plugins.harnesses.remote.plugin` in the same way as `RemoteHarness`, with separate pool secrets and explicit model lists. Their model IDs start with `claude:` and `codex:`. The worker's model list contains the suffixes only.
+Register `ClaudeHarness` and `CodexHarness` from `tanuki.plugins.harnesses.remote.plugin` in the same way as `RemoteHarness`, with separate pool secrets and explicit model lists. By default their model IDs start with `claude:` and `codex:`. The worker's model list contains the suffixes only.
 
 For personal dogfooding use a dedicated worker account, authenticate the provider's client there and run one of these commands with its matching URL, token and model list.
 

@@ -81,7 +81,10 @@ class BotTurnService(BotTurnProtocol):
         bot = context.bot
         model = self.models.get(model_id=bot.model_id)
         session = await self._open_session(context=context)
-        if session.context is not None and session.context.harness != model.runtime.name:
+        if session.context is not None and (
+            session.context.runtime != model.runtime.name
+            or session.context.harness != model.runtime.worker_harness
+        ):
             raise SessionHarnessConflictError()
 
         connected = await self.connections.unsealed(bot=bot)
@@ -132,7 +135,9 @@ class BotTurnService(BotTurnProtocol):
             await sessions.update_session(
                 db=self.db,
                 session=session,
-                context=HarnessState(harness=model.runtime.name, payload=result.state),
+                context=HarnessState(
+                    runtime=model.runtime.name, harness=model.runtime.worker_harness, payload=result.state
+                ),
             )
 
             for turn in turns:

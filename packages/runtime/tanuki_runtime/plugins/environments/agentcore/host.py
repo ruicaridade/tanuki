@@ -42,7 +42,9 @@ class AgentCoreHost:
             ):
                 return Response(status_code=403)
             async with (
-                httpx2.AsyncClient(base_url=base_url, timeout=30, trust_env=False) as client,
+                httpx2.AsyncClient(
+                    base_url=f"{base_url.rstrip('/')}/plugins/{job.runtime}/", timeout=30, trust_env=False
+                ) as client,
                 asyncio.timeout(job.timeout),
             ):
                 channel = Channel(client=client, assignment=job)

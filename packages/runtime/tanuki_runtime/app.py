@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 from contextlib import suppress
 from http import HTTPStatus
 from pathlib import Path
-from typing import Literal, Self
+from typing import Self
 from urllib.parse import urlparse
 from uuid import uuid4
 
@@ -14,7 +14,16 @@ from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from tanuki_protocol.isolation import Placement
-from tanuki_protocol.runtime import Assignment, Receipt, Registration, RuntimeEvent, RuntimeEventKind
+from tanuki_protocol.runtime import (
+    DEFAULT_RUNTIME_NAMES,
+    Assignment,
+    HarnessKind,
+    Receipt,
+    Registration,
+    RuntimeEvent,
+    RuntimeEventKind,
+    RuntimeName,
+)
 from tanuki_protocol.turns import HarnessResult, TurnUsage
 
 logger = logging.getLogger(__name__)
@@ -27,12 +36,13 @@ class WorkerSettings(BaseSettings):
     runtime_arn: str | None = Field(default=None, min_length=1, pattern=r"^\S+$")
     url: str
     token: SecretStr = Field(min_length=32)
-    harness: Literal["remote", "claude", "codex"] = "remote"
+    harness: HarnessKind = "pydantic-ai"
+    name: RuntimeName | None = None
     models: frozenset[str] = Field(min_length=1)
 
     @model_validator(mode="after")
     def validate_placement(self) -> Self:
-        if self.harness != "remote" and self.placement != Placement():
+        if self.harness != "pydantic-ai" and self.placement != Placement():
             raise ValueError("Claude and Codex require a local environment and workspace")
         if (self.placement.environment == "agentcore") != (self.runtime_arn is not None):
             raise ValueError("AgentCore requires a runtime ARN and local workers must omit it")
@@ -117,9 +127,10 @@ class RuntimeWorker:
         self.settings = settings
         self.runtime = runtime
         self.registration = Registration(
-            version=1,
+            version=2,
             placement=settings.placement,
             worker=uuid4(),
+            runtime=settings.name or DEFAULT_RUNTIME_NAMES[settings.harness],
             harness=settings.harness,
             models=settings.models,
         )
@@ -134,10 +145,11 @@ class RuntimeWorker:
             return False
         assignment = Assignment.model_validate_json(response.raise_for_status().content)
         if (
-            assignment.model not in self.settings.models
+            assignment.runtime != self.registration.runtime
+            or assignment.model not in self.settings.models
             or assignment.placement != self.registration.placement
         ):
-            raise ValueError("Worker does not offer this model")
+            raise ValueError("Assignment does not match the registered runtime, model or placement")
         channel = Channel(client=client, assignment=assignment)
         await channel.send(kind="started")
         try:
@@ -153,7 +165,7 @@ class RuntimeWorker:
         return True
 
     async def serve(self) -> None:
-        url = f"{self.settings.url}/plugins/{self.registration.harness}/"
+        url = f"{self.settings.url}/plugins/{self.registration.runtime}/"
         draining = asyncio.Event()
         loop = asyncio.get_running_loop()
         loop.add_signal_handler(signal.SIGTERM, draining.set)

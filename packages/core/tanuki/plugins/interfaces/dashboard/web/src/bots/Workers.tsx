@@ -13,10 +13,10 @@ type Worker = {
   online: boolean
 }
 
-export const Workers = ({ harness }: { harness: string }) => {
-  const url = '/plugins/' + encodeURIComponent(harness) + '/workers'
+export const Workers = ({ runtime }: { runtime: string }) => {
+  const url = '/plugins/' + encodeURIComponent(runtime) + '/workers'
   const workers = useQuery({
-    queryKey: ['workers', harness],
+    queryKey: ['workers', runtime],
     queryFn: () => request<Worker[]>(url),
     refetchInterval: 10000,
   })
@@ -27,7 +27,7 @@ export const Workers = ({ harness }: { harness: string }) => {
   })
   return (
     <section className="grid gap-3 border-t pt-5">
-      <h3 className="font-semibold">Workers · {harness}</h3>
+      <h3 className="font-semibold">Workers · {runtime}</h3>
       {workers.isPending && <span>Checking workers…</span>}
       {workers.error && <Notice error={workers.error} />}
       {action.error && <Notice error={action.error} />}

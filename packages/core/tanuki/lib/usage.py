@@ -88,7 +88,9 @@ async def dispatch_turn(turn: HarnessTurn) -> HarnessResult:
     attributes = attributes_for(
         bot=turn.context.bot, model_id=turn.model.model_id, plugin=turn.context.origin_plugin
     )
-    attributes["tanuki.harness"] = turn.model.runtime.name
+    attributes["tanuki.runtime"] = turn.model.runtime.name
+    if turn.model.runtime.worker_harness is not None:
+        attributes["tanuki.harness"] = turn.model.runtime.worker_harness
     result = None
     outcome = "failed"
     with tracer.start_as_current_span(

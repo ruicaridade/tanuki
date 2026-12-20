@@ -8,7 +8,7 @@ from tanuki_runtime.app import Channel
 
 
 class HarnessPlugin(ABC):
-    name: ClassVar[str] = "remote"
+    name: ClassVar[str] = "pydantic-ai"
 
     def supports_workspace(self, placement: Placement) -> bool:
         return placement.workspace == "local"

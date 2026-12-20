@@ -78,8 +78,8 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
       .replace(/[^a-z0-9]+/g, '_')
       .slice(0, 32)
   const tools = draft?.tools ?? bot?.tools ?? []
-  const harness = (draft?.model_id ?? bot?.model_id ?? workspace.default_model).split(':')[0] ?? ''
-  const remote = ['claude', 'codex', 'remote'].includes(harness) && workspace.plugins.includes(harness)
+  const modelId = draft?.model_id ?? bot?.model_id ?? workspace.default_model
+  const runtime = workspace.models.find((model) => model.id === modelId)?.worker_runtime
   const isolation = draft?.isolation ?? bot?.config.isolation ?? {}
   const update = (changes: ProfileDraft) => onChange({ ...draft, ...changes })
   const save = useMutation({
@@ -230,7 +230,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                 <SelectField
                   disabled={disabled}
                   name="model_id"
-                  value={draft?.model_id ?? bot?.model_id ?? workspace.default_model}
+                  value={modelId}
                   required
                   onValueChange={(value) => update({ model_id: value })}
                 >
@@ -259,7 +259,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
             </div>
           </div>
         </section>
-        {(remote ||
+        {(runtime ||
           bot?.config.isolation?.harness === 'isolated' ||
           !!draft?.isolation ||
           Object.values(isolation).some((value) => value && value !== 'any')) && (
@@ -360,7 +360,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
           </section>
         )}
       </fieldset>
-      {workspace.user.admin && remote && <Workers harness={harness} />}
+      {workspace.user.admin && runtime && <Workers runtime={runtime} />}
       {!locked && bot?.level === Level.Owner && (
         <div className="flex items-center justify-between gap-4 border-t pt-5">
           <Button
