@@ -14,7 +14,7 @@ import './theme'
 
 const SignIn = lazy(() => import('./SignIn').then((m) => ({ default: m.SignIn })))
 
-type Session = Workspace | { oidc: boolean }
+type Session = Workspace | { sign_in_path: string | null }
 const audience = (session: Session | undefined) => {
   if (!session || !('user' in session)) {
     return ''
@@ -52,7 +52,7 @@ const App = () => {
       })
     }
   }, [unauthorized])
-  if (unauthorized || (workspace.data && 'oidc' in workspace.data)) {
+  if (unauthorized || (workspace.data && 'sign_in_path' in workspace.data)) {
     return (
       <Suspense
         fallback={
@@ -69,7 +69,6 @@ const App = () => {
         }
       >
         <SignIn
-          oidc={workspace.data && 'oidc' in workspace.data ? workspace.data.oidc : true}
           pending={workspace.isFetching}
           error={
             hasToken() ? (workspace.error ?? new Error('Could not sign in with this token.')) : null

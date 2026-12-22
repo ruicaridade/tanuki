@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.lib.dependencies import AccessDep, BotRegistryDep, IdentityDep, NoticeDep, SubscriptionDep
 from tanuki.lib.engine.hooks import Hook, HookContext, HookSource, hook
 from tanuki.lib.engine.injection import bind_hook
+from tanuki.lib.prompts import render, template_environment
 from tanuki.plugin.base import SkillDirectory
 from tanuki.plugin.turn import PluginTurn
 from tanuki.plugins.automation.workflows import execution, queries, triggers
@@ -38,6 +39,7 @@ from tanuki.schema.events.bot import (
 from tanuki.schema.workflow import WorkflowReceiptMixin
 from tanuki.tools.base import ToolContext
 
+TEMPLATE = template_environment(directory=Path(__file__).parent / "prompts").get_template("automations.md.j2")
 TRIGGER = "trigger:"
 BLOCKED = "The latest run stopped at step {step}, because it wasn't allowed or couldn't deliver."
 
@@ -55,6 +57,7 @@ class WorkflowsPlugin(WorkflowSource, HookSource):
         async with self.inject(provider=get_workflows, events=context.events) as workflows:
             timer = self.tanuki.plugin_registry.timed_trigger
             turn = PluginTurn(
+                instructions=render(template=TEMPLATE),
                 tools=[WorkflowTool(db=db, workflows=workflows, timer=timer)],
             )
             request = context.events.cause

@@ -1,7 +1,10 @@
 import { InMemoryWebStorage, UserManager, WebStorageStateStore } from 'oidc-client-ts'
-import { request, setToken } from './api'
+import { base, request, setToken } from './api'
 type Options = { issuer: string; client_id: string; audience: string }
-export const settings = () => request<Options | null>('/plugins/oidc/browser')
+export const settings = async () => {
+  const { sign_in_path: path } = await request<{ sign_in_path: string | null }>(base + '/sign-in')
+  return path === null ? null : request<Options | null>(path)
+}
 const manager = (o: Options) =>
   new UserManager({
     authority: o.issuer,

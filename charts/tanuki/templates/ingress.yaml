@@ -24,27 +24,20 @@ spec:
       {{- end }}
       http:
         paths:
-          {{- $paths := list "/events/slack" "/plugins/slack/oauth/callback" }}
+          {{- $routes := .Values.ingress.publicPaths }}
           {{- range .Values.ingress.eventPlugins }}
           {{- if not (regexMatch "^[a-z][a-z0-9_]*$" .) }}
           {{- fail "ingress.eventPlugins must contain plugin names" }}
           {{- end }}
-          {{- $paths = append $paths (printf "/events/%s" .) }}
+          {{- $routes = append $routes (dict "path" (printf "/events/%s" .) "pathType" "Exact") }}
           {{- end }}
-          {{- range uniq $paths }}
-          - path: {{ . }}
-            pathType: Exact
+          {{- range uniq $routes }}
+          - path: {{ .path }}
+            pathType: {{ .pathType }}
             backend:
               service:
                 name: {{ include "tanuki.fullname" $ }}
                 port:
                   name: http
           {{- end }}
-          - path: /plugins/linear/avatars/
-            pathType: Prefix
-            backend:
-              service:
-                name: {{ include "tanuki.fullname" $ }}
-                port:
-                  name: http
 {{- end }}

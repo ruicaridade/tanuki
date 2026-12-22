@@ -19,6 +19,13 @@ oidc:
 ingress:
   enabled: false
   eventPlugins: []
+  publicPaths:
+    - path: /events/slack
+      pathType: Exact
+    - path: /plugins/slack/oauth/callback
+      pathType: Exact
+    - path: /plugins/linear/avatars/
+      pathType: Prefix
   className: ""
   annotations: {}
   host: ""

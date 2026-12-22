@@ -7,7 +7,7 @@ from fastapi import APIRouter, Request
 
 from tanuki.lib.context import PluginContext
 from tanuki.plugin.roles import IdentitySource
-from tanuki.plugins.identity.oidc.router import router
+from tanuki.plugins.identity.oidc.router import BROWSER_PATH, router
 from tanuki.plugins.identity.oidc.service import PLUGIN_NAME, OidcVerifier, read_bearer
 from tanuki.plugins.identity.oidc.settings import OidcSettings
 from tanuki.schema.identity import VerifiedIdentity
@@ -17,6 +17,7 @@ AUTHORIZATION_HEADER = "Authorization"
 
 class OidcPlugin(IdentitySource):
     name: ClassVar[str] = PLUGIN_NAME
+    browser_sign_in = BROWSER_PATH
 
     @override
     def routers(self) -> list[APIRouter]:

@@ -32,6 +32,8 @@ class RouterHost(Plugin, ABC):
 
 
 class IdentitySource(Plugin, ABC):
+    browser_sign_in: ClassVar[str | None] = None
+
     @abstractmethod
     async def identify(self, request: Request) -> VerifiedIdentity | None: ...
 
