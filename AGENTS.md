@@ -28,7 +28,8 @@ Skill paths are relative to the repository root.
 - Keep everything async: routes, dependencies, database sessions, model runs and migrations. Never block the event loop; use an async client or library, not a sync one wrapped in a thread. Runtime's Bedrock model runs boto3 in worker threads. Core uses DBOS, whose system database client runs in worker threads and whose `DBOS.launch()` blocks once at startup.
 - Use full words for names and keyword arguments for every call except `self`. Separate validation, setup, work and error handling with blank lines.
 - Exceptions live in `packages/core/tanuki/errors`, one module per feature, and subclass `TanukiError`. Errors that reach HTTP clients subclass `HttpError` and override `status_code` and `detail`; `packages/core/tanuki/routers/errors.py` has the only handler.
-- Parse data that crosses a process boundary (HTTP, WebSocket, model output, environment) into Pydantic models in `packages/core/tanuki/schema`. Never use raw dicts or Any, everything must be typed.
+- Parse data that crosses a process boundary (HTTP, WebSocket, model output, environment) into Pydantic models in `packages/core/tanuki/schema`. Never use raw dicts.
+- Type everything as strictly as possible and avoid `Any` where a stricter type exists. Where none does, such as a library hook that returns any tool's result, use `Any` instead of `object`.
 - Name schemas `<Resource><Role>`: `Create` for creation input, `Update` for full updates, `Patch` for partial updates, `Detail` for one resource out, `ListItem` for list entries, as in `BotCreate` and `BotDetail`.
 
 ## Layers

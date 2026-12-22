@@ -3,7 +3,7 @@ from collections.abc import Callable
 from contextlib import AsyncExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import override
+from typing import Any, override
 
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from pydantic_ai import (
@@ -114,7 +114,7 @@ class Checkpoints(AbstractCapability[None]):
         tool_def: ToolDefinition,
         args: ValidatedToolArgs,
         handler: WrapToolExecuteHandler,
-    ) -> object:
+    ) -> Any:
         if call.tool_call_id in self.interrupted:
             self.interrupted.remove(call.tool_call_id)
             if not (tool_def.metadata or {}).get(MANAGED):
