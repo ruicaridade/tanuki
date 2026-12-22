@@ -6,6 +6,7 @@ from tanuki.lib.dependencies import (
     AccessDep,
     BotRegistryDep,
     IdentityDep,
+    NoticeDep,
     SubscriptionDep,
 )
 from tanuki.lib.state import Database, EventSinkDep, PluginContextDep
@@ -115,6 +116,7 @@ async def get_workflow_publisher(
     validator: WorkflowValidatorDep,
     revisions: WorkflowRevisionsDep,
     safeguard: WorkflowSafeguardDep,
+    notices: NoticeDep,
 ) -> WorkflowPublisher:
     return WorkflowPublisher(
         db=db,
@@ -124,6 +126,7 @@ async def get_workflow_publisher(
         validator=validator,
         revisions=revisions,
         safeguard=safeguard,
+        notices=notices,
     )
 
 

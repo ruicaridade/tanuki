@@ -22,11 +22,11 @@ from tanuki.plugins.automation.maintenance.policy import MaintenancePolicy
 from tanuki.plugins.automation.maintenance.reviews import Reviews
 from tanuki.plugins.automation.maintenance.schema import EffectComparison, RunEvidence
 from tanuki.plugins.automation.schedules.events import ScheduleTriggered, trigger_key
-from tanuki.plugins.automation.workflows.events import ActionRequested, StepBlocked, StepReady
+from tanuki.plugins.automation.workflows.events import ActionRequested, BlockReason, StepBlocked, StepReady
 from tanuki.plugins.automation.workflows.revisions import SavedWorkflow, WorkflowRevisions
 from tanuki.plugins.automation.workflows.runs import WorkflowRuns
 from tanuki.schema.events.base import Event
-from tanuki.schema.events.bot import BotTurnCompleted, BotTurnFailed, BotTurnRequested
+from tanuki.schema.events.bot import BotTurnFailed, BotTurnRequested
 from tanuki.schema.events.tanuki import HookFailed
 
 RECENT_REPAIR = timedelta(days=1)
@@ -81,13 +81,8 @@ class Watchdog:
         if event.run_id is None:
             return
 
-        cause = (
-            await self.sink.store.get_event(db=self.db, event_id=event.causation_id)
-            if event.causation_id
-            else None
-        )
         problem = Problem(failure=f"Step {event.step_id} was blocked.")
-        if isinstance(cause, BotTurnCompleted):
+        if event.reason is BlockReason.UNDECLARED_LABEL:
             problem = Problem(
                 failure=f"Step {event.step_id} returned an undeclared decision label.", behavioural=True
             )

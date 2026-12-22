@@ -168,7 +168,9 @@ class Outages:
             else "Check service and delivery receipts. No action was replayed."
         )
         await self.sink.emit(
-            event=attention_needed(incident=incident, reason=f"{summary} {advice}", failure_id=failure_id)
+            event=attention_needed(
+                incident=incident, reason=f"{summary} {advice}", outage=True, failure_id=failure_id
+            )
         )
 
 

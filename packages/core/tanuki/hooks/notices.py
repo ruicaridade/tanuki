@@ -5,6 +5,7 @@ from tanuki.lib.engine.hooks import HookContext, Hooks, hook
 from tanuki.schema.events.bot import (
     BotReplyFailed,
     BotSubscriptionCreated,
+    BotTurnCompleted,
     BotTurnFailed,
     BotTurnSkipped,
     TurnDelivery,
@@ -35,7 +36,7 @@ ADMINS = "a Tanuki admin"
 class NoticeHooks(Hooks):
     name: ClassVar[str] = "notices"
 
-    def reported(self, event: HookFailed | OperationBlocked) -> bool:
+    def reported(self, event: HookFailed) -> bool:
         found = self.started.hooks.resolve(name=event.hook)
         return found is None or not found.silent_failure
 
@@ -64,7 +65,9 @@ class NoticeHooks(Hooks):
         self, event: BotTurnSkipped, context: HookContext, notices: NoticeServiceDep
     ) -> None:
         if event.subscription_id is not None:
-            await notices.tell_home(subscription_id=event.subscription_id, text=CREATOR_REFUSED, topic=FAILED)
+            await notices.tell_home(
+                subscription_id=event.subscription_id, about=event, text=CREATOR_REFUSED, topic=FAILED
+            )
 
     @hook(BotReplyFailed, name="report_lost_reply")
     async def report_lost_reply(
@@ -95,11 +98,18 @@ class NoticeHooks(Hooks):
             about=failed, text=text.format(step=_step(hook_name=event.hook)), topic=FAILED
         )
 
-    @hook(OperationBlocked, name="report_paused", accepts=reported)
+    @hook(OperationBlocked, name="report_paused")
     async def report_paused(
         self, event: OperationBlocked, context: HookContext, notices: NoticeServiceDep
     ) -> None:
-        await notices.tell_requester(about=event, text=PAUSED, topic=FAILED)
+        blocked = (
+            None
+            if event.causation_id is None
+            else await context.store.get_event(db=context.db, event_id=event.causation_id)
+        )
+
+        if not isinstance(blocked, BotTurnCompleted) or not blocked.silent:
+            await notices.tell_requester(about=event, text=PAUSED, topic=FAILED)
 
     @hook(ApprovalRequested, name="ask_for_approval")
     async def ask_for_approval(

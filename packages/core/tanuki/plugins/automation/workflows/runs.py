@@ -8,6 +8,7 @@ from tanuki.lib.engine.events import EventSink
 from tanuki.plugins.automation.workflows import queries, triggers
 from tanuki.plugins.automation.workflows.events import (
     ActionRequested,
+    BlockReason,
     NotificationDelivered,
     StepBlocked,
     StepCompleted,
@@ -17,7 +18,7 @@ from tanuki.plugins.automation.workflows.revisions import SavedWorkflow
 from tanuki.plugins.automation.workflows.schema import OutputStep, TriggerStep, WorkflowStep
 from tanuki.queries.subscription import find_subscription
 from tanuki.schema.events.base import Event
-from tanuki.schema.events.bot import BotTurnCompleted, BotTurnFailed
+from tanuki.schema.events.bot import BotTurnCompleted
 from tanuki.schema.workflow import TimedTrigger, WorkflowStepRun
 
 
@@ -125,11 +126,9 @@ class WorkflowRuns:
         )
 
     async def _reason(self, marker: StepBlocked) -> str:
-        cause = (
-            await self.sink.store.get_event(db=self.db, event_id=marker.causation_id)
-            if marker.causation_id
-            else None
-        )
-        if isinstance(cause, BotTurnCompleted):
-            return cause.text
-        return cause.reason if isinstance(cause, BotTurnFailed) else ""
+        if marker.reason is BlockReason.UNDECLARED_LABEL and marker.causation_id is not None:
+            answer = await self.sink.store.get_event(db=self.db, event_id=marker.causation_id)
+            if isinstance(answer, BotTurnCompleted):
+                return answer.text
+
+        return marker.reason or ""

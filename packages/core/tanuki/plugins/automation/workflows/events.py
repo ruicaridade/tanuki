@@ -1,9 +1,21 @@
+from enum import StrEnum
 from typing import ClassVar, Literal, override
 from uuid import UUID
 
 from tanuki.lib.memory import private_memory_actor
 from tanuki.schema.events.base import BotEvent, Conversational, Event, PersonalEvent
 from tanuki.schema.workflow import WorkflowResult, WorkflowStepRun
+
+
+class BlockReason(StrEnum):
+    ACCESS_DENIED = "access_denied"
+    BOT_PAUSED = "bot_paused"
+    EXPIRED = "expired"
+    UNDECLARED_LABEL = "undeclared_label"
+    PRIVATE_CONVERSATION = "private_conversation"
+    INPUT_UNAVAILABLE = "input_unavailable"
+    CODE_UNAVAILABLE = "code_unavailable"
+    UNDELIVERABLE = "undeliverable"
 
 
 class WorkflowSaved(BotEvent):
@@ -84,6 +96,7 @@ class StepBlocked(BotEvent):
     step_id: str
     workflow_id: UUID
     run_id: UUID | None = None
+    reason: BlockReason | None = None
 
 
 class StepCompleted(BotEvent):
@@ -100,6 +113,7 @@ class NotificationDelivered(PersonalEvent, BotEvent):
     type: ClassVar[str] = "dashboard.notification.delivered"
     workflow_id: UUID
     watchdog: bool = False
+    outage: bool = False
     title: str
     text: str
 

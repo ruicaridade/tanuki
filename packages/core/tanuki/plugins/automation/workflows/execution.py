@@ -12,12 +12,12 @@ from tanuki.plugins.automation.workflows import queries, results, triggers
 from tanuki.plugins.automation.workflows.code import SandboxExecutor
 from tanuki.plugins.automation.workflows.events import (
     ActionRequested,
+    BlockReason,
     NotificationDelivered,
     StepCompleted,
     StepReady,
     StepSkipped,
 )
-from tanuki.plugins.automation.workflows.models import WorkflowDefinition
 from tanuki.plugins.automation.workflows.schema import AgentStep, CodeStep, OutputStep, WorkflowGraph
 from tanuki.plugins.automation.workflows.source import WorkflowSource
 from tanuki.proto import BotAccessProtocol, IdentityProtocol
@@ -38,6 +38,13 @@ from tanuki.schema.workflow import (
     WorkflowSignal,
     WorkflowStepRun,
 )
+
+
+@dataclass(frozen=True, kw_only=True)
+class RunningWorkflow:
+    subscription: Subscription
+    graph: WorkflowGraph
+    title: str
 
 
 async def _dispatch(
@@ -66,39 +73,56 @@ async def _dispatch(
     )
 
 
-async def _authorized(
+async def _find_running(
+    context: HookContext, workflow_id: UUID, *, lock: bool = False
+) -> RunningWorkflow | None:
+    definition = await queries.find_definition(db=context.db, subscription_id=workflow_id, lock=lock)
+    if definition is None or definition.graph is None:
+        return None
+
+    subscription = await find_subscription(db=context.db, subscription_id=workflow_id)
+    if subscription is None:
+        return None
+
+    return RunningWorkflow(subscription=subscription, graph=definition.graph, title=definition.title)
+
+
+async def _find_refusal(
     context: HookContext,
     access: BotAccessProtocol,
-    definition: WorkflowDefinition,
+    workflow: RunningWorkflow,
     source: UUID | None = None,
-) -> Subscription | None:
-    if definition.graph is None:
-        return None
-    bot_ids = {definition.bot_id, *(step.bot_id for step in definition.graph.agents)}
+) -> BlockReason | None:
+    subscription = workflow.subscription
+    if subscription.created_by_user_id is None:
+        return BlockReason.ACCESS_DENIED
+
+    if _expired(subscription=subscription):
+        return BlockReason.EXPIRED
+
+    bot_ids = {subscription.bot_id, *(step.bot_id for step in workflow.graph.agents)}
     if source is not None:
         bot_ids.add(source)
-    subscription = await find_subscription(db=context.db, subscription_id=definition.subscription_id)
-    if (
-        subscription is None
-        or subscription.created_by_user_id is None
-        or (subscription.expires_at is not None and subscription.expires_at <= utc_now())
-    ):
-        return None
+
     for identifier in bot_ids:
         policy = await find_control(db=context.db, bot_id=identifier)
         if policy and policy.paused:
-            return None
+            return BlockReason.BOT_PAUSED
+
     bots = await queries.list_workflow_bots(db=context.db, bot_ids=bot_ids)
     levels = await access.levels(bots=bots, user_id=subscription.created_by_user_id)
-    if definition.graph.requires_owner and any(
-        levels.get(identifier) != BotAccessLevel.OWNER for identifier in bot_ids
-    ):
-        return None
-    if any(
-        levels.get(identifier) not in {BotAccessLevel.EDIT, BotAccessLevel.OWNER} for identifier in bot_ids
-    ):
-        return None
-    return subscription
+    allowed = {BotAccessLevel.OWNER}
+    if not workflow.graph.requires_owner:
+        allowed.add(BotAccessLevel.EDIT)
+
+    if any(levels.get(identifier) not in allowed for identifier in bot_ids):
+        return BlockReason.ACCESS_DENIED
+
+    return None
+
+
+def _expired(subscription: Subscription) -> bool:
+    return subscription.expires_at is not None and subscription.expires_at <= utc_now()
 
 
 async def _connected(context: HookContext, event: WorkflowSignal, bot_id: UUID) -> bool:
@@ -119,34 +143,60 @@ async def authorized_event(
     access: BotAccessProtocol,
     identities: IdentityProtocol,
 ) -> tuple[Subscription, WorkflowGraph] | None:
-    definition = await queries.find_definition(db=context.db, subscription_id=subscription_id)
-    if not definition or not definition.graph:
+    workflow = await _find_running(context=context, workflow_id=subscription_id)
+    if workflow is None:
         return None
+
+    subscription = workflow.subscription
     scheduled = isinstance(event, TimedTrigger) and event.direct
-    admin = not scheduled and triggers.requires_admin(kind=type(event))
-    subscription = await _authorized(
-        context=context,
-        access=access,
-        definition=definition,
-        source=None if admin else event.acting_bot_id,
-    )
     if (
-        not subscription
-        or not subscription.created_by_user_id
+        _expired(subscription=subscription)
         or subscription.event_type != event.type
         or (not scheduled and not triggers.matches(event=event, subscription=subscription))
     ):
         return None
+
     if isinstance(event, WorkflowSignal) and not await _connected(
         context=context, event=event, bot_id=subscription.bot_id
     ):
         return None
-    if admin:
-        user = await find_user(db=context.db, user_id=subscription.created_by_user_id)
-        if not user or not identities.is_admin(user=user):
-            return None
 
-    return subscription, definition.graph
+    admin = not scheduled and triggers.requires_admin(kind=type(event))
+    refusal = await _find_refusal(
+        context=context,
+        access=access,
+        workflow=workflow,
+        source=None if admin else event.acting_bot_id,
+    )
+    if (
+        refusal is None
+        and admin
+        and not await _creator_is_admin(context=context, subscription=subscription, identities=identities)
+    ):
+        refusal = BlockReason.ACCESS_DENIED
+
+    if refusal is not None:
+        await results.block(
+            context=context,
+            step=WorkflowStepRun(
+                workflow_id=subscription.id, run_id=event.id, step_id=workflow.graph.trigger.id
+            ),
+            bot_id=subscription.bot_id,
+            reason=refusal,
+        )
+        return None
+
+    return subscription, workflow.graph
+
+
+async def _creator_is_admin(
+    context: HookContext, subscription: Subscription, identities: IdentityProtocol
+) -> bool:
+    if subscription.created_by_user_id is None:
+        return False
+
+    user = await find_user(db=context.db, user_id=subscription.created_by_user_id)
+    return user is not None and identities.is_admin(user=user)
 
 
 async def start_event(
@@ -179,20 +229,31 @@ async def start_event(
 async def start_branches(event: BotTurnRequested, context: HookContext, access: BotAccessProtocol) -> None:
     if event.subscription_id is None:
         return
-    definition = await queries.find_definition(db=context.db, subscription_id=event.subscription_id)
-    if not definition or not definition.graph or len(definition.graph.roots) <= 1:
+
+    workflow = await _find_running(context=context, workflow_id=event.subscription_id)
+    if workflow is None or len(workflow.graph.roots) <= 1:
         return
-    subscription = await _authorized(
-        context=context,
-        access=access,
-        definition=definition,
-    )
-    if not subscription:
-        return
-    for step in definition.graph.roots[1:]:
-        await _dispatch(
-            context=context, subscription=subscription, run_id=event.origin_event_id, step=step, result_ids=()
-        )
+
+    subscription = workflow.subscription
+    refusal = await _find_refusal(context=context, access=access, workflow=workflow)
+    for step in workflow.graph.roots[1:]:
+        if refusal is None:
+            await _dispatch(
+                context=context,
+                subscription=subscription,
+                run_id=event.origin_event_id,
+                step=step,
+                result_ids=(),
+            )
+        else:
+            await results.block(
+                context=context,
+                step=WorkflowStepRun(
+                    workflow_id=subscription.id, run_id=event.origin_event_id, step_id=step.id
+                ),
+                bot_id=step.bot_id,
+                reason=refusal,
+            )
 
 
 async def _locate(event: BotTurnCompleted, context: HookContext) -> tuple[UUID, UUID, str | None] | None:
@@ -216,25 +277,28 @@ async def finish_turn(
     if location is None:
         return
     workflow_id, run_id, step_id = location
-    definition = await queries.find_definition(db=context.db, subscription_id=workflow_id)
-    if not definition or not definition.graph:
-        return
-    if not await _authorized(context=context, access=access, definition=definition):
+    workflow = await _find_running(context=context, workflow_id=workflow_id)
+    if workflow is None or (step_id is None and workflow.graph.direct):
         return
 
-    if step_id is None and definition.graph.direct:
+    graph = workflow.graph
+    source = step_id or graph.roots[0].id
+    if not any(agent.id == source and agent.bot_id == event.bot_id for agent in graph.agents):
         return
-    source = step_id or definition.graph.roots[0].id
-    if not any(agent.id == source and agent.bot_id == event.bot_id for agent in definition.graph.agents):
-        return
+
     step = WorkflowStepRun(workflow_id=workflow_id, run_id=run_id, step_id=source)
-    decision = next((item for item in definition.graph.decisions if item.id == source), None)
-    if decision and event.text not in {case.expected for case in decision.examples}:
-        await results.block(context=context, step=step, bot_id=event.bot_id)
+    decision = next((item for item in graph.decisions if item.id == source), None)
+    refusal = await _find_refusal(context=context, access=access, workflow=workflow)
+    if refusal is None and decision and event.text not in {case.expected for case in decision.examples}:
+        refusal = BlockReason.UNDECLARED_LABEL
+
+    if refusal is not None:
+        await results.block(context=context, step=step, bot_id=event.bot_id, reason=refusal)
         return
+
     await results.complete(context=context, step=step, bot_id=event.bot_id)
     if step_id is None:
-        await _finish_reply(event=event, context=context, plugins=plugins, graph=definition.graph, step=step)
+        await _finish_reply(event=event, context=context, plugins=plugins, graph=graph, step=step)
 
 
 async def _finish_reply(
@@ -265,19 +329,22 @@ async def advance(
     if event.step is None:
         return
     source = event.step
-    definition = await queries.find_definition(db=context.db, subscription_id=source.workflow_id, lock=True)
-    if not definition or not definition.graph:
-        return
-    subscription = await _authorized(context=context, access=access, definition=definition)
-    if subscription is None:
+    workflow = await _find_running(context=context, workflow_id=source.workflow_id, lock=True)
+    if workflow is None:
         return
 
-    for target in definition.graph.children(step_id=source.step_id):
+    subscription = workflow.subscription
+    refusal = await _find_refusal(context=context, access=access, workflow=workflow)
+
+    for target in workflow.graph.children(step_id=source.step_id):
         step = WorkflowStepRun(workflow_id=source.workflow_id, run_id=source.run_id, step_id=target.id)
         result_ids = await results.dependencies(
-            context=context, step=step, graph=definition.graph, target=target
+            context=context, step=step, graph=workflow.graph, target=target
         )
         if result_ids is None:
+            continue
+        if refusal is not None:
+            await results.block(context=context, step=step, bot_id=subscription.bot_id, reason=refusal)
             continue
         if not any(result_ids):
             await context.events.emit(
@@ -296,7 +363,12 @@ async def advance(
                     and origin.memory_actor_id != PUBLIC_MEMORY_ACTOR
                     and not isinstance(origin, TimedTrigger)
                 ):
-                    await results.block(context=context, step=step, bot_id=subscription.bot_id)
+                    await results.block(
+                        context=context,
+                        step=step,
+                        bot_id=subscription.bot_id,
+                        reason=BlockReason.PRIVATE_CONVERSATION,
+                    )
                     continue
             await _dispatch(
                 context=context,
@@ -361,9 +433,8 @@ async def _deliver(
 
 @dataclass(frozen=True)
 class PendingAction:
-    subscription: Subscription
+    workflow: RunningWorkflow
     user_id: UUID
-    graph: WorkflowGraph
     target: CodeStep | OutputStep
     invocation: WorkflowInvocation
 
@@ -372,29 +443,39 @@ async def _prepare(
     event: ActionRequested, context: HookContext, access: BotAccessProtocol
 ) -> PendingAction | None:
     step = event.step
-    definition = await queries.find_definition(db=context.db, subscription_id=step.workflow_id)
-    if not definition or not definition.graph:
+    workflow = await _find_running(context=context, workflow_id=step.workflow_id)
+    if workflow is None:
         return None
-    subscription = await _authorized(context=context, access=access, definition=definition)
-    if not subscription or not subscription.created_by_user_id:
-        await results.block(context=context, step=step, bot_id=definition.bot_id)
+
+    subscription = workflow.subscription
+    refusal = await _find_refusal(context=context, access=access, workflow=workflow)
+    user_id = subscription.created_by_user_id
+    if refusal is not None or user_id is None:
+        await results.block(
+            context=context,
+            step=step,
+            bot_id=subscription.bot_id,
+            reason=refusal or BlockReason.ACCESS_DENIED,
+        )
         return None
-    target = next((item for item in definition.graph.steps if item.id == step.step_id), None)
+
+    target = next((item for item in workflow.graph.steps if item.id == step.step_id), None)
     if not isinstance(target, (CodeStep, OutputStep)) or target.kind != event.kind:
         return None
     invocation = await results.resolve(
         store=context.store, db=context.db, step=step, result_ids=event.result_ids, inputs=target.inputs
     )
     if invocation is None:
-        await results.block(context=context, step=step, bot_id=subscription.bot_id)
+        await results.block(
+            context=context, step=step, bot_id=subscription.bot_id, reason=BlockReason.INPUT_UNAVAILABLE
+        )
         return None
 
     return PendingAction(
-        subscription=subscription,
-        user_id=subscription.created_by_user_id,
-        graph=definition.graph,
+        workflow=workflow,
+        user_id=user_id,
         target=target,
-        invocation=invocation.model_copy(update={"title": definition.title}),
+        invocation=invocation.model_copy(update={"title": workflow.title}),
     )
 
 
@@ -411,18 +492,25 @@ async def run_code(
     if not action or not isinstance(action.target, CodeStep):
         return
 
-    user = await find_user(db=context.db, user_id=action.user_id)
-    observer = plugins.observer(event_type=action.subscription.event_type)
+    subscription = action.workflow.subscription
+    observer = plugins.observer(event_type=subscription.event_type)
     result = None
-    if user and identities.is_admin(user=user) and observer and observer.supports_external_delivery:
+    if (
+        observer
+        and observer.supports_external_delivery
+        and await _creator_is_admin(context=context, subscription=subscription, identities=identities)
+    ):
         result = await code.run(step=action.target, invocation=action.invocation)
 
     if result is None:
-        await results.block(context=context, step=event.step, bot_id=action.subscription.bot_id)
-    else:
-        await results.complete(
-            context=context, step=event.step, bot_id=action.subscription.bot_id, result=result
+        await results.block(
+            context=context,
+            step=event.step,
+            bot_id=subscription.bot_id,
+            reason=BlockReason.CODE_UNAVAILABLE,
         )
+    else:
+        await results.complete(context=context, step=event.step, bot_id=subscription.bot_id, result=result)
 
 
 async def deliver(
@@ -435,17 +523,18 @@ async def deliver(
     target = action.target
     invocation = action.invocation
     step = event.step
-    bot_id = action.subscription.bot_id
+    subscription = action.workflow.subscription
+    bot_id = subscription.bot_id
     if target.delivery == "plugin":
         if not await _deliver(
             context=context,
             plugins=plugins,
-            subscription=action.subscription,
+            subscription=subscription,
             target=target,
             invocation=invocation.model_copy(update={"title": target.title or invocation.title}),
-            needs_receipt=bool(action.graph.children(step_id=step.step_id)),
+            needs_receipt=bool(action.workflow.graph.children(step_id=step.step_id)),
         ):
-            await results.block(context=context, step=step, bot_id=bot_id)
+            await results.block(context=context, step=step, bot_id=bot_id, reason=BlockReason.UNDELIVERABLE)
     elif target.delivery in {"notification", "activity"}:
         if target.delivery == "notification":
             await context.events.emit(

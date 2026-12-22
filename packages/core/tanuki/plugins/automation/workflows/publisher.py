@@ -18,12 +18,14 @@ from tanuki.plugins.automation.workflows.revisions import UNTITLED, WorkflowRevi
 from tanuki.plugins.automation.workflows.safeguard import WorkflowSafeguard
 from tanuki.plugins.automation.workflows.schema import (
     Automation,
+    SubscriptionDraft,
     WorkflowCreate,
     WorkflowDetail,
     WorkflowGraph,
 )
 from tanuki.plugins.automation.workflows.validation import ValidWorkflow, WorkflowValidator
-from tanuki.proto import SubscriptionManageProtocol
+from tanuki.proto import NoticeProtocol, SubscriptionManageProtocol
+from tanuki.queries.subscription import update_subscription_home
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import TurnDelivery
 from tanuki.schema.subscription import (
@@ -47,6 +49,7 @@ class WorkflowPublisher:
         validator: WorkflowValidator,
         revisions: WorkflowRevisions,
         safeguard: WorkflowSafeguard,
+        notices: NoticeProtocol,
     ) -> None:
         self.db = db
         self.sink = sink
@@ -55,6 +58,7 @@ class WorkflowPublisher:
         self.validator = validator
         self.revisions = revisions
         self.safeguard = safeguard
+        self.notices = notices
 
     async def publish(
         self, bot: Bot, user: User, draft: WorkflowCreate, origin: SubscriptionOrigin
@@ -62,9 +66,9 @@ class WorkflowPublisher:
         valid = await self.validator.check(bot=bot, user=user, draft=draft, origin=origin)
 
         replaced = await self._replace_draft(draft=draft, agents=valid.agents)
-        subscription: Subscription | SubscriptionDetail
+        subscription: Subscription | SubscriptionDraft
         if draft.draft:
-            subscription = _reserve(user=user, draft=draft, origin=origin, replaced=replaced)
+            subscription = await self._reserve(user=user, draft=draft, origin=origin, replaced=replaced)
         else:
             subscription = await self._activate(
                 bot=bot, user=user, draft=draft, origin=origin, replaced=replaced, valid=valid
@@ -132,11 +136,12 @@ class WorkflowPublisher:
         await queries.create_definition(
             db=self.db,
             bot_id=bot_id,
-            subscription=SubscriptionDetail(
+            subscription=SubscriptionDraft(
                 id=draft_id,
                 created_at=created_at,
                 created_by=user.actor_id,
                 origin=SubscriptionOrigin.BOT,
+                home=await self.notices.find_home(created=cause),
                 **subscription.model_dump(),
             ),
             definition=plan,
@@ -166,7 +171,7 @@ class WorkflowPublisher:
 
     async def _replace_draft(
         self, draft: WorkflowCreate, agents: dict[UUID, Bot]
-    ) -> SubscriptionOrigin | None:
+    ) -> SubscriptionDraft | None:
         if not draft.replaces:
             return None
 
@@ -182,7 +187,30 @@ class WorkflowPublisher:
             raise InvalidWorkflowError()
 
         await queries.delete_definition(db=self.db, subscription_id=draft.replaces)
-        return existing.draft.origin
+        return existing.draft
+
+    async def _reserve(
+        self,
+        user: User,
+        draft: WorkflowCreate,
+        origin: SubscriptionOrigin,
+        replaced: SubscriptionDraft | None,
+    ) -> SubscriptionDraft:
+        if draft.replaces and replaced is None:
+            raise InvalidWorkflowError()
+
+        home = replaced.home if replaced else None
+        if home is None and self.sink.cause is not None:
+            home = await self.notices.find_home(created=self.sink.cause)
+
+        return SubscriptionDraft(
+            id=draft.replaces or uuid7(),
+            origin=replaced.origin if replaced else origin,
+            created_by=user.actor_id,
+            created_at=utc_now(),
+            home=home,
+            **draft.subscription.model_dump(),
+        )
 
     async def _activate(
         self,
@@ -191,10 +219,11 @@ class WorkflowPublisher:
         user: User,
         draft: WorkflowCreate,
         origin: SubscriptionOrigin,
-        replaced: SubscriptionOrigin | None,
+        replaced: SubscriptionDraft | None,
         valid: ValidWorkflow,
     ) -> Subscription:
-        origin = replaced or origin
+        origin = replaced.origin if replaced else origin
+        home = replaced.home if replaced else None
 
         if draft.replaces and replaced is None:
             previous = await self._find_replaced(workflow_id=draft.replaces, bot=bot, agents=valid.agents)
@@ -204,6 +233,7 @@ class WorkflowPublisher:
                 raise InvalidWorkflowError()
 
             origin = previous.origin
+            home = previous.home
             if _unchanged(previous=previous, graph=graph, bot=bot, user=user, draft=draft):
                 await queries.delete_definition(db=self.db, subscription_id=previous.id)
                 return previous
@@ -224,6 +254,9 @@ class WorkflowPublisher:
             created_by_user_id=user.id,
             origin=origin,
         )
+        if home is not None:
+            await update_subscription_home(db=self.db, subscription=subscription, home=home)
+
         if draft.graph is not None:
             await self._register_steps(
                 graph=draft.graph, subscription=subscription, agents=valid.agents, signal=signal
@@ -271,21 +304,6 @@ class WorkflowPublisher:
 
 def _controls(agents: dict[UUID, Bot], graph: WorkflowGraph | None) -> bool:
     return graph is None or all(step.bot_id in agents for step in graph.agents)
-
-
-def _reserve(
-    user: User, draft: WorkflowCreate, origin: SubscriptionOrigin, replaced: SubscriptionOrigin | None
-) -> SubscriptionDetail:
-    if draft.replaces and replaced is None:
-        raise InvalidWorkflowError()
-
-    return SubscriptionDetail(
-        id=draft.replaces or uuid7(),
-        origin=replaced or origin,
-        created_by=user.actor_id,
-        created_at=utc_now(),
-        **draft.subscription.model_dump(),
-    )
 
 
 def _unchanged(

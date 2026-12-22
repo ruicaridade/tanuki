@@ -48,13 +48,23 @@ class NoticeService(NoticeProtocol):
         self.catalog = catalog
 
     @override
+    async def find_home(self, created: Event) -> Conversation | None:
+        requester = await self._find_requester(about=created)
+        return None if requester is None else requester.conversation
+
+    @override
     async def tell_requester(self, about: Event, text: str, topic: str) -> None:
         await self._tell(audience=await self._find_requester(about=about), text=text, topic=topic)
 
     @override
-    async def tell_home(self, subscription_id: UUID, text: str, topic: str) -> None:
+    async def tell_home(self, subscription_id: UUID, about: Event, text: str, topic: str) -> None:
         subscription = await subscriptions.find_subscription(db=self.db, subscription_id=subscription_id)
-        await self._tell(audience=_home(subscription=subscription), text=text, topic=topic)
+        audience = (
+            await self._find_requester(about=about)
+            if subscription is None
+            else _home(subscription=subscription)
+        )
+        await self._tell(audience=audience, text=text, topic=topic)
 
     async def tell_subscriber(self, subscription_id: UUID, event: Event, text: str, topic: str) -> None:
         subscription = await subscriptions.find_subscription(db=self.db, subscription_id=subscription_id)
@@ -75,12 +85,10 @@ class NoticeService(NoticeProtocol):
         if subscription is None or subscription.origin is SubscriptionOrigin.SYSTEM:
             return
 
-        requester = await self._find_requester(about=created)
+        home = await self.find_home(created=created)
 
-        if requester is not None:
-            await subscriptions.update_subscription_home(
-                db=self.db, subscription=subscription, home=requester.conversation
-            )
+        if home is not None:
+            await subscriptions.update_subscription_home(db=self.db, subscription=subscription, home=home)
 
     async def _tell(self, audience: Audience | None, text: str, topic: str) -> None:
         if audience is None:
@@ -104,11 +112,12 @@ class NoticeService(NoticeProtocol):
                 return None if origin is None else self._at_origin(bot_id=current.bot_id, origin=origin)
 
             if isinstance(current, BotTurnRequested) and current.subscription_id is not None:
-                return _home(
-                    subscription=await subscriptions.find_subscription(
-                        db=self.db, subscription_id=current.subscription_id
-                    )
+                subscription = await subscriptions.find_subscription(
+                    db=self.db, subscription_id=current.subscription_id
                 )
+
+                if subscription is None or subscription.origin is not SubscriptionOrigin.SYSTEM:
+                    return _home(subscription=subscription)
 
             current = (
                 None

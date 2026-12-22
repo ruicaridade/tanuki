@@ -24,13 +24,12 @@ from tanuki.models.event import EventRecord
 from tanuki.models.subscription import Subscription
 from tanuki.plugins.automation.workflows.events import NotificationDelivered, StepCompleted, StepReady
 from tanuki.plugins.automation.workflows.models import WorkflowDefinition, WorkflowRevision, WorkflowState
-from tanuki.plugins.automation.workflows.schema import StateUpdate, WorkflowMetadata
+from tanuki.plugins.automation.workflows.schema import StateUpdate, SubscriptionDraft, WorkflowMetadata
 from tanuki.schema.events.bot import (
     BotTurnCompleted,
     BotTurnRequested,
     BotTurnSkipped,
 )
-from tanuki.schema.subscription import SubscriptionDetail
 
 
 async def list_workflows(
@@ -66,7 +65,7 @@ async def list_drafts(db: AsyncSession, bot_ids: list[UUID]) -> Sequence[Workflo
 
 async def create_definition(
     db: AsyncSession,
-    subscription: Subscription | SubscriptionDetail,
+    subscription: Subscription | SubscriptionDraft,
     bot_id: UUID,
     definition: WorkflowMetadata,
 ) -> None:
@@ -74,7 +73,7 @@ async def create_definition(
         WorkflowDefinition(
             subscription_id=subscription.id,
             bot_id=bot_id,
-            draft=subscription if isinstance(subscription, SubscriptionDetail) else None,
+            draft=subscription if isinstance(subscription, SubscriptionDraft) else None,
             title=definition.title,
             graph=definition.graph,
             positions=definition.positions,

@@ -15,6 +15,7 @@ from pydantic import (
 
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.base import Schema
+from tanuki.schema.conversation import Conversation
 from tanuki.schema.events.bot import TurnDelivery
 from tanuki.schema.subscription import (
     SubscriptionCondition,
@@ -564,6 +565,10 @@ class SimulationRun(Schema):
 class SimulationDetail(Schema):
     runs: list[SimulationRun]
     errors: list[str]
+
+
+class SubscriptionDraft(SubscriptionDetail):
+    home: Conversation | None = None
 
 
 class WorkflowDetail(Schema):

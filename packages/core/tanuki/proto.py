@@ -24,6 +24,7 @@ from tanuki.schema.connection import (
     ConnectionTypeListItem,
     UnsealedConnection,
 )
+from tanuki.schema.conversation import Conversation
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.bot import (
     BotNoticeRequested,
@@ -140,10 +141,13 @@ class ReplyProtocol[Origin: Event](Protocol):
 
 class NoticeProtocol(Protocol):
     @abstractmethod
+    async def find_home(self, created: Event) -> Conversation | None: ...
+
+    @abstractmethod
     async def tell_requester(self, about: Event, text: str, topic: str) -> None: ...
 
     @abstractmethod
-    async def tell_home(self, subscription_id: UUID, text: str, topic: str) -> None: ...
+    async def tell_home(self, subscription_id: UUID, about: Event, text: str, topic: str) -> None: ...
 
 
 class BotRegistryProtocol(Protocol):

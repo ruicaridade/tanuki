@@ -22,6 +22,7 @@ from tanuki.plugins.automation.workflows.dependencies import (
 )
 from tanuki.plugins.automation.workflows.events import (
     ActionRequested,
+    BlockReason,
     NotificationDelivered,
     StepBlocked,
     StepCompleted,
@@ -45,7 +46,18 @@ from tanuki.schema.workflow import WorkflowReceiptMixin
 from tanuki.tools.base import ToolContext
 
 TEMPLATE = template_environment(directory=Path(__file__).parent / "prompts").get_template("automations.md.j2")
-BLOCKED = "The latest run stopped at step {step}, because it wasn't allowed or couldn't deliver."
+BLOCKED = "The latest run stopped at step {step}, because {reason}."
+BLOCK_REASONS = {
+    BlockReason.ACCESS_DENIED: "the person who set it up no longer has the access it needs",
+    BlockReason.BOT_PAUSED: "a bot it uses is paused",
+    BlockReason.EXPIRED: "the automation expired",
+    BlockReason.UNDECLARED_LABEL: "its answer wasn't one of the allowed choices",
+    BlockReason.PRIVATE_CONVERSATION: "it would have shared a private conversation with another bot",
+    BlockReason.INPUT_UNAVAILABLE: "the results it needs are missing or too large",
+    BlockReason.CODE_UNAVAILABLE: "its code couldn't run or wasn't allowed to",
+    BlockReason.UNDELIVERABLE: "its result couldn't be delivered",
+}
+UNEXPLAINED = "it wasn't allowed or couldn't deliver"
 
 
 class WorkflowsPlugin(WorkflowSource, TriggerListener):
@@ -144,10 +156,14 @@ class WorkflowsPlugin(WorkflowSource, TriggerListener):
             code=code,
         )
 
-    @hook(StepBlocked, name="report_blocked")
-    async def report_blocked(self, event: StepBlocked, context: HookContext, notices: NoticeDep) -> None:
+    @hook(StepBlocked, name="share_blocked")
+    async def share_blocked(self, event: StepBlocked, context: HookContext, notices: NoticeDep) -> None:
+        reason = UNEXPLAINED if event.reason is None else BLOCK_REASONS[event.reason]
         await notices.tell_home(
-            subscription_id=event.workflow_id, text=BLOCKED.format(step=event.step_id), topic="failed"
+            subscription_id=event.workflow_id,
+            about=event,
+            text=BLOCKED.format(step=event.step_id, reason=reason),
+            topic="failed",
         )
 
     @hook(NotificationDelivered, name="share_warning", when=lambda event: event.watchdog)
@@ -156,8 +172,9 @@ class WorkflowsPlugin(WorkflowSource, TriggerListener):
     ) -> None:
         await notices.tell_home(
             subscription_id=event.workflow_id,
+            about=event,
             text=f"{event.title}. {event.text}",
-            topic=f"warning:{event.id}",
+            topic="failed" if event.outage else f"warning:{event.id}",
         )
 
     @hook(BotSubscriptionDeleted, name="forget_layout")

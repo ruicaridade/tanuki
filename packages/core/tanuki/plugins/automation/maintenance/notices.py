@@ -5,7 +5,7 @@ from tanuki.plugins.automation.workflows.events import NotificationDelivered
 
 
 def attention_needed(
-    incident: Incident, reason: str, failure_id: UUID | None = None
+    incident: Incident, reason: str, *, outage: bool = False, failure_id: UUID | None = None
 ) -> NotificationDelivered:
     summary = "Activation paused." if incident.draft else incident.failure
     return NotificationDelivered(
@@ -13,6 +13,7 @@ def attention_needed(
         key=f"workflows.watchdog:{incident.workflow_id}:{incident.occurrence}",
         user_id=incident.user_id,
         watchdog=True,
+        outage=outage,
         bot_id=incident.bot_id,
         workflow_id=incident.workflow_id,
         title=f"Workflow needs attention · {incident.title}",

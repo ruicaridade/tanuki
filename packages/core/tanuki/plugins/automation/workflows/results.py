@@ -5,7 +5,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.lib.engine.events import EventStore
 from tanuki.lib.engine.hooks import HookContext
 from tanuki.plugins.automation.workflows import queries, routing
-from tanuki.plugins.automation.workflows.events import StepBlocked, StepCompleted, StepReady, StepSkipped
+from tanuki.plugins.automation.workflows.events import (
+    BlockReason,
+    StepBlocked,
+    StepCompleted,
+    StepReady,
+    StepSkipped,
+)
 from tanuki.plugins.automation.workflows.schema import ConnectedStep, WorkflowGraph
 from tanuki.schema.events.bot import BotTurnCompleted
 from tanuki.schema.workflow import WorkflowInput, WorkflowInvocation, WorkflowResult, WorkflowStepRun
@@ -27,7 +33,7 @@ async def complete(
     )
 
 
-async def block(context: HookContext, step: WorkflowStepRun, bot_id: UUID) -> None:
+async def block(context: HookContext, step: WorkflowStepRun, bot_id: UUID, reason: BlockReason) -> None:
     await context.events.emit(
         event=StepBlocked(
             key=step.key(event_type=StepBlocked.type),
@@ -35,6 +41,7 @@ async def block(context: HookContext, step: WorkflowStepRun, bot_id: UUID) -> No
             workflow_id=step.workflow_id,
             run_id=step.run_id,
             step_id=step.step_id,
+            reason=reason,
         )
     )
 
