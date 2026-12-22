@@ -1,18 +1,17 @@
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from functools import partial
 from typing import ClassVar, override
 
 from aiobotocore.config import AioConfig
 from aiobotocore.session import AioSession
 
 from tanuki.errors.plugin import PluginRegistrationError
-from tanuki.lib.plugin import SandboxPlugin
-from tanuki.lib.runtime import TanukiRuntime
+from tanuki.lib.context import PluginContext
+from tanuki.plugin.roles import SandboxPlugin
 from tanuki.plugins.infrastructure.code_interpreter.remote import RemoteCommands
 from tanuki.plugins.infrastructure.code_interpreter.service import (
     CodeInterpreterProvisioner,
-    CodeInterpreterWorkspace,
+    CodeInterpreterWorkspaces,
 )
 from tanuki.plugins.infrastructure.code_interpreter.settings import CodeInterpreterSettings
 from tanuki.proto import SupportsCommands
@@ -21,7 +20,6 @@ from tanuki.schema.workflow import WorkflowCodePolicy
 
 class CodeInterpreterPlugin(SandboxPlugin):
     name: ClassVar[str] = "code_interpreter"
-    workspace: Callable[[], CodeInterpreterWorkspace] | None = None
 
     def __init__(
         self,
@@ -45,23 +43,19 @@ class CodeInterpreterPlugin(SandboxPlugin):
 
     @asynccontextmanager
     @override
-    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[CodeInterpreterWorkspaces | None]:
         if self.workflow_code is None or self.workflow_runtime_arn is not None:
-            yield
+            yield None
             return
 
         identifier = await self._identifier(settings=self.settings)
 
         async with AioSession().create_client(
-            "bedrock-agentcore", config=AioConfig(read_timeout=runtime.settings.turn_timeout)
+            "bedrock-agentcore", config=AioConfig(read_timeout=tanuki.settings.turn_timeout)
         ) as client:
-            self.workspace = partial(
-                CodeInterpreterWorkspace, client=client, identifier=identifier, timeout=self.settings.timeout
+            yield CodeInterpreterWorkspaces(
+                client=client, identifier=identifier, timeout=self.settings.timeout
             )
-            try:
-                yield
-            finally:
-                self.workspace = None
 
     @asynccontextmanager
     @override
@@ -72,14 +66,8 @@ class CodeInterpreterPlugin(SandboxPlugin):
             )
             return
 
-        if self.workspace is None:
-            raise PluginRegistrationError("Workflow code execution is unavailable")
-
-        workspace = self.workspace()
-        try:
+        async with self.tanuki.resources.get(kind=CodeInterpreterWorkspaces).open() as workspace:
             yield workspace
-        finally:
-            await workspace.close()
 
     async def _identifier(self, settings: CodeInterpreterSettings) -> str:
         if not self.internet:

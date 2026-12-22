@@ -18,10 +18,9 @@ from tanuki.lib.dependencies import (
     IdentityDep,
     OptionalUser,
 )
-from tanuki.lib.state import CurrentRuntime, Database
+from tanuki.lib.state import Database, PluginContextDep
 from tanuki.plugins.interfaces.dashboard.assets import Bundle
 from tanuki.plugins.interfaces.dashboard.errors import AssetNotFoundError, DashboardMissingError
-from tanuki.plugins.interfaces.dashboard.proto import DashboardProtocol
 from tanuki.plugins.interfaces.dashboard.schema import (
     AvatarLayerDetail,
     SignInDetail,
@@ -44,22 +43,22 @@ router = APIRouter(tags=["dashboard"])
 async def get_dashboard(
     *,
     db: Database,
-    runtime: CurrentRuntime,
+    tanuki: PluginContextDep,
     bots: BotRegistryDep,
     access: AccessDep,
     identities: IdentityDep,
-) -> DashboardProtocol:
+) -> DashboardService:
     return DashboardService(
         db=db,
-        models=runtime.models,
-        plugins=runtime.plugin_registry,
+        models=tanuki.models,
+        plugins=tanuki.plugin_registry,
         bots=bots,
         access=access,
         identities=identities,
     )
 
 
-DashboardDep = Annotated[DashboardProtocol, Depends(get_dashboard)]
+DashboardDep = Annotated[DashboardService, Depends(get_dashboard)]
 
 
 @router.get("/", include_in_schema=False)
@@ -125,12 +124,12 @@ def extension_routes(*, bundles: Mapping[str, Bundle]) -> APIRouter:
         user: OptionalUser,
         dashboard: DashboardDep,
         db: Database,
-        runtime: CurrentRuntime,
+        tanuki: PluginContextDep,
         response: Response,
     ) -> WorkspaceDetail | SignInDetail:
         response.headers["Cache-Control"] = "private, no-store"
         if user is None:
-            return SignInDetail(oidc="oidc" in runtime.plugin_registry.plugins)
+            return SignInDetail(oidc="oidc" in tanuki.plugin_registry.plugins)
 
         result = await dashboard.workspace(user=user)
         extensions = tuple(

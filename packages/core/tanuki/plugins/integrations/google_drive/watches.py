@@ -3,14 +3,13 @@ from dataclasses import dataclass
 from datetime import timedelta
 from hashlib import sha256
 from http import HTTPStatus
-from typing import override
 from uuid import UUID
 
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.events import EventSink
+from tanuki.lib.engine.events import EventSink
 from tanuki.models.bot import Bot
 from tanuki.models.connection import BotConnection, Connection
 from tanuki.models.subscription import Subscription
@@ -34,7 +33,6 @@ from tanuki.plugins.integrations.google_drive.events import (
     GoogleDriveSyncCompleted,
 )
 from tanuki.plugins.integrations.google_drive.models import GoogleDriveSnapshot
-from tanuki.plugins.integrations.google_drive.proto import GoogleDriveWatchProtocol
 from tanuki.plugins.integrations.google_drive.schema import (
     PLUGIN_NAME,
     GoogleDriveBotSettings,
@@ -159,7 +157,7 @@ async def _sync_target(
     return True
 
 
-class GoogleDriveWatchService(GoogleDriveWatchProtocol):
+class GoogleDriveWatchService:
     def __init__(
         self, db: AsyncSession, events: EventSink, client: Callable[[Connection], GoogleWorkspaceClient]
     ) -> None:
@@ -167,7 +165,6 @@ class GoogleDriveWatchService(GoogleDriveWatchProtocol):
         self.events = events
         self.client = client
 
-    @override
     async def check(self, bot: Bot, event_filter: SubscriptionFilter, event_type: str) -> str | None:
         target = _target(event_filter=event_filter)
 
@@ -192,7 +189,6 @@ class GoogleDriveWatchService(GoogleDriveWatchProtocol):
 
         return target.validate_kind(file=file)
 
-    @override
     async def status(self, bot: Bot) -> list[GoogleDriveWatchListItem]:
         assignment = await connections.find_bot_connection(db=self.db, bot_id=bot.id, plugin=PLUGIN_NAME)
         if assignment is None:
@@ -253,7 +249,6 @@ class GoogleDriveWatchService(GoogleDriveWatchProtocol):
 
         return result
 
-    @override
     async def synchronize(self, connection_id: UUID) -> None:
         connection = await queries.find_connection(db=self.db, connection_id=connection_id)
         if connection is None:
@@ -384,7 +379,6 @@ class GoogleDriveWatchService(GoogleDriveWatchProtocol):
                 )
             )
 
-    @override
     async def dispatch(self, notification: GoogleDriveNotificationReceived) -> None:
         connection = await queries.find_connection(db=self.db, connection_id=notification.connection_id)
         if connection is None:
@@ -463,7 +457,6 @@ class GoogleDriveWatchService(GoogleDriveWatchProtocol):
 
         return None
 
-    @override
     async def compose(self, bot: Bot, event: GoogleDriveChange) -> TurnInput | None:
         assignment = await connections.find_bot_connection(db=self.db, bot_id=bot.id, plugin=PLUGIN_NAME)
 

@@ -1,5 +1,4 @@
 from datetime import timedelta
-from typing import override
 from urllib.parse import urlencode
 from uuid import UUID
 
@@ -8,7 +7,7 @@ from pydantic import AnyHttpUrl, SecretStr, ValidationError
 from tanuki.errors.base import HttpError
 from tanuki.errors.connection import BotConnectionExistsError, ConnectionExistsError
 from tanuki.errors.secret import SecretUnreadableError
-from tanuki.lib.events import EventSink
+from tanuki.lib.engine.events import EventSink
 from tanuki.lib.secrets import SecretSeal
 from tanuki.models.bot import Bot
 from tanuki.plugins.integrations.github.api import NOT_FOUND, GithubApi, GithubConnection
@@ -22,10 +21,6 @@ from tanuki.plugins.integrations.github.errors import (
 )
 from tanuki.plugins.integrations.github.events import (
     GithubCommitCreated,
-)
-from tanuki.plugins.integrations.github.proto import (
-    GithubSetupProtocol,
-    GithubWriteProtocol,
 )
 from tanuki.plugins.integrations.github.schema import (
     PLUGIN_NAME,
@@ -75,7 +70,7 @@ READ_PERMISSIONS = GithubTokenPermissions(
 WRITE_PERMISSIONS = GithubTokenPermissions(contents=WRITE, metadata=READ, issues=WRITE, pull_requests=WRITE)
 
 
-class GithubService(GithubWriteProtocol):
+class GithubService:
     def __init__(self, *, api: GithubApi, connection: GithubConnection, bot: Bot, events: EventSink) -> None:
         self.api = api
         self.connection = connection
@@ -84,15 +79,12 @@ class GithubService(GithubWriteProtocol):
         self.owner = connection.settings.owner
         self.allowed = connection.bot_settings.repositories
 
-    @override
     async def read_token(self) -> SecretStr:
         return await self._token(permissions=READ_PERMISSIONS)
 
-    @override
     async def write_token(self) -> SecretStr:
         return await self._token(permissions=WRITE_PERMISSIONS)
 
-    @override
     async def default_branch(self, repository: str) -> str:
         result = await self.api.rest(
             action="read default branch",
@@ -103,7 +95,6 @@ class GithubService(GithubWriteProtocol):
         )
         return result.default_branch
 
-    @override
     async def commit(self, changes: GithubCommitChanges) -> GithubCommitOid:
         target = f"{changes.owner}/{changes.repo}"
         payload = GithubCommitInput(
@@ -144,7 +135,7 @@ class GithubService(GithubWriteProtocol):
         )
 
 
-class GithubSetupService(GithubSetupProtocol):
+class GithubSetupService:
     def __init__(
         self,
         *,
@@ -162,7 +153,6 @@ class GithubSetupService(GithubSetupProtocol):
         self.public_url = None if public_url is None else str(public_url).rstrip("/")
         self.web_url = web_url.rstrip("/")
 
-    @override
     async def manifest(self, bot: Bot, owner: str, personal: bool, user_id: UUID) -> GithubAppSetupDetail:
         if self.public_url is None or not self.secrets.available():
             raise GithubSetupUnavailableError
@@ -189,7 +179,6 @@ class GithubSetupService(GithubSetupProtocol):
             ),
         )
 
-    @override
     async def finish(self, state: str, code: str) -> str:
         setup = self._read_state(state=state)
         await self.connections.require_admin(user_id=setup.user_id)

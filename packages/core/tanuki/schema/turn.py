@@ -14,6 +14,8 @@ class TurnInput(Schema):
     context: str
     text: str
     steerable: bool = True
+    model_id: str | None = None
+    output_type: type[Schema] | None = None
 
 
 class TurnReply(Schema):

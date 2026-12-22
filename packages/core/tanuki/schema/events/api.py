@@ -1,13 +1,12 @@
 from typing import ClassVar
 from uuid import UUID
 
-from tanuki.schema.events.base import PersonalEvent
+from tanuki.schema.events.base import BotEvent, PersonalEvent
 
 
-class ApiMessageReceived(PersonalEvent):
+class ApiMessageReceived(PersonalEvent, BotEvent):
     type: ClassVar[str] = "api.message.received"
 
-    bot_id: UUID
     session_id: str
     text: str
 
@@ -16,14 +15,12 @@ class ApiMessageReceived(PersonalEvent):
         return f"api:{self.user_id.hex}:{self.session_id}"
 
 
-class McpCallReceived(PersonalEvent):
+class McpCallReceived(PersonalEvent, BotEvent):
     type: ClassVar[str] = "mcp.call.received"
-    bot_id: UUID
     tool: str
 
 
-class McpCallCompleted(PersonalEvent):
+class McpCallCompleted(PersonalEvent, BotEvent):
     type: ClassVar[str] = "mcp.call.completed"
-    bot_id: UUID
     request_id: UUID
     failed: bool

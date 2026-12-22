@@ -120,7 +120,7 @@ def prompt(text: str) -> list[JsonValue]:
     return [{"type": "text", "text": text, "text_elements": []}]
 
 
-async def start(server: Server, channel: Channel, folder: Path) -> tuple[str, str]:
+async def start(server: Server, channel: Channel, folder: Path, instructions: str) -> tuple[str, str]:
     job = channel.assignment
     tools = job.builtin_tools
     config: dict[str, JsonValue] = {
@@ -139,7 +139,7 @@ async def start(server: Server, channel: Channel, folder: Path) -> tuple[str, st
         "model": job.model,
         "cwd": str(folder),
         "approvalPolicy": "never",
-        "developerInstructions": job.instructions,
+        "developerInstructions": instructions,
         "sandbox": "workspace-write" if tools.intersection({"edit", "write"}) else "read-only",
         "config": config,
     }
@@ -225,7 +225,10 @@ class Codex(NativeHarness):
     @override
     async def run(self, channel: Channel) -> HarnessResult:
         folder = await self.workspace(channel=channel)
-        async with materialize(job=channel.assignment) as skills:
+        async with (
+            materialize(job=channel.assignment) as skills,
+            self.share(channel=channel, folder=folder) as instructions,
+        ):
             process = await asyncio.create_subprocess_exec(
                 "codex",
                 "app-server",
@@ -239,7 +242,9 @@ class Codex(NativeHarness):
             server = Server(process=process)
             try:
                 await server.initialize(skills=skills)
-                thread, turn = await start(server=server, channel=channel, folder=folder)
+                thread, turn = await start(
+                    server=server, channel=channel, folder=folder, instructions=instructions
+                )
                 try:
                     return await collect(server=server, channel=channel, thread=thread, turn=turn)
                 except asyncio.CancelledError:

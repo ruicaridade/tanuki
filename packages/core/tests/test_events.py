@@ -16,13 +16,13 @@ from tanuki.app import Tanuki
 from tanuki.errors.hook import HookRegistrationError
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.dependencies import get_current_user
-from tanuki.lib.hooks import DeclaredHooks, HookContext, Schedule, hook
-from tanuki.lib.plugin import Plugin
-from tanuki.lib.registry import PluginRegistry
-from tanuki.lib.runtime import TanukiRuntime
+from tanuki.lib.engine.hooks import DeclaredHooks, HookContext, Schedule, hook
 from tanuki.lib.settings import TanukiSettings
-from tanuki.lib.state import get_runtime
+from tanuki.lib.state import get_tanuki
+from tanuki.plugin.base import Plugin
+from tanuki.plugin.registry import PluginRegistry
 from tanuki.queries import bot as bots
 from tanuki.queries import subscription as subscriptions
 from tanuki.queries import user as users
@@ -138,16 +138,16 @@ class EventTests(IsolatedAsyncioTestCase):
             version=uuid7().hex,
             default_model_id="test:local",
         )
-        tanuki = Tanuki(settings=settings)
+        application = Tanuki(settings=settings)
         delivery = Delivery()
-        tanuki.register(plugin=delivery)
+        application.register(plugin=delivery)
         with tempfile.TemporaryDirectory() as directory:
-            tanuki.register(plugin=Provider(folder=anyio.Path(directory), phase="normal"))
-            app = tanuki.api()
+            application.register(plugin=Provider(folder=anyio.Path(directory), phase="normal"))
+            app = application.api()
             async with asyncio.timeout(45), app.router.lifespan_context(app):
-                runtime = delivery.runtime
-                app.dependency_overrides[get_runtime] = lambda: runtime
-                async with runtime.session_factory() as db:
+                tanuki = delivery.started
+                app.dependency_overrides[get_tanuki] = lambda: tanuki
+                async with tanuki.session_factory() as db:
                     await users.create_user(db=db, email=email)
                     admin = await users.get_user_by_email(db=db, email=email)
                     await db.commit()
@@ -156,18 +156,18 @@ class EventTests(IsolatedAsyncioTestCase):
                 ) as client:
                     self.assertEqual((await client.get("/hook-failures")).status_code, 401)
                     app.dependency_overrides[get_current_user] = lambda: admin
-                    await self._recover(runtime=runtime, delivery=delivery, client=client)
-                    await self._rapid_follow_up(runtime=runtime)
+                    await self._recover(tanuki=tanuki, delivery=delivery, client=client)
+                    await self._rapid_follow_up(tanuki=tanuki)
 
-    async def _recover(self, runtime: TanukiRuntime, delivery: Delivery, client: httpx2.AsyncClient) -> None:
-        store = runtime.event_store
+    async def _recover(self, tanuki: TanukiContext, delivery: Delivery, client: httpx2.AsyncClient) -> None:
+        store = tanuki.event_store
         old = utc_now() - timedelta(days=60)
         root = Written(operation_id=uuid7(), occurred_at=old)
         event = DeliveryRequested(correlation_id=root.id, occurred_at=old)
         external = DeliveryRequested(external=True)
         workflow = f"{event.id}:delivery.send"
         cutoff = old + timedelta(days=1)
-        async with runtime.session_factory() as db:
+        async with tanuki.session_factory() as db:
             await store.append(db=db, events=[root, event], delay=timedelta(days=1))
             pending = await store.take_archivable(db=db, before=cutoff, limit=100)
             self.assertTrue({root.id, event.id}.isdisjoint(item.id for item in pending))
@@ -212,10 +212,10 @@ class EventTests(IsolatedAsyncioTestCase):
             await store.append(db=db, events=[event])
             self.assertIsNone(await store.get_event(db=db, event_id=event.id))
 
-    async def _rapid_follow_up(self, runtime: TanukiRuntime) -> None:
-        async with runtime.session_factory() as db:
-            store = runtime.event_store
-            started = await store.find_event(db=db, key=f"tanuki.started:{runtime.version}")
+    async def _rapid_follow_up(self, tanuki: TanukiContext) -> None:
+        async with tanuki.session_factory() as db:
+            store = tanuki.event_store
+            started = await store.find_event(db=db, key=f"tanuki.started:{tanuki.version}")
             if started is None:
                 self.fail("startup event missing")
             await DBOS.get_result_async(workflow_id=f"{started.id}:bots.sync_builtins")

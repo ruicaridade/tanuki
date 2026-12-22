@@ -2,7 +2,7 @@ from typing import ClassVar, override
 
 from fastapi import APIRouter
 
-from tanuki.lib.plugin import Plugin
+from tanuki.plugin.base import Plugin
 from tanuki.plugins.interfaces.activity.router import router
 
 

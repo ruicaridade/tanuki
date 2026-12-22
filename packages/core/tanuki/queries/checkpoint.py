@@ -12,6 +12,14 @@ async def list_checkpoints(db: AsyncSession, request_id: UUID) -> Sequence[TurnC
     return result.all()
 
 
+async def find_uncertain_checkpoint(db: AsyncSession, request_id: UUID) -> TurnCheckpoint | None:
+    return await db.scalar(
+        select(TurnCheckpoint)
+        .where(TurnCheckpoint.request_id == request_id, TurnCheckpoint.result.is_(None))
+        .limit(1)
+    )
+
+
 async def create_checkpoint(
     db: AsyncSession, request_id: UUID, step: str, result: str | None, operation_id: UUID | None = None
 ) -> None:

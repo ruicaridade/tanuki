@@ -31,10 +31,11 @@ ban-relative-imports = "all"
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "tanuki.services".msg = "Inject a protocol instead of importing another service."
-"tanuki.lib.injection".msg = "Resolve dependencies only at entrypoints."
+"tanuki.lib.engine.injection".msg = "Resolve dependencies only at entrypoints."
 "tanuki.lib.dependencies".msg = "Declare FastAPI dependencies only at entrypoints."
-"tanuki.lib.runtime".msg = "Inject individual dependencies through the constructor."
+"tanuki.lib.context".msg = "Inject individual dependencies through the constructor."
 "tanuki.lib.state".msg = "Keep application state at the HTTP boundary."
+"tanuki.plugin.resources".msg = "Declare plugin resources only in providers."
 
 [tool.ruff.lint.per-file-ignores]
 "!packages/core/tanuki/{services/**,tools/**,proto.py,plugins/*/*/service.py,plugins/*/*/proto.py,plugins/*/*/tools.py}" = ["TID251"]
@@ -42,7 +43,7 @@ ban-relative-imports = "all"
 "packages/core/tanuki/migrations/versions/*.py" = ["ERA001"]
 "packages/core/tanuki/routers/*.py" = ["FAST003"]
 "packages/core/tanuki/plugins/*/*/router.py" = ["FAST003"]
-"packages/core/tanuki/lib/hooks.py" = ["N818"]
+"packages/core/tanuki/lib/engine/hooks.py" = ["N818"]
 "scripts/*.py" = ["E501"]
 
 [tool.ty.environment]

@@ -4,7 +4,7 @@ from uuid import UUID, uuid7
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.session import BotMessageNotFoundError
-from tanuki.lib.events import EventSink
+from tanuki.lib.engine.events import EventSink
 from tanuki.lib.memory import private_memory_actor
 from tanuki.models.bot import Bot
 from tanuki.models.user import User

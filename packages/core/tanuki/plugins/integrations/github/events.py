@@ -2,15 +2,14 @@ from typing import Annotated, ClassVar
 from uuid import UUID
 
 from tanuki.plugins.integrations.github.schema import GithubCommentPost
-from tanuki.schema.events.base import Event
+from tanuki.schema.events.base import BotEvent, Event
 from tanuki.schema.workflow import WorkflowField, WorkflowReceiptMixin, WorkflowWriteRequested
 
 
-class GithubCommitCreated(Event):
+class GithubCommitCreated(BotEvent):
     type: ClassVar[str] = "github.commit.created"
     trigger_fields: ClassVar[tuple[str, ...]] = ("repository", "branch", "sha", "url")
 
-    bot_id: UUID
     connection_id: UUID
     repository: str
     branch: str
@@ -18,11 +17,10 @@ class GithubCommitCreated(Event):
     url: str
 
 
-class GithubPullRequestOpened(Event):
+class GithubPullRequestOpened(BotEvent):
     type: ClassVar[str] = "github.pull_request.opened"
     trigger_fields: ClassVar[tuple[str, ...]] = ("repository", "number", "head", "base", "draft", "url")
 
-    bot_id: UUID
     connection_id: UUID
     repository: str
     number: int
@@ -32,11 +30,10 @@ class GithubPullRequestOpened(Event):
     url: str
 
 
-class GithubReviewSubmitted(Event):
+class GithubReviewSubmitted(BotEvent):
     type: ClassVar[str] = "github.review.submitted"
     trigger_fields: ClassVar[tuple[str, ...]] = ("repository", "number", "state", "url")
 
-    bot_id: UUID
     connection_id: UUID
     repository: str
     number: int

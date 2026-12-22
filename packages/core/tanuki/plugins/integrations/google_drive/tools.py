@@ -8,11 +8,7 @@ from tanuki.plugins.integrations.google_drive.events import (
     GoogleDriveFileUpdated,
     GoogleDriveFileUploaded,
 )
-from tanuki.plugins.integrations.google_drive.proto import (
-    GoogleDriveReadProtocol,
-    GoogleDriveWatchProtocol,
-    GoogleDriveWriteProtocol,
-)
+from tanuki.plugins.integrations.google_drive.proto import GoogleDriveReadProtocol, GoogleDriveWriteProtocol
 from tanuki.plugins.integrations.google_drive.schema import (
     PLUGIN_NAME,
     GoogleDocCreate,
@@ -34,6 +30,7 @@ from tanuki.plugins.integrations.google_drive.schema import (
     WordEdit,
     WordEditDetail,
 )
+from tanuki.plugins.integrations.google_drive.watches import GoogleDriveWatchService
 from tanuki.tools.base import Tool, ToolContext, tool
 
 
@@ -53,7 +50,7 @@ class GoogleDriveReadTool(Tool):
     )
     async def edit_word_copy(self, edit: WordEdit, context: ToolContext) -> WordEditDetail:
         return await self.service.edit_word(
-            edit=edit, workspace=context.workspace, author=context.bot.display_name
+            edit=edit, workspace=context.files, author=context.bot.display_name
         )
 
     @tool("List the Google shared drives you can use.")
@@ -98,14 +95,14 @@ class GoogleDriveReadTool(Tool):
     async def download_google_drive_file(
         self, download: GoogleDriveFileDownload, context: ToolContext
     ) -> GoogleDriveFileDownloadDetail:
-        return await self.service.download(download=download, workspace=context.workspace)
+        return await self.service.download(download=download, workspace=context.files)
 
 
 class GoogleDriveWatchTool(Tool):
     external_write = False
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, watches: GoogleDriveWatchProtocol) -> None:
+    def __init__(self, watches: GoogleDriveWatchService) -> None:
         self.watches = watches
 
     @tool(
@@ -131,7 +128,7 @@ class GoogleDriveWriteTool(Tool):
     async def upload_google_drive_file(
         self, upload: GoogleDriveFileUpload, context: ToolContext
     ) -> GoogleDriveFileListItem:
-        uploaded = await self.service.upload(upload=upload, workspace=context.workspace)
+        uploaded = await self.service.upload(upload=upload, workspace=context.files)
 
         await context.events.emit(
             event=GoogleDriveFileUploaded(
@@ -154,7 +151,7 @@ class GoogleDriveWriteTool(Tool):
     async def update_google_drive_file(
         self, update: GoogleDriveFileUpdate, context: ToolContext
     ) -> GoogleDriveFileListItem:
-        updated = await self.service.update(update=update, workspace=context.workspace)
+        updated = await self.service.update(update=update, workspace=context.files)
 
         await context.events.emit(
             event=GoogleDriveFileUpdated(

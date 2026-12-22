@@ -92,7 +92,7 @@ export const Health = ({ workspace, workflows }: { workspace: Workspace; workflo
   const [search, setSearch] = useState('')
   const query = useQuery({
     queryKey: ['workflows', 'health', workspace.user.id, days],
-    queryFn: () => request<Activity[]>('/plugins/workflows/health?days=' + days),
+    queryFn: () => request<Activity[]>('/plugins/maintenance/health?days=' + days),
     refetchInterval: 60000,
   })
   const byId = new Map(workflows.map((flow) => [flow.subscription.id, flow]))

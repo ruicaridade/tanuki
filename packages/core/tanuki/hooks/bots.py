@@ -1,7 +1,7 @@
 from typing import ClassVar
 
 from tanuki.lib.dependencies import BotRegistryDep
-from tanuki.lib.hooks import HookContext, Hooks, hook
+from tanuki.lib.engine.hooks import HookContext, Hooks, hook
 from tanuki.schema.events.tanuki import TanukiStarted
 
 

@@ -1,14 +1,12 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import override
 
 import anyio
 from pydantic import TypeAdapter, ValidationError
 
 from tanuki.errors.workspace import WorkspaceError
-from tanuki.lib.plugin import SandboxPlugin
-from tanuki.plugins.automation.workflows.proto import WorkflowCodeProtocol
+from tanuki.plugin.roles import SandboxPlugin
 from tanuki.plugins.automation.workflows.schema import CodeStep, RunnerOption
 from tanuki.schema.workflow import WorkflowInput, WorkflowInvocation, WorkflowResult
 
@@ -40,12 +38,11 @@ PYTHON = WorkflowRunner(
 type Runners = Mapping[str, WorkflowRunner]
 
 
-class SandboxExecutor(WorkflowCodeProtocol):
+class SandboxExecutor:
     def __init__(self, *, runners: Runners, sandbox: SandboxPlugin | None) -> None:
         self.runners = runners
         self.sandbox = sandbox
 
-    @override
     def supports(self, step: CodeStep) -> bool:
         return (
             step.language in self.runners
@@ -53,7 +50,6 @@ class SandboxExecutor(WorkflowCodeProtocol):
             and self.sandbox.workflow_code == step.policy
         )
 
-    @override
     async def run(self, step: CodeStep, invocation: WorkflowInvocation) -> WorkflowResult | None:
         payload = INPUTS.dump_json(invocation.inputs)
         if not self.sandbox or not self.supports(step=step) or len(payload) > MAX_BYTES:

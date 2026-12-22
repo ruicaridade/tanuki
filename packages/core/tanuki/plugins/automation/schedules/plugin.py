@@ -7,27 +7,25 @@ from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.events import EventSink
-from tanuki.lib.hooks import HookContext, Schedule, hook
-from tanuki.lib.injection import inject
-from tanuki.lib.plugin import Observer, PluginTurn, TurnSource
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.engine.hooks import HookContext, Schedule, hook
 from tanuki.models.bot import Bot
-from tanuki.plugins.automation.schedules import watchdog
+from tanuki.plugin.roles import Observer, TurnSource
+from tanuki.plugin.turn import PluginTurn
 from tanuki.plugins.automation.schedules.dependencies import SchedulesDep, get_schedules
 from tanuki.plugins.automation.schedules.events import (
-    ScheduleCheckRequested,
     ScheduleTriggered,
     TimerReviewRequested,
     WakeRequested,
 )
-from tanuki.plugins.automation.schedules.proto import WorkflowScheduleProtocol
 from tanuki.plugins.automation.schedules.router import router
 from tanuki.plugins.automation.schedules.schema import SCHEDULE_PREFIX, ScheduleTiming, bot_prefix
+from tanuki.plugins.automation.schedules.service import WorkflowScheduleService
 from tanuki.plugins.automation.schedules.tools import ScheduleTool
 from tanuki.schema.access import TurnInitiator
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import BotDeleted, BotSubscriptionCreated, BotSubscriptionDeleted
-from tanuki.schema.events.tanuki import ScheduleFired, TanukiStarted
+from tanuki.schema.events.tanuki import ScheduleFired
 from tanuki.schema.subscription import SubscriptionCreate
 from tanuki.schema.turn import TurnInput
 from tanuki.tools.base import ToolContext
@@ -40,15 +38,13 @@ class SchedulesPlugin(Observer, TurnSource):
     events: ClassVar[tuple[type[Event], ...]] = (
         ScheduleTriggered,
         WakeRequested,
-        ScheduleCheckRequested,
         TimerReviewRequested,
     )
-    supports_origin_delivery: ClassVar[bool] = False
     supports_external_delivery: ClassVar[bool] = True
 
-    def _schedules(self, db: AsyncSession) -> AbstractAsyncContextManager[WorkflowScheduleProtocol]:
-        events = EventSink(db=db, store=self.runtime.event_store)
-        return inject(provider=get_schedules, runtime=self.runtime, events=events)
+    def _schedules(self, db: AsyncSession) -> AbstractAsyncContextManager[WorkflowScheduleService]:
+        events = EventSink(db=db, store=self.tanuki.event_store)
+        return self.inject(provider=get_schedules, events=events)
 
     @override
     async def load_schedules(self, db: AsyncSession) -> list[Schedule]:
@@ -62,7 +58,7 @@ class SchedulesPlugin(Observer, TurnSource):
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        async with inject(provider=get_schedules, runtime=self.runtime, events=context.events) as schedules:
+        async with self.inject(provider=get_schedules, events=context.events) as schedules:
             yield PluginTurn(tools=[ScheduleTool(schedules=schedules)])
 
     @override
@@ -92,21 +88,6 @@ class SchedulesPlugin(Observer, TurnSource):
         self, event: BotSubscriptionCreated, context: HookContext, schedules: SchedulesDep
     ) -> None:
         await schedules.start(bot_id=event.bot_id, subscription_id=event.subscription_id)
-
-    @hook(BotSubscriptionCreated, name="watch", when=lambda event: event.event_type == ScheduleTriggered.type)
-    async def watch(self, event: BotSubscriptionCreated, context: HookContext) -> None:
-        if "workflows" in self.runtime.plugin_registry.plugins:
-            await watchdog.arm(context=context, subscription_id=event.subscription_id)
-
-    @hook(TanukiStarted, name="restore_checks")
-    async def restore_checks(self, event: TanukiStarted, context: HookContext) -> None:
-        if "workflows" in self.runtime.plugin_registry.plugins:
-            await watchdog.restore(context=context)
-
-    @hook(ScheduleCheckRequested, name="watch_next")
-    async def watch_next(self, event: ScheduleCheckRequested, context: HookContext) -> None:
-        if "workflows" in self.runtime.plugin_registry.plugins:
-            await watchdog.arm(context=context, subscription_id=event.subscription_id, previous=event.at)
 
     @hook(WakeRequested, name="wake")
     async def wake(self, event: WakeRequested, context: HookContext, schedules: SchedulesDep) -> None:

@@ -1,12 +1,13 @@
 from typing import ClassVar
 
+from tanuki.plugins.integrations.slack.apps import SlackApps
 from tanuki.plugins.integrations.slack.events import (
     PLUGIN_NAME,
     SlackMessageReceived,
     SlackMessageRequested,
     SlackReply,
 )
-from tanuki.plugins.integrations.slack.proto import SlackAppProtocol, SlackMessengerProtocol
+from tanuki.plugins.integrations.slack.messenger import SlackMessenger
 from tanuki.plugins.integrations.slack.schema import (
     SlackAppDetail,
     SlackAvatarPreview,
@@ -17,6 +18,8 @@ from tanuki.plugins.integrations.slack.schema import (
     SlackMessageCreate,
     SlackMessageQueued,
 )
+from tanuki.plugins.integrations.slack.transfers import SlackTransfers
+from tanuki.plugins.integrations.slack.workspaces import SlackWorkspaces
 from tanuki.proto import BotAccessProtocol, BotRegistryProtocol
 from tanuki.schema.access import BotAccessLevel
 from tanuki.tools.base import Tool, ToolContext, ToolGrant, ToolScope, tool
@@ -25,8 +28,8 @@ from tanuki.tools.base import Tool, ToolContext, ToolGrant, ToolScope, tool
 class SlackTool(Tool):
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, messenger: SlackMessengerProtocol) -> None:
-        self.messenger = messenger
+    def __init__(self, transfers: SlackTransfers) -> None:
+        self.transfers = transfers
 
     @tool(
         "Post a message to a Slack channel or thread you're subscribed to. Your reply already goes where the "
@@ -54,8 +57,8 @@ class SlackTool(Tool):
         requires_workspace=True,
     )
     async def send_slack_file(self, context: ToolContext, upload: SlackFileCreate) -> SlackFileSharedDetail:
-        return await self.messenger.share_file(
-            bot=context.bot, origin=context.origin, workspace=context.workspace, upload=upload
+        return await self.transfers.share(
+            bot=context.bot, origin=context.origin, workspace=context.files, upload=upload
         )
 
 
@@ -65,11 +68,18 @@ class SlackAppTool(Tool):
     grant: ClassVar[ToolGrant | None] = ToolGrant.BOT_BUILDER
 
     def __init__(
-        self, registry: BotRegistryProtocol, access: BotAccessProtocol, apps: SlackAppProtocol
+        self,
+        registry: BotRegistryProtocol,
+        access: BotAccessProtocol,
+        workspaces: SlackWorkspaces,
+        apps: SlackApps,
+        messenger: SlackMessenger,
     ) -> None:
         self.registry = registry
         self.access = access
+        self.workspaces = workspaces
         self.apps = apps
+        self.messenger = messenger
 
     @tool(
         "Create a bot's own Slack app, or return the one it already has, in a workspace Tanuki has "
@@ -83,7 +93,7 @@ class SlackAppTool(Tool):
         for user_id in context.participants:
             await self.access.require(bot=bot, user_id=user_id, level=BotAccessLevel.EDIT)
 
-        team_id = await self.apps.choose_team(team_id=request.team_id, origin=context.origin)
+        team_id = await self.workspaces.choose_team(team_id=request.team_id, origin=context.origin)
         return await self.apps.connect_app(bot=bot, team_id=team_id, reply=_reply(context=context))
 
     @tool(
@@ -94,7 +104,7 @@ class SlackAppTool(Tool):
     async def preview_avatar(
         self, context: ToolContext, preview: SlackAvatarPreviewCreate
     ) -> SlackAvatarPreview:
-        requested = await self.apps.plan_preview(
+        requested = await self.messenger.plan_preview(
             bot=context.bot, avatar=preview.avatar, title=preview.display_name, origin=context.origin
         )
         await context.events.emit(event=requested)

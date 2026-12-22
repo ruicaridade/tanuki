@@ -1,15 +1,8 @@
-from collections.abc import Awaitable, Callable
-from typing import Annotated
-
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.responses import RedirectResponse
 
 from tanuki.lib.dependencies import Database, EditableBot, UsableBot, get_admin_user
-from tanuki.plugins.integrations.slack.proto import (
-    SlackAppProtocol,
-    SlackManagementProtocol,
-    SlackWorkspaceProtocol,
-)
+from tanuki.plugins.integrations.slack.dependencies import SlackAppsDep, SlackWorkspacesDep
 from tanuki.plugins.integrations.slack.schema import (
     SlackAppCreate,
     SlackAppDetail,
@@ -21,11 +14,8 @@ from tanuki.plugins.integrations.slack.schema import (
 from tanuki.schema.error import ErrorDetail
 
 
-def management_router(services: Callable[..., Awaitable[SlackManagementProtocol]]) -> APIRouter:
+def management_router() -> APIRouter:
     router = APIRouter(tags=["slack"])
-
-    workspaces_dependency = Annotated[SlackWorkspaceProtocol, Depends(services)]
-    apps_dependency = Annotated[SlackAppProtocol, Depends(services)]
 
     @router.put(
         "/workspaces",
@@ -37,9 +27,9 @@ def management_router(services: Callable[..., Awaitable[SlackManagementProtocol]
         },
     )
     async def grant_workspace(
-        grant: SlackWorkspaceCreate, workspaces: workspaces_dependency, db: Database
+        grant: SlackWorkspaceCreate, workspaces: SlackWorkspacesDep, db: Database
     ) -> SlackWorkspaceDetail:
-        workspace = await workspaces.grant_workspace(grant=grant)
+        workspace = await workspaces.grant(grant=grant)
         await db.commit()
         return SlackWorkspaceDetail.model_validate(workspace)
 
@@ -48,10 +38,8 @@ def management_router(services: Callable[..., Awaitable[SlackManagementProtocol]
         dependencies=[Depends(get_admin_user)],
         responses={status.HTTP_403_FORBIDDEN: {"model": ErrorDetail}},
     )
-    async def list_workspaces(
-        workspaces: workspaces_dependency, db: Database
-    ) -> list[SlackWorkspaceListItem]:
-        found = await workspaces.list_workspaces()
+    async def list_workspaces(workspaces: SlackWorkspacesDep, db: Database) -> list[SlackWorkspaceListItem]:
+        found = await workspaces.list_all()
         await db.commit()
         return [SlackWorkspaceListItem.model_validate(workspace) for workspace in found]
 
@@ -65,7 +53,7 @@ def management_router(services: Callable[..., Awaitable[SlackManagementProtocol]
         },
     )
     async def delete_workspace(
-        team_id: SlackTeamId, workspaces: workspaces_dependency, db: Database
+        team_id: SlackTeamId, workspaces: SlackWorkspacesDep, db: Database
     ) -> Response:
         await workspaces.request_removal(team_id=team_id)
         await db.commit()
@@ -78,7 +66,7 @@ def management_router(services: Callable[..., Awaitable[SlackManagementProtocol]
             status.HTTP_404_NOT_FOUND: {"model": ErrorDetail},
         },
     )
-    async def list_apps(bot: UsableBot, apps: apps_dependency, db: Database) -> list[SlackAppDetail]:
+    async def list_apps(bot: UsableBot, apps: SlackAppsDep, db: Database) -> list[SlackAppDetail]:
         found = await apps.list_apps(bot=bot)
         await db.commit()
         return found
@@ -93,7 +81,7 @@ def management_router(services: Callable[..., Awaitable[SlackManagementProtocol]
         },
     )
     async def connect_app(
-        bot: EditableBot, connection: SlackAppCreate, apps: apps_dependency, db: Database
+        bot: EditableBot, connection: SlackAppCreate, apps: SlackAppsDep, db: Database
     ) -> SlackAppDetail:
         detail = await apps.connect_app(bot=bot, team_id=connection.team_id, reply=None)
         await db.commit()
@@ -102,9 +90,8 @@ def management_router(services: Callable[..., Awaitable[SlackManagementProtocol]
     return router
 
 
-def create_router(services: Callable[..., Awaitable[SlackManagementProtocol]]) -> APIRouter:
-    router = management_router(services=services)
-    apps_dependency = Annotated[SlackAppProtocol, Depends(services)]
+def create_router() -> APIRouter:
+    router = management_router()
 
     @router.get(
         "/oauth/callback",
@@ -114,7 +101,7 @@ def create_router(services: Callable[..., Awaitable[SlackManagementProtocol]]) -
     )
     async def finish_install(
         state: str,
-        apps: apps_dependency,
+        apps: SlackAppsDep,
         db: Database,
         code: str | None = None,
         error: str | None = None,

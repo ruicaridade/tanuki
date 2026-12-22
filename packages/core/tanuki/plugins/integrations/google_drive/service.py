@@ -12,10 +12,11 @@ import anyio.to_thread
 from pydantic import TypeAdapter
 from pypdf.errors import PyPdfError
 
-from tanuki.lib.plugin import ResourceFact
+from tanuki.plugin.turn import ResourceFact
 from tanuki.plugins.integrations.google_drive.api import GoogleApiCommentDetail, GoogleApiFile
 from tanuki.plugins.integrations.google_drive.client import GoogleDriveClient
 from tanuki.plugins.integrations.google_drive.errors import (
+    GoogleDriveConversionError,
     GoogleDriveDriveNotAllowedError,
     GoogleDriveFileTooLargeError,
     GoogleDriveFileUnavailableError,
@@ -26,7 +27,6 @@ from tanuki.plugins.integrations.google_drive.errors import (
     GoogleDriveParseError,
     GoogleDriveRequestError,
     GoogleDriveUnreadableError,
-    GoogleDriveWorkspaceError,
 )
 from tanuki.plugins.integrations.google_drive.office import read_docx, read_pptx, read_xlsx
 from tanuki.plugins.integrations.google_drive.pdf import read_pdf
@@ -62,7 +62,6 @@ from tanuki.plugins.integrations.google_drive.schema import (
     WordEditDetail,
 )
 from tanuki.plugins.integrations.google_drive.word import edit_docx
-from tanuki.plugins.integrations.google_drive.workspace import DriveWorkspace
 from tanuki.proto import WorkspaceFiles
 
 GOOGLE_PREFIX = "application/vnd.google-apps."
@@ -165,13 +164,11 @@ class GoogleDriveService(GoogleDriveReadProtocol, GoogleDriveWriteProtocol):
         self.all_drives = all_drives
 
     @override
-    async def edit_word(
-        self, edit: WordEdit, workspace: WorkspaceFiles | None, author: str
-    ) -> WordEditDetail:
-        source = DriveWorkspace(backend=workspace)
-        _, data = await source.read(path=edit.path, limit=PARSE_LIMIT)
+    async def edit_word(self, edit: WordEdit, workspace: WorkspaceFiles, author: str) -> WordEditDetail:
+        data = await workspace.read(path=edit.path, limit=PARSE_LIMIT)
         revised = await anyio.to_process.run_sync(edit_docx, data, edit, author)
-        path = await source.write(path=f"edited-{uuid7()}.docx", data=revised)
+        path = f"edited-{uuid7()}.docx"
+        await workspace.write(path=path, data=revised)
         return WordEditDetail(
             path=path,
             replacements=sum(change.occurrences for change in edit.replacements),
@@ -294,9 +291,8 @@ class GoogleDriveService(GoogleDriveReadProtocol, GoogleDriveWriteProtocol):
 
     @override
     async def download(
-        self, download: GoogleDriveFileDownload, workspace: WorkspaceFiles | None
+        self, download: GoogleDriveFileDownload, workspace: WorkspaceFiles
     ) -> GoogleDriveFileDownloadDetail:
-        target = DriveWorkspace(backend=workspace)
         file = await self._resolved(file_id=download.file)
 
         if file.mime_type == FOLDER_TYPE:
@@ -317,10 +313,10 @@ class GoogleDriveService(GoogleDriveReadProtocol, GoogleDriveWriteProtocol):
         path = download.path or posixpath.join(
             "drive", file.id, _file_name(name=file.name, extension=extension)
         )
-        saved = await target.write(path=path, data=data)
+        await workspace.write(path=path, data=data)
 
         return GoogleDriveFileDownloadDetail(
-            file=_item(file=file), path=saved, mime_type=mime_type, size=len(data)
+            file=_item(file=file), path=path, mime_type=mime_type, size=len(data)
         )
 
     @override
@@ -333,11 +329,11 @@ class GoogleDriveService(GoogleDriveReadProtocol, GoogleDriveWriteProtocol):
 
     @override
     async def upload(
-        self, upload: GoogleDriveFileUpload, workspace: WorkspaceFiles | None
+        self, upload: GoogleDriveFileUpload, workspace: WorkspaceFiles
     ) -> GoogleDriveFileListItem:
-        source = DriveWorkspace(backend=workspace)
         folder = await self._folder(folder_id=upload.folder)
-        name, data = await source.read(path=upload.path, limit=UPLOAD_LIMIT)
+        name = posixpath.basename(upload.path)
+        data = await workspace.read(path=upload.path, limit=UPLOAD_LIMIT)
         extension = posixpath.splitext(name)[1].lower()
         target_type = None
 
@@ -345,7 +341,7 @@ class GoogleDriveService(GoogleDriveReadProtocol, GoogleDriveWriteProtocol):
             target_type = CONVERSIONS.get(extension)
 
             if target_type is None:
-                raise GoogleDriveWorkspaceError(f"Google Drive can't convert {extension or 'these'} files")
+                raise GoogleDriveConversionError(f"Google Drive can't convert {extension or 'these'} files")
 
         uploaded = await self.client.upload(
             name=upload.name or name,
@@ -358,15 +354,15 @@ class GoogleDriveService(GoogleDriveReadProtocol, GoogleDriveWriteProtocol):
 
     @override
     async def update(
-        self, update: GoogleDriveFileUpdate, workspace: WorkspaceFiles | None
+        self, update: GoogleDriveFileUpdate, workspace: WorkspaceFiles
     ) -> GoogleDriveFileListItem:
-        source = DriveWorkspace(backend=workspace)
         file = await self._resolved(file_id=update.file)
 
         if file.mime_type == FOLDER_TYPE:
             raise GoogleDriveFolderReadError(name=file.name)
 
-        name, data = await source.read(path=update.path, limit=UPLOAD_LIMIT)
+        name = posixpath.basename(update.path)
+        data = await workspace.read(path=update.path, limit=UPLOAD_LIMIT)
         updated = await self.client.update_content(
             file_id=file.id,
             data=data,

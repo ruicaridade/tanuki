@@ -1,7 +1,7 @@
-from tanuki.errors.base import TanukiError
+from tanuki.errors.base import PermanentError, TanukiError
 
 
-class HarnessRequestError(TanukiError):
+class HarnessRequestError(PermanentError):
     pass
 
 

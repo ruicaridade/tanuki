@@ -8,8 +8,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from tanuki.models.event import EventKey, EventReaction, EventRecord
-from tanuki.schema.reaction import Reaction
+from tanuki.models.event import EventKey, EventRecord, PendingHook
+from tanuki.schema.hook import HookRun
 
 
 async def create_event(
@@ -148,7 +148,7 @@ async def list_archivable_event_records(
         select(EventRecord)
         .where(
             EventRecord.occurred_at < before,
-            ~exists().where(EventReaction.correlation_id == EventRecord.correlation_id),
+            ~exists().where(PendingHook.correlation_id == EventRecord.correlation_id),
         )
         .with_for_update(skip_locked=True)
         .order_by(EventRecord.occurred_at, EventRecord.id)
@@ -162,50 +162,46 @@ async def delete_event_records(db: AsyncSession, event_ids: Sequence[UUID]) -> N
     await db.flush()
 
 
-async def create_reactions(
-    db: AsyncSession, event_id: UUID, correlation_id: UUID, reactions: Sequence[Reaction]
+async def create_pending_hooks(
+    db: AsyncSession, event_id: UUID, correlation_id: UUID, runs: Sequence[HookRun]
 ) -> None:
     db.add_all(
         [
-            EventReaction(
+            PendingHook(
                 event_id=event_id,
                 correlation_id=correlation_id,
-                hook=reaction.hook,
-                queue=reaction.queue,
-                partition=reaction.partition,
+                hook=run.hook,
+                queue=run.queue,
+                partition=run.partition,
             )
-            for reaction in reactions
+            for run in runs
         ]
     )
     await db.flush()
 
 
-async def delete_reaction(db: AsyncSession, event_id: UUID, hook: str) -> None:
-    await db.execute(
-        delete(EventReaction).where(EventReaction.event_id == event_id, EventReaction.hook == hook)
-    )
+async def delete_pending_hook(db: AsyncSession, event_id: UUID, hook: str) -> None:
+    await db.execute(delete(PendingHook).where(PendingHook.event_id == event_id, PendingHook.hook == hook))
     await db.flush()
 
 
-async def update_reaction_failure(
+async def update_pending_hook_failure(
     db: AsyncSession, event_id: UUID, hook: str, failure_id: UUID | None
 ) -> None:
     await db.execute(
-        update(EventReaction)
-        .where(EventReaction.event_id == event_id, EventReaction.hook == hook)
+        update(PendingHook)
+        .where(PendingHook.event_id == event_id, PendingHook.hook == hook)
         .values(failure_id=failure_id)
     )
     await db.flush()
 
 
-async def find_failed_reaction(db: AsyncSession, failure_id: UUID) -> EventReaction | None:
-    return await db.scalar(
-        select(EventReaction).where(EventReaction.failure_id == failure_id).with_for_update()
-    )
+async def find_failed_hook(db: AsyncSession, failure_id: UUID) -> PendingHook | None:
+    return await db.scalar(select(PendingHook).where(PendingHook.failure_id == failure_id).with_for_update())
 
 
-async def list_failed_reactions(db: AsyncSession, before: UUID | None, limit: int) -> Sequence[EventRecord]:
-    statement = select(EventRecord).join(EventReaction, EventReaction.failure_id == EventRecord.id)
+async def list_failed_hooks(db: AsyncSession, before: UUID | None, limit: int) -> Sequence[EventRecord]:
+    statement = select(EventRecord).join(PendingHook, PendingHook.failure_id == EventRecord.id)
     if before is not None:
         statement = statement.where(EventRecord.id < before)
 
@@ -214,11 +210,11 @@ async def list_failed_reactions(db: AsyncSession, before: UUID | None, limit: in
 
 async def list_pending_partitions(db: AsyncSession, queue: str, partitions: Sequence[str]) -> Sequence[str]:
     result = await db.scalars(
-        select(EventReaction.partition)
+        select(PendingHook.partition)
         .where(
-            EventReaction.queue == queue,
-            EventReaction.partition.in_(partitions),
-            EventReaction.failure_id.is_(None),
+            PendingHook.queue == queue,
+            PendingHook.partition.in_(partitions),
+            PendingHook.failure_id.is_(None),
         )
         .distinct()
     )
@@ -241,20 +237,22 @@ async def list_conversation_bots(
     return result.all()
 
 
-async def update_reaction_operation(db: AsyncSession, event_id: UUID, hook: str, operation_id: UUID) -> bool:
+async def update_pending_hook_operation(
+    db: AsyncSession, event_id: UUID, hook: str, operation_id: UUID
+) -> bool:
     claimed = await db.scalar(
-        update(EventReaction)
+        update(PendingHook)
         .where(
-            EventReaction.event_id == event_id,
-            EventReaction.hook == hook,
-            EventReaction.operation_id.is_(None),
+            PendingHook.event_id == event_id,
+            PendingHook.hook == hook,
+            PendingHook.operation_id.is_(None),
         )
         .values(operation_id=operation_id)
-        .returning(EventReaction.event_id)
+        .returning(PendingHook.event_id)
     )
     await db.flush()
     return claimed is not None
 
 
-async def find_reaction(db: AsyncSession, event_id: UUID, hook: str) -> EventReaction | None:
-    return await db.get(EventReaction, (event_id, hook))
+async def find_pending_hook(db: AsyncSession, event_id: UUID, hook: str) -> PendingHook | None:
+    return await db.get(PendingHook, (event_id, hook))

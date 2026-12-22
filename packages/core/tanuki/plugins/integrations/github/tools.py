@@ -1,14 +1,14 @@
 from typing import ClassVar
 
-from tanuki.plugins.integrations.github.proto import GithubWriteProtocol
 from tanuki.plugins.integrations.github.schema import PLUGIN_NAME, GithubCommitChanges, GithubCommitOid
+from tanuki.plugins.integrations.github.service import GithubService
 from tanuki.tools.base import Tool, tool
 
 
 class GithubTool(Tool):
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, service: GithubWriteProtocol) -> None:
+    def __init__(self, service: GithubService) -> None:
         self.service = service
 
     @tool("Call GitHub createCommitOnBranch with additions, deletions and the expected head SHA.")

@@ -15,35 +15,27 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.base import TanukiError
 from tanuki.errors.connection import BotConnectionNotFoundError, ConnectionCheckError
 from tanuki.errors.identity import UnauthenticatedError
-from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
+from tanuki.lib.context import PluginContext
 from tanuki.lib.dependencies import ConnectionResolverDep, EditableBot, get_admin_user
-from tanuki.lib.events import EventSink
-from tanuki.lib.governance import require_delivery
-from tanuki.lib.hooks import HookContext, Schedule, hook
-from tanuki.lib.injection import inject
-from tanuki.lib.plugin import (
-    ActiveConnection,
-    EventSource,
-    Ingress,
-    Observer,
-    PluginTurn,
-    ResourceRule,
-    SkillDirectory,
-    ToolBinding,
-    TurnSource,
-    read_body,
-)
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.engine.hooks import HookContext, Schedule, hook
+from tanuki.lib.policy.governance import require_delivery
 from tanuki.lib.prompts import render, template_environment
-from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.secrets import SecretSeal
-from tanuki.lib.state import CurrentRuntime, Database, EventSinkDep
-from tanuki.lib.workflow import IntegrationAction
+from tanuki.lib.state import Database, EventSinkDep, PluginContextDep
 from tanuki.models.bot import Bot
 from tanuki.models.connection import Connection
+from tanuki.plugin.base import SkillDirectory
+from tanuki.plugin.ingress import EventSource, Ingress, read_body
+from tanuki.plugin.integration import ActiveConnection, IntegrationAction
+from tanuki.plugin.resources import resource
+from tanuki.plugin.roles import Observer, TurnSource
+from tanuki.plugin.turn import PluginTurn, ResourceRule, ToolRequirements
 from tanuki.plugins.integrations.google_drive import queries
-from tanuki.plugins.integrations.google_drive.auth import GoogleServiceAccount, GoogleTokens
+from tanuki.plugins.integrations.google_drive.auth import GoogleTokens
 from tanuki.plugins.integrations.google_drive.client import HTTP_LOGGER, GoogleQueryFilter
+from tanuki.plugins.integrations.google_drive.clients import GoogleClients, GoogleDriveResources
 from tanuki.plugins.integrations.google_drive.errors import GoogleDriveNotificationError
 from tanuki.plugins.integrations.google_drive.events import (
     DRIVE_CHANGES,
@@ -67,11 +59,7 @@ from tanuki.plugins.integrations.google_drive.notifications import (
     notifications,
 )
 from tanuki.plugins.integrations.google_drive.pdf import PDF_LOGGER
-from tanuki.plugins.integrations.google_drive.proto import (
-    GoogleDriveReadProtocol,
-    GoogleDriveWatchProtocol,
-    GoogleDriveWriteProtocol,
-)
+from tanuki.plugins.integrations.google_drive.proto import GoogleDriveReadProtocol, GoogleDriveWriteProtocol
 from tanuki.plugins.integrations.google_drive.schema import (
     PLUGIN_NAME,
     GoogleDocCreate,
@@ -113,8 +101,6 @@ BODY_LIMIT = 1024 * 1024
 
 PACKAGE = Path(__file__).resolve().parent
 TEMPLATE = template_environment(directory=PACKAGE / "prompts").get_template("google_drive.md.j2")
-READ_SCOPE = "https://www.googleapis.com/auth/drive.readonly"
-WRITE_SCOPE = "https://www.googleapis.com/auth/drive"
 TOKEN_SLACK = timedelta(minutes=2)
 
 type GoogleDriveConnection = ActiveConnection[
@@ -122,26 +108,27 @@ type GoogleDriveConnection = ActiveConnection[
 ]
 
 
+DriveResourcesDep = Annotated[GoogleDriveResources, Depends(resource(kind=GoogleDriveResources))]
+
+
 async def get_drive_target(
-    runtime: CurrentRuntime, events: EventSinkDep, connections: ConnectionResolverDep
+    events: EventSinkDep, connections: ConnectionResolverDep
 ) -> tuple[Bot, GoogleDriveConnection]:
-    plugin = runtime.plugin_registry.plugin(kind=GoogleDrivePlugin)
-    return await plugin.delivery_target(connections=connections, events=events)
+    return await GoogleDrivePlugin.delivery_target(connections=connections, events=events)
 
 
 DriveTargetDep = Annotated[tuple[Bot, GoogleDriveConnection], Depends(get_drive_target)]
 
 
-async def get_drive(runtime: CurrentRuntime, target: DriveTargetDep) -> GoogleDriveService:
-    plugin = runtime.plugin_registry.plugin(kind=GoogleDrivePlugin)
+async def get_drive(resources: DriveResourcesDep, target: DriveTargetDep) -> GoogleDriveService:
     _, connection = target
-    return drive_service(plugin=plugin, connection=connection)
+    return drive_service(clients=resources.clients, connection=connection)
 
 
-def drive_service(*, plugin: GoogleDrivePlugin, connection: GoogleDriveConnection) -> GoogleDriveService:
+def drive_service(*, clients: GoogleClients, connection: GoogleDriveConnection) -> GoogleDriveService:
     return GoogleDriveService(
-        client=plugin.client(
-            identifier=connection.id, credential=connection.credential, settings=connection.settings
+        client=clients.open(
+            connection_id=connection.id, credential=connection.credential, settings=connection.settings
         ),
         drives=connection.bot_settings.drives,
         all_drives=connection.bot_settings.all_drives,
@@ -152,10 +139,10 @@ DriveWriteDep = Annotated[GoogleDriveWriteProtocol, Depends(get_drive)]
 CREATE_DOCUMENT = next(item for item in GoogleDriveWriteTool.permissions if item.name == "create_google_doc")
 
 
-def drive_binding(
+def drive_requirements(
     argument: str, drive: GoogleDriveWriteProtocol, settings: GoogleDriveBotSettings
-) -> ToolBinding:
-    return ToolBinding(
+) -> ToolRequirements:
+    return ToolRequirements(
         resource=ResourceRule(
             argument=argument,
             lookup=drive.location,
@@ -165,20 +152,19 @@ def drive_binding(
 
 
 async def get_watches(
-    runtime: CurrentRuntime, db: Database, events: EventSinkDep
-) -> GoogleDriveWatchProtocol:
-    plugin = runtime.plugin_registry.plugin(kind=GoogleDrivePlugin)
-    secrets = SecretSeal(key=runtime.settings.secret_key)
+    tanuki: PluginContextDep, resources: DriveResourcesDep, db: Database, events: EventSinkDep
+) -> GoogleDriveWatchService:
+    secrets = SecretSeal(key=tanuki.settings.secret_key)
 
     def client(connection: Connection) -> GoogleWorkspaceClient:
         credential = GoogleDriveCredential.model_validate_json(secrets.open(sealed=connection.credential))
         settings = GoogleDriveSettings.model_validate(connection.settings)
-        return plugin.client(identifier=connection.id, credential=credential, settings=settings)
+        return resources.clients.open(connection_id=connection.id, credential=credential, settings=settings)
 
     return GoogleDriveWatchService(db=db, events=events, client=client)
 
 
-WatchesDep = Annotated[GoogleDriveWatchProtocol, Depends(get_watches)]
+WatchesDep = Annotated[GoogleDriveWatchService, Depends(get_watches)]
 
 
 class GoogleDrivePlugin(
@@ -200,14 +186,11 @@ class GoogleDrivePlugin(
     action_label = "Create Google Doc"
     title_label = "Document title"
     target_hint = "Paste a Google Drive folder link or ID. Each run creates a new document."
-    supports_origin_delivery: ClassVar[bool] = False
     supports_external_delivery: ClassVar[bool] = True
     schedules: ClassVar[tuple[Schedule, ...]] = (
         Schedule(name=SYNC, cron="0 0 * * * *"),
         Schedule(name=POLL, cron="0 * * * * *"),
     )
-    http: httpx2.AsyncClient | None = None
-    verifier: GooglePushVerifier | None = None
     description: ClassVar[str] = (
         "Google Drive through a service account: search and read Docs, Sheets, Slides, Office files and "
         "PDFs with their comments and suggestions, move files to and from the bot's workspace, and "
@@ -228,7 +211,6 @@ class GoogleDrivePlugin(
     credential_model = GoogleDriveCredential
     settings_model = GoogleDriveSettings
     bot_settings_model = GoogleDriveBotSettings
-    tokens: GoogleTokens | None = None
 
     def __init__(
         self,
@@ -253,29 +235,26 @@ class GoogleDrivePlugin(
 
     @asynccontextmanager
     @override
-    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[GoogleDriveResources]:
         requests = logging.getLogger(HTTP_LOGGER)
         redaction = GoogleQueryFilter()
         requests.addFilter(redaction)
         parser = logging.getLogger(PDF_LOGGER)
         parser_level = parser.level
         parser.setLevel(logging.CRITICAL)
-        self.tokens = GoogleTokens(
+        tokens = GoogleTokens(
             token_url=self.oauth_url,
-            margin=timedelta(seconds=runtime.settings.turn_timeout) + TOKEN_SLACK,
+            margin=timedelta(seconds=tanuki.settings.turn_timeout) + TOKEN_SLACK,
         )
 
         try:
             async with httpx2.AsyncClient(
                 base_url=self.api_url, timeout=self.timeout, transport=self.transport
             ) as http:
-                self.http = http
-                self.verifier = GooglePushVerifier(http=http)
-                yield
+                yield GoogleDriveResources(
+                    clients=GoogleClients(http=http, tokens=tokens), verifier=GooglePushVerifier(http=http)
+                )
         finally:
-            self.verifier = None
-            self.http = None
-            self.tokens = None
             requests.removeFilter(redaction)
             parser.setLevel(parser_level)
 
@@ -283,17 +262,11 @@ class GoogleDrivePlugin(
     async def check_connection(
         self, credential: GoogleDriveCredential, settings: GoogleDriveSettings
     ) -> None:
-        if self.http is None:
-            raise PluginRegistrationError("Google Drive has not started")
-        account = GoogleServiceAccount(
-            connection_id=uuid4(),
-            credential=credential,
-            subject=settings.subject,
-            scope=READ_SCOPE if settings.read_only else WRITE_SCOPE,
+        started = self.tanuki.resources.get(kind=GoogleDriveResources)
+        clients = GoogleClients(
+            http=started.clients.http, tokens=GoogleTokens(token_url=self.oauth_url, margin=TOKEN_SLACK)
         )
-        client = GoogleWorkspaceClient(
-            http=self.http, tokens=GoogleTokens(token_url=self.oauth_url, margin=TOKEN_SLACK), account=account
-        )
+        client = clients.open(connection_id=uuid4(), credential=credential, settings=settings)
         await client.list_files(query="trashed = false", drive=None, order_by=None, limit=1)
 
     @override
@@ -335,7 +308,7 @@ class GoogleDrivePlugin(
             permission=self.delivery_permission,
             arguments=arguments,
             binding=event.binding,
-            requirements=drive_binding(argument="folder", drive=drive, settings=connection.bot_settings),
+            requirements=drive_requirements(argument="folder", drive=drive, settings=connection.bot_settings),
         )
         document = await drive.create_document(create=GoogleDocCreate.model_validate(arguments))
         await context.events.emit(
@@ -364,10 +337,10 @@ class GoogleDrivePlugin(
             if not settings.read_only:
                 tools.append(GoogleDriveWriteTool(service=service, connection_id=connection.id))
 
-            folder = drive_binding(argument="folder", drive=service, settings=connection.bot_settings)
-            file = drive_binding(argument="file", drive=service, settings=connection.bot_settings)
+            folder = drive_requirements(argument="folder", drive=service, settings=connection.bot_settings)
+            file = drive_requirements(argument="file", drive=service, settings=connection.bot_settings)
             turn = PluginTurn(
-                bindings={
+                requirements={
                     CREATE_DOCUMENT.name: folder,
                     "upload_google_drive_file": folder,
                     "update_google_drive_file": file,
@@ -389,23 +362,9 @@ class GoogleDrivePlugin(
                 tools.append(GoogleDriveWatchTool(watches=watches))
                 yield turn
 
-    def client(
-        self, identifier: UUID, credential: GoogleDriveCredential, settings: GoogleDriveSettings
-    ) -> GoogleWorkspaceClient:
-        if self.http is None or self.tokens is None:
-            raise PluginRegistrationError(f"plugin {self.name!r} hasn't started")
-
-        account = GoogleServiceAccount(
-            connection_id=identifier,
-            credential=credential,
-            subject=settings.subject,
-            scope=READ_SCOPE if settings.read_only else WRITE_SCOPE,
-        )
-        return GoogleWorkspaceClient(http=self.http, tokens=self.tokens, account=account)
-
-    def _watches(self, db: AsyncSession) -> AbstractAsyncContextManager[GoogleDriveWatchProtocol]:
-        events = EventSink(db=db, store=self.runtime.event_store)
-        return inject(provider=get_watches, runtime=self.runtime, events=events)
+    def _watches(self, db: AsyncSession) -> AbstractAsyncContextManager[GoogleDriveWatchService]:
+        events = EventSink(db=db, store=self.tanuki.event_store)
+        return self.inject(provider=get_watches, events=events)
 
     @override
     async def can_observe(self, db: AsyncSession, bot: Bot, draft: SubscriptionCreate) -> str | None:
@@ -441,9 +400,6 @@ class GoogleDrivePlugin(
 
     @override
     async def receive(self, request: Request, db: AsyncSession) -> Ingress:
-        if self.verifier is None:
-            raise PluginRegistrationError(f"plugin {self.name!r} hasn't started")
-
         try:
             push = GooglePush.model_validate_json(await read_body(request=request, limit=BODY_LIMIT))
         except ValidationError as error:
@@ -458,7 +414,8 @@ class GoogleDrivePlugin(
         if settings is None:
             raise UnauthenticatedError
 
-        await self.verifier.verify(authorization=request.headers.get("authorization"), settings=settings)
+        verifier = self.tanuki.resources.get(kind=GoogleDriveResources).verifier
+        await verifier.verify(authorization=request.headers.get("authorization"), settings=settings)
         return Ingress(
             response=Response(status_code=status.HTTP_204_NO_CONTENT),
             events=notifications(push=push, connection_id=connection.id),
@@ -544,17 +501,18 @@ folders_router = APIRouter(dependencies=[Depends(get_admin_user)])
 
 
 async def get_reader(
-    db: Database, runtime: CurrentRuntime, bot: EditableBot, resolver: ConnectionResolverDep
+    db: Database, resources: DriveResourcesDep, bot: EditableBot, resolver: ConnectionResolverDep
 ) -> GoogleDriveReadProtocol:
     assignment = await connections.find_bot_connection(db=db, bot_id=bot.id, plugin=PLUGIN_NAME)
     if assignment is None:
         raise BotConnectionNotFoundError(bot=bot.name, plugin=PLUGIN_NAME)
 
-    plugin = runtime.plugin_registry.plugin(kind=GoogleDrivePlugin)
     connection = await resolver.resolve_assignment(
         plugin=PLUGIN_NAME, binding=BotConnectionVersion.model_validate(assignment, from_attributes=True)
     )
-    return drive_service(plugin=plugin, connection=plugin.active_connection(connection=connection))
+    return drive_service(
+        clients=resources.clients, connection=GoogleDrivePlugin.active_connection(connection=connection)
+    )
 
 
 ReaderDep = Annotated[GoogleDriveReadProtocol, Depends(get_reader)]

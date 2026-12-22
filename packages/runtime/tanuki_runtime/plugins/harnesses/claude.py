@@ -42,7 +42,9 @@ def usage_for(message: AssistantMessage | ResultMessage) -> Usage:
 class Claude(NativeHarness):
     name = "claude"
 
-    async def options(self, channel: Channel, skills: Path, texts: list[str]) -> ClaudeAgentOptions:
+    async def options(
+        self, *, channel: Channel, skills: Path, folder: Path, instructions: str, texts: list[str]
+    ) -> ClaudeAgentOptions:
         job = channel.assignment
 
         async def steer(event: HookInput, tool_id: str | None, context: HookContext) -> HookJSONOutput:
@@ -73,9 +75,9 @@ class Claude(NativeHarness):
             await manifest.mkdir()
             await (manifest / "plugin.json").write_text(json.dumps({"name": "tanuki"}))
         return ClaudeAgentOptions(
-            cwd=await self.workspace(channel=channel),
+            cwd=folder,
             model=job.model,
-            system_prompt=job.instructions,
+            system_prompt=instructions,
             resume=job.state if isinstance(job.state, str) else None,
             max_turns=job.request_limit,
             tools=tools,
@@ -105,10 +107,14 @@ class Claude(NativeHarness):
         texts = [channel.assignment.text]
         calls = 0
         reported: set[str] = set()
+        folder = await self.workspace(channel=channel)
         async with (
             materialize(job=channel.assignment) as skills,
+            self.share(channel=channel, folder=folder) as instructions,
             ClaudeSDKClient(
-                options=await self.options(channel=channel, skills=skills, texts=texts)
+                options=await self.options(
+                    channel=channel, skills=skills, folder=folder, instructions=instructions, texts=texts
+                )
             ) as client,
         ):
             try:

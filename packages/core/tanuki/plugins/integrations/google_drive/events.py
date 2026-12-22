@@ -4,7 +4,7 @@ from uuid import UUID
 from tanuki.lib.memory import private_memory_actor
 from tanuki.plugins.integrations.google_drive.schema import GoogleDocCreate
 from tanuki.schema.base import Schema
-from tanuki.schema.events.base import Conversational, Event
+from tanuki.schema.events.base import BotEvent, Conversational, Event
 from tanuki.schema.workflow import (
     WorkflowAttachment,
     WorkflowField,
@@ -43,22 +43,20 @@ class GoogleDocCreated(Event, WorkflowReceiptMixin):
     created_by: UUID | None
 
 
-class GoogleDriveCommentAdded(Event):
+class GoogleDriveCommentAdded(BotEvent):
     type: ClassVar[str] = "google_drive.comment.added"
     trigger_fields: ClassVar[tuple[str, ...]] = ("file.id",)
 
-    bot_id: UUID
     connection_id: UUID
     file: GoogleDriveFileReference
     comment_id: str
     added_by: UUID | None
 
 
-class GoogleDriveFileUploaded(Event):
+class GoogleDriveFileUploaded(BotEvent):
     type: ClassVar[str] = "google_drive.file.uploaded"
     trigger_fields: ClassVar[tuple[str, ...]] = ("file.id", "folder")
 
-    bot_id: UUID
     connection_id: UUID
     file: GoogleDriveFileReference
     folder: str
@@ -66,11 +64,10 @@ class GoogleDriveFileUploaded(Event):
     source_id: UUID | None = None
 
 
-class GoogleDriveFileUpdated(Event):
+class GoogleDriveFileUpdated(BotEvent):
     type: ClassVar[str] = "google_drive.file.updated"
     trigger_fields: ClassVar[tuple[str, ...]] = ("file.id",)
 
-    bot_id: UUID
     connection_id: UUID
     file: GoogleDriveFileReference
     updated_by: UUID | None

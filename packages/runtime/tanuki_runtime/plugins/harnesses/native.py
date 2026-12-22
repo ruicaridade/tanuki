@@ -1,3 +1,4 @@
+from contextlib import AbstractAsyncContextManager
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -6,6 +7,7 @@ from tanuki_protocol.isolation import Placement
 from tanuki_protocol.turns import HarnessMessage, HarnessResult, MessagePart, MessageRole, TurnUsage
 from tanuki_runtime.app import Channel
 from tanuki_runtime.directory import directory
+from tanuki_runtime.files import LocalFiles, share
 from tanuki_runtime.plugins.harnesses.base import HarnessPlugin
 
 
@@ -36,6 +38,10 @@ class NativeHarness(HarnessPlugin):
         if job.placement != Placement():
             raise ValueError("Native harnesses require a local environment and workspace")
         return await directory(root=self.root, session=job.session)
+
+    def share(self, channel: Channel, folder: Path) -> AbstractAsyncContextManager[str]:
+        files = LocalFiles(root=folder) if channel.assignment.workspace else None
+        return share(channel=channel, files=files)
 
 
 def result(

@@ -13,8 +13,8 @@ from tanuki.errors.bot import (
 )
 from tanuki.lib.avatars import default_avatar
 from tanuki.lib.builtins import BUILTIN_BOTS, BuiltinBot
-from tanuki.lib.events import EventSink
-from tanuki.lib.model_catalog import ModelCatalog
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.turns.model_catalog import ModelCatalog
 from tanuki.models.bot import Bot
 from tanuki.proto import BotRegistryProtocol
 from tanuki.queries import bot as bots

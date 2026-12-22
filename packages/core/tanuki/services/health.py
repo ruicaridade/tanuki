@@ -1,34 +1,31 @@
 import asyncio
 import logging
-from collections.abc import Awaitable, Callable
-from typing import override
+from collections.abc import Awaitable, Callable, Mapping
 
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.proto import HealthProtocol
 from tanuki.queries import health
 from tanuki.schema.health import CheckFailure, CheckName, CheckStatus, HealthCheck, HealthReport
 
 logger = logging.getLogger(__name__)
 
 
-class HealthService(HealthProtocol):
-    def __init__(self, db: AsyncSession, migration_heads: frozenset[str], check_timeout: float) -> None:
+class HealthService:
+    def __init__(
+        self, db: AsyncSession, migration_heads: Mapping[str, frozenset[str]], check_timeout: float
+    ) -> None:
         self.db = db
         self.migration_heads = migration_heads
         self.check_timeout = check_timeout
 
-    @override
     async def check_liveness(self) -> HealthReport:
         return _summarize(checks=[])
 
-    @override
     async def check_readiness(self) -> HealthReport:
         database = await self._run_check(name=CheckName.DATABASE, probe=self._probe_database)
         return _summarize(checks=[database])
 
-    @override
     async def check_startup(self) -> HealthReport:
         database = await self._run_check(name=CheckName.DATABASE, probe=self._probe_database)
 
@@ -48,14 +45,15 @@ class HealthService(HealthProtocol):
         return None
 
     async def _probe_migrations(self) -> CheckFailure | None:
-        applied = await health.list_applied_migrations(db=self.db)
+        for table, expected in self.migration_heads.items():
+            applied = await health.list_applied_migrations(db=self.db, version_table=table)
 
-        if applied != self.migration_heads:
-            logger.warning(
-                "database schema is not at the expected revision",
-                extra={"applied": sorted(applied), "expected": sorted(self.migration_heads)},
-            )
-            return CheckFailure.OUTDATED
+            if applied != expected:
+                logger.warning(
+                    "database schema is not at the expected revision",
+                    extra={"table": table, "applied": sorted(applied), "expected": sorted(expected)},
+                )
+                return CheckFailure.OUTDATED
 
         return None
 

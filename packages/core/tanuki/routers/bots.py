@@ -22,9 +22,9 @@ from tanuki.lib.dependencies import (
     UsableBot,
 )
 from tanuki.lib.dependencies import get_current_user as authenticate
-from tanuki.lib.plugin import read_body
 from tanuki.lib.skills import ARCHIVE_LIMIT, SKILL_FILE, SKILL_FILE_LIMIT
-from tanuki.lib.state import CurrentRuntime, EventSinkDep
+from tanuki.lib.state import CurrentTanuki, EventSinkDep
+from tanuki.plugin.ingress import read_body
 from tanuki.queries import connection as connections
 from tanuki.queries import control
 from tanuki.schema.access import BotGrantCreate, BotGrantListItem
@@ -459,8 +459,8 @@ async def _save_controls(
 
 
 @router.get("/{name}/permissions")
-async def permissions(bot: OwnedBot, runtime: CurrentRuntime, db: Database) -> list[PermissionDetail]:
-    registry = runtime.plugin_registry
+async def permissions(bot: OwnedBot, tanuki: CurrentTanuki, db: Database) -> list[PermissionDetail]:
+    registry = tanuki.plugin_registry
     connected = {
         item.plugin: BotConnectionVersion.model_validate(item, from_attributes=True)
         for item in await connections.list_bot_connections(db=db, bot_id=bot.id)
@@ -486,12 +486,12 @@ async def change_permission(
     tool: str,
     change: PermissionUpdate,
     bot: OwnedBot,
-    runtime: CurrentRuntime,
+    tanuki: CurrentTanuki,
     user: CurrentUser,
     db: Database,
     events: EventSinkDep,
 ) -> None:
-    registry = runtime.plugin_registry
+    registry = tanuki.plugin_registry
     entry = registry.permissions.get(tool)
     if entry is None:
         raise PermissionUnavailableError()

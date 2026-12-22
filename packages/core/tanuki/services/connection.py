@@ -20,11 +20,11 @@ from tanuki.errors.connection import (
     IntegrationNotFoundError,
 )
 from tanuki.errors.identity import AdminRequiredError
-from tanuki.lib.events import EventSink
-from tanuki.lib.plugin import AnyIntegration
+from tanuki.lib.engine.events import EventSink
 from tanuki.lib.secrets import SecretSeal
 from tanuki.models.bot import Bot
 from tanuki.models.connection import BotConnection, Connection
+from tanuki.plugin.integration import AnyIntegration
 from tanuki.proto import ConnectionProtocol, IdentityProtocol
 from tanuki.queries import connection as connections
 from tanuki.queries import user as users

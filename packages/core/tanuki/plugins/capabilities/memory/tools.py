@@ -1,6 +1,5 @@
 from typing import ClassVar
 
-from tanuki.plugins.capabilities.memory.proto import MemoryRecallProtocol
 from tanuki.plugins.capabilities.memory.schema import (
     PLUGIN_NAME,
     TranscriptExcerpt,
@@ -8,6 +7,7 @@ from tanuki.plugins.capabilities.memory.schema import (
     TranscriptRead,
     TranscriptSearch,
 )
+from tanuki.plugins.capabilities.memory.service import MemoryService
 from tanuki.plugins.capabilities.memory.snapshot import MemoryDescription, MemoryQuery, MemoryResult, describe
 from tanuki.tools.base import Tool, ToolContext, tool
 
@@ -16,7 +16,7 @@ class MemoryTool(Tool):
     external_write = False
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, memory: MemoryRecallProtocol) -> None:
+    def __init__(self, memory: MemoryService) -> None:
         self.memory = memory
 
     @tool("Inspect the SQLite tables, columns and relationships available in your memory.")

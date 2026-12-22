@@ -1,4 +1,3 @@
-from typing import override
 from uuid import UUID, uuid7
 
 from pydantic import SecretStr
@@ -7,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.secret import SecretUnreadableError
 from tanuki.lib.clock import utc_now
-from tanuki.lib.events import EventSink
+from tanuki.lib.engine.events import EventSink
 from tanuki.lib.secrets import SecretSeal
 from tanuki.lib.skills import GlobalSkills
 from tanuki.plugins.capabilities.skill_packages import queries
@@ -25,8 +24,8 @@ from tanuki.plugins.capabilities.skill_packages.events import (
     PackageRemoved,
     PackageSkillUpdated,
 )
+from tanuki.plugins.capabilities.skill_packages.github import GithubSource
 from tanuki.plugins.capabilities.skill_packages.models import PackageFile, PackageSkill, SkillPackage
-from tanuki.plugins.capabilities.skill_packages.proto import PackageManagementProtocol, PackageSourceProtocol
 from tanuki.plugins.capabilities.skill_packages.schema import (
     ImportedPackage,
     LibraryDetail,
@@ -37,13 +36,13 @@ from tanuki.plugins.capabilities.skill_packages.schema import (
 )
 
 
-class PackageService(PackageManagementProtocol):
+class PackageService:
     def __init__(
         self,
         db: AsyncSession,
         events: EventSink,
         secrets: SecretSeal,
-        source: PackageSourceProtocol,
+        source: GithubSource,
         catalog: GlobalSkills,
     ) -> None:
         self.db = db
@@ -52,7 +51,6 @@ class PackageService(PackageManagementProtocol):
         self.source = source
         self.catalog = catalog
 
-    @override
     async def library(self) -> LibraryDetail:
         packages = await queries.list_packages(db=self.db)
         return LibraryDetail(
@@ -89,7 +87,6 @@ class PackageService(PackageManagementProtocol):
             raise PackageNotFoundError()
         return package
 
-    @override
     async def install(self, draft: PackageCreate, user_id: UUID) -> None:
         credential = (
             self.secrets.seal(value=draft.token.get_secret_value()) if draft.token is not None else None
@@ -116,11 +113,9 @@ class PackageService(PackageManagementProtocol):
         await queries.update_request(db=self.db, package=package, request_id=event.id, credential=credential)
         await self.events.emit(event=event)
 
-    @override
     async def refresh(self, package_id: UUID, user_id: UUID, token: SecretStr | None) -> None:
         await self._request(package=await self._get(package_id=package_id), user_id=user_id, token=token)
 
-    @override
     async def refresh_all(self) -> None:
         for package_id in await queries.list_package_ids(db=self.db):
             package = await queries.find_package(db=self.db, package_id=package_id, lock=True)
@@ -184,7 +179,6 @@ class PackageService(PackageManagementProtocol):
             skipped=imported.skipped,
         )
 
-    @override
     async def synchronize(self, event: PackageRefreshRequested, final_attempt: bool) -> None:
         package = await queries.find_package(db=self.db, package_id=event.package_id)
         if not package or package.request_id != event.id:
@@ -216,7 +210,6 @@ class PackageService(PackageManagementProtocol):
             )
         )
 
-    @override
     async def toggle(self, package_id: UUID, name: str, patch: SkillPatch, user_id: UUID) -> None:
         package = await self._get(package_id=package_id)
         skill = next((item for item in package.skills if item.name == name), None)
@@ -238,7 +231,6 @@ class PackageService(PackageManagementProtocol):
             )
         )
 
-    @override
     async def remove(self, package_id: UUID, user_id: UUID) -> None:
         package = await self._get(package_id=package_id)
         await queries.delete_package(db=self.db, package=package)

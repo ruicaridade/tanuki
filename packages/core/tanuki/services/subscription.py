@@ -8,9 +8,10 @@ from tanuki.errors.subscription import (
     SubscriptionRefusedError,
     SubscriptionTypeError,
 )
-from tanuki.lib.events import EventSink
+from tanuki.lib.engine.events import EventSink
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
+from tanuki.plugin.replies import ReplyChannel
 from tanuki.proto import SubscriptionCatalogProtocol, SubscriptionManageProtocol
 from tanuki.queries import subscription as subscriptions
 from tanuki.schema.events.bot import BotSubscriptionCreated, BotSubscriptionDeleted, TurnDelivery
@@ -142,7 +143,7 @@ class SubscriptionService(SubscriptionManageProtocol):
         observer = self.catalog.observer(event_type=draft.event_type)
         if (
             observer is not None
-            and not observer.supports_origin_delivery
+            and not isinstance(observer, ReplyChannel)
             and draft.delivery is TurnDelivery.ORIGIN
         ):
             raise SubscriptionRefusedError(reason="this event has no reply destination, set delivery to none")

@@ -1,18 +1,17 @@
 from datetime import datetime
-from typing import Annotated, ClassVar, override
+from typing import ClassVar, override
 from uuid import UUID
 
-from pydantic import Field
-
 from tanuki.lib.memory import private_memory_actor
-from tanuki.schema.events.base import Conversational, Event
+from tanuki.schema.events.base import BotEvent, Event
 from tanuki.schema.subscription import SubscriptionCreate
+from tanuki.schema.workflow import TimedTrigger
 
 
-class TimerReviewRequested(Event):
+class TimerReviewRequested(BotEvent):
+    starts_workflows: ClassVar[bool] = False
     type: ClassVar[str] = "schedules.verification.requested"
     draft_id: UUID
-    bot_id: UUID
     user_id: UUID
     subscription: SubscriptionCreate
 
@@ -23,37 +22,12 @@ class WakeRequested(Event):
     at: datetime
 
 
-class ScheduleCheckRequested(Event):
-    type: ClassVar[str] = "schedules.check.requested"
-    subscription_id: UUID
-    at: datetime
-
-
 def trigger_key(subscription_id: UUID, at: datetime) -> str:
     return f"{ScheduleTriggered.type}:{subscription_id}:{at.isoformat()}"
 
 
-class ScheduleTriggered(Conversational):
-    background: ClassVar[bool] = True
+class ScheduleTriggered(TimedTrigger):
     type: ClassVar[str] = "schedules.trigger.fired"
-
-    subscription_ids: Annotated[frozenset[UUID], Field(min_length=1, max_length=1)]
-    cron: str | None
-    run_at: str | None = None
-    direct: bool = False
-
-    @property
-    @override
-    def workflow_only(self) -> bool:
-        return self.direct
-
-    timezone: str
-    at: datetime
-    manual: bool
-
-    @property
-    def subscription_id(self) -> UUID:
-        return next(iter(self.subscription_ids))
 
     @property
     @override

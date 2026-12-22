@@ -1,4 +1,3 @@
-from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Response, status
@@ -8,18 +7,16 @@ from tanuki.lib.dependencies import (
     EditableBot,
     IdentityDep,
 )
-from tanuki.lib.state import CurrentRuntime, Database
+from tanuki.lib.state import Database, PluginContextDep
 from tanuki.plugins.automation.workflows.capabilities import capabilities
 from tanuki.plugins.automation.workflows.dependencies import WorkflowDep
 from tanuki.plugins.automation.workflows.schema import (
     NotificationListItem,
-    RecoveryDetail,
     RevisionDetail,
     SimulationCreate,
     SimulationDetail,
     WorkflowCapabilities,
     WorkflowDetail,
-    WorkflowHealthListItem,
     WorkflowSave,
 )
 from tanuki.plugins.automation.workflows.simulation import simulate
@@ -37,9 +34,9 @@ async def simulate_workflow(user: CurrentUser, request: SimulationCreate) -> Sim
 @router.get("/capabilities")
 @legacy_router.get("/workflows/capabilities")
 async def available(
-    user: CurrentUser, runtime: CurrentRuntime, identities: IdentityDep
+    user: CurrentUser, tanuki: PluginContextDep, identities: IdentityDep
 ) -> WorkflowCapabilities:
-    return capabilities(registry=runtime.plugin_registry, admin=identities.is_admin(user=user))
+    return capabilities(registry=tanuki.plugin_registry, admin=identities.is_admin(user=user))
 
 
 @router.get("")
@@ -68,34 +65,11 @@ async def discard_draft(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@router.post("/{workflow_id}/recovery/{approval_id}/approve", status_code=status.HTTP_204_NO_CONTENT)
-async def approve_repair(
-    workflow_id: UUID, approval_id: UUID, user: CurrentUser, service: WorkflowDep, db: Database
-) -> Response:
-    await service.approve(user=user, workflow_id=workflow_id, approval_id=approval_id)
-    await db.commit()
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
 @router.get("/{workflow_id}/revisions")
 async def workflow_revisions(
     workflow_id: UUID, user: CurrentUser, service: WorkflowDep
 ) -> list[RevisionDetail]:
     return await service.revisions(user=user, workflow_id=workflow_id)
-
-
-@router.get("/{workflow_id}/recovery")
-async def workflow_recovery(
-    workflow_id: UUID, user: CurrentUser, service: WorkflowDep
-) -> RecoveryDetail | None:
-    return await service.recovery(user=user, workflow_id=workflow_id)
-
-
-@router.get("/health")
-async def workflow_health(
-    user: CurrentUser, service: WorkflowDep, days: Literal["7", "30"] = "7"
-) -> list[WorkflowHealthListItem]:
-    return await service.health(user=user, days=int(days))
 
 
 @router.get("/notifications")

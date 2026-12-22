@@ -1,17 +1,15 @@
 from collections.abc import Sequence
-from typing import override
 from uuid import UUID
 
 import httpx2
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
-from tanuki.lib.plugin import ResourceFact
+from tanuki.plugin.turn import ResourceFact
 from tanuki.plugins.integrations.linear.errors import (
     LinearAmbiguousLabelError,
     LinearApiError,
     LinearLookupError,
 )
-from tanuki.plugins.integrations.linear.proto import LinearIssuesProtocol
 from tanuki.plugins.integrations.linear.schema import (
     PRIORITY_VALUES,
     LinearAuthor,
@@ -75,13 +73,12 @@ CREATE_COMMENT = (
 )
 
 
-class LinearGraphqlIssues(LinearIssuesProtocol):
+class LinearGraphqlIssues:
     def __init__(self, *, client: httpx2.AsyncClient, access: LinearAccess) -> None:
         self.client = client
         self.access = access
         self.resolved: dict[str, LinearIssue] = {}
 
-    @override
     async def create_issue(
         self, draft: LinearIssueCreate, author: LinearAuthor, operation_id: UUID | None
     ) -> LinearIssueDetail:
@@ -112,7 +109,6 @@ class LinearGraphqlIssues(LinearIssuesProtocol):
             issue=_succeeded(issue=found.issue_create.issue, success=found.issue_create.success)
         )
 
-    @override
     async def update_issue(self, changes: LinearIssuePatch) -> LinearIssueDetail:
         issue = self.resolved[changes.issue]
 
@@ -146,7 +142,6 @@ class LinearGraphqlIssues(LinearIssuesProtocol):
             issue=_succeeded(issue=found.issue_update.issue, success=found.issue_update.success)
         )
 
-    @override
     async def comment(
         self, draft: LinearCommentCreate, author: LinearAuthor, operation_id: UUID | None
     ) -> LinearCommentDetail:
@@ -184,7 +179,6 @@ class LinearGraphqlIssues(LinearIssuesProtocol):
 
         return found.teams.nodes[0]
 
-    @override
     async def issue_team(self, reference: str) -> ResourceFact:
         found = await self._execute(
             query=ISSUE_QUERY, variables={"id": reference}, envelope=LinearEnvelope[LinearIssueData]

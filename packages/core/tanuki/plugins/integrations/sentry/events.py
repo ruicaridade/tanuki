@@ -2,7 +2,7 @@ from typing import ClassVar
 from uuid import UUID
 
 from tanuki.schema.base import Schema
-from tanuki.schema.events.base import Event
+from tanuki.schema.events.base import BotEvent
 from tanuki.schema.workflow import WorkflowSignal
 
 
@@ -13,7 +13,7 @@ class SentryIssueReference(Schema):
     url: str
 
 
-class SentryIssueStatusChanged(Event):
+class SentryIssueStatusChanged(BotEvent):
     type: ClassVar[str] = "sentry.issue_status.changed"
     trigger_fields: ClassVar[tuple[str, ...]] = (
         "organization",
@@ -23,7 +23,6 @@ class SentryIssueStatusChanged(Event):
         "status",
     )
 
-    bot_id: UUID
     connection_id: UUID
     organization: str
     issue: SentryIssueReference
@@ -31,7 +30,7 @@ class SentryIssueStatusChanged(Event):
     changed_by: UUID | None
 
 
-class SentryIssueAssigned(Event):
+class SentryIssueAssigned(BotEvent):
     type: ClassVar[str] = "sentry.issue.assigned"
     trigger_fields: ClassVar[tuple[str, ...]] = (
         "organization",
@@ -40,7 +39,6 @@ class SentryIssueAssigned(Event):
         "issue.url",
     )
 
-    bot_id: UUID
     connection_id: UUID
     organization: str
     issue: SentryIssueReference
@@ -48,7 +46,7 @@ class SentryIssueAssigned(Event):
     assigned_by: UUID | None
 
 
-class SentryNoteAdded(Event):
+class SentryNoteAdded(BotEvent):
     type: ClassVar[str] = "sentry.note.added"
     trigger_fields: ClassVar[tuple[str, ...]] = (
         "organization",
@@ -57,7 +55,6 @@ class SentryNoteAdded(Event):
         "issue.url",
     )
 
-    bot_id: UUID
     connection_id: UUID
     organization: str
     issue: SentryIssueReference

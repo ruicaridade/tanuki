@@ -5,11 +5,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.user import User
 from tanuki.plugins.automation.workflows.errors import InvalidWorkflowError
-from tanuki.plugins.automation.workflows.proto import WorkflowProtocol
 from tanuki.plugins.automation.workflows.schema import (
     EventMessageCreate,
-    RepairHistory,
-    RepairLookup,
     ScheduledMessageCreate,
     SimulationCreate,
     SimulationDetail,
@@ -21,9 +18,11 @@ from tanuki.plugins.automation.workflows.schema import (
     WorkflowDetail,
     WorkflowPlan,
 )
+from tanuki.plugins.automation.workflows.service import WorkflowService
 from tanuki.plugins.automation.workflows.simulation import simulate
 from tanuki.queries.user import find_user
 from tanuki.schema.access import BotAccessLevel
+from tanuki.schema.workflow import TimedTrigger
 from tanuki.tools.base import Tool, ToolContext, ToolSpec, tool
 
 ACTIVATION = (
@@ -34,42 +33,32 @@ ACTIVATION = (
 )
 
 
+async def find_author(db: AsyncSession, context: ToolContext) -> User:
+    identifier = context.speaker_user_id
+    user = await find_user(db=db, user_id=identifier) if identifier else None
+    if user is None:
+        raise InvalidWorkflowError(detail="Ask one signed-in editor to make the workflow request.")
+    return user
+
+
 class WorkflowTool(Tool):
     plugin: ClassVar[str] = "workflows"
     external_write = False
 
-    def __init__(self, db: AsyncSession, workflows: WorkflowProtocol, schedules: bool) -> None:
+    def __init__(
+        self, db: AsyncSession, workflows: WorkflowService, timer: type[TimedTrigger] | None
+    ) -> None:
         self.db = db
         self.workflows = workflows
-        self.schedules = schedules
+        self.timer = timer
 
     @override
     def available(self, context: ToolContext) -> list[ToolSpec]:
         return [
             spec
             for spec in super().available(context=context)
-            if self.schedules or spec.name != "schedule_message"
+            if self.timer is not None or spec.name != "schedule_message"
         ]
-
-    async def _author(self, context: ToolContext) -> User:
-        identifier = context.speaker_user_id
-        user = await find_user(db=self.db, user_id=identifier) if identifier else None
-        if user is None:
-            raise InvalidWorkflowError(detail="Ask one signed-in editor to make the workflow request.")
-        return user
-
-    @tool(
-        "Read this bot's recent workflow repair outcomes, optionally for one workflow. "
-        "Only use them as historical evidence. Applied changes still need confirmation.",
-        level=BotAccessLevel.EDIT,
-    )
-    async def read_workflow_repairs(self, context: ToolContext, lookup: RepairLookup) -> RepairHistory:
-        return await self.workflows.repair_history(
-            bot=context.bot,
-            user=await self._author(context=context),
-            visibility=context.memory_actor_id,
-            workflow_id=lookup.workflow_id,
-        )
 
     @tool(
         "Discover workflow triggers and filters, editable agents, this bot's connections, delivery "
@@ -77,7 +66,9 @@ class WorkflowTool(Tool):
         level=BotAccessLevel.EDIT,
     )
     async def workflow_capabilities(self, context: ToolContext) -> WorkflowAuthoringDetail:
-        return await self.workflows.authoring(bot=context.bot, user=await self._author(context=context))
+        return await self.workflows.authoring(
+            bot=context.bot, user=await find_author(db=self.db, context=context)
+        )
 
     @tool(
         "Dry-run a graph with hypothetical step results, blocked steps and expected output IDs. "
@@ -95,8 +86,12 @@ class WorkflowTool(Tool):
         level=BotAccessLevel.EDIT,
     )
     async def schedule_message(self, context: ToolContext, draft: ScheduledMessageCreate) -> WorkflowDetail:
+        if self.timer is None:
+            raise InvalidWorkflowError(detail="Enable schedules before scheduling a message.")
         return await self.workflows.create_for_bot(
-            bot=context.bot, user=await self._author(context=context), plan=draft.plan()
+            bot=context.bot,
+            user=await find_author(db=self.db, context=context),
+            plan=draft.plan(event_type=self.timer.type),
         )
 
     @tool(
@@ -113,7 +108,9 @@ class WorkflowTool(Tool):
     )
     async def notify_on_event(self, context: ToolContext, draft: EventMessageCreate) -> WorkflowDetail:
         return await self.workflows.create_for_bot(
-            bot=context.bot, user=await self._author(context=context), plan=draft.plan(bot_id=context.bot.id)
+            bot=context.bot,
+            user=await find_author(db=self.db, context=context),
+            plan=draft.plan(bot_id=context.bot.id),
         )
 
     @tool(
@@ -128,7 +125,7 @@ class WorkflowTool(Tool):
     )
     async def create_workflow(self, context: ToolContext, plan: WorkflowPlan) -> WorkflowDetail:
         return await self.workflows.create_for_bot(
-            bot=context.bot, user=await self._author(context=context), plan=plan
+            bot=context.bot, user=await find_author(db=self.db, context=context), plan=plan
         )
 
     @tool(
@@ -138,7 +135,7 @@ class WorkflowTool(Tool):
     )
     async def activate_workflow(self, context: ToolContext, target: WorkflowActivation) -> WorkflowDetail:
         return await self.workflows.activate_for_bot(
-            bot=context.bot, user=await self._author(context=context), draft_id=target.draft_id
+            bot=context.bot, user=await find_author(db=self.db, context=context), draft_id=target.draft_id
         )
 
 
@@ -146,7 +143,7 @@ class StateTool(Tool):
     plugin: ClassVar[str] = "workflows"
     external_write = False
 
-    def __init__(self, workflows: WorkflowProtocol, workflow_id: UUID) -> None:
+    def __init__(self, workflows: WorkflowService, workflow_id: UUID) -> None:
         self.workflows = workflows
         self.workflow_id = workflow_id
 

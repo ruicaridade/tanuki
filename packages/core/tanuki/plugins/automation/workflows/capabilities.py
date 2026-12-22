@@ -1,5 +1,6 @@
-from tanuki.lib.plugin import WorkflowAction
-from tanuki.lib.registry import PluginRegistry
+from tanuki.plugin.registry import PluginRegistry
+from tanuki.plugin.replies import ReplyChannel
+from tanuki.plugin.workflow import WorkflowAction
 from tanuki.plugins.automation.workflows import triggers as signals
 from tanuki.plugins.automation.workflows.schema import (
     TriggerOption,
@@ -19,8 +20,8 @@ def capabilities(*, registry: PluginRegistry, admin: bool) -> WorkflowCapabiliti
             event_type=item.event_type,
             plugin=item.plugin,
             fields=item.fields,
-            reply=observer.supports_origin_delivery,
-            reply_result=observer.reply_receipt is not None,
+            reply=isinstance(observer, ReplyChannel),
+            reply_result=isinstance(observer, ReplyChannel) and observer.reply_receipt is not None,
             external_delivery=observer.supports_external_delivery,
             requires_connection=item.plugin in registry.integrations,
         )
@@ -37,6 +38,7 @@ def capabilities(*, registry: PluginRegistry, admin: bool) -> WorkflowCapabiliti
         runners=tuple(runner.option for runner in source.runners.values()) if policy else (),
         triggers=triggers,
         workflow_code=policy,
+        maintenance=registry.maintainer is not None,
         actions={
             name: WorkflowActionOption(
                 label=plugin.action_label,

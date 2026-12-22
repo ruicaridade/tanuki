@@ -12,6 +12,7 @@ export type Capabilities = {
     }
   >
   runners: { language: string; label: string; template: string }[]
+  maintenance: boolean
   workflow_code: {
     isolation: 'isolated' | 'local'
     network: boolean

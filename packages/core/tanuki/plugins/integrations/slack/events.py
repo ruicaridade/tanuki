@@ -9,7 +9,7 @@ from pydantic import Field
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.base import Schema
-from tanuki.schema.events.base import Conversational, Event, ReplyReaction
+from tanuki.schema.events.base import BotEvent, Conversational, Event, ReplyReaction
 from tanuki.schema.workflow import WorkflowField, WorkflowReceiptMixin
 
 PLUGIN_NAME = "slack"
@@ -93,10 +93,9 @@ class SlackMessagePosted(Event, WorkflowReceiptMixin):
     thread_ts: Annotated[str | None, WorkflowField.DATA]
 
 
-class SlackMessageRequested(Event):
+class SlackMessageRequested(BotEvent):
     type: ClassVar[str] = "slack.message.requested"
 
-    bot_id: UUID
     team_id: str
     channel_id: str
     thread_ts: str | None
@@ -104,10 +103,9 @@ class SlackMessageRequested(Event):
     initiator_user_id: UUID | None = None
 
 
-class SlackFileShared(Event):
+class SlackFileShared(BotEvent):
     type: ClassVar[str] = "slack.file.shared"
 
-    bot_id: UUID
     team_id: str
     channel_id: str
     thread_ts: str | None
@@ -116,10 +114,9 @@ class SlackFileShared(Event):
     size: int
 
 
-class SlackAppInstalled(Event):
+class SlackAppInstalled(BotEvent):
     type: ClassVar[str] = "slack.app.installed"
 
-    bot_id: UUID
     team_id: str
     bot_user_id: str
 
@@ -137,19 +134,17 @@ class SlackReply(Schema):
     initiator_user_id: UUID | None
 
 
-class SlackAppRequested(Event):
+class SlackAppRequested(BotEvent):
     type: ClassVar[str] = "slack.app.requested"
 
-    bot_id: UUID
     team_id: str
     slack_app_id: UUID
     reply: SlackReply | None
 
 
-class SlackAvatarPreviewRequested(Event):
+class SlackAvatarPreviewRequested(BotEvent):
     type: ClassVar[str] = "slack.avatar_preview.requested"
 
-    bot_id: UUID
     team_id: str
     channel_id: str
     thread_ts: str | None
@@ -163,35 +158,31 @@ class SlackWorkspaceRemovalRequested(Event):
     team_id: str
 
 
-class SlackAppCreated(Event):
+class SlackAppCreated(BotEvent):
     type: ClassVar[str] = "slack.app.created"
 
-    bot_id: UUID
     team_id: str
     app_id: str
 
 
-class SlackAppFailed(Event):
+class SlackAppFailed(BotEvent):
     type: ClassVar[str] = "slack.app.failed"
 
-    bot_id: UUID
     team_id: str
     reason: str
 
 
-class SlackAppUninstalled(Event):
+class SlackAppUninstalled(BotEvent):
     type: ClassVar[str] = "slack.app.uninstalled"
 
-    bot_id: UUID
     team_id: str
     app_id: str
     reason: SlackUninstallReason
 
 
-class SlackAppDeleted(Event):
+class SlackAppDeleted(BotEvent):
     type: ClassVar[str] = "slack.app.deleted"
 
-    bot_id: UUID
     team_id: str
     app_id: str | None
 
@@ -209,11 +200,10 @@ class SlackWorkspaceRemoved(Event):
     team_id: str
 
 
-class SlackTypingExpired(Event):
+class SlackTypingExpired(BotEvent):
     type: ClassVar[str] = "slack.typing.expired"
 
     request_id: UUID
-    bot_id: UUID
     team_id: str
     channel_id: str
     thread_ts: str

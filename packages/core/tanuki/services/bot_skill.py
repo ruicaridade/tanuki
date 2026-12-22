@@ -14,12 +14,8 @@ from tanuki.errors.skill import (
     SkillManifestDeleteError,
     SkillNameTakenError,
     SkillNotFoundError,
-    SkillTooLargeError,
-    SkillWorkspaceFileError,
 )
-from tanuki.lib.events import EventSink
-from tanuki.lib.plugin import IntegrationPlugin, SkillProvider
-from tanuki.lib.skill_workspace import SkillLibrary
+from tanuki.lib.engine.events import EventSink
 from tanuki.lib.skills import (
     SKILL_FILE,
     SKILL_FILE_LIMIT,
@@ -32,6 +28,9 @@ from tanuki.lib.skills import (
 )
 from tanuki.models.bot import Bot
 from tanuki.models.skill import BotSkill, BotSkillFile
+from tanuki.plugin.integration import IntegrationPlugin
+from tanuki.plugin.roles import SkillProvider
+from tanuki.plugin.turn import SkillLibrary
 from tanuki.proto import BotSkillProtocol, WorkspaceFiles
 from tanuki.queries import connection as connections
 from tanuki.queries import lock as locks
@@ -151,23 +150,7 @@ class BotSkillService(BotSkillProtocol):
         source: str,
         user_id: UUID | None,
     ) -> BotSkill:
-        contained = await _contained(workspace=workspace, path=source)
-
-        try:
-            entry = await workspace.stat(contained)
-
-            if entry.is_dir:
-                raise SkillWorkspaceFileError(path=source, reason="it's a folder")
-
-            if entry.size is not None and entry.size > SKILL_FILE_LIMIT:
-                raise SkillTooLargeError(reason=f"{source!r} is larger than {SKILL_FILE_LIMIT} bytes")
-
-            content = await workspace.read_bytes(contained)
-        except (FileNotFoundError, NotADirectoryError) as error:
-            raise SkillWorkspaceFileError(path=source, reason="it doesn't exist") from error
-        except (workspace.error, PermissionError) as error:
-            raise SkillWorkspaceFileError(path=source, reason=str(error) or type(error).__name__) from error
-
+        content = await workspace.read(path=source, limit=SKILL_FILE_LIMIT)
         return await self.write_file(bot=bot, name=name, path=path, content=content, user_id=user_id)
 
     @override
@@ -176,14 +159,9 @@ class BotSkillService(BotSkillProtocol):
     ) -> BotSkillFileExportDetail:
         file = await self.read_file(bot=bot, name=name, path=path)
         target = destination or posixpath.basename(path)
-        contained = await _contained(workspace=workspace, path=target)
+        await workspace.write(path=target, data=file.content)
 
-        try:
-            await workspace.write_bytes(contained, file.content)
-        except (workspace.error, OSError) as error:
-            raise SkillWorkspaceFileError(path=target, reason=str(error) or type(error).__name__) from error
-
-        return BotSkillFileExportDetail(skill=name, path=path, destination=contained, size=file.size)
+        return BotSkillFileExportDetail(skill=name, path=path, destination=target, size=file.size)
 
     @override
     async def delete_file(self, bot: Bot, name: str, path: str, user_id: UUID | None) -> BotSkill:
@@ -247,7 +225,7 @@ class BotSkillService(BotSkillProtocol):
         await self.events.emit(event=BotSkillDeleted(bot_id=bot.id, skill=name, deleted_by=user_id))
 
     @override
-    async def workspace(self, bot: Bot) -> SkillLibrary | None:
+    async def library(self, bot: Bot) -> SkillLibrary | None:
         found = [
             skill
             for skill in await skills.list_skills_with_content(db=self.db, bot_id=bot.id)
@@ -286,25 +264,3 @@ class BotSkillService(BotSkillProtocol):
 def _check_custom(bot: Bot) -> None:
     if bot.builtin:
         raise BuiltinBotError(name=bot.name)
-
-
-async def _contained(workspace: WorkspaceFiles, path: str) -> str:
-    paths = workspace.paths
-    parts = path.replace(paths.sep, "/").split("/")
-
-    if "\0" in path:
-        raise SkillWorkspaceFileError(path=path, reason="it contains a NUL character")
-
-    if paths.isabs(path) or paths.splitdrive(path)[0] or ".." in parts:
-        raise SkillWorkspaceFileError(path=path, reason="it must be inside your workspace, without '..'")
-
-    try:
-        root = paths.normcase(await workspace.realpath(path=await workspace.working_dir()))
-        target = await workspace.realpath(path=await workspace.resolve(path))
-    except (workspace.error, OSError) as error:
-        raise SkillWorkspaceFileError(path=path, reason=str(error) or type(error).__name__) from error
-
-    if not paths.normcase(target).startswith(root.rstrip(paths.sep) + paths.sep):
-        raise SkillWorkspaceFileError(path=path, reason="it leads outside your workspace")
-
-    return target

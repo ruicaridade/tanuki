@@ -1,17 +1,15 @@
-from typing import override
 from uuid import UUID, uuid7
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.events import EventSink
+from tanuki.lib.engine.events import EventSink
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
 from tanuki.plugins.interfaces.chat import queries
 from tanuki.plugins.interfaces.chat.errors import ThreadNotFoundError, ThreadWorkingError
 from tanuki.plugins.interfaces.chat.events import ThreadCreated, ThreadStatusChanged, ThreadUpdated
 from tanuki.plugins.interfaces.chat.models import ChatThread
-from tanuki.plugins.interfaces.chat.proto import ChatProtocol
 from tanuki.plugins.interfaces.chat.schema import (
     ChatMessageCreate,
     ChatMessageListItem,
@@ -26,7 +24,7 @@ from tanuki.schema.bot import BotMessageCreate
 PAGE_SIZE = 40
 
 
-class ChatService(ChatProtocol):
+class ChatService:
     def __init__(
         self,
         db: AsyncSession,
@@ -45,13 +43,11 @@ class ChatService(ChatProtocol):
         bots = await self.access.accessible(bots=await self.bots.list_bots(), user_id=user.id)
         return [bot.id for bot in bots]
 
-    @override
     async def settled_count(self, user: User) -> int:
         return await queries.get_settled_count(
             db=self.db, user_id=user.id, bot_ids=await self._bot_ids(user=user)
         )
 
-    @override
     async def threads(
         self, user: User, archived: bool, before: UUID | None, search: str
     ) -> list[ThreadListItem]:
@@ -74,7 +70,6 @@ class ChatService(ChatProtocol):
             raise ThreadNotFoundError()
         return thread
 
-    @override
     async def history(self, user: User, bot: Bot, thread_id: UUID, before: UUID | None) -> ThreadDetail:
         thread = await self._thread(user=user, bot=bot, thread_id=thread_id)
         rows = await queries.list_thread_messages(db=self.db, thread=thread, before=before, limit=PAGE_SIZE)
@@ -83,7 +78,6 @@ class ChatService(ChatProtocol):
             messages=[ChatMessageListItem.model_validate(row) for row in rows],
         )
 
-    @override
     async def send(self, user: User, bot: Bot, message: ChatMessageCreate) -> ThreadListItem:
         thread = None
         if message.thread_id is not None:
@@ -118,7 +112,6 @@ class ChatService(ChatProtocol):
 
         return ThreadListItem.model_validate(thread, from_attributes=True)
 
-    @override
     async def patch(self, user: User, bot: Bot, thread_id: UUID, changes: ThreadPatch) -> ThreadListItem:
         thread = await self._thread(user=user, bot=bot, thread_id=thread_id, lock=True)
         title = changes.title if changes.title is not None else thread.title

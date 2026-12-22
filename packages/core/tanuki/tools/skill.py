@@ -1,4 +1,4 @@
-from tanuki.errors.skill import SkillFileBinaryError, SkillWorkspaceError
+from tanuki.errors.skill import SkillFileBinaryError
 from tanuki.proto import BotSkillProtocol
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.skill import (
@@ -65,14 +65,11 @@ class SkillTool(Tool):
         requires_workspace=True,
     )
     async def copy_file_to_skill(self, context: ToolContext, request: BotSkillFileImport) -> BotSkillDetail:
-        if context.workspace is None:
-            raise SkillWorkspaceError
-
         skill = await self.skills.import_file(
             bot=context.bot,
             name=request.skill,
             path=request.path,
-            workspace=context.workspace,
+            workspace=context.files,
             source=request.source,
             user_id=context.initiator_user_id,
         )
@@ -86,14 +83,11 @@ class SkillTool(Tool):
     async def copy_skill_file_to_workspace(
         self, context: ToolContext, request: BotSkillFileExport
     ) -> BotSkillFileExportDetail:
-        if context.workspace is None:
-            raise SkillWorkspaceError
-
         return await self.skills.export_file(
             bot=context.bot,
             name=request.skill,
             path=request.path,
-            workspace=context.workspace,
+            workspace=context.files,
             destination=request.destination,
         )
 

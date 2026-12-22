@@ -96,22 +96,6 @@ class SkillFileBinaryError(HttpError):
         self.path = path
 
 
-class SkillWorkspaceError(HttpError):
-    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
-
-    def __init__(self) -> None:
-        super().__init__(detail="this bot has no workspace; give it file or shell tools first")
-
-
-class SkillWorkspaceFileError(HttpError):
-    status_code = status.HTTP_422_UNPROCESSABLE_CONTENT
-
-    def __init__(self, path: str, reason: str) -> None:
-        super().__init__(detail=f"{path!r} in the workspace can't be used: {reason}")
-        self.path = path
-        self.reason = reason
-
-
 class SkillLibraryError(TanukiError):
     def __init__(self, reason: str) -> None:
         super().__init__(f"the skill directories can't be used: {reason}")

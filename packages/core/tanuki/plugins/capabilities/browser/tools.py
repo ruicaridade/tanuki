@@ -1,6 +1,5 @@
 from typing import ClassVar
 
-from tanuki.plugins.capabilities.browser.proto import BrowserSessionProtocol
 from tanuki.plugins.capabilities.browser.schema import (
     PLUGIN_NAME,
     BrowserClick,
@@ -9,6 +8,7 @@ from tanuki.plugins.capabilities.browser.schema import (
     BrowserPage,
     BrowserType,
 )
+from tanuki.plugins.capabilities.browser.service import AgentCoreBrowserSession
 from tanuki.schema.tool import ToolImage
 from tanuki.tools.base import Tool, tool
 
@@ -16,7 +16,7 @@ from tanuki.tools.base import Tool, tool
 class BrowserTool(Tool):
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, session: BrowserSessionProtocol) -> None:
+    def __init__(self, session: AgentCoreBrowserSession) -> None:
         self.session = session
 
     @tool(

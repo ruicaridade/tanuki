@@ -1,3 +1,5 @@
+from types import MappingProxyType
+
 from fastapi import status
 
 from tanuki.errors.base import HttpError
@@ -19,3 +21,12 @@ class InvalidCredentialsError(HttpError):
 class AdminRequiredError(HttpError):
     status_code = status.HTTP_403_FORBIDDEN
     detail = "only a Tanuki admin can do this"
+
+
+class McpUnauthenticatedError(UnauthenticatedError):
+    headers = MappingProxyType({"WWW-Authenticate": "Bearer"})
+
+
+class McpAccessDeniedError(HttpError):
+    status_code = status.HTTP_403_FORBIDDEN
+    detail = "this credential can't use MCP here"

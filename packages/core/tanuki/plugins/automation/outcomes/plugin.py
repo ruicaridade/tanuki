@@ -5,13 +5,12 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.hooks import HookContext, hook
-from tanuki.lib.injection import inject
-from tanuki.lib.plugin import Plugin, PluginTurn
+from tanuki.lib.engine.hooks import HookContext, hook
 from tanuki.lib.state import Database
+from tanuki.plugin.base import Plugin
+from tanuki.plugin.turn import PluginTurn
 from tanuki.plugins.automation.outcomes import queries
 from tanuki.plugins.automation.outcomes.events import ExpectationCreated, ObservationRecorded
-from tanuki.plugins.automation.outcomes.proto import OutcomeProtocol
 from tanuki.plugins.automation.outcomes.schema import ObservationCreate
 from tanuki.plugins.automation.outcomes.service import OutcomeService
 from tanuki.plugins.automation.outcomes.tools import OutcomeTool
@@ -21,7 +20,7 @@ from tanuki.schema.workflow import WorkflowReceiptMixin
 from tanuki.tools.base import ToolContext
 
 
-async def get_outcomes(db: Database) -> OutcomeProtocol:
+async def get_outcomes(db: Database) -> OutcomeService:
     return OutcomeService(db=db)
 
 
@@ -33,7 +32,7 @@ class OutcomesPlugin(Plugin):
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        async with inject(provider=get_outcomes, runtime=self.runtime, events=context.events) as outcomes:
+        async with self.inject(provider=get_outcomes, events=context.events) as outcomes:
             yield PluginTurn(tools=[OutcomeTool(outcomes=outcomes)])
 
     @hook(ReplyReaction, name="reaction")

@@ -3,21 +3,20 @@ from typing import Annotated
 from fastapi import Depends
 
 from tanuki.lib.dependencies import AccessDep, SubscriptionDep
-from tanuki.lib.state import CurrentRuntime, Database, EventSinkDep
-from tanuki.plugins.automation.schedules.proto import WorkflowScheduleProtocol
+from tanuki.lib.state import Database, EventSinkDep, PluginContextDep
 from tanuki.plugins.automation.schedules.service import WorkflowScheduleService
 
 
 async def get_schedules(
-    runtime: CurrentRuntime,
+    tanuki: PluginContextDep,
     db: Database,
     events: EventSinkDep,
     subscriptions: SubscriptionDep,
     access: AccessDep,
-) -> WorkflowScheduleProtocol:
+) -> WorkflowScheduleService:
     return WorkflowScheduleService(
-        review_timers="workflows" in runtime.plugin_registry.plugins,
-        scheduler=runtime.scheduler,
+        verify_timers=tanuki.plugin_registry.maintainer is not None,
+        scheduler=tanuki.scheduler,
         db=db,
         events=events,
         subscriptions=subscriptions,
@@ -25,4 +24,4 @@ async def get_schedules(
     )
 
 
-SchedulesDep = Annotated[WorkflowScheduleProtocol, Depends(get_schedules)]
+SchedulesDep = Annotated[WorkflowScheduleService, Depends(get_schedules)]

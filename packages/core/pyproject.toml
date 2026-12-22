@@ -28,6 +28,7 @@ dependencies = [
 
 [project.scripts]
 tanuki-migrate = "tanuki.lib.migrations:migrate"
+tanuki-plugin-migration = "tanuki.lib.migrations:create_migration"
 
 [project.entry-points."tanuki.plugins"]
 activity = "tanuki.plugins.interfaces.activity.plugin:ActivityPlugin"
@@ -39,6 +40,7 @@ datadog = "tanuki.plugins.integrations.datadog.plugin:DatadogPlugin"
 github = "tanuki.plugins.integrations.github.plugin:GithubPlugin"
 google_drive = "tanuki.plugins.integrations.google_drive.plugin:GoogleDrivePlugin"
 linear = "tanuki.plugins.integrations.linear.plugin:LinearPlugin"
+maintenance = "tanuki.plugins.automation.maintenance.plugin:MaintenancePlugin"
 memory = "tanuki.plugins.capabilities.memory.plugin:MemoryPlugin"
 outcomes = "tanuki.plugins.automation.outcomes.plugin:OutcomesPlugin"
 oidc = "tanuki.plugins.identity.oidc.plugin:OidcPlugin"

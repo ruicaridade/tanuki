@@ -64,7 +64,8 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
     workspace.bots.some((bot) => bot.id === row.bot_id && editable(bot)),
   )
   const group = groups.find(({ origin }) => origin === (item || WorkflowOrigin.User))
-  const selected = item === 'health' ? 'health' : (group?.origin ?? WorkflowOrigin.User)
+  const health = workspace.maintenance && item === 'health'
+  const selected = health ? 'health' : (group?.origin ?? WorkflowOrigin.User)
   const system = workflows.filter((row) => row.subscription.origin === WorkflowOrigin.System)
   const current = workflows.find((row) => row.subscription.id === item)
   const reason = !available(workspace).length
@@ -151,9 +152,11 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
               </span>
             </TabsTrigger>
           ))}
-          <TabsTrigger value="health" className="text-xs sm:text-sm">
-            Health
-          </TabsTrigger>
+          {workspace.maintenance && (
+            <TabsTrigger value="health" className="text-xs sm:text-sm">
+              Health
+            </TabsTrigger>
+          )}
         </TabsList>
         <TabsContent value="health" className="min-w-0">
           {loading ? (
@@ -294,7 +297,7 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
                             : 'The trigger is unavailable.'}
                         </span>
                       )}
-                      {canEdit && (
+                      {canEdit && workspace.maintenance && (
                         <small className="truncate text-muted-foreground">
                           {workflow.maintenance === 'automatic'
                             ? 'Automatic maintenance'

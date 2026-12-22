@@ -6,34 +6,16 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.registry import PluginRegistry
 from tanuki.models.subscription import Subscription
-from tanuki.plugins.automation.schedules.events import ScheduleCheckRequested, TimerReviewRequested
+from tanuki.plugin.registry import PluginRegistry
 from tanuki.plugins.automation.workflows import queries
 from tanuki.plugins.automation.workflows.events import (
-    ActionRequested,
-    AuditCompleted,
-    AuditRequested,
-    ExpectationsRequested,
     NotificationDelivered,
-    OutageCheckRequested,
-    ProbeRequested,
-    RecoveryEvent,
-    RepairRequested,
-    ReviewExpired,
-    RunCheckRequested,
-    RunInspected,
-    ScenarioRequested,
-    StepBlocked,
-    StepCompleted,
-    StepReady,
-    StepSkipped,
     WorkflowSaved,
 )
 from tanuki.plugins.automation.workflows.schema import TriggerOption
-from tanuki.plugins.automation.workflows.source import WorkflowSource
 from tanuki.queries.subscription import list_active_subscriptions
-from tanuki.schema.events.base import Conversational, Event, PersonalEvent
+from tanuki.schema.events.base import Event, PersonalEvent
 from tanuki.schema.events.bot import (
     BotDeleted,
     BotSubscriptionCreated,
@@ -41,32 +23,13 @@ from tanuki.schema.events.bot import (
     BotTurnEvent,
     TurnDelivery,
 )
-from tanuki.schema.events.tanuki import ScheduleFired
 from tanuki.schema.subscription import (
     SubscriptionCondition,
     SubscriptionCreate,
     SubscriptionFilter,
     SubscriptionOperator,
 )
-from tanuki.schema.workflow import WorkflowSignal, WorkflowWriteRequested
-
-INTERNAL = (
-    RunInspected,
-    AuditCompleted,
-    RecoveryEvent,
-    OutageCheckRequested,
-    ReviewExpired,
-    WorkflowWriteRequested,
-    Conversational,
-    ScheduleFired,
-    ScheduleCheckRequested,
-    TimerReviewRequested,
-    RunCheckRequested,
-    ActionRequested,
-    StepCompleted,
-    StepSkipped,
-    StepBlocked,
-)
+from tanuki.schema.workflow import TimedTrigger, WorkflowSignal
 
 
 def bot_scoped(kind: type[Event]) -> bool:
@@ -110,7 +73,7 @@ def field_type(kind: type[Event], name: str) -> str:
 
 
 def option(registry: PluginRegistry, kind: type[Event], admin: bool) -> TriggerOption | None:
-    if issubclass(kind, INTERNAL) or (not admin and requires_admin(kind=kind)):
+    if not kind.starts_workflows or (not admin and requires_admin(kind=kind)):
         return None
     bound = issubclass(kind, WorkflowSignal)
     observer = registry.observer(event_type=kind.type)
@@ -211,20 +174,16 @@ def matches(event: Event, subscription: Subscription) -> bool:
     return accepts(event_filter=subscription.filter, fields=values(event=event))
 
 
-async def candidates(db: AsyncSession, event: Event) -> list[UUID]:
-    if isinstance(event, Conversational) and event.workflow_only:
-        return list(event.subscription_ids or ())
-    if isinstance(event, INTERNAL) or (isinstance(event, NotificationDelivered) and event.watchdog):
+async def candidates(db: AsyncSession, registry: PluginRegistry, event: Event) -> list[UUID]:
+    if isinstance(event, TimedTrigger) and event.direct:
+        return list(event.subscription_ids)
+    if not event.starts_workflows or (isinstance(event, NotificationDelivered) and event.watchdog):
         return []
-    if isinstance(event, BotTurnEvent) and WorkflowSource.owns_turn(origin=event.origin_plugin):
+    if isinstance(event, BotTurnEvent) and registry.is_internal(source=event.origin_plugin):
         return []
-    if isinstance(event, (BotSubscriptionCreated, BotSubscriptionDeleted)) and event.event_type in (
-        StepReady.type,
-        RepairRequested.type,
-        AuditRequested.type,
-        ProbeRequested.type,
-        ExpectationsRequested.type,
-        ScenarioRequested.type,
+    if (
+        isinstance(event, (BotSubscriptionCreated, BotSubscriptionDeleted))
+        and event.event_type in registry.internal_types
     ):
         return []
 

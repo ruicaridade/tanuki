@@ -6,7 +6,6 @@ from tanuki.plugins.integrations.linear.events import (
     LinearIssueCreated,
     LinearIssueUpdated,
 )
-from tanuki.plugins.integrations.linear.proto import LinearIssuesProtocol
 from tanuki.plugins.integrations.linear.schema import (
     PLUGIN_NAME,
     LinearAuthor,
@@ -16,13 +15,14 @@ from tanuki.plugins.integrations.linear.schema import (
     LinearIssueDetail,
     LinearIssuePatch,
 )
+from tanuki.plugins.integrations.linear.service import LinearGraphqlIssues
 from tanuki.tools.base import Tool, ToolContext, tool
 
 
 class LinearTool(Tool):
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, issues: LinearIssuesProtocol, author: LinearAuthor, connection_id: UUID) -> None:
+    def __init__(self, issues: LinearGraphqlIssues, author: LinearAuthor, connection_id: UUID) -> None:
         self.issues = issues
         self.author = author
         self.connection_id = connection_id

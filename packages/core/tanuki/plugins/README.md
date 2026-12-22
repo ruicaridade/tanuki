@@ -6,19 +6,83 @@ Import a plugin from `tanuki.plugins.<category>.<name>`. Each category is a Pyth
 | --- | --- |
 | `harnesses` | [Worker pools](harnesses/remote/README.md) |
 | `interfaces` | [Activity](interfaces/activity/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
-| `automation` | [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
+| `automation` | [Maintenance](automation/maintenance/README.md), [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
 | `capabilities` | [Browser](capabilities/browser/README.md), [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
 | `integrations` | [AWS](integrations/aws/README.md), [Datadog](integrations/datadog/README.md), [GitHub](integrations/github/README.md), [Google Drive](integrations/google_drive/README.md), [Linear](integrations/linear/README.md), [Sentry](integrations/sentry/README.md), [Slack](integrations/slack/README.md) |
 | `identity` | [Cloudflare Access](identity/cloudflare_access/README.md), [OpenID Connect](identity/oidc/README.md) |
 | `infrastructure` | [Archive](infrastructure/archive/README.md), [Code Interpreter](infrastructure/code_interpreter/README.md) |
 
+## Writing a plugin outside this repository
+
+Import from `tanuki.plugin`. [It](../plugin/__init__.py) exports the roles, base classes, schemas and dependencies that Core supports for other packages. Anything imported from another module can change without notice.
+
+```python
+from tanuki.plugin import Plugin, PluginTables, PluginTurn, Tool, ToolContext, tool
+```
+
+Register an instance with `Tanuki.register`. The [trust rules](#trusted-python-extensions) below apply.
+
+To store data, give the plugin its own metadata and migration folder. Every table name starts with the plugin's name.
+
+```python
+class ForecastBase(TanukiBase):
+    __abstract__ = True
+    metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+class ForecastPlugin(Plugin):
+    name = "forecast"
+    tables = PluginTables(metadata=ForecastBase.metadata, migrations=Path(__file__).parent / "migrations")
+```
+
+Create the migration folder, then point `TANUKI_DATABASE_URL` at a development database and generate a migration with `tanuki-plugin-migration forecast.plugin:ForecastPlugin "Add readings"`. Include the folder in the package you publish. Call `Tanuki.migrate()` instead of running `tanuki-migrate`. It upgrades Core first and then each registered plugin, which keeps its own history in `alembic_version_<plugin>`. The startup probe fails while any of them is out of date.
+
 ## Dispatching turns
 
-A [RuntimePlugin](../lib/plugin.py) registers model choices and dispatches turns. The [model catalog](../lib/model_catalog.py) resolves each bot's `<runtime>:<model>` to a registered runtime. Workers in that runtime claim compatible turns. Override `drain` to finish running turns before Core shuts down. [Runtime](../../../runtime/README.md) owns harness implementations and model clients.
+A [RuntimePlugin](../plugin/runtime.py) registers model choices and dispatches turns. The [model catalog](../lib/turns/model_catalog.py) resolves each bot's `<runtime>:<model>` to a registered runtime. Workers in that runtime claim compatible turns. Override `drain` to finish running turns before Core shuts down. [Runtime](../../../runtime/README.md) owns harness implementations and model clients.
 
 [Core](../services/bot_turn.py) gathers instructions, skills and authorized tools. Workers receive skills with the assignment and access tools over MCP. Isolated turns omit conversation history, steering and tools. They can request structured output.
 
 Core stores the returned state with its runtime name and harness type. Start a new session to switch runtimes.
+
+## Starting resources
+
+Open clients, pools and caches in `lifespan` and yield the object that owns them. Core stores it by its class until shutdown.
+
+```python
+class ForecastPlugin(Plugin):
+    name = "forecast"
+
+    @asynccontextmanager
+    async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[ForecastApi]:
+        async with httpx2.AsyncClient(timeout=30) as client:
+            yield ForecastApi(client=client)
+
+
+ForecastApiDep = Annotated[ForecastApi, Depends(resource(kind=ForecastApi))]
+```
+
+Hooks, routers and providers declare `ForecastApiDep`. Plugin methods such as `turn` read `self.tanuki.resources.get(kind=ForecastApi)`, and `self.inject` resolves a provider outside a request. Replace a resource in a test with `app.dependency_overrides[resource(kind=ForecastApi)]`.
+
+## Replying to events
+
+A plugin whose events can carry a reply combines `Observer` with [ReplyChannel](../plugin/replies.py). Set `reply_origin` to the event that starts a conversation and yield a `ReplyProtocol` from `replies`. Core decides when to post an answer, apologise, refuse access or mark a hop limit, loads the origin event and calls the matching method. Set `reply_receipt` when posting emits an event that confirms delivery. A subscription to any other event must use `delivery: none`, so an answer can never disappear.
+
+[SlackReplies](integrations/slack/replies.py) is the reference implementation.
+
+## Extending workflows
+
+- An event can start a workflow unless it sets `starts_workflows = False`. Turn it off for bookkeeping events.
+- A `TurnSource` whose turns are Tanuki's own work, such as workflow steps, sets `internal = True`. Their outcomes start nothing and their subscriptions stay out of the workflow list.
+- An event that fires on a timer subclasses `TimedTrigger`. Workflows offers timers when a registered plugin declares one.
+- A [WorkflowMaintainer](../plugin/workflow.py) checks a workflow or schedule before it goes live. Register at most one. [Maintenance](automation/maintenance/README.md) is the bundled one.
+- When a hook moves to another plugin, list the old owner in `previous_names` so queued work still finds it.
+
+## Using the workspace
+
+The workspace belongs to the worker. A tool marked `requires_workspace=True` calls `context.files.read(path=..., limit=...)` and `context.files.write(path=..., data=...)`. Core asks the worker that holds the turn. The worker keeps every path inside the bot's workspace. A failure raises `WorkspaceFileError`. Bots without a file or shell tool have no workspace, and Core omits these tools for them.
+
+To put files in place before the model starts, set `PluginTurn.prepare` to a function that receives the workspace. It can return instructions, such as which files could not be saved. When a turn resumes, `prepare` runs again and keeps files that already exist. The [Slack plugin](integrations/slack/plugin.py) saves message attachments this way.
 
 ## Tool permissions
 
@@ -58,9 +122,9 @@ The server receives its own connection token and forwarded arguments. It control
 
 Only bundled Python plugins load by name. An application can explicitly call `Tanuki.register` with trusted Python code. That code runs with the privileges of Core, including access to its process, database and secrets. Never load untrusted Python extensions into Core.
 
-Publish a local tool class's declarations with `permissions = ExampleTool.permissions`. Use `ToolPermission` for upstream names and supply matching servers through `PluginTurn.servers`. The [gateway](../lib/gateway.py) discovers schemas over Streamable HTTP. Duplicate tool names are rejected. Use `external_write=False` only for reads or transactional operations.
+Publish a local tool class's declarations with `permissions = ExampleTool.permissions`. Use `ToolPermission` for upstream names and supply matching servers through `PluginTurn.servers`. The [gateway](../lib/mcp/gateway.py) discovers schemas over Streamable HTTP. Duplicate tool names are rejected. Use `external_write=False` only for reads or transactional operations.
 
-Use `PluginTurn.bindings` to supply schemas, fixed arguments, allowed values, resource lookups, subscription requirements and event receipts. The adapter supplies provider facts such as an issue's immutable ID and project. [Core](../lib/governance.py) evaluates the requirements against the owner's grant and the current request. A receipt converts a successful result into a domain event in the tool transaction.
+Use `PluginTurn.requirements` to supply schemas, fixed arguments, allowed values, resource lookups, subscription requirements and event receipts. The adapter supplies provider facts such as an issue's immutable ID and project. [Core](../lib/policy/governance.py) evaluates the requirements against the owner's grant and the current request. A receipt converts a successful result into a domain event in the tool transaction.
 
 ## Integration audit
 
@@ -76,7 +140,7 @@ Prefer the official MCP tool when the upstream identity, scope and result fit. U
 | [Google Drive](https://developers.google.com/workspace/guides/mcp-server-tools) | File operations overlap. Check service-account support and shared drive scope before switching. | Drive restrictions, watches, change events and document processing. |
 | [AWS](https://docs.aws.amazon.com/agent-toolkit/latest/userguide/mcp-server.html) | An IAM-authenticated server could provide API operations. The existing plugin only assumes roles. | Role selection and credential lifetime. Remote shells receive no STS credentials from Core. |
 
-The browser plugin manages a browser session. Automation, memory and skills operate on Tanuki state. None of these plugins supplies an upstream MCP server. Tools that require file access in Core, including Slack file sharing, Drive file transfers and skill file copies, are omitted when the workspace belongs to a remote worker.
+The browser plugin manages a browser session. Automation, memory and skills operate on Tanuki state. None of these plugins supplies an upstream MCP server.
 
 ## Usage reporting
 

@@ -8,7 +8,7 @@ import jwt
 from pydantic import BaseModel, SecretStr, TypeAdapter, ValidationError
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.plugin import ActiveConnection
+from tanuki.plugin.integration import ActiveConnection
 from tanuki.plugins.integrations.github.errors import (
     GithubApiError,
     GithubCredentialError,

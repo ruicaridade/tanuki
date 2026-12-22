@@ -2,12 +2,14 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.hooks import HookContext
+from tanuki.lib.engine.hooks import HookContext
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
-from tanuki.lib.plugin import Observer, WorkflowAction
-from tanuki.lib.registry import PluginRegistry
 from tanuki.models.subscription import Subscription
+from tanuki.plugin.registry import PluginRegistry
+from tanuki.plugin.replies import ReplyChannel
+from tanuki.plugin.workflow import WorkflowAction
 from tanuki.plugins.automation.workflows import queries, results, triggers
+from tanuki.plugins.automation.workflows.code import SandboxExecutor
 from tanuki.plugins.automation.workflows.events import (
     ActionRequested,
     NotificationDelivered,
@@ -16,7 +18,6 @@ from tanuki.plugins.automation.workflows.events import (
     StepSkipped,
 )
 from tanuki.plugins.automation.workflows.models import WorkflowDefinition
-from tanuki.plugins.automation.workflows.proto import WorkflowCodeProtocol
 from tanuki.plugins.automation.workflows.schema import AgentStep, CodeStep, OutputStep, WorkflowGraph
 from tanuki.plugins.automation.workflows.source import WorkflowSource
 from tanuki.proto import BotAccessProtocol, IdentityProtocol
@@ -30,6 +31,7 @@ from tanuki.schema.connection import BotConnectionVersion
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.bot import BotTurnCompleted, BotTurnRequested, TurnDelivery
 from tanuki.schema.workflow import (
+    TimedTrigger,
     WorkflowInvocation,
     WorkflowReceiptMixin,
     WorkflowResult,
@@ -120,14 +122,13 @@ async def authorized_event(
     definition = await queries.find_definition(db=context.db, subscription_id=subscription_id)
     if not definition or not definition.graph:
         return None
-    source = getattr(event, "bot_id", None)
-    scheduled = isinstance(event, Conversational) and event.workflow_only
+    scheduled = isinstance(event, TimedTrigger) and event.direct
     admin = not scheduled and triggers.requires_admin(kind=type(event))
     subscription = await _authorized(
         context=context,
         access=access,
         definition=definition,
-        source=source if not admin and isinstance(source, UUID) else None,
+        source=None if admin else event.acting_bot_id,
     )
     if (
         not subscription
@@ -264,8 +265,8 @@ async def _finish_reply(
             event=StepSkipped(key=output.key(event_type=StepSkipped.type), step=output, bot_id=event.bot_id)
         )
         return
-    observer = plugins.plugins.get(event.origin_plugin or "")
-    if isinstance(observer, Observer) and observer.reply_receipt is None:
+    channel = plugins.plugins.get(event.origin_plugin or "")
+    if isinstance(channel, ReplyChannel) and channel.reply_receipt is None:
         await results.complete(context=context, step=output, bot_id=event.bot_id)
 
 
@@ -304,7 +305,7 @@ async def advance(
                 if origin is None or (
                     isinstance(origin, Conversational)
                     and origin.memory_actor_id != PUBLIC_MEMORY_ACTOR
-                    and subscription.event_type != "schedules.trigger.fired"
+                    and not isinstance(origin, TimedTrigger)
                 ):
                     await results.block(context=context, step=step, bot_id=subscription.bot_id)
                     continue
@@ -415,7 +416,7 @@ async def run_code(
     access: BotAccessProtocol,
     identities: IdentityProtocol,
     plugins: PluginRegistry,
-    code: WorkflowCodeProtocol,
+    code: SandboxExecutor,
 ) -> None:
     action = await _prepare(event=event, context=context, access=access)
     if not action or not isinstance(action.target, CodeStep):
@@ -474,13 +475,13 @@ async def deliver(
 async def _reply_step(
     event: WorkflowReceiptMixin, request: BotTurnCompleted, context: HookContext, plugins: PluginRegistry
 ) -> WorkflowStepRun | None:
-    observer = plugins.plugins.get(request.origin_plugin or "")
+    channel = plugins.plugins.get(request.origin_plugin or "")
     if (
         request.delivery != TurnDelivery.ORIGIN
         or request.silent
         or request.bot_id != event.bot_id
-        or not isinstance(observer, Observer)
-        or observer.reply_receipt is not type(event)
+        or not isinstance(channel, ReplyChannel)
+        or channel.reply_receipt is not type(event)
     ):
         return None
     location = await _locate(event=request, context=context)

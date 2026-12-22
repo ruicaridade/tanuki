@@ -5,14 +5,14 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.queue import MATCHES, match_partition
+from tanuki.lib.engine.queue import MATCHES
 from tanuki.models.subscription import Subscription
 from tanuki.proto import SubscriptionMatchProtocol
 from tanuki.queries import event as events
 from tanuki.queries import subscription as subscriptions
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.bot import BotTurnRequested
-from tanuki.schema.subscription import SubscriptionCondition, SubscriptionOperator
+from tanuki.schema.subscription import SubscriptionCondition, SubscriptionOperator, match_partition
 
 MISSING = object()
 

@@ -3,15 +3,15 @@ import base64
 import math
 import re
 import shlex
-from collections.abc import Mapping
-from contextlib import suppress
+from collections.abc import AsyncGenerator, Mapping
+from contextlib import asynccontextmanager, suppress
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 from uuid import uuid7
 
 from botocore.exceptions import BotoCoreError, ClientError
 
 from tanuki.errors.workspace import WorkspaceError, WorkspaceTimeoutError, WorkspaceUnavailableError
-from tanuki.lib.workspace import CommandResult
 from tanuki.plugins.infrastructure.code_interpreter.errors import CodeInterpreterProvisionError
 from tanuki.proto import SupportsCommands, WorkspaceCommand
 
@@ -36,6 +36,13 @@ WATCH_SECONDS = 5
 MARKER_DIR = "${TMPDIR:-/tmp}"
 FRAME = re.compile(r"TANUKI:(\d+):([A-Za-z0-9+/=]*):([A-Za-z0-9+/=]*)")
 ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+@dataclass(frozen=True, kw_only=True)
+class CommandResult:
+    exit_code: int
+    stdout: str
+    stderr: str
 
 
 class CodeInterpreterWorkspace(SupportsCommands):
@@ -185,6 +192,23 @@ class CodeInterpreterWorkspace(SupportsCommands):
             raise WorkspaceError(f"the sandbox call failed ({type(error).__name__})") from error
 
         return "\n".join(_result_text(result=result) for result in results)
+
+
+class CodeInterpreterWorkspaces:
+    def __init__(self, client: BedrockAgentCoreClient, identifier: str, timeout: int) -> None:
+        self.client = client
+        self.identifier = identifier
+        self.timeout = timeout
+
+    @asynccontextmanager
+    async def open(self) -> AsyncGenerator[CodeInterpreterWorkspace]:
+        workspace = CodeInterpreterWorkspace(
+            client=self.client, identifier=self.identifier, timeout=self.timeout
+        )
+        try:
+            yield workspace
+        finally:
+            await workspace.close()
 
 
 class CodeInterpreterProvisioner:

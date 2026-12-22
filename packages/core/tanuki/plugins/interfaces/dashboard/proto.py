@@ -3,13 +3,7 @@ from typing import Protocol, runtime_checkable
 
 from fastapi import APIRouter
 
-from tanuki.models.user import User
-from tanuki.plugins.interfaces.dashboard.schema import DashboardAssets, WorkspaceDetail
-
-
-class DashboardProtocol(Protocol):
-    @abstractmethod
-    async def workspace(self, user: User) -> WorkspaceDetail: ...
+from tanuki.plugins.interfaces.dashboard.schema import DashboardAssets
 
 
 @runtime_checkable

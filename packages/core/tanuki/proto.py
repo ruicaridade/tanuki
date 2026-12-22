@@ -6,7 +6,6 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.skill_workspace import SkillLibrary
 from tanuki.models.access import BotGrant
 from tanuki.models.bot import Bot
 from tanuki.models.skill import BotSkill, BotSkillFile
@@ -26,19 +25,23 @@ from tanuki.schema.connection import (
     UnsealedConnection,
 )
 from tanuki.schema.events.base import Conversational, Event
-from tanuki.schema.events.bot import BotTurnCompleted, BotTurnRequested, TurnOutcome
-from tanuki.schema.events.tanuki import HookFailed, HookFailureResolved, HookRetryRequested
-from tanuki.schema.health import HealthReport
+from tanuki.schema.events.bot import (
+    BotTurnCompleted,
+    BotTurnFailed,
+    BotTurnRequested,
+    BotTurnSkipped,
+    TurnOutcome,
+)
+from tanuki.schema.hook import HookRun
 from tanuki.schema.identity import UserDetail, VerifiedIdentity
-from tanuki.schema.reaction import Reaction
 from tanuki.schema.skill import BotSkillFileExportDetail, SkillFileVersion, SkillGroup
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionOrigin, SubscriptionTypeListItem
-from tanuki.schema.turn import TurnReply
+from tanuki.schema.turn import TurnInput
 
 if TYPE_CHECKING:
-    from tanuki.lib.checkpoints import TurnJournal
-    from tanuki.lib.plugin import Observer, Plugin, PluginTurn
-    from tanuki.lib.steering import Steer
+    from tanuki.plugin.base import Plugin
+    from tanuki.plugin.roles import Observer
+    from tanuki.plugin.turn import PluginTurn, SkillLibrary
     from tanuki.tools.base import ToolContext
 
 
@@ -71,78 +74,17 @@ class SupportsCommands(Protocol):
     ) -> Awaitable[CommandOutput]: ...
 
 
-class WorkspacePaths(Protocol):
-    @property
-    @abstractmethod
-    def sep(self) -> str: ...
-
-    @abstractmethod
-    def normcase(self, path: str, /) -> str: ...
-
-    @abstractmethod
-    def isabs(self, path: str, /) -> bool: ...
-
-    @abstractmethod
-    def splitdrive(self, path: str, /) -> tuple[str, str]: ...
-
-    @abstractmethod
-    def join(self, path: str, /, *paths: str) -> str: ...
-
-
-class WorkspaceEntry(Protocol):
-    @property
-    @abstractmethod
-    def name(self) -> str: ...
-
-    @property
-    @abstractmethod
-    def size(self) -> int | None: ...
-
-    @property
-    @abstractmethod
-    def is_dir(self) -> bool: ...
-
-
 class WorkspaceFiles(Protocol):
-    @property
     @abstractmethod
-    def paths(self) -> WorkspacePaths: ...
-
-    @property
-    @abstractmethod
-    def error(self) -> type[Exception]: ...
+    async def read(self, path: str, limit: int) -> bytes: ...
 
     @abstractmethod
-    async def working_dir(self) -> str: ...
-
-    @abstractmethod
-    async def resolve(self, path: str, *, base: str | None = None) -> str: ...
-
-    @abstractmethod
-    async def realpath(self, path: str) -> str: ...
-
-    @abstractmethod
-    async def stat(self, path: str) -> WorkspaceEntry: ...
-
-    @abstractmethod
-    async def read_bytes(self, path: str) -> bytes: ...
-
-    @abstractmethod
-    async def write_bytes(self, path: str, data: bytes) -> None: ...
-
-    @abstractmethod
-    async def read_text(self, path: str) -> str: ...
-
-    @abstractmethod
-    async def write_text(self, path: str, content: str) -> None: ...
-
-    @abstractmethod
-    async def exists(self, path: str) -> bool: ...
+    async def write(self, path: str, data: bytes) -> None: ...
 
 
 class EventMatchProtocol(Protocol):
     @abstractmethod
-    async def match(self, db: AsyncSession, event: Event) -> list[Reaction]: ...
+    async def match(self, db: AsyncSession, event: Event) -> list[HookRun]: ...
 
 
 class IdentityProtocol(Protocol):
@@ -170,40 +112,30 @@ class TurnHistoryProtocol(Protocol):
     async def find_last_turn(self, bot_id: UUID, conversation_key: str) -> BotTurnCompleted | None: ...
 
 
+class TurnInputProtocol(Protocol):
+    @abstractmethod
+    async def compose(self, request: BotTurnRequested, origin: Event, bot: Bot) -> TurnInput | None: ...
+
+
 class TurnPluginsProtocol(Protocol):
     @abstractmethod
     def open_turn(
         self, db: AsyncSession, context: ToolContext, connected: Mapping[str, UnsealedConnection]
-    ) -> AbstractAsyncContextManager[tuple[list[Plugin], list[PluginTurn]]]: ...
+    ) -> AbstractAsyncContextManager[Sequence[tuple[Plugin, PluginTurn]]]: ...
 
 
-class BotTurnProtocol(Protocol):
+class ReplyProtocol[Origin: Event](Protocol):
     @abstractmethod
-    async def take_turn(
-        self, context: ToolContext, system_context: str | None, text: str, steer: Steer, journal: TurnJournal
-    ) -> TurnReply: ...
-
-
-class HealthProtocol(Protocol):
-    @abstractmethod
-    async def check_liveness(self) -> HealthReport: ...
+    async def post_reply(self, turn: BotTurnCompleted, origin: Origin) -> None: ...
 
     @abstractmethod
-    async def check_readiness(self) -> HealthReport: ...
+    async def apologise(self, turn: BotTurnFailed, origin: Origin) -> None: ...
 
     @abstractmethod
-    async def check_startup(self) -> HealthReport: ...
-
-
-class ReactionRecoveryProtocol(Protocol):
-    @abstractmethod
-    async def failures(self, before: UUID | None, limit: int) -> list[HookFailed]: ...
+    async def mark_hop_limit(self, turn: BotTurnSkipped, origin: Origin) -> None: ...
 
     @abstractmethod
-    async def retry(self, failure_id: UUID, user_id: UUID) -> HookRetryRequested: ...
-
-    @abstractmethod
-    async def resolve(self, failure_id: UUID, user_id: UUID) -> HookFailureResolved: ...
+    async def refuse_access(self, turn: BotTurnSkipped, origin: Origin) -> None: ...
 
 
 class BotRegistryProtocol(Protocol):
@@ -318,7 +250,7 @@ class BotSkillProtocol(Protocol):
     async def delete_skill(self, bot: Bot, name: str, user_id: UUID | None) -> None: ...
 
     @abstractmethod
-    async def workspace(self, bot: Bot) -> SkillLibrary | None: ...
+    async def library(self, bot: Bot) -> SkillLibrary | None: ...
 
 
 class BotConversationProtocol(Protocol):

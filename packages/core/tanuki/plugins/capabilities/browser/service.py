@@ -1,7 +1,7 @@
 import asyncio
 from collections.abc import Awaitable
 from contextlib import suppress
-from typing import TYPE_CHECKING, override
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit, urlunsplit
 
 from aiobotocore.session import AioSession
@@ -12,7 +12,6 @@ from playwright.async_api import Browser, Locator, Page, Playwright, async_playw
 from playwright.async_api import Error as PlaywrightError
 
 from tanuki.plugins.capabilities.browser.errors import BrowserActionError
-from tanuki.plugins.capabilities.browser.proto import BrowserProtocol, BrowserSessionProtocol
 from tanuki.plugins.capabilities.browser.schema import BrowserPage
 from tanuki.schema.tool import ToolImage
 
@@ -30,7 +29,7 @@ STALE_REF = "Invalid frame in aria-ref"
 SIGNED_HEADERS = ("authorization", "x-amz-date", "x-amz-security-token")
 
 
-class AgentCoreBrowser(BrowserProtocol):
+class AgentCoreBrowser:
     def __init__(
         self,
         *,
@@ -50,11 +49,9 @@ class AgentCoreBrowser(BrowserProtocol):
         self.navigation_timeout = navigation_timeout * MILLISECONDS
         self.snapshot_limit = snapshot_limit
 
-    @override
-    def attach(self, browser_id: str | None) -> BrowserSessionProtocol:
+    def attach(self, browser_id: str | None) -> AgentCoreBrowserSession:
         return AgentCoreBrowserSession(browser=self, session_id=browser_id)
 
-    @override
     def facts(self) -> list[str]:
         return [
             "Your browser runs in the cloud, one per conversation, and keeps its pages between turns.",
@@ -105,7 +102,7 @@ class AgentCoreBrowser(BrowserProtocol):
         return response["streams"]["automationStream"]["streamEndpoint"]
 
 
-class AgentCoreBrowserSession(BrowserSessionProtocol):
+class AgentCoreBrowserSession:
     def __init__(self, browser: AgentCoreBrowser, session_id: str | None) -> None:
         self.browser = browser
         self.session_id = session_id
@@ -115,11 +112,9 @@ class AgentCoreBrowserSession(BrowserSessionProtocol):
         self.page: Page | None = None
         self.visited: list[str] = []
 
-    @override
     def browser_id(self) -> str | None:
         return self.session_id
 
-    @override
     async def navigate(self, url: str) -> BrowserPage:
         async with self.lock:
             page = await self._open()
@@ -128,19 +123,16 @@ class AgentCoreBrowserSession(BrowserSessionProtocol):
             )
             return await self._snapshot(page=page)
 
-    @override
     async def read(self) -> BrowserPage:
         async with self.lock:
             return await self._snapshot(page=await self._open())
 
-    @override
     async def click(self, ref: str) -> BrowserPage:
         async with self.lock:
             page = await self._open()
             await _act(action=(await _element(page=page, ref=ref)).click())
             return await self._settled(page=page)
 
-    @override
     async def type(self, ref: str, text: str, submit: bool) -> BrowserPage:
         async with self.lock:
             page = await self._open()
@@ -152,14 +144,12 @@ class AgentCoreBrowserSession(BrowserSessionProtocol):
 
             return await self._settled(page=page)
 
-    @override
     async def press(self, key: str) -> BrowserPage:
         async with self.lock:
             page = await self._open()
             await _act(action=page.keyboard.press(key))
             return await self._settled(page=page)
 
-    @override
     async def back(self) -> BrowserPage:
         async with self.lock:
             page = await self._open()
@@ -178,14 +168,12 @@ class AgentCoreBrowserSession(BrowserSessionProtocol):
             )
             return await self._snapshot(page=page)
 
-    @override
     async def screenshot(self) -> ToolImage:
         async with self.lock:
             page = await self._open()
             data = await _act(action=page.screenshot(type="png"))
             return ToolImage(data=data, media_type=SCREENSHOT_MEDIA_TYPE)
 
-    @override
     async def close(self) -> None:
         async with self.lock:
             if self.connection is not None:

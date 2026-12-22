@@ -8,13 +8,24 @@ See [runtime setup](../../../../../runtime/README.md) for PydanticAI, Claude Cod
 
 Register one plugin per independently selectable runtime. The plugin name is the prefix of the bot's model ID and the route for worker claims, events, MCP and admin controls. Set `name=` to override the default. Each pool needs a distinct token. Additional pools on one plugin share the same model prefix and compete for eligible turns. Core waits for a worker on the selected runtime even if another runtime advertises the same model.
 
-Core and workers must use the same protocol version. When upgrading to version 3, let running turns finish, then update Core, workers and Protocol together. Core refuses claims from version 2 workers. When upgrading from version 1, also replace `remote:` in bot and default model IDs with `bedrock:` or your configured runtime name. Set the worker harness to `pydantic-ai` and start new sessions. A saved session belongs to both the selected runtime and its harness.
+Core and workers must use the same protocol version. When upgrading to version 4, let running turns finish, then update Core, workers and Protocol together. Core refuses claims from workers on another version. When upgrading from version 1, also replace `remote:` in bot and default model IDs with `bedrock:` or your configured runtime name. Set the worker harness to `pydantic-ai` and start new sessions. A saved session belongs to both the selected runtime and its harness.
 
 ## Worker connections
 
 A worker posts its registration to `/plugins/{runtime}/claim` and long polls for one assignment. Core issues a bearer credential scoped to that execution's `/plugins/{runtime}/{execution}/events` and `/plugins/{runtime}/{execution}/mcp` routes. Use TLS outside loopback. The assignment excludes database credentials and plugin secrets.
 
 For a client acting directly as a user, see [external tool access](../../../tools/README.md).
+
+## Workspace files
+
+Core reads and writes workspace files for tools such as Slack file sharing and Drive transfers. The worker opens every connection.
+
+1. When an assignment sets `workspace`, the worker opens it and long polls `POST /plugins/{runtime}/{execution}/files`.
+2. The worker sends a `ready` event. Core writes any files the turn starts with, then acknowledges with extra instructions for the model.
+3. For a write, the worker downloads the bytes from `GET .../files/{identifier}`. For a read, it uploads them with `PUT .../files/{identifier}`.
+4. The next poll carries the outcome. Core repeats a request until the worker answers it, for up to 120 seconds.
+
+A file can be up to 100 MB. Allow bodies of that size on the worker routes in your ingress. The worker refuses paths and symbolic links that lead outside the workspace.
 
 ## Recovery
 

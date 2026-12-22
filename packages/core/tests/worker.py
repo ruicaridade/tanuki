@@ -17,12 +17,12 @@ from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.app import Tanuki
+from tanuki.lib.context import PluginContext, TanukiContext
 from tanuki.lib.dependencies import get_bot_conversation
-from tanuki.lib.events import EventSink
-from tanuki.lib.injection import inject
-from tanuki.lib.plugin import PluginTurn
-from tanuki.lib.runtime import TanukiRuntime
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.engine.injection import inject
 from tanuki.lib.settings import TanukiSettings
+from tanuki.plugin.turn import PluginTurn
 from tanuki.plugins.harnesses.remote.plugin import RemoteHarness
 from tanuki.plugins.harnesses.remote.schema import RuntimePool
 from tanuki.queries import bot as bots
@@ -34,6 +34,7 @@ from tanuki.schema.bot import BotMessageCreate
 from tanuki.schema.control import ControlUpdate
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import BotTurnRequested
+from tanuki.schema.events.tanuki import HookFailed
 from tanuki.schema.permission import Decision, PluginGrant
 from tanuki.tools.base import Tool, ToolContext, tool
 from tanuki_protocol.runtime import CALL_ID_META, Assignment, Registration, RuntimeEvent
@@ -84,10 +85,11 @@ class Provider(RemoteHarness):
 
     @asynccontextmanager
     @override
-    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[None]:
         async with (
             httpx2.AsyncClient(
-                transport=httpx2.ASGITransport(app=runtime.app), base_url=f"http://test/plugins/{self.name}/"
+                transport=httpx2.ASGITransport(app=self.started.app),
+                base_url=f"http://test/plugins/{self.name}/",
             ) as client,
             asyncio.TaskGroup() as group,
         ):
@@ -99,7 +101,7 @@ class Provider(RemoteHarness):
 
     async def serve_assignments(self, client: httpx2.AsyncClient) -> None:
         registration = Registration(
-            version=3,
+            version=4,
             worker=uuid7(),
             runtime=self.name,
             harness=self.worker_harness,
@@ -180,9 +182,9 @@ class Provider(RemoteHarness):
             os._exit(CRASH)
 
 
-async def submit(runtime: TanukiRuntime, folder: anyio.Path) -> None:
-    async with runtime.session_factory() as db:
-        started = await runtime.event_store.find_event(db=db, key=f"tanuki.started:{runtime.version}")
+async def submit(tanuki: TanukiContext, folder: anyio.Path) -> None:
+    async with tanuki.session_factory() as db:
+        started = await tanuki.event_store.find_event(db=db, key=f"tanuki.started:{tanuki.version}")
         if started is None:
             raise AssertionError
         await DBOS.get_result_async(workflow_id=f"{started.id}:bots.sync_builtins")
@@ -198,8 +200,8 @@ async def submit(runtime: TanukiRuntime, folder: anyio.Path) -> None:
         email = f"{uuid7()}@example.org"
         await users.create_user(db=db, email=email)
         user = await users.get_user_by_email(db=db, email=email)
-        events = EventSink(db=db, store=runtime.event_store)
-        async with inject(provider=get_bot_conversation, runtime=runtime, events=events) as service:
+        events = EventSink(db=db, store=tanuki.event_store)
+        async with inject(provider=get_bot_conversation, tanuki=tanuki, events=events) as service:
             message = await service.send_message(bot=bot, message=BotMessageCreate(text="write"), user=user)
             reply = await service.send_message(
                 bot=bot, message=BotMessageCreate(text="follow-up", session_id=message.session_id), user=user
@@ -209,7 +211,7 @@ async def submit(runtime: TanukiRuntime, folder: anyio.Path) -> None:
 
 
 async def run(folder: anyio.Path, phase: str) -> None:
-    tanuki = Tanuki(
+    application = Tanuki(
         settings=TanukiSettings(
             database_url=os.environ["TANUKI_CHECK_DATABASE_URL"],
             version=uuid7().hex,
@@ -217,28 +219,32 @@ async def run(folder: anyio.Path, phase: str) -> None:
         )
     )
     provider = Provider(folder=folder, phase=phase)
-    tanuki.register(plugin=provider)
-    app = tanuki.api()
+    application.register(plugin=provider)
+    app = application.api()
 
     async with app.router.lifespan_context(app):
-        runtime = provider.runtime
+        tanuki = provider.started
         if phase != "resume":
-            await submit(runtime=runtime, folder=folder)
+            await submit(tanuki=tanuki, folder=folder)
         if phase not in {"resume", "interrupted"}:
             await asyncio.Event().wait()
             return
 
         message_id, email, reply_id = (await (folder / "message").read_text()).splitlines()
-        async with runtime.session_factory() as db:
+        async with tanuki.session_factory() as db:
             request = await records.find_turn_outcome(
                 db=db, origin_event_id=UUID(message_id), event_types=[BotTurnRequested.type]
             )
             if request is None:
                 raise AssertionError
 
-            await DBOS.get_result_async(workflow_id=f"{request.id}:turns.run_turn")
-            events = EventSink(db=db, store=runtime.event_store)
-            async with inject(provider=get_bot_conversation, runtime=runtime, events=events) as service:
+            turn = f"{request.id}:turns.run_turn"
+            await DBOS.get_result_async(workflow_id=turn)
+            failure = await tanuki.event_store.find_event(db=db, key=f"{HookFailed.type}:{turn}")
+            if failure is not None:
+                await DBOS.get_result_async(workflow_id=f"{failure.id}:turns.report_failed_turn")
+            events = EventSink(db=db, store=tanuki.event_store)
+            async with inject(provider=get_bot_conversation, tanuki=tanuki, events=events) as service:
                 detail = await service.read_message(
                     bot=await bots.get_bot(db=db, name="geppetto"),
                     message_id=UUID(message_id),
@@ -253,7 +259,7 @@ async def run(folder: anyio.Path, phase: str) -> None:
                 raise AssertionError(reply)
             await (folder / "status").write_text(detail.status)
             operation = (await (folder / "writes").read_text()).splitlines()[0]
-            written = await runtime.event_store.find_event(db=db, key=operation)
+            written = await tanuki.event_store.find_event(db=db, key=operation)
             await (folder / "recorded").write_text(str(isinstance(written, Written)))
 
 

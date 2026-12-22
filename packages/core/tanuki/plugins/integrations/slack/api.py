@@ -14,7 +14,6 @@ from slack_sdk.web.async_slack_response import AsyncSlackResponse
 
 from tanuki.plugins.integrations.slack.errors import SlackApiCallError, SlackUploadUnconfirmedError
 from tanuki.plugins.integrations.slack.files import describe_size
-from tanuki.plugins.integrations.slack.proto import SlackApiProtocol
 from tanuki.plugins.integrations.slack.schema import (
     SlackAppCreation,
     SlackErrorDetail,
@@ -62,7 +61,7 @@ def hide_file_urls(text: str) -> str:
     return FILE_URL.sub(REDACTED_PATH, text)
 
 
-class SlackApiService(SlackApiProtocol):
+class SlackApiService:
     def __init__(self, client: AsyncWebClient, http: httpx2.AsyncClient) -> None:
         self.client = client
         self.http = http
@@ -76,17 +75,14 @@ class SlackApiService(SlackApiProtocol):
             ],
         )
 
-    @override
     async def rotate_token(self, refresh_token: str) -> SlackTokenRotation:
         data = await _call(request=self.client.tooling_tokens_rotate(refresh_token=refresh_token))
         return _parse(schema=SlackTokenRotation, data=data)
 
-    @override
     async def create_app(self, token: str, manifest: SlackManifest) -> SlackAppCreation:
         request = self.client.apps_manifest_create(token=token, manifest=manifest.model_dump_json())
         return _parse(schema=SlackAppCreation, data=await _call(request=request))
 
-    @override
     async def update_app(self, token: str, app_id: str, manifest: SlackManifest) -> SlackManifestUpdate:
         request = self.client.apps_manifest_update(
             token=token,
@@ -95,11 +91,9 @@ class SlackApiService(SlackApiProtocol):
         )
         return _parse(schema=SlackManifestUpdate, data=await _call(request=request))
 
-    @override
     async def delete_app(self, token: str, app_id: str) -> None:
         await _call(request=self.client.apps_manifest_delete(token=token, app_id=app_id))
 
-    @override
     async def exchange_code(
         self, client_id: str, client_secret: str, code: str, redirect_uri: str
     ) -> SlackInstallation:
@@ -111,7 +105,6 @@ class SlackApiService(SlackApiProtocol):
         )
         return _parse(schema=SlackInstallation, data=await _call(request=request))
 
-    @override
     async def post_message(self, token: str, channel: str, thread_ts: str | None, text: str) -> str:
         request = self.client.chat_postMessage(
             token=token,
@@ -123,7 +116,6 @@ class SlackApiService(SlackApiProtocol):
         )
         return _parse(schema=SlackPostedMessage, data=await _call(request=request)).ts
 
-    @override
     async def post_ephemeral(
         self, token: str, channel: str, user: str, thread_ts: str | None, text: str
     ) -> None:
@@ -136,21 +128,17 @@ class SlackApiService(SlackApiProtocol):
         )
         await _call(request=request)
 
-    @override
     async def read_member(self, token: str, user_id: str) -> SlackMemberDetail:
         request = self.client.users_info(token=token, user=user_id)
         return _parse(schema=SlackMemberDetail, data=await _call(request=request))
 
-    @override
     async def read_file_info(self, token: str, file_id: str) -> SlackFile:
         request = self.client.files_info(token=token, file=file_id)
         return _parse(schema=SlackFileInfo, data=await _call(request=request)).file
 
-    @override
     async def set_icon(self, token: str, app_id: str, image: bytes) -> None:
         await _call(request=self.client.apps_icon_set(token=token, app_id=app_id, file=image))
 
-    @override
     async def upload_file(
         self,
         *,
@@ -190,7 +178,6 @@ class SlackApiService(SlackApiProtocol):
 
         return uploaded.files[0]
 
-    @override
     async def download_file(self, token: str, url: str, limit: int) -> bytes:
         try:
             location = urlsplit(url)
@@ -237,22 +224,18 @@ class SlackApiService(SlackApiProtocol):
 
         return bytes(body)
 
-    @override
     async def set_status(self, token: str, channel: str, thread_ts: str, status: str) -> None:
         request = self.client.assistant_threads_setStatus(
             token=token, channel_id=channel, thread_ts=thread_ts, status=status
         )
         await _call(request=request)
 
-    @override
     async def add_reaction(self, token: str, channel: str, ts: str, name: str) -> None:
         await _call(request=self.client.reactions_add(token=token, channel=channel, timestamp=ts, name=name))
 
-    @override
     async def read_history(self, token: str, channel: str) -> None:
         await _call(request=self.client.conversations_history(token=token, channel=channel, limit=1))
 
-    @override
     async def list_replies(
         self, token: str, channel: str, ts: str, oldest: str | None, latest: str
     ) -> list[SlackThreadMessage]:
