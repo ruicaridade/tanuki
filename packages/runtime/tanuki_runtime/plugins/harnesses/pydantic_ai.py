@@ -179,6 +179,9 @@ class Steering(AbstractCapability[None]):
     async def after_node_run(
         self, ctx: RunContext[None], *, node: AgentNode[None], result: NodeResult[None]
     ) -> NodeResult[None]:
+        if not isinstance(result, ModelRequestNode):
+            return result
+
         receipt = await self.channel.send(kind="steer")
         if receipt.steering:
             ctx.enqueue(*receipt.steering)

@@ -10,7 +10,7 @@ from tanuki.models.bot import Bot
 from tanuki.plugins.integrations.slack import queries as slack
 from tanuki.plugins.integrations.slack.api import SlackApiService
 from tanuki.plugins.integrations.slack.defaults import CHANNEL_FIELD, TEAM_FIELD
-from tanuki.plugins.integrations.slack.errors import SlackApiCallError
+from tanuki.plugins.integrations.slack.errors import SlackApiCallError, SlackRefusedError
 from tanuki.plugins.integrations.slack.events import (
     PLUGIN_NAME,
     SlackMessageReceived,
@@ -183,7 +183,7 @@ class SlackConversations:
             member = await self.api.read_member(
                 token=self.installations.token(slack_app=reader), user_id=message.user_id
             )
-        except SlackApiCallError as error:
+        except SlackRefusedError as error:
             logger.warning("slack member lookup failed", extra={"reason": error.reason})
             return None
 
