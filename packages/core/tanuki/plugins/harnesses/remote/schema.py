@@ -8,6 +8,15 @@ from tanuki.schema.base import Schema
 from tanuki.schema.harness import HarnessResult
 from tanuki.schema.turn import TurnUsage
 from tanuki_protocol.isolation import Placement
+from tanuki_protocol.runtime import HarnessKind, RuntimeName
+
+type WorkerState = Literal["ready", "draining", "revoked"]
+
+
+class RuntimeProfile(Schema):
+    name: RuntimeName
+    harness: HarnessKind
+    resumable: bool
 
 
 class RuntimePool(Schema):
@@ -30,7 +39,7 @@ class Progress(Schema):
 
 
 class WorkerUpdate(Schema):
-    state: Literal["ready", "draining", "revoked"]
+    state: WorkerState
 
 
 class WorkerDetail(WorkerUpdate):

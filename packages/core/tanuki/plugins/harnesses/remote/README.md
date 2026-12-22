@@ -27,6 +27,19 @@ Core reads and writes workspace files for tools such as Slack file sharing and D
 
 A file can be up to 100 MB. Allow bodies of that size on the worker routes in your ingress. The worker refuses paths and symbolic links that lead outside the workspace.
 
+## Code
+
+| Module | Responsibility |
+| --- | --- |
+| `plugin.py` | Configures the runtime and follows one turn from dispatch to result. |
+| `router.py` | Checks worker credentials and turns HTTP requests into calls on the classes below. |
+| `dispatcher.py` | Knows the workers and matches them to waiting turns. Handles draining and revoking. |
+| `lease.py` | Joins one turn to one worker: its credential, assignment, inbox, files and approval wait. |
+| `turn.py` | Assigns the turn and answers the worker's events until it finishes. |
+| `calls.py` | Answers the worker's MCP requests, waiting for approvals. |
+| `record.py` | Saves the turn's progress and restores it after an interruption. |
+| `receipts.py` | Recognizes repeated events, so each one takes effect once. |
+
 ## Recovery
 
 Core serializes callbacks in the original turn workflow. Retry interrupted event submissions with the same sequence and payload. Core deduplicates steering and MCP calls within an assignment and retains the last 256 completion acknowledgements in memory.

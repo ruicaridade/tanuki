@@ -1,5 +1,6 @@
 from collections.abc import Awaitable, Callable
 from contextvars import ContextVar
+from dataclasses import dataclass
 from uuid import UUID, uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +11,12 @@ from tanuki.queries import control
 
 type Commit = Callable[[], Awaitable[None]]
 OPERATION: ContextVar[UUID | None] = ContextVar("operation", default=None)
+
+
+@dataclass(frozen=True, kw_only=True)
+class JournalMark:
+    position: int
+    pending: tuple[str, ...]
 
 
 class Journal:
@@ -36,6 +43,13 @@ class Journal:
         ordered = sorted((int(step.partition(":")[0]), step) for step in self.steps)
         self.pending = [step for index, step in ordered if index > position]
         self.position = max(position, *(index for index, _ in ordered))
+
+    def mark(self) -> JournalMark:
+        return JournalMark(position=self.position, pending=tuple(self.pending))
+
+    def rewind(self, mark: JournalMark) -> None:
+        self.position = mark.position
+        self.pending = [*mark.pending]
 
     def replay(self, name: str) -> str | None:
         step = next((step for step in self.pending if step.partition(":")[2] == name), None)
