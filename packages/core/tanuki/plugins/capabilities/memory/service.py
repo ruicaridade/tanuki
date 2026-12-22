@@ -1,6 +1,5 @@
 from collections.abc import Sequence
 from contextlib import aclosing
-from typing import override
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -9,7 +8,7 @@ from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
 from tanuki.models.bot import Bot
 from tanuki.plugins.capabilities.memory import queries
 from tanuki.plugins.capabilities.memory.errors import ConversationNotFoundError
-from tanuki.plugins.capabilities.memory.proto import MemoryRecallProtocol, SnapshotReaderProtocol
+from tanuki.plugins.capabilities.memory.reader import SnapshotReader
 from tanuki.plugins.capabilities.memory.schema import (
     ReactionDetail,
     TranscriptExcerpt,
@@ -22,10 +21,8 @@ from tanuki.schema.harness import HarnessMessage
 MAX_TEXT = 200_000
 
 
-class MemoryService(MemoryRecallProtocol):
-    def __init__(
-        self, db: AsyncSession, recall_tools: frozenset[str], reader: SnapshotReaderProtocol
-    ) -> None:
+class MemoryService:
+    def __init__(self, db: AsyncSession, recall_tools: frozenset[str], reader: SnapshotReader) -> None:
         self.db = db
         self.recall_tools = recall_tools
         self.reader = reader
@@ -53,7 +50,6 @@ class MemoryService(MemoryRecallProtocol):
             entries=[(message.role, self._render(message=message), message.raw) for message in messages],
         )
 
-    @override
     async def query(self, bot: Bot, memory_actor_id: str, query: MemoryQuery) -> MemoryResult:
         records = queries.list_snapshot_rows(
             db=self.db, bot_id=bot.id, memory_actor_ids=_visible(memory_actor_id=memory_actor_id), query=query
@@ -61,7 +57,6 @@ class MemoryService(MemoryRecallProtocol):
         async with aclosing(records):
             return await self.reader.read(query=query, records=records)
 
-    @override
     async def search(self, bot: Bot, memory_actor_id: str, query: str, limit: int) -> list[TranscriptMatch]:
         rows = await queries.list_memory_matches(
             db=self.db,
@@ -83,7 +78,6 @@ class MemoryService(MemoryRecallProtocol):
             for message_id, session_id, position, role, occurred_at, excerpt in rows
         ]
 
-    @override
     async def read(
         self, bot: Bot, memory_actor_id: str, session_id: str, start: int, count: int
     ) -> TranscriptExcerpt:

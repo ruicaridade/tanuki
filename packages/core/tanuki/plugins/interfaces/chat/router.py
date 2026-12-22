@@ -12,7 +12,6 @@ from tanuki.lib.dependencies import (
     UsableBot,
 )
 from tanuki.lib.state import Database, EventSinkDep
-from tanuki.plugins.interfaces.chat.proto import ChatProtocol
 from tanuki.plugins.interfaces.chat.schema import (
     ChatMessageCreate,
     ThreadDetail,
@@ -30,11 +29,11 @@ async def get_chat(
     access: AccessDep,
     conversation: BotConversationDep,
     events: EventSinkDep,
-) -> ChatProtocol:
+) -> ChatService:
     return ChatService(db=db, bots=bots, access=access, conversation=conversation, events=events)
 
 
-ChatDep = Annotated[ChatProtocol, Depends(get_chat)]
+ChatDep = Annotated[ChatService, Depends(get_chat)]
 
 
 @router.get("/threads/settled-count")

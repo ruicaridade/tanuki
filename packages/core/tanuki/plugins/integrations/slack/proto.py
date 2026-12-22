@@ -11,21 +11,12 @@ from tanuki.plugins.integrations.slack.events import (
 )
 from tanuki.plugins.integrations.slack.models import SlackWorkspace
 from tanuki.plugins.integrations.slack.schema import (
-    SlackAppCreation,
     SlackAppDetail,
     SlackEnvelope,
     SlackEventCallback,
-    SlackFile,
     SlackFileCreate,
     SlackFileSharedDetail,
-    SlackInstallation,
-    SlackManifest,
-    SlackManifestUpdate,
-    SlackMemberDetail,
-    SlackThreadMessage,
-    SlackTokenRotation,
     SlackUnsavedFile,
-    SlackUploadedFile,
     SlackWorkspaceCreate,
 )
 from tanuki.proto import WorkspaceFiles
@@ -34,73 +25,6 @@ from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.events.base import Event
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionFilter
 from tanuki.schema.turn import TurnInput
-
-
-class SlackApiProtocol(Protocol):
-    @abstractmethod
-    async def rotate_token(self, refresh_token: str) -> SlackTokenRotation: ...
-
-    @abstractmethod
-    async def create_app(self, token: str, manifest: SlackManifest) -> SlackAppCreation: ...
-
-    @abstractmethod
-    async def update_app(self, token: str, app_id: str, manifest: SlackManifest) -> SlackManifestUpdate: ...
-
-    @abstractmethod
-    async def delete_app(self, token: str, app_id: str) -> None: ...
-
-    @abstractmethod
-    async def exchange_code(
-        self, client_id: str, client_secret: str, code: str, redirect_uri: str
-    ) -> SlackInstallation: ...
-
-    @abstractmethod
-    async def post_message(self, token: str, channel: str, thread_ts: str | None, text: str) -> str: ...
-
-    @abstractmethod
-    async def post_ephemeral(
-        self, token: str, channel: str, user: str, thread_ts: str | None, text: str
-    ) -> None: ...
-
-    @abstractmethod
-    async def read_member(self, token: str, user_id: str) -> SlackMemberDetail: ...
-
-    @abstractmethod
-    async def set_icon(self, token: str, app_id: str, image: bytes) -> None: ...
-
-    @abstractmethod
-    async def upload_file(
-        self,
-        *,
-        token: str,
-        channel: str,
-        thread_ts: str | None,
-        content: bytes,
-        filename: str,
-        title: str,
-        comment: str | None = None,
-        alt_text: str | None = None,
-    ) -> SlackUploadedFile: ...
-
-    @abstractmethod
-    async def download_file(self, token: str, url: str, limit: int) -> bytes: ...
-
-    @abstractmethod
-    async def read_file_info(self, token: str, file_id: str) -> SlackFile: ...
-
-    @abstractmethod
-    async def set_status(self, token: str, channel: str, thread_ts: str, status: str) -> None: ...
-
-    @abstractmethod
-    async def add_reaction(self, token: str, channel: str, ts: str, name: str) -> None: ...
-
-    @abstractmethod
-    async def read_history(self, token: str, channel: str) -> None: ...
-
-    @abstractmethod
-    async def list_replies(
-        self, token: str, channel: str, ts: str, oldest: str | None, latest: str
-    ) -> list[SlackThreadMessage]: ...
 
 
 class SlackWorkspaceProtocol(Protocol):

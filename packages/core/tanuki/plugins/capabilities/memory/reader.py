@@ -2,11 +2,9 @@ import asyncio
 import sys
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import override
 
 from pydantic import ValidationError
 
-from tanuki.plugins.capabilities.memory.proto import SnapshotReaderProtocol
 from tanuki.plugins.capabilities.memory.snapshot import (
     SNAPSHOT_BYTES,
     MemoryQuery,
@@ -19,11 +17,10 @@ WORKER = Path(__file__).with_name("snapshot.py")
 TIMEOUT = 12
 
 
-class SnapshotReader(SnapshotReaderProtocol):
+class SnapshotReader:
     def __init__(self, concurrency: int = 2) -> None:
         self.slots = asyncio.Semaphore(concurrency)
 
-    @override
     async def read(
         self, *, query: MemoryQuery, records: AsyncIterator[MessageRow | ReactionRow]
     ) -> MemoryResult:

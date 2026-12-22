@@ -1,5 +1,4 @@
 from datetime import UTC, datetime, timedelta
-from typing import override
 from uuid import UUID, uuid7
 from zoneinfo import ZoneInfo
 
@@ -18,7 +17,6 @@ from tanuki.plugins.automation.schedules.events import (
     WakeRequested,
     trigger_key,
 )
-from tanuki.plugins.automation.schedules.proto import WorkflowScheduleProtocol
 from tanuki.plugins.automation.schedules.schema import (
     ScheduleCreate,
     ScheduleDetail,
@@ -32,7 +30,7 @@ from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.subscription import SubscriptionOrigin
 
 
-class WorkflowScheduleService(WorkflowScheduleProtocol):
+class WorkflowScheduleService:
     def __init__(
         self,
         db: AsyncSession,
@@ -50,7 +48,6 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
         self.scheduler = scheduler
         self.review_timers = review_timers
 
-    @override
     async def create(
         self,
         bot: Bot,
@@ -82,7 +79,6 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
             subscription_id=subscription.id, next_run=draft.next_after(after=subscription.created_at)
         )
 
-    @override
     async def list_schedules(self, bot_id: UUID | None = None) -> list[Schedule]:
         active = await queries.list_active_subscriptions(
             db=self.db, event_type=ScheduleTriggered.type, now=utc_now(), bot_id=bot_id
@@ -101,7 +97,6 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
             )
         return schedules
 
-    @override
     async def start(self, bot_id: UUID, subscription_id: UUID) -> None:
         subscription = await self._find(subscription_id=subscription_id)
         if subscription is None:
@@ -119,7 +114,6 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
             delay=max(timedelta(), timing.run_at - utc_now()),
         )
 
-    @override
     async def wake(self, subscription_id: UUID, at: datetime) -> None:
         subscription = await self._find(subscription_id=subscription_id)
         if subscription is None:
@@ -128,12 +122,10 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
         if timing.run_at == at:
             await self._trigger(subscription=subscription, timing=timing, at=at.astimezone(UTC), manual=False)
 
-    @override
     async def sync_bot(self, bot_id: UUID) -> None:
         schedules = await self.list_schedules(bot_id=bot_id)
         await self.scheduler.reconcile(schedules=schedules, prefix=bot_prefix(bot_id=bot_id))
 
-    @override
     async def fire(self, name: str, at: datetime) -> None:
         subscription = await self._find(subscription_id=UUID(name.rsplit(":", 1)[-1]))
         if subscription is None:
@@ -146,7 +138,6 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
 
         await self._trigger(subscription=subscription, timing=timing, at=at.astimezone(UTC), manual=False)
 
-    @override
     async def run_now(self, bot: Bot, subscription_id: UUID) -> ScheduleRunDetail:
         subscription = await self._find(subscription_id=subscription_id)
         if subscription is None or subscription.bot_id != bot.id:
@@ -155,7 +146,6 @@ class WorkflowScheduleService(WorkflowScheduleProtocol):
         timing = ScheduleTiming.from_filter(event_filter=subscription.filter)
         return await self._trigger(subscription=subscription, timing=timing, at=utc_now(), manual=True)
 
-    @override
     async def can_run(self, bot: Bot, subscription_id: UUID) -> bool:
         subscription = await self._find(subscription_id=subscription_id)
         if subscription is None or subscription.bot_id != bot.id:

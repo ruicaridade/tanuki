@@ -8,6 +8,7 @@ from tanuki.lib.plugin import ReplyChannel, WorkflowAction
 from tanuki.lib.registry import PluginRegistry
 from tanuki.models.subscription import Subscription
 from tanuki.plugins.automation.workflows import queries, results, triggers
+from tanuki.plugins.automation.workflows.code import SandboxExecutor
 from tanuki.plugins.automation.workflows.events import (
     ActionRequested,
     NotificationDelivered,
@@ -16,7 +17,6 @@ from tanuki.plugins.automation.workflows.events import (
     StepSkipped,
 )
 from tanuki.plugins.automation.workflows.models import WorkflowDefinition
-from tanuki.plugins.automation.workflows.proto import WorkflowCodeProtocol
 from tanuki.plugins.automation.workflows.schema import AgentStep, CodeStep, OutputStep, WorkflowGraph
 from tanuki.plugins.automation.workflows.source import WorkflowSource
 from tanuki.proto import BotAccessProtocol, IdentityProtocol
@@ -415,7 +415,7 @@ async def run_code(
     access: BotAccessProtocol,
     identities: IdentityProtocol,
     plugins: PluginRegistry,
-    code: WorkflowCodeProtocol,
+    code: SandboxExecutor,
 ) -> None:
     action = await _prepare(event=event, context=context, access=access)
     if not action or not isinstance(action.target, CodeStep):

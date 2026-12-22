@@ -1,5 +1,4 @@
 from datetime import timedelta
-from typing import override
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,7 +9,6 @@ from tanuki.lib.registry import PluginRegistry
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
 from tanuki.plugins.interfaces.activity import queries
-from tanuki.plugins.interfaces.activity.proto import ActivityProtocol
 from tanuki.plugins.interfaces.activity.schema import (
     EventListItem,
     TurnListItem,
@@ -24,7 +22,7 @@ from tanuki.schema.access import BotAccessLevel
 PAGE_SIZE = 40
 
 
-class ActivityService(ActivityProtocol):
+class ActivityService:
     def __init__(
         self,
         *,
@@ -48,7 +46,6 @@ class ActivityService(ActivityProtocol):
             str(bot.id) for bot, _ in await self._visible(user=user) if bot_id is None or bot.id == bot_id
         ]
 
-    @override
     async def events(self, user: User, bot_id: UUID | None, before: UUID | None) -> list[EventListItem]:
         identifiers = await self._identifiers(user=user, bot_id=bot_id)
         rows = await queries.list_events(
@@ -81,14 +78,12 @@ class ActivityService(ActivityProtocol):
             editable=[identifier for identifier, level in visible if level != BotAccessLevel.USE],
         )
 
-    @override
     async def usage(self, user: User, bot_id: UUID | None, days: int) -> UsageDetail:
         scope = await self._turn_scope(user=user, bot_id=bot_id, days=days)
         rows = await queries.list_usage(db=self.db, scope=scope)
         total, *bots = [UsageListItem.model_validate(row) for row in rows]
         return UsageDetail(total=total, bots=bots)
 
-    @override
     async def turns(
         self, user: User, bot_id: UUID | None, before: UUID | None, days: int | None = None
     ) -> list[TurnListItem]:

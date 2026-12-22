@@ -29,7 +29,6 @@ from tanuki.plugins.integrations.linear.events import (
     LinearIssueCreated,
     LinearIssueUpdated,
 )
-from tanuki.plugins.integrations.linear.proto import LinearIssuesProtocol
 from tanuki.plugins.integrations.linear.router import avatar_path, create_router
 from tanuki.plugins.integrations.linear.schema import (
     PLUGIN_NAME,
@@ -97,20 +96,20 @@ async def get_linear_target(
 LinearTargetDep = Annotated[tuple[Bot, LinearConnection], Depends(get_linear_target)]
 
 
-async def get_linear_issues(tokens: LinearTokensDep, target: LinearTargetDep) -> LinearIssuesProtocol:
+async def get_linear_issues(tokens: LinearTokensDep, target: LinearTargetDep) -> LinearGraphqlIssues:
     _, connection = target
     return LinearGraphqlIssues(
         client=tokens.client, access=linear_access(tokens=tokens, connection=connection, write=True)
     )
 
 
-LinearIssuesDep = Annotated[LinearIssuesProtocol, Depends(get_linear_issues)]
+LinearIssuesDep = Annotated[LinearGraphqlIssues, Depends(get_linear_issues)]
 
 
 COMMENT = next(item for item in LinearTool.permissions if item.name == "comment_on_linear_issue")
 
 
-def issue_binding(connection: LinearConnection, issues: LinearIssuesProtocol) -> ToolBinding:
+def issue_binding(connection: LinearConnection, issues: LinearGraphqlIssues) -> ToolBinding:
     teams = connection.bot_settings.teams
     return ToolBinding(
         resource=ResourceRule(

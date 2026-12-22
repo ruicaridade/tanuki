@@ -1,12 +1,12 @@
 from typing import ClassVar
 
-from tanuki.plugins.automation.schedules.proto import WorkflowScheduleProtocol
 from tanuki.plugins.automation.schedules.schema import (
     ScheduleCreate,
     ScheduleDetail,
     ScheduleRunCreate,
     ScheduleRunDetail,
 )
+from tanuki.plugins.automation.schedules.service import WorkflowScheduleService
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.subscription import SubscriptionOrigin
 from tanuki.tools.base import Tool, ToolContext, tool
@@ -16,7 +16,7 @@ class ScheduleTool(Tool):
     plugin: ClassVar[str] = "schedules"
     external_write = False
 
-    def __init__(self, schedules: WorkflowScheduleProtocol) -> None:
+    def __init__(self, schedules: WorkflowScheduleService) -> None:
         self.schedules = schedules
 
     @tool(

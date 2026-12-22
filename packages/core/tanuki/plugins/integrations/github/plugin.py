@@ -36,7 +36,6 @@ from tanuki.plugins.integrations.github.events import (
     GithubPullRequestOpened,
     GithubReviewSubmitted,
 )
-from tanuki.plugins.integrations.github.proto import GithubSetupProtocol, GithubWriteProtocol
 from tanuki.plugins.integrations.github.receipts import GithubReceipts
 from tanuki.plugins.integrations.github.router import create_router
 from tanuki.plugins.integrations.github.schema import (
@@ -83,7 +82,7 @@ async def get_github(api: GithubApiDep, events: EventSinkDep, target: GithubTarg
     return GithubService(api=api, connection=connection, bot=bot, events=events)
 
 
-GithubWriteDep = Annotated[GithubWriteProtocol, Depends(get_github)]
+GithubWriteDep = Annotated[GithubService, Depends(get_github)]
 
 
 COMMENT = ToolPermission(
@@ -229,7 +228,7 @@ class GithubPlugin(IntegrationAction[GithubCredential, GithubConnectionSettings,
             draft=GithubCommentPost(repository=repository, number=int(number), body=delivery.text),
         )
 
-    def writer(self, service: GithubWriteProtocol) -> McpServer:
+    def writer(self, service: GithubService) -> McpServer:
         if self.settings.mcp_url is None:
             raise GatewayError("GitHub MCP is disabled")
         return McpServer(
@@ -358,7 +357,7 @@ class GithubPlugin(IntegrationAction[GithubCredential, GithubConnectionSettings,
 
     def setup(
         self, api: GithubApiDep, connections: ConnectionDep, registry: BotRegistryDep
-    ) -> GithubSetupProtocol:
+    ) -> GithubSetupService:
         settings = self.tanuki.settings
         return GithubSetupService(
             api=api,

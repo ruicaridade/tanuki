@@ -1,10 +1,7 @@
 from abc import abstractmethod
 from typing import Protocol
-from uuid import UUID
 
 from tanuki.lib.plugin import ResourceFact
-from tanuki.models.bot import Bot
-from tanuki.plugins.integrations.google_drive.events import GoogleDriveChange, GoogleDriveNotificationReceived
 from tanuki.plugins.integrations.google_drive.schema import (
     GoogleDocCreate,
     GoogleDriveCommentCreate,
@@ -20,14 +17,11 @@ from tanuki.plugins.integrations.google_drive.schema import (
     GoogleDriveFileUpload,
     GoogleDriveSearch,
     GoogleDriveSearchDetail,
-    GoogleDriveWatchListItem,
     GoogleSharedDriveListItem,
     WordEdit,
     WordEditDetail,
 )
 from tanuki.proto import WorkspaceFiles
-from tanuki.schema.subscription import SubscriptionFilter
-from tanuki.schema.turn import TurnInput
 
 
 class GoogleDriveReadProtocol(Protocol):
@@ -73,20 +67,3 @@ class GoogleDriveWriteProtocol(Protocol):
 
     @abstractmethod
     async def add_comment(self, comment: GoogleDriveCommentCreate) -> GoogleDriveCommentDetail: ...
-
-
-class GoogleDriveWatchProtocol(Protocol):
-    @abstractmethod
-    async def status(self, bot: Bot) -> list[GoogleDriveWatchListItem]: ...
-
-    @abstractmethod
-    async def check(self, bot: Bot, event_filter: SubscriptionFilter, event_type: str) -> str | None: ...
-
-    @abstractmethod
-    async def synchronize(self, connection_id: UUID) -> None: ...
-
-    @abstractmethod
-    async def dispatch(self, notification: GoogleDriveNotificationReceived) -> None: ...
-
-    @abstractmethod
-    async def compose(self, bot: Bot, event: GoogleDriveChange) -> TurnInput | None: ...

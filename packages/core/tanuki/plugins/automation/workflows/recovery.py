@@ -50,7 +50,6 @@ from tanuki.plugins.automation.workflows.events import (
     VerificationRequested,
     WorkflowActivated,
 )
-from tanuki.plugins.automation.workflows.proto import WorkflowProtocol
 from tanuki.plugins.automation.workflows.schema import (
     MAX_SCENARIO_FIELDS,
     AcceptanceCases,
@@ -60,6 +59,7 @@ from tanuki.plugins.automation.workflows.schema import (
     ExpectedEffect,
     SimulationCreate,
 )
+from tanuki.plugins.automation.workflows.service import WorkflowService
 from tanuki.plugins.automation.workflows.simulation import simulate
 from tanuki.proto import BotAccessProtocol, SubscriptionManageProtocol
 from tanuki.queries.bot import find_bot_by_id
@@ -488,7 +488,7 @@ class RecoveryHooks(Hooks):
         self,
         context: HookContext,
         subscriptions: SubscriptionManageProtocol,
-        workflows: WorkflowProtocol,
+        workflows: WorkflowService,
         item: Incident,
     ) -> None:
         if item.cost >= self.repair_budget:
@@ -827,7 +827,7 @@ class RecoveryHooks(Hooks):
         self,
         context: HookContext,
         item: Incident,
-        workflows: WorkflowProtocol,
+        workflows: WorkflowService,
         subscriptions: SubscriptionManageProtocol,
     ) -> None:
         bot = await find_bot_by_id(db=context.db, bot_id=item.bot_id)

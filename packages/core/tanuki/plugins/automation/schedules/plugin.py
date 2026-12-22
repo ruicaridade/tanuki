@@ -19,9 +19,9 @@ from tanuki.plugins.automation.schedules.events import (
     TimerReviewRequested,
     WakeRequested,
 )
-from tanuki.plugins.automation.schedules.proto import WorkflowScheduleProtocol
 from tanuki.plugins.automation.schedules.router import router
 from tanuki.plugins.automation.schedules.schema import SCHEDULE_PREFIX, ScheduleTiming, bot_prefix
+from tanuki.plugins.automation.schedules.service import WorkflowScheduleService
 from tanuki.plugins.automation.schedules.tools import ScheduleTool
 from tanuki.schema.access import TurnInitiator
 from tanuki.schema.events.base import Event
@@ -44,7 +44,7 @@ class SchedulesPlugin(Observer, TurnSource):
     )
     supports_external_delivery: ClassVar[bool] = True
 
-    def _schedules(self, db: AsyncSession) -> AbstractAsyncContextManager[WorkflowScheduleProtocol]:
+    def _schedules(self, db: AsyncSession) -> AbstractAsyncContextManager[WorkflowScheduleService]:
         events = EventSink(db=db, store=self.tanuki.event_store)
         return self.inject(provider=get_schedules, events=events)
 

@@ -11,12 +11,11 @@ from tanuki.lib.dependencies import (
 from tanuki.lib.state import Database, EventSinkDep, PluginContextDep
 from tanuki.plugins.automation.workflows.code import SandboxExecutor
 from tanuki.plugins.automation.workflows.errors import WorkflowsUnavailableError
-from tanuki.plugins.automation.workflows.proto import WorkflowCodeProtocol, WorkflowProtocol
 from tanuki.plugins.automation.workflows.service import WorkflowService
 from tanuki.plugins.automation.workflows.source import WorkflowSource
 
 
-async def get_workflow_code(tanuki: PluginContextDep) -> WorkflowCodeProtocol:
+async def get_workflow_code(tanuki: PluginContextDep) -> SandboxExecutor:
     source = tanuki.plugin_registry.plugins.get(WorkflowSource.name)
     if not isinstance(source, WorkflowSource):
         raise WorkflowsUnavailableError()
@@ -24,7 +23,7 @@ async def get_workflow_code(tanuki: PluginContextDep) -> WorkflowCodeProtocol:
     return SandboxExecutor(runners=source.runners, sandbox=tanuki.plugin_registry.sandbox)
 
 
-WorkflowCodeDep = Annotated[WorkflowCodeProtocol, Depends(get_workflow_code)]
+WorkflowCodeDep = Annotated[SandboxExecutor, Depends(get_workflow_code)]
 
 
 async def get_workflows(
@@ -37,7 +36,7 @@ async def get_workflows(
     access: AccessDep,
     identities: IdentityDep,
     subscriptions: SubscriptionDep,
-) -> WorkflowProtocol:
+) -> WorkflowService:
     return WorkflowService(
         code=code,
         db=db,
@@ -50,4 +49,4 @@ async def get_workflows(
     )
 
 
-WorkflowDep = Annotated[WorkflowProtocol, Depends(get_workflows)]
+WorkflowDep = Annotated[WorkflowService, Depends(get_workflows)]

@@ -1,12 +1,10 @@
 from http import HTTPStatus
-from typing import override
 from urllib.parse import urlsplit
 
 from aiohttp import ClientError, ClientResponse, ClientSession
 from pydantic import ValidationError
 
 from tanuki.plugins.capabilities.skill_packages.errors import PackageImportError, PackageUnavailableError
-from tanuki.plugins.capabilities.skill_packages.proto import PackageSourceProtocol
 from tanuki.plugins.capabilities.skill_packages.schema import GithubRelease, RepositoryCommit
 
 API = "https://api.github.com/repos"
@@ -35,7 +33,7 @@ async def _read(response: ClientResponse, limit: int) -> bytes:
     return bytes(content)
 
 
-class GithubSource(PackageSourceProtocol):
+class GithubSource:
     def __init__(self, client: ClientSession) -> None:
         self.client = client
 
@@ -57,7 +55,6 @@ class GithubSource(PackageSourceProtocol):
                 "Could not reach GitHub. The next automatic check will retry."
             ) from None
 
-    @override
     async def head(self, repository: str, token: str | None, releases_only: bool) -> tuple[str, str | None]:
         tag = None
         try:
@@ -73,7 +70,6 @@ class GithubSource(PackageSourceProtocol):
         except ValidationError:
             raise PackageImportError("GitHub did not return a valid release or commit.") from None
 
-    @override
     async def archive(self, repository: str, revision: str, token: str | None) -> bytes:
         return await self._fetch(
             url=f"{API}/{repository}/zipball/{revision}", token=token, limit=ARCHIVE_LIMIT

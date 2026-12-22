@@ -67,11 +67,7 @@ from tanuki.plugins.integrations.google_drive.notifications import (
     notifications,
 )
 from tanuki.plugins.integrations.google_drive.pdf import PDF_LOGGER
-from tanuki.plugins.integrations.google_drive.proto import (
-    GoogleDriveReadProtocol,
-    GoogleDriveWatchProtocol,
-    GoogleDriveWriteProtocol,
-)
+from tanuki.plugins.integrations.google_drive.proto import GoogleDriveReadProtocol, GoogleDriveWriteProtocol
 from tanuki.plugins.integrations.google_drive.schema import (
     PLUGIN_NAME,
     GoogleDocCreate,
@@ -165,7 +161,7 @@ def drive_binding(
 
 async def get_watches(
     tanuki: PluginContextDep, resources: DriveResourcesDep, db: Database, events: EventSinkDep
-) -> GoogleDriveWatchProtocol:
+) -> GoogleDriveWatchService:
     secrets = SecretSeal(key=tanuki.settings.secret_key)
 
     def client(connection: Connection) -> GoogleWorkspaceClient:
@@ -176,7 +172,7 @@ async def get_watches(
     return GoogleDriveWatchService(db=db, events=events, client=client)
 
 
-WatchesDep = Annotated[GoogleDriveWatchProtocol, Depends(get_watches)]
+WatchesDep = Annotated[GoogleDriveWatchService, Depends(get_watches)]
 
 
 class GoogleDrivePlugin(
@@ -374,7 +370,7 @@ class GoogleDrivePlugin(
                 tools.append(GoogleDriveWatchTool(watches=watches))
                 yield turn
 
-    def _watches(self, db: AsyncSession) -> AbstractAsyncContextManager[GoogleDriveWatchProtocol]:
+    def _watches(self, db: AsyncSession) -> AbstractAsyncContextManager[GoogleDriveWatchService]:
         events = EventSink(db=db, store=self.tanuki.event_store)
         return self.inject(provider=get_watches, events=events)
 

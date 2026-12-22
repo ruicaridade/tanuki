@@ -1,6 +1,5 @@
 from collections.abc import Sequence
 from pathlib import Path
-from typing import override
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,13 +12,7 @@ from tanuki.lib.skills import SKILL_NAMES
 from tanuki.lib.steering import Steer, checkpoint_steering
 from tanuki.lib.usage import dispatch_turn
 from tanuki.models.session import BotSession
-from tanuki.proto import (
-    BotAccessProtocol,
-    BotSkillProtocol,
-    BotTurnProtocol,
-    ConnectionResolverProtocol,
-    TurnPluginsProtocol,
-)
+from tanuki.proto import BotAccessProtocol, BotSkillProtocol, ConnectionResolverProtocol, TurnPluginsProtocol
 from tanuki.queries import control
 from tanuki.queries import session as sessions
 from tanuki.schema.control import ControlUpdate
@@ -30,7 +23,7 @@ from tanuki.tools.base import Tool, ToolContext
 from tanuki.tools.toolbox import ToolRegistry
 
 
-class BotTurnService(BotTurnProtocol):
+class BotTurnService:
     def __init__(
         self,
         *,
@@ -56,7 +49,6 @@ class BotTurnService(BotTurnProtocol):
         self.turn_timeout = turn_timeout
         self.request_limit = request_limit
 
-    @override
     async def take_turn(
         self, context: ToolContext, system_context: str | None, text: str, steer: Steer, journal: TurnJournal
     ) -> TurnReply:

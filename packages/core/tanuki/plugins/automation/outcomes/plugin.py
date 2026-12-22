@@ -10,7 +10,6 @@ from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.state import Database
 from tanuki.plugins.automation.outcomes import queries
 from tanuki.plugins.automation.outcomes.events import ExpectationCreated, ObservationRecorded
-from tanuki.plugins.automation.outcomes.proto import OutcomeProtocol
 from tanuki.plugins.automation.outcomes.schema import ObservationCreate
 from tanuki.plugins.automation.outcomes.service import OutcomeService
 from tanuki.plugins.automation.outcomes.tools import OutcomeTool
@@ -20,7 +19,7 @@ from tanuki.schema.workflow import WorkflowReceiptMixin
 from tanuki.tools.base import ToolContext
 
 
-async def get_outcomes(db: Database) -> OutcomeProtocol:
+async def get_outcomes(db: Database) -> OutcomeService:
     return OutcomeService(db=db)
 
 

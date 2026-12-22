@@ -33,18 +33,13 @@ from tanuki.schema.events.bot import (
     BotTurnSkipped,
     TurnOutcome,
 )
-from tanuki.schema.events.tanuki import HookFailed, HookFailureResolved, HookRetryRequested
-from tanuki.schema.health import HealthReport
 from tanuki.schema.identity import UserDetail, VerifiedIdentity
 from tanuki.schema.reaction import Reaction
 from tanuki.schema.skill import BotSkillFileExportDetail, SkillFileVersion, SkillGroup
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionOrigin, SubscriptionTypeListItem
-from tanuki.schema.turn import TurnReply
 
 if TYPE_CHECKING:
-    from tanuki.lib.checkpoints import TurnJournal
     from tanuki.lib.plugin import Observer, Plugin, PluginTurn
-    from tanuki.lib.steering import Steer
     from tanuki.tools.base import ToolContext
 
 
@@ -183,13 +178,6 @@ class TurnPluginsProtocol(Protocol):
     ) -> AbstractAsyncContextManager[tuple[list[Plugin], list[PluginTurn]]]: ...
 
 
-class BotTurnProtocol(Protocol):
-    @abstractmethod
-    async def take_turn(
-        self, context: ToolContext, system_context: str | None, text: str, steer: Steer, journal: TurnJournal
-    ) -> TurnReply: ...
-
-
 class ReplyProtocol[Origin: Event](Protocol):
     @abstractmethod
     async def post_reply(self, turn: BotTurnCompleted, origin: Origin) -> None: ...
@@ -202,28 +190,6 @@ class ReplyProtocol[Origin: Event](Protocol):
 
     @abstractmethod
     async def refuse_access(self, turn: BotTurnSkipped, origin: Origin) -> None: ...
-
-
-class HealthProtocol(Protocol):
-    @abstractmethod
-    async def check_liveness(self) -> HealthReport: ...
-
-    @abstractmethod
-    async def check_readiness(self) -> HealthReport: ...
-
-    @abstractmethod
-    async def check_startup(self) -> HealthReport: ...
-
-
-class ReactionRecoveryProtocol(Protocol):
-    @abstractmethod
-    async def failures(self, before: UUID | None, limit: int) -> list[HookFailed]: ...
-
-    @abstractmethod
-    async def retry(self, failure_id: UUID, user_id: UUID) -> HookRetryRequested: ...
-
-    @abstractmethod
-    async def resolve(self, failure_id: UUID, user_id: UUID) -> HookFailureResolved: ...
 
 
 class BotRegistryProtocol(Protocol):

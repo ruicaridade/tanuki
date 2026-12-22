@@ -1,6 +1,5 @@
 from typing import ClassVar
 
-from tanuki.plugins.automation.outcomes.proto import OutcomeProtocol
 from tanuki.plugins.automation.outcomes.schema import (
     ObservationCreate,
     ObservationDetail,
@@ -8,6 +7,7 @@ from tanuki.plugins.automation.outcomes.schema import (
     OutcomeDetail,
     OutcomeSearch,
 )
+from tanuki.plugins.automation.outcomes.service import OutcomeService
 from tanuki.tools.base import Tool, ToolContext, tool
 
 
@@ -15,7 +15,7 @@ class OutcomeTool(Tool):
     plugin: ClassVar[str] = "outcomes"
     external_write = False
 
-    def __init__(self, outcomes: OutcomeProtocol) -> None:
+    def __init__(self, outcomes: OutcomeService) -> None:
         self.outcomes = outcomes
 
     @tool(

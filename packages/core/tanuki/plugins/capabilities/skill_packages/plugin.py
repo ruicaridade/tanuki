@@ -26,7 +26,6 @@ from tanuki.plugins.capabilities.skill_packages.events import (
     PackageSkillUpdated,
 )
 from tanuki.plugins.capabilities.skill_packages.github import GithubSource
-from tanuki.plugins.capabilities.skill_packages.proto import PackageManagementProtocol, PackageSourceProtocol
 from tanuki.plugins.capabilities.skill_packages.schema import (
     LibraryDetail,
     PackageCreate,
@@ -43,12 +42,12 @@ SYNC = "skill_packages.refresh"
 router = APIRouter(tags=["system skills"])
 
 
-SourceDep = Annotated[PackageSourceProtocol, Depends(resource(kind=GithubSource))]
+SourceDep = Annotated[GithubSource, Depends(resource(kind=GithubSource))]
 
 
 async def get_packages(
     db: Database, tanuki: PluginContextDep, events: EventSinkDep, source: SourceDep
-) -> PackageManagementProtocol:
+) -> PackageService:
     return PackageService(
         db=db,
         events=events,
@@ -58,7 +57,7 @@ async def get_packages(
     )
 
 
-PackagesDep = Annotated[PackageManagementProtocol, Depends(get_packages)]
+PackagesDep = Annotated[PackageService, Depends(get_packages)]
 
 
 @router.get("/packages")

@@ -1,5 +1,4 @@
 from datetime import timedelta
-from typing import override
 from uuid import UUID, uuid7
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -16,6 +15,7 @@ from tanuki.models.user import User
 from tanuki.plugins.automation.workflows import queries, revisions, routing
 from tanuki.plugins.automation.workflows import triggers as signals
 from tanuki.plugins.automation.workflows.capabilities import capabilities
+from tanuki.plugins.automation.workflows.code import SandboxExecutor
 from tanuki.plugins.automation.workflows.errors import InvalidWorkflowError, WorkflowDestinationError
 from tanuki.plugins.automation.workflows.events import (
     ApprovalRequired,
@@ -35,7 +35,6 @@ from tanuki.plugins.automation.workflows.events import (
     WorkflowStateUpdated,
 )
 from tanuki.plugins.automation.workflows.models import WorkflowDefinition
-from tanuki.plugins.automation.workflows.proto import WorkflowCodeProtocol, WorkflowProtocol
 from tanuki.plugins.automation.workflows.schema import (
     Automation,
     NotificationListItem,
@@ -123,13 +122,13 @@ def _check_decisions(
                 raise InvalidWorkflowError(detail="Exercise both sides of each decision condition.")
 
 
-class WorkflowService(WorkflowProtocol):
+class WorkflowService:
     def __init__(
         self,
         *,
         db: AsyncSession,
         plugins: PluginRegistry,
-        code: WorkflowCodeProtocol,
+        code: SandboxExecutor,
         sink: EventSink,
         bots: BotRegistryProtocol,
         access: BotAccessProtocol,
@@ -145,7 +144,6 @@ class WorkflowService(WorkflowProtocol):
         self.identities = identities
         self.subscriptions = subscriptions
 
-    @override
     async def state(
         self, workflow_id: UUID, bot_id: UUID, name: str, change: StateUpdate | None = None
     ) -> StateDetail:
@@ -176,7 +174,6 @@ class WorkflowService(WorkflowProtocol):
         levels = await self.access.levels(bots=bots, user_id=user.id)
         return [(bot, levels[bot.id]) for bot in bots if bot.id in levels]
 
-    @override
     async def authoring(self, bot: Bot, user: User) -> WorkflowAuthoringDetail:
         options = capabilities(registry=self.plugins, admin=self.identities.is_admin(user=user))
         agents = [
@@ -196,7 +193,6 @@ class WorkflowService(WorkflowProtocol):
             workflow_code=options.workflow_code,
         )
 
-    @override
     async def create_for_bot(self, bot: Bot, user: User, plan: WorkflowPlan) -> WorkflowDetail:
         if not plan.graph.direct and plan.graph.roots[0].bot_id != bot.id:
             raise InvalidWorkflowError(detail="Use primary_bot_id for the first agent after the trigger.")
@@ -266,7 +262,6 @@ class WorkflowService(WorkflowProtocol):
             }
         )
 
-    @override
     async def activate_for_bot(self, bot: Bot, user: User, draft_id: UUID) -> WorkflowDetail:
         saved = await queries.find_definition(db=self.db, subscription_id=draft_id, lock=True)
         if (
@@ -325,7 +320,6 @@ class WorkflowService(WorkflowProtocol):
         )
         return await self._save(bot=bot, user=user, draft=draft, origin=SubscriptionOrigin.BOT)
 
-    @override
     async def workflows(self, user: User) -> list[WorkflowDetail]:
         identifiers = [bot.id for bot, level in await self._visible(user=user) if level != BotAccessLevel.USE]
         rows = await queries.list_workflows(db=self.db, bot_ids=identifiers)
@@ -481,7 +475,6 @@ class WorkflowService(WorkflowProtocol):
                 created_by_user_id=subscription.created_by_user_id,
             )
 
-    @override
     async def discard(self, bot: Bot, user: User, draft_id: UUID) -> None:
         item = await queries.find_definition(db=self.db, subscription_id=draft_id, lock=True)
         allowed = {entry.id for entry, level in await self._visible(user=user) if level != BotAccessLevel.USE}
@@ -567,7 +560,6 @@ class WorkflowService(WorkflowProtocol):
 
         return None, SubscriptionOrigin.USER
 
-    @override
     async def apply_revision(
         self, bot: Bot, user: User, workflow_id: UUID, revision_id: UUID, plan: Automation
     ) -> WorkflowDetail:
@@ -588,7 +580,6 @@ class WorkflowService(WorkflowProtocol):
             )
         return saved
 
-    @override
     async def save(self, bot: Bot, user: User, draft: WorkflowSave) -> WorkflowDetail:
         saved = await self._save(bot=bot, user=user, draft=draft, origin=SubscriptionOrigin.USER)
         if draft.replaces:
@@ -729,7 +720,6 @@ class WorkflowService(WorkflowProtocol):
             simulation=preview,
         )
 
-    @override
     async def repair_history(
         self, bot: Bot, user: User, visibility: str, workflow_id: UUID | None
     ) -> RepairHistory:
@@ -771,7 +761,6 @@ class WorkflowService(WorkflowProtocol):
             )
         return RepairHistory(records=records)
 
-    @override
     async def revisions(self, user: User, workflow_id: UUID) -> list[RevisionDetail]:
         revision = await queries.find_revision(db=self.db, workflow_id=workflow_id)
         if not revision or revision.user_id != user.id:
@@ -791,7 +780,6 @@ class WorkflowService(WorkflowProtocol):
             for row in rows
         ]
 
-    @override
     async def approve(self, user: User, workflow_id: UUID, approval_id: UUID) -> None:
         await queries.find_subscription_for_update(db=self.db, subscription_id=workflow_id)
         await queries.find_definition(db=self.db, subscription_id=workflow_id, lock=True)
@@ -825,7 +813,6 @@ class WorkflowService(WorkflowProtocol):
                 occurrences.append(f"{event.incident.occurrence} · {event.incident.failure}")
         return occurrences
 
-    @override
     async def recovery(self, user: User, workflow_id: UUID) -> RecoveryDetail | None:
         identifier = await queries.find_recovery(db=self.db, workflow_id=workflow_id)
         revision = await queries.find_revision(db=self.db, workflow_id=workflow_id)
@@ -860,7 +847,6 @@ class WorkflowService(WorkflowProtocol):
             ],
         )
 
-    @override
     async def health(self, user: User, days: int) -> list[WorkflowHealthListItem]:
         workflows = await self.workflows(user=user)
         identifiers = [
@@ -892,7 +878,6 @@ class WorkflowService(WorkflowProtocol):
             result.append(WorkflowHealthListItem.model_validate({"workflow_id": families[family], **values}))
         return result
 
-    @override
     async def notifications(self, user: User) -> list[NotificationListItem]:
         identifiers = [str(bot.id) for bot, _ in await self._visible(user=user)]
         rows = await queries.list_notifications(

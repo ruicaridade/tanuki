@@ -20,6 +20,7 @@ from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.secrets import SecretSeal
 from tanuki.models.bot import Bot
 from tanuki.plugins.integrations.slack import queries as slack
+from tanuki.plugins.integrations.slack.api import SlackApiService
 from tanuki.plugins.integrations.slack.errors import (
     SlackApiCallError,
     SlackAppMissingError,
@@ -71,7 +72,6 @@ from tanuki.plugins.integrations.slack.files import (
 )
 from tanuki.plugins.integrations.slack.models import SlackApp, SlackWorkspace
 from tanuki.plugins.integrations.slack.proto import (
-    SlackApiProtocol,
     SlackAppSyncProtocol,
     SlackIntakeProtocol,
     SlackManagementProtocol,
@@ -199,7 +199,7 @@ class SlackService(
         self,
         *,
         db: AsyncSession,
-        api: SlackApiProtocol,
+        api: SlackApiService,
         secrets: SecretSeal,
         public_url: AnyHttpUrl | None,
         events: EventSink,

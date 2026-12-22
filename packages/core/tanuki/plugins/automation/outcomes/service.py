@@ -1,4 +1,3 @@
-from typing import override
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,7 +6,6 @@ from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
 from tanuki.plugins.automation.outcomes import queries
 from tanuki.plugins.automation.outcomes.errors import OutcomeUnavailableError
 from tanuki.plugins.automation.outcomes.events import ExpectationCreated, ObservationRecorded
-from tanuki.plugins.automation.outcomes.proto import OutcomeProtocol
 from tanuki.plugins.automation.outcomes.schema import (
     ObservationCreate,
     ObservationDetail,
@@ -25,11 +23,10 @@ def _request(context: ToolContext) -> UUID:
     return context.events.cause.id
 
 
-class OutcomeService(OutcomeProtocol):
+class OutcomeService:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
 
-    @override
     async def track(self, context: ToolContext, draft: OutcomeCreate) -> OutcomeDetail:
         event = ExpectationCreated(
             bot_id=context.bot.id,
@@ -41,7 +38,6 @@ class OutcomeService(OutcomeProtocol):
         await context.events.emit(event=event)
         return OutcomeDetail.model_validate(row, from_attributes=True)
 
-    @override
     async def record(self, context: ToolContext, draft: ObservationCreate) -> ObservationDetail:
         found = await queries.list_expectations(
             db=self.db,
@@ -60,7 +56,6 @@ class OutcomeService(OutcomeProtocol):
         await context.events.emit(event=event)
         return ObservationDetail.model_validate(row, from_attributes=True)
 
-    @override
     async def search(self, context: ToolContext, query: OutcomeSearch) -> list[OutcomeDetail]:
         rows = await queries.list_expectations(
             db=self.db,

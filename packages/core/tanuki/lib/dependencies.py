@@ -13,13 +13,10 @@ from tanuki.proto import (
     BotConversationProtocol,
     BotRegistryProtocol,
     BotSkillProtocol,
-    BotTurnProtocol,
     ConnectionManageProtocol,
     ConnectionProtocol,
     ConnectionResolverProtocol,
-    HealthProtocol,
     IdentityProtocol,
-    ReactionRecoveryProtocol,
     SubscriptionManageProtocol,
     TurnHistoryProtocol,
 )
@@ -44,7 +41,7 @@ from tanuki.tools.skill import SkillTool
 from tanuki.tools.subscription import SubscriptionTool
 
 
-async def get_health_service(db: Database, tanuki: CurrentTanuki) -> HealthProtocol:
+async def get_health_service(db: Database, tanuki: CurrentTanuki) -> HealthService:
     return HealthService(
         db=db, migration_heads=tanuki.migration_heads, check_timeout=tanuki.settings.health_check_timeout
     )
@@ -94,15 +91,13 @@ async def get_turn_history(db: Database, events: EventSinkDep) -> TurnHistoryPro
     return TurnHistoryService(db=db, catalog=events.store.catalog)
 
 
-async def get_reactions(
-    db: Database, events: EventSinkDep, tanuki: CurrentTanuki
-) -> ReactionRecoveryProtocol:
+async def get_reactions(db: Database, events: EventSinkDep, tanuki: CurrentTanuki) -> ReactionService:
     return ReactionService(db=db, events=events, hooks=tanuki.hooks)
 
 
-HealthDep = Annotated[HealthProtocol, Depends(get_health_service)]
+HealthDep = Annotated[HealthService, Depends(get_health_service)]
 AccessDep = Annotated[BotAccessProtocol, Depends(get_access)]
-ReactionDep = Annotated[ReactionRecoveryProtocol, Depends(get_reactions)]
+ReactionDep = Annotated[ReactionService, Depends(get_reactions)]
 BotRegistryDep = Annotated[BotRegistryProtocol, Depends(get_bot_registry)]
 SkillDep = Annotated[BotSkillProtocol, Depends(get_skills)]
 ConnectionDep = Annotated[ConnectionManageProtocol, Depends(get_connections)]
@@ -156,7 +151,7 @@ async def get_bot_turn(
     access: AccessDep,
     connections: ConnectionResolverDep,
     skills: SkillDep,
-) -> BotTurnProtocol:
+) -> BotTurnService:
     return BotTurnService(
         tools=tools,
         access=access,
@@ -171,7 +166,7 @@ async def get_bot_turn(
     )
 
 
-BotTurnDep = Annotated[BotTurnProtocol, Depends(get_bot_turn)]
+BotTurnDep = Annotated[BotTurnService, Depends(get_bot_turn)]
 
 
 async def get_optional_user(request: Request, tanuki: CurrentTanuki, identities: IdentityDep) -> User | None:

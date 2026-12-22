@@ -8,11 +8,7 @@ from tanuki.plugins.integrations.google_drive.events import (
     GoogleDriveFileUpdated,
     GoogleDriveFileUploaded,
 )
-from tanuki.plugins.integrations.google_drive.proto import (
-    GoogleDriveReadProtocol,
-    GoogleDriveWatchProtocol,
-    GoogleDriveWriteProtocol,
-)
+from tanuki.plugins.integrations.google_drive.proto import GoogleDriveReadProtocol, GoogleDriveWriteProtocol
 from tanuki.plugins.integrations.google_drive.schema import (
     PLUGIN_NAME,
     GoogleDocCreate,
@@ -34,6 +30,7 @@ from tanuki.plugins.integrations.google_drive.schema import (
     WordEdit,
     WordEditDetail,
 )
+from tanuki.plugins.integrations.google_drive.watches import GoogleDriveWatchService
 from tanuki.tools.base import Tool, ToolContext, tool
 
 
@@ -105,7 +102,7 @@ class GoogleDriveWatchTool(Tool):
     external_write = False
     plugin: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self, watches: GoogleDriveWatchProtocol) -> None:
+    def __init__(self, watches: GoogleDriveWatchService) -> None:
         self.watches = watches
 
     @tool(

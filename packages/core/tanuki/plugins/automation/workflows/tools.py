@@ -5,7 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.user import User
 from tanuki.plugins.automation.workflows.errors import InvalidWorkflowError
-from tanuki.plugins.automation.workflows.proto import WorkflowProtocol
 from tanuki.plugins.automation.workflows.schema import (
     EventMessageCreate,
     RepairHistory,
@@ -21,6 +20,7 @@ from tanuki.plugins.automation.workflows.schema import (
     WorkflowDetail,
     WorkflowPlan,
 )
+from tanuki.plugins.automation.workflows.service import WorkflowService
 from tanuki.plugins.automation.workflows.simulation import simulate
 from tanuki.queries.user import find_user
 from tanuki.schema.access import BotAccessLevel
@@ -38,7 +38,7 @@ class WorkflowTool(Tool):
     plugin: ClassVar[str] = "workflows"
     external_write = False
 
-    def __init__(self, db: AsyncSession, workflows: WorkflowProtocol, schedules: bool) -> None:
+    def __init__(self, db: AsyncSession, workflows: WorkflowService, schedules: bool) -> None:
         self.db = db
         self.workflows = workflows
         self.schedules = schedules
@@ -146,7 +146,7 @@ class StateTool(Tool):
     plugin: ClassVar[str] = "workflows"
     external_write = False
 
-    def __init__(self, workflows: WorkflowProtocol, workflow_id: UUID) -> None:
+    def __init__(self, workflows: WorkflowService, workflow_id: UUID) -> None:
         self.workflows = workflows
         self.workflow_id = workflow_id
 
