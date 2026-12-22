@@ -8,7 +8,7 @@ from tanuki.lib.dependencies import (
     BotRegistryDep,
     CurrentUser,
 )
-from tanuki.lib.state import CurrentTanuki, Database
+from tanuki.lib.state import Database, PluginContextDep
 from tanuki.plugins.interfaces.activity.proto import ActivityProtocol
 from tanuki.plugins.interfaces.activity.schema import (
     EventListItem,
@@ -22,7 +22,7 @@ router = APIRouter(tags=["activity"])
 
 
 async def get_activity(
-    db: Database, tanuki: CurrentTanuki, bots: BotRegistryDep, access: AccessDep
+    db: Database, tanuki: PluginContextDep, bots: BotRegistryDep, access: AccessDep
 ) -> ActivityProtocol:
     return ActivityService(db=db, plugins=tanuki.plugin_registry, bots=bots, access=access)
 

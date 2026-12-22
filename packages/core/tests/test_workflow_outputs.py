@@ -321,7 +321,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
             application.register(plugin=workflows)
             app = application.api()
             async with asyncio.timeout(150), app.router.lifespan_context(app):
-                tanuki = workflows.tanuki
+                tanuki = workflows.started
                 app.dependency_overrides[get_tanuki] = lambda: tanuki
                 async with tanuki.session_factory() as db:
                     started = await tanuki.event_store.find_event(
@@ -448,7 +448,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
     async def _personal_event(
         self, client: httpx2.AsyncClient, plugin: WorkflowsPlugin, user_id: UUID, bot_id: UUID
     ) -> None:
-        tanuki = plugin.tanuki
+        tanuki = plugin.started
         draft = {
             "title": "Track notifications",
             "subscription": {"event_type": NotificationDelivered.type, "delivery": "none", "filter": {}},

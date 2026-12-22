@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import AccessDep, BotRegistryDep, IdentityDep, SubscriptionDep
 from tanuki.lib.hooks import Hook, HookContext, HookSource, hook
-from tanuki.lib.injection import bind_hook, inject
+from tanuki.lib.injection import bind_hook
 from tanuki.lib.plugin import PluginTurn, SkillDirectory
 from tanuki.plugins.automation.schedules.events import (
     ScheduleCheckRequested,
@@ -67,7 +67,7 @@ class WorkflowsPlugin(WorkflowSource, RecoveryHooks, AuditHooks, HookSource):
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        async with inject(provider=get_workflows, tanuki=self.tanuki, events=context.events) as workflows:
+        async with self.inject(provider=get_workflows, events=context.events) as workflows:
             schedules = "schedules" in self.tanuki.plugin_registry.plugins
             turn = PluginTurn(tools=[WorkflowTool(db=db, workflows=workflows, schedules=schedules)])
             request = context.events.cause

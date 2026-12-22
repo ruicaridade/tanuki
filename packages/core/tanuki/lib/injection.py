@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
 from functools import partial
 from types import SimpleNamespace
-from typing import TYPE_CHECKING, Annotated, cast
+from typing import TYPE_CHECKING, Annotated, Any, cast
 
 from fastapi import Depends, Request
 from fastapi.dependencies.models import Dependant
@@ -39,7 +39,7 @@ def bind_hook(owner: Hooks, method: HookMethod) -> HookRun:
     _validate(dependencies=dependencies)
 
     async def run(event: Event, context: HookContext) -> None:
-        async with _solve(dependencies=dependencies, tanuki=owner.tanuki, events=context.events) as solved:
+        async with _solve(dependencies=dependencies, tanuki=owner.started, events=context.events) as solved:
             await method(event=event, context=context, **solved.values)
 
     return run
@@ -62,7 +62,7 @@ async def inject[Value](
     provider: Callable[..., Awaitable[Value]],
     tanuki: TanukiContext,
     events: EventSink,
-    overrides: Mapping[Callable[..., object], Callable[..., object]] | None = None,
+    overrides: Mapping[Callable[..., Any], Callable[..., Any]] | None = None,
 ) -> AsyncGenerator[Value]:
     async def receive(value: Annotated[Value, Depends(provider)]) -> Value:
         return value
@@ -78,7 +78,7 @@ async def _solve(
     dependencies: Dependant,
     tanuki: TanukiContext,
     events: EventSink,
-    local: Mapping[Callable[..., object], Callable[..., object]] | None = None,
+    local: Mapping[Callable[..., Any], Callable[..., Any]] | None = None,
 ) -> AsyncGenerator[SolvedDependency]:
     async def session() -> AsyncSession:
         return events.db

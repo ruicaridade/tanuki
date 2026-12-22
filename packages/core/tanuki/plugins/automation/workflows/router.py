@@ -8,7 +8,7 @@ from tanuki.lib.dependencies import (
     EditableBot,
     IdentityDep,
 )
-from tanuki.lib.state import CurrentTanuki, Database
+from tanuki.lib.state import Database, PluginContextDep
 from tanuki.plugins.automation.workflows.capabilities import capabilities
 from tanuki.plugins.automation.workflows.dependencies import WorkflowDep
 from tanuki.plugins.automation.workflows.schema import (
@@ -37,7 +37,7 @@ async def simulate_workflow(user: CurrentUser, request: SimulationCreate) -> Sim
 @router.get("/capabilities")
 @legacy_router.get("/workflows/capabilities")
 async def available(
-    user: CurrentUser, tanuki: CurrentTanuki, identities: IdentityDep
+    user: CurrentUser, tanuki: PluginContextDep, identities: IdentityDep
 ) -> WorkflowCapabilities:
     return capabilities(registry=tanuki.plugin_registry, admin=identities.is_admin(user=user))
 

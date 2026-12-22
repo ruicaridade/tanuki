@@ -7,15 +7,15 @@ from aiohttp import ClientSession, ClientTimeout, DummyCookieJar
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.errors.plugin import PluginRegistrationError
-from tanuki.lib.context import TanukiContext
+from tanuki.lib.context import PluginContext
 from tanuki.lib.dependencies import AdminUser
 from tanuki.lib.hooks import HookContext, Schedule, hook
 from tanuki.lib.plugin import PluginTurn, SkillProvider
+from tanuki.lib.resources import resource
 from tanuki.lib.secrets import SecretSeal
 from tanuki.lib.skill_workspace import SkillLibrary
 from tanuki.lib.skills import skill_location
-from tanuki.lib.state import CurrentTanuki, Database, EventSinkDep
+from tanuki.lib.state import Database, EventSinkDep, PluginContextDep
 from tanuki.models.bot import Bot
 from tanuki.plugins.capabilities.skill_packages import queries
 from tanuki.plugins.capabilities.skill_packages.events import (
@@ -43,18 +43,11 @@ SYNC = "skill_packages.refresh"
 router = APIRouter(tags=["system skills"])
 
 
-async def get_source(tanuki: CurrentTanuki) -> PackageSourceProtocol:
-    client = tanuki.plugin_registry.plugin(kind=SkillPackagesPlugin).client
-    if client is None:
-        raise PluginRegistrationError("Skill packages have not started")
-    return GithubSource(client=client)
-
-
-SourceDep = Annotated[PackageSourceProtocol, Depends(get_source)]
+SourceDep = Annotated[PackageSourceProtocol, Depends(resource(kind=GithubSource))]
 
 
 async def get_packages(
-    db: Database, tanuki: CurrentTanuki, events: EventSinkDep, source: SourceDep
+    db: Database, tanuki: PluginContextDep, events: EventSinkDep, source: SourceDep
 ) -> PackageManagementProtocol:
     return PackageService(
         db=db,
@@ -117,17 +110,12 @@ class SkillPackagesPlugin(SkillProvider):
         PackageRemoved,
     )
     schedules: ClassVar[tuple[Schedule, ...]] = (Schedule(name=SYNC, cron="0 17 * * * *"),)
-    client: ClientSession | None = None
 
     @asynccontextmanager
     @override
-    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[GithubSource]:
         async with ClientSession(timeout=ClientTimeout(total=30), cookie_jar=DummyCookieJar()) as client:
-            self.client = client
-            try:
-                yield
-            finally:
-                self.client = None
+            yield GithubSource(client=client)
 
     @override
     def routers(self) -> list[APIRouter]:

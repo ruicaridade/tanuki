@@ -11,11 +11,9 @@ from aiohttp import ClientSession
 from fastapi import APIRouter, Depends, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import ValidationError
-from slack_sdk.web.async_client import AsyncWebClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.errors.plugin import PluginRegistrationError
-from tanuki.lib.context import TanukiContext
+from tanuki.lib.context import PluginContext
 from tanuki.lib.dependencies import (
     AccessDep,
     BotRegistryDep,
@@ -28,7 +26,6 @@ from tanuki.lib.dependencies import (
 from tanuki.lib.events import EventSink
 from tanuki.lib.governance import authorize
 from tanuki.lib.hooks import HookContext, hook
-from tanuki.lib.injection import inject
 from tanuki.lib.plugin import (
     EventSource,
     Ingress,
@@ -42,8 +39,9 @@ from tanuki.lib.plugin import (
     read_body,
 )
 from tanuki.lib.prompts import render, template_environment
+from tanuki.lib.resources import resource
 from tanuki.lib.secrets import SecretSeal
-from tanuki.lib.state import CurrentTanuki
+from tanuki.lib.state import PluginContextDep
 from tanuki.models.bot import Bot
 from tanuki.plugins.integrations.slack import queries as slack_queries
 from tanuki.plugins.integrations.slack.api import HTTP_LOGGER, SDK_LOGGER, SlackApiService, SlackFileUrlFilter
@@ -120,22 +118,23 @@ def _slack_app(event: SlackAppRequested) -> str:
     return slack_app_key(slack_app_id=event.slack_app_id)
 
 
+SlackApiDep = Annotated[SlackApiService, Depends(resource(kind=SlackApiService))]
+
+
 async def get_slack(
-    tanuki: CurrentTanuki,
+    *,
+    tanuki: PluginContextDep,
+    api: SlackApiDep,
     db: Database,
     events: EventSinkDep,
     subscriptions: SubscriptionDep,
     history: TurnHistoryDep,
 ) -> SlackService:
-    plugin = tanuki.plugin_registry.plugin(kind=SlackPlugin)
     settings = tanuki.settings
-
-    if plugin.client is None or plugin.http is None:
-        raise PluginRegistrationError(f"plugin {plugin.name!r} hasn't started")
 
     return SlackService(
         db=db,
-        api=SlackApiService(client=plugin.client, http=plugin.http),
+        api=api,
         secrets=SecretSeal(key=settings.secret_key),
         public_url=settings.public_url,
         events=events,
@@ -248,32 +247,25 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
         SlackAvatarPreviewRequested,
         SlackWorkspaceRemovalRequested,
     )
-    client: AsyncWebClient | None = None
-    http: httpx2.AsyncClient | None = None
 
     @asynccontextmanager
     @override
-    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[SlackApiService]:
         loggers = [logging.getLogger(HTTP_LOGGER), logging.getLogger(SDK_LOGGER)]
         redaction = SlackFileUrlFilter()
 
         for redacted in loggers:
             redacted.addFilter(redaction)
 
-        async with (
-            ClientSession() as session,
-            httpx2.AsyncClient(timeout=DOWNLOAD_TIMEOUT, follow_redirects=True) as http,
-        ):
-            self.client = create_slack_client(session=session)
-            self.http = http
-
-            try:
-                yield
-            finally:
-                self.client = None
-                self.http = None
-                for redacted in loggers:
-                    redacted.removeFilter(redaction)
+        try:
+            async with (
+                ClientSession() as session,
+                httpx2.AsyncClient(timeout=DOWNLOAD_TIMEOUT, follow_redirects=True) as http,
+            ):
+                yield SlackApiService(client=create_slack_client(session=session), http=http)
+        finally:
+            for redacted in loggers:
+                redacted.removeFilter(redaction)
 
     @override
     def routers(self) -> list[APIRouter]:
@@ -287,7 +279,7 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        async with inject(provider=get_turn_tools, tanuki=self.tanuki, events=context.events) as (
+        async with self.inject(provider=get_turn_tools, events=context.events) as (
             slack,
             tools,
         ):
@@ -305,7 +297,7 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
 
     def _intake(self, db: AsyncSession) -> AbstractAsyncContextManager[SlackIntakeProtocol]:
         events = EventSink(db=db, store=self.tanuki.event_store)
-        return inject(provider=get_slack, tanuki=self.tanuki, events=events)
+        return self.inject(provider=get_slack, events=events)
 
     @override
     async def receive(self, request: Request, db: AsyncSession) -> Ingress:
@@ -398,7 +390,7 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
 
     @override
     def replies(self, context: HookContext) -> AbstractAsyncContextManager[SlackReplies]:
-        return inject(provider=get_replies, tanuki=self.tanuki, events=context.events)
+        return self.inject(provider=get_replies, events=context.events)
 
     @hook(
         BotTurnRequested,

@@ -3,7 +3,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping, Sequen
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, ClassVar, override
+from typing import TYPE_CHECKING, Any, ClassVar, override
 from uuid import UUID
 
 import httpx2
@@ -41,7 +41,7 @@ from tanuki.schema.workflow import WorkflowCodePolicy, WorkflowInvocation, Workf
 from tanuki_protocol.runtime import HarnessKind
 
 if TYPE_CHECKING:
-    from tanuki.lib.context import TanukiContext
+    from tanuki.lib.context import PluginContext
     from tanuki.lib.events import EventSink
     from tanuki.lib.harness import HarnessTurn
     from tanuki.tools.base import Tool, ToolContext
@@ -120,7 +120,7 @@ class Plugin(Hooks):
     bot_tools: ClassVar[Mapping[str, str]] = dict[str, str]()
 
     @asynccontextmanager
-    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[Any]:
         yield
 
     async def load_schedules(self, db: AsyncSession) -> Sequence[Schedule]:
@@ -368,15 +368,16 @@ class IntegrationPlugin[Credential: BaseModel, Settings: BaseModel, BotSettings:
             connection=self.active_connection(connection=connection),
         )
 
+    @classmethod
     def active_connection(
-        self, connection: UnsealedConnection
+        cls, connection: UnsealedConnection
     ) -> ActiveConnection[Credential, Settings, BotSettings]:
         return ActiveConnection(
             id=connection.id,
             name=connection.name,
-            credential=self.credential_model.model_validate(connection.credential),
-            settings=self.settings_model.model_validate(connection.settings),
-            bot_settings=self.bot_settings_model.model_validate(connection.bot_settings),
+            credential=cls.credential_model.model_validate(connection.credential),
+            settings=cls.settings_model.model_validate(connection.settings),
+            bot_settings=cls.bot_settings_model.model_validate(connection.bot_settings),
         )
 
     @abstractmethod

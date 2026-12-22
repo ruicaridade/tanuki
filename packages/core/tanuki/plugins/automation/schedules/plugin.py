@@ -9,7 +9,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.lib.clock import utc_now
 from tanuki.lib.events import EventSink
 from tanuki.lib.hooks import HookContext, Schedule, hook
-from tanuki.lib.injection import inject
 from tanuki.lib.plugin import Observer, PluginTurn, TurnSource
 from tanuki.models.bot import Bot
 from tanuki.plugins.automation.schedules import watchdog
@@ -47,7 +46,7 @@ class SchedulesPlugin(Observer, TurnSource):
 
     def _schedules(self, db: AsyncSession) -> AbstractAsyncContextManager[WorkflowScheduleProtocol]:
         events = EventSink(db=db, store=self.tanuki.event_store)
-        return inject(provider=get_schedules, tanuki=self.tanuki, events=events)
+        return self.inject(provider=get_schedules, events=events)
 
     @override
     async def load_schedules(self, db: AsyncSession) -> list[Schedule]:
@@ -61,7 +60,7 @@ class SchedulesPlugin(Observer, TurnSource):
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        async with inject(provider=get_schedules, tanuki=self.tanuki, events=context.events) as schedules:
+        async with self.inject(provider=get_schedules, events=context.events) as schedules:
             yield PluginTurn(tools=[ScheduleTool(schedules=schedules)])
 
     @override

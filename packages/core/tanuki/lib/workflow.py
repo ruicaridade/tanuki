@@ -8,7 +8,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.connection import ConnectionChangedError
 from tanuki.lib.events import EventSink
-from tanuki.lib.injection import inject
 from tanuki.lib.plugin import ActiveConnection, IntegrationPlugin, WorkflowAction
 from tanuki.models.bot import Bot
 from tanuki.proto import ConnectionResolverProtocol
@@ -28,6 +27,7 @@ if TYPE_CHECKING:
 class IntegrationAction[Credential: BaseModel, Settings: BaseModel, BotSettings: BaseModel](
     IntegrationPlugin[Credential, Settings, BotSettings], WorkflowAction
 ):
+    name: ClassVar[str]
     delivery_permission: ClassVar[ToolPermission]
 
     @abstractmethod
@@ -87,15 +87,16 @@ class IntegrationAction[Credential: BaseModel, Settings: BaseModel, BotSettings:
         )
         return await self._plan(db=events.db, bot=bot, delivery=delivery)
 
+    @classmethod
     async def delivery_target(
-        self, connections: ConnectionResolverProtocol, events: EventSink
+        cls, connections: ConnectionResolverProtocol, events: EventSink
     ) -> tuple[Bot, ActiveConnection[Credential, Settings, BotSettings]]:
         event = events.cause
-        if not isinstance(event, WorkflowWriteRequested) or type(event) not in self.events:
+        if not isinstance(event, WorkflowWriteRequested) or type(event) not in cls.events:
             raise ConnectionChangedError()
-        connection = await connections.resolve_assignment(plugin=self.name, binding=event.binding)
+        connection = await connections.resolve_assignment(plugin=cls.name, binding=event.binding)
         bot = await get_bot_by_id(db=events.db, bot_id=event.binding.bot_id)
-        return bot, self.active_connection(connection=connection)
+        return bot, cls.active_connection(connection=connection)
 
     def turn_service[Service](
         self,
@@ -108,6 +109,4 @@ class IntegrationAction[Credential: BaseModel, Settings: BaseModel, BotSettings:
         async def current() -> tuple[Bot, ActiveConnection[Credential, Settings, BotSettings]]:
             return context.bot, connection
 
-        return inject(
-            provider=provider, tanuki=self.tanuki, events=context.events, overrides={target: current}
-        )
+        return self.inject(provider=provider, events=context.events, overrides={target: current})

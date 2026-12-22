@@ -7,6 +7,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from tanuki.lib.dependencies import AdminUser, CurrentBot, Database
 from tanuki.lib.prompts import render, template_environment
+from tanuki.plugins.integrations.github.api import GithubApi
 from tanuki.plugins.integrations.github.errors import GithubOwnerMissingError
 from tanuki.plugins.integrations.github.proto import GithubSetupProtocol
 from tanuki.plugins.integrations.github.schema import GithubOwner
@@ -17,7 +18,7 @@ TEMPLATE = template_environment(directory=Path(__file__).resolve().parent / "tem
     "setup.html"
 )
 
-type SetupFactory = Callable[[ConnectionManageProtocol, BotRegistryProtocol], GithubSetupProtocol]
+type SetupFactory = Callable[[GithubApi, ConnectionManageProtocol, BotRegistryProtocol], GithubSetupProtocol]
 
 
 def create_router(setup: SetupFactory, owner: Callable[[], str | None]) -> APIRouter:

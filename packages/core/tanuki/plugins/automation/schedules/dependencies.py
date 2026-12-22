@@ -3,13 +3,13 @@ from typing import Annotated
 from fastapi import Depends
 
 from tanuki.lib.dependencies import AccessDep, SubscriptionDep
-from tanuki.lib.state import CurrentTanuki, Database, EventSinkDep
+from tanuki.lib.state import Database, EventSinkDep, PluginContextDep
 from tanuki.plugins.automation.schedules.proto import WorkflowScheduleProtocol
 from tanuki.plugins.automation.schedules.service import WorkflowScheduleService
 
 
 async def get_schedules(
-    tanuki: CurrentTanuki,
+    tanuki: PluginContextDep,
     db: Database,
     events: EventSinkDep,
     subscriptions: SubscriptionDep,

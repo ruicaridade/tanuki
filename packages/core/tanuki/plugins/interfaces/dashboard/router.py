@@ -18,7 +18,7 @@ from tanuki.lib.dependencies import (
     IdentityDep,
     OptionalUser,
 )
-from tanuki.lib.state import CurrentTanuki, Database
+from tanuki.lib.state import Database, PluginContextDep
 from tanuki.plugins.interfaces.dashboard.assets import Bundle
 from tanuki.plugins.interfaces.dashboard.errors import AssetNotFoundError, DashboardMissingError
 from tanuki.plugins.interfaces.dashboard.proto import DashboardProtocol
@@ -44,7 +44,7 @@ router = APIRouter(tags=["dashboard"])
 async def get_dashboard(
     *,
     db: Database,
-    tanuki: CurrentTanuki,
+    tanuki: PluginContextDep,
     bots: BotRegistryDep,
     access: AccessDep,
     identities: IdentityDep,
@@ -125,7 +125,7 @@ def extension_routes(*, bundles: Mapping[str, Bundle]) -> APIRouter:
         user: OptionalUser,
         dashboard: DashboardDep,
         db: Database,
-        tanuki: CurrentTanuki,
+        tanuki: PluginContextDep,
         response: Response,
     ) -> WorkspaceDetail | SignInDetail:
         response.headers["Cache-Control"] = "private, no-store"

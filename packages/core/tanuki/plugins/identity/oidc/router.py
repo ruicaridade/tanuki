@@ -1,22 +1,22 @@
-from collections.abc import Callable
+from typing import Annotated
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from tanuki.lib.resources import resource
 from tanuki.plugins.identity.oidc.schema import BrowserSignIn
-from tanuki.plugins.identity.oidc.settings import OidcSettings
+from tanuki.plugins.identity.oidc.service import OidcVerifier
+
+router = APIRouter(tags=["oidc"])
+
+OidcVerifierDep = Annotated[OidcVerifier, Depends(resource(kind=OidcVerifier))]
 
 
-def create_router(settings: Callable[[], OidcSettings | None]) -> APIRouter:
-    router = APIRouter(tags=["oidc"])
+@router.get("/browser")
+async def browser_sign_in(verifier: OidcVerifierDep) -> BrowserSignIn | None:
+    settings = verifier.settings
+    if settings.browser_client_id is None:
+        return None
 
-    @router.get("/browser")
-    async def browser_sign_in() -> BrowserSignIn | None:
-        options = settings()
-        if options is None or options.browser_client_id is None:
-            return None
-
-        return BrowserSignIn(
-            issuer=options.issuer, client_id=options.browser_client_id, audience=options.audience
-        )
-
-    return router
+    return BrowserSignIn(
+        issuer=settings.issuer, client_id=settings.browser_client_id, audience=settings.audience
+    )

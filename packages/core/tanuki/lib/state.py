@@ -4,7 +4,7 @@ from typing import Annotated, TypedDict, cast
 from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.context import TanukiContext
+from tanuki.lib.context import PluginContext, TanukiContext
 from tanuki.lib.events import EventSink
 
 
@@ -18,6 +18,7 @@ async def get_tanuki(request: Request) -> TanukiContext:
 
 
 CurrentTanuki = Annotated[TanukiContext, Depends(get_tanuki)]
+PluginContextDep = Annotated[PluginContext, Depends(get_tanuki)]
 
 
 async def get_session(tanuki: CurrentTanuki) -> AsyncIterator[AsyncSession]:

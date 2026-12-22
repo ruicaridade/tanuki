@@ -17,7 +17,7 @@ from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.app import Tanuki
-from tanuki.lib.context import TanukiContext
+from tanuki.lib.context import PluginContext, TanukiContext
 from tanuki.lib.dependencies import get_bot_conversation
 from tanuki.lib.events import EventSink
 from tanuki.lib.injection import inject
@@ -84,10 +84,11 @@ class Provider(RemoteHarness):
 
     @asynccontextmanager
     @override
-    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[None]:
         async with (
             httpx2.AsyncClient(
-                transport=httpx2.ASGITransport(app=tanuki.app), base_url=f"http://test/plugins/{self.name}/"
+                transport=httpx2.ASGITransport(app=self.started.app),
+                base_url=f"http://test/plugins/{self.name}/",
             ) as client,
             asyncio.TaskGroup() as group,
         ):
@@ -221,7 +222,7 @@ async def run(folder: anyio.Path, phase: str) -> None:
     app = application.api()
 
     async with app.router.lifespan_context(app):
-        tanuki = provider.tanuki
+        tanuki = provider.started
         if phase != "resume":
             await submit(tanuki=tanuki, folder=folder)
         if phase not in {"resume", "interrupted"}:

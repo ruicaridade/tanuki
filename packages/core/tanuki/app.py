@@ -25,6 +25,7 @@ from tanuki.lib.model_catalog import ModelCatalog
 from tanuki.lib.plugin import Plugin, RouterHost
 from tanuki.lib.queue import QUEUES, ReactionQueue
 from tanuki.lib.registry import PluginRegistry
+from tanuki.lib.resources import Resources
 from tanuki.lib.schedules import CronScheduler
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.shutdown import Shutdown
@@ -136,6 +137,7 @@ class Tanuki:
                 plugin_registry=self.registry,
                 hooks=self.hooks,
                 skills=skills,
+                resources=Resources(),
                 app=app,
             )
 
@@ -144,7 +146,9 @@ class Tanuki:
 
             for plugin in self.registry.plugins.values():
                 plugin.bind(tanuki=tanuki)
-                await stack.enter_async_context(plugin.lifespan(tanuki=tanuki))
+                started = await stack.enter_async_context(plugin.lifespan(tanuki=tanuki))
+                if started is not None:
+                    tanuki.resources.add(resource=started)
 
             execution_engine = create_engine(
                 url=settings.database_url, pool_size=len(QUEUES) * settings.execution_concurrency

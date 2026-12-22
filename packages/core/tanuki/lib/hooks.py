@@ -1,15 +1,16 @@
 import inspect
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, ClassVar, override
+from typing import TYPE_CHECKING, Any, ClassVar, override
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.hook import HookDefinitionError, HookRegistrationError
 from tanuki.lib.events import EventSink, EventStore
-from tanuki.lib.injection import bind_hook
+from tanuki.lib.injection import bind_hook, inject
 from tanuki.lib.queue import REACTIONS, SERIAL
 from tanuki.proto import EventMatchProtocol
 from tanuki.schema.events.base import Event
@@ -18,7 +19,7 @@ from tanuki.schema.reaction import Reaction
 
 if TYPE_CHECKING:
     from tanuki.lib.checkpoints import TurnJournal
-    from tanuki.lib.context import TanukiContext
+    from tanuki.lib.context import PluginContext, TanukiContext
 
 MAX_HOOK_NAME = 200
 
@@ -130,14 +131,26 @@ class Hooks(ABC):
     def name(self) -> str: ...
 
     @property
-    def tanuki(self) -> TanukiContext:
+    def started(self) -> TanukiContext:
         if self.bound is None:
             raise HookRegistrationError(f"{self.name!r} hasn't started")
 
         return self.bound
 
+    @property
+    def tanuki(self) -> PluginContext:
+        return self.started
+
     def bind(self, tanuki: TanukiContext) -> None:
         self.bound = tanuki
+
+    def inject[Value](
+        self,
+        provider: Callable[..., Awaitable[Value]],
+        events: EventSink,
+        overrides: Mapping[Callable[..., Any], Callable[..., Any]] | None = None,
+    ) -> AbstractAsyncContextManager[Value]:
+        return inject(provider=provider, tanuki=self.started, events=events, overrides=overrides)
 
     def bindings(self) -> list[Binding]:
         found: list[Binding] = []

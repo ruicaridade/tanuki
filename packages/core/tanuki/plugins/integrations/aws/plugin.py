@@ -6,8 +6,7 @@ from uuid import UUID
 from aiobotocore.session import AioSession
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.errors.plugin import PluginRegistrationError
-from tanuki.lib.context import TanukiContext
+from tanuki.lib.context import PluginContext
 from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.plugins.integrations.aws.settings import MINIMUM_SESSION_DURATION, AwsSettings
 from tanuki.plugins.integrations.aws.tokens import SecurityTokens
@@ -16,18 +15,17 @@ from tanuki.tools.base import ToolContext
 
 class AwsPlugin(Plugin):
     name: ClassVar[str] = "aws"
-    tokens: SecurityTokens | None = None
 
     def __init__(self, roles: Mapping[UUID, str]) -> None:
         self.roles = dict(roles)
 
     @asynccontextmanager
     @override
-    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[SecurityTokens]:
         settings = AwsSettings()
 
         async with AioSession().create_client("sts", region_name=settings.region) as client:
-            self.tokens = SecurityTokens(
+            yield SecurityTokens(
                 client=client,
                 region=settings.region or client.meta.region_name,
                 duration=_duration(
@@ -35,11 +33,6 @@ class AwsPlugin(Plugin):
                     maximum=settings.max_session_duration,
                 ),
             )
-
-            try:
-                yield
-            finally:
-                self.tokens = None
 
     @asynccontextmanager
     @override
@@ -50,19 +43,13 @@ class AwsPlugin(Plugin):
             yield PluginTurn()
             return
 
-        assumed = await self._started().assume(
+        assumed = await self.tanuki.resources.get(kind=SecurityTokens).assume(
             bot=context.bot,
             role_arn=role_arn,
             session_id=context.session_id,
             initiator_user_id=context.initiator_user_id,
         )
         yield PluginTurn(environment=assumed.environment, secrets=assumed.secrets)
-
-    def _started(self) -> SecurityTokens:
-        if self.tokens is None:
-            raise PluginRegistrationError(f"plugin {self.name!r} hasn't started")
-
-        return self.tokens
 
 
 def _duration(turn_timeout: int, maximum: int) -> int:

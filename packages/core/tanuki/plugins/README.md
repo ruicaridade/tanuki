@@ -20,6 +20,25 @@ A [RuntimePlugin](../lib/plugin.py) registers model choices and dispatches turns
 
 Core stores the returned state with its runtime name and harness type. Start a new session to switch runtimes.
 
+## Starting resources
+
+Open clients, pools and caches in `lifespan` and yield the object that owns them. Core stores it by its class until shutdown.
+
+```python
+class ForecastPlugin(Plugin):
+    name = "forecast"
+
+    @asynccontextmanager
+    async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[ForecastApi]:
+        async with httpx2.AsyncClient(timeout=30) as client:
+            yield ForecastApi(client=client)
+
+
+ForecastApiDep = Annotated[ForecastApi, Depends(resource(kind=ForecastApi))]
+```
+
+Hooks, routers and providers declare `ForecastApiDep`. Plugin methods such as `turn` read `self.tanuki.resources.get(kind=ForecastApi)`, and `self.inject` resolves a provider outside a request. Replace a resource in a test with `app.dependency_overrides[resource(kind=ForecastApi)]`.
+
 ## Replying to events
 
 A plugin whose events can carry a reply combines `Observer` with [ReplyChannel](../lib/plugin.py). Set `reply_origin` to the event that starts a conversation and yield a `ReplyProtocol` from `replies`. Core decides when to post an answer, apologise, refuse access or mark a hop limit, loads the origin event and calls the matching method. Set `reply_receipt` when posting emits an event that confirms delivery. A subscription to any other event must use `delivery: none`, so an answer can never disappear.

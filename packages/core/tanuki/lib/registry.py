@@ -122,14 +122,6 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
                 )
             yield active, turns
 
-    def plugin[Kind: Plugin](self, kind: type[Kind]) -> Kind:
-        found = next((plugin for plugin in self.plugins.values() if isinstance(plugin, kind)), None)
-
-        if found is None:
-            raise PluginRegistrationError(f"no {kind.__name__} is registered")
-
-        return found
-
     def event_source(self, name: str) -> EventSource | None:
         plugin = self.plugins.get(name)
         return plugin if isinstance(plugin, EventSource) else None

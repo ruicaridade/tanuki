@@ -1,5 +1,6 @@
 import json
-from collections.abc import Mapping
+from collections.abc import AsyncGenerator, Mapping
+from contextlib import asynccontextmanager
 from datetime import timedelta
 from decimal import Decimal
 from types import MappingProxyType
@@ -8,7 +9,7 @@ from typing import ClassVar, override
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
-from tanuki.lib.context import TanukiContext
+from tanuki.lib.context import PluginContext
 from tanuki.lib.plugin import TurnSource
 from tanuki.models.bot import Bot
 from tanuki.plugins.automation.workflows import queries, results
@@ -144,8 +145,9 @@ class WorkflowSource(TurnSource):
         if len(self.runners) != len(runners):
             raise PluginRegistrationError("Each workflow language needs a unique runner.")
 
+    @asynccontextmanager
     @override
-    def bind(self, tanuki: TanukiContext) -> None:
+    async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[None]:
         for mapping in (self.verifier_models, self.verifier_fallbacks):
             for model_id in {*mapping, *mapping.values()}:
                 if not tanuki.models.exists(model_id=model_id):
@@ -154,7 +156,7 @@ class WorkflowSource(TurnSource):
                     )
         if any(primary == backup for primary, backup in self.verifier_fallbacks.items()):
             raise PluginRegistrationError("Choose a different fallback verifier.")
-        super().bind(tanuki=tanuki)
+        yield
 
     @classmethod
     def owns_turn(cls, *, origin: str | None) -> bool:

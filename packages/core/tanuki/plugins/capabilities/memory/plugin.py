@@ -6,14 +6,14 @@ from typing import Annotated, ClassVar, override
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.lib.context import PluginContext
 from tanuki.lib.hooks import HookContext, hook
-from tanuki.lib.injection import inject
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
 from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.prompts import render, template_environment
-from tanuki.lib.state import CurrentTanuki, Database
+from tanuki.lib.resources import resource
+from tanuki.lib.state import Database
 from tanuki.plugins.capabilities.memory import queries
-from tanuki.plugins.capabilities.memory.proto import SnapshotReaderProtocol
 from tanuki.plugins.capabilities.memory.reader import SnapshotReader
 from tanuki.plugins.capabilities.memory.router import router
 from tanuki.plugins.capabilities.memory.schema import PLUGIN_NAME
@@ -30,11 +30,7 @@ TEMPLATE = template_environment(directory=Path(__file__).resolve().parent / "pro
 RECALL_TOOLS = frozenset(MemoryTool.specs)
 
 
-async def get_reader(tanuki: CurrentTanuki) -> SnapshotReaderProtocol:
-    return tanuki.plugin_registry.plugin(kind=MemoryPlugin).reader
-
-
-SnapshotReaderDep = Annotated[SnapshotReaderProtocol, Depends(get_reader)]
+SnapshotReaderDep = Annotated[SnapshotReader, Depends(resource(kind=SnapshotReader))]
 
 
 async def get_memory(db: Database, reader: SnapshotReaderDep) -> MemoryService:
@@ -45,8 +41,10 @@ class MemoryPlugin(Plugin):
     permissions = MemoryTool.permissions
     name: ClassVar[str] = PLUGIN_NAME
 
-    def __init__(self) -> None:
-        self.reader = SnapshotReader()
+    @asynccontextmanager
+    @override
+    async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[SnapshotReader]:
+        yield SnapshotReader()
 
     def dashboard_assets(self) -> DashboardAssets:
         return DashboardAssets(directory=Path(__file__).parent / "dist")
@@ -58,7 +56,7 @@ class MemoryPlugin(Plugin):
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        async with inject(provider=get_memory, tanuki=self.tanuki, events=context.events) as memory:
+        async with self.inject(provider=get_memory, events=context.events) as memory:
             turn = PluginTurn(
                 tools=[MemoryTool(memory=memory)],
                 instructions=render(

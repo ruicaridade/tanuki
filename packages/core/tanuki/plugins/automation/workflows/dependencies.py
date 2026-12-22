@@ -8,7 +8,7 @@ from tanuki.lib.dependencies import (
     IdentityDep,
     SubscriptionDep,
 )
-from tanuki.lib.state import CurrentTanuki, Database, EventSinkDep
+from tanuki.lib.state import Database, EventSinkDep, PluginContextDep
 from tanuki.plugins.automation.workflows.code import SandboxExecutor
 from tanuki.plugins.automation.workflows.errors import WorkflowsUnavailableError
 from tanuki.plugins.automation.workflows.proto import WorkflowCodeProtocol, WorkflowProtocol
@@ -16,7 +16,7 @@ from tanuki.plugins.automation.workflows.service import WorkflowService
 from tanuki.plugins.automation.workflows.source import WorkflowSource
 
 
-async def get_workflow_code(tanuki: CurrentTanuki) -> WorkflowCodeProtocol:
+async def get_workflow_code(tanuki: PluginContextDep) -> WorkflowCodeProtocol:
     source = tanuki.plugin_registry.plugins.get(WorkflowSource.name)
     if not isinstance(source, WorkflowSource):
         raise WorkflowsUnavailableError()
@@ -31,7 +31,7 @@ async def get_workflows(
     *,
     code: WorkflowCodeDep,
     db: Database,
-    tanuki: CurrentTanuki,
+    tanuki: PluginContextDep,
     events: EventSinkDep,
     bots: BotRegistryDep,
     access: AccessDep,

@@ -10,17 +10,17 @@ import httpx2
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.errors.tool import GatewayError
-from tanuki.lib.context import TanukiContext
+from tanuki.lib.context import PluginContext
 from tanuki.lib.dependencies import BotRegistryDep, ConnectionDep, ConnectionResolverDep
 from tanuki.lib.gateway import forward
 from tanuki.lib.governance import require_delivery
 from tanuki.lib.hooks import HookContext, hook
 from tanuki.lib.plugin import McpServer, PluginTurn, ResourceRule, ToolBinding
 from tanuki.lib.prompts import render, template_environment
+from tanuki.lib.resources import resource
 from tanuki.lib.secrets import SecretSeal
-from tanuki.lib.state import CurrentTanuki, EventSinkDep
+from tanuki.lib.state import EventSinkDep
 from tanuki.lib.workflow import IntegrationAction
 from tanuki.models.bot import Bot
 from tanuki.plugins.integrations.github.api import (
@@ -66,20 +66,21 @@ UNAVAILABLE_TEMPLATE = PROMPTS.get_template("unavailable.md.j2")
 TOKEN_SLACK = timedelta(minutes=2)
 
 
+GithubApiDep = Annotated[GithubApi, Depends(resource(kind=GithubApi))]
+
+
 async def get_github_target(
-    tanuki: CurrentTanuki, events: EventSinkDep, connections: ConnectionResolverDep
+    events: EventSinkDep, connections: ConnectionResolverDep
 ) -> tuple[Bot, GithubConnection]:
-    plugin = tanuki.plugin_registry.plugin(kind=GithubPlugin)
-    return await plugin.delivery_target(connections=connections, events=events)
+    return await GithubPlugin.delivery_target(connections=connections, events=events)
 
 
 GithubTargetDep = Annotated[tuple[Bot, GithubConnection], Depends(get_github_target)]
 
 
-async def get_github(tanuki: CurrentTanuki, events: EventSinkDep, target: GithubTargetDep) -> GithubService:
-    plugin = tanuki.plugin_registry.plugin(kind=GithubPlugin)
+async def get_github(api: GithubApiDep, events: EventSinkDep, target: GithubTargetDep) -> GithubService:
     bot, connection = target
-    return GithubService(api=plugin.api, connection=connection, bot=bot, events=events)
+    return GithubService(api=api, connection=connection, bot=bot, events=events)
 
 
 GithubWriteDep = Annotated[GithubWriteProtocol, Depends(get_github)]
@@ -158,7 +159,6 @@ class GithubPlugin(IntegrationAction[GithubCredential, GithubConnectionSettings,
     credential_model = GithubCredential
     settings_model = GithubConnectionSettings
     bot_settings_model = GithubBotSettings
-    _api: GithubApi | None = None
 
     def __init__(
         self, settings: GithubSettings | None = None, transport: httpx2.AsyncBaseTransport | None = None
@@ -168,26 +168,23 @@ class GithubPlugin(IntegrationAction[GithubCredential, GithubConnectionSettings,
 
     @asynccontextmanager
     @override
-    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[GithubApi]:
         settings = self.settings
         requests = logging.getLogger(HTTP_LOGGER)
         redaction = ManifestCodeFilter()
 
         requests.addFilter(redaction)
 
-        async with httpx2.AsyncClient(timeout=settings.timeout, transport=self.transport) as client:
-            self._api = GithubApi(
-                client=client,
-                api_url=settings.api_url,
-                graphql_url=settings.graphql_url,
-                margin=timedelta(seconds=tanuki.settings.turn_timeout) + TOKEN_SLACK,
-            )
-
-            try:
-                yield
-            finally:
-                self._api = None
-                requests.removeFilter(redaction)
+        try:
+            async with httpx2.AsyncClient(timeout=settings.timeout, transport=self.transport) as client:
+                yield GithubApi(
+                    client=client,
+                    api_url=settings.api_url,
+                    graphql_url=settings.graphql_url,
+                    margin=timedelta(seconds=tanuki.settings.turn_timeout) + TOKEN_SLACK,
+                )
+        finally:
+            requests.removeFilter(redaction)
 
     @override
     def routers(self) -> list[APIRouter]:
@@ -197,7 +194,8 @@ class GithubPlugin(IntegrationAction[GithubCredential, GithubConnectionSettings,
     async def check_connection(
         self, credential: GithubCredential, settings: GithubConnectionSettings
     ) -> None:
-        await self.api.find_installation(credential=credential, owner=settings.owner)
+        api = self.tanuki.resources.get(kind=GithubApi)
+        await api.find_installation(credential=credential, owner=settings.owner)
 
     @override
     async def prepare(
@@ -358,19 +356,15 @@ class GithubPlugin(IntegrationAction[GithubCredential, GithubConnectionSettings,
                 ),
             )
 
-    def setup(self, connections: ConnectionDep, registry: BotRegistryDep) -> GithubSetupProtocol:
+    def setup(
+        self, api: GithubApiDep, connections: ConnectionDep, registry: BotRegistryDep
+    ) -> GithubSetupProtocol:
         settings = self.tanuki.settings
         return GithubSetupService(
-            api=self.api,
+            api=api,
             connections=connections,
             registry=registry,
             secrets=SecretSeal(key=settings.secret_key),
             public_url=settings.public_url,
             web_url=self.settings.web_url,
         )
-
-    @property
-    def api(self) -> GithubApi:
-        if self._api is None:
-            raise PluginRegistrationError(f"plugin {self.name!r} hasn't started")
-        return self._api

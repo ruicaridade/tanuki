@@ -6,7 +6,6 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.hooks import HookContext, hook
-from tanuki.lib.injection import inject
 from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.state import Database
 from tanuki.plugins.automation.outcomes import queries
@@ -33,7 +32,7 @@ class OutcomesPlugin(Plugin):
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        async with inject(provider=get_outcomes, tanuki=self.tanuki, events=context.events) as outcomes:
+        async with self.inject(provider=get_outcomes, events=context.events) as outcomes:
             yield PluginTurn(tools=[OutcomeTool(outcomes=outcomes)])
 
     @hook(ReplyReaction, name="reaction")

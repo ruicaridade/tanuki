@@ -145,7 +145,7 @@ class EventTests(IsolatedAsyncioTestCase):
             application.register(plugin=Provider(folder=anyio.Path(directory), phase="normal"))
             app = application.api()
             async with asyncio.timeout(45), app.router.lifespan_context(app):
-                tanuki = delivery.tanuki
+                tanuki = delivery.started
                 app.dependency_overrides[get_tanuki] = lambda: tanuki
                 async with tanuki.session_factory() as db:
                     await users.create_user(db=db, email=email)
