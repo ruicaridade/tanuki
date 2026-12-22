@@ -7,9 +7,9 @@ from aiobotocore.config import AioConfig
 from aiobotocore.session import AioSession
 
 from tanuki.lib.clock import utc_now
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.hooks import HookContext, Schedule, hook
 from tanuki.lib.plugin import Plugin
-from tanuki.lib.runtime import TanukiRuntime
 from tanuki.plugins.infrastructure.archive.service import EventArchive
 from tanuki.plugins.infrastructure.archive.settings import ArchiveSettings
 from tanuki.schema.events.tanuki import ScheduleFired
@@ -30,7 +30,7 @@ class S3ArchivePlugin(Plugin):
 
     @asynccontextmanager
     @override
-    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
         async with AioSession().create_client(
             "s3",
             region_name=self.settings.region,

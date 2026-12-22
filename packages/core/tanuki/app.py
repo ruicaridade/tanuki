@@ -12,6 +12,7 @@ from tanuki.hooks.bots import BotHooks
 from tanuki.hooks.subscriptions import SubscriptionHooks
 from tanuki.hooks.turns import TurnHooks
 from tanuki.lib.access_log import SecretQueryFilter
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.database import create_engine, create_session_factory
 from tanuki.lib.discovery import load_plugins
 from tanuki.lib.events import EventStore
@@ -24,7 +25,6 @@ from tanuki.lib.model_catalog import ModelCatalog
 from tanuki.lib.plugin import Plugin, RouterHost
 from tanuki.lib.queue import QUEUES, ReactionQueue
 from tanuki.lib.registry import PluginRegistry
-from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.schedules import CronScheduler
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.shutdown import Shutdown
@@ -124,7 +124,7 @@ class Tanuki:
             store = EventStore(
                 matcher=self.hooks, queue=ReactionQueue(client=client), catalog=self.registry.events
             )
-            runtime = TanukiRuntime(
+            tanuki = TanukiContext(
                 version=self.version,
                 settings=settings,
                 engine=engine,
@@ -140,11 +140,11 @@ class Tanuki:
             )
 
             for hooks in self.core:
-                hooks.bind(runtime=runtime)
+                hooks.bind(tanuki=tanuki)
 
             for plugin in self.registry.plugins.values():
-                plugin.bind(runtime=runtime)
-                await stack.enter_async_context(plugin.lifespan(runtime=runtime))
+                plugin.bind(tanuki=tanuki)
+                await stack.enter_async_context(plugin.lifespan(tanuki=tanuki))
 
             execution_engine = create_engine(
                 url=settings.database_url, pool_size=len(QUEUES) * settings.execution_concurrency
@@ -157,10 +157,10 @@ class Tanuki:
             shutdown = Shutdown(runtimes=self.registry.runtimes)
             stack.push_async_callback(shutdown.finish)
             await Execution(
-                runtime=runtime, datasource=datasource, concurrency=settings.execution_concurrency
+                tanuki=tanuki, datasource=datasource, concurrency=settings.execution_concurrency
             ).start(schedules=self.declared.schedules)
 
-            async with runtime.session_factory() as db:
+            async with tanuki.session_factory() as db:
                 await store.append(
                     db=db,
                     events=[TanukiStarted(version=self.version, key=f"{TanukiStarted.type}:{self.version}")],
@@ -169,6 +169,6 @@ class Tanuki:
 
             try:
                 async with shutdown.listen():
-                    yield {"runtime": runtime}
+                    yield {"tanuki": tanuki}
             finally:
                 logger.info("tanuki stopped", extra={"version": self.version})

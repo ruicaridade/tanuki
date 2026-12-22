@@ -11,7 +11,7 @@ from tanuki.lib.injection import inject
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
 from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.prompts import render, template_environment
-from tanuki.lib.state import CurrentRuntime, Database
+from tanuki.lib.state import CurrentTanuki, Database
 from tanuki.plugins.capabilities.memory import queries
 from tanuki.plugins.capabilities.memory.proto import SnapshotReaderProtocol
 from tanuki.plugins.capabilities.memory.reader import SnapshotReader
@@ -30,8 +30,8 @@ TEMPLATE = template_environment(directory=Path(__file__).resolve().parent / "pro
 RECALL_TOOLS = frozenset(MemoryTool.specs)
 
 
-async def get_reader(runtime: CurrentRuntime) -> SnapshotReaderProtocol:
-    return runtime.plugin_registry.plugin(kind=MemoryPlugin).reader
+async def get_reader(tanuki: CurrentTanuki) -> SnapshotReaderProtocol:
+    return tanuki.plugin_registry.plugin(kind=MemoryPlugin).reader
 
 
 SnapshotReaderDep = Annotated[SnapshotReaderProtocol, Depends(get_reader)]
@@ -58,7 +58,7 @@ class MemoryPlugin(Plugin):
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        async with inject(provider=get_memory, runtime=self.runtime, events=context.events) as memory:
+        async with inject(provider=get_memory, tanuki=self.tanuki, events=context.events) as memory:
             turn = PluginTurn(
                 tools=[MemoryTool(memory=memory)],
                 instructions=render(

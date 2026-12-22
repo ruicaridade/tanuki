@@ -7,8 +7,8 @@ from aiobotocore.config import AioConfig
 from aiobotocore.session import AioSession
 
 from tanuki.errors.plugin import PluginRegistrationError
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.plugin import SandboxPlugin
-from tanuki.lib.runtime import TanukiRuntime
 from tanuki.plugins.infrastructure.code_interpreter.remote import RemoteCommands
 from tanuki.plugins.infrastructure.code_interpreter.service import (
     CodeInterpreterProvisioner,
@@ -45,7 +45,7 @@ class CodeInterpreterPlugin(SandboxPlugin):
 
     @asynccontextmanager
     @override
-    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
         if self.workflow_code is None or self.workflow_runtime_arn is not None:
             yield
             return
@@ -53,7 +53,7 @@ class CodeInterpreterPlugin(SandboxPlugin):
         identifier = await self._identifier(settings=self.settings)
 
         async with AioSession().create_client(
-            "bedrock-agentcore", config=AioConfig(read_timeout=runtime.settings.turn_timeout)
+            "bedrock-agentcore", config=AioConfig(read_timeout=tanuki.settings.turn_timeout)
         ) as client:
             self.workspace = partial(
                 CodeInterpreterWorkspace, client=client, identifier=identifier, timeout=self.settings.timeout

@@ -12,13 +12,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.connection import ConnectionChangedError
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.avatars import avatar_digest
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.dependencies import ConnectionResolverDep
 from tanuki.lib.governance import require_delivery
 from tanuki.lib.hooks import HookContext, hook
 from tanuki.lib.plugin import ActiveConnection, McpServer, PluginTurn, ResourceRule, ToolBinding
 from tanuki.lib.prompts import render, template_environment
-from tanuki.lib.runtime import TanukiRuntime
-from tanuki.lib.state import CurrentRuntime, EventSinkDep
+from tanuki.lib.state import CurrentTanuki, EventSinkDep
 from tanuki.lib.workflow import IntegrationAction
 from tanuki.models.bot import Bot
 from tanuki.plugins.integrations.linear import queries
@@ -63,9 +63,9 @@ type LinearConnection = ActiveConnection[LinearCredential, LinearSettings, Linea
 
 
 async def get_linear_target(
-    runtime: CurrentRuntime, events: EventSinkDep, connections: ConnectionResolverDep
+    tanuki: CurrentTanuki, events: EventSinkDep, connections: ConnectionResolverDep
 ) -> tuple[Bot, LinearConnection]:
-    plugin = runtime.plugin_registry.plugin(kind=LinearPlugin)
+    plugin = tanuki.plugin_registry.plugin(kind=LinearPlugin)
     bot, connection = await plugin.delivery_target(connections=connections, events=events)
     if not await plugin.writable(db=events.db, settings=connection.settings, connection_id=connection.id):
         raise ConnectionChangedError()
@@ -75,8 +75,8 @@ async def get_linear_target(
 LinearTargetDep = Annotated[tuple[Bot, LinearConnection], Depends(get_linear_target)]
 
 
-async def get_linear_issues(runtime: CurrentRuntime, target: LinearTargetDep) -> LinearIssuesProtocol:
-    plugin = runtime.plugin_registry.plugin(kind=LinearPlugin)
+async def get_linear_issues(tanuki: CurrentTanuki, target: LinearTargetDep) -> LinearIssuesProtocol:
+    plugin = tanuki.plugin_registry.plugin(kind=LinearPlugin)
     _, connection = target
     client, _ = plugin.started()
     return LinearGraphqlIssues(
@@ -152,7 +152,7 @@ class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBot
 
     @asynccontextmanager
     @override
-    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
         async with httpx2.AsyncClient(transport=self.transport, timeout=TIMEOUT) as client:
             self.client = client
             self.tokens = LinearTokens(client=client)
@@ -326,7 +326,7 @@ class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBot
         )
 
     def _author(self, bot: Bot) -> LinearAuthor:
-        public_url = self.runtime.settings.public_url
+        public_url = self.tanuki.settings.public_url
 
         return LinearAuthor(
             name=bot.display_name,

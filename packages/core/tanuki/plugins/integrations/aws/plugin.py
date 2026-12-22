@@ -7,8 +7,8 @@ from aiobotocore.session import AioSession
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.plugin import Plugin, PluginTurn
-from tanuki.lib.runtime import TanukiRuntime
 from tanuki.plugins.integrations.aws.settings import MINIMUM_SESSION_DURATION, AwsSettings
 from tanuki.plugins.integrations.aws.tokens import SecurityTokens
 from tanuki.tools.base import ToolContext
@@ -23,7 +23,7 @@ class AwsPlugin(Plugin):
 
     @asynccontextmanager
     @override
-    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
         settings = AwsSettings()
 
         async with AioSession().create_client("sts", region_name=settings.region) as client:
@@ -31,7 +31,7 @@ class AwsPlugin(Plugin):
                 client=client,
                 region=settings.region or client.meta.region_name,
                 duration=_duration(
-                    turn_timeout=runtime.settings.turn_timeout,
+                    turn_timeout=tanuki.settings.turn_timeout,
                     maximum=settings.max_session_duration,
                 ),
             )

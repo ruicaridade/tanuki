@@ -6,8 +6,8 @@ from aiohttp import ClientSession, ClientTimeout
 from fastapi import APIRouter, Request
 
 from tanuki.errors.plugin import PluginRegistrationError
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.plugin import IdentitySource
-from tanuki.lib.runtime import TanukiRuntime
 from tanuki.plugins.identity.oidc.router import create_router
 from tanuki.plugins.identity.oidc.service import PLUGIN_NAME, OidcVerifier, read_bearer
 from tanuki.plugins.identity.oidc.settings import OidcSettings
@@ -26,7 +26,7 @@ class OidcPlugin(IdentitySource):
 
     @asynccontextmanager
     @override
-    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
         settings = OidcSettings()
 
         async with ClientSession(timeout=ClientTimeout(total=settings.request_timeout)) as session:

@@ -503,7 +503,7 @@ class RecoveryHooks(Hooks):
             return
         options = await workflows.authoring(bot=bot, user=user)
         catalogue, tool_names = contracts.catalogue(
-            registry=self.runtime.plugin_registry, options=options, intent=item.intent
+            registry=self.tanuki.plugin_registry, options=options, intent=item.intent
         )
         primary = self.verifier_models.get(bot.model_id, bot.model_id)
         await turn(
@@ -997,7 +997,7 @@ class RecoveryHooks(Hooks):
                 )
                 return
             contracts.validate(
-                registry=self.runtime.plugin_registry,
+                registry=self.tanuki.plugin_registry,
                 spec=spec,
                 event_fields=source.event_fields,
                 tool_names=source.tool_names,

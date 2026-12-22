@@ -91,7 +91,7 @@ class TurnHooks(Hooks):
             return
 
         bot = await bots.find_bot(bot_id=subscription.bot_id)
-        origin_plugin = self.runtime.plugin_registry.owner(event_type=event.type)
+        origin_plugin = self.tanuki.plugin_registry.owner(event_type=event.type)
         source = self._source(plugin=origin_plugin)
 
         if bot is None or origin_plugin is None or source is None:
@@ -165,7 +165,7 @@ class TurnHooks(Hooks):
             )
             return
 
-        if origin.hops >= self.runtime.settings.hop_limit:
+        if origin.hops >= self.tanuki.settings.hop_limit:
             await self._skip(event=event, context=context, reason=TurnSkipReason.HOP_LIMIT)
             return
 
@@ -290,7 +290,7 @@ class TurnHooks(Hooks):
     ) -> TurnInput | None:
         source = self._source(plugin=event.origin_plugin)
         if source is None and isinstance(origin, Conversational):
-            source = self._source(plugin=self.runtime.plugin_registry.owner(event_type=origin.type))
+            source = self._source(plugin=self.tanuki.plugin_registry.owner(event_type=origin.type))
 
         if isinstance(origin, ApiMessageReceived):
             return TurnInput(context="", text=origin.text)
@@ -326,13 +326,13 @@ class TurnHooks(Hooks):
             deliver_reply=event.delivery is TurnDelivery.ORIGIN,
             instruction=event.instruction,
             hops=origin.hops,
-            hop_limit=self.runtime.settings.hop_limit,
+            hop_limit=self.tanuki.settings.hop_limit,
             silent_reply=SILENT_REPLY,
         )
         return system_context, turn.text
 
     def _source(self, plugin: str | None) -> TurnSource | None:
-        return None if plugin is None else self.runtime.plugin_registry.turn_source(name=plugin)
+        return None if plugin is None else self.tanuki.plugin_registry.turn_source(name=plugin)
 
     async def _initiator(
         self, source: TurnSource, event: Conversational, context: HookContext, identities: IdentityProtocol

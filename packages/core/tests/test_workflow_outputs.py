@@ -20,13 +20,13 @@ from pydantic import SecretStr
 
 from tanuki.app import Tanuki
 from tanuki.lib.clock import utc_now
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.dependencies import get_optional_user
 from tanuki.lib.events import EventSink
 from tanuki.lib.injection import inject
 from tanuki.lib.plugin import Plugin, SandboxPlugin
-from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.settings import TanukiSettings
-from tanuki.lib.state import get_runtime
+from tanuki.lib.state import get_tanuki
 from tanuki.lib.workspace import CommandResult
 from tanuki.plugins.automation.schedules import watchdog
 from tanuki.plugins.automation.schedules.events import ScheduleCheckRequested, ScheduleTriggered
@@ -293,22 +293,22 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
             secret_key=SecretStr(uuid7().hex),
             default_model_id="test:local",
         )
-        tanuki = Tanuki(settings=settings)
+        application = Tanuki(settings=settings)
         transport = httpx2.MockTransport(self._respond)
         workflows = WorkflowsPlugin(repair_attempts=1, repair_cooldown=timedelta())
         with tempfile.TemporaryDirectory() as directory:
             folder = anyio.Path(directory)
-            tanuki.register(plugin=Model(folder=folder, phase="normal"))
-            tanuki.register(plugin=LocalSandbox(folder=folder))
-            tanuki.register(plugin=BikesPlugin())
-            tanuki.register(plugin=SchedulesPlugin())
-            tanuki.register(
+            application.register(plugin=Model(folder=folder, phase="normal"))
+            application.register(plugin=LocalSandbox(folder=folder))
+            application.register(plugin=BikesPlugin())
+            application.register(plugin=SchedulesPlugin())
+            application.register(
                 plugin=GithubPlugin(
                     settings=GithubSettings(mcp_url="https://api.githubcopilot.com/mcp/"), transport=transport
                 )
             )
-            tanuki.register(plugin=LinearPlugin(transport=transport))
-            tanuki.register(plugin=GoogleDrivePlugin(transport=transport))
+            application.register(plugin=LinearPlugin(transport=transport))
+            application.register(plugin=GoogleDrivePlugin(transport=transport))
             self.signing_key = uuid7().hex
             self.installation = uuid7()
             sentry = SentryPlugin(transport=transport)
@@ -317,15 +317,15 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                 installation_id=self.installation,
                 organization="acme",
             )
-            tanuki.register(plugin=sentry)
-            tanuki.register(plugin=workflows)
-            app = tanuki.api()
+            application.register(plugin=sentry)
+            application.register(plugin=workflows)
+            app = application.api()
             async with asyncio.timeout(150), app.router.lifespan_context(app):
-                runtime = workflows.runtime
-                app.dependency_overrides[get_runtime] = lambda: runtime
-                async with runtime.session_factory() as db:
-                    started = await runtime.event_store.find_event(
-                        db=db, key=f"tanuki.started:{runtime.version}"
+                tanuki = workflows.tanuki
+                app.dependency_overrides[get_tanuki] = lambda: tanuki
+                async with tanuki.session_factory() as db:
+                    started = await tanuki.event_store.find_event(
+                        db=db, key=f"tanuki.started:{tanuki.version}"
                     )
                     if started is None:
                         self.fail("Missing startup event")
@@ -339,20 +339,20 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                     transport=httpx2.ASGITransport(app=app), base_url="http://test"
                 ) as client:
                     await self._connect(client=client, bot_id=bot.id)
-                    await self._run_graph(client=client, runtime=runtime, bot_id=bot.id)
+                    await self._run_graph(client=client, tanuki=tanuki, bot_id=bot.id)
                     with patch.object(watchdog, "RUN_GRACE", timedelta(seconds=10)):
-                        await self._direct(client=client, runtime=runtime)
-                        await self._scheduled_turns(client=client, runtime=runtime)
-                    await self._simulate(runtime=runtime, email=email)
-                    await self._regression(client=client, runtime=runtime, bot_id=bot.id)
-                    await self._alert(client=client, runtime=runtime, bot_id=bot.id, sentry=sentry)
-                    await self._repair(client=client, runtime=runtime, email=email)
+                        await self._direct(client=client, tanuki=tanuki)
+                        await self._scheduled_turns(client=client, tanuki=tanuki)
+                    await self._simulate(tanuki=tanuki, email=email)
+                    await self._regression(client=client, tanuki=tanuki, bot_id=bot.id)
+                    await self._alert(client=client, tanuki=tanuki, bot_id=bot.id, sentry=sentry)
+                    await self._repair(client=client, tanuki=tanuki, email=email)
                     await self._personal_event(
                         client=client, plugin=workflows, user_id=admin.id, bot_id=bot.id
                     )
 
-    async def _repair(self, client: httpx2.AsyncClient, runtime: TanukiRuntime, email: str) -> None:
-        async with runtime.session_factory.begin() as db:
+    async def _repair(self, client: httpx2.AsyncClient, tanuki: TanukiContext, email: str) -> None:
+        async with tanuki.session_factory.begin() as db:
             bot = await bots.get_bot(db=db, name="geppetto")
             user = await users.get_user_by_email(db=db, email=email)
             plan = WorkflowPlan.model_validate(
@@ -394,7 +394,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                 session_id="repair",
                 text="Notify LOW when fewer than three docks are free.",
             )
-            await runtime.event_store.append(db=db, events=[origin])
+            await tanuki.event_store.append(db=db, events=[origin])
             request = BotTurnRequested(
                 bot_id=bot.id,
                 origin_event_id=origin.id,
@@ -407,8 +407,8 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                 memory_actor_id="private",
                 instruction=None,
             )
-            sink = EventSink(db=db, store=runtime.event_store, cause=request)
-            async with inject(provider=get_workflows, runtime=runtime, events=sink) as workflows:
+            sink = EventSink(db=db, store=tanuki.event_store, cause=request)
+            async with inject(provider=get_workflows, tanuki=tanuki, events=sink) as workflows:
                 draft = await workflows.create_for_bot(bot=bot, user=user, plan=plan)
             self.assertTrue(draft.draft and draft.verification_pending)
 
@@ -431,9 +431,9 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         self.assertFalse(any(item["text"] == "LOW" for item in notices.json()))
 
         with patch.object(workflow_plugin, "RUN_GRACE", timedelta(seconds=8)):
-            async with runtime.session_factory.begin() as db:
+            async with tanuki.session_factory.begin() as db:
                 event = CapacityMeasured(user_id=user.id, free=1)
-                await runtime.event_store.append(db=db, events=[event])
+                await tanuki.event_store.append(db=db, events=[event])
             await DBOS.get_result_async(workflow_id=f"{event.id}:workflows.watch:{detail.workflow_id}")
         async with asyncio.timeout(25):
             while True:
@@ -448,7 +448,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
     async def _personal_event(
         self, client: httpx2.AsyncClient, plugin: WorkflowsPlugin, user_id: UUID, bot_id: UUID
     ) -> None:
-        runtime = plugin.runtime
+        tanuki = plugin.tanuki
         draft = {
             "title": "Track notifications",
             "subscription": {"event_type": NotificationDelivered.type, "delivery": "none", "filter": {}},
@@ -465,24 +465,24 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         event = NotificationDelivered(
             user_id=user_id, bot_id=bot_id, workflow_id=uuid7(), title="Update", text="Ready"
         )
-        async with runtime.session_factory.begin() as db:
+        async with tanuki.session_factory.begin() as db:
             for change in ({"watchdog": True}, {"user_id": uuid7()}):
                 self.assertFalse(await plugin.match(db=db, event=event.model_copy(update=change)))
-            await runtime.event_store.append(db=db, events=[event])
+            await tanuki.event_store.append(db=db, events=[event])
 
         await DBOS.get_result_async(workflow_id=f"{event.id}:workflows.watch:{identifier}")
-        async with runtime.session_factory() as db:
-            deadline = await runtime.event_store.find_event(
+        async with tanuki.session_factory() as db:
+            deadline = await tanuki.event_store.find_event(
                 db=db, key=f"{RunCheckRequested.type}:{identifier}:{event.id}"
             )
         self.assertIsInstance(deadline, RunCheckRequested)
 
-    async def _simulate(self, runtime: TanukiRuntime, email: str) -> None:
-        async with runtime.session_factory() as db:
+    async def _simulate(self, tanuki: TanukiContext, email: str) -> None:
+        async with tanuki.session_factory() as db:
             bot = await bots.get_bot(db=db, name="geppetto")
             user = await users.get_user_by_email(db=db, email=email)
-            sink = EventSink(db=db, store=runtime.event_store)
-            async with inject(provider=get_workflows, runtime=runtime, events=sink) as workflows:
+            sink = EventSink(db=db, store=tanuki.event_store)
+            async with inject(provider=get_workflows, tanuki=tanuki, events=sink) as workflows:
                 for project in ("other", "api"):
                     plan = EventMessageCreate(
                         title="Monitor",
@@ -512,7 +512,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                         self.assertEqual(result.simulation.runs[0].outputs, ["send"])
 
     async def _alert(
-        self, client: httpx2.AsyncClient, runtime: TanukiRuntime, bot_id: UUID, sentry: SentryPlugin
+        self, client: httpx2.AsyncClient, tanuki: TanukiContext, bot_id: UUID, sentry: SentryPlugin
     ) -> None:
         sentry.webhook = SentryWebhook(
             client_secret=SecretStr(self.signing_key),
@@ -547,8 +547,8 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                 },
             )
             self.assertEqual(response.status_code, 200, response.text)
-            async with runtime.session_factory() as db:
-                source = await runtime.event_store.find_event(db=db, key=key)
+            async with tanuki.session_factory() as db:
+                source = await tanuki.event_store.find_event(db=db, key=key)
                 if rule == "First seen":
                     self.assertIsNone(source)
                 elif isinstance(source, SentryIssueRegressed):
@@ -557,7 +557,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                 else:
                     self.fail("Missing alert event")
 
-    async def _regression(self, client: httpx2.AsyncClient, runtime: TanukiRuntime, bot_id: UUID) -> None:
+    async def _regression(self, client: httpx2.AsyncClient, tanuki: TanukiContext, bot_id: UUID) -> None:
         draft = {
             "title": "Reopened",
             "subscription": {
@@ -585,7 +585,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         created = await client.post(WORKFLOWS, json=draft)
         self.assertEqual(created.status_code, 201, created.text)
         identifier = UUID(created.json()["subscription"]["id"])
-        await self._state(runtime=runtime, identifier=identifier, bot_id=bot_id)
+        await self._state(tanuki=tanuki, identifier=identifier, bot_id=bot_id)
 
         async def send(
             *, project: str, environment: str | None, substatus: str, valid: bool = True, minute: int = 35
@@ -621,18 +621,18 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         await send(project="api", environment="production", substatus="regressed", valid=False)
         await send(project="api", environment="production", substatus="new")
         await send(project="other", environment="production", substatus="regressed")
-        async with runtime.session_factory() as db:
-            self.assertIsNone(await runtime.event_store.find_event(db=db, key=key))
+        async with tanuki.session_factory() as db:
+            self.assertIsNone(await tanuki.event_store.find_event(db=db, key=key))
         for _ in range(2):
             await send(project="api", environment="production", substatus="regressed")
-        async with runtime.session_factory() as db:
-            source = await runtime.event_store.find_event(db=db, key=key)
+        async with tanuki.session_factory() as db:
+            source = await tanuki.event_store.find_event(db=db, key=key)
             if not source:
                 self.fail("Missing regression")
             step = WorkflowStepRun(workflow_id=identifier, run_id=source.id, step_id="receipt")
         while True:
-            async with runtime.session_factory() as db:
-                receipt = await runtime.event_store.find_event(
+            async with tanuki.session_factory() as db:
+                receipt = await tanuki.event_store.find_event(
                     db=db, key=step.key(event_type=NotificationDelivered.type)
                 )
                 if receipt:
@@ -648,22 +648,22 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
             ):
                 with patch.object(execution, target, return_value=False):
                     await send(project="api", environment="production", substatus="regressed", minute=minute)
-                    async with runtime.session_factory() as db:
-                        origin = await runtime.event_store.find_event(
+                    async with tanuki.session_factory() as db:
+                        origin = await tanuki.event_store.find_event(
                             db=db, key=key.replace("12:35", f"12:{minute}")
                         )
                         if origin is None:
                             self.fail("Missing fault injection event")
                     await DBOS.get_result_async(workflow_id=f"{origin.id}:workflows.watch:{identifier}")
-                    async with runtime.session_factory() as db:
-                        deadline = await runtime.event_store.find_event(
+                    async with tanuki.session_factory() as db:
+                        deadline = await tanuki.event_store.find_event(
                             db=db, key=f"{RunCheckRequested.type}:{identifier}:{origin.id}"
                         )
                         if deadline is None:
                             self.fail("Missing deadline")
                     await DBOS.get_result_async(workflow_id=f"{deadline.id}:workflows.check_run")
                     failure = await self._failure(
-                        runtime=runtime,
+                        tanuki=tanuki,
                         identifier=identifier,
                         occurrence=str(origin.id),
                         notified=notified,
@@ -674,10 +674,10 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                     self.assertIn(expected, failure.incident.failure)
         self.assertEqual(self.comments.count("Alert Sentry issue 42 regressed in api."), 1)
 
-    async def _state(self, runtime: TanukiRuntime, identifier: UUID, bot_id: UUID) -> None:
-        async with runtime.session_factory() as db:
-            sink = EventSink(db=db, store=runtime.event_store)
-            async with inject(provider=get_workflows, runtime=runtime, events=sink) as workflows:
+    async def _state(self, tanuki: TanukiContext, identifier: UUID, bot_id: UUID) -> None:
+        async with tanuki.session_factory() as db:
+            sink = EventSink(db=db, store=tanuki.event_store)
+            async with inject(provider=get_workflows, tanuki=tanuki, events=sink) as workflows:
                 saved = await workflows.state(
                     workflow_id=identifier,
                     bot_id=bot_id,
@@ -686,9 +686,9 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                 )
                 self.assertEqual(saved.revision, 1)
                 await db.commit()
-        async with runtime.session_factory() as db:
-            sink = EventSink(db=db, store=runtime.event_store)
-            async with inject(provider=get_workflows, runtime=runtime, events=sink) as workflows:
+        async with tanuki.session_factory() as db:
+            sink = EventSink(db=db, store=tanuki.event_store)
+            async with inject(provider=get_workflows, tanuki=tanuki, events=sink) as workflows:
                 stale = await workflows.state(
                     workflow_id=identifier,
                     bot_id=bot_id,
@@ -701,17 +701,17 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                 self.assertIsNone(isolated.value)
 
     async def _failure(
-        self, runtime: TanukiRuntime, identifier: UUID, occurrence: str, notified: bool = True
+        self, tanuki: TanukiContext, identifier: UUID, occurrence: str, notified: bool = True
     ) -> FailureDetected:
         async with asyncio.timeout(25):
             while True:
-                async with runtime.session_factory() as db:
-                    failure = await runtime.event_store.find_event(
+                async with tanuki.session_factory() as db:
+                    failure = await tanuki.event_store.find_event(
                         db=db, key=f"workflows.failure:{identifier}:{occurrence}"
                     )
                     if isinstance(failure, FailureDetected):
                         await DBOS.get_result_async(workflow_id=f"{failure.id}:workflows.begin_repair")
-                        notice = await runtime.event_store.find_event(
+                        notice = await tanuki.event_store.find_event(
                             db=db, key=f"workflows.watchdog:{identifier}:{occurrence}"
                         )
                         if not notified:
@@ -723,17 +723,17 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                             return failure
                 await asyncio.sleep(0.1)
 
-    async def _checked(self, runtime: TanukiRuntime, identifier: UUID, at: datetime) -> None:
+    async def _checked(self, tanuki: TanukiContext, identifier: UUID, at: datetime) -> None:
         key = f"{ScheduleCheckRequested.type}:{identifier}:{at.isoformat()}"
         while True:
-            async with runtime.session_factory() as db:
-                check = await runtime.event_store.find_event(db=db, key=key)
+            async with tanuki.session_factory() as db:
+                check = await tanuki.event_store.find_event(db=db, key=key)
                 if isinstance(check, ScheduleCheckRequested):
                     break
             await asyncio.sleep(0.1)
         await DBOS.get_result_async(workflow_id=f"{check.id}:workflows.check_schedule")
 
-    async def _scheduled_turns(self, client: httpx2.AsyncClient, runtime: TanukiRuntime) -> None:
+    async def _scheduled_turns(self, client: httpx2.AsyncClient, tanuki: TanukiContext) -> None:
         at = utc_now() + timedelta(seconds=3)
 
         async def schedule() -> UUID:
@@ -754,9 +754,9 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
 
         with patch.object(WorkflowScheduleService, "wake", selective_wake):
             for identifier in (healthy, missed):
-                await self._checked(runtime=runtime, identifier=identifier, at=at)
+                await self._checked(tanuki=tanuki, identifier=identifier, at=at)
 
-        failure = await self._failure(runtime=runtime, identifier=missed, occurrence=at.isoformat())
+        failure = await self._failure(tanuki=tanuki, identifier=missed, occurrence=at.isoformat())
         notices = await client.get("/plugins/workflows/notifications")
         self.assertFalse(any(str(healthy) in item["text"] for item in notices.json()))
         alerts = [item for item in notices.json() if str(missed) in item["text"]]
@@ -764,7 +764,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         self.assertIn("trigger was not recorded", failure.incident.failure)
         self.assertEqual(at.isoformat(), failure.incident.occurrence)
 
-    async def _direct(self, client: httpx2.AsyncClient, runtime: TanukiRuntime) -> None:
+    async def _direct(self, client: httpx2.AsyncClient, tanuki: TanukiContext) -> None:
         at = utc_now() + timedelta(seconds=3)
         draft = {
             "title": "Once",
@@ -795,13 +795,13 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         identifier = UUID(created.json()["subscription"]["id"])
         key = f"{ScheduleTriggered.type}:{identifier}:{at.isoformat()}"
         while True:
-            async with runtime.session_factory() as db:
-                fired = await runtime.event_store.find_event(db=db, key=key)
+            async with tanuki.session_factory() as db:
+                fired = await tanuki.event_store.find_event(db=db, key=key)
                 if isinstance(fired, ScheduleTriggered):
                     self.assertGreaterEqual(fired.occurred_at, at)
                     self.assertTrue(fired.workflow_only)
                     step = WorkflowStepRun(workflow_id=identifier, run_id=fired.id, step_id="done")
-                    done = await runtime.event_store.find_event(
+                    done = await tanuki.event_store.find_event(
                         db=db, key=step.key(event_type=NotificationDelivered.type)
                     )
                     if isinstance(done, NotificationDelivered):
@@ -809,10 +809,10 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
             await asyncio.sleep(0.1)
         self.assertEqual(self.comments, [DOCUMENT, DOCUMENT, "Release freeze starts now"])
         self.assertEqual(done.text, PULL_REQUEST + "#comment")
-        await self._checked(runtime=runtime, identifier=identifier, at=at)
-        async with runtime.session_factory() as db:
+        await self._checked(tanuki=tanuki, identifier=identifier, at=at)
+        async with tanuki.session_factory() as db:
             self.assertIsNone(
-                await runtime.event_store.find_event(
+                await tanuki.event_store.find_event(
                     db=db, key=f"workflows.watchdog:{identifier}:{at.isoformat()}"
                 )
             )
@@ -864,7 +864,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
             granted = await client.put(f"/bots/geppetto/permissions/{tool}", json={"decision": "allow"})
             self.assertEqual(granted.status_code, 204, granted.text)
 
-    async def _run_graph(self, client: httpx2.AsyncClient, runtime: TanukiRuntime, bot_id: UUID) -> None:
+    async def _run_graph(self, client: httpx2.AsyncClient, tanuki: TanukiContext, bot_id: UUID) -> None:
         workspace = (await client.get("/plugins/workflows/capabilities")).json()
         policy = workspace["workflow_code"]
         for name in ("linear", "github", "google_drive"):
@@ -942,7 +942,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         identifier = UUID(created.json()["subscription"]["id"])
         result = await self._run_until(
             client=client,
-            runtime=runtime,
+            tanuki=tanuki,
             identifier=identifier,
             step_id="done",
             outcome=NotificationDelivered,
@@ -950,15 +950,15 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         removed = await client.delete("/bots/geppetto/connections/google_drive")
         self.assertEqual(removed.status_code, 204, removed.text)
         blocked = await self._run_until(
-            client=client, runtime=runtime, identifier=identifier, step_id="document", outcome=StepBlocked
+            client=client, tanuki=tanuki, identifier=identifier, step_id="document", outcome=StepBlocked
         )
         await DBOS.get_result_async(workflow_id=f"{blocked.id}:workflows.report_blocked")
         await DBOS.get_result_async(workflow_id=f"{blocked.run_id}:workflows.watch_manual")
         failure = await self._failure(
-            runtime=runtime, identifier=identifier, occurrence=str(blocked.run_id), notified=False
+            tanuki=tanuki, identifier=identifier, occurrence=str(blocked.run_id), notified=False
         )
-        async with runtime.session_factory() as db:
-            deadline = await runtime.event_store.find_event(
+        async with tanuki.session_factory() as db:
+            deadline = await tanuki.event_store.find_event(
                 db=db, key=f"{RunCheckRequested.type}:{identifier}:{blocked.run_id}"
             )
         self.assertIsInstance(deadline, RunCheckRequested)
@@ -974,7 +974,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         self,
         *,
         client: httpx2.AsyncClient,
-        runtime: TanukiRuntime,
+        tanuki: TanukiContext,
         identifier: UUID,
         step_id: str,
         outcome: type[Outcome],
@@ -983,8 +983,8 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         self.assertEqual(run.status_code, 202, run.text)
         step = WorkflowStepRun(workflow_id=identifier, run_id=UUID(run.json()["event_id"]), step_id=step_id)
         while True:
-            async with runtime.session_factory() as db:
-                result = await runtime.event_store.find_event(db=db, key=step.key(event_type=outcome.type))
+            async with tanuki.session_factory() as db:
+                result = await tanuki.event_store.find_event(db=db, key=step.key(event_type=outcome.type))
                 if isinstance(result, outcome):
                     return result
             await asyncio.sleep(0.1)

@@ -41,9 +41,9 @@ from tanuki.schema.workflow import WorkflowCodePolicy, WorkflowInvocation, Workf
 from tanuki_protocol.runtime import HarnessKind
 
 if TYPE_CHECKING:
+    from tanuki.lib.context import TanukiContext
     from tanuki.lib.events import EventSink
     from tanuki.lib.harness import HarnessTurn
-    from tanuki.lib.runtime import TanukiRuntime
     from tanuki.tools.base import Tool, ToolContext
 
 
@@ -120,7 +120,7 @@ class Plugin(Hooks):
     bot_tools: ClassVar[Mapping[str, str]] = dict[str, str]()
 
     @asynccontextmanager
-    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
         yield
 
     async def load_schedules(self, db: AsyncSession) -> Sequence[Schedule]:

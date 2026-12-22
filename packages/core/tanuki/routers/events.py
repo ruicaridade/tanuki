@@ -6,7 +6,7 @@ from opentelemetry.trace import SpanKind
 
 from tanuki.errors.plugin import PluginNotFoundError
 from tanuki.lib.dependencies import AdminUser, Database, EventSinkDep, ReactionDep, get_admin_user
-from tanuki.lib.state import CurrentRuntime
+from tanuki.lib.state import CurrentTanuki
 from tanuki.lib.tracing import event_span
 from tanuki.schema.error import ErrorDetail
 from tanuki.schema.events.tanuki import HookFailed, HookFailureResolved, HookRetryRequested
@@ -16,9 +16,9 @@ router = APIRouter(tags=["events"])
 
 @router.post("/events/{plugin}", responses={status.HTTP_404_NOT_FOUND: {"model": ErrorDetail}})
 async def receive_events(
-    plugin: str, request: Request, runtime: CurrentRuntime, sink: EventSinkDep, db: Database
+    plugin: str, request: Request, tanuki: CurrentTanuki, sink: EventSinkDep, db: Database
 ) -> Response:
-    source = runtime.plugin_registry.event_source(name=plugin)
+    source = tanuki.plugin_registry.event_source(name=plugin)
 
     if source is None:
         raise PluginNotFoundError(name=plugin)

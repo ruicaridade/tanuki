@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 @dataclass(frozen=True)
-class TanukiRuntime:
+class TanukiContext:
     version: str
     settings: TanukiSettings
     migration_heads: frozenset[str]

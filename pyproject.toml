@@ -33,7 +33,7 @@ ban-relative-imports = "all"
 "tanuki.services".msg = "Inject a protocol instead of importing another service."
 "tanuki.lib.injection".msg = "Resolve dependencies only at entrypoints."
 "tanuki.lib.dependencies".msg = "Declare FastAPI dependencies only at entrypoints."
-"tanuki.lib.runtime".msg = "Inject individual dependencies through the constructor."
+"tanuki.lib.context".msg = "Inject individual dependencies through the constructor."
 "tanuki.lib.state".msg = "Keep application state at the HTTP boundary."
 
 [tool.ruff.lint.per-file-ignores]

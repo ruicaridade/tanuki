@@ -12,15 +12,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.errors.tool import GatewayError
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.dependencies import BotRegistryDep, ConnectionDep, ConnectionResolverDep
 from tanuki.lib.gateway import forward
 from tanuki.lib.governance import require_delivery
 from tanuki.lib.hooks import HookContext, hook
 from tanuki.lib.plugin import McpServer, PluginTurn, ResourceRule, ToolBinding
 from tanuki.lib.prompts import render, template_environment
-from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.secrets import SecretSeal
-from tanuki.lib.state import CurrentRuntime, EventSinkDep
+from tanuki.lib.state import CurrentTanuki, EventSinkDep
 from tanuki.lib.workflow import IntegrationAction
 from tanuki.models.bot import Bot
 from tanuki.plugins.integrations.github.api import (
@@ -67,17 +67,17 @@ TOKEN_SLACK = timedelta(minutes=2)
 
 
 async def get_github_target(
-    runtime: CurrentRuntime, events: EventSinkDep, connections: ConnectionResolverDep
+    tanuki: CurrentTanuki, events: EventSinkDep, connections: ConnectionResolverDep
 ) -> tuple[Bot, GithubConnection]:
-    plugin = runtime.plugin_registry.plugin(kind=GithubPlugin)
+    plugin = tanuki.plugin_registry.plugin(kind=GithubPlugin)
     return await plugin.delivery_target(connections=connections, events=events)
 
 
 GithubTargetDep = Annotated[tuple[Bot, GithubConnection], Depends(get_github_target)]
 
 
-async def get_github(runtime: CurrentRuntime, events: EventSinkDep, target: GithubTargetDep) -> GithubService:
-    plugin = runtime.plugin_registry.plugin(kind=GithubPlugin)
+async def get_github(tanuki: CurrentTanuki, events: EventSinkDep, target: GithubTargetDep) -> GithubService:
+    plugin = tanuki.plugin_registry.plugin(kind=GithubPlugin)
     bot, connection = target
     return GithubService(api=plugin.api, connection=connection, bot=bot, events=events)
 
@@ -168,7 +168,7 @@ class GithubPlugin(IntegrationAction[GithubCredential, GithubConnectionSettings,
 
     @asynccontextmanager
     @override
-    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
         settings = self.settings
         requests = logging.getLogger(HTTP_LOGGER)
         redaction = ManifestCodeFilter()
@@ -180,7 +180,7 @@ class GithubPlugin(IntegrationAction[GithubCredential, GithubConnectionSettings,
                 client=client,
                 api_url=settings.api_url,
                 graphql_url=settings.graphql_url,
-                margin=timedelta(seconds=runtime.settings.turn_timeout) + TOKEN_SLACK,
+                margin=timedelta(seconds=tanuki.settings.turn_timeout) + TOKEN_SLACK,
             )
 
             try:
@@ -359,7 +359,7 @@ class GithubPlugin(IntegrationAction[GithubCredential, GithubConnectionSettings,
             )
 
     def setup(self, connections: ConnectionDep, registry: BotRegistryDep) -> GithubSetupProtocol:
-        settings = self.runtime.settings
+        settings = self.tanuki.settings
         return GithubSetupService(
             api=self.api,
             connections=connections,

@@ -12,9 +12,9 @@ from fastapi.exceptions import FastAPIError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.hook import HookDefinitionError
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.events import EventSink
-from tanuki.lib.runtime import TanukiRuntime
-from tanuki.lib.state import get_event_sink, get_runtime, get_session
+from tanuki.lib.state import get_event_sink, get_session, get_tanuki
 from tanuki.schema.events.base import Event
 
 if TYPE_CHECKING:
@@ -39,14 +39,14 @@ def bind_hook(owner: Hooks, method: HookMethod) -> HookRun:
     _validate(dependencies=dependencies)
 
     async def run(event: Event, context: HookContext) -> None:
-        async with _solve(dependencies=dependencies, runtime=owner.runtime, events=context.events) as solved:
+        async with _solve(dependencies=dependencies, tanuki=owner.tanuki, events=context.events) as solved:
             await method(event=event, context=context, **solved.values)
 
     return run
 
 
 def _validate(dependencies: Dependant) -> None:
-    if dependencies.call is None or dependencies.call is get_runtime:
+    if dependencies.call is None or dependencies.call is get_tanuki:
         return
 
     parameters = inspect.signature(dependencies.call).parameters
@@ -60,7 +60,7 @@ def _validate(dependencies: Dependant) -> None:
 @asynccontextmanager
 async def inject[Value](
     provider: Callable[..., Awaitable[Value]],
-    runtime: TanukiRuntime,
+    tanuki: TanukiContext,
     events: EventSink,
     overrides: Mapping[Callable[..., object], Callable[..., object]] | None = None,
 ) -> AsyncGenerator[Value]:
@@ -69,14 +69,14 @@ async def inject[Value](
 
     dependencies = get_dependant(path="/", call=receive)
     _validate(dependencies=dependencies)
-    async with _solve(dependencies=dependencies, runtime=runtime, events=events, local=overrides) as solved:
+    async with _solve(dependencies=dependencies, tanuki=tanuki, events=events, local=overrides) as solved:
         yield cast(Value, solved.values["value"])
 
 
 @asynccontextmanager
 async def _solve(
     dependencies: Dependant,
-    runtime: TanukiRuntime,
+    tanuki: TanukiContext,
     events: EventSink,
     local: Mapping[Callable[..., object], Callable[..., object]] | None = None,
 ) -> AsyncGenerator[SolvedDependency]:
@@ -89,7 +89,7 @@ async def _solve(
     overrides = SimpleNamespace(
         dependency_overrides={
             **(local or {}),
-            **runtime.app.dependency_overrides,
+            **tanuki.app.dependency_overrides,
             get_session: session,
             get_event_sink: sink,
         }
@@ -99,8 +99,8 @@ async def _solve(
         request = Request(
             {
                 "type": "http",
-                "app": runtime.app,
-                "state": {"runtime": runtime},
+                "app": tanuki.app,
+                "state": {"tanuki": tanuki},
                 "headers": [],
                 "query_string": b"",
                 "fastapi_inner_astack": request_stack,

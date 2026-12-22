@@ -7,7 +7,7 @@ from tanuki.lib.checkpoints import TurnJournal
 from tanuki.lib.dependencies import AccessDep, BotRegistryDep, ConnectionResolverDep, CoreToolsDep
 from tanuki.lib.mcp import respond
 from tanuki.lib.memory import private_memory_actor
-from tanuki.lib.state import CurrentRuntime, Database, EventSinkDep
+from tanuki.lib.state import CurrentTanuki, Database, EventSinkDep
 from tanuki.queries import checkpoint, control
 from tanuki.queries import user as users
 from tanuki.schema.control import ControlUpdate
@@ -43,7 +43,7 @@ async def mcp(
     request: Request,
     message: McpRequest,
     *,
-    runtime: CurrentRuntime,
+    tanuki: CurrentTanuki,
     db: Database,
     events: EventSinkDep,
     bots: BotRegistryDep,
@@ -56,7 +56,7 @@ async def mcp(
     authorization = request.headers.get("authorization", "").encode()
     grants = [
         grant
-        for grant in runtime.settings.mcp_grants
+        for grant in tanuki.settings.mcp_grants
         if secrets.compare_digest(authorization, f"Bearer {grant.token.get_secret_value()}".encode())
     ]
     if len(grants) != 1:
@@ -89,7 +89,7 @@ async def mcp(
         events=events,
     )
 
-    async with runtime.plugin_registry.open_turn(db=db, context=context, connected=connected) as (
+    async with tanuki.plugin_registry.open_turn(db=db, context=context, connected=connected) as (
         plugins,
         turns,
     ):

@@ -13,8 +13,8 @@ from pydantic import ValidationError
 
 from tanuki.errors.identity import InvalidCredentialsError
 from tanuki.errors.plugin import PluginRegistrationError
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.plugin import IdentitySource
-from tanuki.lib.runtime import TanukiRuntime
 from tanuki.plugins.identity.cloudflare_access.errors import SigningKeysUnavailableError
 from tanuki.plugins.identity.cloudflare_access.schema import AccessApplication, AccessClaims, AccessHeader
 from tanuki.schema.identity import VerifiedIdentity
@@ -36,7 +36,7 @@ class CloudflareAccessPlugin(IdentitySource):
 
     @asynccontextmanager
     @override
-    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
         async with ClientSession(timeout=ClientTimeout(total=5), raise_for_status=True) as session:
             self.session = session
             try:

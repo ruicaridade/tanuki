@@ -8,10 +8,10 @@ from aiobotocore.session import AioSession
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.hooks import HookContext, hook
 from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.prompts import render, template_environment
-from tanuki.lib.runtime import TanukiRuntime
 from tanuki.plugins.capabilities.browser import queries
 from tanuki.plugins.capabilities.browser.proto import BrowserProtocol
 from tanuki.plugins.capabilities.browser.schema import PLUGIN_NAME
@@ -36,13 +36,13 @@ class BrowserPlugin(Plugin):
 
     @asynccontextmanager
     @override
-    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
+    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
         settings = BrowserSettings()
         aws = AioSession()
 
         async with aws.create_client(
             "bedrock-agentcore",
-            config=AioConfig(read_timeout=runtime.settings.turn_timeout),
+            config=AioConfig(read_timeout=tanuki.settings.turn_timeout),
         ) as client:
             self.backend = AgentCoreBrowser(
                 client=client,

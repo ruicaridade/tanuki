@@ -8,8 +8,8 @@ from typing import ClassVar, override
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.plugin import TurnSource
-from tanuki.lib.runtime import TanukiRuntime
 from tanuki.models.bot import Bot
 from tanuki.plugins.automation.workflows import queries, results
 from tanuki.plugins.automation.workflows.code import PYTHON, WorkflowRunner
@@ -145,16 +145,16 @@ class WorkflowSource(TurnSource):
             raise PluginRegistrationError("Each workflow language needs a unique runner.")
 
     @override
-    def bind(self, runtime: TanukiRuntime) -> None:
+    def bind(self, tanuki: TanukiContext) -> None:
         for mapping in (self.verifier_models, self.verifier_fallbacks):
             for model_id in {*mapping, *mapping.values()}:
-                if not runtime.models.exists(model_id=model_id):
+                if not tanuki.models.exists(model_id=model_id):
                     raise PluginRegistrationError(
                         f"Unknown model in workflow verifier configuration: {model_id}"
                     )
         if any(primary == backup for primary, backup in self.verifier_fallbacks.items()):
             raise PluginRegistrationError("Choose a different fallback verifier.")
-        super().bind(runtime=runtime)
+        super().bind(tanuki=tanuki)
 
     @classmethod
     def owns_turn(cls, *, origin: str | None) -> bool:
@@ -185,7 +185,7 @@ class WorkflowSource(TurnSource):
                 context="Scheduled workflow", text="Carry out the saved task now.", steerable=False
             )
 
-        invocation = await results.for_agent(store=self.runtime.event_store, db=db, event=event)
+        invocation = await results.for_agent(store=self.tanuki.event_store, db=db, event=event)
         if invocation is None:
             return None
         return TurnInput(

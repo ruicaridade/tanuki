@@ -5,7 +5,7 @@ from fastapi import Depends, Request
 from tanuki.errors.identity import AdminRequiredError, UnauthenticatedError
 from tanuki.lib.plugin import SkillProvider
 from tanuki.lib.secrets import SecretSeal
-from tanuki.lib.state import CurrentRuntime, Database, EventSinkDep
+from tanuki.lib.state import CurrentTanuki, Database, EventSinkDep
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
 from tanuki.proto import (
@@ -44,14 +44,14 @@ from tanuki.tools.skill import SkillTool
 from tanuki.tools.subscription import SubscriptionTool
 
 
-async def get_health_service(db: Database, runtime: CurrentRuntime) -> HealthProtocol:
+async def get_health_service(db: Database, tanuki: CurrentTanuki) -> HealthProtocol:
     return HealthService(
-        db=db, migration_heads=runtime.migration_heads, check_timeout=runtime.settings.health_check_timeout
+        db=db, migration_heads=tanuki.migration_heads, check_timeout=tanuki.settings.health_check_timeout
     )
 
 
-async def get_identities(db: Database, events: EventSinkDep, runtime: CurrentRuntime) -> IdentityProtocol:
-    return IdentityService(db=db, events=events, admin_emails=runtime.settings.admin_emails)
+async def get_identities(db: Database, events: EventSinkDep, tanuki: CurrentTanuki) -> IdentityProtocol:
+    return IdentityService(db=db, events=events, admin_emails=tanuki.settings.admin_emails)
 
 
 IdentityDep = Annotated[IdentityProtocol, Depends(get_identities)]
@@ -61,35 +61,33 @@ async def get_access(db: Database, events: EventSinkDep, identities: IdentityDep
     return BotAccessService(db=db, events=events, identities=identities)
 
 
-async def get_bot_registry(
-    db: Database, events: EventSinkDep, runtime: CurrentRuntime
-) -> BotRegistryProtocol:
-    return BotService(db=db, events=events, models=runtime.models, tools=runtime.plugin_registry.bot_tools)
+async def get_bot_registry(db: Database, events: EventSinkDep, tanuki: CurrentTanuki) -> BotRegistryProtocol:
+    return BotService(db=db, events=events, models=tanuki.models, tools=tanuki.plugin_registry.bot_tools)
 
 
 async def get_subscriptions(
-    db: Database, events: EventSinkDep, runtime: CurrentRuntime
+    db: Database, events: EventSinkDep, tanuki: CurrentTanuki
 ) -> SubscriptionManageProtocol:
-    return SubscriptionService(db=db, events=events, catalog=runtime.plugin_registry)
+    return SubscriptionService(db=db, events=events, catalog=tanuki.plugin_registry)
 
 
 async def get_connections(
-    db: Database, events: EventSinkDep, runtime: CurrentRuntime, identities: IdentityDep
+    db: Database, events: EventSinkDep, tanuki: CurrentTanuki, identities: IdentityDep
 ) -> ConnectionProtocol:
     return ConnectionService(
         db=db,
         events=events,
-        secrets=SecretSeal(key=runtime.settings.secret_key),
-        integrations=runtime.plugin_registry.integrations,
+        secrets=SecretSeal(key=tanuki.settings.secret_key),
+        integrations=tanuki.plugin_registry.integrations,
         identities=identities,
     )
 
 
-async def get_skills(db: Database, events: EventSinkDep, runtime: CurrentRuntime) -> BotSkillProtocol:
+async def get_skills(db: Database, events: EventSinkDep, tanuki: CurrentTanuki) -> BotSkillProtocol:
     providers = [
-        plugin for plugin in runtime.plugin_registry.plugins.values() if isinstance(plugin, SkillProvider)
+        plugin for plugin in tanuki.plugin_registry.plugins.values() if isinstance(plugin, SkillProvider)
     ]
-    return BotSkillService(db=db, events=events, catalog=runtime.skills, providers=providers)
+    return BotSkillService(db=db, events=events, catalog=tanuki.skills, providers=providers)
 
 
 async def get_turn_history(db: Database, events: EventSinkDep) -> TurnHistoryProtocol:
@@ -97,9 +95,9 @@ async def get_turn_history(db: Database, events: EventSinkDep) -> TurnHistoryPro
 
 
 async def get_reactions(
-    db: Database, events: EventSinkDep, runtime: CurrentRuntime
+    db: Database, events: EventSinkDep, tanuki: CurrentTanuki
 ) -> ReactionRecoveryProtocol:
-    return ReactionService(db=db, events=events, hooks=runtime.hooks)
+    return ReactionService(db=db, events=events, hooks=tanuki.hooks)
 
 
 HealthDep = Annotated[HealthProtocol, Depends(get_health_service)]
@@ -125,7 +123,7 @@ BotConversationDep = Annotated[BotConversationProtocol, Depends(get_bot_conversa
 async def get_core_tools(
     *,
     db: Database,
-    runtime: CurrentRuntime,
+    tanuki: CurrentTanuki,
     bots: BotRegistryDep,
     access: AccessDep,
     skills: SkillDep,
@@ -137,12 +135,12 @@ async def get_core_tools(
             db=db,
             registry=bots,
             access=access,
-            models=runtime.models,
-            tools=runtime.plugin_registry.bot_tools,
+            models=tanuki.models,
+            tools=tanuki.plugin_registry.bot_tools,
         ),
         ProfileTool(db=db, registry=bots),
         SkillTool(skills=skills),
-        SubscriptionTool(db=db, subscriptions=subscriptions, catalog=runtime.plugin_registry),
+        SubscriptionTool(db=db, subscriptions=subscriptions, catalog=tanuki.plugin_registry),
         ConnectionTool(registry=bots, access=access, connections=connections),
     ]
 
@@ -153,7 +151,7 @@ CoreToolsDep = Annotated[list[Tool], Depends(get_core_tools)]
 async def get_bot_turn(
     *,
     db: Database,
-    runtime: CurrentRuntime,
+    tanuki: CurrentTanuki,
     tools: CoreToolsDep,
     access: AccessDep,
     connections: ConnectionResolverDep,
@@ -162,24 +160,22 @@ async def get_bot_turn(
     return BotTurnService(
         tools=tools,
         access=access,
-        skill_directories=runtime.skills.directories,
+        skill_directories=tanuki.skills.directories,
         db=db,
-        models=runtime.models,
-        plugins=runtime.plugin_registry,
+        models=tanuki.models,
+        plugins=tanuki.plugin_registry,
         connections=connections,
         skills=skills,
-        turn_timeout=runtime.settings.turn_timeout,
-        request_limit=runtime.settings.turn_request_limit,
+        turn_timeout=tanuki.settings.turn_timeout,
+        request_limit=tanuki.settings.turn_request_limit,
     )
 
 
 BotTurnDep = Annotated[BotTurnProtocol, Depends(get_bot_turn)]
 
 
-async def get_optional_user(
-    request: Request, runtime: CurrentRuntime, identities: IdentityDep
-) -> User | None:
-    for source in runtime.plugin_registry.identity_sources:
+async def get_optional_user(request: Request, tanuki: CurrentTanuki, identities: IdentityDep) -> User | None:
+    for source in tanuki.plugin_registry.identity_sources:
         verified = await source.identify(request=request)
 
         if verified is not None:

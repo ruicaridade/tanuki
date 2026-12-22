@@ -67,8 +67,8 @@ class WorkflowsPlugin(WorkflowSource, RecoveryHooks, AuditHooks, HookSource):
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        async with inject(provider=get_workflows, runtime=self.runtime, events=context.events) as workflows:
-            schedules = "schedules" in self.runtime.plugin_registry.plugins
+        async with inject(provider=get_workflows, tanuki=self.tanuki, events=context.events) as workflows:
+            schedules = "schedules" in self.tanuki.plugin_registry.plugins
             turn = PluginTurn(tools=[WorkflowTool(db=db, workflows=workflows, schedules=schedules)])
             request = context.events.cause
             if isinstance(context.origin, StepReady):
@@ -332,7 +332,7 @@ class WorkflowsPlugin(WorkflowSource, RecoveryHooks, AuditHooks, HookSource):
     @hook(BotTurnCompleted, name="advance", when=lambda event: event.origin_plugin is not None)
     async def advance(self, event: BotTurnCompleted, context: HookContext, access: AccessDep) -> None:
         await execution.finish_turn(
-            event=event, context=context, access=access, plugins=self.runtime.plugin_registry
+            event=event, context=context, access=access, plugins=self.tanuki.plugin_registry
         )
 
     @hook(StepCompleted, name="continue_workflow")
@@ -349,12 +349,12 @@ class WorkflowsPlugin(WorkflowSource, RecoveryHooks, AuditHooks, HookSource):
         when=lambda event: isinstance(event, WorkflowReceiptMixin) and event.causation_id is not None,
     )
     async def confirm_delivery(self, event: Event, context: HookContext) -> None:
-        await execution.confirm(event=event, context=context, plugins=self.runtime.plugin_registry)
+        await execution.confirm(event=event, context=context, plugins=self.tanuki.plugin_registry)
 
     @hook(ActionRequested, name="deliver", when=lambda event: event.kind == "output")
     async def deliver(self, event: ActionRequested, context: HookContext, access: AccessDep) -> None:
         await execution.deliver(
-            event=event, context=context, access=access, plugins=self.runtime.plugin_registry
+            event=event, context=context, access=access, plugins=self.tanuki.plugin_registry
         )
 
     @hook(ActionRequested, name="run_code", when=lambda event: event.kind == "code", external_write=True)
@@ -371,7 +371,7 @@ class WorkflowsPlugin(WorkflowSource, RecoveryHooks, AuditHooks, HookSource):
             context=context,
             access=access,
             identities=identities,
-            plugins=self.runtime.plugin_registry,
+            plugins=self.tanuki.plugin_registry,
             code=code,
         )
 

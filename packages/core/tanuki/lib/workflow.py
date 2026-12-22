@@ -109,5 +109,5 @@ class IntegrationAction[Credential: BaseModel, Settings: BaseModel, BotSettings:
             return context.bot, connection
 
         return inject(
-            provider=provider, runtime=self.runtime, events=context.events, overrides={target: current}
+            provider=provider, tanuki=self.tanuki, events=context.events, overrides={target: current}
         )

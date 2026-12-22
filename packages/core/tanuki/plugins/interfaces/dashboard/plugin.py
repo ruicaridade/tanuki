@@ -4,9 +4,9 @@ from typing import ClassVar, override
 
 from fastapi import APIRouter, Depends
 
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.dependencies import get_admin_user
 from tanuki.lib.plugin import Plugin, RouterHost
-from tanuki.lib.runtime import TanukiRuntime
 from tanuki.plugins.interfaces.dashboard.assets import Bundle, load_bundles
 from tanuki.plugins.interfaces.dashboard.proto import DashboardRoutes
 from tanuki.plugins.interfaces.dashboard.router import extension_routes, router
@@ -23,8 +23,8 @@ class DashboardPlugin(RouterHost):
 
     @asynccontextmanager
     @override
-    async def lifespan(self, runtime: TanukiRuntime) -> AsyncGenerator[None]:
-        self.bundles.update(await load_bundles(plugins=runtime.plugin_registry.plugins))
+    async def lifespan(self, tanuki: TanukiContext) -> AsyncGenerator[None]:
+        self.bundles.update(await load_bundles(plugins=tanuki.plugin_registry.plugins))
         try:
             yield
         finally:

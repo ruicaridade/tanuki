@@ -18,7 +18,7 @@ from tanuki.schema.reaction import Reaction
 
 if TYPE_CHECKING:
     from tanuki.lib.checkpoints import TurnJournal
-    from tanuki.lib.runtime import TanukiRuntime
+    from tanuki.lib.context import TanukiContext
 
 MAX_HOOK_NAME = 200
 
@@ -123,21 +123,21 @@ def hook[Method: HookMethod, Matched: Event](
 
 class Hooks(ABC):
     schedules: ClassVar[tuple[Schedule, ...]] = ()
-    bound: TanukiRuntime | None = None
+    bound: TanukiContext | None = None
 
     @property
     @abstractmethod
     def name(self) -> str: ...
 
     @property
-    def runtime(self) -> TanukiRuntime:
+    def tanuki(self) -> TanukiContext:
         if self.bound is None:
             raise HookRegistrationError(f"{self.name!r} hasn't started")
 
         return self.bound
 
-    def bind(self, runtime: TanukiRuntime) -> None:
-        self.bound = runtime
+    def bind(self, tanuki: TanukiContext) -> None:
+        self.bound = tanuki
 
     def bindings(self) -> list[Binding]:
         found: list[Binding] = []

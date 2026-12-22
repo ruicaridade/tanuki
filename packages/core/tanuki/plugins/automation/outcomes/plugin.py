@@ -33,7 +33,7 @@ class OutcomesPlugin(Plugin):
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        async with inject(provider=get_outcomes, runtime=self.runtime, events=context.events) as outcomes:
+        async with inject(provider=get_outcomes, tanuki=self.tanuki, events=context.events) as outcomes:
             yield PluginTurn(tools=[OutcomeTool(outcomes=outcomes)])
 
     @hook(ReplyReaction, name="reaction")

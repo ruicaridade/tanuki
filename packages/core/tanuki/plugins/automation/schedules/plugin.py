@@ -46,8 +46,8 @@ class SchedulesPlugin(Observer, TurnSource):
     supports_external_delivery: ClassVar[bool] = True
 
     def _schedules(self, db: AsyncSession) -> AbstractAsyncContextManager[WorkflowScheduleProtocol]:
-        events = EventSink(db=db, store=self.runtime.event_store)
-        return inject(provider=get_schedules, runtime=self.runtime, events=events)
+        events = EventSink(db=db, store=self.tanuki.event_store)
+        return inject(provider=get_schedules, tanuki=self.tanuki, events=events)
 
     @override
     async def load_schedules(self, db: AsyncSession) -> list[Schedule]:
@@ -61,7 +61,7 @@ class SchedulesPlugin(Observer, TurnSource):
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        async with inject(provider=get_schedules, runtime=self.runtime, events=context.events) as schedules:
+        async with inject(provider=get_schedules, tanuki=self.tanuki, events=context.events) as schedules:
             yield PluginTurn(tools=[ScheduleTool(schedules=schedules)])
 
     @override
@@ -94,17 +94,17 @@ class SchedulesPlugin(Observer, TurnSource):
 
     @hook(BotSubscriptionCreated, name="watch", when=lambda event: event.event_type == ScheduleTriggered.type)
     async def watch(self, event: BotSubscriptionCreated, context: HookContext) -> None:
-        if "workflows" in self.runtime.plugin_registry.plugins:
+        if "workflows" in self.tanuki.plugin_registry.plugins:
             await watchdog.arm(context=context, subscription_id=event.subscription_id)
 
     @hook(TanukiStarted, name="restore_checks")
     async def restore_checks(self, event: TanukiStarted, context: HookContext) -> None:
-        if "workflows" in self.runtime.plugin_registry.plugins:
+        if "workflows" in self.tanuki.plugin_registry.plugins:
             await watchdog.restore(context=context)
 
     @hook(ScheduleCheckRequested, name="watch_next")
     async def watch_next(self, event: ScheduleCheckRequested, context: HookContext) -> None:
-        if "workflows" in self.runtime.plugin_registry.plugins:
+        if "workflows" in self.tanuki.plugin_registry.plugins:
             await watchdog.arm(context=context, subscription_id=event.subscription_id, previous=event.at)
 
     @hook(WakeRequested, name="wake")

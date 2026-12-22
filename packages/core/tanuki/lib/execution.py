@@ -20,10 +20,10 @@ from tanuki.errors.hook import (
 )
 from tanuki.lib.checkpoints import TurnJournal
 from tanuki.lib.clock import utc_now
+from tanuki.lib.context import TanukiContext
 from tanuki.lib.events import EventSink
 from tanuki.lib.hooks import HookContext, Schedule
 from tanuki.lib.queue import MATCHES, REACT, REACTIONS, SERIAL, TURN_HOOK
-from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.schedules import FIRE
 from tanuki.lib.tracing import event_span
 from tanuki.queries import checkpoint as checkpoints
@@ -61,9 +61,9 @@ class Execution:
     active: ClassVar[Execution | None] = None
 
     def __init__(
-        self, runtime: TanukiRuntime, datasource: AsyncSQLAlchemyDatasource, concurrency: int
+        self, tanuki: TanukiContext, datasource: AsyncSQLAlchemyDatasource, concurrency: int
     ) -> None:
-        self.runtime = runtime
+        self.tanuki = tanuki
         self.datasource = datasource
         self.concurrency = concurrency
 
@@ -79,11 +79,11 @@ class Execution:
         DBOS.launch()
 
         declared = list(schedules)
-        async with self.runtime.session_factory() as db:
-            for plugin in self.runtime.plugin_registry.plugins.values():
+        async with self.tanuki.session_factory() as db:
+            for plugin in self.tanuki.plugin_registry.plugins.values():
                 declared.extend(await plugin.load_schedules(db=db))
 
-        await self.runtime.scheduler.reconcile(schedules=declared)
+        await self.tanuki.scheduler.reconcile(schedules=declared)
 
         await DBOS.register_queue_async(
             name=REACTIONS, worker_concurrency=self.concurrency, polling_interval_sec=POLL_INTERVAL
@@ -134,7 +134,7 @@ class Execution:
                 logger.exception(
                     "hook failed", extra={"hook": hook_name, "event": str(event_id), "attempt": attempt}
                 )
-                declared = self.runtime.hooks.resolve(name=hook_name)
+                declared = self.tanuki.hooks.resolve(name=hook_name)
                 if (
                     delay is None
                     or (declared is not None and declared.external_write)
@@ -163,7 +163,7 @@ class Execution:
 
     async def _fail(self, event_id: UUID, hook_name: str, attempts: int, error: str) -> None:
         db = self.datasource.sql_session()
-        store = self.runtime.event_store
+        store = self.tanuki.event_store
         record = await records.find_event_record(db=db, event_id=event_id)
         chain = event_id if record is None else record.correlation_id
         pending = await records.find_reaction(db=db, event_id=event_id, hook=hook_name)
@@ -231,7 +231,7 @@ class Execution:
         )
 
     async def _turn(self, event_id: UUID, attempt: int, final_attempt: bool) -> str | None:
-        async with self.runtime.session_factory() as db:
+        async with self.tanuki.session_factory() as db:
             journal = TurnJournal(db=db, request_id=event_id, commit=db.commit)
             await journal.load()
             try:
@@ -260,11 +260,11 @@ class Execution:
         final_attempt: bool,
         journal: TurnJournal | None = None,
     ) -> None:
-        hook = self.runtime.hooks.resolve(name=hook_name)
+        hook = self.tanuki.hooks.resolve(name=hook_name)
         if hook is None:
             raise HookRegistrationError(f"no hook is registered as {hook_name!r}")
 
-        store = self.runtime.event_store
+        store = self.tanuki.event_store
         event = await store.get_event(db=db, event_id=event_id)
 
         if event is None:
@@ -286,7 +286,7 @@ class Execution:
                     return
 
             operation_id = uuid4()
-            async with self.runtime.session_factory.begin() as reservation:
+            async with self.tanuki.session_factory.begin() as reservation:
                 if not await records.update_reaction_operation(
                     db=reservation, event_id=event_id, hook=hook.name, operation_id=operation_id
                 ):
@@ -326,7 +326,7 @@ class Execution:
 
     async def _fire(self, name: str, at: datetime) -> None:
         fired = ScheduleFired(name=name, at=at, key=f"{ScheduleFired.type}:{name}:{at.isoformat()}")
-        await self.runtime.event_store.append(db=self.datasource.sql_session(), events=[fired])
+        await self.tanuki.event_store.append(db=self.datasource.sql_session(), events=[fired])
 
 
 @DBOS.workflow(name="tanuki.react")
