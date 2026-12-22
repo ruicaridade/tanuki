@@ -3,6 +3,8 @@ from pydantic_ai.messages import (
     ModelMessage,
     ModelMessagesTypeAdapter,
     ModelRequest,
+    ModelRequestPart,
+    ModelResponsePart,
     TextPart,
     ToolCallPart,
     ToolReturnPart,
@@ -24,7 +26,7 @@ def transcript(messages: list[ModelMessage]) -> list[HarnessMessage]:
     ]
 
 
-def _line(part: object) -> MessagePart | None:
+def _line(part: ModelRequestPart | ModelResponsePart) -> MessagePart | None:
     match part:
         case UserPromptPart(content=str() as content):
             return MessagePart(text=content)

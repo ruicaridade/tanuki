@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta, timezone
 from io import BytesIO
 
 from pypdf import PageObject, PdfReader
-from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject
+from pypdf.generic import ArrayObject, DictionaryObject, IndirectObject, PdfObject
 
 from tanuki.plugins.integrations.google_drive.errors import GoogleDriveFormatError
 from tanuki.plugins.integrations.google_drive.schema import (
@@ -122,7 +122,7 @@ def _root(annotation: PdfAnnotation, keyed: dict[tuple[int, int], PdfAnnotation]
     return current
 
 
-def _key(reference: object) -> tuple[int, int] | None:
+def _key(reference: PdfObject | None) -> tuple[int, int] | None:
     if isinstance(reference, IndirectObject):
         return reference.idnum, reference.generation
 

@@ -1,7 +1,7 @@
 import logging
 import re
 from collections.abc import Awaitable
-from typing import override
+from typing import Any, override
 from urllib.parse import urlsplit
 
 import httpx2
@@ -262,7 +262,7 @@ class SlackApiService:
         return messages
 
 
-async def _call(request: Awaitable[AsyncSlackResponse]) -> object:
+async def _call(request: Awaitable[AsyncSlackResponse]) -> Any:
     try:
         response = await request
     except SlackApiError as error:
@@ -283,14 +283,14 @@ def _parse[
     | SlackReplies
     | SlackUploadedFiles
     | SlackFileInfo
-](schema: type[Parsed], data: object) -> Parsed:
+](schema: type[Parsed], data: Any) -> Parsed:
     try:
         return schema.model_validate(data)
     except ValidationError as error:
         raise SlackApiCallError(reason=f"Slack returned an unexpected response: {error}") from error
 
 
-def _describe_error(data: object) -> str:
+def _describe_error(data: Any) -> str:
     try:
         detail = SlackErrorDetail.model_validate(data)
     except ValidationError:

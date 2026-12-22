@@ -47,7 +47,7 @@ async def _local(
     arguments: dict[str, JsonValue], *, tool: Tool, context: ToolContext, spec: ToolSpec
 ) -> str | ToolImage:
     return await tool.run(
-        context=replace(context, operation_id=OPERATION.get()), spec=spec, arguments=dict(arguments)
+        context=replace(context, operation_id=OPERATION.get()), spec=spec, arguments=arguments
     )
 
 

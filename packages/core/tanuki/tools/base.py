@@ -2,10 +2,10 @@ import inspect
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import ClassVar, get_type_hints
+from typing import Any, ClassVar, get_type_hints
 from uuid import UUID
 
-from pydantic import BaseModel, TypeAdapter
+from pydantic import BaseModel, JsonValue, TypeAdapter
 
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.errors.workspace import WorkspaceMissingError
@@ -20,7 +20,7 @@ from tanuki.schema.tool import ToolImage, ToolNoInput
 
 CORE_PLUGIN = "tanuki"
 
-type ToolMethod = Callable[..., Awaitable[object]]
+type ToolMethod = Callable[..., Awaitable[Any]]
 
 
 class ToolGrant(StrEnum):
@@ -84,7 +84,7 @@ class ToolSpec:
     input_model: type[BaseModel]
     input_parameter: str | None
     context_parameter: str | None
-    output: TypeAdapter[object]
+    output: TypeAdapter[Any]
 
 
 class Tool:
@@ -121,10 +121,10 @@ class Tool:
         ]
 
     async def run(
-        self, context: ToolContext, spec: ToolSpec, arguments: dict[str, object]
+        self, context: ToolContext, spec: ToolSpec, arguments: dict[str, JsonValue]
     ) -> str | ToolImage:
         parsed = spec.input_model.model_validate(arguments)
-        call: dict[str, object] = {}
+        call: dict[str, BaseModel | ToolContext] = {}
 
         if spec.input_parameter is not None:
             call[spec.input_parameter] = parsed
