@@ -182,7 +182,6 @@ class Steering(AbstractCapability[None]):
 def capabilities(channel: Channel) -> list[AbstractCapability[None]]:
     builtin = channel.assignment.builtin_tools
     items: list[AbstractCapability[None]] = [
-        Steering(channel=channel),
         Caching(),
         TieredCompaction(tiers=[ClearToolResults(), SummarizingCompaction()], target_fraction=0.7),
     ]
@@ -191,7 +190,7 @@ def capabilities(channel: Channel) -> list[AbstractCapability[None]]:
     if "todo_write" in builtin:
         items.append(Planning())
     if "subagent" in builtin:
-        items.append(SubAgents(include_self=True, max_depth=1))
+        items.append(SubAgents(include_self=True, max_depth=2))
     if "shell" in builtin:
         items.append(Shell(tools=("run_command", "start_command", "check_command", "stop_command")))
     grants = {
@@ -241,6 +240,8 @@ class PydanticHarness(PortableHarness):
         if resumed is not None and needs_workspace:
             instructions += RESUMED
         items = [] if job.isolated else capabilities(channel=channel)
+        root: list[AbstractCapability[None]] = [] if job.isolated else [Steering(channel=channel)]
+        root.append(Checkpoints(channel=channel, snapshot=snapshot))
         items.append(Accounting(channel=channel))
         if job.skills and not job.isolated:
             items.append(
@@ -274,7 +275,7 @@ class PydanticHarness(PortableHarness):
                 user_prompt=job.text if resumed is None else None,
                 workspace=workspace,
                 message_history=history,
-                capabilities=[Checkpoints(channel=channel, snapshot=snapshot)],
+                capabilities=root,
                 usage=snapshot.usage,
                 usage_limits=UsageLimits(request_limit=job.request_limit),
                 timeout=job.timeout,
