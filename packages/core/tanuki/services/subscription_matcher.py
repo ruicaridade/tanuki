@@ -1,7 +1,7 @@
-from collections.abc import Sequence
-from typing import override
+from typing import Any, override
 from uuid import UUID
 
+from pydantic_core import to_jsonable_python
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.clock import utc_now
@@ -71,8 +71,14 @@ def _holds(condition: SubscriptionCondition, event: Event) -> bool:
 
     match condition.operator:
         case SubscriptionOperator.EQUALS:
-            return actual == condition.value
+            return _comparable(value=actual) == condition.value
         case SubscriptionOperator.NOT_EQUALS:
-            return actual != condition.value
+            return _comparable(value=actual) != condition.value
         case SubscriptionOperator.CONTAINS:
-            return isinstance(actual, Sequence) and not isinstance(actual, str) and condition.value in actual
+            return isinstance(actual, (list, tuple, set, frozenset)) and condition.value in [
+                _comparable(value=item) for item in actual
+            ]
+
+
+def _comparable(value: Any) -> str | bool | None:
+    return value if value is None or isinstance(value, (str, bool)) else str(to_jsonable_python(value))
