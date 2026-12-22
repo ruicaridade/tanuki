@@ -44,3 +44,7 @@ Limits count model calls since policy creation over rolling windows. A request r
 Pausing stops work at the next check before a turn, model request, tool, workflow step or bot-owned external write. An in-flight operation can finish. Pausing rejects pending approvals. Resuming leaves recurring schedules in place and does not replay skipped work.
 
 List pending tool calls with `GET /bots/{name}/approvals`. Review the exact arguments and send `{"approved":true}` or `{"approved":false}` to `PUT /bots/{name}/approvals/{approval_id}`. Decisions expire after 24 hours. The gate applies to named model tools. For fixed deliveries, gate `schedule_message`, `notify_on_event`, `create_workflow` and `activate_workflow`. Already active workflows do not call those tools at delivery time.
+
+## Reporting failures
+
+A workflow remembers the conversation it was created in. A failed run, a blocked step, a tool waiting for approval and each watchdog warning are [reported there](../../README.md#telling-people-about-failures). Failures are reported at most once a day. A workflow created in the dashboard reports only to the dashboard. Editing one in the dashboard replaces it, so it reports only there from then on.
