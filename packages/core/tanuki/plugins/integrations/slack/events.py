@@ -103,6 +103,17 @@ class SlackMessageRequested(BotEvent):
     initiator_user_id: UUID | None = None
 
 
+class SlackMessageFailed(BotEvent):
+    activity: ClassVar[bool] = True
+    type: ClassVar[str] = "slack.message.failed"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("team_id", "channel_id", "uncertain")
+
+    team_id: str
+    channel_id: str
+    thread_ts: str | None
+    uncertain: bool
+
+
 class SlackFileShared(BotEvent):
     type: ClassVar[str] = "slack.file.shared"
 

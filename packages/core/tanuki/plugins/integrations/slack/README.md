@@ -10,6 +10,8 @@ Slack may have posted the reply when the connection drops or it reports an inter
 
 In both cases the bot tells the person in the same conversation a minute later, and `bot.reply.failed` appears in [Activity](../../interfaces/activity/README.md). A workflow can use that event as a trigger to alert someone elsewhere.
 
+Messages a bot or workflow posts to another conversation follow the same retry rules. A final failure appears in Activity as `slack.message.failed`, which can also start a workflow. Nobody is told in the conversation.
+
 ## Workflow delivery
 
 For [workflow delivery](../../automation/workflows/README.md), set `plugin` to `slack` and supply a Slack channel link or a workspace and channel ID pair such as `T123/C456` as the target. Include the thread timestamp to post in a specific thread.
