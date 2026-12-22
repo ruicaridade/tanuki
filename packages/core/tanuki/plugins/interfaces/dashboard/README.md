@@ -29,7 +29,7 @@ See [DashboardExtension](web/src/extensions/types.ts) for bot tabs, actions, hea
 
 Run `make dashboard` after adding frontend code and `make build` to distribute a wheel. For plugins maintained separately, include their dashboard directories in the source checkout at build time. The wheel ships the compiled UI. Only bundle trusted code. The shell filters contributions using the registered plugins and current user. Enforce permissions on every API route.
 
-Keep feature APIs on the owning Python plugin. If the private dashboard needs an alias, implement `dashboard_router()` returning an `APIRouter` with just those authenticated routes. Dashboard mounts it under `/plugins/dashboard` automatically. Existing applications can remove manual management router wiring for Slack, Google Drive and skill packages.
+Keep feature APIs on the owning Python plugin. If the private dashboard needs an alias, implement `DashboardRoutes` from `tanuki.plugin`, with a `dashboard_router()` returning an `APIRouter` with just those authenticated routes. Dashboard mounts it under `/plugins/dashboard` automatically. Existing applications can remove manual management router wiring for Slack, Google Drive and skill packages.
 
 ## Sign in
 

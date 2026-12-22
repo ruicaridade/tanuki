@@ -12,7 +12,7 @@ import { extensionConfig } from '@tanuki/dashboard/vite'
 export default extensionConfig('src/extension.tsx', 'my_plugin/dist')
 ```
 
-Run `vite build` before building the Python wheel. Use a dedicated output directory because Vite clears it. Package that directory, including the generated manifest. Implement `dashboard_assets` on the plugin as in [MemoryPlugin](../../../../capabilities/memory/plugin.py), then install and enable the plugin and restart Tanuki. The host dashboard build stays unchanged.
+Run `vite build` before building the Python wheel. Use a dedicated output directory because Vite clears it. Package that directory, including the generated manifest. Implement `DashboardFrontend` from `tanuki.plugin` as in [MemoryPlugin](../../../../capabilities/memory/plugin.py), then install and enable the plugin and restart Tanuki. The host dashboard build stays unchanged.
 
 Only enable trusted packages. Extensions run with the dashboard's privileges. Compiled assets are static and must contain no secrets. Set `admin_only=True` on `DashboardAssets` to limit discovery to admins. Always authorize operations in the owning API.
 
