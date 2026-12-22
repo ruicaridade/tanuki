@@ -66,7 +66,9 @@ Hooks, routers and providers declare `ForecastApiDep`. Plugin methods such as `t
 
 ## Replying to events
 
-A plugin whose events can carry a reply combines `Observer` with [ReplyChannel](../plugin/replies.py). Set `reply_origin` to the event that starts a conversation and yield a `ReplyProtocol` from `replies`. Core decides when to post an answer, apologise, refuse access or mark a hop limit, loads the origin event and calls the matching method. Set `reply_receipt` when posting emits an event that confirms delivery. A subscription to any other event must use `delivery: none`, so an answer can never disappear.
+A plugin whose events can carry a reply combines `Observer` with [ReplyChannel](../plugin/replies.py). Set `reply_origin` to the event that starts a conversation and yield a `ReplyProtocol` from `replies`. The role's own hooks decide when to post an answer, apologise, refuse access or mark a hop limit, load the origin event and call the matching method. Set `reply_receipt` when posting emits an event that confirms delivery. A subscription to any other event must use `delivery: none`, so an answer can never disappear.
+
+Use the role to send an answer somewhere else. A plugin that shows answers from Tanuki's own events doesn't need it. [Chat](interfaces/chat/plugin.py) reads each answer from the event store and only tracks the status of its threads.
 
 [SlackReplies](integrations/slack/replies.py) is the reference implementation.
 

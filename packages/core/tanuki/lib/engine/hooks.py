@@ -3,6 +3,7 @@ from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, override
 from uuid import UUID
 
@@ -24,6 +25,7 @@ if TYPE_CHECKING:
 MAX_HOOK_NAME = 200
 
 type Predicate = Callable[[Event], bool]
+type OwnedPredicate = Callable[[Any, Event], bool]
 type Partition = Callable[[Event], str]
 type Priority = Callable[[Event], int | None]
 type HookMethod = Callable[..., Awaitable[None]]
@@ -59,7 +61,7 @@ class HookContext:
 class HookSpec:
     name: str
     event_type: type[Event]
-    when: Predicate | None
+    when: OwnedPredicate | None
     partition: Partition | None
     priority: Priority | None
     external_write: bool
@@ -110,11 +112,16 @@ def hook[Method: HookMethod, Matched: Event](
     external_write: bool = False,
     checkpointed: bool = False,
     when: Callable[[Matched], bool] | None = None,
+    accepts: Callable[[Any, Matched], bool] | None = None,
     partition: Callable[[Matched], str] | None = None,
     priority: Callable[[Matched], int | None] | None = None,
 ) -> Callable[[Method], Method]:
-    def matches(event: Event) -> bool:
-        return isinstance(event, event_type) and (when is None or when(event))
+    def matches(owner: Any, event: Event) -> bool:
+        return (
+            isinstance(event, event_type)
+            and (when is None or when(event))
+            and (accepts is None or accepts(owner, event))
+        )
 
     def partition_of(event: Event) -> str:
         if partition is None or not isinstance(event, event_type):
@@ -134,7 +141,7 @@ def hook[Method: HookMethod, Matched: Event](
             event_type=event_type,
             external_write=external_write,
             checkpointed=checkpointed,
-            when=matches if when is not None else None,
+            when=None if when is None and accepts is None else matches,
             partition=partition_of if partition is not None else None,
             priority=priority_of if priority is not None else None,
         )
@@ -196,7 +203,10 @@ class Hooks(ABC):
 
             found.append(
                 HookDeclaration(
-                    trigger=Trigger(event_type=spec.event_type, when=spec.when),
+                    trigger=Trigger(
+                        event_type=spec.event_type,
+                        when=None if spec.when is None else partial(spec.when, self),
+                    ),
                     hook=Hook(
                         name=f"{self.name}.{spec.name}",
                         run=bind_hook(owner=self, method=getattr(self, method_name)),
