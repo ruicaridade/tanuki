@@ -96,9 +96,9 @@ class SlackApps:
         self.setup.require_configured()
         workspace = await self.workspaces.get(team_id=team_id)
 
-        if await slack.exists_bot_slack_app(db=self.db, bot_id=bot.id, team_id=team_id):
-            slack_app = await slack.get_bot_slack_app(db=self.db, bot_id=bot.id, team_id=team_id)
-        else:
+        slack_app = await slack.find_bot_slack_app(db=self.db, bot_id=bot.id, team_id=team_id)
+
+        if slack_app is None:
             slack_app = await slack.create_slack_app(db=self.db, bot_id=bot.id, workspace=workspace)
 
         if slack_app.app_id is None:
@@ -112,14 +112,11 @@ class SlackApps:
         return self._describe(slack_app=slack_app)
 
     async def create_requested_app(self, request: SlackAppRequested) -> None:
-        if not await slack.exists_slack_app(db=self.db, slack_app_id=request.slack_app_id):
-            return
+        slack_app = await slack.find_slack_app(db=self.db, slack_app_id=request.slack_app_id)
+        bot = await bots.find_bot_by_id(db=self.db, bot_id=request.bot_id)
 
-        if not await bots.exists_bot_id(db=self.db, bot_id=request.bot_id):
+        if slack_app is None or bot is None:
             return
-
-        slack_app = await slack.get_slack_app(db=self.db, slack_app_id=request.slack_app_id)
-        bot = await bots.get_bot_by_id(db=self.db, bot_id=request.bot_id)
 
         if slack_app.app_id is None:
             await self._create_app(slack_app=slack_app, bot=bot)
@@ -144,12 +141,10 @@ class SlackApps:
         if error is not None or code is None:
             raise SlackInstallError(reason="Slack didn't install the app")
 
-        slack_app_id = self._read_state(state=state)
+        slack_app = await slack.find_slack_app(db=self.db, slack_app_id=self._read_state(state=state))
 
-        if not await slack.exists_slack_app(db=self.db, slack_app_id=slack_app_id):
+        if slack_app is None:
             raise SlackInstallError(reason="the bot's Slack app no longer exists")
-
-        slack_app = await slack.get_slack_app(db=self.db, slack_app_id=slack_app_id)
 
         if slack_app.client_id is None or slack_app.client_secret_sealed is None:
             raise SlackInstallError(reason="the bot's Slack app hasn't been created")
@@ -182,11 +177,12 @@ class SlackApps:
 
     async def sync_apps(self) -> None:
         for slack_app in await slack.list_slack_apps(db=self.db):
-            if not await bots.exists_bot_id(db=self.db, bot_id=slack_app.bot_id):
+            bot = await bots.find_bot_by_id(db=self.db, bot_id=slack_app.bot_id)
+
+            if bot is None:
                 await self._delete_app(slack_app=slack_app)
                 continue
 
-            bot = await bots.get_bot_by_id(db=self.db, bot_id=slack_app.bot_id)
             await self._update_app(slack_app=slack_app, bot=bot)
             await self._set_icon(slack_app=slack_app, avatar=bot.avatar)
 
@@ -198,10 +194,10 @@ class SlackApps:
                 )
 
     async def subscribe_defaults(self, bot_id: UUID, team_id: str, bot_user_id: str) -> None:
-        if not await bots.exists_bot_id(db=self.db, bot_id=bot_id):
-            return
+        bot = await bots.find_bot_by_id(db=self.db, bot_id=bot_id)
 
-        bot = await bots.get_bot_by_id(db=self.db, bot_id=bot_id)
+        if bot is None:
+            return
 
         for draft in default_subscriptions(team_id=team_id, bot_user_id=bot_user_id):
             await self.subscriptions.ensure_subscription(
@@ -213,10 +209,10 @@ class SlackApps:
             )
 
     async def update_bot_apps(self, bot_id: UUID) -> None:
-        if not await bots.exists_bot_id(db=self.db, bot_id=bot_id):
-            return
+        bot = await bots.find_bot_by_id(db=self.db, bot_id=bot_id)
 
-        bot = await bots.get_bot_by_id(db=self.db, bot_id=bot_id)
+        if bot is None:
+            return
 
         for slack_app in await slack.list_bot_slack_apps(db=self.db, bot_id=bot_id):
             await self._update_app(slack_app=slack_app, bot=bot)
@@ -230,10 +226,10 @@ class SlackApps:
             await self._delete_app(slack_app=slack_app)
 
     async def remove_workspace(self, team_id: str) -> None:
-        if not await slack.exists_slack_workspace(db=self.db, team_id=team_id):
-            return
+        workspace = await slack.find_slack_workspace(db=self.db, team_id=team_id)
 
-        workspace = await slack.get_slack_workspace(db=self.db, team_id=team_id)
+        if workspace is None:
+            return
 
         for slack_app in await slack.list_workspace_slack_apps(db=self.db, workspace=workspace):
             await self._delete_app(slack_app=slack_app)
@@ -242,11 +238,10 @@ class SlackApps:
         await self.events.emit(event=SlackWorkspaceRemoved(team_id=team_id))
 
     async def forget_installation(self, app_id: str) -> None:
-        if not await slack.exists_slack_app_for_app_id(db=self.db, app_id=app_id):
-            return
+        slack_app = await slack.find_slack_app_for_app_id(db=self.db, app_id=app_id)
 
-        slack_app = await slack.get_slack_app_for_app_id(db=self.db, app_id=app_id)
-        await slack.update_slack_app_uninstalled(db=self.db, slack_app=slack_app)
+        if slack_app is not None:
+            await slack.update_slack_app_uninstalled(db=self.db, slack_app=slack_app)
 
     async def _create_app(self, slack_app: SlackApp, bot: Bot) -> None:
         manifest = build_manifest(bot=bot, setup=self.setup)

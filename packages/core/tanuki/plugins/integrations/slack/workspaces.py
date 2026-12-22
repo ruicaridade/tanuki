@@ -53,8 +53,9 @@ class SlackWorkspaces:
         except SlackApiCallError as error:
             raise SlackGrantError(reason=error.reason) from error
 
-        if await slack.exists_slack_workspace(db=self.db, team_id=rotation.team_id):
-            workspace = await slack.get_slack_workspace(db=self.db, team_id=rotation.team_id)
+        workspace = await slack.find_slack_workspace(db=self.db, team_id=rotation.team_id)
+
+        if workspace is not None:
             return await self._store_rotation(workspace=workspace, rotation=rotation)
 
         workspace = await slack.create_slack_workspace(
@@ -74,10 +75,12 @@ class SlackWorkspaces:
         return list(await slack.list_slack_workspaces(db=self.db))
 
     async def get(self, team_id: str) -> SlackWorkspace:
-        if not await slack.exists_slack_workspace(db=self.db, team_id=team_id):
+        workspace = await slack.find_slack_workspace(db=self.db, team_id=team_id)
+
+        if workspace is None:
             raise SlackWorkspaceNotFoundError(team_id=team_id)
 
-        return await slack.get_slack_workspace(db=self.db, team_id=team_id)
+        return workspace
 
     async def request_removal(self, team_id: str) -> None:
         workspace = await self.get(team_id=team_id)

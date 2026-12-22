@@ -39,13 +39,6 @@ class LinearAmbiguousLabelError(TanukiError):
         self.choices = choices
 
 
-class LinearTeamNotAllowedError(TanukiError):
-    def __init__(self, team: str, allowed: list[str]) -> None:
-        super().__init__(f"this bot may only write to Linear teams {', '.join(allowed)}, not {team}")
-        self.team = team
-        self.allowed = allowed
-
-
 class LinearAvatarNotFoundError(HttpError):
     status_code = status.HTTP_404_NOT_FOUND
     detail = "no bot has that avatar"

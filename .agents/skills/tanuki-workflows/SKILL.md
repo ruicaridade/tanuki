@@ -5,7 +5,7 @@ description: Design or debug event-driven and scheduled Tanuki workflows, includ
 
 # Trace a workflow
 
-Pick one occurrence and its intended result. For an incident, follow event and correlation IDs. For a design, identify the code that would produce each event.
+Pick one occurrence and its intended result. For an incident, start at the first event and follow `causation_id`. The [plugin guide](../../../packages/core/tanuki/plugins/README.md#following-a-request) lists what Core records. Approvals, repairs and dashboard edits start their own correlation ID, so causation is the reliable link. For a design, identify the code that would produce each event.
 
 ## Find the trigger
 

@@ -91,7 +91,22 @@ Core writes every failure message and hands it to `ReplyProtocol.post_notice`, w
 
 `post_notice` may run twice, and it also runs while the bot is paused. When it raises, Core tries again after 10 minutes, one hour, six hours and a day, then emits `bot.notice.failed`.
 
-Every hook that gives up leads to a notice. Set `silent_failure=True` on a hook when nobody would miss its work, such as a typing indicator, or when another event already reports the failure. To tell someone about something that isn't a failure, declare `NoticeDep` and call `tell_requester` with the event it concerns, or `tell_home` with the automation's subscription ID.
+Every hook that gives up leads to a notice. Set `silent_failure=True` on a hook when nobody would miss its work, such as a typing indicator, or when another event already reports the failure. To tell someone about something that isn't a failure, declare `NoticeDep` and call `tell_requester` with the event it concerns, or `tell_home` with that event and the automation's subscription ID.
+
+## Following a request
+
+Everything `context.events.emit` records carries the event it follows from in `causation_id`, so one query on that column rebuilds what a message led to. Emit through the context and never write to a table without an event, or the chain breaks. Core already records these for every plugin:
+
+| Event | Says |
+| --- | --- |
+| `bot.turn.requested`, then `.completed`, `.failed` or `.skipped` | Whether the bot answered, and why not |
+| `bot.tool.called` | Which tool ran, whether it writes outside Tanuki, and whether it completed, failed or was refused |
+| `bot.approval.requested`, `bot.approval.decided` | Who had to approve a tool |
+| `bot.reply.posted`, `bot.reply.failed` | Whether the answer arrived |
+| `bot.notice.requested`, then `.posted` or `.failed` | What a person was told when something went wrong |
+| `bot.operation.blocked`, `tanuki.hook.failed` | Which hook stopped, and why |
+
+A hook that runs without emitting anything leaves no event. Retries and interrupted workers appear only in logs and traces.
 
 ## Receiving messages from a chat service
 

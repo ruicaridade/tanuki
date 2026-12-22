@@ -60,8 +60,7 @@ class BrowserPlugin(Plugin):
             return
 
         backend = self.tanuki.resources.get(kind=AgentCoreBrowser)
-        known = await queries.exists_browser_session(db=db, session_id=context.session_id)
-        stored = await queries.get_browser_session(db=db, session_id=context.session_id) if known else None
+        stored = await queries.find_browser_session(db=db, session_id=context.session_id)
         session = backend.attach(browser_id=None if stored is None else stored.browser_id)
 
         try:

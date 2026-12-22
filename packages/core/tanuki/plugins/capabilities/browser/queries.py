@@ -1,20 +1,15 @@
 from uuid import UUID
 
-from sqlalchemy import delete, exists, select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.plugins.capabilities.browser.models import BrowserSession
 
 
-async def exists_browser_session(db: AsyncSession, session_id: str) -> bool:
-    result = await db.execute(select(exists().where(BrowserSession.session_id == session_id)))
-    return result.scalar_one()
-
-
-async def get_browser_session(db: AsyncSession, session_id: str) -> BrowserSession:
+async def find_browser_session(db: AsyncSession, session_id: str) -> BrowserSession | None:
     result = await db.execute(select(BrowserSession).where(BrowserSession.session_id == session_id))
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
 async def update_browser_session(db: AsyncSession, *, session_id: str, bot_id: UUID, browser_id: str) -> None:

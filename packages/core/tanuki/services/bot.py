@@ -119,32 +119,7 @@ class BotService(BotRegistryProtocol):
 
     @override
     async def update_profile(self, bot: Bot, profile: BotProfilePatch) -> Bot:
-        if bot.builtin:
-            raise BuiltinBotError(name=bot.name)
-
-        await self._require_free_name(bot=bot, name=profile.name)
-        config = bot.config if profile.config is None else profile.config
-        avatar = bot.avatar if profile.avatar is None else profile.avatar
-        avatar_changed = avatar != bot.avatar
-
-        updated = await bots.update_bot_definition(
-            db=self.db,
-            bot=bot,
-            name=bot.name if profile.name is None else profile.name,
-            display_name=bot.display_name if profile.display_name is None else profile.display_name,
-            description=bot.description if profile.description is None else profile.description,
-            soul=bot.soul,
-            model_id=bot.model_id,
-            tools=bot.tools,
-            config=config,
-            avatar=avatar,
-        )
-        await self.events.emit(event=BotUpdated(bot_id=bot.id, name=updated.name))
-
-        if avatar_changed:
-            await self._announce_avatar(bot=updated)
-
-        return updated
+        return await self.update_bot(bot=bot, changes=BotPatch.model_validate(profile, from_attributes=True))
 
     @override
     async def delete_bot(self, bot: Bot) -> None:

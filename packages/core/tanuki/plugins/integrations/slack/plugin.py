@@ -145,6 +145,26 @@ async def message_requirements(db: AsyncSession, bot: Bot) -> ToolRequirements:
 
 
 class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyChannel[SlackMessageReceived]):
+    name: ClassVar[str] = PLUGIN_NAME
+    events: ClassVar[tuple[type[Event], ...]] = (
+        SlackMessageReceived,
+        SlackMessagePosted,
+        SlackMessageRequested,
+        SlackMessageFailed,
+        SlackReactionChanged,
+        SlackFileShared,
+        SlackAppInstalled,
+        SlackTypingExpired,
+        SlackAppCreated,
+        SlackAppFailed,
+        SlackAppUninstalled,
+        SlackAppDeleted,
+        SlackWorkspaceConnected,
+        SlackWorkspaceRemoved,
+        SlackAppRequested,
+        SlackAvatarPreviewRequested,
+        SlackWorkspaceRemovalRequested,
+    )
     permissions = (
         *SlackAppTool.permissions,
         *SlackTool.permissions,
@@ -193,27 +213,6 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
             return None
         return SlackMessageRequested(bot_id=bot.id, **draft.model_dump())
 
-    name: ClassVar[str] = PLUGIN_NAME
-    events: ClassVar[tuple[type[Event], ...]] = (
-        SlackMessageReceived,
-        SlackMessagePosted,
-        SlackMessageRequested,
-        SlackMessageFailed,
-        SlackReactionChanged,
-        SlackFileShared,
-        SlackAppInstalled,
-        SlackTypingExpired,
-        SlackAppCreated,
-        SlackAppFailed,
-        SlackAppUninstalled,
-        SlackAppDeleted,
-        SlackWorkspaceConnected,
-        SlackWorkspaceRemoved,
-        SlackAppRequested,
-        SlackAvatarPreviewRequested,
-        SlackWorkspaceRemovalRequested,
-    )
-
     @asynccontextmanager
     @override
     async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[SlackApiService]:
@@ -250,8 +249,13 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
             tools,
         ):
             origin = context.origin
+            unsaved: list[SlackUnsavedFile] = []
 
-            files = origin.files if isinstance(origin, SlackMessageReceived) else []
+            if context.workspace is None and isinstance(origin, SlackMessageReceived):
+                unsaved = [
+                    SlackUnsavedFile(number=number, reason=NO_WORKSPACE)
+                    for number, _ in pending_attachments(files=origin.files)
+                ]
 
             async def save_attachments(workspace: WorkspaceFiles) -> str | None:
                 if not isinstance(origin, SlackMessageReceived):
@@ -262,14 +266,7 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
                 )
 
             yield PluginTurn(
-                instructions=describe_unsaved(
-                    unsaved=[
-                        SlackUnsavedFile(number=number, reason=NO_WORKSPACE)
-                        for number, _ in pending_attachments(files=files)
-                    ]
-                )
-                if context.workspace is None
-                else None,
+                instructions=describe_unsaved(unsaved=unsaved),
                 requirements={MESSAGE.name: await message_requirements(db=db, bot=context.bot)},
                 tools=tools,
                 prepare=save_attachments,

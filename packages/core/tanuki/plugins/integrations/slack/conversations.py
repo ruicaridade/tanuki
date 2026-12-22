@@ -164,27 +164,20 @@ class SlackConversations:
         return origin.ts if isinstance(origin, SlackMessageReceived) else None
 
     async def _posted_initiator(self, message: SlackMessageReceived) -> TurnInitiator | None:
-        if not await slack.exists_slack_turn_message(
-            db=self.db, team_id=message.team_id, channel_id=message.channel_id, ts=message.ts
-        ):
-            return None
-
-        posted = await slack.get_slack_turn_message(
+        posted = await slack.find_slack_turn_message(
             db=self.db, team_id=message.team_id, channel_id=message.channel_id, ts=message.ts
         )
 
-        if posted.initiator_user_id is None:
+        if posted is None or posted.initiator_user_id is None:
             return None
 
         return TurnInitiator(user_id=posted.initiator_user_id)
 
     async def _read_member_email(self, message: SlackMessageReceived) -> str | None:
-        if message.user_id is None or not await slack.exists_installed_slack_app(
-            db=self.db, team_id=message.team_id
-        ):
-            return None
+        reader = await slack.find_installed_slack_app(db=self.db, team_id=message.team_id)
 
-        reader = await slack.get_installed_slack_app(db=self.db, team_id=message.team_id)
+        if message.user_id is None or reader is None:
+            return None
 
         try:
             member = await self.api.read_member(

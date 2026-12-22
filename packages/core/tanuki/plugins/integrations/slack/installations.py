@@ -22,10 +22,7 @@ class SlackInstallations:
         self.secrets = secrets
 
     async def find(self, bot_id: UUID, team_id: str) -> SlackApp | None:
-        if not await slack.exists_bot_slack_app(db=self.db, bot_id=bot_id, team_id=team_id):
-            return None
-
-        return await slack.get_bot_slack_app(db=self.db, bot_id=bot_id, team_id=team_id)
+        return await slack.find_bot_slack_app(db=self.db, bot_id=bot_id, team_id=team_id)
 
     async def require(self, bot_id: UUID, team_id: str) -> SlackApp:
         slack_app = await self.find(bot_id=bot_id, team_id=team_id)

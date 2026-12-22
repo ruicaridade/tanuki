@@ -20,11 +20,6 @@ BotSoul = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, 
 BotModelId = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
-class BotChannel(StrEnum):
-    API = "api"
-    EVENT = "event"
-
-
 class BotBuiltinTool(StrEnum):
     SHELL = "shell"
     READ = "read"
@@ -133,27 +128,18 @@ class BotBuilderUpdate(Schema):
     avatar: BotAvatar | None = None
 
 
-class BotPatch(Schema):
-    name: BotName | None = None
-    display_name: BotDisplayName | None = None
-    description: BotDescription | None = None
-    soul: BotSoul | None = None
-    model_id: BotModelId | None = None
-    tools: list[BotToolName] | None = None
-    config: BotConfig | None = None
-    avatar: BotAvatar | None = None
-
-
-class BotUpdate(BotPatch):
-    bot: BotName
-
-
 class BotProfilePatch(Schema):
     name: BotName | None = None
     display_name: BotDisplayName | None = None
     description: BotDescription | None = None
     config: BotConfig | None = None
     avatar: BotAvatar | None = None
+
+
+class BotPatch(BotProfilePatch):
+    soul: BotSoul | None = None
+    model_id: BotModelId | None = None
+    tools: list[BotToolName] | None = None
 
 
 class BotDetail(Schema):

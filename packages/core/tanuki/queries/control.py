@@ -65,11 +65,6 @@ async def delete_charges(db: AsyncSession, bot_id: UUID, before: datetime) -> No
     await db.flush()
 
 
-async def update_charge(db: AsyncSession, charge: RequestCharge, cost: Decimal | None) -> None:
-    charge.cost_usd = cost
-    await db.flush()
-
-
 async def find_step_approval(db: AsyncSession, request_id: UUID, step: str) -> ToolApproval | None:
     return await db.scalar(
         select(ToolApproval)
