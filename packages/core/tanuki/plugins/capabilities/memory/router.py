@@ -3,8 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Query
 
-from tanuki.lib.dependencies import CurrentUser, Database, UsableBot
-from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
+from tanuki.plugin import PUBLIC_MEMORY_ACTOR, CurrentUser, Database, UsableBot, private_memory_actor
 from tanuki.plugins.capabilities.memory import queries
 from tanuki.plugins.capabilities.memory.schema import MemoryListItem
 

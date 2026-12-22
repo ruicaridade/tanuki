@@ -1,6 +1,7 @@
 lazy from tanuki.errors.base import HttpError, PermanentError, TanukiError, UnwrittenError
 lazy from tanuki.errors.hook import HookWaitingError
 lazy from tanuki.errors.workspace import WorkspaceFileError
+lazy from tanuki.lib.clock import utc_now
 lazy from tanuki.lib.context import PluginContext
 lazy from tanuki.lib.database import NAMING_CONVENTION
 lazy from tanuki.lib.dependencies import (
@@ -16,11 +17,13 @@ lazy from tanuki.lib.dependencies import (
 lazy from tanuki.lib.engine.events import EventSink
 lazy from tanuki.lib.engine.hooks import HookContext, Schedule, hook
 lazy from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
+lazy from tanuki.lib.prompts import render, template_environment
 lazy from tanuki.lib.state import Database, EventSinkDep, PluginContextDep
 lazy from tanuki.models.base import TanukiBase
 lazy from tanuki.models.bot import Bot
 lazy from tanuki.models.user import User
 lazy from tanuki.plugin.base import Plugin, PluginTables, SkillDirectory
+lazy from tanuki.plugin.dashboard import DashboardAssets, DashboardFrontend, DashboardRoutes
 lazy from tanuki.plugin.ingress import EventSource, Ingress, read_body
 lazy from tanuki.plugin.integration import ActiveConnection, IntegrationAction, IntegrationPlugin
 lazy from tanuki.plugin.replies import ReplyChannel
@@ -53,9 +56,11 @@ lazy from tanuki.proto import (
 )
 lazy from tanuki.schema.access import BotAccessLevel, TurnInitiator
 lazy from tanuki.schema.base import Schema
+lazy from tanuki.schema.bot import BotSessionId
 lazy from tanuki.schema.connection import BotConnectionVersion
 lazy from tanuki.schema.events.base import BotEvent, Conversational, Event, ReplyReaction
 lazy from tanuki.schema.events.bot import (
+    BotDeleted,
     BotReplyFailed,
     BotTurnCompleted,
     BotTurnFailed,
@@ -65,6 +70,7 @@ lazy from tanuki.schema.events.bot import (
     TurnSkipReason,
 )
 lazy from tanuki.schema.events.tanuki import HookFailed, ScheduleFired, TanukiStarted
+lazy from tanuki.schema.harness import HarnessMessage, MessagePart, MessageRole
 lazy from tanuki.schema.identity import VerifiedIdentity
 lazy from tanuki.schema.permission import ArgumentRule, ToolPermission
 lazy from tanuki.schema.skill import SkillGroup
@@ -91,10 +97,12 @@ __all__ = [
     "BotAccessLevel",
     "BotAccessProtocol",
     "BotConnectionVersion",
+    "BotDeleted",
     "BotEvent",
     "BotRegistryDep",
     "BotRegistryProtocol",
     "BotReplyFailed",
+    "BotSessionId",
     "BotTurnCompleted",
     "BotTurnFailed",
     "BotTurnRequested",
@@ -102,12 +110,16 @@ __all__ = [
     "ConnectionResolverDep",
     "Conversational",
     "CurrentUser",
+    "DashboardAssets",
+    "DashboardFrontend",
+    "DashboardRoutes",
     "Database",
     "EditableBot",
     "Event",
     "EventSink",
     "EventSinkDep",
     "EventSource",
+    "HarnessMessage",
     "HookContext",
     "HookFailed",
     "HookWaitingError",
@@ -117,6 +129,8 @@ __all__ = [
     "IntegrationAction",
     "IntegrationPlugin",
     "McpServer",
+    "MessagePart",
+    "MessageRole",
     "ModelChoice",
     "Observer",
     "PermanentError",
@@ -176,6 +190,9 @@ __all__ = [
     "hook",
     "private_memory_actor",
     "read_body",
+    "render",
     "resource",
+    "template_environment",
     "tool",
+    "utc_now",
 ]

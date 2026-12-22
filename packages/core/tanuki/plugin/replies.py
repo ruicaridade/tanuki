@@ -1,10 +1,11 @@
 from abc import ABC, abstractmethod
-from contextlib import AbstractAsyncContextManager
+from collections.abc import AsyncGenerator
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import timedelta
-from typing import ClassVar, override
+from typing import ClassVar, final
 
-from tanuki.errors.hook import HookDefinitionError, ReplyOriginError
-from tanuki.lib.engine.hooks import Hook, HookContext, HookDeclaration, Trigger
+from tanuki.errors.hook import ReplyOriginError
+from tanuki.lib.engine.hooks import HookContext, hook
 from tanuki.plugin.base import Plugin
 from tanuki.proto import ReplyProtocol
 from tanuki.schema.events.base import Event
@@ -20,7 +21,6 @@ from tanuki.schema.events.bot import (
 from tanuki.schema.events.tanuki import HookFailed
 from tanuki.schema.workflow import WorkflowReceiptMixin
 
-REPLY_HOOKS = ("post_reply", "apologise")
 REPORT_DELAY = timedelta(minutes=1)
 
 
@@ -31,58 +31,67 @@ class ReplyChannel[Origin: Event](Plugin, ABC):
     @abstractmethod
     def replies(self, context: HookContext) -> AbstractAsyncContextManager[ReplyProtocol[Origin]]: ...
 
-    @override
-    def declarations(self) -> list[HookDeclaration]:
-        return [
-            *super().declarations(),
-            self._reply(name="post_reply", outcome=BotTurnCompleted),
-            self._reply(name="apologise", outcome=BotTurnFailed),
-            self._reply(name="refuse_access", outcome=BotTurnSkipped, reason=TurnSkipReason.ACCESS_DENIED),
-            self._reply(
-                name="mark_hop_limit",
-                outcome=BotTurnSkipped,
-                reason=TurnSkipReason.HOP_LIMIT,
-                external_write=False,
-            ),
-            HookDeclaration(
-                trigger=Trigger(event_type=HookFailed, when=self.lost_reply),
-                hook=Hook(name=f"{self.name}.record_lost_reply", run=self._record_lost_reply),
-            ),
-            self._reply(name="report_undelivered", outcome=BotReplyFailed),
-        ]
+    def answers(self, event: BotTurnEvent) -> bool:
+        return event.origin_plugin == self.name and event.delivery is TurnDelivery.ORIGIN
 
-    def lost_reply(self, event: Event) -> bool:
-        return isinstance(event, HookFailed) and event.hook in {f"{self.name}.{name}" for name in REPLY_HOOKS}
+    def lost_reply(self, event: HookFailed) -> bool:
+        return event.hook in {f"{self.name}.post_reply", f"{self.name}.apologise"}
 
-    def answers(self, event: Event) -> bool:
-        return (
-            isinstance(event, BotTurnEvent)
-            and event.origin_plugin == self.name
-            and event.delivery is TurnDelivery.ORIGIN
-        )
+    async def find_origin(self, event: BotTurnEvent, context: HookContext) -> Origin:
+        origin = await context.store.get_event(db=context.db, event_id=event.origin_event_id)
 
-    def _reply(
-        self,
-        *,
-        name: str,
-        outcome: type[BotTurnEvent],
-        reason: TurnSkipReason | None = None,
-        external_write: bool = True,
-    ) -> HookDeclaration:
-        def answered(event: Event) -> bool:
-            return self.answers(event=event) and (
-                reason is None or (isinstance(event, BotTurnSkipped) and event.reason is reason)
-            )
+        if not isinstance(origin, self.reply_origin):
+            raise ReplyOriginError(origin_event_id=event.origin_event_id)
 
-        return HookDeclaration(
-            trigger=Trigger(event_type=outcome, when=answered),
-            hook=Hook(name=f"{self.name}.{name}", run=self._deliver, external_write=external_write),
-        )
+        return origin
 
-    async def _record_lost_reply(self, event: Event, context: HookContext) -> None:
-        if not isinstance(event, HookFailed):
-            raise HookDefinitionError(f"{event.type} isn't a failed hook")
+    @asynccontextmanager
+    async def _conversation(
+        self, event: BotTurnEvent, context: HookContext
+    ) -> AsyncGenerator[tuple[ReplyProtocol[Origin], Origin]]:
+        origin = await self.find_origin(event=event, context=context)
 
+        async with self.replies(context=context) as replies:
+            yield replies, origin
+
+    @final
+    @hook(BotTurnCompleted, name="post_reply", accepts=answers, external_write=True)
+    async def post_reply(self, event: BotTurnCompleted, context: HookContext) -> None:
+        async with self._conversation(event=event, context=context) as (replies, origin):
+            await replies.post_reply(turn=event, origin=origin)
+
+    @final
+    @hook(BotTurnFailed, name="apologise", accepts=answers, external_write=True)
+    async def apologise(self, event: BotTurnFailed, context: HookContext) -> None:
+        async with self._conversation(event=event, context=context) as (replies, origin):
+            await replies.apologise(turn=event, origin=origin)
+
+    @final
+    @hook(
+        BotTurnSkipped,
+        name="refuse_access",
+        when=lambda event: event.reason is TurnSkipReason.ACCESS_DENIED,
+        accepts=answers,
+        external_write=True,
+    )
+    async def refuse_access(self, event: BotTurnSkipped, context: HookContext) -> None:
+        async with self._conversation(event=event, context=context) as (replies, origin):
+            await replies.refuse_access(turn=event, origin=origin)
+
+    @final
+    @hook(
+        BotTurnSkipped,
+        name="mark_hop_limit",
+        when=lambda event: event.reason is TurnSkipReason.HOP_LIMIT,
+        accepts=answers,
+    )
+    async def mark_hop_limit(self, event: BotTurnSkipped, context: HookContext) -> None:
+        async with self._conversation(event=event, context=context) as (replies, origin):
+            await replies.mark_hop_limit(turn=event, origin=origin)
+
+    @final
+    @hook(HookFailed, name="record_lost_reply", accepts=lost_reply)
+    async def record_lost_reply(self, event: HookFailed, context: HookContext) -> None:
         turn = await context.store.get_event(db=context.db, event_id=event.event_id)
 
         if not isinstance(turn, BotTurnEvent) or (isinstance(turn, BotTurnCompleted) and turn.silent):
@@ -92,23 +101,8 @@ class ReplyChannel[Origin: Event](Plugin, ABC):
             event=turn.undelivered(uncertain=event.operation_id is not None), delay=REPORT_DELAY
         )
 
-    async def _deliver(self, event: Event, context: HookContext) -> None:
-        if not isinstance(event, BotTurnEvent):
-            raise HookDefinitionError(f"{event.type} isn't a turn outcome")
-
-        origin = await context.store.get_event(db=context.db, event_id=event.origin_event_id)
-        if not isinstance(origin, self.reply_origin):
-            raise ReplyOriginError(origin_event_id=event.origin_event_id)
-
-        async with self.replies(context=context) as replies:
-            match event:
-                case BotTurnCompleted():
-                    await replies.post_reply(turn=event, origin=origin)
-                case BotTurnFailed():
-                    await replies.apologise(turn=event, origin=origin)
-                case BotReplyFailed():
-                    await replies.report_undelivered(turn=event, origin=origin)
-                case BotTurnSkipped(reason=TurnSkipReason.ACCESS_DENIED):
-                    await replies.refuse_access(turn=event, origin=origin)
-                case BotTurnSkipped(reason=TurnSkipReason.HOP_LIMIT):
-                    await replies.mark_hop_limit(turn=event, origin=origin)
+    @final
+    @hook(BotReplyFailed, name="report_undelivered", accepts=answers, external_write=True)
+    async def report_undelivered(self, event: BotReplyFailed, context: HookContext) -> None:
+        async with self._conversation(event=event, context=context) as (replies, origin):
+            await replies.report_undelivered(turn=event, origin=origin)

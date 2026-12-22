@@ -1,9 +1,15 @@
 from abc import abstractmethod
+from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 from fastapi import APIRouter
 
-from tanuki.plugins.interfaces.dashboard.schema import DashboardAssets
+
+@dataclass(frozen=True)
+class DashboardAssets:
+    directory: Path
+    admin_only: bool = False
 
 
 @runtime_checkable

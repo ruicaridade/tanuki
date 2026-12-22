@@ -43,10 +43,7 @@ from tanuki.plugins.integrations.slack.dependencies import (
     get_intake,
     get_replies,
 )
-from tanuki.plugins.integrations.slack.errors import (
-    SlackEventError,
-    SlackOriginMissingError,
-)
+from tanuki.plugins.integrations.slack.errors import SlackEventError
 from tanuki.plugins.integrations.slack.events import (
     PLUGIN_NAME,
     SlackAppCreated,
@@ -89,7 +86,6 @@ from tanuki.schema.events.bot import (
     BotDeleted,
     BotTurnRequested,
     BotUpdated,
-    TurnDelivery,
 )
 from tanuki.schema.events.tanuki import HookFailed, TanukiStarted
 from tanuki.schema.permission import ArgumentRule, Decision
@@ -381,12 +377,12 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
     @hook(
         BotTurnRequested,
         name="show_typing",
-        when=lambda event: event.origin_plugin == PLUGIN_NAME and event.delivery is TurnDelivery.ORIGIN,
+        accepts=ReplyChannel.answers,
     )
     async def show_typing(
         self, event: BotTurnRequested, context: HookContext, messenger: SlackMessengerDep
     ) -> None:
-        origin = await self._origin(event=event, context=context)
+        origin = await self.find_origin(event=event, context=context)
 
         if origin.thread_root is None:
             return
@@ -470,11 +466,3 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
                     uncertain=event.operation_id is not None,
                 )
             )
-
-    async def _origin(self, event: BotTurnRequested, context: HookContext) -> SlackMessageReceived:
-        origin = await context.store.get_event(db=context.db, event_id=event.origin_event_id)
-
-        if not isinstance(origin, SlackMessageReceived):
-            raise SlackOriginMissingError(origin_event_id=event.origin_event_id)
-
-        return origin

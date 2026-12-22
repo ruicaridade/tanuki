@@ -8,8 +8,8 @@ from pathlib import Path
 import anyio
 
 from tanuki.plugin.base import Plugin
+from tanuki.plugin.dashboard import DashboardFrontend
 from tanuki.plugins.interfaces.dashboard.errors import InvalidBundleError
-from tanuki.plugins.interfaces.dashboard.proto import DashboardFrontend
 from tanuki.plugins.interfaces.dashboard.schema import ExtensionDetail, ExtensionManifest
 
 logger = logging.getLogger(__name__)

@@ -7,9 +7,9 @@ from fastapi import APIRouter, Depends
 from tanuki.lib.context import PluginContext
 from tanuki.lib.dependencies import get_admin_user
 from tanuki.plugin.base import Plugin
+from tanuki.plugin.dashboard import DashboardRoutes
 from tanuki.plugin.roles import RouterHost
 from tanuki.plugins.interfaces.dashboard.assets import Bundle, load_bundles
-from tanuki.plugins.interfaces.dashboard.proto import DashboardRoutes
 from tanuki.plugins.interfaces.dashboard.router import extension_routes, router
 from tanuki.routers import bots as bot_routes
 from tanuki.routers import connections as connection_routes

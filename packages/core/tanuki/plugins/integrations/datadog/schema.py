@@ -15,8 +15,7 @@ from pydantic import (
     WithJsonSchema,
 )
 
-from tanuki.lib.clock import utc_now
-from tanuki.schema.base import Schema
+from tanuki.plugin import Schema, utc_now
 
 PLUGIN_NAME = "datadog"
 RELATIVE_TIME = re.compile(r"^now(?:-(\d{1,6})([smhdw]))?$")

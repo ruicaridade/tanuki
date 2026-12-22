@@ -1,6 +1,6 @@
 from fastapi import status
 
-from tanuki.errors.base import HttpError
+from tanuki.plugin import HttpError
 
 
 class ConversationNotFoundError(HttpError):

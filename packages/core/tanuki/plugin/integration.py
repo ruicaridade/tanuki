@@ -5,36 +5,24 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, ClassVar, override
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.errors.connection import ConnectionCheckError
+from tanuki.errors.connection import ConnectionChangedError, ConnectionCheckError
+from tanuki.lib.engine.events import EventSink
 from tanuki.models.bot import Bot
 from tanuki.plugin.base import Plugin
 from tanuki.plugin.turn import PluginTurn
 from tanuki.plugin.workflow import WorkflowAction
-from tanuki.schema.connection import ConnectionTypeListItem, UnsealedConnection
-from tanuki.schema.events.base import Event
-from tanuki.schema.permission import ToolPermission
-from tanuki.schema.workflow import WorkflowInvocation
-
-if TYPE_CHECKING:
-    from tanuki.lib.engine.events import EventSink
-    from tanuki.tools.base import ToolContext
-from typing import TYPE_CHECKING
-
-from pydantic import ValidationError
-
-from tanuki.errors.connection import ConnectionChangedError
-from tanuki.lib.engine.events import EventSink
 from tanuki.proto import ConnectionResolverProtocol
 from tanuki.queries.bot import get_bot_by_id
 from tanuki.queries.connection import find_bot_connection
 from tanuki.queries.control import find_control
-from tanuki.schema.connection import BotConnectionVersion
+from tanuki.schema.connection import BotConnectionVersion, ConnectionTypeListItem, UnsealedConnection
 from tanuki.schema.control import ControlUpdate
-from tanuki.schema.permission import Decision
-from tanuki.schema.workflow import WorkflowDelivery, WorkflowWriteRequested
+from tanuki.schema.events.base import Event
+from tanuki.schema.permission import Decision, ToolPermission
+from tanuki.schema.workflow import WorkflowDelivery, WorkflowInvocation, WorkflowWriteRequested
 
 if TYPE_CHECKING:
     from tanuki.tools.base import ToolContext

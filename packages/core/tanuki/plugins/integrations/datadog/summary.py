@@ -6,6 +6,7 @@ from statistics import fmean
 
 from pydantic import JsonValue
 
+from tanuki.plugin import Schema
 from tanuki.plugins.integrations.datadog.schema import (
     DatadogBucket,
     DatadogIssue,
@@ -28,7 +29,6 @@ from tanuki.plugins.integrations.datadog.schema import (
     SpanEntry,
     TraceSpan,
 )
-from tanuki.schema.base import Schema
 
 MILLISECONDS = 1000
 NANOSECONDS_PER_MILLISECOND = 1_000_000

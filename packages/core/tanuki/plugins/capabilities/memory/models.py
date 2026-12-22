@@ -3,11 +3,10 @@ from uuid import UUID, uuid7
 
 from pydantic import JsonValue
 from sqlalchemy import Computed, DateTime, Enum, ForeignKey, Index, String, Text, UniqueConstraint, func
-from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
-from tanuki.models.base import TanukiBase
-from tanuki.models.types import MessagePayload
+from tanuki.plugin import TanukiBase
 from tanuki.plugins.capabilities.memory.schema import TranscriptRole
 
 
@@ -27,7 +26,7 @@ class MemoryMessage(TanukiBase):
     position: Mapped[int]
     role: Mapped[TranscriptRole] = mapped_column(Enum(TranscriptRole, native_enum=False, length=16))
     text: Mapped[str] = mapped_column(Text)
-    message: Mapped[JsonValue] = mapped_column(MessagePayload, nullable=False)
+    message: Mapped[JsonValue] = mapped_column(JSONB, nullable=False)
     search: Mapped[str] = mapped_column(TSVECTOR, Computed("to_tsvector('english', text)", persisted=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

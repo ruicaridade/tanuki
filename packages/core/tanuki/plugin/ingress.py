@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from fastapi import Request, Response
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,9 +7,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.plugin import PayloadTooLargeError
 from tanuki.plugin.base import Plugin
 from tanuki.schema.events.base import Event
-
-if TYPE_CHECKING:
-    pass
 
 
 @dataclass(frozen=True)

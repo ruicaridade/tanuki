@@ -4,8 +4,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
-from tanuki.models.bot import Bot
+from tanuki.plugin import PUBLIC_MEMORY_ACTOR, Bot, HarnessMessage
 from tanuki.plugins.capabilities.memory import queries
 from tanuki.plugins.capabilities.memory.errors import ConversationNotFoundError
 from tanuki.plugins.capabilities.memory.reader import SnapshotReader
@@ -16,7 +15,6 @@ from tanuki.plugins.capabilities.memory.schema import (
     TranscriptMessage,
 )
 from tanuki.plugins.capabilities.memory.snapshot import MemoryQuery, MemoryResult
-from tanuki.schema.harness import HarnessMessage
 
 MAX_TEXT = 200_000
 

@@ -1,5 +1,6 @@
 from typing import ClassVar
 
+from tanuki.plugin import Tool, tool
 from tanuki.plugins.integrations.datadog import summary
 from tanuki.plugins.integrations.datadog.client import DatadogApi
 from tanuki.plugins.integrations.datadog.schema import (
@@ -24,7 +25,6 @@ from tanuki.plugins.integrations.datadog.schema import (
     DatadogTrace,
     DatadogTraceRead,
 )
-from tanuki.tools.base import Tool, tool
 
 SERIES_LIMIT = 10
 

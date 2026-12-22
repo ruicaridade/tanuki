@@ -1,4 +1,4 @@
-from tanuki.errors.base import TanukiError
+from tanuki.plugin import TanukiError
 
 
 class DatadogRequestError(TanukiError):
