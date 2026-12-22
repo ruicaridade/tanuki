@@ -81,7 +81,7 @@ async def respond(
 
         result = await ToolExecutor(journal=journal).execute(
             name=call.name,
-            call_id=str(request.id),
+            call_id=(call.meta.call_id if call.meta else None) or str(request.id),
             arguments=json.dumps(arguments, sort_keys=True),
             external_write=permission.external_write,
             require_approval=decision == Decision.APPROVAL,

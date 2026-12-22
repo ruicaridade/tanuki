@@ -27,6 +27,7 @@ from tanuki.lib.registry import PluginRegistry
 from tanuki.lib.runtime import TanukiRuntime
 from tanuki.lib.schedules import CronScheduler
 from tanuki.lib.settings import TanukiSettings
+from tanuki.lib.shutdown import Shutdown
 from tanuki.lib.skills import load_global_skills
 from tanuki.lib.state import TanukiState
 from tanuki.lib.tracing import configure_telemetry
@@ -153,7 +154,8 @@ class Tanuki:
                 database_url=settings.database_url, engine=execution_engine, schema=SCHEMA
             )
             stack.callback(client.destroy)
-            stack.push_async_callback(Execution.stop)
+            shutdown = Shutdown(runtimes=self.registry.runtimes)
+            stack.push_async_callback(shutdown.finish)
             await Execution(
                 runtime=runtime, datasource=datasource, concurrency=settings.execution_concurrency
             ).start(schedules=self.declared.schedules)
@@ -166,6 +168,7 @@ class Tanuki:
                 await db.commit()
 
             try:
-                yield {"runtime": runtime}
+                async with shutdown.listen():
+                    yield {"runtime": runtime}
             finally:
                 logger.info("tanuki stopped", extra={"version": self.version})

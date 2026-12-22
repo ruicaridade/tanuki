@@ -252,6 +252,9 @@ class RuntimePlugin(Plugin, ABC):
     @abstractmethod
     async def dispatch(self, turn: HarnessTurn) -> HarnessResult: ...
 
+    async def drain(self) -> None:
+        return
+
 
 @dataclass(frozen=True)
 class ActiveConnection[Credential: BaseModel, Settings: BaseModel, BotSettings: BaseModel]:

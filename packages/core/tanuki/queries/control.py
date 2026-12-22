@@ -78,6 +78,11 @@ async def find_step_approval(db: AsyncSession, request_id: UUID, step: str) -> T
     )
 
 
+async def list_approval_steps(db: AsyncSession, request_id: UUID) -> Sequence[str]:
+    result = await db.scalars(select(ToolApproval.step).where(ToolApproval.request_id == request_id))
+    return result.all()
+
+
 async def create_approval(
     *,
     db: AsyncSession,

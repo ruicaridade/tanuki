@@ -101,6 +101,8 @@ runtime = LocalRuntime(
 )
 ```
 
+A `pydantic-ai` harness must send `checkpoint` events that let another worker continue the turn from `assignment.resume`. Send one before any tool runs. Core rejects a tool call without a checkpoint or a call ID. See [recovery](../core/tanuki/plugins/harnesses/remote/README.md#recovery) for what Core does with them.
+
 ## AgentCore Runtime
 
 The Runtime Worker and the AgentCore host run in separate processes. Install the `agentcore` extra on the worker and configure `TANUKI_WORKER_HARNESS=pydantic-ai`, an AgentCore placement and `TANUKI_WORKER_RUNTIME_ARN`. The command line builds an `AgentCoreRuntime(arn=...)` and skips model and harness initialization. Give the Runtime Worker permission to invoke its runtime. Keep model credentials on the host.

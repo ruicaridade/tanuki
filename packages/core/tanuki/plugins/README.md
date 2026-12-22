@@ -14,7 +14,7 @@ Import a plugin from `tanuki.plugins.<category>.<name>`. Each category is a Pyth
 
 ## Dispatching turns
 
-A [RuntimePlugin](../lib/plugin.py) registers model choices and dispatches turns. The [model catalog](../lib/model_catalog.py) resolves each bot's `<runtime>:<model>` to a registered runtime. Workers in that runtime claim compatible turns. [Runtime](../../../runtime/README.md) owns harness implementations and model clients.
+A [RuntimePlugin](../lib/plugin.py) registers model choices and dispatches turns. The [model catalog](../lib/model_catalog.py) resolves each bot's `<runtime>:<model>` to a registered runtime. Workers in that runtime claim compatible turns. Override `drain` to finish running turns before Core shuts down. [Runtime](../../../runtime/README.md) owns harness implementations and model clients.
 
 [Core](../services/bot_turn.py) gathers instructions, skills and authorized tools. Workers receive skills with the assignment and access tools over MCP. Isolated turns omit conversation history, steering and tools. They can request structured output.
 

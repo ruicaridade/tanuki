@@ -8,6 +8,7 @@ from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.base import Schema
 from tanuki.schema.connection import PluginName
 from tanuki.schema.permission import ArgumentRule, Decision, ToolName
+from tanuki_protocol.runtime import CALL_ID_META
 
 
 class McpGrant(Schema):
@@ -24,9 +25,14 @@ class McpRequest(BaseModel):
     params: dict[str, JsonValue] = Field(default_factory=dict)
 
 
+class McpCallMeta(BaseModel):
+    call_id: str | None = Field(default=None, alias=CALL_ID_META, min_length=1)
+
+
 class McpCall(BaseModel):
     name: str
     arguments: dict[str, JsonValue] = Field(default_factory=dict)
+    meta: McpCallMeta | None = Field(default=None, alias="_meta")
 
 
 class McpDefinition(Schema):

@@ -9,25 +9,31 @@ from typing import ClassVar, override
 from uuid import UUID
 
 from fastapi import APIRouter, Request, Response
-from pydantic import SecretStr, TypeAdapter, ValidationError
+from pydantic import JsonValue, SecretStr, TypeAdapter, ValidationError
 
 from tanuki.errors.control import ApprovalPendingError, ControlStoppedError
-from tanuki.errors.harness import HarnessRequestError
+from tanuki.errors.harness import HarnessRequestError, WorkerInterruptedError
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import AdminUser
-from tanuki.lib.harness import HarnessTurn
+from tanuki.lib.harness import HarnessTurn, sum_usage
 from tanuki.lib.hooks import HookContext, hook
 from tanuki.lib.mcp import respond
 from tanuki.lib.models import ModelChoice
 from tanuki.lib.plugin import RuntimePlugin
 from tanuki.lib.state import Database, EventSinkDep
-from tanuki.plugins.harnesses.remote.schema import Completion, RuntimePool, WorkerDetail, WorkerUpdate
+from tanuki.plugins.harnesses.remote.schema import (
+    Completion,
+    Progress,
+    RuntimePool,
+    WorkerDetail,
+    WorkerUpdate,
+)
 from tanuki.plugins.harnesses.remote.skills import bundle
 from tanuki.routers.mcp import handshake
 from tanuki.schema.events.control import ApprovalDecided, WorkerUpdated
 from tanuki.schema.harness import HarnessResult
-from tanuki.schema.mcp import McpRequest, McpResponse
+from tanuki.schema.mcp import McpCall, McpError, McpRequest, McpResponse
 from tanuki_protocol.isolation import IsolationPolicy, Placement
 from tanuki_protocol.runtime import (
     DEFAULT_RUNTIME_NAMES,
@@ -41,6 +47,9 @@ from tanuki_protocol.runtime import (
 
 type Reply = McpResponse | Receipt | Response
 type Message = McpRequest | RuntimeEvent
+RECORD = TypeAdapter[Completion | Progress](Completion | Progress)
+SILENCE_LIMIT = 45
+EVENT_LIMIT = 32 * 1024 * 1024
 
 
 @dataclass
@@ -52,6 +61,7 @@ class Exchange:
 @dataclass
 class Job:
     turn: HarnessTurn
+    state: JsonValue = None
     placement: Placement = field(default_factory=Placement)
     token: str = field(default_factory=lambda: secrets.token_urlsafe(32), repr=False)
     worker: UUID | None = None
@@ -61,7 +71,7 @@ class Job:
         default_factory=lambda: asyncio.get_running_loop().create_future()
     )
     requests: asyncio.Queue[Exchange | None] = field(default_factory=lambda: asyncio.Queue(maxsize=32))
-    receipts: dict[int, tuple[RuntimeEvent, Receipt]] = field(default_factory=dict)
+    receipts: dict[int, tuple[bytes, Receipt]] = field(default_factory=dict)
     calls: dict[str | int, tuple[McpRequest, McpResponse]] = field(default_factory=dict)
 
 
@@ -80,6 +90,7 @@ class Worker:
 
 class RemoteHarness(RuntimePlugin):
     worker_harness: ClassVar[HarnessKind] = "pydantic-ai"
+    resumable: ClassVar[bool] = True
 
     def __init__(
         self,
@@ -102,6 +113,8 @@ class RemoteHarness(RuntimePlugin):
         self.approvals: dict[UUID, asyncio.Event] = {}
         self.workers: dict[UUID, Worker] = {}
         self.available = asyncio.Event()
+        self.draining = False
+        self.settled = asyncio.Event()
         self.completed: deque[tuple[UUID, bytes, bytes, Receipt]] = deque(maxlen=256)
 
     @property
@@ -138,7 +151,11 @@ class RemoteHarness(RuntimePlugin):
         router = APIRouter()
         router.add_api_route("/claim", self.claim, methods=["POST"], response_model=Assignment)
         router.add_api_route(
-            "/{execution}/events", self.events_received, methods=["POST"], response_model=Receipt
+            "/{execution}/events",
+            self.events_received,
+            methods=["POST"],
+            response_model=Receipt,
+            max_body_size=EVENT_LIMIT,
         )
         router.add_api_route(
             "/{execution}/mcp",
@@ -234,7 +251,7 @@ class RemoteHarness(RuntimePlugin):
                 while True:
                     if worker.control.state == "revoked":
                         return Response(status_code=403)
-                    if worker.control.state == "draining":
+                    if self.draining or worker.control.state == "draining":
                         self.available.clear()
                         await self.available.wait()
                         continue
@@ -295,29 +312,53 @@ class RemoteHarness(RuntimePlugin):
         )
 
     @override
+    async def drain(self) -> None:
+        self.draining = True
+
+        while any(
+            job.worker is not None and (job.approval is None or not self.resumable)
+            for job in self.jobs.values()
+        ):
+            self.settled.clear()
+            await self.settled.wait()
+
+    @override
     async def dispatch(self, turn: HarnessTurn) -> HarnessResult:
         journal = turn.journal
         step = journal.next_step(name=f"runtime:{self.name}")
+        state: JsonValue = None
+
         if (saved := journal.recorded.get(step)) is not None:
-            completed = Completion.model_validate_json(saved)
-            turn.context.participants[:] = completed.participants
-            journal.position = completed.position
-            turn.report_usage(step=step, usage=completed.result.usage)
-            return completed.result
+            record = RECORD.validate_json(saved)
+            turn.context.participants[:] = record.participants
+            if isinstance(record, Completion):
+                journal.position = record.position
+                turn.report_usage(step=step, usage=record.result.usage)
+                return record.result
+
+            journal.resume(position=record.position)
+            turn.report_usage(step=step, usage=record.usage)
+            state = record.state
 
         if not any(self.eligible(turn=turn, pool=pool) for pool in self.pools):
             raise HarnessRequestError("No compatible worker pool")
         identifier = journal.request_id
-        job = Job(turn=turn)
+        job = Job(turn=turn, state=state)
         self.jobs[identifier] = job
         self.available.set()
+        deadline = asyncio.timeout(self.limit(turn=turn))
         try:
-            async with asyncio.timeout(self.limit(turn=turn)):
+            async with deadline:
                 await job.ready.wait()
                 await self.assign(job=job, step=step)
                 return await self.serve(job=job, step=step)
+        except TimeoutError as error:
+            if job.worker is None or not deadline.expired():
+                raise
+            raise HarnessRequestError("The turn exceeded its time limit") from error
         finally:
             del self.jobs[identifier]
+            self.settled.set()
             if not job.assignment.done():
                 job.assignment.set_result(None)
             while not job.requests.empty():
@@ -350,6 +391,7 @@ class RemoteHarness(RuntimePlugin):
             instructions=turn.instructions,
             text=turn.text,
             state=turn.state,
+            resume=job.state,
             thinking=turn.context.bot.config.thinking,
             builtin_tools=frozenset() if turn.isolated else frozenset(turn.context.bot.config.builtin_tools),
             isolated=turn.isolated,
@@ -358,16 +400,31 @@ class RemoteHarness(RuntimePlugin):
             placement=job.placement,
             request_limit=turn.request_limit,
         )
-        await journal.reserve(step=step)
+        if not self.resumable:
+            await journal.reserve(step=step)
+        elif step not in journal.recorded:
+            await journal.save(step=step, result=self.progress(job=job).model_dump_json())
         if job.worker is None or self.workers[job.worker].control.state == "revoked":
             raise HarnessRequestError("Assignment revoked")
         job.assignment.set_result(assignment)
 
+    def progress(self, job: Job) -> Progress:
+        turn = job.turn
+        return Progress(
+            state=job.state,
+            usage=sum_usage(entries=[*turn.restored, *turn.fresh]),
+            position=turn.journal.position,
+            participants=turn.context.participants,
+        )
+
     async def serve(self, job: Job, step: str) -> HarnessResult:
         journal = job.turn.journal
         while True:
-            async with asyncio.timeout(45):
-                exchange = await job.requests.get()
+            try:
+                async with asyncio.timeout(SILENCE_LIMIT):
+                    exchange = await job.requests.get()
+            except TimeoutError as error:
+                raise WorkerInterruptedError("Worker stopped responding") from error
             if exchange is None or job.worker is None:
                 raise HarnessRequestError("Worker disconnected")
             worker = self.workers[job.worker]
@@ -382,38 +439,44 @@ class RemoteHarness(RuntimePlugin):
                 if isinstance(message, McpRequest):
                     exchange.reply.set_result(await self.tool(job=job, message=message))
                     continue
-                if message.sequence in job.receipts:
-                    previous, receipt = job.receipts[message.sequence]
-                    exchange.reply.set_result(receipt if message == previous else Response(status_code=409))
+                reply = await self.receive(job=job, step=step, message=message)
+                exchange.reply.set_result(reply)
+                if isinstance(reply, Response):
                     continue
-                if message.sequence != len(job.receipts) + 1:
-                    exchange.reply.set_result(Response(status_code=409))
-                    continue
-                if message.kind in {"failed", "cancelled"}:
-                    exchange.reply.set_result(Receipt(sequence=message.sequence))
+                if message.kind == "interrupted" and self.resumable:
+                    raise WorkerInterruptedError("Remote execution interrupted")
+                if message.kind in {"failed", "interrupted"}:
                     raise HarnessRequestError(f"Remote execution {message.kind}")
-                receipt = await self.acknowledge(job=job, message=message)
-                job.receipts[message.sequence] = (message, receipt)
-                if message.kind == "completed" and message.result is not None:
-                    result = message.result
-                    completion = Completion(
-                        result=result, position=journal.position, participants=job.turn.context.participants
-                    )
-                    await journal.finish(step=step, result=completion.model_dump_json())
-                    self.completed.append(
-                        (
-                            journal.request_id,
-                            sha256(f"Bearer {job.token}".encode()).digest(),
-                            sha256(message.model_dump_json().encode()).digest(),
-                            receipt,
-                        )
-                    )
-                    exchange.reply.set_result(receipt)
-                    return result
-                exchange.reply.set_result(receipt)
+                if message.result is not None:
+                    return message.result
             finally:
                 if not exchange.reply.done():
                     exchange.reply.set_result(Response(status_code=410))
+
+    async def receive(self, job: Job, step: str, message: RuntimeEvent) -> Receipt | Response:
+        journal = job.turn.journal
+        digest = sha256(message.model_dump_json().encode()).digest()
+        if message.sequence in job.receipts:
+            previous, receipt = job.receipts[message.sequence]
+            return receipt if digest == previous else Response(status_code=409)
+        if message.sequence != len(job.receipts) + 1 or (message.kind == "checkpoint" and not self.resumable):
+            return Response(status_code=409)
+
+        receipt = await self.acknowledge(job=job, message=message)
+        job.receipts[message.sequence] = (digest, receipt)
+
+        if message.kind == "checkpoint":
+            job.state = message.checkpoint
+            await journal.finish(step=step, result=self.progress(job=job).model_dump_json())
+
+        if message.result is not None:
+            completion = Completion(
+                result=message.result, position=journal.position, participants=job.turn.context.participants
+            )
+            await journal.finish(step=step, result=completion.model_dump_json())
+            credential = sha256(f"Bearer {job.token}".encode()).digest()
+            self.completed.append((journal.request_id, credential, digest, receipt))
+        return receipt
 
     async def acknowledge(self, job: Job, message: RuntimeEvent) -> Receipt:
         journal = job.turn.journal
@@ -440,14 +503,22 @@ class RemoteHarness(RuntimePlugin):
         if message.id in job.calls:
             previous, reply = job.calls[message.id]
             return reply if previous == message else Response(status_code=409)
+        if message.method == "tools/call" and self.resumable:
+            try:
+                call = McpCall.model_validate(message.params)
+            except ValidationError:
+                return McpResponse(id=message.id, error=McpError(code=-32602, message="Invalid parameters"))
+            if call.meta is None or call.meta.call_id is None or job.state is None:
+                raise HarnessRequestError("A tool call needs a checkpoint and a call ID")
         journal = job.turn.journal
         tools = {tool.permission.name: tool for tool in job.turn.tools}
-        position = journal.position
+        position, steps = journal.position, [*journal.pending]
         try:
             response = await respond(request=message, tools=tools, journal=journal)
         except ApprovalPendingError as pending:
             signal = asyncio.Event()
             job.approval = signal
+            self.settled.set()
             self.approvals[pending.approval_id] = signal
             try:
                 await journal.commit()
@@ -457,7 +528,7 @@ class RemoteHarness(RuntimePlugin):
                 del self.approvals[pending.approval_id]
             if job.worker is None or self.workers[job.worker].control.state == "revoked":
                 raise ControlStoppedError("Worker registration revoked") from pending
-            journal.position = position
+            journal.position, journal.pending = position, steps
             response = await respond(request=message, tools=tools, journal=journal)
         if message.method == "tools/call":
             job.calls[message.id] = (message, response)
@@ -465,6 +536,8 @@ class RemoteHarness(RuntimePlugin):
 
 
 class NativeHarness(RemoteHarness):
+    resumable = False
+
     def __init__(
         self,
         *,

@@ -4,7 +4,9 @@ import os
 import sys
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from functools import partial
 from http import HTTPStatus
+from itertools import count
 from typing import ClassVar, override
 from uuid import UUID, uuid7
 
@@ -34,7 +36,7 @@ from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import BotTurnRequested
 from tanuki.schema.permission import Decision, PluginGrant
 from tanuki.tools.base import Tool, ToolContext, tool
-from tanuki_protocol.runtime import Assignment, Registration, RuntimeEvent
+from tanuki_protocol.runtime import CALL_ID_META, Assignment, Registration, RuntimeEvent
 from tanuki_protocol.turns import HarnessResult, TurnUsage
 
 CRASH = 80
@@ -97,7 +99,7 @@ class Provider(RemoteHarness):
 
     async def serve_assignments(self, client: httpx2.AsyncClient) -> None:
         registration = Registration(
-            version=2,
+            version=3,
             worker=uuid7(),
             runtime=self.name,
             harness=self.worker_harness,
@@ -113,47 +115,62 @@ class Provider(RemoteHarness):
                 continue
             assignment = Assignment.model_validate_json(response.raise_for_status().content)
             client.headers["Authorization"] = f"Bearer {assignment.lease}"
-            endpoint = f"{assignment.execution}/events"
-            started = RuntimeEvent(sequence=1, kind="started")
-            (await client.post(endpoint, json=started.model_dump(mode="json"))).raise_for_status()
-            if not assignment.isolated:
-                steer = RuntimeEvent(sequence=2, kind="steer")
-                (await client.post(endpoint, json=steer.model_dump(mode="json"))).raise_for_status()
-            output = await self.respond(assignment=assignment, client=client)
-            completed = RuntimeEvent(
-                sequence=2 if assignment.isolated else 3,
-                kind="completed",
-                result=HarnessResult(
-                    output=output,
-                    usage=TurnUsage(
-                        requests=1,
-                        input_tokens=0,
-                        output_tokens=0,
-                        cache_read_tokens=0,
-                        cache_write_tokens=0,
-                        cost_usd=None,
-                    ),
-                ),
-            )
-            (await client.post(endpoint, json=completed.model_dump(mode="json"))).raise_for_status()
+            await self.run_assignment(assignment=assignment, client=client)
 
-    async def respond(self, assignment: Assignment, client: httpx2.AsyncClient) -> str:
-        async with await anyio.open_file(self.folder / "models", "a") as stream:
-            await stream.write("request\n")
-        for name in ("record_write", "list_subscriptions"):
-            response = await client.post(
-                f"{assignment.execution}/mcp",
-                json={
-                    "jsonrpc": "2.0",
-                    "id": name,
-                    "method": "tools/call",
-                    "params": {"name": name, "arguments": {}},
-                },
-            )
-            reply = response.raise_for_status().json()
-            if "error" in reply or reply["result"]["isError"]:
-                raise AssertionError(reply)
+    async def run_assignment(self, assignment: Assignment, client: httpx2.AsyncClient) -> None:
+        post = partial(self.post, assignment=assignment, client=client)
+        sequence = count(start=1)
+        await post(event=RuntimeEvent(sequence=next(sequence), kind="started"))
+        if not assignment.isolated:
+            await post(event=RuntimeEvent(sequence=next(sequence), kind="steer"))
+        checkpoint = RuntimeEvent(sequence=next(sequence), kind="checkpoint", checkpoint="answered")
+        if assignment.resume is None:
+            async with await anyio.open_file(self.folder / "models", "a") as stream:
+                await stream.write("request\n")
+        await post(event=checkpoint)
+
+        output = await self.respond(assignment=assignment, client=client)
+        if output is None:
+            await post(event=RuntimeEvent(sequence=next(sequence), kind="interrupted"))
+            return
+
+        usage = TurnUsage(
+            requests=1,
+            input_tokens=0,
+            output_tokens=0,
+            cache_read_tokens=0,
+            cache_write_tokens=0,
+            cost_usd=None,
+        )
+        result = HarnessResult(output=output, usage=usage)
+        await post(event=RuntimeEvent(sequence=next(sequence), kind="completed", result=result))
+
+    async def post(self, assignment: Assignment, client: httpx2.AsyncClient, event: RuntimeEvent) -> None:
+        response = await client.post(f"{assignment.execution}/events", json=event.model_dump(mode="json"))
+        response.raise_for_status()
+
+    async def respond(self, assignment: Assignment, client: httpx2.AsyncClient) -> str | None:
+        await self.call(assignment=assignment, client=client, name="record_write")
+        if self.phase == "between":
+            os._exit(CRASH)
+        if self.phase == "interrupted" and assignment.resume is None:
+            return None
+        await self.call(assignment=assignment, client=client, name="list_subscriptions")
         return "done"
+
+    async def call(self, assignment: Assignment, client: httpx2.AsyncClient, name: str) -> None:
+        response = await client.post(
+            f"{assignment.execution}/mcp",
+            json={
+                "jsonrpc": "2.0",
+                "id": str(uuid7()),
+                "method": "tools/call",
+                "params": {"name": name, "arguments": {}, "_meta": {CALL_ID_META: name}},
+            },
+        )
+        reply = response.raise_for_status().json()
+        if "error" in reply or reply["result"]["isError"]:
+            raise AssertionError(reply)
 
     @asynccontextmanager
     @override
@@ -207,6 +224,7 @@ async def run(folder: anyio.Path, phase: str) -> None:
         runtime = provider.runtime
         if phase != "resume":
             await submit(runtime=runtime, folder=folder)
+        if phase not in {"resume", "interrupted"}:
             await asyncio.Event().wait()
             return
 

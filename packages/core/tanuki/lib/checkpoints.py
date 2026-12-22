@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.hook import ReplayConflictError, UncertainOperationError
 from tanuki.lib.control import TurnControl
 from tanuki.queries import checkpoint as checkpoints
+from tanuki.queries import control
 
 type Commit = Callable[[], Awaitable[None]]
 OPERATION: ContextVar[UUID | None] = ContextVar("operation", default=None)
@@ -20,6 +21,8 @@ class TurnJournal:
         self.commit = commit
         self.recorded: dict[str, str] = {}
         self.position = 0
+        self.steps: set[str] = set()
+        self.pending: list[str] = []
 
     async def load(self) -> None:
         for row in await checkpoints.list_checkpoints(db=self.db, request_id=self.request_id):
@@ -28,7 +31,24 @@ class TurnJournal:
 
             self.recorded[row.step] = row.result
 
+        approvals = await control.list_approval_steps(db=self.db, request_id=self.request_id)
+        self.steps = {*self.recorded, *approvals}
+
+    def resume(self, position: int) -> None:
+        ordered = sorted((int(step.partition(":")[0]), step) for step in self.steps)
+        self.pending = [step for index, step in ordered if index > position]
+        self.position = max(position, *(index for index, _ in ordered))
+
+    def replay(self, name: str) -> str | None:
+        step = next((step for step in self.pending if step.partition(":")[2] == name), None)
+        if step is not None:
+            self.pending.remove(step)
+        return step
+
     def next_step(self, name: str) -> str:
+        if (pending := self.replay(name=name)) is not None:
+            return pending
+
         self.position += 1
         step = f"{self.position}:{name}"
         if self.position <= len(self.recorded) and step not in self.recorded:
