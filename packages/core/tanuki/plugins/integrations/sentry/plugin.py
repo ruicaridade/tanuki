@@ -63,6 +63,7 @@ class SentryPlugin(
     credential_model = SentryCredential
     settings_model = SentrySettings
     bot_settings_model = SentryBotSettings
+    credential_bound_fields = ("base_url",)
 
     def __init__(self, timeout: float = 30, transport: httpx2.AsyncBaseTransport | None = None) -> None:
         self.timeout = timeout
@@ -105,8 +106,6 @@ class SentryPlugin(
             if condition.field == "bot_id" and condition.value != str(bot.id):
                 return "Sentry regression events belong to the connected bot."
         return None
-
-    credential_bound_fields = ("base_url",)
 
     def _client(self, credential: SentryCredential, settings: SentrySettings) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(

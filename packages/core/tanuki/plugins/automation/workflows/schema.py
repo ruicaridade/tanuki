@@ -15,6 +15,7 @@ from pydantic import (
 
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.base import Schema
+from tanuki.schema.conversation import Conversation
 from tanuki.schema.events.bot import TurnDelivery
 from tanuki.schema.subscription import (
     SubscriptionCondition,
@@ -227,6 +228,14 @@ class WorkflowGraph(Schema):
         return self
 
     @property
+    def ordered(self) -> list[WorkflowStep]:
+        steps = {step.id: step for step in self.steps}
+        topology = TopologicalSorter[str](
+            {step.id: () if isinstance(step, TriggerStep) else step.inputs for step in self.steps}
+        )
+        return [steps[identifier] for identifier in topology.static_order()]
+
+    @property
     def trigger(self) -> TriggerStep:
         return next(step for step in self.steps if isinstance(step, TriggerStep))
 
@@ -239,13 +248,16 @@ class WorkflowGraph(Schema):
         return [step for step in self.agents if step.examples]
 
     @property
+    def examples(self) -> list[tuple[AgentStep, DecisionExample]]:
+        return [(step, example) for step in self.decisions for example in step.examples]
+
+    @property
     def agents(self) -> list[AgentStep]:
         return [step for step in self.steps if isinstance(step, AgentStep)]
 
     @property
     def roots(self) -> list[AgentStep]:
-        trigger = next(step.id for step in self.steps if isinstance(step, TriggerStep))
-        return [step for step in self.agents if trigger in step.inputs]
+        return [step for step in self.agents if self.trigger.id in step.inputs]
 
     @property
     def outputs(self) -> list[OutputStep]:
@@ -553,6 +565,10 @@ class SimulationRun(Schema):
 class SimulationDetail(Schema):
     runs: list[SimulationRun]
     errors: list[str]
+
+
+class SubscriptionDraft(SubscriptionDetail):
+    home: Conversation | None = None
 
 
 class WorkflowDetail(Schema):

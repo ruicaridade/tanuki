@@ -5,14 +5,14 @@ description: Design or debug event-driven and scheduled Tanuki workflows, includ
 
 # Trace a workflow
 
-Pick one occurrence and its intended result. For an incident, follow event and correlation IDs. For a design, identify the code that would produce each event.
+Pick one occurrence and its intended result. For an incident, start at the first event and follow `causation_id`. The [plugin guide](../../../packages/core/tanuki/plugins/README.md#following-a-request) lists what Core records. Approvals, repairs and dashboard edits start their own correlation ID, so causation is the reliable link. For a design, identify the code that would produce each event.
 
 ## Find the trigger
 
 - **Schedule.** Trace registration through `packages/core/tanuki/lib/engine/schedules.py` and firing through `packages/core/tanuki/lib/engine/execution.py`. For a saved bot schedule, follow `SchedulesPlugin.fire` to the event it emits.
 - **Conversation.** Start at `SubscriptionHooks.match` in `packages/core/tanuki/hooks/subscriptions.py`. Follow the matcher and the access checks in `packages/core/tanuki/hooks/turns.py`.
-- **Graph.** Check where the app registers `WorkflowsPlugin`. Trace event triggers from `triggers.candidates` into `execution.start_event` in `packages/core/tanuki/plugins/automation/workflows`. Compare the saved graph with `execution.advance` and `results.dependencies`. Use `packages/core/tests/test_workflow_outputs.py` for an example without the dashboard.
-- **Checks and repairs.** Check where the app registers `MaintenancePlugin`. Follow `MaintenanceService.verify` for activation, `watchdog.inspect_run` for missed or failed runs and `RecoveryHooks` for repairs in `packages/core/tanuki/plugins/automation/maintenance`.
+- **Graph.** Check where the app registers `WorkflowsPlugin`. Trace event triggers from `triggers.candidates` through `TriggerListener` into `execution.start_event` in `packages/core/tanuki/plugins/automation/workflows`. Compare the saved graph with `execution.advance` and `results.dependencies`. Use `packages/core/tests/test_workflow_outputs.py` for an example without the dashboard.
+- **Checks and repairs.** Check where the app registers `MaintenancePlugin`. Follow `WorkflowSafeguard.request_review` to the `WorkflowReviewRequested` hook for activation. `MaintenanceHooks` lists every other entry point, with `Watchdog` for missed or failed runs and `Repairs` for corrections, in `packages/core/tanuki/plugins/automation/maintenance`.
 - **Code.** Follow the injected executor from `get_workflow_code` to the configured sandbox's `workflow_workspace`. Check the selected runner and compare the saved policy with the provider's current policy.
 
 ## Follow delivery

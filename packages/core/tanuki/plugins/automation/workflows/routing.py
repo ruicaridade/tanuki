@@ -1,9 +1,10 @@
+from collections.abc import Mapping
 from typing import TypeGuard
 
 from pydantic import JsonValue
 
-from tanuki.plugins.automation.workflows.schema import ConnectionCondition, WorkflowGraph
-from tanuki.schema.workflow import WorkflowResult
+from tanuki.plugins.automation.workflows.schema import ConnectedStep, ConnectionCondition, WorkflowGraph
+from tanuki.schema.workflow import WorkflowInput, WorkflowResult
 
 
 def _field(result: WorkflowResult, path: str) -> JsonValue:
@@ -75,4 +76,23 @@ def matches(
         _compare(condition=sibling, result=result)
         for child in graph.children(step_id=source)
         if (sibling := child.input_conditions.get(source)) and sibling.operator != "otherwise"
+    )
+
+
+def inputs(
+    *, graph: WorkflowGraph, step: ConnectedStep, results: Mapping[str, WorkflowResult]
+) -> tuple[WorkflowInput, ...]:
+    return tuple(
+        WorkflowInput(step_id=source, result=results[source])
+        for source in step.inputs
+        if source in results
+        and (
+            source not in step.input_conditions
+            or matches(
+                graph=graph,
+                source=source,
+                condition=step.input_conditions[source],
+                result=results[source],
+            )
+        )
     )

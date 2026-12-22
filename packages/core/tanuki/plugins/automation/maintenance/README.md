@@ -2,7 +2,22 @@
 
 Enable `maintenance` alongside `workflows` to verify what bots author before it goes live, watch each run, repair failures and audit samples. Add `schedules` to cover timers. Without this plugin, workflows and schedules still run, bot-authored ones go live as soon as they are saved, and automatic maintenance is unavailable in the editor.
 
-The plugin is the deployment's `WorkflowMaintainer`. Workflows and Schedules ask Core whether one is registered and never import it, so you can replace it with your own.
+Workflows and Schedules ask for a review by emitting `workflows.review.requested` and `schedules.verification.requested`. This plugin lists both in `handles`. They never import it, so you can replace it with a plugin that handles the same events.
+
+## How it is built
+
+`MaintenanceHooks` lists every event the plugin reacts to and hands each one to the class that does the work.
+
+| Class | Job |
+| --- | --- |
+| `Reviews` | Holds the current incident of each workflow and drops answers that arrive late |
+| `Verifier` | Derives the expected behaviour and tests a plan against it |
+| `Repairs` | Asks the bot for a new plan and applies it, or asks for approval |
+| `Deadlines` | Queues the check that follows each expected run |
+| `Watchdog` | Checks at the deadline whether the run did its job |
+| `Outages` | Counts failed runs and decides when to tell the creator |
+| `Audits` | Samples successful runs for a second opinion |
+| `Reports` | Builds the recovery and health pages |
 
 ## Upgrading
 
@@ -39,7 +54,7 @@ MaintenancePlugin(
 )
 ```
 
-Tanuki validates model IDs at startup. The default primary is the bot's model. There is no implicit backup. To keep the bot as primary, omit `verifier_models` and key `verifier_fallbacks` by the bot's model ID. Only configure models authorized to see the captured request, event catalogue and failed event fields. Verification calls use the original bot's limits. The runtime records model selection on `workflows.expectations.requested`. If the primary times out, fails or returns unusable cases, it gets one retry with validation feedback. A configured backup can then try within the incident budget. An explicit unclear decision stops verification. If verification remains inconclusive, Tanuki leaves the proposal inactive. A plan failing valid cases goes to repair with the same cases frozen.
+Tanuki validates model IDs at startup. The default primary is the bot's model. There is no implicit backup. To keep the bot as primary, omit `verifier_models` and key `verifier_fallbacks` by the bot's model ID. Only configure models authorized to see the captured request, event catalogue and failed event fields. Verification calls use the original bot's limits. The runtime records model selection on `workflows.expectations.requested`. If the primary times out, fails or returns unusable cases, it gets one retry with validation feedback. A configured backup can then try within the incident budget. An explicit unclear decision stops verification. When a workflow passes and goes live, the bot says so in the conversation where it was set up. If verification remains inconclusive, Tanuki leaves the proposal inactive. A plan failing valid cases goes to repair with the same cases frozen.
 
 ### Repair and manual edits
 

@@ -12,6 +12,7 @@ from tanuki.lib.engine.events import EventSink
 from tanuki.lib.mcp.server import handshake, respond
 from tanuki.lib.memory import private_memory_actor
 from tanuki.lib.state import CurrentTanuki, Database, EventSinkDep
+from tanuki.lib.turns.participants import Participants
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
 from tanuki.queries import checkpoint, control
@@ -86,7 +87,7 @@ async def mcp(
         actor_id=caller.user.actor_id,
         memory_actor_id=private_memory_actor("api", caller.user.actor_id),
         initiator_user_id=caller.user.id,
-        participants=[caller.user.id],
+        participants=Participants(caller.user.id),
         origin=None,
         origin_plugin=None,
         connected=frozenset(connected),

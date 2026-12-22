@@ -63,16 +63,15 @@ class SlackIntake:
                 challenge=envelope, body=body, timestamp=timestamp, signature=signature
             )
 
-        if not await slack.exists_slack_app_for_app_id(db=self.db, app_id=envelope.api_app_id):
-            raise SlackSignatureError
+        slack_app = await slack.find_slack_app_for_app_id(db=self.db, app_id=envelope.api_app_id)
 
-        slack_app = await slack.get_slack_app_for_app_id(db=self.db, app_id=envelope.api_app_id)
-
-        if slack_app.signing_secret_sealed is None or slack_app.workspace.team_id != envelope.team_id:
-            raise SlackSignatureError
-
-        if not self._signed(
-            sealed=slack_app.signing_secret_sealed, body=body, timestamp=timestamp, signature=signature
+        if (
+            slack_app is None
+            or slack_app.signing_secret_sealed is None
+            or slack_app.workspace.team_id != envelope.team_id
+            or not self._signed(
+                sealed=slack_app.signing_secret_sealed, body=body, timestamp=timestamp, signature=signature
+            )
         ):
             raise SlackSignatureError
 
@@ -126,15 +125,12 @@ class SlackIntake:
         if body.ts is None or body.channel is None:
             return None
 
-        if not await slack.exists_slack_app_for_app_id(db=self.db, app_id=callback.api_app_id):
+        receiver = await slack.find_slack_app_for_app_id(db=self.db, app_id=callback.api_app_id)
+
+        if receiver is None or receiver.bot_user_id is None:
             return None
 
-        receiver = await slack.get_slack_app_for_app_id(db=self.db, app_id=callback.api_app_id)
         author = await self._find_author(team_id=callback.team_id, user_id=body.user)
-
-        if receiver.bot_user_id is None:
-            return None
-
         message = SlackMessageReceived(
             key=message_key(
                 event_type=SlackMessageReceived.type,
@@ -193,12 +189,12 @@ class SlackIntake:
         )
 
     async def _read_uninstall(self, callback: SlackEventCallback) -> SlackAppUninstalled | None:
-        reason = SlackUninstallReason(callback.event.type)
+        slack_app = await slack.find_slack_app_for_app_id(db=self.db, app_id=callback.api_app_id)
 
-        if not await slack.exists_slack_app_for_app_id(db=self.db, app_id=callback.api_app_id):
+        if slack_app is None:
             return None
 
-        slack_app = await slack.get_slack_app_for_app_id(db=self.db, app_id=callback.api_app_id)
+        reason = SlackUninstallReason(callback.event.type)
         revoked = callback.event.tokens
 
         if reason is SlackUninstallReason.TOKENS_REVOKED and (
@@ -215,12 +211,10 @@ class SlackIntake:
         )
 
     async def _find_author(self, team_id: str, user_id: str | None) -> SlackApp | None:
-        if user_id is None or not await slack.exists_slack_app_for_bot_user(
-            db=self.db, team_id=team_id, bot_user_id=user_id
-        ):
+        if user_id is None:
             return None
 
-        return await slack.get_slack_app_for_bot_user(db=self.db, team_id=team_id, bot_user_id=user_id)
+        return await slack.find_slack_app_for_bot_user(db=self.db, team_id=team_id, bot_user_id=user_id)
 
     async def _link_echo(self, message: SlackMessageReceived) -> SlackMessageReceived:
         posted = await self.store.find_event(

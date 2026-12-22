@@ -1,9 +1,9 @@
 from fastapi import status
 
-from tanuki.errors.base import HttpError, TanukiError
+from tanuki.errors.base import HttpError, PermanentError, TanukiError, UnwrittenError
 
 
-class LinearAuthError(TanukiError):
+class LinearAuthError(UnwrittenError):
     def __init__(self, connection: str, reason: str) -> None:
         super().__init__(f"Linear refused connection {connection!r}'s app credentials: {reason}")
         self.connection = connection
@@ -25,6 +25,14 @@ class LinearApiError(TanukiError):
         self.reason = reason
 
 
+class LinearUnavailableError(LinearApiError, UnwrittenError):
+    pass
+
+
+class LinearRefusedError(LinearApiError, UnwrittenError, PermanentError):
+    pass
+
+
 class LinearLookupError(TanukiError):
     def __init__(self, kind: str, value: str) -> None:
         super().__init__(f"Linear has no {kind} {value!r}")
@@ -37,13 +45,6 @@ class LinearAmbiguousLabelError(TanukiError):
         super().__init__(f"Linear has several labels named {name!r}; pick one of {', '.join(choices)}")
         self.name = name
         self.choices = choices
-
-
-class LinearTeamNotAllowedError(TanukiError):
-    def __init__(self, team: str, allowed: list[str]) -> None:
-        super().__init__(f"this bot may only write to Linear teams {', '.join(allowed)}, not {team}")
-        self.team = team
-        self.allowed = allowed
 
 
 class LinearAvatarNotFoundError(HttpError):

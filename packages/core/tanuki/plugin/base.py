@@ -36,6 +36,7 @@ class Plugin(Hooks):
     permissions: ClassVar[tuple[ToolPermission, ...]] = ()
     skill_directories: ClassVar[tuple[SkillDirectory, ...]] = ()
     events: ClassVar[tuple[type[Event], ...]] = ()
+    handles: ClassVar[tuple[type[Event], ...]] = ()
     simulation_tools: ClassVar[tuple[type[Tool], ...]] = ()
     bot_tools: ClassVar[Mapping[str, str]] = dict[str, str]()
 

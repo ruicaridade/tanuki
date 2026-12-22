@@ -7,6 +7,7 @@ from uuid import uuid4
 import httpx2
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
+from tanuki.lib.failures import WriteFailures
 from tanuki.plugins.integrations.google_drive.api import (
     GoogleApiComment,
     GoogleApiCommentCreate,
@@ -23,8 +24,17 @@ from tanuki.plugins.integrations.google_drive.api import (
     GoogleApiSpreadsheet,
 )
 from tanuki.plugins.integrations.google_drive.auth import GoogleServiceAccount, GoogleTokens
-from tanuki.plugins.integrations.google_drive.errors import GoogleDriveRequestError
+from tanuki.plugins.integrations.google_drive.errors import (
+    GoogleDriveRefusedError,
+    GoogleDriveRequestError,
+    GoogleDriveUnavailableError,
+)
 
+FAILURES = WriteFailures(
+    uncertain=GoogleDriveRequestError,
+    unavailable=GoogleDriveUnavailableError,
+    refused=GoogleDriveRefusedError,
+)
 FILES_PATH = "drive/v3/files"
 DRIVES_PATH = "drive/v3/drives"
 UPLOAD_PATH = "upload/drive/v3/files"
@@ -301,12 +311,14 @@ class GoogleDriveClient:
                 method=method, url=path, params=params, content=content, headers=sent_headers
             )
         except httpx2.HTTPError as error:
-            raise GoogleDriveRequestError(
+            raise FAILURES.unanswered(error=error)(
                 status_code=None, detail=f"couldn't reach Google Drive ({type(error).__name__})"
             ) from error
 
         if not response.is_success:
-            raise GoogleDriveRequestError(status_code=response.status_code, detail=_detail(response=response))
+            raise FAILURES.answered(response=response)(
+                status_code=response.status_code, detail=_detail(response=response)
+            )
 
         return response
 

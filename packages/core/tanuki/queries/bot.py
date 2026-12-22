@@ -28,11 +28,6 @@ async def get_bot_by_id(db: AsyncSession, bot_id: UUID) -> Bot:
     return result.scalar_one()
 
 
-async def exists_bot_id(db: AsyncSession, bot_id: UUID) -> bool:
-    result = await db.execute(select(exists().where(Bot.id == bot_id)))
-    return result.scalar_one()
-
-
 async def exists_bot(db: AsyncSession, name: str) -> bool:
     result = await db.execute(select(exists().where(Bot.name == name)))
     return result.scalar_one()

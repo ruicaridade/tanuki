@@ -24,13 +24,12 @@ from tanuki.models.event import EventRecord
 from tanuki.models.subscription import Subscription
 from tanuki.plugins.automation.workflows.events import NotificationDelivered, StepCompleted, StepReady
 from tanuki.plugins.automation.workflows.models import WorkflowDefinition, WorkflowRevision, WorkflowState
-from tanuki.plugins.automation.workflows.schema import StateUpdate, WorkflowMetadata
+from tanuki.plugins.automation.workflows.schema import StateUpdate, SubscriptionDraft, WorkflowMetadata
 from tanuki.schema.events.bot import (
     BotTurnCompleted,
     BotTurnRequested,
     BotTurnSkipped,
 )
-from tanuki.schema.subscription import SubscriptionDetail
 
 
 async def list_workflows(
@@ -66,7 +65,7 @@ async def list_drafts(db: AsyncSession, bot_ids: list[UUID]) -> Sequence[Workflo
 
 async def create_definition(
     db: AsyncSession,
-    subscription: Subscription | SubscriptionDetail,
+    subscription: Subscription | SubscriptionDraft,
     bot_id: UUID,
     definition: WorkflowMetadata,
 ) -> None:
@@ -74,7 +73,7 @@ async def create_definition(
         WorkflowDefinition(
             subscription_id=subscription.id,
             bot_id=bot_id,
-            draft=subscription if isinstance(subscription, SubscriptionDetail) else None,
+            draft=subscription if isinstance(subscription, SubscriptionDraft) else None,
             title=definition.title,
             graph=definition.graph,
             positions=definition.positions,
@@ -309,6 +308,34 @@ async def update_revision_state(db: AsyncSession, previous: UUID, replacement: U
         update(WorkflowState).where(WorkflowState.workflow_id == previous).values(workflow_id=replacement)
     )
     await db.flush()
+
+
+async def list_readable_revisions(
+    *, db: AsyncSession, bot_id: UUID, user_id: UUID, visibility: Sequence[str], workflow_id: UUID | None
+) -> Sequence[UUID]:
+    owned = and_(WorkflowRevision.bot_id == bot_id, WorkflowRevision.user_id == user_id)
+    statement = select(WorkflowRevision.id).where(owned, WorkflowRevision.visibility.in_(visibility))
+    if workflow_id is not None:
+        families = select(WorkflowRevision.family_id).where(
+            owned, WorkflowRevision.workflow_id == workflow_id
+        )
+        statement = statement.where(WorkflowRevision.family_id.in_(families))
+    return (await db.scalars(statement)).all()
+
+
+async def list_workflow_families(
+    db: AsyncSession, user_id: UUID, workflow_ids: Sequence[UUID]
+) -> Sequence[tuple[UUID, UUID]]:
+    rows = await db.execute(
+        select(WorkflowRevision.workflow_id, WorkflowRevision.family_id)
+        .where(WorkflowRevision.user_id == user_id, WorkflowRevision.workflow_id.in_(workflow_ids))
+        .order_by(WorkflowRevision.id)
+    )
+    return rows.tuples().all()
+
+
+async def list_event_keys(db: AsyncSession, keys: Sequence[str]) -> set[str]:
+    return {key for key in await db.scalars(select(EventRecord.key).where(EventRecord.key.in_(keys))) if key}
 
 
 async def list_revisions(

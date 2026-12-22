@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import ClassVar, Final
 from uuid import UUID, uuid4
@@ -29,7 +30,7 @@ from tanuki.queries import checkpoint as checkpoints
 from tanuki.queries import event as records
 from tanuki.queries.control import find_control
 from tanuki.schema.events.control import OperationBlocked
-from tanuki.schema.events.tanuki import HookFailed, ScheduleFired
+from tanuki.schema.events.tanuki import HookFailed, HookRecovered, ScheduleFired
 
 APPLICATION = "tanuki"
 APPLICATION_VERSION = "tanuki"
@@ -53,6 +54,13 @@ def configure(database_url: str) -> DBOSClient:
         },
     )
     return DBOSClient(system_database_url=database_url, application_name=APPLICATION, lazy=True)
+
+
+@dataclass(frozen=True)
+class Attempt:
+    number: int
+    final: bool
+    previous_error: str | None = None
 
 
 class Execution:
@@ -105,13 +113,14 @@ class Execution:
 
     async def run_hook(self, event_id: UUID, hook_name: str) -> None:
         hook = self.tanuki.hooks.resolve(name=hook_name)
+        previous_error: str | None = None
 
-        for attempt, delay in enumerate((*RETRY_DELAYS, None), start=1):
+        for number, delay in enumerate((*RETRY_DELAYS, None), start=1):
+            attempt = Attempt(number=number, final=delay is None, previous_error=previous_error)
+
             try:
                 if hook is not None and hook.checkpointed:
-                    await self._resume(
-                        hook_name=hook_name, event_id=event_id, attempt=attempt, final_attempt=delay is None
-                    )
+                    await self._resume(hook_name=hook_name, event_id=event_id, attempt=attempt)
                 else:
                     await self.datasource.run_tx_step_async(
                         {"name": hook_name, "isolation_level": ISOLATION},
@@ -119,12 +128,12 @@ class Execution:
                         hook_name=hook_name,
                         event_id=event_id,
                         attempt=attempt,
-                        final_attempt=delay is None,
                     )
                 return
             except Exception as error:
+                previous_error = type(error).__name__
                 logger.exception(
-                    "hook failed", extra={"hook": hook_name, "event": str(event_id), "attempt": attempt}
+                    "hook failed", extra={"hook": hook_name, "event": str(event_id), "attempt": number}
                 )
                 if (
                     delay is None
@@ -136,14 +145,14 @@ class Execution:
                         self._fail,
                         event_id=event_id,
                         hook_name=hook_name,
-                        attempts=attempt,
-                        error=type(error).__name__,
+                        attempts=number,
+                        error=previous_error,
                     )
                     return
 
             await DBOS.sleep_async(seconds=delay.total_seconds())
 
-    async def _resume(self, hook_name: str, event_id: UUID, attempt: int, final_attempt: bool) -> None:
+    async def _resume(self, hook_name: str, event_id: UUID, attempt: Attempt) -> None:
         while True:
             topic = await DBOS.run_step_async(
                 {"name": hook_name},
@@ -151,7 +160,6 @@ class Execution:
                 hook_name=hook_name,
                 event_id=event_id,
                 attempt=attempt,
-                final_attempt=final_attempt,
             )
             if topic is None:
                 return
@@ -195,15 +203,11 @@ class Execution:
             {"name": FIRE, "isolation_level": ISOLATION}, self._fire, name=name, at=at
         )
 
-    async def _transact(self, hook_name: str, event_id: UUID, attempt: int, final_attempt: bool) -> None:
+    async def _transact(self, hook_name: str, event_id: UUID, attempt: Attempt) -> None:
         db = self.datasource.sql_session()
-        await self._run(
-            db=db, hook_name=hook_name, event_id=event_id, attempt=attempt, final_attempt=final_attempt
-        )
+        await self._run(db=db, hook_name=hook_name, event_id=event_id, attempt=attempt)
 
-    async def _checkpoint(
-        self, hook_name: str, event_id: UUID, attempt: int, final_attempt: bool
-    ) -> str | None:
+    async def _checkpoint(self, hook_name: str, event_id: UUID, attempt: Attempt) -> str | None:
         async with self.tanuki.session_factory() as db:
             journal = Journal(db=db, request_id=event_id, commit=db.commit)
             await journal.load()
@@ -213,7 +217,6 @@ class Execution:
                     hook_name=hook_name,
                     event_id=event_id,
                     attempt=attempt,
-                    final_attempt=final_attempt,
                     journal=journal,
                 )
             except HookWaitingError as waiting:
@@ -230,8 +233,7 @@ class Execution:
         db: AsyncSession,
         hook_name: str,
         event_id: UUID,
-        attempt: int,
-        final_attempt: bool,
+        attempt: Attempt,
         journal: Journal | None = None,
     ) -> None:
         hook = self.tanuki.hooks.resolve(name=hook_name)
@@ -257,13 +259,13 @@ class Execution:
         with event_span(
             name=hook.name,
             trace_parent=event.trace_parent,
-            linked=attempt > 1 or utc_now() - event.occurred_at > LINK_AFTER,
+            linked=attempt.number > 1 or utc_now() - event.occurred_at > LINK_AFTER,
             kind=SpanKind.CONSUMER,
         ) as span:
             span.set_attribute("tanuki.event.type", event.type)
             span.set_attribute("tanuki.event.id", str(event.id))
             span.set_attribute("tanuki.event.correlation_id", str(event.chain_id))
-            span.set_attribute("tanuki.hook.attempt", attempt)
+            span.set_attribute("tanuki.hook.attempt", attempt.number)
 
             async with self._reserve(hook=hook, event_id=event_id) as operation_id:
                 await hook.run(
@@ -271,13 +273,23 @@ class Execution:
                     HookContext(
                         db=db,
                         event=event,
-                        final_attempt=final_attempt,
+                        final_attempt=attempt.final,
                         store=store,
                         journal=journal,
                         operation_id=operation_id,
                         events=events,
                     ),
                 )
+
+        if attempt.previous_error is not None:
+            await events.emit(
+                event=HookRecovered(
+                    event_id=event_id,
+                    hook=hook_name,
+                    attempts=attempt.number,
+                    error=attempt.previous_error,
+                )
+            )
 
         await records.delete_pending_hook(db=db, event_id=event_id, hook=hook_name)
 

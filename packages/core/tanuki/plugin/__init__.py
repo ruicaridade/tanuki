@@ -20,6 +20,7 @@ lazy from tanuki.lib.dependencies import (
 )
 lazy from tanuki.lib.engine.events import EventSink
 lazy from tanuki.lib.engine.hooks import HookContext, Schedule, hook
+lazy from tanuki.lib.failures import WriteFailures
 lazy from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR, private_memory_actor
 lazy from tanuki.lib.prompts import render, template_environment
 lazy from tanuki.lib.secrets import SecretSeal
@@ -52,7 +53,7 @@ lazy from tanuki.plugin.turn import (
     SubscriptionRule,
     ToolRequirements,
 )
-lazy from tanuki.plugin.workflow import WorkflowAction, WorkflowDestination, WorkflowMaintainer
+lazy from tanuki.plugin.workflow import WorkflowAction, WorkflowDestination
 lazy from tanuki.proto import (
     BotAccessProtocol,
     BotRegistryProtocol,
@@ -236,11 +237,11 @@ __all__ = [
     "WorkflowDestination",
     "WorkflowField",
     "WorkflowInvocation",
-    "WorkflowMaintainer",
     "WorkflowReceiptMixin",
     "WorkflowWriteRequested",
     "WorkspaceFileError",
     "WorkspaceFiles",
+    "WriteFailures",
     "hook",
     "private_memory_actor",
     "read_body",

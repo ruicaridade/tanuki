@@ -137,8 +137,13 @@ class LinearPayload(BaseModel):
     model_config = ConfigDict(frozen=True, extra="ignore", alias_generator=to_camel, validate_by_name=True)
 
 
+class LinearErrorDetails(LinearPayload):
+    code: str | None = None
+
+
 class LinearGraphqlError(LinearPayload):
     message: str
+    extensions: LinearErrorDetails = LinearErrorDetails()
 
 
 class LinearEnvelope[Data: LinearPayload](LinearPayload):

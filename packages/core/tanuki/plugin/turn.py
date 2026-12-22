@@ -77,7 +77,5 @@ class PluginTurn:
     instructions: str | None = None
     skills: list[Path] = field(default_factory=list)
     skill_library: SkillLibrary | None = None
-    environment: dict[str, str] = field(default_factory=dict)
-    secrets: dict[str, str] = field(default_factory=dict, repr=False)
     messages: list[HarnessMessage] = field(default_factory=list)
     prepare: PrepareWorkspace | None = None

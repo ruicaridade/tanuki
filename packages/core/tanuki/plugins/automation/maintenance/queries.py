@@ -43,7 +43,6 @@ from tanuki.plugins.automation.maintenance.events import (
 )
 from tanuki.plugins.automation.maintenance.models import WorkflowRecovery
 from tanuki.plugins.automation.workflows.events import NotificationDelivered
-from tanuki.plugins.automation.workflows.models import WorkflowRevision
 from tanuki.schema.events.bot import (
     BotTurnCompleted,
     BotTurnFailed,
@@ -51,10 +50,6 @@ from tanuki.schema.events.bot import (
     BotTurnSkipped,
     TurnSkipReason,
 )
-
-
-async def list_run_markers(db: AsyncSession, keys: list[str]) -> set[str]:
-    return set(await db.scalars(select(EventRecord.key).where(EventRecord.key.in_(keys))))
 
 
 async def exists_completed_turn(db: AsyncSession, run_id: UUID, subscription_id: UUID) -> bool:
@@ -113,8 +108,12 @@ async def update_recovery(db: AsyncSession, workflow_id: UUID, event_id: UUID) -
     await db.flush()
 
 
-async def delete_recovery(db: AsyncSession, workflow_id: UUID) -> None:
-    await db.execute(delete(WorkflowRecovery).where(WorkflowRecovery.workflow_id == workflow_id))
+async def delete_recovery(db: AsyncSession, workflow_id: UUID, event_id: UUID) -> None:
+    await db.execute(
+        delete(WorkflowRecovery).where(
+            WorkflowRecovery.workflow_id == workflow_id, WorkflowRecovery.event_id == event_id
+        )
+    )
     await db.flush()
 
 
@@ -149,38 +148,16 @@ async def list_incidents(
 
 
 async def list_repair_records(
-    *,
-    db: AsyncSession,
-    bot_id: UUID,
-    user_id: UUID,
-    visibility: list[str],
-    workflow_id: UUID | None,
-    kinds: list[str],
+    db: AsyncSession, revision_ids: Sequence[UUID], kinds: Sequence[str]
 ) -> Sequence[UUID]:
+    revision = EventRecord.payload["incident"]["revision_id"].astext
     statement = (
         select(EventRecord.id)
-        .join(
-            WorkflowRevision,
-            cast(WorkflowRevision.id, String) == EventRecord.payload["incident"]["revision_id"].astext,
-        )
-        .where(
-            WorkflowRevision.bot_id == bot_id,
-            WorkflowRevision.user_id == user_id,
-            WorkflowRevision.visibility.in_(visibility),
-            EventRecord.type.in_(kinds),
-        )
+        .where(revision.in_([str(identifier) for identifier in revision_ids]), EventRecord.type.in_(kinds))
+        .order_by(EventRecord.id.desc())
+        .limit(20)
     )
-    if workflow_id:
-        statement = statement.where(
-            WorkflowRevision.family_id.in_(
-                select(WorkflowRevision.family_id).where(
-                    WorkflowRevision.workflow_id == workflow_id,
-                    WorkflowRevision.bot_id == bot_id,
-                    WorkflowRevision.user_id == user_id,
-                )
-            )
-        )
-    return (await db.scalars(statement.order_by(EventRecord.id.desc()).limit(20))).all()
+    return (await db.scalars(statement)).all()
 
 
 async def list_audit_costs(db: AsyncSession, bot_id: UUID, since: datetime) -> Sequence[str | None]:
@@ -204,17 +181,6 @@ async def list_audit_costs(db: AsyncSession, bot_id: UUID, since: datetime) -> S
             )
         )
     ).all()
-
-
-async def list_workflow_families(
-    db: AsyncSession, user_id: UUID, workflow_ids: list[UUID]
-) -> Sequence[tuple[UUID, UUID]]:
-    rows = await db.execute(
-        select(WorkflowRevision.workflow_id, WorkflowRevision.family_id)
-        .where(WorkflowRevision.user_id == user_id, WorkflowRevision.workflow_id.in_(workflow_ids))
-        .order_by(WorkflowRevision.id)
-    )
-    return rows.tuples().all()
 
 
 async def list_health_counts(

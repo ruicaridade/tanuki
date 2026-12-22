@@ -1,7 +1,6 @@
 from typing import Annotated, Literal
 
 from pydantic import ConfigDict, StringConstraints
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from tanuki.schema.base import Schema
 from tanuki.schema.identity import IdentitySubject, UserEmail
@@ -15,12 +14,6 @@ class AccessApplication(Schema):
     @property
     def issuer(self) -> str:
         return f"https://{self.team}.cloudflareaccess.com"
-
-
-class AccessSettings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="TANUKI_", env_file=".env", extra="ignore")
-
-    cloudflare_access: AccessApplication | None = None
 
 
 class AccessHeader(Schema):

@@ -148,10 +148,18 @@ class SlackTransfers:
     async def _save_attachment(
         self, token: str, attachment: SlackAttachment, workspace: WorkspaceFiles
     ) -> str | None:
-        url, path, reason = await self._attachment_source(token=token, attachment=attachment)
+        url, path = attachment.url, attachment.path
 
-        if reason is not None:
-            return reason
+        if attachment.lookup:
+            try:
+                file = await self.api.read_file_info(token=token, file_id=attachment.file_id)
+            except SlackApiCallError:
+                return HIDDEN_FILE
+
+            if (reason := skip_reason(file=file)) is not None:
+                return reason
+
+            url, path = download_url(file=file), f"{path}/{safe_name(file=file)}"
 
         if url is None or path is None:
             return NO_LINK
@@ -167,16 +175,3 @@ class SlackTransfers:
             return WRITE_FAILED
 
         return None
-
-    async def _attachment_source(
-        self, token: str, attachment: SlackAttachment
-    ) -> tuple[str | None, str | None, str | None]:
-        if not attachment.lookup:
-            return attachment.url, attachment.path, None
-
-        try:
-            file = await self.api.read_file_info(token=token, file_id=attachment.file_id)
-        except SlackApiCallError:
-            return None, None, HIDDEN_FILE
-
-        return download_url(file=file), f"{attachment.path}/{safe_name(file=file)}", skip_reason(file=file)

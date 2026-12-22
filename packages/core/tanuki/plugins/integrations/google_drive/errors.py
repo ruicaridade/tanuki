@@ -1,4 +1,4 @@
-from tanuki.errors.base import HttpError, TanukiError
+from tanuki.errors.base import HttpError, PermanentError, TanukiError, UnwrittenError
 
 
 class GoogleDriveRequestError(TanukiError):
@@ -7,14 +7,22 @@ class GoogleDriveRequestError(TanukiError):
         self.status_code = status_code
 
 
-class GoogleDriveCredentialError(TanukiError):
+class GoogleDriveUnavailableError(GoogleDriveRequestError, UnwrittenError):
+    pass
+
+
+class GoogleDriveRefusedError(GoogleDriveRequestError, UnwrittenError, PermanentError):
+    pass
+
+
+class GoogleDriveCredentialError(UnwrittenError, PermanentError):
     def __init__(self) -> None:
         super().__init__(
             "the service account's private key can't sign requests; an admin needs to replace it"
         )
 
 
-class GoogleDriveTokenError(TanukiError):
+class GoogleDriveTokenError(UnwrittenError):
     def __init__(self, reason: str) -> None:
         super().__init__(
             f"Google wouldn't issue the service account a token ({reason}); an admin may need to grant "

@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from tanuki.lib.engine.events import EventSink
+from tanuki.lib.turns.participants import Participants
 from tanuki.lib.turns.steering import Steer
 from tanuki.models.bot import Bot
 from tanuki.proto import TurnHistoryProtocol, TurnInputProtocol
@@ -14,9 +15,7 @@ class TurnSteeringService:
         self.history = history
         self.inputs = inputs
 
-    def follow(
-        self, running: BotTurnRequested, origin: Event, bot: Bot, participants: list[UUID | None]
-    ) -> Steer:
+    def follow(self, running: BotTurnRequested, origin: Event, bot: Bot, participants: Participants) -> Steer:
         declined: set[UUID] = set()
 
         async def steer() -> list[str]:
@@ -42,7 +41,7 @@ class TurnSteeringService:
                     break
 
                 texts.append(text)
-                participants.append(request.initiator_user_id)
+                participants.join(request.initiator_user_id)
                 await self.events.emit(
                     event=request.skipped(reason=TurnSkipReason.ANSWERED, answered_by=running.origin_event_id)
                 )

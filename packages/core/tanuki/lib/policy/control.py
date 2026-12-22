@@ -1,5 +1,6 @@
 from datetime import timedelta
 from decimal import Decimal
+from uuid import UUID
 
 from dbos import DBOS
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,10 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.control import ApprovalPendingError, ControlStoppedError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.engine.events import EventSink
-from tanuki.models.control import BotControl, RequestCharge
+from tanuki.models.control import BotControl
 from tanuki.queries import control
 from tanuki.schema.events.bot import BotTurnRequested
-from tanuki.schema.events.control import ApprovalRequested
+from tanuki.schema.events.control import ApprovalRequested, approval_key
 
 
 class TurnControl:
@@ -25,7 +26,7 @@ class TurnControl:
             raise ControlStoppedError("The bot is paused")
         return policy
 
-    async def reserve(self, estimate: Decimal) -> RequestCharge | None:
+    async def reserve(self) -> UUID | None:
         policy = await self.check(lock=True)
         if not policy:
             return None
@@ -41,9 +42,17 @@ class TurnControl:
             total, cost = await control.get_usage(db=self.db, bot_id=policy.bot_id, since=now - period)
             if requests is not None and total >= requests:
                 raise ControlStoppedError("The bot reached its model request limit")
-            if dollars is not None and cost + estimate > dollars:
-                raise ControlStoppedError("This request would exceed the bot's remaining spending allowance")
-        return await control.create_charge(db=self.db, bot_id=policy.bot_id, now=now, estimate=estimate)
+            if dollars is not None and cost >= dollars:
+                raise ControlStoppedError("The bot reached its spending limit")
+        charge = await control.create_charge(db=self.db, bot_id=policy.bot_id, now=now)
+        return charge.id
+
+    async def settle(self, charge_id: UUID, cost: Decimal | None) -> None:
+        await control.update_charge_cost(db=self.db, charge_id=charge_id, cost=cost)
+        policy = await self.check()
+
+        if cost is None and policy is not None and policy.spending_limited:
+            raise ControlStoppedError("The model has no known price, so the spending limit can't be applied")
 
     async def authorize(self, step: str, tool: str, arguments: str, require_approval: bool) -> None:
         policy = await self.check()
@@ -69,7 +78,9 @@ class TurnControl:
                 expires_at=utc_now() + timedelta(days=1),
             )
             await self.events.emit(
-                event=ApprovalRequested(bot_id=item.bot_id, approval_id=item.id, tool=tool)
+                event=ApprovalRequested(
+                    key=approval_key(approval_id=item.id), bot_id=item.bot_id, approval_id=item.id, tool=tool
+                )
             )
 
         if (

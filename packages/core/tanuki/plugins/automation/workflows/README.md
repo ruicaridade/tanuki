@@ -33,13 +33,11 @@ Bot owners can read or replace a policy with `GET` or `PUT /bots/{name}/controls
   "paused": false,
   "hourly_requests": 50,
   "daily_requests": 300,
-  "hourly_usd": "1.50",
-  "daily_usd": "10",
   "approval_tools": ["schedule_message"]
 }
 ```
 
-Limits count model calls since policy creation over rolling windows. A request reserves a slot before it starts. Each outstanding call reserves estimated spend using the model price, input size and output allowance. Without a price the estimate is $0.10. Known charges replace estimates and confirmed rejections release the reserved dollars. Uncertain charges retain their estimate through the rolling window. Estimates can differ from actual billing. Interactive turns have queue priority over scheduled and workflow turns.
+Limits count model calls and their estimated cost since policy creation over rolling windows. A request reserves a slot before it starts and adds its cost when it finishes, so the request that crosses `hourly_usd` or `daily_usd` still completes and the next one is refused. Limits need a PydanticAI worker and dollar limits need a [known price](../../../../../runtime/README.md#prices). Otherwise the bot refuses to work while the limit is set and says why. Interactive turns have queue priority over scheduled and workflow turns.
 
 Pausing stops work at the next check before a turn, model request, tool, workflow step or bot-owned external write. An in-flight operation can finish. Pausing rejects pending approvals. Resuming leaves recurring schedules in place and does not replay skipped work.
 
@@ -47,4 +45,4 @@ List pending tool calls with `GET /bots/{name}/approvals`. Review the exact argu
 
 ## Reporting failures
 
-A workflow remembers the conversation it was created in. A failed run, a blocked step, a tool waiting for approval and each watchdog warning are [reported there](../../README.md#telling-people-about-failures). Failures are reported at most once a day. A workflow created in the dashboard reports only to the dashboard. Editing one in the dashboard replaces it, so it reports only there from then on.
+A workflow remembers the conversation it was created in. A failed run, a blocked step, a tool waiting for approval and each watchdog warning are [reported there](../../README.md#telling-people-about-failures). Failures are reported at most once a day, with the reason the step stopped. A workflow created in the dashboard reports only to the dashboard. Editing a workflow or a draft anywhere keeps the conversation it reports to.

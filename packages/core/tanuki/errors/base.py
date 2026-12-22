@@ -1,10 +1,17 @@
 from collections.abc import Mapping
+from typing import Any, override
 
 from fastapi import status
 
 
 class TanukiError(Exception):
-    pass
+    @override
+    def __reduce__(self) -> tuple[Any, ...]:
+        return _restore, (type(self), self.args), self.__dict__
+
+
+def _restore(error: type[TanukiError], arguments: tuple[Any, ...]) -> TanukiError:
+    return error.__new__(error, *arguments)
 
 
 class PermanentError(TanukiError):

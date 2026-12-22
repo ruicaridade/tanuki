@@ -9,8 +9,12 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Integer, TypeDecorator
 
 from tanuki.models.base import TanukiBase
-from tanuki.plugins.automation.workflows.schema import WorkflowGraph
-from tanuki.schema.subscription import SubscriptionDetail
+from tanuki.plugins.automation.workflows.schema import (
+    Automation,
+    SubscriptionDraft,
+    WorkflowCreate,
+    WorkflowGraph,
+)
 
 
 class GraphPayload(TypeDecorator[WorkflowGraph]):
@@ -26,25 +30,25 @@ class GraphPayload(TypeDecorator[WorkflowGraph]):
         return WorkflowGraph.model_validate(value) if value is not None else None
 
 
-class DraftPayload(TypeDecorator[SubscriptionDetail]):
+class DraftPayload(TypeDecorator[SubscriptionDraft]):
     impl = JSONB(none_as_null=True)
     cache_ok = True
 
     @override
-    def process_bind_param(self, value: SubscriptionDetail | None, dialect: Dialect) -> dict[str, Any] | None:
+    def process_bind_param(self, value: SubscriptionDraft | None, dialect: Dialect) -> dict[str, Any] | None:
         return value.model_dump(mode="json") if value else None
 
     @override
-    def process_result_value(self, value: JsonValue, dialect: Dialect) -> SubscriptionDetail | None:
-        return SubscriptionDetail.model_validate(value) if value is not None else None
+    def process_result_value(self, value: JsonValue, dialect: Dialect) -> SubscriptionDraft | None:
+        return SubscriptionDraft.model_validate(value) if value is not None else None
 
 
 class WorkflowDefinition(TanukiBase):
-    __tablename__ = "dashboard_workflows"
+    __tablename__ = "workflow_definitions"
 
     subscription_id: Mapped[UUID] = mapped_column(primary_key=True)
     bot_id: Mapped[UUID] = mapped_column(index=True)
-    draft: Mapped[SubscriptionDetail | None] = mapped_column(DraftPayload)
+    draft: Mapped[SubscriptionDraft | None] = mapped_column(DraftPayload)
     graph: Mapped[WorkflowGraph | None] = mapped_column(GraphPayload)
     title: Mapped[str] = mapped_column(String(90))
     positions: Mapped[list[int]] = mapped_column(ARRAY(Integer))
@@ -73,3 +77,15 @@ class WorkflowRevision(TanukiBase):
     requests: Mapped[list[str]] = mapped_column(ARRAY(String))
     plan: Mapped[str]
     delegated: Mapped[bool]
+
+    @property
+    def goal(self) -> str:
+        return "\n".join(self.requests)
+
+    @property
+    def workflow(self) -> WorkflowCreate:
+        return WorkflowCreate.model_validate_json(self.plan)
+
+    @property
+    def automation(self) -> Automation:
+        return Automation.from_plan(plan=self.workflow)

@@ -29,7 +29,6 @@ from tanuki.lib.state import get_tanuki
 from tanuki.plugin.base import Plugin
 from tanuki.plugin.roles import SandboxPlugin
 from tanuki.plugins.automation.maintenance import deadlines
-from tanuki.plugins.automation.maintenance import plugin as maintenance_plugin
 from tanuki.plugins.automation.maintenance.events import (
     FailureDetected,
     RunCheckRequested,
@@ -41,7 +40,7 @@ from tanuki.plugins.automation.schedules.events import ScheduleTriggered
 from tanuki.plugins.automation.schedules.plugin import SchedulesPlugin
 from tanuki.plugins.automation.schedules.service import WorkflowScheduleService
 from tanuki.plugins.automation.workflows import execution
-from tanuki.plugins.automation.workflows.dependencies import get_workflows
+from tanuki.plugins.automation.workflows.dependencies import get_workflow_states, get_workflows
 from tanuki.plugins.automation.workflows.errors import InvalidWorkflowError
 from tanuki.plugins.automation.workflows.events import (
     NotificationDelivered,
@@ -421,9 +420,9 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         path = f"/plugins/maintenance/{draft.subscription.id}/recovery"
         async with asyncio.timeout(40):
             while True:
-                response = await client.get(path)
-                detail = RecoveryDetail.model_validate(response.json())
-                if detail.status == "workflows.repair.applied":
+                found = (await client.get(path)).json()
+                detail = RecoveryDetail.model_validate(found) if found else None
+                if detail and detail.status == "workflows.repair.applied":
                     break
                 await asyncio.sleep(0.3)
         self.assertNotEqual(detail.workflow_id, draft.subscription.id)
@@ -436,7 +435,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         notices = await client.get("/plugins/workflows/notifications")
         self.assertFalse(any(item["text"] == "LOW" for item in notices.json()))
 
-        with patch.object(maintenance_plugin, "RUN_GRACE", timedelta(seconds=8)):
+        with patch.object(deadlines, "RUN_GRACE", timedelta(seconds=8)):
             async with tanuki.session_factory.begin() as db:
                 event = CapacityMeasured(user_id=user.id, free=1)
                 await tanuki.event_store.append(db=db, events=[event])
@@ -646,7 +645,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
             await asyncio.sleep(0.1)
         self.assertEqual(self.comments.count("Alert Sentry issue 42 regressed in api."), 1)
 
-        with patch.object(maintenance_plugin, "RUN_GRACE", timedelta(seconds=8)):
+        with patch.object(deadlines, "RUN_GRACE", timedelta(seconds=8)):
             for minute, target, expected, notified in (
                 (36, "_deliver", "was blocked", False),
                 (37, "deliver", "Completion was not confirmed", False),
@@ -683,27 +682,25 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
     async def _state(self, tanuki: TanukiContext, identifier: UUID, bot_id: UUID) -> None:
         async with tanuki.session_factory() as db:
             sink = EventSink(db=db, store=tanuki.event_store)
-            async with inject(provider=get_workflows, tanuki=tanuki, events=sink) as workflows:
-                saved = await workflows.state(
+            async with inject(provider=get_workflow_states, tanuki=tanuki, events=sink) as states:
+                saved = await states.write(
                     workflow_id=identifier,
                     bot_id=bot_id,
-                    name="cursor",
                     change=StateUpdate(name="cursor", value="first", revision=0),
                 )
                 self.assertEqual(saved.revision, 1)
                 await db.commit()
         async with tanuki.session_factory() as db:
             sink = EventSink(db=db, store=tanuki.event_store)
-            async with inject(provider=get_workflows, tanuki=tanuki, events=sink) as workflows:
-                stale = await workflows.state(
+            async with inject(provider=get_workflow_states, tanuki=tanuki, events=sink) as states:
+                stale = await states.write(
                     workflow_id=identifier,
                     bot_id=bot_id,
-                    name="cursor",
                     change=StateUpdate(name="cursor", value="second", revision=0),
                 )
                 self.assertTrue(stale.conflict)
                 self.assertEqual(stale.value, "first")
-                isolated = await workflows.state(workflow_id=identifier, bot_id=uuid7(), name="cursor")
+                isolated = await states.read(workflow_id=identifier, bot_id=uuid7(), name="cursor")
                 self.assertIsNone(isolated.value)
 
     async def _failure(

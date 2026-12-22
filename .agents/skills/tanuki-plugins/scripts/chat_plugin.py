@@ -89,8 +89,9 @@ class PagerReplies(ReplyProtocol[PagerMessageReceived]):
         self.sent.append((origin.room, "I stopped, because bots kept answering each other."))
 
     @override
-    async def refuse_access(self, turn: BotTurnSkipped, origin: PagerMessageReceived) -> None:
+    async def refuse_access(self, turn: BotTurnSkipped, origin: PagerMessageReceived) -> bool:
         self.sent.append((origin.room, f"Ask {' or '.join(turn.owner_emails)} for access."))
+        return True
 
 
 class PagerPlugin(EventSource, TurnSource, Observer, ReplyChannel[PagerMessageReceived]):

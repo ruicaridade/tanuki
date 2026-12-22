@@ -23,6 +23,12 @@ class TurnSkipReason(StrEnum):
     ANSWERED = "answered"
 
 
+class ToolOutcome(StrEnum):
+    COMPLETED = "completed"
+    FAILED = "failed"
+    REFUSED = "refused"
+
+
 class BotCreated(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.created"
@@ -275,6 +281,29 @@ class BotReplyFailed(BotTurnEvent):
     uncertain: bool
 
 
+class BotToolCalled(BotEvent):
+    type: ClassVar[str] = "bot.tool.called"
+    starts_workflows: ClassVar[bool] = False
+
+    plugin: str | None
+    tool: str
+    external_write: bool
+    outcome: ToolOutcome
+    operation_id: UUID | None = None
+
+
+class BotTurnResumed(BotEvent):
+    type: ClassVar[str] = "bot.turn.resumed"
+    starts_workflows: ClassVar[bool] = False
+
+
+class BotReplyPosted(BotEvent):
+    type: ClassVar[str] = "bot.reply.posted"
+    starts_workflows: ClassVar[bool] = False
+
+    plugin: str
+
+
 class BotNoticeRequested(BotEvent):
     type: ClassVar[str] = "bot.notice.requested"
     starts_workflows: ClassVar[bool] = False
@@ -282,6 +311,13 @@ class BotNoticeRequested(BotEvent):
     conversation: Conversation
     text: str
     repeats: int = 0
+
+
+class BotNoticePosted(BotEvent):
+    type: ClassVar[str] = "bot.notice.posted"
+    starts_workflows: ClassVar[bool] = False
+
+    plugin: str
 
 
 class BotNoticeFailed(BotEvent):

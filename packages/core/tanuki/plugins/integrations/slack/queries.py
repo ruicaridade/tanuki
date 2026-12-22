@@ -13,9 +13,9 @@ from tanuki.plugins.integrations.slack.schema import USABLE_APP_STATUSES, SlackA
 APP_RELATIONS = (joinedload(SlackApp.workspace),)
 
 
-async def get_slack_workspace(db: AsyncSession, team_id: str) -> SlackWorkspace:
+async def find_slack_workspace(db: AsyncSession, team_id: str) -> SlackWorkspace | None:
     result = await db.execute(select(SlackWorkspace).where(SlackWorkspace.team_id == team_id))
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
 async def get_slack_workspace_for_update(db: AsyncSession, workspace_id: UUID) -> SlackWorkspace:
@@ -25,11 +25,6 @@ async def get_slack_workspace_for_update(db: AsyncSession, workspace_id: UUID) -
         .with_for_update()
         .execution_options(populate_existing=True),
     )
-    return result.scalar_one()
-
-
-async def exists_slack_workspace(db: AsyncSession, team_id: str) -> bool:
-    result = await db.execute(select(exists().where(SlackWorkspace.team_id == team_id)))
     return result.scalar_one()
 
 
@@ -81,66 +76,34 @@ async def delete_slack_workspace(db: AsyncSession, workspace: SlackWorkspace) ->
     await db.flush()
 
 
-async def get_slack_app(db: AsyncSession, slack_app_id: UUID) -> SlackApp:
+async def find_slack_app(db: AsyncSession, slack_app_id: UUID) -> SlackApp | None:
     result = await db.execute(select(SlackApp).options(*APP_RELATIONS).where(SlackApp.id == slack_app_id))
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
-async def exists_slack_app(db: AsyncSession, slack_app_id: UUID) -> bool:
-    result = await db.execute(select(exists().where(SlackApp.id == slack_app_id)))
-    return result.scalar_one()
-
-
-async def get_slack_app_for_app_id(db: AsyncSession, app_id: str) -> SlackApp:
+async def find_slack_app_for_app_id(db: AsyncSession, app_id: str) -> SlackApp | None:
     result = await db.execute(select(SlackApp).options(*APP_RELATIONS).where(SlackApp.app_id == app_id))
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
-async def exists_slack_app_for_app_id(db: AsyncSession, app_id: str) -> bool:
-    result = await db.execute(select(exists().where(SlackApp.app_id == app_id)))
-    return result.scalar_one()
-
-
-async def get_slack_app_for_bot_user(db: AsyncSession, team_id: str, bot_user_id: str) -> SlackApp:
+async def find_slack_app_for_bot_user(db: AsyncSession, team_id: str, bot_user_id: str) -> SlackApp | None:
     result = await db.execute(
         select(SlackApp)
         .options(*APP_RELATIONS)
         .join(SlackApp.workspace)
         .where(SlackWorkspace.team_id == team_id, SlackApp.bot_user_id == bot_user_id),
     )
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
-async def exists_slack_app_for_bot_user(db: AsyncSession, team_id: str, bot_user_id: str) -> bool:
-    result = await db.execute(
-        select(
-            exists()
-            .where(SlackApp.workspace_id == SlackWorkspace.id)
-            .where(SlackWorkspace.team_id == team_id, SlackApp.bot_user_id == bot_user_id),
-        ),
-    )
-    return result.scalar_one()
-
-
-async def get_bot_slack_app(db: AsyncSession, bot_id: UUID, team_id: str) -> SlackApp:
+async def find_bot_slack_app(db: AsyncSession, bot_id: UUID, team_id: str) -> SlackApp | None:
     result = await db.execute(
         select(SlackApp)
         .options(*APP_RELATIONS)
         .join(SlackApp.workspace)
         .where(SlackApp.bot_id == bot_id, SlackWorkspace.team_id == team_id),
     )
-    return result.scalar_one()
-
-
-async def exists_bot_slack_app(db: AsyncSession, bot_id: UUID, team_id: str) -> bool:
-    result = await db.execute(
-        select(
-            exists()
-            .where(SlackApp.workspace_id == SlackWorkspace.id)
-            .where(SlackApp.bot_id == bot_id, SlackWorkspace.team_id == team_id),
-        ),
-    )
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
 async def list_bot_slack_apps(db: AsyncSession, bot_id: UUID) -> Sequence[SlackApp]:
@@ -286,32 +249,14 @@ def _installed_in_team(team_id: str) -> Select[SlackApp]:
     )
 
 
-async def exists_installed_slack_app(db: AsyncSession, team_id: str) -> bool:
-    result = await db.execute(select(_installed_in_team(team_id=team_id).exists()))
-    return result.scalar_one()
-
-
-async def get_installed_slack_app(db: AsyncSession, team_id: str) -> SlackApp:
+async def find_installed_slack_app(db: AsyncSession, team_id: str) -> SlackApp | None:
     result = await db.execute(_installed_in_team(team_id=team_id).limit(1))
-    return result.scalars().one()
+    return result.scalars().first()
 
 
-async def exists_slack_turn_message(db: AsyncSession, team_id: str, channel_id: str, ts: str) -> bool:
-    result = await db.execute(
-        select(
-            exists().where(
-                SlackTurnMessage.team_id == team_id,
-                SlackTurnMessage.channel_id == channel_id,
-                SlackTurnMessage.ts == ts,
-            ),
-        ),
-    )
-    return result.scalar_one()
-
-
-async def get_slack_turn_message(
+async def find_slack_turn_message(
     db: AsyncSession, team_id: str, channel_id: str, ts: str
-) -> SlackTurnMessage:
+) -> SlackTurnMessage | None:
     result = await db.execute(
         select(SlackTurnMessage).where(
             SlackTurnMessage.team_id == team_id,
@@ -319,7 +264,7 @@ async def get_slack_turn_message(
             SlackTurnMessage.ts == ts,
         ),
     )
-    return result.scalar_one()
+    return result.scalar_one_or_none()
 
 
 async def find_reply_target(

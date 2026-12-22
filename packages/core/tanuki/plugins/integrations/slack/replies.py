@@ -58,11 +58,11 @@ class SlackReplies(ReplyProtocol[SlackMessageReceived]):
         )
 
     @override
-    async def refuse_access(self, turn: BotTurnSkipped, origin: SlackMessageReceived) -> None:
+    async def refuse_access(self, turn: BotTurnSkipped, origin: SlackMessageReceived) -> bool:
         bot = await self.bots.find_bot(bot_id=turn.bot_id)
 
         if bot is None or origin.user_id is None:
-            return
+            return False
 
         text = ACCESS_REPLY.format(
             name=bot.display_name,
@@ -77,7 +77,7 @@ class SlackReplies(ReplyProtocol[SlackMessageReceived]):
                 thread_ts=origin.thread_root,
                 text=text,
             )
-            return
+            return True
 
         await self.messenger.post_ephemeral(
             bot_id=turn.bot_id,
@@ -87,6 +87,7 @@ class SlackReplies(ReplyProtocol[SlackMessageReceived]):
             thread_ts=origin.thread_root,
             text=text,
         )
+        return True
 
     async def _clear_typing(self, turn: BotTurnEvent, origin: SlackMessageReceived) -> None:
         if origin.thread_root is None:

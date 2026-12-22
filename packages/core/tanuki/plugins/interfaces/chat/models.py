@@ -9,10 +9,10 @@ from tanuki.plugins.interfaces.chat.schema import ThreadStatus
 
 
 class ChatThread(TanukiBase):
-    __tablename__ = "dashboard_threads"
+    __tablename__ = "chat_threads"
     __table_args__ = (
-        Index("ix_dashboard_threads_inbox", "user_id", "archived", "last_message_id"),
-        Index("ix_dashboard_threads_active_time", "updated_at", postgresql_where=text("archived IS FALSE")),
+        Index("ix_chat_threads_inbox", "user_id", "archived", "last_message_id"),
+        Index("ix_chat_threads_active_time", "updated_at", postgresql_where=text("archived IS FALSE")),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)

@@ -16,6 +16,10 @@ class OperationBlocked(BotEvent):
     hook: str
 
 
+def approval_key(approval_id: UUID) -> str:
+    return f"{ApprovalRequested.type}:{approval_id}"
+
+
 class ApprovalRequested(BotEvent):
     type: ClassVar[str] = "bot.approval.requested"
     approval_id: UUID

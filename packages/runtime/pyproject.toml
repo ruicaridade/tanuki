@@ -11,6 +11,7 @@ dependencies = [
 
 [project.optional-dependencies]
 pydantic-ai = [
+    "genai-prices>=0.3.0",
     "pydantic-ai-harness[skills]>=0.79",
     "pydantic-ai-slim[mcp,web-fetch]>=2.79",
 ]

@@ -23,6 +23,14 @@ class BotControl(TanukiBase):
     tool_grants: Mapped[list[JsonObject]] = mapped_column(JSONB, server_default="[]")
     denied_tools: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default="{}")
 
+    @property
+    def spending_limited(self) -> bool:
+        return self.hourly_usd is not None or self.daily_usd is not None
+
+    @property
+    def limited(self) -> bool:
+        return self.spending_limited or self.hourly_requests is not None or self.daily_requests is not None
+
 
 class RequestCharge(TanukiBase):
     __tablename__ = "bot_request_charges"
@@ -31,7 +39,6 @@ class RequestCharge(TanukiBase):
     bot_id: Mapped[UUID] = mapped_column(ForeignKey("bots.id", ondelete="CASCADE"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     cost_usd: Mapped[Decimal | None]
-    reserved_usd: Mapped[Decimal] = mapped_column(server_default="0.10")
 
 
 class ToolApproval(TanukiBase):

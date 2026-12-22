@@ -32,6 +32,16 @@ class HookFailed(Event):
     operation_id: UUID | None = None
 
 
+class HookRecovered(Event):
+    type: ClassVar[str] = "tanuki.hook.recovered"
+    starts_workflows: ClassVar[bool] = False
+
+    event_id: UUID
+    hook: str
+    attempts: int
+    error: str
+
+
 class HookRetryRequested(Event):
     type: ClassVar[str] = "tanuki.hook_retry.requested"
 

@@ -27,6 +27,19 @@ Core reads and writes workspace files for tools such as Slack file sharing and D
 
 A file can be up to 100 MB. Allow bodies of that size on the worker routes in your ingress. The worker refuses paths and symbolic links that lead outside the workspace.
 
+## Code
+
+| Module | Responsibility |
+| --- | --- |
+| `plugin.py` | Configures the runtime and follows one turn from dispatch to result. |
+| `router.py` | Checks worker credentials and turns HTTP requests into calls on the classes below. |
+| `dispatcher.py` | Knows the workers and matches them to waiting turns. Handles draining and revoking. |
+| `lease.py` | Joins one turn to one worker: its credential, assignment, inbox, files and approval wait. |
+| `turn.py` | Assigns the turn and answers the worker's events until it finishes. |
+| `calls.py` | Answers the worker's MCP requests, waiting for approvals. |
+| `record.py` | Saves the turn's progress and restores it after an interruption. |
+| `receipts.py` | Recognizes repeated events, so each one takes effect once. |
+
 ## Recovery
 
 Core serializes callbacks in the original turn workflow. Retry interrupted event submissions with the same sequence and payload. Core deduplicates steering and MCP calls within an assignment and retains the last 256 completion acknowledgements in memory.
@@ -55,6 +68,6 @@ On SIGTERM Core stops assigning turns and keeps serving workers until the claime
 
 ## Controls
 
-Managed MCP calls can wait for approval within the turn deadline. A native client's own deadline can end the wait sooner. The PydanticAI worker reserves requests through core. Native workers reject request limits. All workers reject dollar limits until provider-specific pricing is available.
+Managed MCP calls can wait for approval within the turn deadline. A native client's own deadline can end the wait sooner. The PydanticAI worker reserves requests through core. It also reports what each request cost, so core stops a bot that reached its spending limit. The request that crosses the limit still finishes. A model without a [known price](../../../../../runtime/README.md#prices) can't be limited in dollars, and its turn stops after the first request. Native workers can't report requests as they happen, so a bot on one refuses every turn while any limit is set.
 
 See [worker deployment](../../../../../../charts/tanuki/README.md) for draining and revoking a worker.

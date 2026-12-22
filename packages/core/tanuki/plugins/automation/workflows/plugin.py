@@ -1,31 +1,37 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from dataclasses import replace
-from functools import partial
 from pathlib import Path
-from typing import override
+from typing import ClassVar, override
 from uuid import UUID
 
 from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.dependencies import AccessDep, BotRegistryDep, IdentityDep, NoticeDep, SubscriptionDep
-from tanuki.lib.engine.hooks import Hook, HookContext, HookSource, hook
-from tanuki.lib.engine.injection import bind_hook
+from tanuki.lib.engine.hooks import HookContext, hook
 from tanuki.lib.prompts import render, template_environment
+from tanuki.models.subscription import Subscription
 from tanuki.plugin.base import SkillDirectory
 from tanuki.plugin.turn import PluginTurn
-from tanuki.plugins.automation.workflows import execution, queries, triggers
-from tanuki.plugins.automation.workflows.dependencies import WorkflowCodeDep, get_workflows
+from tanuki.plugins.automation.workflows import execution, queries
+from tanuki.plugins.automation.workflows.dependencies import (
+    WorkflowCodeDep,
+    get_workflow_library,
+    get_workflow_states,
+    get_workflows,
+)
 from tanuki.plugins.automation.workflows.events import (
     ActionRequested,
+    BlockReason,
     NotificationDelivered,
     StepBlocked,
     StepCompleted,
     StepReady,
     StepSkipped,
 )
+from tanuki.plugins.automation.workflows.listener import TriggerListener
 from tanuki.plugins.automation.workflows.router import legacy_router, router
+from tanuki.plugins.automation.workflows.schema import WorkflowGraph
 from tanuki.plugins.automation.workflows.source import WorkflowSource
 from tanuki.plugins.automation.workflows.tools import StateTool, WorkflowTool
 from tanuki.proto import BotRegistryProtocol, SubscriptionManageProtocol
@@ -40,11 +46,22 @@ from tanuki.schema.workflow import WorkflowReceiptMixin
 from tanuki.tools.base import ToolContext
 
 TEMPLATE = template_environment(directory=Path(__file__).parent / "prompts").get_template("automations.md.j2")
-TRIGGER = "trigger:"
-BLOCKED = "The latest run stopped at step {step}, because it wasn't allowed or couldn't deliver."
+BLOCKED = "The latest run stopped at step {step}, because {reason}."
+BLOCK_REASONS = {
+    BlockReason.ACCESS_DENIED: "the person who set it up no longer has the access it needs",
+    BlockReason.BOT_PAUSED: "a bot it uses is paused",
+    BlockReason.EXPIRED: "the automation expired",
+    BlockReason.UNDECLARED_LABEL: "its answer wasn't one of the allowed choices",
+    BlockReason.PRIVATE_CONVERSATION: "it would have shared a private conversation with another bot",
+    BlockReason.INPUT_UNAVAILABLE: "the results it needs are missing or too large",
+    BlockReason.CODE_UNAVAILABLE: "its code couldn't run or wasn't allowed to",
+    BlockReason.UNDELIVERABLE: "its result couldn't be delivered",
+}
+UNEXPLAINED = "it wasn't allowed or couldn't deliver"
 
 
-class WorkflowsPlugin(WorkflowSource, HookSource):
+class WorkflowsPlugin(WorkflowSource, TriggerListener):
+    trigger_prefix: ClassVar[str] = "trigger:"
     permissions = (
         *WorkflowTool.permissions,
         *StateTool.permissions,
@@ -54,22 +71,26 @@ class WorkflowsPlugin(WorkflowSource, HookSource):
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        async with self.inject(provider=get_workflows, events=context.events) as workflows:
+        async with (
+            self.inject(provider=get_workflow_library, events=context.events) as library,
+            self.inject(provider=get_workflows, events=context.events) as workflows,
+            self.inject(provider=get_workflow_states, events=context.events) as states,
+        ):
             timer = self.tanuki.plugin_registry.timed_trigger
             turn = PluginTurn(
                 instructions=render(template=TEMPLATE),
-                tools=[WorkflowTool(db=db, workflows=workflows, timer=timer)],
+                tools=[WorkflowTool(db=db, library=library, workflows=workflows, timer=timer)],
             )
             request = context.events.cause
             if isinstance(context.origin, StepReady):
-                turn.tools.append(StateTool(workflows=workflows, workflow_id=context.origin.workflow_id))
+                turn.tools.append(StateTool(states=states, workflow_id=context.origin.workflow_id))
             elif (
                 isinstance(context.origin, Conversational)
                 and context.origin.background
                 and isinstance(request, BotTurnRequested)
                 and request.subscription_id
             ):
-                turn.tools.append(StateTool(workflows=workflows, workflow_id=request.subscription_id))
+                turn.tools.append(StateTool(states=states, workflow_id=request.subscription_id))
             yield turn
 
     @override
@@ -80,37 +101,10 @@ class WorkflowsPlugin(WorkflowSource, HookSource):
         return legacy_router
 
     @override
-    async def match(self, db: AsyncSession, event: Event) -> list[Hook]:
-        identifiers = await triggers.candidates(db=db, registry=self.tanuki.plugin_registry, event=event)
-        return [self._trigger(subscription_id=identifier) for identifier in identifiers]
-
-    @override
-    def resolve(self, name: str) -> Hook | None:
-        identifier = self.target_of(name=name, prefix=TRIGGER)
-        return None if identifier is None else replace(self._trigger(subscription_id=identifier), name=name)
-
-    def _trigger(self, subscription_id: UUID) -> Hook:
-        return Hook(
-            name=f"{self.name}.{TRIGGER}{subscription_id}",
-            run=bind_hook(owner=self, method=partial(self._start, subscription_id)),
-            subscription_id=subscription_id,
-        )
-
-    async def _start(
-        self,
-        subscription_id: UUID,
-        event: Event,
-        context: HookContext,
-        access: AccessDep,
-        identities: IdentityDep,
+    async def triggered(
+        self, subscription: Subscription, graph: WorkflowGraph, event: Event, context: HookContext
     ) -> None:
-        await execution.start_event(
-            subscription_id=subscription_id,
-            event=event,
-            context=context,
-            access=access,
-            identities=identities,
-        )
+        await execution.start_event(subscription=subscription, graph=graph, event=event, context=context)
 
     @hook(BotTurnRequested, name="branch", when=lambda event: event.subscription_id is not None)
     async def branch(self, event: BotTurnRequested, context: HookContext, access: AccessDep) -> None:
@@ -162,10 +156,14 @@ class WorkflowsPlugin(WorkflowSource, HookSource):
             code=code,
         )
 
-    @hook(StepBlocked, name="report_blocked")
-    async def report_blocked(self, event: StepBlocked, context: HookContext, notices: NoticeDep) -> None:
+    @hook(StepBlocked, name="share_blocked")
+    async def share_blocked(self, event: StepBlocked, context: HookContext, notices: NoticeDep) -> None:
+        reason = UNEXPLAINED if event.reason is None else BLOCK_REASONS[event.reason]
         await notices.tell_home(
-            subscription_id=event.workflow_id, text=BLOCKED.format(step=event.step_id), topic="failed"
+            subscription_id=event.workflow_id,
+            about=event,
+            text=BLOCKED.format(step=event.step_id, reason=reason),
+            topic="failed",
         )
 
     @hook(NotificationDelivered, name="share_warning", when=lambda event: event.watchdog)
@@ -174,8 +172,9 @@ class WorkflowsPlugin(WorkflowSource, HookSource):
     ) -> None:
         await notices.tell_home(
             subscription_id=event.workflow_id,
+            about=event,
             text=f"{event.title}. {event.text}",
-            topic=f"warning:{event.id}",
+            topic="failed" if event.outage else f"warning:{event.id}",
         )
 
     @hook(BotSubscriptionDeleted, name="forget_layout")

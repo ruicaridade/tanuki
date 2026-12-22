@@ -1,10 +1,12 @@
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any, override
 
+from genai_prices.types import ModelPrice
 from pydantic import BaseModel, ConfigDict, Field, JsonValue
 from pydantic_ai import (
     Agent,
@@ -52,6 +54,7 @@ from tanuki_runtime.app import Channel
 from tanuki_runtime.files import share
 from tanuki_runtime.plugins.harnesses.base import PortableHarness
 from tanuki_runtime.plugins.harnesses.transcript import transcript
+from tanuki_runtime.plugins.models.pricing import Pricing
 from tanuki_runtime.plugins.workspaces.base import WorkspacePlugin
 from tanuki_runtime.plugins.workspaces.files import BackendFiles
 from tanuki_runtime.skills import materialize
@@ -139,6 +142,7 @@ async def identify_call(
 @dataclass
 class Accounting(AbstractCapability[None]):
     channel: Channel
+    pricing: Pricing
 
     @override
     async def before_model_request(
@@ -161,7 +165,7 @@ class Accounting(AbstractCapability[None]):
                 cache_read_tokens=usage.cache_read_tokens,
                 cache_write_tokens=usage.cache_write_tokens,
                 tool_calls=sum(isinstance(part, ToolCallPart) for part in response.parts),
-                cost_usd=None,
+                cost_usd=self.pricing.cost(model=self.channel.assignment.model, response=response),
             ),
         )
         return response
@@ -207,9 +211,16 @@ def capabilities(channel: Channel) -> list[AbstractCapability[None]]:
 
 
 class PydanticHarness(PortableHarness):
-    def __init__(self, *, model: ModelFactory, workspace: WorkspacePlugin) -> None:
+    def __init__(
+        self,
+        *,
+        model: ModelFactory,
+        workspace: WorkspacePlugin,
+        prices: Mapping[str, ModelPrice] = MappingProxyType({}),
+    ) -> None:
         self.model = model
         self.workspace = workspace
+        self.pricing = Pricing(prices=prices)
 
     @override
     def supports_workspace(self, placement: Placement) -> bool:
@@ -252,7 +263,7 @@ class PydanticHarness(PortableHarness):
         items = [] if job.isolated else capabilities(channel=channel)
         root: list[AbstractCapability[None]] = [] if job.isolated else [Steering(channel=channel)]
         root.append(Checkpoints(channel=channel, snapshot=snapshot))
-        items.append(Accounting(channel=channel))
+        items.append(Accounting(channel=channel, pricing=self.pricing))
         if job.skills and not job.isolated:
             items.append(
                 Skills(

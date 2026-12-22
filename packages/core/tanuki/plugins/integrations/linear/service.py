@@ -4,11 +4,14 @@ from uuid import UUID
 import httpx2
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
+from tanuki.lib.failures import WriteFailures
 from tanuki.plugin.turn import ResourceFact
 from tanuki.plugins.integrations.linear.errors import (
     LinearAmbiguousLabelError,
     LinearApiError,
     LinearLookupError,
+    LinearRefusedError,
+    LinearUnavailableError,
 )
 from tanuki.plugins.integrations.linear.schema import (
     PRIORITY_VALUES,
@@ -38,6 +41,10 @@ from tanuki.plugins.integrations.linear.schema import (
 )
 from tanuki.plugins.integrations.linear.tokens import LinearAccess
 
+FAILURES = WriteFailures(
+    uncertain=LinearApiError, unavailable=LinearUnavailableError, refused=LinearRefusedError
+)
+RATE_LIMITED = "RATELIMITED"
 GRAPHQL_URL = "https://api.linear.app/graphql"
 UNASSIGN = "assigneeId"
 JSON_OBJECT = TypeAdapter(dict[str, JsonValue])
@@ -239,10 +246,12 @@ class LinearGraphqlIssues:
         try:
             parsed = envelope.model_validate_json(response.content)
         except ValidationError as error:
-            raise LinearApiError(reason=f"HTTP {response.status_code}") from error
+            raise FAILURES.answered(response=response)(reason=f"HTTP {response.status_code}") from error
 
         if parsed.errors:
-            raise LinearApiError(reason="; ".join(problem.message for problem in parsed.errors))
+            limited = any(problem.extensions.code == RATE_LIMITED for problem in parsed.errors)
+            failure = LinearUnavailableError if limited else FAILURES.answered(response=response)
+            raise failure(reason="; ".join(problem.message for problem in parsed.errors))
 
         if parsed.data is None:
             raise LinearApiError(reason=f"HTTP {response.status_code} with no data")
@@ -268,7 +277,9 @@ class LinearGraphqlIssues:
                 headers={"Authorization": f"Bearer {token}"},
             )
         except httpx2.HTTPError as error:
-            raise LinearApiError(reason=f"couldn't reach Linear ({type(error).__name__})") from error
+            raise FAILURES.unanswered(error=error)(
+                reason=f"couldn't reach Linear ({type(error).__name__})"
+            ) from error
 
 
 def _dump(payload: LinearPayload) -> dict[str, JsonValue]:

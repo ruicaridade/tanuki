@@ -11,7 +11,9 @@ from tanuki.proto import ReplyProtocol
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import (
     BotNoticeFailed,
+    BotNoticePosted,
     BotNoticeRequested,
+    BotReplyPosted,
     BotTurnCompleted,
     BotTurnEvent,
     BotTurnSkipped,
@@ -67,6 +69,9 @@ class ReplyChannel[Origin: Event](Plugin, ABC):
         async with self._conversation(event=event, context=context) as (replies, origin):
             await replies.post_reply(turn=event, origin=origin)
 
+        if not event.silent:
+            await context.events.emit(event=BotReplyPosted(bot_id=event.bot_id, plugin=self.name))
+
     @final
     @hook(BotNoticeRequested, name="post_notice", accepts=hosts, silent_failure=True)
     async def post_notice(self, event: BotNoticeRequested, context: HookContext) -> None:
@@ -80,6 +85,8 @@ class ReplyChannel[Origin: Event](Plugin, ABC):
         async with self.replies(context=context) as replies:
             await replies.post_notice(notice=event, origin=origin)
 
+        await context.events.emit(event=BotNoticePosted(bot_id=event.bot_id, plugin=self.name))
+
     @final
     @hook(
         BotTurnSkipped,
@@ -90,7 +97,10 @@ class ReplyChannel[Origin: Event](Plugin, ABC):
     )
     async def refuse_access(self, event: BotTurnSkipped, context: HookContext) -> None:
         async with self._conversation(event=event, context=context) as (replies, origin):
-            await replies.refuse_access(turn=event, origin=origin)
+            told = await replies.refuse_access(turn=event, origin=origin)
+
+        if told:
+            await context.events.emit(event=BotNoticePosted(bot_id=event.bot_id, plugin=self.name))
 
     @final
     @hook(

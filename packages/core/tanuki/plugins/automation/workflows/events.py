@@ -1,3 +1,4 @@
+from enum import StrEnum
 from typing import ClassVar, Literal, override
 from uuid import UUID
 
@@ -6,24 +7,43 @@ from tanuki.schema.events.base import BotEvent, Conversational, Event, PersonalE
 from tanuki.schema.workflow import WorkflowResult, WorkflowStepRun
 
 
+class BlockReason(StrEnum):
+    ACCESS_DENIED = "access_denied"
+    BOT_PAUSED = "bot_paused"
+    EXPIRED = "expired"
+    UNDECLARED_LABEL = "undeclared_label"
+    PRIVATE_CONVERSATION = "private_conversation"
+    INPUT_UNAVAILABLE = "input_unavailable"
+    CODE_UNAVAILABLE = "code_unavailable"
+    UNDELIVERABLE = "undeliverable"
+
+
 class WorkflowSaved(BotEvent):
     activity: ClassVar[bool] = True
-    type: ClassVar[str] = "dashboard.workflow.saved"
+    type: ClassVar[str] = "workflows.workflow.saved"
     subscription_id: UUID
     draft: bool = False
     user_id: UUID
 
 
+class WorkflowReviewRequested(BotEvent):
+    starts_workflows: ClassVar[bool] = False
+    type: ClassVar[str] = "workflows.review.requested"
+    workflow_id: UUID
+    revision_id: UUID
+    authoring_conversation: str | None = None
+
+
 class DraftDeleted(BotEvent):
     activity: ClassVar[bool] = True
-    type: ClassVar[str] = "dashboard.draft.deleted"
+    type: ClassVar[str] = "workflows.draft.deleted"
     draft_id: UUID
     user_id: UUID
 
 
 class StepReady(Conversational, BotEvent):
     background: ClassVar[bool] = True
-    type: ClassVar[str] = "dashboard.step.requested"
+    type: ClassVar[str] = "workflows.step.requested"
     counts_as_hop: ClassVar[bool] = False
     workflow_id: UUID
     run_id: UUID
@@ -56,7 +76,7 @@ class StepReady(Conversational, BotEvent):
 
 class ActionRequested(Event):
     starts_workflows: ClassVar[bool] = False
-    type: ClassVar[str] = "dashboard.action.requested"
+    type: ClassVar[str] = "workflows.action.requested"
     step: WorkflowStepRun
     kind: Literal["code", "output"]
     result_ids: tuple[UUID | None, ...]
@@ -72,16 +92,17 @@ class StepSkipped(BotEvent):
 class StepBlocked(BotEvent):
     starts_workflows: ClassVar[bool] = False
     activity: ClassVar[bool] = True
-    type: ClassVar[str] = "dashboard.step.blocked"
+    type: ClassVar[str] = "workflows.step.blocked"
     step_id: str
     workflow_id: UUID
     run_id: UUID | None = None
+    reason: BlockReason | None = None
 
 
 class StepCompleted(BotEvent):
     starts_workflows: ClassVar[bool] = False
     activity: ClassVar[bool] = True
-    type: ClassVar[str] = "dashboard.step.completed"
+    type: ClassVar[str] = "workflows.step.completed"
     result_id: UUID
     step: WorkflowStepRun | None = None
     result: WorkflowResult | None = None
@@ -89,9 +110,10 @@ class StepCompleted(BotEvent):
 
 class NotificationDelivered(PersonalEvent, BotEvent):
     activity: ClassVar[bool] = True
-    type: ClassVar[str] = "dashboard.notification.delivered"
+    type: ClassVar[str] = "workflows.notification.delivered"
     workflow_id: UUID
     watchdog: bool = False
+    outage: bool = False
     title: str
     text: str
 

@@ -1,5 +1,4 @@
 from dataclasses import dataclass, field
-from datetime import timedelta
 from enum import StrEnum
 
 from pydantic import JsonValue
@@ -8,17 +7,6 @@ from pydantic_ai.providers.bedrock import BedrockModelProfile
 from tanuki_protocol.runtime import BotThinking
 
 DEFAULT_EFFORTS = {BotThinking.FAST: "medium", BotThinking.DEEP: "xhigh"}
-ASTRA_6_3_PROFILE = BedrockModelProfile(
-    bedrock_supported_on_converse=True,
-    bedrock_supports_tool_choice=True,
-    bedrock_disallows_sampling_settings=True,
-    bedrock_supports_stop_sequences=False,
-    bedrock_thinking_variant="openai_responses",
-    supports_thinking=True,
-    thinking_always_enabled=True,
-    context_window=1_050_000,
-    default_cache_retention=timedelta(minutes=30),
-)
 
 
 class ReasoningStyle(StrEnum):
