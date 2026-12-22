@@ -98,18 +98,13 @@ class SlackMessenger:
         if slack_app is None:
             return
 
-        try:
-            await self.api.post_ephemeral(
-                token=self.installations.token(slack_app=slack_app),
-                channel=channel_id,
-                user=user_id,
-                thread_ts=thread_ts,
-                text=text,
-            )
-        except SlackApiCallError as error:
-            logger.warning(
-                "slack ephemeral failed", extra={"app_id": slack_app.app_id, "reason": error.reason}
-            )
+        await self.api.post_ephemeral(
+            token=self.installations.token(slack_app=slack_app),
+            channel=channel_id,
+            user=user_id,
+            thread_ts=thread_ts,
+            text=text,
+        )
 
     async def add_reaction(self, bot_id: UUID, team_id: str, channel_id: str, ts: str, name: str) -> None:
         slack_app = await self.installations.find(bot_id=bot_id, team_id=team_id)
@@ -161,20 +156,15 @@ class SlackMessenger:
 
         image = await render_avatar(avatar=request.avatar, size=PREVIEW_SIZE)
 
-        try:
-            await self.api.upload_file(
-                token=self.installations.token(slack_app=slack_app),
-                channel=request.channel_id,
-                thread_ts=request.thread_ts,
-                content=image,
-                filename=PREVIEW_FILENAME,
-                title=request.title,
-                alt_text=request.title,
-            )
-        except SlackApiCallError as error:
-            logger.warning(
-                "slack avatar preview failed", extra={"app_id": slack_app.app_id, "reason": error.reason}
-            )
+        await self.api.upload_file(
+            token=self.installations.token(slack_app=slack_app),
+            channel=request.channel_id,
+            thread_ts=request.thread_ts,
+            content=image,
+            filename=PREVIEW_FILENAME,
+            title=request.title,
+            alt_text=request.title,
+        )
 
     async def _set_status(
         self, bot_id: UUID, team_id: str, channel_id: str, thread_ts: str, status: str

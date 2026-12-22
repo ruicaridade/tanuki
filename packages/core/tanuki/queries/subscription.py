@@ -6,6 +6,7 @@ from sqlalchemy import exists, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.subscription import Subscription
+from tanuki.schema.conversation import Conversation
 from tanuki.schema.events.bot import TurnDelivery
 from tanuki.schema.subscription import SubscriptionFilter, SubscriptionOrigin
 
@@ -99,4 +100,9 @@ async def create_subscription(
 
 async def delete_subscription(db: AsyncSession, subscription: Subscription) -> None:
     await db.delete(subscription)
+    await db.flush()
+
+
+async def update_subscription_home(db: AsyncSession, subscription: Subscription, home: Conversation) -> None:
+    subscription.home = home
     await db.flush()

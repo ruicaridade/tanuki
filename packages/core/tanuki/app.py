@@ -9,6 +9,7 @@ from dbos import AsyncSQLAlchemyDatasource
 from fastapi import FastAPI
 
 from tanuki.hooks.bots import BotHooks
+from tanuki.hooks.notices import NoticeHooks
 from tanuki.hooks.subscriptions import SubscriptionHooks
 from tanuki.hooks.turns import TurnHooks
 from tanuki.lib.access_log import SecretQueryFilter
@@ -61,7 +62,7 @@ class Tanuki:
         subscriptions = SubscriptionHooks(
             catalog=self.registry, matcher=subscription_matcher or SubscriptionMatcher()
         )
-        self.core = (BotHooks(), subscriptions, TurnHooks())
+        self.core = (BotHooks(), subscriptions, TurnHooks(), NoticeHooks())
         self.hooks = HookRegistry(sources=[self.declared, subscriptions])
 
         for hooks in self.core:

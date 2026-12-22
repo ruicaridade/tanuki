@@ -11,6 +11,7 @@ lazy from tanuki.lib.dependencies import (
     ConnectionResolverDep,
     CurrentUser,
     EditableBot,
+    NoticeDep,
     SubscriptionDep,
     UsableBot,
 )
@@ -50,6 +51,7 @@ lazy from tanuki.plugin.workflow import WorkflowAction, WorkflowDestination, Wor
 lazy from tanuki.proto import (
     BotAccessProtocol,
     BotRegistryProtocol,
+    NoticeProtocol,
     ReplyProtocol,
     SubscriptionManageProtocol,
     WorkspaceFiles,
@@ -61,6 +63,7 @@ lazy from tanuki.schema.connection import BotConnectionVersion
 lazy from tanuki.schema.events.base import BotEvent, Conversational, Event, ReplyReaction
 lazy from tanuki.schema.events.bot import (
     BotDeleted,
+    BotNoticeRequested,
     BotReplyFailed,
     BotTurnCompleted,
     BotTurnFailed,
@@ -99,6 +102,7 @@ __all__ = [
     "BotConnectionVersion",
     "BotDeleted",
     "BotEvent",
+    "BotNoticeRequested",
     "BotRegistryDep",
     "BotRegistryProtocol",
     "BotReplyFailed",
@@ -132,6 +136,8 @@ __all__ = [
     "MessagePart",
     "MessageRole",
     "ModelChoice",
+    "NoticeDep",
+    "NoticeProtocol",
     "Observer",
     "PermanentError",
     "Plugin",

@@ -20,8 +20,8 @@ API_ORIGIN = "api"
 BACKGROUND_PRIORITY = 10
 EMPTY_REPLY = "the bot returned an empty reply"
 ORIGIN_MISSING = "the event that started this turn is gone"
-TURN_INCOMPLETE = "The bot could not complete this turn"
-OUTCOME_UNCERTAIN = "A tool's outcome needs reconciliation"
+TURN_INCOMPLETE = "Something went wrong on my side"
+OUTCOME_UNCERTAIN = "An action may already have gone through, so please check before asking again"
 
 
 class TurnHooks(Hooks):
@@ -31,6 +31,7 @@ class TurnHooks(Hooks):
         BotTurnRequested,
         name="run_turn",
         checkpointed=True,
+        silent_failure=True,
         partition=lambda event: event.partition,
         priority=lambda event: BACKGROUND_PRIORITY if event.background else None,
     )
