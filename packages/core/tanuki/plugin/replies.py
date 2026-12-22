@@ -10,10 +10,10 @@ from tanuki.plugin.base import Plugin
 from tanuki.proto import ReplyProtocol
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import (
-    BotReplyFailed,
+    BotNoticeFailed,
+    BotNoticeRequested,
     BotTurnCompleted,
     BotTurnEvent,
-    BotTurnFailed,
     BotTurnSkipped,
     TurnDelivery,
     TurnSkipReason,
@@ -22,6 +22,7 @@ from tanuki.schema.events.tanuki import HookFailed
 from tanuki.schema.workflow import WorkflowReceiptMixin
 
 REPORT_DELAY = timedelta(minutes=1)
+NOTICE_DELAYS = (timedelta(minutes=10), timedelta(hours=1), timedelta(hours=6), timedelta(days=1))
 
 
 class ReplyChannel[Origin: Event](Plugin, ABC):
@@ -35,7 +36,13 @@ class ReplyChannel[Origin: Event](Plugin, ABC):
         return event.origin_plugin == self.name and event.delivery is TurnDelivery.ORIGIN
 
     def lost_reply(self, event: HookFailed) -> bool:
-        return event.hook in {f"{self.name}.post_reply", f"{self.name}.apologise"}
+        return event.hook == f"{self.name}.post_reply"
+
+    def hosts(self, event: BotNoticeRequested) -> bool:
+        return event.conversation.plugin == self.name
+
+    def lost_notice(self, event: HookFailed) -> bool:
+        return event.hook == f"{self.name}.post_notice"
 
     async def find_origin(self, event: BotTurnEvent, context: HookContext) -> Origin:
         origin = await context.store.get_event(db=context.db, event_id=event.origin_event_id)
@@ -55,16 +62,23 @@ class ReplyChannel[Origin: Event](Plugin, ABC):
             yield replies, origin
 
     @final
-    @hook(BotTurnCompleted, name="post_reply", accepts=answers, external_write=True)
+    @hook(BotTurnCompleted, name="post_reply", accepts=answers, external_write=True, silent_failure=True)
     async def post_reply(self, event: BotTurnCompleted, context: HookContext) -> None:
         async with self._conversation(event=event, context=context) as (replies, origin):
             await replies.post_reply(turn=event, origin=origin)
 
     @final
-    @hook(BotTurnFailed, name="apologise", accepts=answers, external_write=True)
-    async def apologise(self, event: BotTurnFailed, context: HookContext) -> None:
-        async with self._conversation(event=event, context=context) as (replies, origin):
-            await replies.apologise(turn=event, origin=origin)
+    @hook(BotNoticeRequested, name="post_notice", accepts=hosts, silent_failure=True)
+    async def post_notice(self, event: BotNoticeRequested, context: HookContext) -> None:
+        origin = context.store.catalog.parse(
+            event_type=event.conversation.event_type, payload=event.conversation.payload
+        )
+
+        if not isinstance(origin, self.reply_origin):
+            raise ReplyOriginError(origin_event_id=origin.id)
+
+        async with self.replies(context=context) as replies:
+            await replies.post_notice(notice=event, origin=origin)
 
     @final
     @hook(
@@ -84,6 +98,7 @@ class ReplyChannel[Origin: Event](Plugin, ABC):
         name="mark_hop_limit",
         when=lambda event: event.reason is TurnSkipReason.HOP_LIMIT,
         accepts=answers,
+        silent_failure=True,
     )
     async def mark_hop_limit(self, event: BotTurnSkipped, context: HookContext) -> None:
         async with self._conversation(event=event, context=context) as (replies, origin):
@@ -102,7 +117,23 @@ class ReplyChannel[Origin: Event](Plugin, ABC):
         )
 
     @final
-    @hook(BotReplyFailed, name="report_undelivered", accepts=answers, external_write=True)
-    async def report_undelivered(self, event: BotReplyFailed, context: HookContext) -> None:
-        async with self._conversation(event=event, context=context) as (replies, origin):
-            await replies.report_undelivered(turn=event, origin=origin)
+    @hook(HookFailed, name="repeat_notice", accepts=lost_notice)
+    async def repeat_notice(self, event: HookFailed, context: HookContext) -> None:
+        notice = await context.store.get_event(db=context.db, event_id=event.event_id)
+
+        if not isinstance(notice, BotNoticeRequested):
+            return
+
+        if notice.repeats == len(NOTICE_DELAYS):
+            await context.events.emit(event=BotNoticeFailed(bot_id=notice.bot_id, text=notice.text))
+            return
+
+        await context.events.emit(
+            event=BotNoticeRequested(
+                bot_id=notice.bot_id,
+                conversation=notice.conversation,
+                text=notice.text,
+                repeats=notice.repeats + 1,
+            ),
+            delay=NOTICE_DELAYS[notice.repeats],
+        )

@@ -80,7 +80,7 @@ class WorkflowTool(Tool):
 
     @tool(
         "Schedule a fixed message without a model turn. For dashboard notifications omit plugin and target. "
-        "For Slack set plugin=slack and target to the channel ID. Check workflow_capabilities first. "
+        "For external delivery set both, as workflow_capabilities describes for that plugin. "
         "Set run_at to one ISO timestamp with offset or use cron and timezone for recurring delivery. "
         + ACTIVATION,
         level=BotAccessLevel.EDIT,

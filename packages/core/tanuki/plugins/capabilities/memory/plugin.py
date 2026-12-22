@@ -88,7 +88,7 @@ class MemoryPlugin(Plugin, DashboardFrontend):
                 reply_to_request_id=cause.id if isinstance(cause, BotTurnRequested) else None,
             )
 
-    @hook(ReplyReaction, name="remember_reaction")
+    @hook(ReplyReaction, name="remember_reaction", silent_failure=True)
     async def remember_reaction(self, event: ReplyReaction, context: HookContext) -> None:
         await queries.create_memory_reaction(db=context.db, event=event)
 

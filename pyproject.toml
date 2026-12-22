@@ -45,6 +45,7 @@ ban-relative-imports = "all"
 "packages/core/tanuki/plugins/*/*/router.py" = ["FAST003"]
 "packages/core/tanuki/lib/engine/hooks.py" = ["N818"]
 "scripts/*.py" = ["E501"]
+".agents/skills/*/scripts/*.py" = ["S106", "T201"]
 
 [tool.ty.environment]
 python-version = "3.15"

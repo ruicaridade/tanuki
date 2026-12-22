@@ -29,7 +29,7 @@ class ModelOption(Schema):
 
 
 class SignInDetail(Schema):
-    oidc: bool
+    sign_in_path: str | None
 
 
 class ExtensionManifest(Schema):

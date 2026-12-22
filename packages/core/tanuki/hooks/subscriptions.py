@@ -71,6 +71,7 @@ class SubscriptionHooks(Hooks, HookSource):
             run=bind_hook(owner=self, method=partial(self.request_turn, subscription_id)),
             partition=None if partition is None else lambda _event: partition,
             queue=MATCHES,
+            subscription_id=subscription_id,
         )
 
     async def request_turn(
@@ -120,6 +121,7 @@ class SubscriptionHooks(Hooks, HookSource):
                     delivery=subscription.delivery,
                     initiator_user_id=initiator_user_id,
                     reason=TurnSkipReason.ACCESS_DENIED,
+                    subscription_id=subscription.id,
                     owner_emails=await access.owner_emails(bot=bot),
                 )
             )

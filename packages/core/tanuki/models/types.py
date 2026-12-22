@@ -7,6 +7,7 @@ from sqlalchemy.types import TypeDecorator
 
 from tanuki.schema.avatar import BotAvatar
 from tanuki.schema.bot import BotConfig
+from tanuki.schema.conversation import Conversation
 from tanuki.schema.harness import HarnessState
 from tanuki.schema.subscription import SubscriptionFilter
 
@@ -61,3 +62,16 @@ class SessionContextPayload(TypeDecorator[HarnessState]):
     @override
     def process_result_value(self, value: JsonValue, dialect: Dialect) -> HarnessState | None:
         return None if value is None else HarnessState.model_validate(value)
+
+
+class ConversationPayload(TypeDecorator[Conversation]):
+    impl = JSONB(none_as_null=True)
+    cache_ok = True
+
+    @override
+    def process_bind_param(self, value: Conversation | None, dialect: Dialect) -> dict[str, Any] | None:
+        return None if value is None else value.model_dump(mode="json")
+
+    @override
+    def process_result_value(self, value: JsonValue, dialect: Dialect) -> Conversation | None:
+        return None if value is None else Conversation.model_validate(value)

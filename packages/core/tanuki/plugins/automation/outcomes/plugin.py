@@ -35,7 +35,7 @@ class OutcomesPlugin(Plugin):
         async with self.inject(provider=get_outcomes, events=context.events) as outcomes:
             yield PluginTurn(tools=[OutcomeTool(outcomes=outcomes)])
 
-    @hook(ReplyReaction, name="reaction")
+    @hook(ReplyReaction, name="reaction", silent_failure=True)
     async def reaction(self, event: ReplyReaction, context: HookContext) -> None:
         change = "added" if event.added else "removed"
         await self._observe(
@@ -46,7 +46,12 @@ class OutcomesPlugin(Plugin):
             text=f"Reply reaction {change} {event.emoji}",
         )
 
-    @hook(Event, name="receipt", when=lambda event: isinstance(event, WorkflowReceiptMixin))
+    @hook(
+        Event,
+        name="receipt",
+        when=lambda event: isinstance(event, WorkflowReceiptMixin),
+        silent_failure=True,
+    )
     async def receipt(self, event: Event, context: HookContext) -> None:
         if not isinstance(event, WorkflowReceiptMixin) or event.causation_id is None:
             return

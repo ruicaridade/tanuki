@@ -8,18 +8,9 @@ import { Button } from '@/components/ui/button'
 import { Notice } from './ui/Notice'
 import { client, keys, setToken } from './api'
 import mark from './mark.svg'
-export const SignIn = ({
-  pending,
-  error,
-  oidc,
-}: {
-  oidc: boolean
-  pending: boolean
-  error: Error | null
-}) => {
+export const SignIn = ({ pending, error }: { pending: boolean; error: Error | null }) => {
   const options = useQuery({
     queryKey: ['sso'],
-    enabled: oidc,
     queryFn: async () => {
       const auth = await import('./auth')
       return auth.settings()

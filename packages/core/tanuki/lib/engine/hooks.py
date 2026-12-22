@@ -66,6 +66,7 @@ class HookSpec:
     priority: Priority | None
     external_write: bool
     checkpointed: bool
+    silent_failure: bool
 
 
 @dataclass(frozen=True)
@@ -77,6 +78,8 @@ class Hook:
     queue: str | None = None
     external_write: bool = False
     checkpointed: bool = False
+    silent_failure: bool = False
+    subscription_id: UUID | None = None
 
     def run_for(self, event: Event) -> HookRun:
         return HookRun(
@@ -111,6 +114,7 @@ def hook[Method: HookMethod, Matched: Event](
     name: str,
     external_write: bool = False,
     checkpointed: bool = False,
+    silent_failure: bool = False,
     when: Callable[[Matched], bool] | None = None,
     accepts: Callable[[Any, Matched], bool] | None = None,
     partition: Callable[[Matched], str] | None = None,
@@ -141,6 +145,7 @@ def hook[Method: HookMethod, Matched: Event](
             event_type=event_type,
             external_write=external_write,
             checkpointed=checkpointed,
+            silent_failure=silent_failure,
             when=None if when is None and accepts is None else matches,
             partition=partition_of if partition is not None else None,
             priority=priority_of if priority is not None else None,
@@ -214,6 +219,7 @@ class Hooks(ABC):
                         priority=spec.priority,
                         external_write=spec.external_write,
                         checkpointed=spec.checkpointed,
+                        silent_failure=spec.silent_failure,
                     ),
                 ),
             )

@@ -29,7 +29,7 @@ class ConnectionTool(Tool):
         self.connections = connections
 
     @tool(
-        "List the services a bot can be connected to, such as GitHub or Sentry, with the settings each "
+        "List the services a bot can be connected to, with the settings each "
         "connection and each connected bot takes."
     )
     async def list_connection_types(self) -> list[ConnectionTypeListItem]:

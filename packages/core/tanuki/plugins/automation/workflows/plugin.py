@@ -9,15 +9,18 @@ from uuid import UUID
 from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.dependencies import AccessDep, BotRegistryDep, IdentityDep, SubscriptionDep
+from tanuki.lib.dependencies import AccessDep, BotRegistryDep, IdentityDep, NoticeDep, SubscriptionDep
 from tanuki.lib.engine.hooks import Hook, HookContext, HookSource, hook
 from tanuki.lib.engine.injection import bind_hook
+from tanuki.lib.prompts import render, template_environment
 from tanuki.plugin.base import SkillDirectory
 from tanuki.plugin.turn import PluginTurn
 from tanuki.plugins.automation.workflows import execution, queries, triggers
 from tanuki.plugins.automation.workflows.dependencies import WorkflowCodeDep, get_workflows
 from tanuki.plugins.automation.workflows.events import (
     ActionRequested,
+    NotificationDelivered,
+    StepBlocked,
     StepCompleted,
     StepReady,
     StepSkipped,
@@ -36,7 +39,9 @@ from tanuki.schema.events.bot import (
 from tanuki.schema.workflow import WorkflowReceiptMixin
 from tanuki.tools.base import ToolContext
 
+TEMPLATE = template_environment(directory=Path(__file__).parent / "prompts").get_template("automations.md.j2")
 TRIGGER = "trigger:"
+BLOCKED = "The latest run stopped at step {step}, because it wasn't allowed or couldn't deliver."
 
 
 class WorkflowsPlugin(WorkflowSource, HookSource):
@@ -51,7 +56,10 @@ class WorkflowsPlugin(WorkflowSource, HookSource):
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
         async with self.inject(provider=get_workflows, events=context.events) as workflows:
             timer = self.tanuki.plugin_registry.timed_trigger
-            turn = PluginTurn(tools=[WorkflowTool(db=db, workflows=workflows, timer=timer)])
+            turn = PluginTurn(
+                instructions=render(template=TEMPLATE),
+                tools=[WorkflowTool(db=db, workflows=workflows, timer=timer)],
+            )
             request = context.events.cause
             if isinstance(context.origin, StepReady):
                 turn.tools.append(StateTool(workflows=workflows, workflow_id=context.origin.workflow_id))
@@ -85,6 +93,7 @@ class WorkflowsPlugin(WorkflowSource, HookSource):
         return Hook(
             name=f"{self.name}.{TRIGGER}{subscription_id}",
             run=bind_hook(owner=self, method=partial(self._start, subscription_id)),
+            subscription_id=subscription_id,
         )
 
     async def _start(
@@ -151,6 +160,22 @@ class WorkflowsPlugin(WorkflowSource, HookSource):
             identities=identities,
             plugins=self.tanuki.plugin_registry,
             code=code,
+        )
+
+    @hook(StepBlocked, name="report_blocked")
+    async def report_blocked(self, event: StepBlocked, context: HookContext, notices: NoticeDep) -> None:
+        await notices.tell_home(
+            subscription_id=event.workflow_id, text=BLOCKED.format(step=event.step_id), topic="failed"
+        )
+
+    @hook(NotificationDelivered, name="share_warning", when=lambda event: event.watchdog)
+    async def share_warning(
+        self, event: NotificationDelivered, context: HookContext, notices: NoticeDep
+    ) -> None:
+        await notices.tell_home(
+            subscription_id=event.workflow_id,
+            text=f"{event.title}. {event.text}",
+            topic=f"warning:{event.id}",
         )
 
     @hook(BotSubscriptionDeleted, name="forget_layout")

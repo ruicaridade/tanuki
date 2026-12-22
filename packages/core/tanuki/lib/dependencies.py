@@ -17,6 +17,7 @@ from tanuki.proto import (
     ConnectionProtocol,
     ConnectionResolverProtocol,
     IdentityProtocol,
+    NoticeProtocol,
     SubscriptionManageProtocol,
     TurnHistoryProtocol,
     TurnInputProtocol,
@@ -32,6 +33,7 @@ from tanuki.services.connection import ConnectionService
 from tanuki.services.failed_hooks import FailedHookService
 from tanuki.services.health import HealthService
 from tanuki.services.identity import IdentityService
+from tanuki.services.notice import NoticeService
 from tanuki.services.subscription import SubscriptionService
 from tanuki.services.turn_history import TurnHistoryService
 from tanuki.services.turn_input import TurnInputService
@@ -99,6 +101,10 @@ async def get_failed_hooks(db: Database, events: EventSinkDep, tanuki: CurrentTa
     return FailedHookService(db=db, events=events, hooks=tanuki.hooks)
 
 
+async def get_notices(db: Database, events: EventSinkDep, tanuki: CurrentTanuki) -> NoticeService:
+    return NoticeService(db=db, events=events, catalog=tanuki.plugin_registry)
+
+
 HealthDep = Annotated[HealthService, Depends(get_health_service)]
 AccessDep = Annotated[BotAccessProtocol, Depends(get_access)]
 FailedHookDep = Annotated[FailedHookService, Depends(get_failed_hooks)]
@@ -107,6 +113,8 @@ SkillDep = Annotated[BotSkillProtocol, Depends(get_skills)]
 ConnectionDep = Annotated[ConnectionManageProtocol, Depends(get_connections)]
 ConnectionResolverDep = Annotated[ConnectionResolverProtocol, Depends(get_connections)]
 SubscriptionDep = Annotated[SubscriptionManageProtocol, Depends(get_subscriptions)]
+NoticeDep = Annotated[NoticeProtocol, Depends(get_notices)]
+NoticeServiceDep = Annotated[NoticeService, Depends(get_notices)]
 TurnHistoryDep = Annotated[TurnHistoryProtocol, Depends(get_turn_history)]
 
 

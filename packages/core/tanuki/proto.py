@@ -26,9 +26,8 @@ from tanuki.schema.connection import (
 )
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.bot import (
-    BotReplyFailed,
+    BotNoticeRequested,
     BotTurnCompleted,
-    BotTurnFailed,
     BotTurnRequested,
     BotTurnSkipped,
     TurnOutcome,
@@ -130,16 +129,21 @@ class ReplyProtocol[Origin: Event](Protocol):
     async def post_reply(self, turn: BotTurnCompleted, origin: Origin) -> None: ...
 
     @abstractmethod
-    async def apologise(self, turn: BotTurnFailed, origin: Origin) -> None: ...
-
-    @abstractmethod
-    async def report_undelivered(self, turn: BotReplyFailed, origin: Origin) -> None: ...
+    async def post_notice(self, notice: BotNoticeRequested, origin: Origin) -> None: ...
 
     @abstractmethod
     async def mark_hop_limit(self, turn: BotTurnSkipped, origin: Origin) -> None: ...
 
     @abstractmethod
     async def refuse_access(self, turn: BotTurnSkipped, origin: Origin) -> None: ...
+
+
+class NoticeProtocol(Protocol):
+    @abstractmethod
+    async def tell_requester(self, about: Event, text: str, topic: str) -> None: ...
+
+    @abstractmethod
+    async def tell_home(self, subscription_id: UUID, text: str, topic: str) -> None: ...
 
 
 class BotRegistryProtocol(Protocol):

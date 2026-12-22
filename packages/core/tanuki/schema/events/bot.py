@@ -6,6 +6,7 @@ from pydantic import Field
 
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.avatar import BotAvatar
+from tanuki.schema.conversation import Conversation
 from tanuki.schema.events.base import BotEvent
 from tanuki.schema.turn import TurnReply, TurnUsage
 
@@ -255,6 +256,7 @@ class BotTurnSkipped(BotTurnEvent):
     trigger_fields: ClassVar[tuple[str, ...]] = ("origin_plugin", "delivery", "reason")
 
     reason: TurnSkipReason
+    subscription_id: UUID | None = None
     answered_by: UUID | None = None
     owner_emails: Annotated[list[str], Field(default_factory=list)]
 
@@ -271,6 +273,22 @@ class BotReplyFailed(BotTurnEvent):
     trigger_fields: ClassVar[tuple[str, ...]] = ("origin_plugin", "uncertain")
 
     uncertain: bool
+
+
+class BotNoticeRequested(BotEvent):
+    type: ClassVar[str] = "bot.notice.requested"
+    starts_workflows: ClassVar[bool] = False
+
+    conversation: Conversation
+    text: str
+    repeats: int = 0
+
+
+class BotNoticeFailed(BotEvent):
+    activity: ClassVar[bool] = True
+    type: ClassVar[str] = "bot.notice.failed"
+
+    text: str
 
 
 type TurnOutcome = BotTurnCompleted | BotTurnSkipped | BotTurnFailed

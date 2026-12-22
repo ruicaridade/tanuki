@@ -378,6 +378,7 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
         BotTurnRequested,
         name="show_typing",
         accepts=ReplyChannel.answers,
+        silent_failure=True,
     )
     async def show_typing(
         self, event: BotTurnRequested, context: HookContext, messenger: SlackMessengerDep
@@ -407,7 +408,7 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
                 delay=TYPING_REFRESH,
             )
 
-    @hook(SlackTypingExpired, name="keep_typing")
+    @hook(SlackTypingExpired, name="keep_typing", silent_failure=True)
     async def keep_typing(
         self, event: SlackTypingExpired, context: HookContext, messenger: SlackMessengerDep
     ) -> None:

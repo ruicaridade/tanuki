@@ -14,7 +14,13 @@ Import a plugin from `tanuki.plugins.<category>.<name>`. Each category is a Pyth
 
 ## Writing a plugin outside this repository
 
-Import from `tanuki.plugin`. [It](../plugin/__init__.py) exports the roles, base classes, schemas and dependencies that Core supports for other packages. Anything imported from another module can change without notice. [Memory](capabilities/memory) and [Datadog](integrations/datadog) import nothing else from Core, so copy the one closest to your plugin.
+Import from `tanuki.plugin`. [It](../plugin/__init__.py) exports the roles, base classes, schemas and dependencies that Core supports for other packages. Anything imported from another module can change without notice. These import nothing else from Core, so copy the one closest to your plugin.
+
+| To build | Copy |
+| --- | --- |
+| Tools and storage | [Memory](capabilities/memory) |
+| A connected service | [Datadog](integrations/datadog) |
+| A chat service or anything that replies | [Pager](../../../../.agents/skills/tanuki-plugins/scripts/chat_plugin.py) |
 
 ```python
 from tanuki.plugin import Plugin, PluginTables, PluginTurn, Tool, ToolContext, tool
@@ -68,11 +74,33 @@ Hooks, routers and providers declare `ForecastApiDep`. Plugin methods such as `t
 
 ## Replying to events
 
-A plugin whose events can carry a reply combines `Observer` with [ReplyChannel](../plugin/replies.py). Set `reply_origin` to the event that starts a conversation and yield a `ReplyProtocol` from `replies`. The role's own hooks decide when to post an answer, apologise, refuse access or mark a hop limit, load the origin event and call the matching method. Set `reply_receipt` when posting emits an event that confirms delivery. A subscription to any other event must use `delivery: none`, so an answer can never disappear.
+A plugin whose events can carry a reply combines `Observer` with [ReplyChannel](../plugin/replies.py). Set `reply_origin` to the event that starts a conversation and yield a `ReplyProtocol` from `replies`. The role's own hooks decide when to post an answer or a notice, refuse access or mark a hop limit, load the origin event and call the matching method. Set `reply_receipt` when posting emits an event that confirms delivery. A subscription to any other event must use `delivery: none`, so an answer can never disappear.
 
 Use the role to send an answer somewhere else. A plugin that shows answers from Tanuki's own events doesn't need it. [Chat](interfaces/chat/plugin.py) reads each answer from the event store and only tracks the status of its threads.
 
-[SlackReplies](integrations/slack/replies.py) is the reference implementation.
+[SlackReplies](integrations/slack/replies.py) is the complete implementation. Set `reply_receipt` only when workflows should wait until a message was posted.
+
+## Telling people about failures
+
+Core writes every failure message and hands it to `ReplyProtocol.post_notice`, which posts the text as it is. A plugin never writes its own apology. These cases produce a notice:
+
+- a turn, a reply or a hook behind the request finally failed
+- the bot is paused or reached a limit
+- a tool waits for approval
+- an automation created in the conversation failed or needs attention
+
+`post_notice` may run twice, and it also runs while the bot is paused. When it raises, Core tries again after 10 minutes, one hour, six hours and a day, then emits `bot.notice.failed`.
+
+Every hook that gives up leads to a notice. Set `silent_failure=True` on a hook when nobody would miss its work, such as a typing indicator, or when another event already reports the failure. To tell someone about something that isn't a failure, declare `NoticeDep` and call `tell_requester` with the event it concerns, or `tell_home` with the automation's subscription ID.
+
+## Receiving messages from a chat service
+
+- **Credentials.** Make the service an `IntegrationPlugin` when an admin pastes a token for each bot. Core then stores, seals and checks it. Keep your own tables only when the service creates its credentials itself, as Slack does when it installs an app.
+- **Webhook.** A plugin has one address, `POST /events/<plugin>`. Put the bot's ID in the query string when each bot needs its own. In `receive`, use `self.inject` with a provider that takes `BotRegistryDep` and `ConnectionResolverDep`. Find the bot, call `unsealed` and pass the entry for your plugin to `active_connection`.
+- **One bot per account.** A connection can be assigned to several bots. When the service allows one receiver per token, refuse the second in a hook on `BotConnectionAssigned`.
+- **People.** Return a `VerifiedIdentity` from `initiator` only when the service vouches for the email address. Otherwise let people link their account from the dashboard. `SecretSeal.seal` makes the link's code, and `open` with `max_age` refuses an old one.
+- **Repeats.** Give each event a `key` built from the service's message ID.
+- **Exposure.** Add the plugin to `ingress.eventPlugins` in the Helm chart. Other public addresses go in `ingress.publicPaths`.
 
 ## Extending workflows
 
@@ -124,7 +152,7 @@ The server receives its own connection token and forwarded arguments. It control
 
 ## Trusted Python extensions
 
-Only bundled Python plugins load by name. An application can explicitly call `Tanuki.register` with trusted Python code. That code runs with the privileges of Core, including access to its process, database and secrets. Never load untrusted Python extensions into Core.
+Only bundled Python plugins load by name, through the entry points in Core's `pyproject.toml`. Run `uv sync --all-packages --all-extras` after adding one. An application can explicitly call `Tanuki.register` with trusted Python code. That code runs with the privileges of Core, including access to its process, database and secrets. Never load untrusted Python extensions into Core.
 
 Publish a local tool class's declarations with `permissions = ExampleTool.permissions`. Use `ToolPermission` for upstream names and supply matching servers through `PluginTurn.servers`. The [gateway](../lib/mcp/gateway.py) discovers schemas over Streamable HTTP. Duplicate tool names are rejected. Use `external_write=False` only for reads or transactional operations.
 

@@ -11,6 +11,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import StringConstraints
 
 from tanuki.lib.avatars import LAYERS, compose_avatar
+from tanuki.lib.context import PluginContext
 from tanuki.lib.dependencies import (
     AccessDep,
     BotRegistryDep,
@@ -117,6 +118,10 @@ def extension_routes(*, bundles: Mapping[str, Bundle]) -> APIRouter:
             },
         )
 
+    @routes.get("/sign-in")
+    async def sign_in(tanuki: PluginContextDep) -> SignInDetail:
+        return _sign_in(tanuki=tanuki)
+
     @routes.get("/workspace")
     async def workspace(
         *,
@@ -129,7 +134,7 @@ def extension_routes(*, bundles: Mapping[str, Bundle]) -> APIRouter:
     ) -> WorkspaceDetail | SignInDetail:
         response.headers["Cache-Control"] = "private, no-store"
         if user is None:
-            return SignInDetail(oidc="oidc" in tanuki.plugin_registry.plugins)
+            return _sign_in(tanuki=tanuki)
 
         result = await dashboard.workspace(user=user)
         extensions = tuple(
@@ -152,3 +157,12 @@ async def portrait_layers(user: CurrentUser) -> tuple[AvatarLayerDetail, ...]:
 @router.post("/portrait")
 async def portrait(user: CurrentUser, avatar: BotAvatar) -> str:
     return b64encode(compose_avatar(avatar=avatar).encode()).decode()
+
+
+def _sign_in(tanuki: PluginContext) -> SignInDetail:
+    paths = (
+        f"/plugins/{source.name}{source.browser_sign_in}"
+        for source in tanuki.plugin_registry.identity_sources
+        if source.browser_sign_in is not None
+    )
+    return SignInDetail(sign_in_path=next(paths, None))
