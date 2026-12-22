@@ -1,5 +1,5 @@
 import json
-from typing import get_args
+from typing import Any, get_args
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -85,7 +85,7 @@ def _paths(kind: type[Event]) -> dict[str, str]:
 
 def field_type(kind: type[Event], name: str) -> str:
     path = _paths(kind=kind).get(name, name)
-    annotation: object = kind
+    annotation: Any = kind
     nullable = False
     for part in path.split("."):
         if not isinstance(annotation, type) or not issubclass(annotation, BaseModel):
@@ -158,7 +158,7 @@ def valid(option: TriggerOption, draft: SubscriptionCreate, bots: set[UUID]) -> 
 def _value(event: Event, path: str) -> str | bool | int | None:
     if path == "origin_plugin" and isinstance(event, BotTurnEvent) and event.origin_plugin is None:
         return "api"
-    value: object = event
+    value: Any = event
     for part in path.split("."):
         value = getattr(value, part, None)
     if isinstance(value, (str, int)):

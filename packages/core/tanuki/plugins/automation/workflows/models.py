@@ -1,6 +1,7 @@
-from typing import override
+from typing import Any, override
 from uuid import UUID, uuid7
 
+from pydantic import JsonValue
 from sqlalchemy import String
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.engine import Dialect
@@ -17,11 +18,11 @@ class GraphPayload(TypeDecorator[WorkflowGraph]):
     cache_ok = True
 
     @override
-    def process_bind_param(self, value: WorkflowGraph | None, dialect: Dialect) -> object:
+    def process_bind_param(self, value: WorkflowGraph | None, dialect: Dialect) -> dict[str, Any] | None:
         return value.model_dump(mode="json") if value else None
 
     @override
-    def process_result_value(self, value: object, dialect: Dialect) -> WorkflowGraph | None:
+    def process_result_value(self, value: JsonValue, dialect: Dialect) -> WorkflowGraph | None:
         return WorkflowGraph.model_validate(value) if value is not None else None
 
 
@@ -30,11 +31,11 @@ class DraftPayload(TypeDecorator[SubscriptionDetail]):
     cache_ok = True
 
     @override
-    def process_bind_param(self, value: SubscriptionDetail | None, dialect: Dialect) -> object:
+    def process_bind_param(self, value: SubscriptionDetail | None, dialect: Dialect) -> dict[str, Any] | None:
         return value.model_dump(mode="json") if value else None
 
     @override
-    def process_result_value(self, value: object, dialect: Dialect) -> SubscriptionDetail | None:
+    def process_result_value(self, value: JsonValue, dialect: Dialect) -> SubscriptionDetail | None:
         return SubscriptionDetail.model_validate(value) if value is not None else None
 
 

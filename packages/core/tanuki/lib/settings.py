@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import AnyHttpUrl, PositiveFloat, PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -28,7 +28,7 @@ class TanukiSettings(BaseSettings):
 
     @field_validator("plugins", mode="before")
     @classmethod
-    def read_plugins(cls, value: object) -> object:
+    def read_plugins(cls, value: Any) -> Any:
         if not isinstance(value, str):
             return value
 
@@ -36,7 +36,7 @@ class TanukiSettings(BaseSettings):
 
     @field_validator("admin_emails", mode="before")
     @classmethod
-    def read_admin_emails(cls, value: object) -> object:
+    def read_admin_emails(cls, value: Any) -> Any:
         if not isinstance(value, str):
             return value
 
