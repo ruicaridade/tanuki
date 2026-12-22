@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import status
 
-from tanuki.errors.base import HttpError, TanukiError
+from tanuki.errors.base import HttpError, PermanentError, TanukiError, UnwrittenError
 
 
 class SlackNotConfiguredError(HttpError):
@@ -44,7 +44,7 @@ class SlackSignatureError(HttpError):
     detail = "the request's Slack signature is missing or invalid"
 
 
-class SlackAppMissingError(TanukiError):
+class SlackAppMissingError(UnwrittenError, PermanentError):
     def __init__(self, team_id: str) -> None:
         super().__init__(f"the bot has no installed Slack app in workspace {team_id}")
         self.team_id = team_id
@@ -66,6 +66,14 @@ class SlackApiCallError(TanukiError):
     def __init__(self, reason: str) -> None:
         super().__init__(reason)
         self.reason = reason
+
+
+class SlackUnavailableError(SlackApiCallError, UnwrittenError):
+    pass
+
+
+class SlackRefusedError(SlackApiCallError, UnwrittenError, PermanentError):
+    pass
 
 
 class SlackUploadUnconfirmedError(TanukiError):

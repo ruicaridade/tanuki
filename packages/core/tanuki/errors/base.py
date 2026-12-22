@@ -11,6 +11,10 @@ class PermanentError(TanukiError):
     pass
 
 
+class UnwrittenError(TanukiError):
+    pass
+
+
 class HttpError(TanukiError):
     status_code: int = status.HTTP_400_BAD_REQUEST
     detail: str = "the request couldn't be completed"

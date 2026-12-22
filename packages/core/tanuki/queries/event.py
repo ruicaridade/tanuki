@@ -254,5 +254,20 @@ async def update_pending_hook_operation(
     return claimed is not None
 
 
+async def delete_pending_hook_operation(
+    db: AsyncSession, event_id: UUID, hook: str, operation_id: UUID
+) -> None:
+    await db.execute(
+        update(PendingHook)
+        .where(
+            PendingHook.event_id == event_id,
+            PendingHook.hook == hook,
+            PendingHook.operation_id == operation_id,
+        )
+        .values(operation_id=None)
+    )
+    await db.flush()
+
+
 async def find_pending_hook(db: AsyncSession, event_id: UUID, hook: str) -> PendingHook | None:
     return await db.get(PendingHook, (event_id, hook))

@@ -3,9 +3,21 @@ from typing import override
 from tanuki.plugins.integrations.slack.events import DIRECT_CHANNEL, SlackMessageReceived
 from tanuki.plugins.integrations.slack.messenger import SlackMessenger
 from tanuki.proto import BotRegistryProtocol, ReplyProtocol
-from tanuki.schema.events.bot import BotTurnCompleted, BotTurnEvent, BotTurnFailed, BotTurnSkipped
+from tanuki.schema.events.bot import (
+    BotReplyFailed,
+    BotTurnCompleted,
+    BotTurnEvent,
+    BotTurnFailed,
+    BotTurnSkipped,
+)
 
 FAILURE_REPLY = "Sorry, I couldn't answer that. Something went wrong on my side."
+REFUSED_REPLY = (
+    "Sorry, I couldn't post my reply here. Please ask me again, or ask for a shorter answer if it was long."
+)
+UNCONFIRMED_REPLY = (
+    "I sent a reply, but Slack didn't confirm that it arrived. If you can't see it, please ask me again."
+)
 HOP_LIMIT_REACTION = "octagonal_sign"
 ACCESS_REPLY = "You don't have access to {name} yet. Ask {owners} to share it with you."
 ACCESS_ADMINS = "a Tanuki admin"
@@ -40,6 +52,17 @@ class SlackReplies(ReplyProtocol[SlackMessageReceived]):
             channel_id=origin.channel_id,
             thread_ts=origin.thread_root,
             text=FAILURE_REPLY,
+            initiator_user_id=turn.initiator_user_id,
+        )
+
+    @override
+    async def report_undelivered(self, turn: BotReplyFailed, origin: SlackMessageReceived) -> None:
+        await self.messenger.post_message(
+            bot_id=turn.bot_id,
+            team_id=origin.team_id,
+            channel_id=origin.channel_id,
+            thread_ts=origin.thread_root,
+            text=UNCONFIRMED_REPLY if turn.uncertain else REFUSED_REPLY,
             initiator_user_id=turn.initiator_user_id,
         )
 

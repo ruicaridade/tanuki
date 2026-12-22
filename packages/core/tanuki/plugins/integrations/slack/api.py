@@ -1,18 +1,24 @@
 import logging
 import re
 from collections.abc import Awaitable
+from http import HTTPStatus
 from typing import Any, override
 from urllib.parse import urlsplit
 
 import httpx2
-from aiohttp import ClientError
+from aiohttp import ClientConnectorError, ClientError, ConnectionTimeoutError
 from pydantic import ValidationError
 from slack_sdk.errors import SlackApiError, SlackClientError
 from slack_sdk.http_retry.builtin_async_handlers import AsyncConnectionErrorRetryHandler
 from slack_sdk.web.async_client import AsyncWebClient
 from slack_sdk.web.async_slack_response import AsyncSlackResponse
 
-from tanuki.plugins.integrations.slack.errors import SlackApiCallError, SlackUploadUnconfirmedError
+from tanuki.plugins.integrations.slack.errors import (
+    SlackApiCallError,
+    SlackRefusedError,
+    SlackUnavailableError,
+    SlackUploadUnconfirmedError,
+)
 from tanuki.plugins.integrations.slack.files import describe_size
 from tanuki.plugins.integrations.slack.schema import (
     SlackAppCreation,
@@ -31,6 +37,8 @@ from tanuki.plugins.integrations.slack.schema import (
     SlackUploadedFiles,
 )
 
+UNCERTAIN_ERRORS = frozenset({"fatal_error", "internal_error", "service_unavailable"})
+PASSING_ERRORS = frozenset({"ratelimited", "rate_limited", "request_timeout", "team_added_to_org"})
 REPLIES_PAGE_SIZE = 200
 REPLIES_PAGE_LIMIT = 10
 FILE_HOST = "slack.com"
@@ -65,7 +73,8 @@ class SlackApiService:
     def __init__(self, client: AsyncWebClient, http: httpx2.AsyncClient) -> None:
         self.client = client
         self.http = http
-        self.uploads = AsyncWebClient(
+        self.writes = AsyncWebClient(
+            base_url=client.base_url,
             session=client.session,
             logger=client.logger,
             retry_handlers=[
@@ -106,7 +115,7 @@ class SlackApiService:
         return _parse(schema=SlackInstallation, data=await _call(request=request))
 
     async def post_message(self, token: str, channel: str, thread_ts: str | None, text: str) -> str:
-        request = self.client.chat_postMessage(
+        request = self.writes.chat_postMessage(
             token=token,
             channel=channel,
             thread_ts=thread_ts,
@@ -151,7 +160,7 @@ class SlackApiService:
         comment: str | None = None,
         alt_text: str | None = None,
     ) -> SlackUploadedFile:
-        request = self.uploads.files_upload_v2(
+        request = self.writes.files_upload_v2(
             token=token,
             channel=channel,
             thread_ts=thread_ts,
@@ -266,7 +275,9 @@ async def _call(request: Awaitable[AsyncSlackResponse]) -> Any:
     try:
         response = await request
     except SlackApiError as error:
-        raise SlackApiCallError(reason=_describe_error(data=error.response.data)) from error
+        raise _classify(error=error) from error
+    except (ClientConnectorError, ConnectionTimeoutError) as error:
+        raise SlackUnavailableError(reason=hide_file_urls(text=str(error))) from error
     except (SlackClientError, ClientError, TimeoutError) as error:
         raise SlackApiCallError(reason=hide_file_urls(text=str(error)) or type(error).__name__) from error
 
@@ -288,6 +299,31 @@ def _parse[
         return schema.model_validate(data)
     except ValidationError as error:
         raise SlackApiCallError(reason=f"Slack returned an unexpected response: {error}") from error
+
+
+def _classify(error: SlackApiError) -> SlackApiCallError:
+    response = error.response
+
+    if not isinstance(response, AsyncSlackResponse):
+        return SlackApiCallError(reason="Slack returned an unreadable response")
+
+    reason = _describe_error(data=response.data)
+
+    if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
+        return SlackUnavailableError(reason=reason)
+
+    try:
+        code = SlackErrorDetail.model_validate(response.data).error
+    except ValidationError:
+        return SlackApiCallError(reason=reason)
+
+    if response.status_code >= HTTPStatus.INTERNAL_SERVER_ERROR or code in UNCERTAIN_ERRORS:
+        return SlackApiCallError(reason=reason)
+
+    if code in PASSING_ERRORS:
+        return SlackUnavailableError(reason=reason)
+
+    return SlackRefusedError(reason=reason)
 
 
 def _describe_error(data: Any) -> str:

@@ -58,6 +58,7 @@ const hints: Record<string, string> = {
   'bot.turn.completed': 'When a bot finishes a task, even without a reply',
   'bot.turn.failed': 'When a bot can’t finish a task',
   'bot.turn.skipped': 'When a request is skipped or already answered',
+  'bot.reply.failed': 'When a bot’s answer can’t be delivered',
   'api.message.received': 'From Chat or the API. Message text stays private.',
 }
 const description = (t: Trigger) =>
