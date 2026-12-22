@@ -57,6 +57,7 @@ from tanuki.plugins.integrations.slack.events import (
     SlackAppUninstalled,
     SlackAvatarPreviewRequested,
     SlackFileShared,
+    SlackMessageFailed,
     SlackMessagePosted,
     SlackMessageReceived,
     SlackMessageRequested,
@@ -90,7 +91,7 @@ from tanuki.schema.events.bot import (
     BotUpdated,
     TurnDelivery,
 )
-from tanuki.schema.events.tanuki import TanukiStarted
+from tanuki.schema.events.tanuki import HookFailed, TanukiStarted
 from tanuki.schema.permission import ArgumentRule, Decision
 from tanuki.schema.subscription import SubscriptionCreate
 from tanuki.schema.turn import TurnInput
@@ -99,6 +100,7 @@ from tanuki.tools.base import Tool, ToolContext
 TIMESTAMP_HEADER = "X-Slack-Request-Timestamp"
 SIGNATURE_HEADER = "X-Slack-Signature"
 BODY_LIMIT = 1024 * 1024
+POST_REQUESTED = "post_requested"
 TYPING_REFRESH = timedelta(seconds=90)
 TYPING_REFRESHES = 20
 DOWNLOAD_TIMEOUT = 60
@@ -200,6 +202,7 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
         SlackMessageReceived,
         SlackMessagePosted,
         SlackMessageRequested,
+        SlackMessageFailed,
         SlackReactionChanged,
         SlackFileShared,
         SlackAppInstalled,
@@ -436,7 +439,7 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
                 delay=TYPING_REFRESH,
             )
 
-    @hook(SlackMessageRequested, name="post_requested", external_write=True)
+    @hook(SlackMessageRequested, name=POST_REQUESTED, external_write=True)
     async def post_requested(
         self, event: SlackMessageRequested, context: HookContext, messenger: SlackMessengerDep
     ) -> None:
@@ -448,6 +451,25 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
             text=event.text,
             initiator_user_id=event.initiator_user_id,
         )
+
+    @hook(
+        HookFailed,
+        name="record_lost_message",
+        when=lambda event: event.hook == f"{PLUGIN_NAME}.{POST_REQUESTED}",
+    )
+    async def record_lost_message(self, event: HookFailed, context: HookContext) -> None:
+        request = await context.store.get_event(db=context.db, event_id=event.event_id)
+
+        if isinstance(request, SlackMessageRequested):
+            await context.events.emit(
+                event=SlackMessageFailed(
+                    bot_id=request.bot_id,
+                    team_id=request.team_id,
+                    channel_id=request.channel_id,
+                    thread_ts=request.thread_ts,
+                    uncertain=event.operation_id is not None,
+                )
+            )
 
     async def _origin(self, event: BotTurnRequested, context: HookContext) -> SlackMessageReceived:
         origin = await context.store.get_event(db=context.db, event_id=event.origin_event_id)

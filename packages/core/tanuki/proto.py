@@ -26,6 +26,7 @@ from tanuki.schema.connection import (
 )
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.bot import (
+    BotReplyFailed,
     BotTurnCompleted,
     BotTurnFailed,
     BotTurnRequested,
@@ -130,6 +131,9 @@ class ReplyProtocol[Origin: Event](Protocol):
 
     @abstractmethod
     async def apologise(self, turn: BotTurnFailed, origin: Origin) -> None: ...
+
+    @abstractmethod
+    async def report_undelivered(self, turn: BotReplyFailed, origin: Origin) -> None: ...
 
     @abstractmethod
     async def mark_hop_limit(self, turn: BotTurnSkipped, origin: Origin) -> None: ...

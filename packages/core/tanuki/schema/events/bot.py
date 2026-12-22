@@ -155,6 +155,17 @@ class BotTurnEvent(BotEvent):
     delivery: TurnDelivery
     initiator_user_id: UUID | None = None
 
+    def undelivered(self, uncertain: bool) -> BotReplyFailed:
+        return BotReplyFailed(
+            bot_id=self.bot_id,
+            origin_event_id=self.origin_event_id,
+            origin_plugin=self.origin_plugin,
+            conversation_key=self.conversation_key,
+            delivery=self.delivery,
+            initiator_user_id=self.initiator_user_id,
+            uncertain=uncertain,
+        )
+
 
 class BotTurnRequested(BotTurnEvent):
     type: ClassVar[str] = "bot.turn.requested"
@@ -253,6 +264,13 @@ class BotTurnFailed(BotTurnEvent):
     usage: TurnUsage | None = None
 
     reason: str
+
+
+class BotReplyFailed(BotTurnEvent):
+    type: ClassVar[str] = "bot.reply.failed"
+    trigger_fields: ClassVar[tuple[str, ...]] = ("origin_plugin", "uncertain")
+
+    uncertain: bool
 
 
 type TurnOutcome = BotTurnCompleted | BotTurnSkipped | BotTurnFailed

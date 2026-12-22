@@ -1,4 +1,4 @@
-lazy from tanuki.errors.base import HttpError, PermanentError, TanukiError
+lazy from tanuki.errors.base import HttpError, PermanentError, TanukiError, UnwrittenError
 lazy from tanuki.errors.hook import HookWaitingError
 lazy from tanuki.errors.workspace import WorkspaceFileError
 lazy from tanuki.lib.context import PluginContext
@@ -56,6 +56,7 @@ lazy from tanuki.schema.base import Schema
 lazy from tanuki.schema.connection import BotConnectionVersion
 lazy from tanuki.schema.events.base import BotEvent, Conversational, Event, ReplyReaction
 lazy from tanuki.schema.events.bot import (
+    BotReplyFailed,
     BotTurnCompleted,
     BotTurnFailed,
     BotTurnRequested,
@@ -93,6 +94,7 @@ __all__ = [
     "BotEvent",
     "BotRegistryDep",
     "BotRegistryProtocol",
+    "BotReplyFailed",
     "BotTurnCompleted",
     "BotTurnFailed",
     "BotTurnRequested",
@@ -158,6 +160,7 @@ __all__ = [
     "TurnInput",
     "TurnSkipReason",
     "TurnSource",
+    "UnwrittenError",
     "UsableBot",
     "User",
     "VerifiedIdentity",

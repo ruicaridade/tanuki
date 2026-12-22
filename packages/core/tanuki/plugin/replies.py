@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 from contextlib import AbstractAsyncContextManager
-from typing import TYPE_CHECKING, ClassVar, override
+from datetime import timedelta
+from typing import ClassVar, override
 
 from tanuki.errors.hook import HookDefinitionError, ReplyOriginError
 from tanuki.lib.engine.hooks import Hook, HookContext, HookDeclaration, Trigger
@@ -8,6 +9,7 @@ from tanuki.plugin.base import Plugin
 from tanuki.proto import ReplyProtocol
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import (
+    BotReplyFailed,
     BotTurnCompleted,
     BotTurnEvent,
     BotTurnFailed,
@@ -15,10 +17,11 @@ from tanuki.schema.events.bot import (
     TurnDelivery,
     TurnSkipReason,
 )
+from tanuki.schema.events.tanuki import HookFailed
 from tanuki.schema.workflow import WorkflowReceiptMixin
 
-if TYPE_CHECKING:
-    pass
+REPLY_HOOKS = ("post_reply", "apologise")
+REPORT_DELAY = timedelta(minutes=1)
 
 
 class ReplyChannel[Origin: Event](Plugin, ABC):
@@ -41,7 +44,15 @@ class ReplyChannel[Origin: Event](Plugin, ABC):
                 reason=TurnSkipReason.HOP_LIMIT,
                 external_write=False,
             ),
+            HookDeclaration(
+                trigger=Trigger(event_type=HookFailed, when=self.lost_reply),
+                hook=Hook(name=f"{self.name}.record_lost_reply", run=self._record_lost_reply),
+            ),
+            self._reply(name="report_undelivered", outcome=BotReplyFailed),
         ]
+
+    def lost_reply(self, event: Event) -> bool:
+        return isinstance(event, HookFailed) and event.hook in {f"{self.name}.{name}" for name in REPLY_HOOKS}
 
     def answers(self, event: Event) -> bool:
         return (
@@ -68,6 +79,19 @@ class ReplyChannel[Origin: Event](Plugin, ABC):
             hook=Hook(name=f"{self.name}.{name}", run=self._deliver, external_write=external_write),
         )
 
+    async def _record_lost_reply(self, event: Event, context: HookContext) -> None:
+        if not isinstance(event, HookFailed):
+            raise HookDefinitionError(f"{event.type} isn't a failed hook")
+
+        turn = await context.store.get_event(db=context.db, event_id=event.event_id)
+
+        if not isinstance(turn, BotTurnEvent) or (isinstance(turn, BotTurnCompleted) and turn.silent):
+            return
+
+        await context.events.emit(
+            event=turn.undelivered(uncertain=event.operation_id is not None), delay=REPORT_DELAY
+        )
+
     async def _deliver(self, event: Event, context: HookContext) -> None:
         if not isinstance(event, BotTurnEvent):
             raise HookDefinitionError(f"{event.type} isn't a turn outcome")
@@ -82,6 +106,8 @@ class ReplyChannel[Origin: Event](Plugin, ABC):
                     await replies.post_reply(turn=event, origin=origin)
                 case BotTurnFailed():
                     await replies.apologise(turn=event, origin=origin)
+                case BotReplyFailed():
+                    await replies.report_undelivered(turn=event, origin=origin)
                 case BotTurnSkipped(reason=TurnSkipReason.ACCESS_DENIED):
                     await replies.refuse_access(turn=event, origin=origin)
                 case BotTurnSkipped(reason=TurnSkipReason.HOP_LIMIT):

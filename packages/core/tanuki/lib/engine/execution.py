@@ -1,6 +1,7 @@
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import AsyncGenerator, Sequence
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
 from typing import ClassVar, Final
 from uuid import UUID, uuid4
@@ -9,7 +10,7 @@ from dbos import DBOS, AsyncSQLAlchemyDatasource, DBOSClient
 from opentelemetry.trace import SpanKind
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.errors.base import PermanentError
+from tanuki.errors.base import PermanentError, UnwrittenError
 from tanuki.errors.hook import (
     HookRegistrationError,
     HookWaitingError,
@@ -20,7 +21,7 @@ from tanuki.lib.clock import utc_now
 from tanuki.lib.context import TanukiContext
 from tanuki.lib.engine.checkpoints import Journal
 from tanuki.lib.engine.events import EventSink
-from tanuki.lib.engine.hooks import HookContext, Schedule
+from tanuki.lib.engine.hooks import Hook, HookContext, Schedule
 from tanuki.lib.engine.queue import MATCHES, PARALLEL, RUN_HOOK, SERIAL
 from tanuki.lib.engine.schedules import FIRE
 from tanuki.lib.tracing import event_span
@@ -128,7 +129,7 @@ class Execution:
                 if (
                     delay is None
                     or isinstance(error, PermanentError)
-                    or (hook is not None and hook.external_write)
+                    or (hook is not None and hook.external_write and not isinstance(error, UnwrittenError))
                 ):
                     await self.datasource.run_tx_step_async(
                         {"name": "tanuki.fail", "isolation_level": ISOLATION},
@@ -244,7 +245,6 @@ class Execution:
             raise MissingEventError(str(event_id))
 
         events = EventSink(db=db, store=store, cause=event)
-        operation_id = None
         if hook.external_write:
             bot_id = event.acting_bot_id
             if bot_id is not None:
@@ -253,13 +253,6 @@ class Execution:
                     await events.emit(event=OperationBlocked(bot_id=bot_id, hook=hook_name))
                     await records.delete_pending_hook(db=db, event_id=event_id, hook=hook_name)
                     return
-
-            operation_id = uuid4()
-            async with self.tanuki.session_factory.begin() as reservation:
-                if not await records.update_pending_hook_operation(
-                    db=reservation, event_id=event_id, hook=hook.name, operation_id=operation_id
-                ):
-                    raise UncertainOperationError(hook.name)
 
         with event_span(
             name=hook.name,
@@ -272,20 +265,43 @@ class Execution:
             span.set_attribute("tanuki.event.correlation_id", str(event.chain_id))
             span.set_attribute("tanuki.hook.attempt", attempt)
 
-            await hook.run(
-                event,
-                HookContext(
-                    db=db,
-                    event=event,
-                    final_attempt=final_attempt,
-                    store=store,
-                    journal=journal,
-                    operation_id=operation_id,
-                    events=events,
-                ),
-            )
+            async with self._reserve(hook=hook, event_id=event_id) as operation_id:
+                await hook.run(
+                    event,
+                    HookContext(
+                        db=db,
+                        event=event,
+                        final_attempt=final_attempt,
+                        store=store,
+                        journal=journal,
+                        operation_id=operation_id,
+                        events=events,
+                    ),
+                )
 
         await records.delete_pending_hook(db=db, event_id=event_id, hook=hook_name)
+
+    @asynccontextmanager
+    async def _reserve(self, hook: Hook, event_id: UUID) -> AsyncGenerator[UUID | None]:
+        if not hook.external_write:
+            yield None
+            return
+
+        operation_id = uuid4()
+        async with self.tanuki.session_factory.begin() as db:
+            if not await records.update_pending_hook_operation(
+                db=db, event_id=event_id, hook=hook.name, operation_id=operation_id
+            ):
+                raise UncertainOperationError(hook.name)
+
+        try:
+            yield operation_id
+        except UnwrittenError:
+            async with self.tanuki.session_factory.begin() as db:
+                await records.delete_pending_hook_operation(
+                    db=db, event_id=event_id, hook=hook.name, operation_id=operation_id
+                )
+            raise
 
     async def finish_legacy(self, event_id: UUID, hook: str) -> None:
         db = self.datasource.sql_session()
