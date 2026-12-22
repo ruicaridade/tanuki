@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from fastapi import status
 
 from tanuki.errors.base import HttpError, TanukiError
@@ -13,6 +15,12 @@ class HookRegistrationError(TanukiError):
 
 class MissingEventError(TanukiError):
     pass
+
+
+class ReplyOriginError(TanukiError):
+    def __init__(self, origin_event_id: UUID) -> None:
+        super().__init__(f"the event {origin_event_id} that started this turn can't be replied to")
+        self.origin_event_id = origin_event_id
 
 
 class UncertainOperationError(TanukiError):

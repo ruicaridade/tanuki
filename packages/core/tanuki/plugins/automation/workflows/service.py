@@ -8,7 +8,7 @@ from tanuki.errors.subscription import SubscriptionNotFoundError, SubscriptionRe
 from tanuki.lib.clock import utc_now
 from tanuki.lib.events import EventSink
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
-from tanuki.lib.plugin import WorkflowAction
+from tanuki.lib.plugin import ReplyChannel, WorkflowAction
 from tanuki.lib.registry import PluginRegistry
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
@@ -421,7 +421,7 @@ class WorkflowService(WorkflowProtocol):
         if (
             replies
             and graph.children(step_id=replies[0].id)
-            and (not observer or observer.reply_receipt is None)
+            and (not isinstance(observer, ReplyChannel) or observer.reply_receipt is None)
         ):
             raise InvalidWorkflowError()
         if graph.code_steps and (

@@ -4,7 +4,7 @@ from uuid import UUID
 from tanuki.lib.clock import utc_now
 from tanuki.lib.hooks import HookContext
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
-from tanuki.lib.plugin import Observer, WorkflowAction
+from tanuki.lib.plugin import ReplyChannel, WorkflowAction
 from tanuki.lib.registry import PluginRegistry
 from tanuki.models.subscription import Subscription
 from tanuki.plugins.automation.workflows import queries, results, triggers
@@ -264,8 +264,8 @@ async def _finish_reply(
             event=StepSkipped(key=output.key(event_type=StepSkipped.type), step=output, bot_id=event.bot_id)
         )
         return
-    observer = plugins.plugins.get(event.origin_plugin or "")
-    if isinstance(observer, Observer) and observer.reply_receipt is None:
+    channel = plugins.plugins.get(event.origin_plugin or "")
+    if isinstance(channel, ReplyChannel) and channel.reply_receipt is None:
         await results.complete(context=context, step=output, bot_id=event.bot_id)
 
 
@@ -474,13 +474,13 @@ async def deliver(
 async def _reply_step(
     event: WorkflowReceiptMixin, request: BotTurnCompleted, context: HookContext, plugins: PluginRegistry
 ) -> WorkflowStepRun | None:
-    observer = plugins.plugins.get(request.origin_plugin or "")
+    channel = plugins.plugins.get(request.origin_plugin or "")
     if (
         request.delivery != TurnDelivery.ORIGIN
         or request.silent
         or request.bot_id != event.bot_id
-        or not isinstance(observer, Observer)
-        or observer.reply_receipt is not type(event)
+        or not isinstance(channel, ReplyChannel)
+        or channel.reply_receipt is not type(event)
     ):
         return None
     location = await _locate(event=request, context=context)

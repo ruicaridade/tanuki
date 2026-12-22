@@ -200,7 +200,6 @@ class GoogleDrivePlugin(
     action_label = "Create Google Doc"
     title_label = "Document title"
     target_hint = "Paste a Google Drive folder link or ID. Each run creates a new document."
-    supports_origin_delivery: ClassVar[bool] = False
     supports_external_delivery: ClassVar[bool] = True
     schedules: ClassVar[tuple[Schedule, ...]] = (
         Schedule(name=SYNC, cron="0 0 * * * *"),

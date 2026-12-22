@@ -1,4 +1,4 @@
-from tanuki.lib.plugin import WorkflowAction
+from tanuki.lib.plugin import ReplyChannel, WorkflowAction
 from tanuki.lib.registry import PluginRegistry
 from tanuki.plugins.automation.workflows import triggers as signals
 from tanuki.plugins.automation.workflows.schema import (
@@ -19,8 +19,8 @@ def capabilities(*, registry: PluginRegistry, admin: bool) -> WorkflowCapabiliti
             event_type=item.event_type,
             plugin=item.plugin,
             fields=item.fields,
-            reply=observer.supports_origin_delivery,
-            reply_result=observer.reply_receipt is not None,
+            reply=isinstance(observer, ReplyChannel),
+            reply_result=isinstance(observer, ReplyChannel) and observer.reply_receipt is not None,
             external_delivery=observer.supports_external_delivery,
             requires_connection=item.plugin in registry.integrations,
         )

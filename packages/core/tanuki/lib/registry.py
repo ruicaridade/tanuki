@@ -13,6 +13,7 @@ from tanuki.lib.plugin import (
     Observer,
     Plugin,
     PluginTurn,
+    ReplyChannel,
     RuntimePlugin,
     SandboxPlugin,
     TurnSource,
@@ -59,7 +60,7 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
 
         receipts = (
             plugin.delivery_receipt if isinstance(plugin, WorkflowAction) else None,
-            plugin.reply_receipt if isinstance(plugin, Observer) else None,
+            plugin.reply_receipt if isinstance(plugin, ReplyChannel) else None,
         )
         if any(receipt is not None and receipt not in plugin.events for receipt in receipts):
             raise PluginRegistrationError(f"plugin {plugin.name!r} must register its workflow receipts")

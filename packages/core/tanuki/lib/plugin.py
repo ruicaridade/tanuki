@@ -12,15 +12,24 @@ from pydantic import BaseModel, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.connection import ConnectionCheckError
+from tanuki.errors.hook import HookDefinitionError, ReplyOriginError
 from tanuki.errors.plugin import PayloadTooLargeError
-from tanuki.lib.hooks import Hooks, Schedule
+from tanuki.lib.hooks import Binding, Hook, HookContext, Hooks, Schedule, Trigger
 from tanuki.lib.models import ModelChoice
 from tanuki.lib.skill_workspace import SkillLibrary
 from tanuki.models.bot import Bot
-from tanuki.proto import SupportsCommands
+from tanuki.proto import ReplyProtocol, SupportsCommands
 from tanuki.schema.access import TurnInitiator
 from tanuki.schema.connection import ConnectionTypeListItem, JsonObject, UnsealedConnection
 from tanuki.schema.events.base import Event
+from tanuki.schema.events.bot import (
+    BotTurnCompleted,
+    BotTurnEvent,
+    BotTurnFailed,
+    BotTurnSkipped,
+    TurnDelivery,
+    TurnSkipReason,
+)
 from tanuki.schema.harness import HarnessMessage, HarnessResult
 from tanuki.schema.identity import VerifiedIdentity
 from tanuki.schema.mcp import McpResult
@@ -225,11 +234,75 @@ class Observer(Plugin, ABC):
     async def related_event(self, events: EventSink, event: Event, bot: Bot) -> Event | None:
         return None
 
-    supports_origin_delivery: ClassVar[bool] = True
+    @abstractmethod
+    async def can_observe(self, db: AsyncSession, bot: Bot, draft: SubscriptionCreate) -> str | None: ...
+
+
+class ReplyChannel[Origin: Event](Plugin, ABC):
+    reply_origin: type[Origin]
     reply_receipt: ClassVar[type[WorkflowReceiptMixin] | None] = None
 
     @abstractmethod
-    async def can_observe(self, db: AsyncSession, bot: Bot, draft: SubscriptionCreate) -> str | None: ...
+    def replies(self, context: HookContext) -> AbstractAsyncContextManager[ReplyProtocol[Origin]]: ...
+
+    @override
+    def bindings(self) -> list[Binding]:
+        return [
+            *super().bindings(),
+            self._reply(name="post_reply", outcome=BotTurnCompleted),
+            self._reply(name="apologise", outcome=BotTurnFailed),
+            self._reply(name="refuse_access", outcome=BotTurnSkipped, reason=TurnSkipReason.ACCESS_DENIED),
+            self._reply(
+                name="mark_hop_limit",
+                outcome=BotTurnSkipped,
+                reason=TurnSkipReason.HOP_LIMIT,
+                external_write=False,
+            ),
+        ]
+
+    def answers(self, event: Event) -> bool:
+        return (
+            isinstance(event, BotTurnEvent)
+            and event.origin_plugin == self.name
+            and event.delivery is TurnDelivery.ORIGIN
+        )
+
+    def _reply(
+        self,
+        *,
+        name: str,
+        outcome: type[BotTurnEvent],
+        reason: TurnSkipReason | None = None,
+        external_write: bool = True,
+    ) -> Binding:
+        def answered(event: Event) -> bool:
+            return self.answers(event=event) and (
+                reason is None or (isinstance(event, BotTurnSkipped) and event.reason is reason)
+            )
+
+        return Binding(
+            trigger=Trigger(event_type=outcome, when=answered),
+            hook=Hook(name=f"{self.name}.{name}", run=self._deliver, external_write=external_write),
+        )
+
+    async def _deliver(self, event: Event, context: HookContext) -> None:
+        if not isinstance(event, BotTurnEvent):
+            raise HookDefinitionError(f"{event.type} isn't a turn outcome")
+
+        origin = await context.store.get_event(db=context.db, event_id=event.origin_event_id)
+        if not isinstance(origin, self.reply_origin):
+            raise ReplyOriginError(origin_event_id=event.origin_event_id)
+
+        async with self.replies(context=context) as replies:
+            match event:
+                case BotTurnCompleted():
+                    await replies.post_reply(turn=event, origin=origin)
+                case BotTurnFailed():
+                    await replies.apologise(turn=event, origin=origin)
+                case BotTurnSkipped(reason=TurnSkipReason.ACCESS_DENIED):
+                    await replies.refuse_access(turn=event, origin=origin)
+                case BotTurnSkipped(reason=TurnSkipReason.HOP_LIMIT):
+                    await replies.mark_hop_limit(turn=event, origin=origin)
 
 
 class SandboxPlugin(Plugin, ABC):

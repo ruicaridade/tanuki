@@ -58,6 +58,7 @@ Skill paths are relative to the repository root.
 - Keep cloud dependencies in optional extras of the package that uses them. Core plugins register worker pools and model IDs. Put harnesses, model clients, execution environments and bot workspaces in Runtime.
 - A capability a bot uses through tools is a plugin. Its `turn` context manager yields a `PluginTurn` with tools, instructions and skill directories. It reads `PluginTurn.messages` after the yield and releases its resources on exit. Only bot building, profiles and subscriptions stay core tools.
 - A service bots act in under their own identity, such as GitHub, Sentry or Google Drive, is an `IntegrationPlugin`. Admins store its credentials as named connections, one per level of access, and assign a bot at most one per plugin; the plugin declares the credential, connection-settings and bot-settings schemas, and its `integrate` replaces `turn`, runs only for connected bots and receives the connection unsealed. Keep connection credentials in Core. Never send them to workers or chat.
+- A plugin that answers where an event came from is a `ReplyChannel`. It names its origin event in `reply_origin` and yields a `ReplyProtocol` from `replies`; Core binds the outcome hooks. Never write a hook that posts a turn's reply. Subscriptions with `delivery: origin` are refused for any other plugin.
 - Ingress goes through `POST /events/<plugin>` to the plugin's `EventSource.receive`, which only verifies and parses. Other routes go under `/plugins/<name>`.
 
 ## Tools

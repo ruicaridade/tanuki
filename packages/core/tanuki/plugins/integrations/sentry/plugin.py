@@ -67,7 +67,6 @@ class SentryPlugin(
         SentryIssueRegressed,
     )
     supports_external_delivery: ClassVar[bool] = True
-    supports_origin_delivery: ClassVar[bool] = False
     credential_model = SentryCredential
     settings_model = SentrySettings
     bot_settings_model = SentryBotSettings

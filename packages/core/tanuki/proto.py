@@ -26,7 +26,13 @@ from tanuki.schema.connection import (
     UnsealedConnection,
 )
 from tanuki.schema.events.base import Conversational, Event
-from tanuki.schema.events.bot import BotTurnCompleted, BotTurnRequested, TurnOutcome
+from tanuki.schema.events.bot import (
+    BotTurnCompleted,
+    BotTurnFailed,
+    BotTurnRequested,
+    BotTurnSkipped,
+    TurnOutcome,
+)
 from tanuki.schema.events.tanuki import HookFailed, HookFailureResolved, HookRetryRequested
 from tanuki.schema.health import HealthReport
 from tanuki.schema.identity import UserDetail, VerifiedIdentity
@@ -182,6 +188,20 @@ class BotTurnProtocol(Protocol):
     async def take_turn(
         self, context: ToolContext, system_context: str | None, text: str, steer: Steer, journal: TurnJournal
     ) -> TurnReply: ...
+
+
+class ReplyProtocol[Origin: Event](Protocol):
+    @abstractmethod
+    async def post_reply(self, turn: BotTurnCompleted, origin: Origin) -> None: ...
+
+    @abstractmethod
+    async def apologise(self, turn: BotTurnFailed, origin: Origin) -> None: ...
+
+    @abstractmethod
+    async def mark_hop_limit(self, turn: BotTurnSkipped, origin: Origin) -> None: ...
+
+    @abstractmethod
+    async def refuse_access(self, turn: BotTurnSkipped, origin: Origin) -> None: ...
 
 
 class HealthProtocol(Protocol):

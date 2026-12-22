@@ -20,6 +20,12 @@ A [RuntimePlugin](../lib/plugin.py) registers model choices and dispatches turns
 
 Core stores the returned state with its runtime name and harness type. Start a new session to switch runtimes.
 
+## Replying to events
+
+A plugin whose events can carry a reply combines `Observer` with [ReplyChannel](../lib/plugin.py). Set `reply_origin` to the event that starts a conversation and yield a `ReplyProtocol` from `replies`. Core decides when to post an answer, apologise, refuse access or mark a hop limit, loads the origin event and calls the matching method. Set `reply_receipt` when posting emits an event that confirms delivery. A subscription to any other event must use `delivery: none`, so an answer can never disappear.
+
+[SlackReplies](integrations/slack/replies.py) is the reference implementation.
+
 ## Tool permissions
 
 Plugin tools start **denied**. A plugin can request access and suggest a default. Only a bot owner can grant access in **Permissions**. The tab reads the same catalog as Core and shows connected integrations. Replacing a connection, changing its credentials or updating the assignment invalidates its grants. Review and grant the tools again after a change.

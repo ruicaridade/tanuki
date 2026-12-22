@@ -33,6 +33,7 @@ from tanuki.lib.plugin import (
     Ingress,
     Observer,
     PluginTurn,
+    ReplyChannel,
     SubscriptionRule,
     ToolBinding,
     TurnSource,
@@ -52,7 +53,6 @@ from tanuki.plugins.integrations.slack.errors import (
     SlackOriginMissingError,
 )
 from tanuki.plugins.integrations.slack.events import (
-    DIRECT_CHANNEL,
     PLUGIN_NAME,
     SlackAppCreated,
     SlackAppDeleted,
@@ -78,6 +78,7 @@ from tanuki.plugins.integrations.slack.proto import (
     SlackMessengerProtocol,
     SlackWorkspaceProtocol,
 )
+from tanuki.plugins.integrations.slack.replies import SlackReplies
 from tanuki.plugins.integrations.slack.router import create_router, management_router
 from tanuki.plugins.integrations.slack.schema import (
     USABLE_APP_STATUSES,
@@ -94,14 +95,9 @@ from tanuki.schema.events.bot import (
     TURN_OUTCOMES,
     BotAvatarChanged,
     BotDeleted,
-    BotTurnCompleted,
-    BotTurnEvent,
-    BotTurnFailed,
     BotTurnRequested,
-    BotTurnSkipped,
     BotUpdated,
     TurnDelivery,
-    TurnSkipReason,
 )
 from tanuki.schema.events.tanuki import TanukiStarted
 from tanuki.schema.permission import ArgumentRule, Decision
@@ -114,10 +110,6 @@ SIGNATURE_HEADER = "X-Slack-Signature"
 BODY_LIMIT = 1024 * 1024
 TYPING_REFRESH = timedelta(seconds=90)
 TYPING_REFRESHES = 20
-FAILURE_REPLY = "Sorry, I couldn't answer that. Something went wrong on my side."
-HOP_LIMIT_REACTION = "octagonal_sign"
-ACCESS_REPLY = "You don't have access to {name} yet. Ask {owners} to share it with you."
-ACCESS_ADMINS = "a Tanuki admin"
 DOWNLOAD_TIMEOUT = 60
 
 templates = template_environment(directory=Path(__file__).resolve().parent / "prompts")
@@ -126,10 +118,6 @@ ATTACHMENTS_TEMPLATE = templates.get_template("attachments.md.j2")
 
 def _slack_app(event: SlackAppRequested) -> str:
     return slack_app_key(slack_app_id=event.slack_app_id)
-
-
-def _answers_slack(event: BotTurnEvent) -> bool:
-    return event.origin_plugin == PLUGIN_NAME and event.delivery is TurnDelivery.ORIGIN
 
 
 async def get_slack(
@@ -173,6 +161,10 @@ async def get_turn_tools(
     return intake, [SlackTool(messenger=messenger), SlackAppTool(registry=bots, access=access, apps=apps)]
 
 
+async def get_replies(messenger: SlackMessengerDep, bots: BotRegistryDep) -> SlackReplies:
+    return SlackReplies(messenger=messenger, bots=bots)
+
+
 MESSAGE = next(item for item in SlackTool.permissions if item.name == "send_slack_message")
 
 
@@ -188,12 +180,13 @@ async def message_binding(db: AsyncSession, bot: Bot) -> ToolBinding:
     )
 
 
-class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination):
+class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyChannel[SlackMessageReceived]):
     permissions = (
         *SlackAppTool.permissions,
         *SlackTool.permissions,
     )
     delivery_receipt = SlackMessagePosted
+    reply_origin = SlackMessageReceived
     reply_receipt = SlackMessagePosted
     target_hint: ClassVar[str] = (
         "Paste an app.slack.com/client link or T…/C… with an optional /thread timestamp. "
@@ -403,7 +396,15 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination):
     ) -> None:
         await slack.forget_installation(app_id=event.app_id)
 
-    @hook(BotTurnRequested, name="show_typing", when=_answers_slack)
+    @override
+    def replies(self, context: HookContext) -> AbstractAsyncContextManager[SlackReplies]:
+        return inject(provider=get_replies, runtime=self.runtime, events=context.events)
+
+    @hook(
+        BotTurnRequested,
+        name="show_typing",
+        when=lambda event: event.origin_plugin == PLUGIN_NAME and event.delivery is TurnDelivery.ORIGIN,
+    )
     async def show_typing(
         self, event: BotTurnRequested, context: HookContext, slack: SlackMessengerDep
     ) -> None:
@@ -460,95 +461,6 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination):
                 delay=TYPING_REFRESH,
             )
 
-    @hook(BotTurnCompleted, name="post_reply", external_write=True, when=_answers_slack)
-    async def post_reply(
-        self, event: BotTurnCompleted, context: HookContext, slack: SlackMessengerDep
-    ) -> None:
-        origin = await self._origin(event=event, context=context)
-
-        if event.silent:
-            await self._clear_typing(slack=slack, event=event, origin=origin)
-            return
-
-        await slack.post_message(
-            bot_id=event.bot_id,
-            team_id=origin.team_id,
-            channel_id=origin.channel_id,
-            thread_ts=origin.thread_root,
-            text=event.text,
-            initiator_user_id=event.initiator_user_id,
-            reply_to_request_id=event.causation_id,
-        )
-
-    @hook(BotTurnFailed, name="apologise", external_write=True, when=_answers_slack)
-    async def apologise(self, event: BotTurnFailed, context: HookContext, slack: SlackMessengerDep) -> None:
-        origin = await self._origin(event=event, context=context)
-        await slack.post_message(
-            bot_id=event.bot_id,
-            team_id=origin.team_id,
-            channel_id=origin.channel_id,
-            thread_ts=origin.thread_root,
-            text=FAILURE_REPLY,
-            initiator_user_id=event.initiator_user_id,
-        )
-
-    @hook(
-        BotTurnSkipped,
-        name="mark_hop_limit",
-        when=lambda event: _answers_slack(event) and event.reason is TurnSkipReason.HOP_LIMIT,
-    )
-    async def mark_hop_limit(
-        self, event: BotTurnSkipped, context: HookContext, slack: SlackMessengerDep
-    ) -> None:
-        origin = await self._origin(event=event, context=context)
-        await self._clear_typing(slack=slack, event=event, origin=origin)
-        await slack.add_reaction(
-            bot_id=event.bot_id,
-            team_id=origin.team_id,
-            channel_id=origin.channel_id,
-            ts=origin.ts,
-            name=HOP_LIMIT_REACTION,
-        )
-
-    @hook(
-        BotTurnSkipped,
-        name="refuse_access",
-        external_write=True,
-        when=lambda event: _answers_slack(event) and event.reason is TurnSkipReason.ACCESS_DENIED,
-    )
-    async def refuse_access(
-        self, event: BotTurnSkipped, context: HookContext, slack: SlackMessengerDep, bots: BotRegistryDep
-    ) -> None:
-        origin = await self._origin(event=event, context=context)
-        bot = await bots.find_bot(bot_id=event.bot_id)
-
-        if bot is None or origin.user_id is None:
-            return
-
-        text = ACCESS_REPLY.format(
-            name=bot.display_name,
-            owners=" or ".join(event.owner_emails) if event.owner_emails else ACCESS_ADMINS,
-        )
-
-        if origin.channel_type == DIRECT_CHANNEL:
-            await slack.post_message(
-                bot_id=event.bot_id,
-                team_id=origin.team_id,
-                channel_id=origin.channel_id,
-                thread_ts=origin.thread_root,
-                text=text,
-            )
-            return
-
-        await slack.post_ephemeral(
-            bot_id=event.bot_id,
-            team_id=origin.team_id,
-            channel_id=origin.channel_id,
-            user_id=origin.user_id,
-            thread_ts=origin.thread_root,
-            text=text,
-        )
-
     @hook(SlackMessageRequested, name="post_requested", external_write=True)
     async def post_requested(
         self, event: SlackMessageRequested, context: HookContext, slack: SlackMessengerDep
@@ -562,21 +474,10 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination):
             initiator_user_id=event.initiator_user_id,
         )
 
-    async def _origin(self, event: BotTurnEvent, context: HookContext) -> SlackMessageReceived:
+    async def _origin(self, event: BotTurnRequested, context: HookContext) -> SlackMessageReceived:
         origin = await context.store.get_event(db=context.db, event_id=event.origin_event_id)
 
         if not isinstance(origin, SlackMessageReceived):
             raise SlackOriginMissingError(origin_event_id=event.origin_event_id)
 
         return origin
-
-    async def _clear_typing(
-        self, slack: SlackMessengerProtocol, event: BotTurnEvent, origin: SlackMessageReceived
-    ) -> None:
-        if origin.thread_root is not None:
-            await slack.clear_typing(
-                bot_id=event.bot_id,
-                team_id=origin.team_id,
-                channel_id=origin.channel_id,
-                thread_ts=origin.thread_root,
-            )

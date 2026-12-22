@@ -43,7 +43,6 @@ class SchedulesPlugin(Observer, TurnSource):
         ScheduleCheckRequested,
         TimerReviewRequested,
     )
-    supports_origin_delivery: ClassVar[bool] = False
     supports_external_delivery: ClassVar[bool] = True
 
     def _schedules(self, db: AsyncSession) -> AbstractAsyncContextManager[WorkflowScheduleProtocol]:
