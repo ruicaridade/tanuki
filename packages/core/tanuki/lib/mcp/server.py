@@ -1,25 +1,25 @@
-import base64
-import json
 from collections.abc import Mapping
 
-from mcp.types import ImageContent, TextContent
 from pydantic import TypeAdapter, ValidationError
 
 from tanuki.errors.base import TanukiError
 from tanuki.errors.control import ApprovalPendingError, ControlStoppedError
 from tanuki.errors.tool import GatewayError
 from tanuki.lib.engine.checkpoints import Journal
+from tanuki.lib.mcp.executor import ToolExecutor, explain, failure
 from tanuki.lib.policy.control import TurnControl
 from tanuki.lib.policy.governance import authorize
-from tanuki.lib.policy.tool_executor import ToolExecutor
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.connection import JsonObject
+from tanuki.schema.events.bot import ToolOutcome
 from tanuki.schema.mcp import McpCall, McpError, McpRequest, McpResponse, McpResult
 from tanuki.schema.permission import Decision
 from tanuki.tools.toolbox import BoundTool
 
 PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26")
 ARGUMENTS = TypeAdapter(JsonObject)
+DENIED = "Arguments denied by tool policy"
+UNAVAILABLE = "Upstream tool unavailable"
 
 
 def handshake(message: McpRequest) -> McpResponse | None:
@@ -40,18 +40,6 @@ def handshake(message: McpRequest) -> McpResponse | None:
     return None
 
 
-def failure(message: str) -> McpResult:
-    return McpResult(is_error=True, content=[TextContent(type="text", text=message)])
-
-
-def _error(error: Exception) -> str | None:
-    if isinstance(error, (ControlStoppedError, ApprovalPendingError, GatewayError)):
-        return None
-    if isinstance(error, (TanukiError, ValidationError)):
-        return failure(message="Invalid arguments or tool execution failed").model_dump_json()
-    return None
-
-
 async def respond(
     request: McpRequest,
     tools: Mapping[str, BoundTool],
@@ -69,91 +57,73 @@ async def respond(
         call = McpCall.model_validate(request.params)
     except ValidationError:
         return McpResponse(id=request.id, error=McpError(code=-32602, message="Invalid parameters"))
-    selected = tools.get(call.name)
-    if selected is None or journal is None:
+
+    tool = tools.get(call.name)
+
+    if tool is None or journal is None:
         return McpResponse(id=request.id, error=McpError(code=-32602, message="Unknown tool"))
 
-    permission = selected.permission
-    requirements = selected.requirements
-    arguments: JsonObject = {**call.arguments, **requirements.enforced, **permission.enforced}
+    call_id = (call.meta.call_id if call.meta else None) or str(request.id)
+    result = await _run(tool=tool, call=call, call_id=call_id, journal=journal, control=control)
+    return McpResponse(id=request.id, result=result)
 
-    async def invoke() -> McpResult:
-        return await _invoke(selected=selected, arguments=arguments)
+
+async def _run(
+    tool: BoundTool, call: McpCall, call_id: str, journal: Journal, control: TurnControl | None
+) -> McpResult:
+    executor = ToolExecutor(tool=tool, journal=journal, control=control)
 
     try:
-        await _require_access(selected=selected)
-
-        if requirements.input_model is not None:
-            arguments = ARGUMENTS.validate_json(
-                requirements.input_model.model_validate(arguments, strict=True).model_dump_json(
-                    by_alias=True, exclude_none=True
-                )
-            )
+        await _require_access(tool=tool)
+        arguments = _arguments(tool=tool, call=call)
         decision = await authorize(
-            requirements=requirements,
-            origin=selected.context.origin,
+            requirements=tool.requirements,
+            origin=tool.context.origin,
             db=journal.db,
-            bot_id=selected.context.bot.id,
-            plugin=selected.plugin,
-            binding=selected.binding,
-            permission=permission,
+            bot_id=tool.context.bot.id,
+            plugin=tool.plugin,
+            binding=tool.binding,
+            permission=tool.permission,
             arguments=arguments,
         )
-        if decision == Decision.DENY or (decision == Decision.APPROVAL and control is None):
-            return McpResponse(id=request.id, result=failure(message="Arguments denied by tool policy"))
 
-        result = await ToolExecutor(journal=journal, control=control).execute(
-            name=call.name,
-            call_id=(call.meta.call_id if call.meta else None) or str(request.id),
-            arguments=json.dumps(arguments, sort_keys=True),
-            external_write=permission.external_write,
-            require_approval=decision == Decision.APPROVAL,
-            invoke=invoke,
-            encode=lambda result: result.model_dump_json(),
-            decode=McpResult.model_validate_json,
-            failure=_error,
+        if decision == Decision.DENY or (decision == Decision.APPROVAL and control is None):
+            await executor.report(outcome=ToolOutcome.REFUSED)
+            return failure(message=DENIED)
+
+        return await executor.execute(
+            call_id=call_id, arguments=arguments, require_approval=decision == Decision.APPROVAL
         )
     except ControlStoppedError, ApprovalPendingError:
         raise
     except GatewayError:
-        if permission.external_write:
+        if tool.permission.external_write:
             raise
-        result = failure(message="Upstream tool unavailable")
+
+        await executor.report(outcome=ToolOutcome.FAILED)
+        return failure(message=UNAVAILABLE)
     except (TanukiError, ValidationError) as error:
-        saved = _error(error=error)
-        if saved is None:
-            raise
-        result = McpResult.model_validate_json(saved)
-
-    return McpResponse(id=request.id, result=result)
+        await executor.report(outcome=ToolOutcome.REFUSED)
+        return explain(error=error)
 
 
-async def _invoke(selected: BoundTool, arguments: JsonObject) -> McpResult:
-    requirements = selected.requirements
-    value = await selected.run(arguments=arguments)
-    if isinstance(value, McpResult):
-        if not value.is_error and requirements.receipt is not None:
-            try:
-                event = requirements.receipt(arguments, value)
-                await selected.context.events.emit(event=event)
-            except Exception as error:
-                raise GatewayError("Could not record upstream result") from error
-        return value
-    if isinstance(value, str):
-        return McpResult(content=[TextContent(type="text", text=value)])
-    return McpResult(
-        content=[
-            ImageContent(type="image", mime_type=value.media_type, data=base64.b64encode(value.data).decode())
-        ]
-    )
+def _arguments(tool: BoundTool, call: McpCall) -> JsonObject:
+    requirements = tool.requirements
+    arguments: JsonObject = {**call.arguments, **requirements.enforced, **tool.permission.enforced}
+
+    if requirements.input_model is None:
+        return arguments
+
+    parsed = requirements.input_model.model_validate(arguments, strict=True)
+    return ARGUMENTS.validate_json(parsed.model_dump_json(by_alias=True, exclude_none=True))
 
 
-async def _require_access(selected: BoundTool) -> None:
-    if selected.permission.level is BotAccessLevel.USE:
+async def _require_access(tool: BoundTool) -> None:
+    if tool.permission.level is BotAccessLevel.USE:
         return
-    if not selected.context.participants:
+
+    if not tool.context.participants:
         raise ControlStoppedError("A participant is required")
-    for user_id in selected.context.participants:
-        await selected.access.require(
-            bot=selected.context.bot, user_id=user_id, level=selected.permission.level
-        )
+
+    for user_id in tool.context.participants:
+        await tool.access.require(bot=tool.context.bot, user_id=user_id, level=tool.permission.level)

@@ -44,7 +44,7 @@ from tanuki.schema.connection import (
 )
 from tanuki.schema.control import ApprovalDetail, ApprovalUpdate, ControlUpdate
 from tanuki.schema.error import ErrorDetail
-from tanuki.schema.events.control import ApprovalDecided, ControlUpdated
+from tanuki.schema.events.control import ApprovalDecided, ControlUpdated, approval_key
 from tanuki.schema.identity import UserEmail
 from tanuki.schema.permission import Decision, PermissionDetail, PermissionUpdate, PluginGrant
 from tanuki.schema.skill import (
@@ -545,6 +545,7 @@ async def _decide(
     if not item:
         raise ApprovalUnavailableError()
     await control.update_approval(db=db, item=item, user_id=user_id, approved=approved)
+    requested = await events.store.find_event(db=db, key=approval_key(approval_id=item.id))
     await events.emit(
         event=ApprovalDecided(
             bot_id=bot_id,
@@ -552,6 +553,8 @@ async def _decide(
             approval_id=item.id,
             approved=approved,
             workflow_id=item.workflow_id,
+            causation_id=None if requested is None else requested.id,
+            correlation_id=None if requested is None else requested.chain_id,
         )
     )
     return ApprovalDetail.model_validate(item, from_attributes=True)

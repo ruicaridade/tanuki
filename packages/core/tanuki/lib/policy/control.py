@@ -10,7 +10,7 @@ from tanuki.lib.engine.events import EventSink
 from tanuki.models.control import BotControl, RequestCharge
 from tanuki.queries import control
 from tanuki.schema.events.bot import BotTurnRequested
-from tanuki.schema.events.control import ApprovalRequested
+from tanuki.schema.events.control import ApprovalRequested, approval_key
 
 
 class TurnControl:
@@ -69,7 +69,9 @@ class TurnControl:
                 expires_at=utc_now() + timedelta(days=1),
             )
             await self.events.emit(
-                event=ApprovalRequested(bot_id=item.bot_id, approval_id=item.id, tool=tool)
+                event=ApprovalRequested(
+                    key=approval_key(approval_id=item.id), bot_id=item.bot_id, approval_id=item.id, tool=tool
+                )
             )
 
         if (
