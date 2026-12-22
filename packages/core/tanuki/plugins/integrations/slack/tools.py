@@ -55,7 +55,7 @@ class SlackTool(Tool):
     )
     async def send_slack_file(self, context: ToolContext, upload: SlackFileCreate) -> SlackFileSharedDetail:
         return await self.messenger.share_file(
-            bot=context.bot, origin=context.origin, workspace=context.workspace, upload=upload
+            bot=context.bot, origin=context.origin, workspace=context.files, upload=upload
         )
 
 

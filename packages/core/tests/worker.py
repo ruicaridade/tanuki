@@ -101,7 +101,7 @@ class Provider(RemoteHarness):
 
     async def serve_assignments(self, client: httpx2.AsyncClient) -> None:
         registration = Registration(
-            version=3,
+            version=4,
             worker=uuid7(),
             runtime=self.name,
             harness=self.worker_harness,

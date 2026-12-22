@@ -111,6 +111,7 @@ class BotTurnService:
                     for source in [*(item.skill_library for item in opened.turns), library]
                     if source is not None
                 ],
+                prepare=[item.prepare for item in opened.turns if item.prepare is not None],
             )
 
             await journal.commit()

@@ -103,7 +103,7 @@ class SlackIntakeProtocol(Protocol):
 
     @abstractmethod
     async def save_attachments(
-        self, bot: Bot, message: SlackMessageReceived, workspace: WorkspaceFiles | None
+        self, bot: Bot, message: SlackMessageReceived, workspace: WorkspaceFiles
     ) -> list[SlackUnsavedFile]: ...
 
     @abstractmethod
@@ -153,7 +153,7 @@ class SlackMessengerProtocol(Protocol):
 
     @abstractmethod
     async def share_file(
-        self, bot: Bot, origin: Event | None, workspace: WorkspaceFiles | None, upload: SlackFileCreate
+        self, bot: Bot, origin: Event | None, workspace: WorkspaceFiles, upload: SlackFileCreate
     ) -> SlackFileSharedDetail: ...
 
 

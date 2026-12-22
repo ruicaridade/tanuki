@@ -17,6 +17,7 @@ from tanuki.errors.plugin import PayloadTooLargeError
 from tanuki.lib.hooks import Binding, Hook, HookContext, Hooks, Schedule, Trigger
 from tanuki.lib.models import ModelChoice
 from tanuki.lib.skill_workspace import SkillLibrary
+from tanuki.lib.turn_workspace import PrepareWorkspace
 from tanuki.models.bot import Bot
 from tanuki.proto import ReplyProtocol, SupportsCommands
 from tanuki.schema.access import TurnInitiator
@@ -104,6 +105,7 @@ class PluginTurn:
     environment: dict[str, str] = field(default_factory=dict)
     secrets: dict[str, str] = field(default_factory=dict, repr=False)
     messages: list[HarnessMessage] = field(default_factory=list)
+    prepare: PrepareWorkspace | None = None
 
 
 @dataclass(frozen=True, kw_only=True)

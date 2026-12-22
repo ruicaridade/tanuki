@@ -9,6 +9,7 @@ from tanuki_protocol.turns import HarnessResult, Schema, TurnUsage
 
 type HarnessKind = Literal["pydantic-ai", "claude", "codex"]
 CALL_ID_META = "tanuki/callId"
+FILE_TOOLS = frozenset({"read", "write", "edit", "shell"})
 RuntimeName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
 DEFAULT_RUNTIME_NAMES: dict[HarnessKind, str] = {
     "pydantic-ai": "bedrock",
@@ -24,7 +25,7 @@ class BotThinking(StrEnum):
 
 class Registration(Schema):
     placement: Placement = Placement()
-    version: Literal[3]
+    version: Literal[4]
     worker: UUID
     runtime: RuntimeName
     harness: HarnessKind
@@ -34,7 +35,7 @@ class Registration(Schema):
 class Assignment(Schema):
     skills: dict[str, str] = Field(default_factory=dict, repr=False)
     placement: Placement = Placement()
-    version: Literal[3] = 3
+    version: Literal[4] = 4
     runtime: RuntimeName
     execution: UUID
     lease: str = Field(repr=False)
@@ -47,6 +48,7 @@ class Assignment(Schema):
     thinking: BotThinking
     builtin_tools: frozenset[str]
     isolated: bool
+    workspace: bool = False
     output_schema: dict[str, JsonValue] | None
     timeout: float = Field(gt=0)
     request_limit: int = Field(gt=0)
@@ -54,6 +56,7 @@ class Assignment(Schema):
 
 type RuntimeEventKind = Literal[
     "started",
+    "ready",
     "steer",
     "request",
     "usage.updated",
@@ -86,3 +89,17 @@ class RuntimeEvent(Schema):
 class Receipt(Schema):
     sequence: int
     steering: list[str] = Field(default_factory=list)
+    instructions: str | None = None
+
+
+class FileRequest(Schema):
+    identifier: UUID
+    operation: Literal["read", "write"]
+    path: str
+    limit: int = Field(gt=0)
+    replace: bool = True
+
+
+class FileOutcome(Schema):
+    identifier: UUID
+    error: str | None = None

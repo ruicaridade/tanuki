@@ -1,11 +1,10 @@
 import re
 import unicodedata
+from collections.abc import Sequence
 from pathlib import PurePosixPath
 
-from tanuki.plugins.integrations.slack.errors import SlackFileError
 from tanuki.plugins.integrations.slack.events import SlackAttachment
 from tanuki.plugins.integrations.slack.schema import SlackFile
-from tanuki.proto import WorkspaceFiles
 
 FILE_LIMIT = 25 * 1024 * 1024
 ATTACHMENTS_DIRECTORY = "attachments"
@@ -43,6 +42,10 @@ def read_attachments(ts: str, files: list[SlackFile]) -> list[SlackAttachment]:
     return attachments
 
 
+def pending_attachments(files: Sequence[SlackAttachment]) -> list[tuple[int, SlackAttachment]]:
+    return [(number, file) for number, file in enumerate(files, start=1) if file.path is not None]
+
+
 def download_url(file: SlackFile) -> str | None:
     return file.url_private_download or file.url_private
 
@@ -58,64 +61,6 @@ def skip_reason(file: SlackFile) -> str | None:
         return f"it's larger than the {describe_size(size=FILE_LIMIT)} limit"
 
     return None
-
-
-async def write_file(workspace: WorkspaceFiles, path: str, data: bytes) -> None:
-    contained = await contain(workspace=workspace, path=path)
-
-    try:
-        await workspace.write_bytes(path=contained, data=data)
-    except (workspace.error, OSError) as error:
-        raise SlackFileError(reason=f"couldn't write {path!r} in your workspace: {error}") from error
-
-
-async def read_file(workspace: WorkspaceFiles, path: str, limit: int) -> bytes:
-    contained = await contain(workspace=workspace, path=path)
-
-    try:
-        entry = await workspace.stat(path=contained)
-    except (workspace.error, OSError) as error:
-        raise SlackFileError(reason=f"couldn't find {path!r} in your workspace: {error}") from error
-
-    if entry.is_dir:
-        raise SlackFileError(reason=f"{path!r} is a folder; share one file at a time")
-
-    if entry.size is not None and entry.size > limit:
-        raise SlackFileError(reason=f"{path!r} is larger than the {describe_size(size=limit)} limit")
-
-    try:
-        data = await workspace.read_bytes(path=contained)
-    except (workspace.error, OSError) as error:
-        raise SlackFileError(reason=f"couldn't read {path!r} from your workspace: {error}") from error
-
-    if len(data) > limit:
-        raise SlackFileError(reason=f"{path!r} is larger than the {describe_size(size=limit)} limit")
-
-    return data
-
-
-async def contain(workspace: WorkspaceFiles, path: str) -> str:
-    paths = workspace.paths
-    parts = path.replace(paths.sep, "/").split("/")
-
-    if paths.isabs(path) or paths.splitdrive(path)[0] or ".." in parts:
-        raise SlackFileError(
-            reason=f"{path!r} must be a path inside your workspace, without '..' or a leading '/'"
-        )
-
-    try:
-        root = await workspace.realpath(path=await workspace.working_dir())
-        target = await workspace.realpath(path=await workspace.resolve(path))
-    except (workspace.error, OSError) as error:
-        raise SlackFileError(reason=f"couldn't follow {path!r} in your workspace: {error}") from error
-
-    inside = paths.normcase(target)
-    outer = paths.normcase(root)
-
-    if inside == outer or not inside.startswith(outer.rstrip(paths.sep) + paths.sep):
-        raise SlackFileError(reason=f"{path!r} leads outside your workspace")
-
-    return target
 
 
 def describe_size(size: int) -> str:

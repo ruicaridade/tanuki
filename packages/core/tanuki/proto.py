@@ -73,73 +73,12 @@ class SupportsCommands(Protocol):
     ) -> Awaitable[CommandOutput]: ...
 
 
-class WorkspacePaths(Protocol):
-    @property
-    @abstractmethod
-    def sep(self) -> str: ...
-
-    @abstractmethod
-    def normcase(self, path: str, /) -> str: ...
-
-    @abstractmethod
-    def isabs(self, path: str, /) -> bool: ...
-
-    @abstractmethod
-    def splitdrive(self, path: str, /) -> tuple[str, str]: ...
-
-    @abstractmethod
-    def join(self, path: str, /, *paths: str) -> str: ...
-
-
-class WorkspaceEntry(Protocol):
-    @property
-    @abstractmethod
-    def name(self) -> str: ...
-
-    @property
-    @abstractmethod
-    def size(self) -> int | None: ...
-
-    @property
-    @abstractmethod
-    def is_dir(self) -> bool: ...
-
-
 class WorkspaceFiles(Protocol):
-    @property
     @abstractmethod
-    def paths(self) -> WorkspacePaths: ...
-
-    @property
-    @abstractmethod
-    def error(self) -> type[Exception]: ...
+    async def read(self, path: str, limit: int) -> bytes: ...
 
     @abstractmethod
-    async def working_dir(self) -> str: ...
-
-    @abstractmethod
-    async def resolve(self, path: str, *, base: str | None = None) -> str: ...
-
-    @abstractmethod
-    async def realpath(self, path: str) -> str: ...
-
-    @abstractmethod
-    async def stat(self, path: str) -> WorkspaceEntry: ...
-
-    @abstractmethod
-    async def read_bytes(self, path: str) -> bytes: ...
-
-    @abstractmethod
-    async def write_bytes(self, path: str, data: bytes) -> None: ...
-
-    @abstractmethod
-    async def read_text(self, path: str) -> str: ...
-
-    @abstractmethod
-    async def write_text(self, path: str, content: str) -> None: ...
-
-    @abstractmethod
-    async def exists(self, path: str) -> bool: ...
+    async def write(self, path: str, data: bytes) -> None: ...
 
 
 class EventMatchProtocol(Protocol):

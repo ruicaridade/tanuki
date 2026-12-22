@@ -53,6 +53,12 @@ A plugin whose events can carry a reply combines `Observer` with [ReplyChannel](
 - A [WorkflowMaintainer](../lib/plugin.py) checks a workflow or schedule before it goes live. Register at most one. [Maintenance](automation/maintenance/README.md) is the bundled one.
 - When a hook moves to another plugin, list the old owner in `previous_names` so queued work still finds it.
 
+## Using the workspace
+
+The workspace belongs to the worker. A tool marked `requires_workspace=True` calls `context.files.read(path=..., limit=...)` and `context.files.write(path=..., data=...)`. Core asks the worker that holds the turn. The worker keeps every path inside the bot's workspace. A failure raises `WorkspaceFileError`. Bots without a file or shell tool have no workspace, and Core omits these tools for them.
+
+To put files in place before the model starts, set `PluginTurn.prepare` to a function that receives the workspace. It can return instructions, such as which files could not be saved. When a turn resumes, `prepare` runs again and keeps files that already exist. The [Slack plugin](integrations/slack/plugin.py) saves message attachments this way.
+
 ## Tool permissions
 
 Plugin tools start **denied**. A plugin can request access and suggest a default. Only a bot owner can grant access in **Permissions**. The tab reads the same catalog as Core and shows connected integrations. Replacing a connection, changing its credentials or updating the assignment invalidates its grants. Review and grant the tools again after a change.
@@ -109,7 +115,7 @@ Prefer the official MCP tool when the upstream identity, scope and result fit. U
 | [Google Drive](https://developers.google.com/workspace/guides/mcp-server-tools) | File operations overlap. Check service-account support and shared drive scope before switching. | Drive restrictions, watches, change events and document processing. |
 | [AWS](https://docs.aws.amazon.com/agent-toolkit/latest/userguide/mcp-server.html) | An IAM-authenticated server could provide API operations. The existing plugin only assumes roles. | Role selection and credential lifetime. Remote shells receive no STS credentials from Core. |
 
-The browser plugin manages a browser session. Automation, memory and skills operate on Tanuki state. None of these plugins supplies an upstream MCP server. Tools that require file access in Core, including Slack file sharing, Drive file transfers and skill file copies, are omitted when the workspace belongs to a remote worker.
+The browser plugin manages a browser session. Automation, memory and skills operate on Tanuki state. None of these plugins supplies an upstream MCP server.
 
 ## Usage reporting
 

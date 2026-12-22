@@ -1,6 +1,7 @@
 import asyncio
 import secrets
 from collections import deque
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -22,6 +23,7 @@ from tanuki.lib.mcp import respond
 from tanuki.lib.models import ModelChoice
 from tanuki.lib.plugin import RuntimePlugin
 from tanuki.lib.state import Database, EventSinkDep
+from tanuki.plugins.harnesses.remote.files import FILE_LIMIT, WorkerFiles
 from tanuki.plugins.harnesses.remote.schema import (
     Completion,
     Progress,
@@ -38,6 +40,8 @@ from tanuki_protocol.isolation import IsolationPolicy, Placement
 from tanuki_protocol.runtime import (
     DEFAULT_RUNTIME_NAMES,
     Assignment,
+    FileOutcome,
+    FileRequest,
     HarnessKind,
     Receipt,
     Registration,
@@ -73,6 +77,7 @@ class Job:
     requests: asyncio.Queue[Exchange | None] = field(default_factory=lambda: asyncio.Queue(maxsize=32))
     receipts: dict[int, tuple[bytes, Receipt]] = field(default_factory=dict)
     calls: dict[str | int, tuple[McpRequest, McpResponse]] = field(default_factory=dict)
+    files: WorkerFiles = field(default_factory=WorkerFiles)
 
 
 def authorized(request: Request, token: str) -> bool:
@@ -164,6 +169,16 @@ class RemoteHarness(RuntimePlugin):
             response_model=McpResponse,
             response_model_exclude_none=True,
         )
+        router.add_api_route(
+            "/{execution}/files", self.next_file, methods=["POST"], response_model=FileRequest
+        )
+        router.add_api_route("/{execution}/files/{identifier}", self.send_file, methods=["GET"])
+        router.add_api_route(
+            "/{execution}/files/{identifier}",
+            self.receive_file,
+            methods=["PUT"],
+            max_body_size=FILE_LIMIT,
+        )
         router.add_api_route("/workers", self.workers_list, methods=["GET"])
         router.add_api_route(
             "/workers/{identifier}", self.update_worker, methods=["PATCH"], response_model=None
@@ -212,6 +227,7 @@ class RemoteHarness(RuntimePlugin):
             for job in self.jobs.values():
                 if job.worker == identifier:
                     job.token = secrets.token_urlsafe(32)
+                    job.files.close()
                     if job.approval is not None:
                         job.approval.set()
                     if not job.requests.full():
@@ -286,9 +302,42 @@ class RemoteHarness(RuntimePlugin):
     async def mcp(self, request: Request, execution: UUID, message: McpRequest) -> Reply:
         return await self.forward(request=request, execution=execution, message=message)
 
-    async def forward(self, request: Request, execution: UUID, message: Message) -> Reply:
+    async def next_file(
+        self, request: Request, execution: UUID, outcome: FileOutcome | None = None
+    ) -> FileRequest | Response:
+        job = self.leased(request=request, execution=execution)
+        if job is None:
+            return Response(status_code=401)
+        return await job.files.next_request(outcome=outcome) or Response(status_code=204)
+
+    async def send_file(self, request: Request, execution: UUID, identifier: UUID) -> Response:
+        job = self.leased(request=request, execution=execution)
+        if job is None:
+            return Response(status_code=401)
+        transfer = job.files.find(identifier=identifier)
+        if transfer is None or transfer.request.operation != "write":
+            return Response(status_code=404)
+        return Response(content=transfer.content, media_type="application/octet-stream")
+
+    async def receive_file(self, request: Request, execution: UUID, identifier: UUID) -> Response:
+        job = self.leased(request=request, execution=execution)
+        if job is None:
+            return Response(status_code=401)
+        transfer = job.files.find(identifier=identifier)
+        if transfer is None or transfer.request.operation != "read":
+            return Response(status_code=404)
+        content = await request.body()
+        if not transfer.answer.done():
+            transfer.answer.set_result(content)
+        return Response(status_code=204)
+
+    def leased(self, request: Request, execution: UUID) -> Job | None:
         job = self.jobs.get(execution)
-        if job is None or not authorized(request=request, token=job.token):
+        return job if job is not None and authorized(request=request, token=job.token) else None
+
+    async def forward(self, request: Request, execution: UUID, message: Message) -> Reply:
+        job = self.leased(request=request, execution=execution)
+        if job is None:
             return Response(status_code=401)
         future = asyncio.Future[Reply]()
         try:
@@ -351,13 +400,15 @@ class RemoteHarness(RuntimePlugin):
             async with deadline:
                 await job.ready.wait()
                 await self.assign(job=job, step=step)
-                return await self.serve(job=job, step=step)
+                with self.workspace(job=job):
+                    return await self.serve(job=job, step=step)
         except TimeoutError as error:
             if job.worker is None or not deadline.expired():
                 raise
             raise HarnessRequestError("The turn exceeded its time limit") from error
         finally:
             del self.jobs[identifier]
+            job.files.close()
             self.settled.set()
             if not job.assignment.done():
                 job.assignment.set_result(None)
@@ -365,6 +416,10 @@ class RemoteHarness(RuntimePlugin):
                 pending = job.requests.get_nowait()
                 if pending is not None:
                     pending.reply.set_result(Response(status_code=410))
+
+    def workspace(self, job: Job) -> AbstractContextManager[None]:
+        workspace = job.turn.context.workspace
+        return nullcontext() if workspace is None else workspace.attach(files=job.files)
 
     async def assign(self, job: Job, step: str) -> None:
         turn = job.turn
@@ -394,6 +449,7 @@ class RemoteHarness(RuntimePlugin):
             thinking=turn.context.bot.config.thinking,
             builtin_tools=frozenset() if turn.isolated else frozenset(turn.context.bot.config.builtin_tools),
             isolated=turn.isolated,
+            workspace=turn.context.workspace is not None,
             output_schema=turn.output_type.model_json_schema() if turn.output_type else None,
             timeout=self.limit(turn=turn),
             placement=job.placement,
@@ -489,8 +545,17 @@ class RemoteHarness(RuntimePlugin):
         steer = job.turn.steer
         return Receipt(
             sequence=message.sequence,
+            instructions=await self.prepare(job=job) if message.kind == "ready" else None,
             steering=list(await steer()) if message.kind == "steer" and steer else [],
         )
+
+    async def prepare(self, job: Job) -> str | None:
+        job.files.replace = job.state is None
+        try:
+            notes = [await prepare(job.files) for prepare in job.turn.prepare]
+        finally:
+            job.files.replace = True
+        return "\n\n".join(note for note in notes if note is not None) or None
 
     async def tool(self, job: Job, message: McpRequest) -> McpResponse | Response:
         if message.id is None:

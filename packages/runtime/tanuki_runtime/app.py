@@ -130,7 +130,7 @@ class RuntimeWorker:
         self.settings = settings
         self.runtime = runtime
         self.registration = Registration(
-            version=3,
+            version=4,
             placement=settings.placement,
             worker=uuid4(),
             runtime=settings.name or DEFAULT_RUNTIME_NAMES[settings.harness],

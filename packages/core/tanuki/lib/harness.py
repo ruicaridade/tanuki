@@ -10,6 +10,7 @@ from tanuki.lib.control import TurnControl
 from tanuki.lib.model_catalog import CatalogEntry
 from tanuki.lib.skill_workspace import SkillLibrary
 from tanuki.lib.steering import Steer
+from tanuki.lib.turn_workspace import PrepareWorkspace
 from tanuki.schema.base import Schema
 from tanuki.schema.turn import TurnUsage
 from tanuki.tools.base import ToolContext
@@ -33,6 +34,7 @@ class HarnessTurn:
     tools: Sequence[BoundTool] = ()
     skills: Sequence[Path] = ()
     libraries: Sequence[SkillLibrary] = ()
+    prepare: Sequence[PrepareWorkspace] = ()
 
     fresh: list[TurnUsage] = field(default_factory=list, init=False, repr=False)
     restored: list[TurnUsage] = field(default_factory=list, init=False, repr=False)

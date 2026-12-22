@@ -85,7 +85,7 @@ class GoogleDriveParseError(TanukiError):
         self.reason = reason
 
 
-class GoogleDriveWorkspaceError(TanukiError):
+class GoogleDriveConversionError(TanukiError):
     pass
 
 

@@ -8,7 +8,9 @@ from uuid import UUID
 from pydantic import BaseModel, TypeAdapter
 
 from tanuki.errors.tool import ToolDefinitionError
+from tanuki.errors.workspace import WorkspaceMissingError
 from tanuki.lib.events import EventSink
+from tanuki.lib.turn_workspace import TurnWorkspace
 from tanuki.models.bot import Bot
 from tanuki.proto import WorkspaceFiles
 from tanuki.schema.access import BotAccessLevel
@@ -56,8 +58,15 @@ class ToolContext:
     origin_plugin: str | None
     connected: frozenset[str]
     events: EventSink
-    workspace: WorkspaceFiles | None = None
+    workspace: TurnWorkspace | None = None
     operation_id: UUID | None = None
+
+    @property
+    def files(self) -> WorkspaceFiles:
+        if self.workspace is None:
+            raise WorkspaceMissingError()
+
+        return self.workspace
 
     @property
     def speaker_user_id(self) -> UUID | None:

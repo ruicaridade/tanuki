@@ -1,6 +1,6 @@
 import logging
 import re
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import timedelta
 from pathlib import Path
@@ -69,6 +69,7 @@ from tanuki.plugins.integrations.slack.events import (
     SlackWorkspaceRemovalRequested,
     SlackWorkspaceRemoved,
 )
+from tanuki.plugins.integrations.slack.files import pending_attachments
 from tanuki.plugins.integrations.slack.proto import (
     SlackAppProtocol,
     SlackAppSyncProtocol,
@@ -83,10 +84,12 @@ from tanuki.plugins.integrations.slack.schema import (
     SlackChallengeDetail,
     SlackEventCallback,
     SlackMessageCreate,
+    SlackUnsavedFile,
     SlackUrlVerification,
 )
 from tanuki.plugins.integrations.slack.service import SlackService, slack_app_key
 from tanuki.plugins.integrations.slack.tools import SlackAppTool, SlackTool
+from tanuki.proto import WorkspaceFiles
 from tanuki.schema.access import TurnInitiator
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import (
@@ -111,6 +114,7 @@ TYPING_REFRESHES = 20
 DOWNLOAD_TIMEOUT = 60
 
 templates = template_environment(directory=Path(__file__).resolve().parent / "prompts")
+NO_WORKSPACE = "you have no workspace to save files in"
 ATTACHMENTS_TEMPLATE = templates.get_template("attachments.md.j2")
 
 
@@ -165,6 +169,10 @@ async def get_replies(messenger: SlackMessengerDep, bots: BotRegistryDep) -> Sla
 
 
 MESSAGE = next(item for item in SlackTool.permissions if item.name == "send_slack_message")
+
+
+def describe_unsaved(unsaved: Sequence[SlackUnsavedFile]) -> str | None:
+    return render(template=ATTACHMENTS_TEMPLATE, unsaved=unsaved) if unsaved else None
 
 
 async def message_binding(db: AsyncSession, bot: Bot) -> ToolBinding:
@@ -284,15 +292,29 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
             tools,
         ):
             origin = context.origin
-            unsaved = (
-                await slack.save_attachments(bot=context.bot, message=origin, workspace=context.workspace)
-                if isinstance(origin, SlackMessageReceived)
-                else []
-            )
+
+            files = origin.files if isinstance(origin, SlackMessageReceived) else []
+
+            async def save_attachments(workspace: WorkspaceFiles) -> str | None:
+                if not isinstance(origin, SlackMessageReceived):
+                    return None
+
+                return describe_unsaved(
+                    unsaved=await slack.save_attachments(bot=context.bot, message=origin, workspace=workspace)
+                )
+
             yield PluginTurn(
+                instructions=describe_unsaved(
+                    unsaved=[
+                        SlackUnsavedFile(number=number, reason=NO_WORKSPACE)
+                        for number, _ in pending_attachments(files=files)
+                    ]
+                )
+                if context.workspace is None
+                else None,
                 bindings={MESSAGE.name: await message_binding(db=db, bot=context.bot)},
                 tools=tools,
-                instructions=render(template=ATTACHMENTS_TEMPLATE, unsaved=unsaved) if unsaved else None,
+                prepare=save_attachments,
             )
 
     def _intake(self, db: AsyncSession) -> AbstractAsyncContextManager[SlackIntakeProtocol]:

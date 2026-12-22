@@ -13,6 +13,7 @@ from slack_sdk.signature import SignatureVerifier
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.secret import SecretUnreadableError
+from tanuki.errors.workspace import WorkspaceFileError
 from tanuki.lib.avatars import avatar_digest, render_avatar
 from tanuki.lib.clock import utc_now
 from tanuki.lib.events import EventSink, EventStore
@@ -64,11 +65,10 @@ from tanuki.plugins.integrations.slack.files import (
     FILE_LIMIT,
     describe_size,
     download_url,
+    pending_attachments,
     read_attachments,
-    read_file,
     safe_name,
     skip_reason,
-    write_file,
 )
 from tanuki.plugins.integrations.slack.models import SlackApp, SlackWorkspace
 from tanuki.plugins.integrations.slack.proto import (
@@ -170,9 +170,8 @@ THREAD_LIMIT = 30
 TEAM_FIELD = "team_id"
 CHANNEL_FIELD = "channel_id"
 SUBSCRIPTION_CREATOR = "slack"
-ATTACHMENT_TIMEOUT = 120
+ATTACHMENT_TIMEOUT = 90
 UPLOAD_TIMEOUT = 120
-NO_WORKSPACE = "you have no workspace to save files in"
 HIDDEN_FILE = "Slack wouldn't share the file's details"
 NO_LINK = "Slack didn't include a download link"
 DOWNLOAD_FAILED = "Slack wouldn't hand the file over"
@@ -674,29 +673,21 @@ class SlackService(
 
     @override
     async def save_attachments(
-        self, bot: Bot, message: SlackMessageReceived, workspace: WorkspaceFiles | None
+        self, bot: Bot, message: SlackMessageReceived, workspace: WorkspaceFiles
     ) -> list[SlackUnsavedFile]:
-        pending = [
-            (number, attachment)
-            for number, attachment in enumerate(message.files, start=1)
-            if attachment.path is not None
-        ]
+        pending = pending_attachments(files=message.files)
 
         if not pending:
             return []
 
-        if workspace is None:
-            return [SlackUnsavedFile(number=number, reason=NO_WORKSPACE) for number, _ in pending]
-
         slack_app = await self._require_app(bot_id=bot.id, team_id=message.team_id)
         token = self._bot_token(slack_app=slack_app)
-        files = workspace
         unsaved: list[SlackUnsavedFile] = []
         finished: set[int] = set()
 
         with anyio.move_on_after(ATTACHMENT_TIMEOUT):
             for number, attachment in pending:
-                reason = await self._save_attachment(token=token, attachment=attachment, files=files)
+                reason = await self._save_attachment(token=token, attachment=attachment, workspace=workspace)
 
                 if reason is not None:
                     logger.warning(
@@ -715,7 +706,7 @@ class SlackService(
         return unsaved
 
     async def _save_attachment(
-        self, token: str, attachment: SlackAttachment, files: WorkspaceFiles
+        self, token: str, attachment: SlackAttachment, workspace: WorkspaceFiles
     ) -> str | None:
         url, path, reason = await self._attachment_source(token=token, attachment=attachment)
 
@@ -731,8 +722,8 @@ class SlackService(
             return DOWNLOAD_FAILED
 
         try:
-            await write_file(workspace=files, path=path, data=data)
-        except SlackFileError:
+            await workspace.write(path=path, data=data)
+        except WorkspaceFileError:
             return WRITE_FAILED
 
         return None
@@ -980,18 +971,15 @@ class SlackService(
 
     @override
     async def share_file(
-        self, bot: Bot, origin: Event | None, workspace: WorkspaceFiles | None, upload: SlackFileCreate
+        self, bot: Bot, origin: Event | None, workspace: WorkspaceFiles, upload: SlackFileCreate
     ) -> SlackFileSharedDetail:
         if not isinstance(origin, SlackMessageReceived):
             raise SlackTargetError(
                 reason="files can only be shared in the Slack conversation you're answering"
             )
 
-        if workspace is None:
-            raise SlackFileError(reason="you have no workspace to share files from")
-
         slack_app = await self._require_app(bot_id=bot.id, team_id=origin.team_id)
-        data = await read_file(workspace=workspace, path=upload.path, limit=FILE_LIMIT)
+        data = await workspace.read(path=upload.path, limit=FILE_LIMIT)
         name = PurePosixPath(upload.path.replace("\\", "/")).name
 
         try:

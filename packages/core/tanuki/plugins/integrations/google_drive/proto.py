@@ -26,9 +26,7 @@ from tanuki.proto import WorkspaceFiles
 
 class GoogleDriveReadProtocol(Protocol):
     @abstractmethod
-    async def edit_word(
-        self, edit: WordEdit, workspace: WorkspaceFiles | None, author: str
-    ) -> WordEditDetail: ...
+    async def edit_word(self, edit: WordEdit, workspace: WorkspaceFiles, author: str) -> WordEditDetail: ...
 
     @abstractmethod
     async def list_drives(self) -> list[GoogleSharedDriveListItem]: ...
@@ -44,7 +42,7 @@ class GoogleDriveReadProtocol(Protocol):
 
     @abstractmethod
     async def download(
-        self, download: GoogleDriveFileDownload, workspace: WorkspaceFiles | None
+        self, download: GoogleDriveFileDownload, workspace: WorkspaceFiles
     ) -> GoogleDriveFileDownloadDetail: ...
 
 
@@ -54,12 +52,12 @@ class GoogleDriveWriteProtocol(Protocol):
 
     @abstractmethod
     async def upload(
-        self, upload: GoogleDriveFileUpload, workspace: WorkspaceFiles | None
+        self, upload: GoogleDriveFileUpload, workspace: WorkspaceFiles
     ) -> GoogleDriveFileListItem: ...
 
     @abstractmethod
     async def update(
-        self, update: GoogleDriveFileUpdate, workspace: WorkspaceFiles | None
+        self, update: GoogleDriveFileUpdate, workspace: WorkspaceFiles
     ) -> GoogleDriveFileListItem: ...
 
     @abstractmethod

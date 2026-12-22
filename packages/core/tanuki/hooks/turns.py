@@ -7,11 +7,14 @@ from tanuki.errors.control import ControlStoppedError
 from tanuki.lib.control import TurnControl
 from tanuki.lib.dependencies import BotRegistryDep, BotTurnDep, SubscriptionDep, TurnInputDep, TurnSteeringDep
 from tanuki.lib.hooks import HookContext, Hooks, hook
+from tanuki.lib.turn_workspace import TurnWorkspace
+from tanuki.models.bot import Bot
 from tanuki.schema.events.api import ApiMessageReceived
 from tanuki.schema.events.bot import TURN_OUTCOMES, BotTurnRequested, TurnSkipReason
 from tanuki.schema.events.control import ApprovalDecided
 from tanuki.schema.events.tanuki import HookFailed
 from tanuki.tools.base import ToolContext
+from tanuki_protocol.runtime import FILE_TOOLS
 
 API_ORIGIN = "api"
 BACKGROUND_PRIORITY = 10
@@ -80,6 +83,7 @@ class TurnHooks(Hooks):
             origin_plugin=event.origin_plugin,
             connected=await subscriptions.connected_plugins(bot=bot),
             events=context.events,
+            workspace=None if event.isolated else _workspace(bot=bot),
         )
         control = TurnControl(db=context.db, events=context.events, request=event)
 
@@ -143,6 +147,10 @@ class TurnHooks(Hooks):
                     speaker_user_id=None,
                 )
             )
+
+
+def _workspace(bot: Bot) -> TurnWorkspace | None:
+    return TurnWorkspace() if FILE_TOOLS.intersection(bot.config.builtin_tools) else None
 
 
 def _session_id(request: BotTurnRequested) -> str:

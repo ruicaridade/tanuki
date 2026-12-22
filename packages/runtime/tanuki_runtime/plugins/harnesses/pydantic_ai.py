@@ -1,6 +1,6 @@
 import json
 from collections.abc import Callable
-from contextlib import AsyncExitStack
+from contextlib import AbstractAsyncContextManager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, override
@@ -33,7 +33,7 @@ from pydantic_ai.messages import ModelMessagesTypeAdapter
 from pydantic_ai.models import Model, ModelRequestContext
 from pydantic_ai.settings import ModelSettings
 from pydantic_ai.usage import RunUsage, UsageLimits
-from pydantic_ai.workspaces import LocalWorkspaceBackend
+from pydantic_ai.workspaces import LocalWorkspaceBackend, WorkspaceBackend
 from pydantic_ai_harness import (
     ClearToolResults,
     FileSystem,
@@ -49,9 +49,11 @@ from tanuki_protocol.isolation import Placement
 from tanuki_protocol.runtime import CALL_ID_META, BotThinking
 from tanuki_protocol.turns import HarnessResult, TurnUsage
 from tanuki_runtime.app import Channel
+from tanuki_runtime.files import share
 from tanuki_runtime.plugins.harnesses.base import PortableHarness
 from tanuki_runtime.plugins.harnesses.transcript import transcript
 from tanuki_runtime.plugins.workspaces.base import WorkspacePlugin
+from tanuki_runtime.plugins.workspaces.files import BackendFiles
 from tanuki_runtime.skills import materialize
 
 type ModelFactory = Callable[[str, BotThinking], tuple[Model, ModelSettings]]
@@ -216,14 +218,24 @@ class PydanticHarness(PortableHarness):
     @override
     async def run(self, channel: Channel) -> HarnessResult:
         job = channel.assignment
-        async with materialize(job=job) as skills:
-            try:
-                return await self.execute(channel=channel, skills=skills)
-            except PERMANENT:
-                await channel.send(kind="failed")
-                raise
+        async with materialize(job=job) as skills, self.open_workspace(channel=channel) as workspace:
+            files = None if workspace is None else BackendFiles(backend=workspace)
+            async with share(channel=channel, files=files) as instructions:
+                try:
+                    return await self.execute(
+                        channel=channel, skills=skills, workspace=workspace, instructions=instructions
+                    )
+                except PERMANENT:
+                    await channel.send(kind="failed")
+                    raise
 
-    async def execute(self, channel: Channel, skills: Path) -> HarnessResult:
+    def open_workspace(self, channel: Channel) -> AbstractAsyncContextManager[WorkspaceBackend | None]:
+        job = channel.assignment
+        return self.workspace.open(session=job.session) if job.workspace else nullcontext()
+
+    async def execute(
+        self, *, channel: Channel, skills: Path, workspace: WorkspaceBackend | None, instructions: str
+    ) -> HarnessResult:
         job = channel.assignment
         model, settings = self.model(job.model, job.thinking)
         resumed = None if job.resume is None else Snapshot.model_validate(job.resume)
@@ -233,11 +245,9 @@ class PydanticHarness(PortableHarness):
             else resumed.messages
         )
         snapshot = resumed or Snapshot(messages=[])
-        needs_workspace = bool(job.builtin_tools.intersection({"read", "write", "edit", "shell"}))
-        instructions = job.instructions
         if job.output_schema is not None:
             instructions += f"\nReturn only JSON conforming to {json.dumps(job.output_schema)}"
-        if resumed is not None and needs_workspace:
+        if resumed is not None and workspace is not None:
             instructions += RESUMED
         items = [] if job.isolated else capabilities(channel=channel)
         root: list[AbstractCapability[None]] = [] if job.isolated else [Steering(channel=channel)]
@@ -266,11 +276,7 @@ class PydanticHarness(PortableHarness):
             ],
             capabilities=items,
         )
-        async with AsyncExitStack() as stack:
-            workspace = None
-            if needs_workspace:
-                workspace = await stack.enter_async_context(self.workspace.open(session=job.session))
-            stack.enter_context(agent.parallel_tool_call_execution_mode(mode="sequential"))
+        with agent.parallel_tool_call_execution_mode(mode="sequential"):
             result = await agent.run(
                 user_prompt=job.text if resumed is None else None,
                 workspace=workspace,
