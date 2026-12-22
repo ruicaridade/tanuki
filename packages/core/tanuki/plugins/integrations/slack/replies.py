@@ -1,7 +1,7 @@
 from typing import override
 
 from tanuki.plugins.integrations.slack.events import DIRECT_CHANNEL, SlackMessageReceived
-from tanuki.plugins.integrations.slack.proto import SlackMessengerProtocol
+from tanuki.plugins.integrations.slack.messenger import SlackMessenger
 from tanuki.proto import BotRegistryProtocol, ReplyProtocol
 from tanuki.schema.events.bot import BotTurnCompleted, BotTurnEvent, BotTurnFailed, BotTurnSkipped
 
@@ -12,7 +12,7 @@ ACCESS_ADMINS = "a Tanuki admin"
 
 
 class SlackReplies(ReplyProtocol[SlackMessageReceived]):
-    def __init__(self, messenger: SlackMessengerProtocol, bots: BotRegistryProtocol) -> None:
+    def __init__(self, messenger: SlackMessenger, bots: BotRegistryProtocol) -> None:
         self.messenger = messenger
         self.bots = bots
 
