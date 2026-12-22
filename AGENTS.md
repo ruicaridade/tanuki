@@ -28,7 +28,8 @@ Skill paths are relative to the repository root.
 - Keep everything async: routes, dependencies, database sessions, model runs and migrations. Never block the event loop; use an async client or library, not a sync one wrapped in a thread. Runtime's Bedrock model runs boto3 in worker threads. Core uses DBOS, whose system database client runs in worker threads and whose `DBOS.launch()` blocks once at startup.
 - Use full words for names and keyword arguments for every call except `self`. Separate validation, setup, work and error handling with blank lines.
 - Exceptions live in `packages/core/tanuki/errors`, one module per feature, and subclass `TanukiError`. Errors that reach HTTP clients subclass `HttpError` and override `status_code` and `detail`; `packages/core/tanuki/routers/errors.py` has the only handler.
-- Parse data that crosses a process boundary (HTTP, WebSocket, model output, environment) into Pydantic models in `packages/core/tanuki/schema`. Never use raw dicts or Any, everything must be typed.
+- Parse data that crosses a process boundary (HTTP, WebSocket, model output, environment) into Pydantic models in `packages/core/tanuki/schema`. Never use raw dicts.
+- Type everything as strictly as possible and avoid `Any` where a stricter type exists. Where none does, such as a library hook that returns any tool's result, use `Any` instead of `object`.
 - Name schemas `<Resource><Role>`: `Create` for creation input, `Update` for full updates, `Patch` for partial updates, `Detail` for one resource out, `ListItem` for list entries, as in `BotCreate` and `BotDetail`.
 
 ## Layers
@@ -39,7 +40,7 @@ Skill paths are relative to the repository root.
 - Name each Protocol for the capability its consumer needs. Declare `@abstractmethod` methods in `packages/core/tanuki/proto.py` or the plugin's own `proto.py`. Implementations inherit their Protocols and mark methods with `@override`.
 - Wire application resources in `Tanuki`, core services in `packages/core/tanuki/lib/dependencies.py` and plugin services in the plugin. Declare each service dependency as `Annotated[CapabilityProtocol, Depends(get_capability)]` and reuse its `Dep` alias in providers, routers and hooks. Use `app.dependency_overrides` to replace a provider across requests and workflows. A router may call a query directly for simple logic.
 - Hooks take `event` and `context` first, followed by their injected dependencies. Use only providers that work without an HTTP request. `packages/core/tanuki/lib/injection.py` resolves them per attempt with the workflow's session and event sink. Keep FastAPI's internal resolver calls there. Only durable data crosses the DBOS queue.
-- Routers commit once at the end. `packages/core/tanuki/lib/execution.py` owns workflow transactions. Ordinary hooks commit in one DBOS transaction step. Turns checkpoint worker results, tool effects and steering decisions. The session transcript, completed event and reaction cleanup commit together. Hooks, tools and services never commit. Queries flush after writing.
+- Routers commit once at the end. `packages/core/tanuki/lib/execution.py` owns workflow transactions. Ordinary hooks commit in one DBOS transaction step. Turns checkpoint harness progress, worker results, tool effects and steering decisions. The session transcript, completed event and reaction cleanup commit together. Hooks, tools and services never commit. Queries flush after writing.
 
 ## Events
 

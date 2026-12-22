@@ -1,7 +1,7 @@
 import logging
 import re
 from datetime import timedelta
-from typing import Literal, override
+from typing import Any, Literal, override
 
 import httpx2
 import jwt
@@ -221,7 +221,7 @@ class GithubApi:
         return response
 
 
-def _hidden(value: object) -> object:
+def _hidden(value: Any) -> Any:
     if not isinstance(value, str | httpx2.URL):
         return value
 

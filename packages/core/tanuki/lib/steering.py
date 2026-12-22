@@ -9,14 +9,17 @@ type Steer = Callable[[], Awaitable[Sequence[str]]]
 
 def checkpoint_steering(steer: Steer, journal: TurnJournal, participants: list[UUID | None]) -> Steer:
     async def poll() -> list[str]:
-        step = journal.next_step(name="steering")
-        saved = journal.recorded.get(step)
+        replayed: list[str] = []
 
-        if saved is not None:
-            decision = SteeringDecision.model_validate_json(saved)
+        while (saved := journal.replay(name="steering")) is not None:
+            decision = SteeringDecision.model_validate_json(journal.recorded[saved])
             participants[:] = decision.participants
-            return decision.texts
+            replayed.extend(decision.texts)
 
+        if replayed:
+            return replayed
+
+        step = journal.next_step(name="steering")
         decision = SteeringDecision(texts=list(await steer()), participants=participants)
         await journal.save(step=step, result=decision.model_dump_json())
         return decision.texts

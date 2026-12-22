@@ -10,7 +10,7 @@ from urllib.parse import urlparse
 from uuid import uuid4
 
 import httpx2
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import Field, JsonValue, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from tanuki_protocol.isolation import Placement
@@ -85,10 +85,13 @@ class Channel:
         self,
         kind: RuntimeEventKind,
         usage: TurnUsage | None = None,
+        checkpoint: JsonValue = None,
         result: HarnessResult | None = None,
     ) -> Receipt:
         async with self.lock:
-            event = RuntimeEvent(kind=kind, usage=usage, result=result, sequence=self.sequence + 1)
+            event = RuntimeEvent(
+                kind=kind, usage=usage, checkpoint=checkpoint, result=result, sequence=self.sequence + 1
+            )
             for delay in (0, 0.25, 1, 2):
                 await asyncio.sleep(delay)
                 try:
@@ -127,7 +130,7 @@ class RuntimeWorker:
         self.settings = settings
         self.runtime = runtime
         self.registration = Registration(
-            version=2,
+            version=3,
             placement=settings.placement,
             worker=uuid4(),
             runtime=settings.name or DEFAULT_RUNTIME_NAMES[settings.harness],
@@ -155,11 +158,9 @@ class RuntimeWorker:
         try:
             async with asyncio.timeout(assignment.timeout):
                 result = await self.runtime.execute(channel=channel)
-        except (Exception, asyncio.CancelledError) as error:
+        except Exception, asyncio.CancelledError:
             with suppress(Exception):
-                await channel.send(
-                    kind="cancelled" if isinstance(error, asyncio.CancelledError) else "failed"
-                )
+                await channel.send(kind="interrupted")
             raise
         await channel.send(kind="completed", result=result)
         return True

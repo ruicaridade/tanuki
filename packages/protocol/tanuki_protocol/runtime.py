@@ -8,6 +8,7 @@ from tanuki_protocol.isolation import Placement
 from tanuki_protocol.turns import HarnessResult, Schema, TurnUsage
 
 type HarnessKind = Literal["pydantic-ai", "claude", "codex"]
+CALL_ID_META = "tanuki/callId"
 RuntimeName = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9_-]{0,62}$")]
 DEFAULT_RUNTIME_NAMES: dict[HarnessKind, str] = {
     "pydantic-ai": "bedrock",
@@ -23,7 +24,7 @@ class BotThinking(StrEnum):
 
 class Registration(Schema):
     placement: Placement = Placement()
-    version: Literal[2]
+    version: Literal[3]
     worker: UUID
     runtime: RuntimeName
     harness: HarnessKind
@@ -33,7 +34,7 @@ class Registration(Schema):
 class Assignment(Schema):
     skills: dict[str, str] = Field(default_factory=dict, repr=False)
     placement: Placement = Placement()
-    version: Literal[2] = 2
+    version: Literal[3] = 3
     runtime: RuntimeName
     execution: UUID
     lease: str = Field(repr=False)
@@ -42,6 +43,7 @@ class Assignment(Schema):
     instructions: str
     text: str
     state: JsonValue
+    resume: JsonValue = None
     thinking: BotThinking
     builtin_tools: frozenset[str]
     isolated: bool
@@ -51,7 +53,15 @@ class Assignment(Schema):
 
 
 type RuntimeEventKind = Literal[
-    "started", "steer", "request", "usage.updated", "heartbeat", "failed", "cancelled", "completed"
+    "started",
+    "steer",
+    "request",
+    "usage.updated",
+    "checkpoint",
+    "heartbeat",
+    "failed",
+    "interrupted",
+    "completed",
 ]
 
 
@@ -59,12 +69,15 @@ class RuntimeEvent(Schema):
     sequence: int = Field(ge=1)
     kind: RuntimeEventKind
     usage: TurnUsage | None = None
+    checkpoint: JsonValue = None
     result: HarnessResult | None = None
 
     @model_validator(mode="after")
     def validate_result(self) -> RuntimeEvent:
         if (self.kind == "usage.updated") != (self.usage is not None):
             raise ValueError("Only usage updates must carry usage")
+        if (self.kind == "checkpoint") != (self.checkpoint is not None):
+            raise ValueError("Only checkpoints must carry harness state")
         if (self.kind == "completed") != (self.result is not None):
             raise ValueError("Only completed events must carry a result")
         return self

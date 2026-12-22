@@ -1,7 +1,7 @@
 import re
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import (
     AfterValidator,
@@ -72,7 +72,7 @@ class DatadogBotSettings(Schema):
     ] = None
 
 
-def _moment(value: object) -> object:
+def _moment(value: Any) -> Any:
     if not isinstance(value, str) or len(value) > MAXIMUM_TIME_LENGTH:
         return value
 

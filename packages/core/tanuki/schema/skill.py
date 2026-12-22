@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, ConfigDict, Field, StringConstraints, field_validator
 
@@ -133,5 +133,5 @@ class SkillMetadata(Schema):
 
     @field_validator("disable_model_invocation", "user_invocable", mode="before")
     @classmethod
-    def normalize_boolean(cls, value: object) -> object:
+    def normalize_boolean(cls, value: Any) -> Any:
         return value.lower() if isinstance(value, str) else value

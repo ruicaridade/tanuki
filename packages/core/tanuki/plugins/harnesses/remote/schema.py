@@ -2,10 +2,11 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import Field, SecretStr
+from pydantic import Field, JsonValue, SecretStr
 
 from tanuki.schema.base import Schema
 from tanuki.schema.harness import HarnessResult
+from tanuki.schema.turn import TurnUsage
 from tanuki_protocol.isolation import Placement
 
 
@@ -17,6 +18,13 @@ class RuntimePool(Schema):
 
 class Completion(Schema):
     result: HarnessResult
+    position: int
+    participants: list[UUID | None]
+
+
+class Progress(Schema):
+    state: JsonValue
+    usage: TurnUsage
     position: int
     participants: list[UUID | None]
 

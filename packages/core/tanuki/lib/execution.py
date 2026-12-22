@@ -40,7 +40,6 @@ SCHEMA = "dbos"
 POLL_INTERVAL = 0.5
 RETRY_DELAYS = (timedelta(seconds=10), timedelta(minutes=1), timedelta(minutes=5))
 LINK_AFTER = timedelta(minutes=1)
-DRAIN_TIMEOUT = timedelta(minutes=9)
 ISOLATION: Final = "READ COMMITTED"
 
 logger = logging.getLogger(__name__)
@@ -98,10 +97,10 @@ class Execution:
             )
 
     @staticmethod
-    async def stop() -> None:
+    async def stop(patience: timedelta) -> None:
         try:
             await asyncio.to_thread(
-                DBOS.destroy, workflow_completion_timeout_sec=int(DRAIN_TIMEOUT.total_seconds())
+                DBOS.destroy, workflow_completion_timeout_sec=int(patience.total_seconds())
             )
         finally:
             Execution.active = None

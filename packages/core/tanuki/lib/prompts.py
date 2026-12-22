@@ -1,4 +1,5 @@
 from pathlib import Path
+from typing import Any
 
 from jinja2 import Environment, FileSystemLoader, StrictUndefined, Template, select_autoescape
 
@@ -15,7 +16,7 @@ def template_environment(directory: Path) -> Environment:
     )
 
 
-def render(template: Template, **context: object) -> str:
+def render(template: Template, **context: Any) -> str:
     return template.render(**context).strip()
 
 

@@ -1,5 +1,5 @@
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Any
 
 from pydantic import Field, model_validator
 
@@ -125,7 +125,7 @@ class BotAvatar(AvatarStyle):
 
     @model_validator(mode="before")
     @classmethod
-    def upgrade_shape(cls, value: object) -> object:
+    def upgrade_shape(cls, value: Any) -> Any:
         if not isinstance(value, dict) or "shape" not in value:
             return value
 

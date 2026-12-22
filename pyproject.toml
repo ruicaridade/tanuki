@@ -21,7 +21,7 @@ select = [
   "A", "ANN", "ASYNC", "B", "C4", "DTZ", "E", "ERA", "F", "FAST", "FIX", "I", "N", "PERF", "PIE",
   "PL", "PTH", "RET", "RUF", "S", "SIM", "T20", "TID", "UP", "W",
 ]
-ignore = ["PLR0913"]
+ignore = ["ANN401", "PLR0913"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["tanuki", "tanuki_protocol", "tanuki_runtime"]
