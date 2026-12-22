@@ -1,5 +1,6 @@
 from typing import ClassVar
 
+from tanuki.plugin import Tool, ToolContext, tool
 from tanuki.plugins.capabilities.memory.schema import (
     PLUGIN_NAME,
     TranscriptExcerpt,
@@ -9,7 +10,6 @@ from tanuki.plugins.capabilities.memory.schema import (
 )
 from tanuki.plugins.capabilities.memory.service import MemoryService
 from tanuki.plugins.capabilities.memory.snapshot import MemoryDescription, MemoryQuery, MemoryResult, describe
-from tanuki.tools.base import Tool, ToolContext, tool
 
 
 class MemoryTool(Tool):

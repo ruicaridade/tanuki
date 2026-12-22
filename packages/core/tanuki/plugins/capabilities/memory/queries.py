@@ -8,10 +8,10 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import load_only
 
+from tanuki.plugin import ReplyReaction
 from tanuki.plugins.capabilities.memory.models import MemoryMessage, MemoryReaction
 from tanuki.plugins.capabilities.memory.schema import TranscriptRole
 from tanuki.plugins.capabilities.memory.snapshot import MemoryQuery, MessageRow, ReactionRow
-from tanuki.schema.events.base import ReplyReaction
 
 HEADLINE_OPTIONS = (
     "MaxFragments=2, MaxWords=30, MinWords=12, FragmentDelimiter=' … ', StartSel=**, StopSel=**"

@@ -40,6 +40,12 @@ repos:
         types_or: [python, toml]
         pass_filenames: false
 
+      - id: plugin-api
+        name: plugins use only the public API
+        entry: \b(from|import) tanuki(?!\.plugin import |\.plugins\.(capabilities\.memory|integrations\.datadog)\b)
+        language: pygrep
+        files: ^packages/core/tanuki/plugins/(capabilities/memory|integrations/datadog)/.*\.py$
+
       - id: helm-lint
         name: helm lint
         entry: helm lint --strict charts/tanuki

@@ -1,6 +1,6 @@
 from typing import Any, override
 
-from pydantic import JsonValue, TypeAdapter
+from pydantic import JsonValue
 from sqlalchemy import Dialect
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.types import TypeDecorator
@@ -50,9 +50,6 @@ class SubscriptionFilterPayload(TypeDecorator[SubscriptionFilter]):
         return None if value is None else SubscriptionFilter.model_validate(value)
 
 
-MESSAGE = TypeAdapter(JsonValue)
-
-
 class SessionContextPayload(TypeDecorator[HarnessState]):
     impl = JSONB(none_as_null=True)
     cache_ok = True
@@ -64,12 +61,3 @@ class SessionContextPayload(TypeDecorator[HarnessState]):
     @override
     def process_result_value(self, value: JsonValue, dialect: Dialect) -> HarnessState | None:
         return None if value is None else HarnessState.model_validate(value)
-
-
-class MessagePayload(TypeDecorator[JsonValue]):
-    impl = JSONB
-    cache_ok = True
-
-    @override
-    def process_result_value(self, value: JsonValue, dialect: Dialect) -> JsonValue:
-        return MESSAGE.validate_python(value)

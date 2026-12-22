@@ -6,9 +6,14 @@ from typing import ClassVar, override
 import httpx2
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.prompts import render, template_environment
-from tanuki.plugin.integration import ActiveConnection, IntegrationPlugin
-from tanuki.plugin.turn import PluginTurn
+from tanuki.plugin import (
+    ActiveConnection,
+    IntegrationPlugin,
+    PluginTurn,
+    ToolContext,
+    render,
+    template_environment,
+)
 from tanuki.plugins.integrations.datadog.client import DatadogApi
 from tanuki.plugins.integrations.datadog.schema import (
     PLUGIN_NAME,
@@ -17,7 +22,6 @@ from tanuki.plugins.integrations.datadog.schema import (
     DatadogSettings,
 )
 from tanuki.plugins.integrations.datadog.tools import DatadogTool
-from tanuki.tools.base import ToolContext
 
 TEMPLATE = template_environment(directory=Path(__file__).resolve().parent / "prompts").get_template(
     "datadog.md.j2"

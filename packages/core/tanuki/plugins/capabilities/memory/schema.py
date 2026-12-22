@@ -4,9 +4,8 @@ from uuid import UUID
 
 from pydantic import Field, StringConstraints
 
-from tanuki.schema.base import Schema
-from tanuki.schema.bot import BotSessionId
-from tanuki.schema.harness import MessageRole as TranscriptRole
+from tanuki.plugin import BotSessionId, Schema
+from tanuki.plugin import MessageRole as TranscriptRole
 
 PLUGIN_NAME = "memory"
 

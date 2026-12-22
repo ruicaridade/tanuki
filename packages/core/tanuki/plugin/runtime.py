@@ -6,12 +6,12 @@ from typing import TYPE_CHECKING, ClassVar
 from pydantic import SecretStr
 
 from tanuki.plugin.base import Plugin
+from tanuki.schema.bot import BotModelAlternative
 from tanuki.schema.harness import HarnessResult
 from tanuki_protocol.runtime import HarnessKind
 
 if TYPE_CHECKING:
     from tanuki.lib.turns.harness import HarnessTurn
-from tanuki.schema.bot import BotModelAlternative
 
 
 class RuntimePlugin(Plugin, ABC):

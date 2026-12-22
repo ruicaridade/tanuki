@@ -1,5 +1,3 @@
-from dataclasses import dataclass
-from pathlib import Path
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -32,12 +30,6 @@ class ModelOption(Schema):
 
 class SignInDetail(Schema):
     oidc: bool
-
-
-@dataclass(frozen=True)
-class DashboardAssets:
-    directory: Path
-    admin_only: bool = False
 
 
 class ExtensionManifest(Schema):

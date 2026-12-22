@@ -6,24 +6,30 @@ from typing import Annotated, ClassVar, override
 from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.context import PluginContext
-from tanuki.lib.engine.hooks import HookContext, hook
-from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
-from tanuki.lib.prompts import render, template_environment
-from tanuki.lib.state import Database
-from tanuki.plugin.base import Plugin
-from tanuki.plugin.resources import resource
-from tanuki.plugin.turn import PluginTurn
+from tanuki.plugin import (
+    PUBLIC_MEMORY_ACTOR,
+    BotDeleted,
+    BotTurnRequested,
+    DashboardAssets,
+    DashboardFrontend,
+    Database,
+    HookContext,
+    Plugin,
+    PluginContext,
+    PluginTurn,
+    ReplyReaction,
+    ToolContext,
+    hook,
+    render,
+    resource,
+    template_environment,
+)
 from tanuki.plugins.capabilities.memory import queries
 from tanuki.plugins.capabilities.memory.reader import SnapshotReader
 from tanuki.plugins.capabilities.memory.router import router
 from tanuki.plugins.capabilities.memory.schema import PLUGIN_NAME
 from tanuki.plugins.capabilities.memory.service import MemoryService
 from tanuki.plugins.capabilities.memory.tools import MemoryTool
-from tanuki.plugins.interfaces.dashboard.schema import DashboardAssets
-from tanuki.schema.events.base import ReplyReaction
-from tanuki.schema.events.bot import BotDeleted, BotTurnRequested
-from tanuki.tools.base import ToolContext
 
 TEMPLATE = template_environment(directory=Path(__file__).resolve().parent / "prompts").get_template(
     "memory.md.j2"
@@ -38,7 +44,7 @@ async def get_memory(db: Database, reader: SnapshotReaderDep) -> MemoryService:
     return MemoryService(db=db, recall_tools=RECALL_TOOLS, reader=reader)
 
 
-class MemoryPlugin(Plugin):
+class MemoryPlugin(Plugin, DashboardFrontend):
     permissions = MemoryTool.permissions
     name: ClassVar[str] = PLUGIN_NAME
 
@@ -47,6 +53,7 @@ class MemoryPlugin(Plugin):
     async def lifespan(self, tanuki: PluginContext) -> AsyncGenerator[SnapshotReader]:
         yield SnapshotReader()
 
+    @override
     def dashboard_assets(self) -> DashboardAssets:
         return DashboardAssets(directory=Path(__file__).parent / "dist")
 
