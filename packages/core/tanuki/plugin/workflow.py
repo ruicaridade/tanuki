@@ -1,6 +1,5 @@
 from abc import ABC, abstractmethod
 from typing import TYPE_CHECKING, ClassVar, override
-from uuid import UUID
 
 from tanuki.models.bot import Bot
 from tanuki.plugin.base import Plugin
@@ -46,11 +45,3 @@ class WorkflowDestination(WorkflowAction, ABC):
     async def plan_delivery(
         self, events: EventSink, bot: Bot, target: str, text: str, source: Event | None
     ) -> Event | None: ...
-
-
-class WorkflowMaintainer(Plugin, ABC):
-    @abstractmethod
-    async def verify(self, events: EventSink, workflow_id: UUID) -> None: ...
-
-    @abstractmethod
-    async def forget(self, events: EventSink, workflow_id: UUID) -> None: ...

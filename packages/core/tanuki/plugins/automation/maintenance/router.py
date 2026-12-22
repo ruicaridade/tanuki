@@ -7,7 +7,7 @@ from tanuki.lib.dependencies import (
     CurrentUser,
 )
 from tanuki.lib.state import Database
-from tanuki.plugins.automation.maintenance.dependencies import MaintenanceDep
+from tanuki.plugins.automation.maintenance.dependencies import RepairsDep, ReportsDep
 from tanuki.plugins.automation.maintenance.schema import RecoveryDetail, WorkflowHealthListItem
 
 router = APIRouter(tags=["maintenance"])
@@ -15,22 +15,22 @@ router = APIRouter(tags=["maintenance"])
 
 @router.post("/{workflow_id}/recovery/{approval_id}/approve", status_code=status.HTTP_204_NO_CONTENT)
 async def approve_repair(
-    workflow_id: UUID, approval_id: UUID, user: CurrentUser, service: MaintenanceDep, db: Database
+    workflow_id: UUID, approval_id: UUID, user: CurrentUser, repairs: RepairsDep, db: Database
 ) -> Response:
-    await service.approve(user=user, workflow_id=workflow_id, approval_id=approval_id)
+    await repairs.approve(user=user, workflow_id=workflow_id, approval_id=approval_id)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{workflow_id}/recovery")
 async def workflow_recovery(
-    workflow_id: UUID, user: CurrentUser, service: MaintenanceDep
+    workflow_id: UUID, user: CurrentUser, reports: ReportsDep
 ) -> RecoveryDetail | None:
-    return await service.recovery(user=user, workflow_id=workflow_id)
+    return await reports.recovery(user=user, workflow_id=workflow_id)
 
 
 @router.get("/health")
 async def workflow_health(
-    user: CurrentUser, service: MaintenanceDep, days: Literal["7", "30"] = "7"
+    user: CurrentUser, reports: ReportsDep, days: Literal["7", "30"] = "7"
 ) -> list[WorkflowHealthListItem]:
-    return await service.health(user=user, days=int(days))
+    return await reports.health(user=user, days=int(days))

@@ -311,6 +311,34 @@ async def update_revision_state(db: AsyncSession, previous: UUID, replacement: U
     await db.flush()
 
 
+async def list_readable_revisions(
+    *, db: AsyncSession, bot_id: UUID, user_id: UUID, visibility: Sequence[str], workflow_id: UUID | None
+) -> Sequence[UUID]:
+    owned = and_(WorkflowRevision.bot_id == bot_id, WorkflowRevision.user_id == user_id)
+    statement = select(WorkflowRevision.id).where(owned, WorkflowRevision.visibility.in_(visibility))
+    if workflow_id is not None:
+        families = select(WorkflowRevision.family_id).where(
+            owned, WorkflowRevision.workflow_id == workflow_id
+        )
+        statement = statement.where(WorkflowRevision.family_id.in_(families))
+    return (await db.scalars(statement)).all()
+
+
+async def list_workflow_families(
+    db: AsyncSession, user_id: UUID, workflow_ids: Sequence[UUID]
+) -> Sequence[tuple[UUID, UUID]]:
+    rows = await db.execute(
+        select(WorkflowRevision.workflow_id, WorkflowRevision.family_id)
+        .where(WorkflowRevision.user_id == user_id, WorkflowRevision.workflow_id.in_(workflow_ids))
+        .order_by(WorkflowRevision.id)
+    )
+    return rows.tuples().all()
+
+
+async def list_event_keys(db: AsyncSession, keys: Sequence[str]) -> set[str]:
+    return {key for key in await db.scalars(select(EventRecord.key).where(EventRecord.key.in_(keys))) if key}
+
+
 async def list_revisions(
     db: AsyncSession, family_id: UUID, bot_id: UUID, user_id: UUID
 ) -> Sequence[WorkflowRevision]:

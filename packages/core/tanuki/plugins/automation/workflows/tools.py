@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.models.user import User
 from tanuki.plugins.automation.workflows.errors import InvalidWorkflowError
+from tanuki.plugins.automation.workflows.library import WorkflowLibrary
 from tanuki.plugins.automation.workflows.schema import (
     EventMessageCreate,
     ScheduledMessageCreate,
@@ -20,6 +21,7 @@ from tanuki.plugins.automation.workflows.schema import (
 )
 from tanuki.plugins.automation.workflows.service import WorkflowService
 from tanuki.plugins.automation.workflows.simulation import simulate
+from tanuki.plugins.automation.workflows.state import WorkflowStates
 from tanuki.queries.user import find_user
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.workflow import TimedTrigger
@@ -46,9 +48,14 @@ class WorkflowTool(Tool):
     external_write = False
 
     def __init__(
-        self, db: AsyncSession, workflows: WorkflowService, timer: type[TimedTrigger] | None
+        self,
+        db: AsyncSession,
+        library: WorkflowLibrary,
+        workflows: WorkflowService,
+        timer: type[TimedTrigger] | None,
     ) -> None:
         self.db = db
+        self.library = library
         self.workflows = workflows
         self.timer = timer
 
@@ -66,7 +73,7 @@ class WorkflowTool(Tool):
         level=BotAccessLevel.EDIT,
     )
     async def workflow_capabilities(self, context: ToolContext) -> WorkflowAuthoringDetail:
-        return await self.workflows.authoring(
+        return await self.library.authoring(
             bot=context.bot, user=await find_author(db=self.db, context=context)
         )
 
@@ -143,19 +150,17 @@ class StateTool(Tool):
     plugin: ClassVar[str] = "workflows"
     external_write = False
 
-    def __init__(self, workflows: WorkflowService, workflow_id: UUID) -> None:
-        self.workflows = workflows
+    def __init__(self, states: WorkflowStates, workflow_id: UUID) -> None:
+        self.states = states
         self.workflow_id = workflow_id
 
     @tool("Read one durable entry for this bot in this workflow. Missing entries have revision zero.")
     async def read_workflow_state(self, context: ToolContext, key: StateKey) -> StateDetail:
-        return await self.workflows.state(workflow_id=self.workflow_id, bot_id=context.bot.id, name=key.name)
+        return await self.states.read(workflow_id=self.workflow_id, bot_id=context.bot.id, name=key.name)
 
     @tool(
         "Save a checkpoint or receipt using the last read revision. On conflict reconcile the "
         "returned value before retrying. Never store credentials."
     )
     async def write_workflow_state(self, context: ToolContext, change: StateUpdate) -> StateDetail:
-        return await self.workflows.state(
-            workflow_id=self.workflow_id, bot_id=context.bot.id, name=change.name, change=change
-        )
+        return await self.states.write(workflow_id=self.workflow_id, bot_id=context.bot.id, change=change)

@@ -1,5 +1,3 @@
-from graphlib import TopologicalSorter
-
 from pydantic import JsonValue
 
 from tanuki.plugins.automation.workflows import routing
@@ -51,40 +49,26 @@ def _samples(graph: WorkflowGraph) -> list[SimulationCase]:
     return samples
 
 
-def _run(graph: WorkflowGraph, case: SimulationCase, order: tuple[str, ...]) -> SimulationRun:
-    nodes = {step.id: step for step in graph.steps}
+def _run(graph: WorkflowGraph, case: SimulationCase) -> SimulationRun:
     results: dict[str, WorkflowResult] = {}
     skipped: set[str] = set()
     blocked: set[str] = set()
     outputs: list[str] = []
-    for identifier in order:
-        step = nodes[identifier]
+    for step in graph.ordered:
         if not isinstance(step, TriggerStep):
             if blocked.intersection(step.inputs):
-                blocked.add(identifier)
+                blocked.add(step.id)
                 continue
-            if not any(
-                source in results
-                and (
-                    source not in step.input_conditions
-                    or routing.matches(
-                        graph=graph,
-                        source=source,
-                        condition=step.input_conditions[source],
-                        result=results[source],
-                    )
-                )
-                for source in step.inputs
-            ):
-                skipped.add(identifier)
+            if not routing.inputs(graph=graph, step=step, results=results):
+                skipped.add(step.id)
                 continue
-        if identifier in case.blocked:
-            blocked.add(identifier)
+        if step.id in case.blocked:
+            blocked.add(step.id)
             continue
         if isinstance(step, OutputStep):
-            outputs.append(identifier)
-        sample = case.results.get(identifier, SimulationResult())
-        results[identifier] = WorkflowResult(text=sample.text, data=sample.data)
+            outputs.append(step.id)
+        sample = case.results.get(step.id, SimulationResult())
+        results[step.id] = WorkflowResult(text=sample.text, data=sample.data)
     return SimulationRun(
         name=case.name, ran=list(results), skipped=sorted(skipped), blocked=sorted(blocked), outputs=outputs
     )
@@ -92,29 +76,19 @@ def _run(graph: WorkflowGraph, case: SimulationCase, order: tuple[str, ...]) -> 
 
 def simulate(request: SimulationCreate) -> SimulationDetail:
     graph = request.graph
-    topology = TopologicalSorter[str]()
-    errors: list[str] = []
-    for step in graph.steps:
-        if isinstance(step, TriggerStep):
-            topology.add(step.id)
-            continue
-        topology.add(step.id, *step.inputs)
-        if (
-            isinstance(step, OutputStep)
-            and step.input_conditions
-            and set(step.inputs) != set(step.input_conditions)
-        ):
-            errors.append(
-                f"{step.id} has an unconditional input that bypasses its condition. "
-                "Gate every input or use one conditional input."
-            )
-    order = tuple(topology.static_order())
+    known = {step.id for step in graph.steps}
+    errors = [
+        f"{step.id} has an unconditional input that bypasses its condition. "
+        "Gate every input or use one conditional input."
+        for step in graph.outputs
+        if step.input_conditions and set(step.inputs) != set(step.input_conditions)
+    ]
     runs: list[SimulationRun] = []
     for case in request.cases or _samples(graph=graph):
-        if (set(case.results) | set(case.blocked)) - set(order):
+        if (set(case.results) | set(case.blocked)) - known:
             errors.append(f"{case.name} references an unknown step.")
             continue
-        run = _run(graph=graph, case=case, order=order)
+        run = _run(graph=graph, case=case)
         runs.append(run)
         if case.expected_outputs is not None and set(case.expected_outputs) != set(run.outputs):
             errors.append(f"{case.name} expected {case.expected_outputs} but reached {run.outputs}.")

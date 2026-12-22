@@ -1,28 +1,33 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from dataclasses import replace
-from functools import partial
 from pathlib import Path
-from typing import override
+from typing import ClassVar, override
 from uuid import UUID
 
 from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.dependencies import AccessDep, BotRegistryDep, IdentityDep, SubscriptionDep
-from tanuki.lib.engine.hooks import Hook, HookContext, HookSource, hook
-from tanuki.lib.engine.injection import bind_hook
+from tanuki.lib.engine.hooks import HookContext, hook
+from tanuki.models.subscription import Subscription
 from tanuki.plugin.base import SkillDirectory
 from tanuki.plugin.turn import PluginTurn
-from tanuki.plugins.automation.workflows import execution, queries, triggers
-from tanuki.plugins.automation.workflows.dependencies import WorkflowCodeDep, get_workflows
+from tanuki.plugins.automation.workflows import execution, queries
+from tanuki.plugins.automation.workflows.dependencies import (
+    WorkflowCodeDep,
+    get_workflow_library,
+    get_workflow_states,
+    get_workflows,
+)
 from tanuki.plugins.automation.workflows.events import (
     ActionRequested,
     StepCompleted,
     StepReady,
     StepSkipped,
 )
+from tanuki.plugins.automation.workflows.listener import TriggerListener
 from tanuki.plugins.automation.workflows.router import legacy_router, router
+from tanuki.plugins.automation.workflows.schema import WorkflowGraph
 from tanuki.plugins.automation.workflows.source import WorkflowSource
 from tanuki.plugins.automation.workflows.tools import StateTool, WorkflowTool
 from tanuki.proto import BotRegistryProtocol, SubscriptionManageProtocol
@@ -36,10 +41,9 @@ from tanuki.schema.events.bot import (
 from tanuki.schema.workflow import WorkflowReceiptMixin
 from tanuki.tools.base import ToolContext
 
-TRIGGER = "trigger:"
 
-
-class WorkflowsPlugin(WorkflowSource, HookSource):
+class WorkflowsPlugin(WorkflowSource, TriggerListener):
+    trigger_prefix: ClassVar[str] = "trigger:"
     permissions = (
         *WorkflowTool.permissions,
         *StateTool.permissions,
@@ -49,19 +53,23 @@ class WorkflowsPlugin(WorkflowSource, HookSource):
     @asynccontextmanager
     @override
     async def turn(self, db: AsyncSession, context: ToolContext) -> AsyncGenerator[PluginTurn]:
-        async with self.inject(provider=get_workflows, events=context.events) as workflows:
+        async with (
+            self.inject(provider=get_workflow_library, events=context.events) as library,
+            self.inject(provider=get_workflows, events=context.events) as workflows,
+            self.inject(provider=get_workflow_states, events=context.events) as states,
+        ):
             timer = self.tanuki.plugin_registry.timed_trigger
-            turn = PluginTurn(tools=[WorkflowTool(db=db, workflows=workflows, timer=timer)])
+            turn = PluginTurn(tools=[WorkflowTool(db=db, library=library, workflows=workflows, timer=timer)])
             request = context.events.cause
             if isinstance(context.origin, StepReady):
-                turn.tools.append(StateTool(workflows=workflows, workflow_id=context.origin.workflow_id))
+                turn.tools.append(StateTool(states=states, workflow_id=context.origin.workflow_id))
             elif (
                 isinstance(context.origin, Conversational)
                 and context.origin.background
                 and isinstance(request, BotTurnRequested)
                 and request.subscription_id
             ):
-                turn.tools.append(StateTool(workflows=workflows, workflow_id=request.subscription_id))
+                turn.tools.append(StateTool(states=states, workflow_id=request.subscription_id))
             yield turn
 
     @override
@@ -72,36 +80,10 @@ class WorkflowsPlugin(WorkflowSource, HookSource):
         return legacy_router
 
     @override
-    async def match(self, db: AsyncSession, event: Event) -> list[Hook]:
-        identifiers = await triggers.candidates(db=db, registry=self.tanuki.plugin_registry, event=event)
-        return [self._trigger(subscription_id=identifier) for identifier in identifiers]
-
-    @override
-    def resolve(self, name: str) -> Hook | None:
-        identifier = self.target_of(name=name, prefix=TRIGGER)
-        return None if identifier is None else replace(self._trigger(subscription_id=identifier), name=name)
-
-    def _trigger(self, subscription_id: UUID) -> Hook:
-        return Hook(
-            name=f"{self.name}.{TRIGGER}{subscription_id}",
-            run=bind_hook(owner=self, method=partial(self._start, subscription_id)),
-        )
-
-    async def _start(
-        self,
-        subscription_id: UUID,
-        event: Event,
-        context: HookContext,
-        access: AccessDep,
-        identities: IdentityDep,
+    async def triggered(
+        self, subscription: Subscription, graph: WorkflowGraph, event: Event, context: HookContext
     ) -> None:
-        await execution.start_event(
-            subscription_id=subscription_id,
-            event=event,
-            context=context,
-            access=access,
-            identities=identities,
-        )
+        await execution.start_event(subscription=subscription, graph=graph, event=event, context=context)
 
     @hook(BotTurnRequested, name="branch", when=lambda event: event.subscription_id is not None)
     async def branch(self, event: BotTurnRequested, context: HookContext, access: AccessDep) -> None:

@@ -164,8 +164,6 @@ def review_input(event: ReviewTurn) -> TurnInput | None:
             steerable=False,
         )
     if isinstance(event, ProbeRequested) and item.candidate:
-        step, example = [(step, case) for step in item.candidate.decisions for case in step.examples][
-            event.index
-        ]
+        step, example = item.candidate.examples[event.index]
         return TurnInput(context=step.instruction, text=example.input, steerable=False)
     return None

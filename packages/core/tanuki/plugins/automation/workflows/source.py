@@ -16,6 +16,7 @@ from tanuki.plugins.automation.workflows.events import (
     StepCompleted,
     StepReady,
     StepSkipped,
+    WorkflowReviewRequested,
     WorkflowSaved,
     WorkflowStateUpdated,
 )
@@ -32,6 +33,7 @@ class WorkflowSource(TurnSource):
     name: ClassVar[str] = "workflows"
     events: ClassVar[tuple[type[Event], ...]] = (
         WorkflowSaved,
+        WorkflowReviewRequested,
         WorkflowStateUpdated,
         DraftDeleted,
         StepReady,

@@ -9,7 +9,11 @@ from tanuki.lib.dependencies import (
 )
 from tanuki.lib.state import Database, PluginContextDep
 from tanuki.plugins.automation.workflows.capabilities import capabilities
-from tanuki.plugins.automation.workflows.dependencies import WorkflowDep
+from tanuki.plugins.automation.workflows.dependencies import (
+    WorkflowDep,
+    WorkflowLibraryDep,
+    WorkflowPublisherDep,
+)
 from tanuki.plugins.automation.workflows.schema import (
     NotificationListItem,
     RevisionDetail,
@@ -41,8 +45,8 @@ async def available(
 
 @router.get("")
 @legacy_router.get("/workflows")
-async def workflows(user: CurrentUser, service: WorkflowDep) -> list[WorkflowDetail]:
-    return await service.workflows(user=user)
+async def workflows(user: CurrentUser, library: WorkflowLibraryDep) -> list[WorkflowDetail]:
+    return await library.workflows(user=user)
 
 
 @router.post("/bots/{name}", status_code=status.HTTP_201_CREATED)
@@ -58,21 +62,21 @@ async def save_workflow(
 @router.delete("/bots/{name}/drafts/{draft_id}", status_code=status.HTTP_204_NO_CONTENT)
 @legacy_router.delete("/bots/{name}/drafts/{draft_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def discard_draft(
-    user: CurrentUser, bot: EditableBot, draft_id: UUID, service: WorkflowDep, db: Database
+    user: CurrentUser, bot: EditableBot, draft_id: UUID, publisher: WorkflowPublisherDep, db: Database
 ) -> Response:
-    await service.discard(bot=bot, user=user, draft_id=draft_id)
+    await publisher.discard(bot=bot, user=user, draft_id=draft_id)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{workflow_id}/revisions")
 async def workflow_revisions(
-    workflow_id: UUID, user: CurrentUser, service: WorkflowDep
+    workflow_id: UUID, user: CurrentUser, library: WorkflowLibraryDep
 ) -> list[RevisionDetail]:
-    return await service.revisions(user=user, workflow_id=workflow_id)
+    return await library.revisions(user=user, workflow_id=workflow_id)
 
 
 @router.get("/notifications")
 @legacy_router.get("/notifications")
-async def notifications(user: CurrentUser, service: WorkflowDep) -> list[NotificationListItem]:
-    return await service.notifications(user=user)
+async def notifications(user: CurrentUser, library: WorkflowLibraryDep) -> list[NotificationListItem]:
+    return await library.notifications(user=user)

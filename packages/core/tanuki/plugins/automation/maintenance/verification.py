@@ -1,5 +1,4 @@
 import json
-from graphlib import TopologicalSorter
 
 from tanuki.plugins.automation.maintenance.events import Incident, ScenarioRequested
 from tanuki.plugins.automation.maintenance.schema import EffectComparison, Expectations, Scenario
@@ -13,7 +12,7 @@ from tanuki.plugins.automation.workflows.schema import (
     TriggerStep,
     WorkflowGraph,
 )
-from tanuki.schema.workflow import WorkflowInput, WorkflowInvocation, WorkflowResult, WorkflowStepRun
+from tanuki.schema.workflow import WorkflowInvocation, WorkflowResult, WorkflowStepRun
 
 
 def approval(base: Automation, plan: Automation) -> str | None:
@@ -127,51 +126,35 @@ def graph_case(
 ) -> list[str] | str | ScenarioRequested:
     actual: list[str] = []
     observation = iter(item.observed)
-    nodes = {step.id: step for step in graph.steps}
-    topology = TopologicalSorter(
-        {step.id: () if isinstance(step, TriggerStep) else step.inputs for step in graph.steps}
-    )
     results: dict[str, WorkflowResult] = {}
-    for identifier in topology.static_order():
-        node = nodes[identifier]
-        if isinstance(node, TriggerStep):
-            results[identifier] = WorkflowResult(text=node.text or sample)
+    for step in graph.ordered:
+        if isinstance(step, TriggerStep):
+            results[step.id] = WorkflowResult(text=step.text or sample)
             continue
-        inputs = tuple(
-            WorkflowInput(step_id=source, result=results[source])
-            for source in node.inputs
-            if source in results
-            and (
-                source not in node.input_conditions
-                or routing.matches(
-                    graph=graph,
-                    source=source,
-                    condition=node.input_conditions[source],
-                    result=results[source],
-                )
-            )
-        )
+
+        inputs = routing.inputs(graph=graph, step=step, results=results)
         if not inputs:
             continue
+
         invocation = WorkflowInvocation(
-            step=WorkflowStepRun(workflow_id=item.workflow_id, run_id=item.workflow_id, step_id=identifier),
+            step=WorkflowStepRun(workflow_id=item.workflow_id, run_id=item.workflow_id, step_id=step.id),
             inputs=inputs,
         )
-        if isinstance(node, AgentStep):
+        if isinstance(step, AgentStep):
             answer = next(observation, None)
             if answer is None:
                 return ScenarioRequested(
                     incident=item,
                     index=index,
-                    instruction=node.instruction,
+                    instruction=step.instruction,
                     sample=invocation.text(structured=True),
                 )
-            if node.examples and answer not in {example.expected for example in node.examples}:
-                return f"Invalid decision label on {identifier}: {answer[:200]!r}."
-            results[identifier] = WorkflowResult(text=answer)
-        elif isinstance(node, CodeStep):
+            if step.examples and answer not in {example.expected for example in step.examples}:
+                return f"Invalid decision label on {step.id}: {answer[:200]!r}."
+            results[step.id] = WorkflowResult(text=answer)
+        elif isinstance(step, CodeStep):
             return "Cannot establish behaviour of executable code in a model-only simulation."
         else:
             actual.append(invocation.text())
-            results[identifier] = invocation.result()
+            results[step.id] = invocation.result()
     return actual

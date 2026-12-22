@@ -14,6 +14,14 @@ class WorkflowSaved(BotEvent):
     user_id: UUID
 
 
+class WorkflowReviewRequested(BotEvent):
+    starts_workflows: ClassVar[bool] = False
+    type: ClassVar[str] = "workflows.review.requested"
+    workflow_id: UUID
+    revision_id: UUID
+    authoring_conversation: str | None = None
+
+
 class DraftDeleted(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "dashboard.draft.deleted"

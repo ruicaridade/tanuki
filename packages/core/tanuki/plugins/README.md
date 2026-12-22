@@ -70,12 +70,27 @@ A plugin whose events can carry a reply combines `Observer` with [ReplyChannel](
 
 [SlackReplies](integrations/slack/replies.py) is the reference implementation.
 
+## Doing work for another plugin
+
+A plugin that needs optional work done emits a request event and never learns who does it. The plugin that does the work lists the event in `handles` and declares a hook for it.
+
+```python
+class ReviewPlugin(Plugin):
+    name = "review"
+    handles = (WorkflowReviewRequested,)
+
+    @hook(WorkflowReviewRequested, name="review")
+    async def review(self, event: WorkflowReviewRequested, context: HookContext) -> None: ...
+```
+
+The plugin that asks checks `WorkflowReviewRequested in registry.handled` when the answer changes what it does, as Workflows does to decide whether a draft has to wait. Registration fails if two plugins handle the same request or if one lists a request without a hook for it.
+
 ## Extending workflows
 
 - An event can start a workflow unless it sets `starts_workflows = False`. Turn it off for bookkeeping events.
 - A `TurnSource` whose turns are Tanuki's own work, such as workflow steps, sets `internal = True`. Their outcomes start nothing and their subscriptions stay out of the workflow list.
 - An event that fires on a timer subclasses `TimedTrigger`. Workflows offers timers when a registered plugin declares one.
-- A [WorkflowMaintainer](../plugin/workflow.py) checks a workflow or schedule before it goes live. Register at most one. [Maintenance](automation/maintenance/README.md) is the bundled one.
+- Workflows and Schedules emit `WorkflowReviewRequested` and `TimerReviewRequested` before something a bot wrote goes live. A plugin that lists them in `handles` and hooks them becomes the reviewer, and drafts then wait for it. [Maintenance](automation/maintenance/README.md) is the bundled one.
 - When a hook moves to another plugin, list the old owner in `previous_names` so queued work still finds it.
 
 ## Using the workspace
