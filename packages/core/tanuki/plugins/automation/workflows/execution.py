@@ -150,19 +150,8 @@ async def authorized_event(
 
 
 async def start_event(
-    *,
-    subscription_id: UUID,
-    event: Event,
-    context: HookContext,
-    access: BotAccessProtocol,
-    identities: IdentityProtocol,
+    subscription: Subscription, graph: WorkflowGraph, event: Event, context: HookContext
 ) -> None:
-    authorized = await authorized_event(
-        subscription_id=subscription_id, event=event, context=context, access=access, identities=identities
-    )
-    if authorized is None:
-        return
-    subscription, graph = authorized
     if graph.direct:
         trigger = graph.trigger
         text = trigger.text or triggers.details(event=event)

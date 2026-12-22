@@ -52,7 +52,7 @@ lazy from tanuki.plugin.turn import (
     SubscriptionRule,
     ToolRequirements,
 )
-lazy from tanuki.plugin.workflow import WorkflowAction, WorkflowDestination, WorkflowMaintainer
+lazy from tanuki.plugin.workflow import WorkflowAction, WorkflowDestination
 lazy from tanuki.proto import (
     BotAccessProtocol,
     BotRegistryProtocol,
@@ -236,7 +236,6 @@ __all__ = [
     "WorkflowDestination",
     "WorkflowField",
     "WorkflowInvocation",
-    "WorkflowMaintainer",
     "WorkflowReceiptMixin",
     "WorkflowWriteRequested",
     "WorkspaceFileError",

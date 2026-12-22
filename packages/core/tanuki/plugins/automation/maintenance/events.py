@@ -1,6 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import ClassVar, Literal, override
+from typing import ClassVar, Literal, Self, override
 from uuid import UUID
 
 from pydantic import Field
@@ -16,6 +16,7 @@ from tanuki.plugins.automation.maintenance.schema import (
     RunEvidence,
     Scenario,
 )
+from tanuki.plugins.automation.workflows.revisions import SavedWorkflow
 from tanuki.plugins.automation.workflows.schema import Automation, WorkflowGraph
 from tanuki.schema.base import Schema
 from tanuki.schema.events.base import BotEvent, Conversational, Event, PersonalEvent
@@ -98,6 +99,42 @@ class Incident(Schema):
     accepted: tuple[EffectComparison, ...] = ()
     initial: bool = False
 
+    @classmethod
+    def about(cls, workflow: SavedWorkflow, user_id: UUID, occurrence: str, failure: str) -> Self:
+        revision = workflow.revision
+        plan = revision.automation if revision else None
+        return cls(
+            workflow_id=workflow.id,
+            bot_id=workflow.bot_id,
+            user_id=user_id,
+            title=workflow.title,
+            draft=workflow.draft,
+            occurrence=occurrence,
+            failure=failure,
+            original=workflow.graph,
+            candidate=workflow.graph,
+            intent=revision.goal if revision else "",
+            revision_id=workflow.revision_id,
+            family_id=workflow.family_id,
+            base=plan,
+            plan=plan,
+        )
+
+    @property
+    def changed(self) -> bool:
+        return self.plan != self.base
+
+    @property
+    def known_cases(self) -> tuple[Scenario, ...]:
+        return (
+            self.regressions
+            + (self.expectations.cases if self.expectations else ())
+            + (self.holdout.cases if self.holdout else ())
+        )
+
+    def noting(self, note: str) -> Self:
+        return self.model_copy(update={"history": (*self.history, note)})
+
 
 class RecoveryEvent(Event):
     starts_workflows: ClassVar[bool] = False
@@ -169,6 +206,21 @@ class ExpectationsRequested(ReviewTurn):
         if self.comparison:
             return EffectVerdict
         return ExpectedEffect if self.occurrence_only else AcceptanceCases
+
+    def again(
+        self, incident: Incident, feedback: str | None = None, *, backup: bool = False
+    ) -> ExpectationsRequested:
+        return ExpectationsRequested(
+            incident=incident,
+            catalogue=self.catalogue,
+            occurrence_only=self.occurrence_only,
+            comparison=self.comparison,
+            feedback=feedback,
+            event_fields=self.event_fields,
+            tool_names=self.tool_names,
+            verifier_model_id=self.fallback_model_id if backup else self.verifier_model_id,
+            fallback_model_id=None if backup else self.fallback_model_id,
+        )
 
     type: ClassVar[str] = "workflows.expectations.requested"
 
@@ -295,4 +347,15 @@ RECOVERY_EVENTS = (
     RepairDeferred,
     RepairVerified,
     RepairExhausted,
+)
+
+SETTLED = (
+    MaintenanceChecked,
+    WorkflowActivated,
+    RepairApplied,
+    RepairDeferred,
+    RepairExhausted,
+    RepairVerified,
+    RunHealthy,
+    VerificationInconclusive,
 )

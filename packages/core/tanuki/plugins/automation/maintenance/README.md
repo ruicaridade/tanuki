@@ -2,7 +2,22 @@
 
 Enable `maintenance` alongside `workflows` to verify what bots author before it goes live, watch each run, repair failures and audit samples. Add `schedules` to cover timers. Without this plugin, workflows and schedules still run, bot-authored ones go live as soon as they are saved, and automatic maintenance is unavailable in the editor.
 
-The plugin is the deployment's `WorkflowMaintainer`. Workflows and Schedules ask Core whether one is registered and never import it, so you can replace it with your own.
+Workflows and Schedules ask for a review by emitting `workflows.review.requested` and `schedules.verification.requested`. This plugin lists both in `handles`. They never import it, so you can replace it with a plugin that handles the same events.
+
+## How it is built
+
+`MaintenanceHooks` lists every event the plugin reacts to and hands each one to the class that does the work.
+
+| Class | Job |
+| --- | --- |
+| `Reviews` | Holds the current incident of each workflow and drops answers that arrive late |
+| `Verifier` | Derives the expected behaviour and tests a plan against it |
+| `Repairs` | Asks the bot for a new plan and applies it, or asks for approval |
+| `Deadlines` | Queues the check that follows each expected run |
+| `Watchdog` | Checks at the deadline whether the run did its job |
+| `Outages` | Counts failed runs and decides when to tell the creator |
+| `Audits` | Samples successful runs for a second opinion |
+| `Reports` | Builds the recovery and health pages |
 
 ## Upgrading
 

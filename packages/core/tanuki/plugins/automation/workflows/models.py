@@ -9,7 +9,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from sqlalchemy.types import Integer, TypeDecorator
 
 from tanuki.models.base import TanukiBase
-from tanuki.plugins.automation.workflows.schema import WorkflowGraph
+from tanuki.plugins.automation.workflows.schema import Automation, WorkflowCreate, WorkflowGraph
 from tanuki.schema.subscription import SubscriptionDetail
 
 
@@ -73,3 +73,15 @@ class WorkflowRevision(TanukiBase):
     requests: Mapped[list[str]] = mapped_column(ARRAY(String))
     plan: Mapped[str]
     delegated: Mapped[bool]
+
+    @property
+    def goal(self) -> str:
+        return "\n".join(self.requests)
+
+    @property
+    def workflow(self) -> WorkflowCreate:
+        return WorkflowCreate.model_validate_json(self.plan)
+
+    @property
+    def automation(self) -> Automation:
+        return Automation.from_plan(plan=self.workflow)

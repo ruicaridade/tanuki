@@ -1,15 +1,10 @@
 import inspect
+from annotationlib import Format
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack, asynccontextmanager
-from functools import partial
-from types import SimpleNamespace
-from typing import TYPE_CHECKING, Annotated, Any, cast
+from typing import TYPE_CHECKING, Any, cast
 
-from fastapi import Depends, Request
-from fastapi.dependencies.models import Dependant
-from fastapi.dependencies.utils import SolvedDependency, get_dependant, solve_dependencies
-from fastapi.exceptions import FastAPIError
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi.params import Depends
 
 from tanuki.errors.hook import HookDefinitionError
 from tanuki.lib.context import TanukiContext
@@ -20,41 +15,30 @@ from tanuki.schema.events.base import Event
 if TYPE_CHECKING:
     from tanuki.lib.engine.hooks import HookContext, HookFunction, HookMethod, Hooks
 
+type Provider = Callable[..., Any]
+
+SUPPLIED: frozenset[Provider] = frozenset({get_tanuki, get_session, get_event_sink})
+
 
 def bind_hook(owner: Hooks, method: HookMethod) -> HookFunction:
-    parameters = list(inspect.signature(method).parameters.values())
+    parameters = _parameters(method)
     if [item.name for item in parameters[:2]] != ["event", "context"] or any(
         item.kind != inspect.Parameter.POSITIONAL_OR_KEYWORD for item in parameters[:2]
     ):
         raise HookDefinitionError(f"{method} must take event and context first")
 
-    if not parameters[2:]:
+    providers = _providers(parameters=parameters[2:], consumer=method)
+    if not providers:
         return method
 
-    try:
-        dependencies = get_dependant(path="/", call=partial(method, None, None))
-    except FastAPIError as error:
-        raise HookDefinitionError(f"Invalid dependencies for {method}") from error
-
-    _validate(dependencies=dependencies)
+    _validate(providers=providers, checked=set(SUPPLIED))
 
     async def run(event: Event, context: HookContext) -> None:
-        async with _solve(dependencies=dependencies, tanuki=owner.started, events=context.events) as solved:
-            await method(event=event, context=context, **solved.values)
+        async with AsyncExitStack() as stack:
+            injector = Injector(tanuki=owner.started, events=context.events, stack=stack)
+            await method(event=event, context=context, **await injector.resolve(providers=providers))
 
     return run
-
-
-def _validate(dependencies: Dependant) -> None:
-    if dependencies.call is None or dependencies.call is get_tanuki:
-        return
-
-    parameters = inspect.signature(dependencies.call).parameters
-    if list(parameters) != [item.name for item in dependencies.dependencies]:
-        raise HookDefinitionError(f"{dependencies.call} must use Depends for all hook dependencies")
-
-    for dependency in dependencies.dependencies:
-        _validate(dependencies=dependency)
 
 
 @asynccontextmanager
@@ -62,59 +46,78 @@ async def inject[Value](
     provider: Callable[..., Awaitable[Value]],
     tanuki: TanukiContext,
     events: EventSink,
-    overrides: Mapping[Callable[..., Any], Callable[..., Any]] | None = None,
+    overrides: Mapping[Provider, Provider] | None = None,
 ) -> AsyncGenerator[Value]:
-    async def receive(value: Annotated[Value, Depends(provider)]) -> Value:
-        return value
-
-    dependencies = get_dependant(path="/", call=receive)
-    _validate(dependencies=dependencies)
-    async with _solve(dependencies=dependencies, tanuki=tanuki, events=events, local=overrides) as solved:
-        yield cast(Value, solved.values["value"])
+    async with AsyncExitStack() as stack:
+        injector = Injector(tanuki=tanuki, events=events, stack=stack, overrides=overrides)
+        yield cast(Value, await injector.provide(provider=provider))
 
 
-@asynccontextmanager
-async def _solve(
-    dependencies: Dependant,
-    tanuki: TanukiContext,
-    events: EventSink,
-    local: Mapping[Callable[..., Any], Callable[..., Any]] | None = None,
-) -> AsyncGenerator[SolvedDependency]:
-    async def session() -> AsyncSession:
-        return events.db
-
-    async def sink() -> EventSink:
-        return events
-
-    overrides = SimpleNamespace(
-        dependency_overrides={
-            **(local or {}),
-            **tanuki.app.dependency_overrides,
-            get_session: session,
-            get_event_sink: sink,
+class Injector:
+    def __init__(
+        self,
+        tanuki: TanukiContext,
+        events: EventSink,
+        stack: AsyncExitStack,
+        overrides: Mapping[Provider, Provider] | None = None,
+    ) -> None:
+        self.overrides = {**(overrides or {}), **tanuki.app.dependency_overrides}
+        self.stack = stack
+        self.values: dict[Provider, Any] = {
+            get_tanuki: tanuki,
+            get_session: events.db,
+            get_event_sink: events,
         }
-    )
 
-    async with AsyncExitStack() as request_stack, AsyncExitStack() as function_stack:
-        request = Request(
-            {
-                "type": "http",
-                "app": tanuki.app,
-                "state": {"tanuki": tanuki},
-                "headers": [],
-                "query_string": b"",
-                "fastapi_inner_astack": request_stack,
-                "fastapi_function_astack": function_stack,
-            }
-        )
-        solved = await solve_dependencies(
-            request=request,
-            dependant=dependencies,
-            dependency_overrides_provider=overrides,
-            async_exit_stack=request_stack,
-            embed_body_fields=False,
-        )
-        if solved.errors:
-            raise HookDefinitionError(f"Unable to resolve dependencies for {dependencies.call}")
+    async def resolve(self, providers: Mapping[str, Provider]) -> dict[str, Any]:
+        return {name: await self.provide(provider=provider) for name, provider in providers.items()}
 
-        yield solved
+    async def provide(self, provider: Provider) -> Any:
+        if provider not in self.values:
+            self.values[provider] = await self._build(provider=self.overrides.get(provider, provider))
+
+        return self.values[provider]
+
+    async def _build(self, provider: Provider) -> Any:
+        values = await self.resolve(providers=_dependencies(provider))
+
+        if inspect.isasyncgenfunction(provider):
+            return await self.stack.enter_async_context(asynccontextmanager(provider)(**values))
+
+        value = provider(**values)
+        return await value if inspect.isawaitable(value) else value
+
+
+def _validate(providers: Mapping[str, Provider], checked: set[Provider]) -> None:
+    for provider in providers.values():
+        if provider in checked:
+            continue
+
+        checked.add(provider)
+        _validate(providers=_dependencies(provider), checked=checked)
+
+
+def _dependencies(provider: Provider) -> dict[str, Provider]:
+    return _providers(parameters=_parameters(provider), consumer=provider)
+
+
+def _parameters(function: Provider) -> list[inspect.Parameter]:
+    return list(inspect.signature(function, annotation_format=Format.FORWARDREF).parameters.values())
+
+
+def _providers(parameters: list[inspect.Parameter], consumer: Provider) -> dict[str, Provider]:
+    found: dict[str, Provider] = {}
+
+    for parameter in parameters:
+        declared = [
+            item.dependency
+            for item in getattr(parameter.annotation, "__metadata__", ())
+            if isinstance(item, Depends) and item.dependency is not None
+        ]
+
+        if len(declared) != 1:
+            raise HookDefinitionError(f"{consumer} must declare {parameter.name} with Annotated and Depends")
+
+        found[parameter.name] = declared[0]
+
+    return found

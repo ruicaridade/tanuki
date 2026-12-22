@@ -2,6 +2,7 @@ from tanuki.plugin.registry import PluginRegistry
 from tanuki.plugin.replies import ReplyChannel
 from tanuki.plugin.workflow import WorkflowAction
 from tanuki.plugins.automation.workflows import triggers as signals
+from tanuki.plugins.automation.workflows.events import WorkflowReviewRequested
 from tanuki.plugins.automation.workflows.schema import (
     TriggerOption,
     WorkflowActionOption,
@@ -38,7 +39,7 @@ def capabilities(*, registry: PluginRegistry, admin: bool) -> WorkflowCapabiliti
         runners=tuple(runner.option for runner in source.runners.values()) if policy else (),
         triggers=triggers,
         workflow_code=policy,
-        maintenance=registry.maintainer is not None,
+        maintenance=WorkflowReviewRequested in registry.handled,
         actions={
             name: WorkflowActionOption(
                 label=plugin.action_label,

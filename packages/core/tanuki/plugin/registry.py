@@ -12,7 +12,7 @@ from tanuki.plugin.replies import ReplyChannel
 from tanuki.plugin.roles import IdentitySource, Observer, SandboxPlugin, TurnSource
 from tanuki.plugin.runtime import RuntimePlugin
 from tanuki.plugin.turn import PluginTurn
-from tanuki.plugin.workflow import WorkflowAction, WorkflowMaintainer
+from tanuki.plugin.workflow import WorkflowAction
 from tanuki.proto import SubscriptionCatalogProtocol, TurnPluginsProtocol
 from tanuki.schema.connection import UnsealedConnection
 from tanuki.schema.events.base import Conversational, Event
@@ -30,7 +30,7 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
         self.plugins: dict[str, Plugin] = {}
         self.event_owners: dict[str, str] = {}
         self.sandbox: SandboxPlugin | None = None
-        self.maintainer: WorkflowMaintainer | None = None
+        self.handled: dict[type[Event], str] = {}
         self.runtimes: list[RuntimePlugin] = []
         self.identity_sources: list[IdentitySource] = []
         self.integrations: dict[str, AnyIntegration] = {}
@@ -50,10 +50,7 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
                 f"plugin {plugin.name!r} provides a sandbox, but {self.sandbox.name!r} already does"
             )
 
-        if isinstance(plugin, WorkflowMaintainer) and self.maintainer is not None:
-            raise PluginRegistrationError(
-                f"plugin {plugin.name!r} maintains workflows, but {self.maintainer.name!r} already does"
-            )
+        self._validate_requests(plugin=plugin)
 
         if plugin.tables is not None and any(
             not table.startswith(f"{plugin.name}_") for table in plugin.tables.metadata.tables
@@ -81,6 +78,17 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
             if tool_name in self.bot_tools:
                 raise PluginRegistrationError(f"two plugins offer a bot tool named {tool_name!r}")
 
+    def _validate_requests(self, plugin: Plugin) -> None:
+        for request in plugin.handles:
+            if request in self.handled:
+                raise PluginRegistrationError(
+                    f"plugin {self.handled[request]!r} already handles {request.type!r}"
+                )
+
+        hooked = {declaration.trigger.event_type for declaration in plugin.declarations()}
+        if not hooked.issuperset(plugin.handles):
+            raise PluginRegistrationError(f"plugin {plugin.name!r} needs a hook for each request it handles")
+
     def register(self, plugin: Plugin) -> None:
         self._validate(plugin=plugin)
         self.events.register(events=plugin.events)
@@ -90,12 +98,10 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
         self.bot_tools.update(plugin.bot_tools)
 
         self.event_owners.update({event.type: plugin.name for event in plugin.events})
+        self.handled.update(dict.fromkeys(plugin.handles, plugin.name))
 
         if isinstance(plugin, SandboxPlugin):
             self.sandbox = plugin
-
-        if isinstance(plugin, WorkflowMaintainer):
-            self.maintainer = plugin
 
         if isinstance(plugin, RuntimePlugin):
             self.runtimes.append(plugin)
