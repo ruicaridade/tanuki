@@ -18,7 +18,7 @@ from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import AdminUser
 from tanuki.lib.engine.hooks import HookContext, hook
-from tanuki.lib.mcp.server import respond
+from tanuki.lib.mcp.server import handshake, respond
 from tanuki.lib.state import Database, EventSinkDep
 from tanuki.lib.turns.harness import HarnessTurn, sum_usage
 from tanuki.plugin.runtime import ModelChoice, RuntimePlugin
@@ -31,7 +31,6 @@ from tanuki.plugins.harnesses.remote.schema import (
     WorkerUpdate,
 )
 from tanuki.plugins.harnesses.remote.skills import bundle
-from tanuki.routers.mcp import handshake
 from tanuki.schema.events.control import ApprovalDecided, WorkerUpdated
 from tanuki.schema.harness import HarnessResult
 from tanuki.schema.mcp import McpCall, McpError, McpRequest, McpResponse
