@@ -292,6 +292,11 @@ class BotToolCalled(BotEvent):
     operation_id: UUID | None = None
 
 
+class BotTurnResumed(BotEvent):
+    type: ClassVar[str] = "bot.turn.resumed"
+    starts_workflows: ClassVar[bool] = False
+
+
 class BotReplyPosted(BotEvent):
     type: ClassVar[str] = "bot.reply.posted"
     starts_workflows: ClassVar[bool] = False

@@ -61,9 +61,6 @@ browser = [
 oidc = [
   "pyjwt[crypto]>=2.10",
 ]
-aws = [
-  "aiobotocore>=3.10",
-]
 datadog = [
     "httpx2>=2.18",
 ]

@@ -8,7 +8,7 @@ Import a plugin from `tanuki.plugins.<category>.<name>`. Each category is a Pyth
 | `interfaces` | [Activity](interfaces/activity/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
 | `automation` | [Maintenance](automation/maintenance/README.md), [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
 | `capabilities` | [Browser](capabilities/browser/README.md), [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
-| `integrations` | [AWS](integrations/aws/README.md), [Datadog](integrations/datadog/README.md), [GitHub](integrations/github/README.md), [Google Drive](integrations/google_drive/README.md), [Linear](integrations/linear/README.md), [Sentry](integrations/sentry/README.md), [Slack](integrations/slack/README.md) |
+| `integrations` | [Datadog](integrations/datadog/README.md), [GitHub](integrations/github/README.md), [Google Drive](integrations/google_drive/README.md), [Linear](integrations/linear/README.md), [Sentry](integrations/sentry/README.md), [Slack](integrations/slack/README.md) |
 | `identity` | [Cloudflare Access](identity/cloudflare_access/README.md), [OpenID Connect](identity/oidc/README.md) |
 | `infrastructure` | [Archive](infrastructure/archive/README.md), [Code Interpreter](infrastructure/code_interpreter/README.md) |
 
@@ -74,11 +74,33 @@ Hooks, routers and providers declare `ForecastApiDep`. Plugin methods such as `t
 
 ## Replying to events
 
-A plugin whose events can carry a reply combines `Observer` with [ReplyChannel](../plugin/replies.py). Set `reply_origin` to the event that starts a conversation and yield a `ReplyProtocol` from `replies`. The role's own hooks decide when to post an answer or a notice, refuse access or mark a hop limit, load the origin event and call the matching method. Set `reply_receipt` when posting emits an event that confirms delivery. A subscription to any other event must use `delivery: none`, so an answer can never disappear.
+A plugin whose events can carry a reply combines `Observer` with [ReplyChannel](../plugin/replies.py). Set `reply_origin` to the event that starts a conversation and yield a `ReplyProtocol` from `replies`. The role's own hooks decide when to post an answer or a notice, refuse access or mark a hop limit, load the origin event and call the matching method. Return `True` from `refuse_access` when it told the person, so the event log says so. Set `reply_receipt` when posting emits an event that confirms delivery. A subscription to any other event must use `delivery: none`, so an answer can never disappear.
 
 Use the role to send an answer somewhere else. A plugin that shows answers from Tanuki's own events doesn't need it. [Chat](interfaces/chat/plugin.py) reads each answer from the event store and only tracks the status of its threads.
 
 [SlackReplies](integrations/slack/replies.py) is the complete implementation. Set `reply_receipt` only when workflows should wait until a message was posted.
+
+## Writing to an outside service
+
+Declare a hook that posts, comments or creates something outside Tanuki with `external_write=True`. Core then runs it once. If it fails, Core assumes that the write may have happened and never repeats it, so nobody sees the same comment twice.
+
+Tell Core when you know better. Raise an error that subclasses `UnwrittenError` when the service certainly did nothing, and Core tries again with growing delays. Add `PermanentError` when trying again can't help. `WriteFailures` picks between your three error classes for an HTTP client:
+
+```python
+FAILURES = WriteFailures(
+    uncertain=ForecastError, unavailable=ForecastUnavailableError, refused=ForecastRefusedError
+)
+
+try:
+    response = await client.post(url, json=body)
+except httpx2.HTTPError as error:
+    raise FAILURES.unanswered(error=error)("couldn't reach the service") from error
+
+if response.is_error:
+    raise FAILURES.answered(response=response)(f"HTTP {response.status_code}")
+```
+
+It treats a failed connection and a rate limit as unavailable, an invalid request as refused, and a timeout or a server error as uncertain. Make only one write per hook, or an error in the second would repeat the first.
 
 ## Telling people about failures
 
@@ -100,13 +122,15 @@ Everything `context.events.emit` records carries the event it follows from in `c
 | Event | Says |
 | --- | --- |
 | `bot.turn.requested`, then `.completed`, `.failed` or `.skipped` | Whether the bot answered, and why not |
+| `bot.turn.resumed` | That an interrupted or waiting turn continued from its last checkpoint |
 | `bot.tool.called` | Which tool ran, whether it writes outside Tanuki, and whether it completed, failed or was refused |
 | `bot.approval.requested`, `bot.approval.decided` | Who had to approve a tool |
 | `bot.reply.posted`, `bot.reply.failed` | Whether the answer arrived |
 | `bot.notice.requested`, then `.posted` or `.failed` | What a person was told when something went wrong |
 | `bot.operation.blocked`, `tanuki.hook.failed` | Which hook stopped, and why |
+| `tanuki.hook.recovered` | Which hook failed first and then succeeded, after how many attempts and which error |
 
-A hook that runs without emitting anything leaves no event. Retries and interrupted workers appear only in logs and traces.
+A hook that runs without emitting anything leaves no event. While a hook is still retrying, only logs and traces show it.
 
 ## Receiving messages from a chat service
 

@@ -1,5 +1,5 @@
 from contextlib import AbstractContextManager, nullcontext
-from decimal import Decimal
+from uuid import UUID
 
 from tanuki.errors.control import ControlStoppedError
 from tanuki.errors.harness import HarnessRequestError, WorkerInterruptedError
@@ -13,7 +13,9 @@ from tanuki.plugins.harnesses.remote.receipts import FinalReceipts, Receipts
 from tanuki.plugins.harnesses.remote.record import TurnRecord
 from tanuki.plugins.harnesses.remote.schema import RuntimeProfile
 from tanuki.plugins.harnesses.remote.skills import bundle
+from tanuki.schema.events.bot import BotTurnResumed
 from tanuki.schema.harness import HarnessResult
+from tanuki.schema.turn import TurnUsage
 from tanuki_protocol.runtime import Assignment, Receipt, RuntimeEvent
 
 
@@ -37,11 +39,17 @@ class RemoteTurn:
         self.calls = calls
         self.finals = finals
         self.receipts = Receipts()
+        self.charge_id: UUID | None = None
 
     async def run(self) -> HarnessResult:
         await self._check_budget()
         assignment = await self._assignment()
         await self.record.open()
+
+        if self.record.state is not None:
+            context = self.turn.context
+            await context.events.emit(event=BotTurnResumed(bot_id=context.bot.id))
+
         self.lease.assign(assignment=assignment)
 
         with self._workspace():
@@ -53,12 +61,7 @@ class RemoteTurn:
         if policy is None:
             return
 
-        unenforceable: list[Decimal | int | None] = [policy.hourly_usd, policy.daily_usd]
-
-        if self.profile.harness != "pydantic-ai":
-            unenforceable += [policy.hourly_requests, policy.daily_requests]
-
-        if any(limit is not None for limit in unenforceable):
+        if policy.limited and self.profile.harness != "pydantic-ai":
             raise ControlStoppedError("The worker cannot enforce this model budget")
 
     async def _assignment(self) -> Assignment:
@@ -137,6 +140,7 @@ class RemoteTurn:
                 await self.record.checkpoint(state=event.checkpoint)
             case RuntimeEvent(usage=usage) if usage is not None:
                 self.turn.report_usage(usage=usage)
+                await self._settle(usage=usage)
             case RuntimeEvent(result=result) if result is not None:
                 await self.record.complete(result=result)
 
@@ -149,15 +153,18 @@ class RemoteTurn:
         if event.kind in {"failed", "interrupted"}:
             raise HarnessRequestError(f"Remote execution {event.kind}")
 
-        return event.result
+        return self.record.result
 
     async def _charge(self) -> None:
-        policy = await self.turn.control.check(lock=True)
+        self.charge_id = await self.turn.control.reserve()
+        await self.turn.journal.commit()
 
-        if policy and (policy.hourly_usd is not None or policy.daily_usd is not None):
-            raise ControlStoppedError("The worker cannot enforce a dollar limit")
+    async def _settle(self, usage: TurnUsage) -> None:
+        if self.charge_id is None:
+            return
 
-        await self.turn.control.reserve(estimate=Decimal(0))
+        charge_id, self.charge_id = self.charge_id, None
+        await self.turn.control.settle(charge_id=charge_id, cost=usage.cost_usd)
         await self.turn.journal.commit()
 
     async def _prepare(self) -> str | None:

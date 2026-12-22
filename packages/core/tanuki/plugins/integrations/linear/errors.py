@@ -1,9 +1,9 @@
 from fastapi import status
 
-from tanuki.errors.base import HttpError, TanukiError
+from tanuki.errors.base import HttpError, PermanentError, TanukiError, UnwrittenError
 
 
-class LinearAuthError(TanukiError):
+class LinearAuthError(UnwrittenError):
     def __init__(self, connection: str, reason: str) -> None:
         super().__init__(f"Linear refused connection {connection!r}'s app credentials: {reason}")
         self.connection = connection
@@ -23,6 +23,14 @@ class LinearApiError(TanukiError):
     def __init__(self, reason: str) -> None:
         super().__init__(f"Linear rejected the request: {reason}")
         self.reason = reason
+
+
+class LinearUnavailableError(LinearApiError, UnwrittenError):
+    pass
+
+
+class LinearRefusedError(LinearApiError, UnwrittenError, PermanentError):
+    pass
 
 
 class LinearLookupError(TanukiError):

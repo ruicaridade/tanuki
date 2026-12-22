@@ -8,11 +8,14 @@ import jwt
 from pydantic import BaseModel, SecretStr, TypeAdapter, ValidationError
 
 from tanuki.lib.clock import utc_now
+from tanuki.lib.failures import WriteFailures
 from tanuki.plugin.integration import ActiveConnection
 from tanuki.plugins.integrations.github.errors import (
     GithubApiError,
     GithubCredentialError,
     GithubInstallationNotFoundError,
+    GithubRefusedError,
+    GithubUnavailableError,
 )
 from tanuki.plugins.integrations.github.schema import (
     GithubAccessToken,
@@ -28,6 +31,9 @@ from tanuki.plugins.integrations.github.schema import (
 type GithubConnection = ActiveConnection[GithubCredential, GithubConnectionSettings, GithubBotSettings]
 type Method = Literal["GET", "POST", "PATCH", "PUT", "DELETE"]
 
+FAILURES = WriteFailures(
+    uncertain=GithubApiError, unavailable=GithubUnavailableError, refused=GithubRefusedError
+)
 API_VERSION = "2022-11-28"
 ACCEPT = "application/vnd.github+json"
 NOT_FOUND = 404
@@ -209,12 +215,12 @@ class GithubApi:
                 content=None if body is None else body.model_dump_json(by_alias=True, exclude_none=True),
             )
         except httpx2.HTTPError as error:
-            raise GithubApiError(
+            raise FAILURES.unanswered(error=error)(
                 action=action, status_code=0, reason=hide_code(text=str(error)) or type(error).__name__
             ) from error
 
         if response.is_error:
-            raise GithubApiError(
+            raise FAILURES.answered(response=response)(
                 action=action, status_code=response.status_code, reason=_reason(response=response)
             )
 

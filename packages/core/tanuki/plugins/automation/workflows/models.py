@@ -44,7 +44,7 @@ class DraftPayload(TypeDecorator[SubscriptionDraft]):
 
 
 class WorkflowDefinition(TanukiBase):
-    __tablename__ = "dashboard_workflows"
+    __tablename__ = "workflow_definitions"
 
     subscription_id: Mapped[UUID] = mapped_column(primary_key=True)
     bot_id: Mapped[UUID] = mapped_column(index=True)

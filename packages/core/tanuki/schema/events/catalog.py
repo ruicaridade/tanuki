@@ -26,6 +26,7 @@ from tanuki.schema.events.bot import (
     BotTurnCompleted,
     BotTurnFailed,
     BotTurnRequested,
+    BotTurnResumed,
     BotTurnSkipped,
     BotUpdated,
 )
@@ -40,6 +41,7 @@ from tanuki.schema.events.control import (
 from tanuki.schema.events.tanuki import (
     HookFailed,
     HookFailureResolved,
+    HookRecovered,
     HookRetryRequested,
     ScheduleFired,
     TanukiStarted,
@@ -68,6 +70,7 @@ CORE_EVENTS = (
     BotSkillUpdated,
     BotSkillDeleted,
     BotTurnRequested,
+    BotTurnResumed,
     BotTurnCompleted,
     BotTurnSkipped,
     BotTurnFailed,
@@ -83,6 +86,7 @@ CORE_EVENTS = (
     TanukiStarted,
     ScheduleFired,
     HookFailed,
+    HookRecovered,
     HookRetryRequested,
     HookFailureResolved,
     UserCreated,

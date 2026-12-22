@@ -68,6 +68,6 @@ On SIGTERM Core stops assigning turns and keeps serving workers until the claime
 
 ## Controls
 
-Managed MCP calls can wait for approval within the turn deadline. A native client's own deadline can end the wait sooner. The PydanticAI worker reserves requests through core. Native workers reject request limits. All workers reject dollar limits until provider-specific pricing is available.
+Managed MCP calls can wait for approval within the turn deadline. A native client's own deadline can end the wait sooner. The PydanticAI worker reserves requests through core. It also reports what each request cost, so core stops a bot that reached its spending limit. The request that crosses the limit still finishes. A model without a [known price](../../../../../runtime/README.md#prices) can't be limited in dollars, and its turn stops after the first request. Native workers can't report requests as they happen, so a bot on one refuses every turn while any limit is set.
 
 See [worker deployment](../../../../../../charts/tanuki/README.md) for draining and revoking a worker.

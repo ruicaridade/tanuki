@@ -7,17 +7,17 @@ from tanuki.schema.events.base import BotEvent, PersonalEvent
 
 
 class ThreadCreated(PersonalEvent, BotEvent):
-    type: ClassVar[str] = "dashboard.thread.created"
+    type: ClassVar[str] = "chat.thread.created"
     thread_id: UUID
 
 
 class ThreadUpdated(PersonalEvent, BotEvent):
-    type: ClassVar[str] = "dashboard.thread.updated"
+    type: ClassVar[str] = "chat.thread.updated"
     thread_id: UUID
 
 
 class ThreadStatusChanged(PersonalEvent, BotEvent):
-    type: ClassVar[str] = "dashboard.thread_status.changed"
+    type: ClassVar[str] = "chat.thread_status.changed"
     trigger_fields: ClassVar[tuple[str, ...]] = ("status", "archived")
     thread_id: UUID
     status: ThreadStatus

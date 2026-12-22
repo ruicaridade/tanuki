@@ -1,6 +1,6 @@
 from fastapi import status
 
-from tanuki.errors.base import HttpError, TanukiError
+from tanuki.errors.base import HttpError, PermanentError, TanukiError, UnwrittenError
 
 
 class GithubApiError(TanukiError):
@@ -11,12 +11,20 @@ class GithubApiError(TanukiError):
         self.reason = reason
 
 
-class GithubCredentialError(TanukiError):
+class GithubUnavailableError(GithubApiError, UnwrittenError):
+    pass
+
+
+class GithubRefusedError(GithubApiError, UnwrittenError, PermanentError):
+    pass
+
+
+class GithubCredentialError(UnwrittenError, PermanentError):
     def __init__(self) -> None:
         super().__init__("the GitHub App's private key can't sign requests; an admin needs to replace it")
 
 
-class GithubInstallationNotFoundError(TanukiError):
+class GithubInstallationNotFoundError(UnwrittenError, PermanentError):
     def __init__(self, owner: str) -> None:
         super().__init__(f"the GitHub App isn't installed on {owner!r}; install it there first")
         self.owner = owner

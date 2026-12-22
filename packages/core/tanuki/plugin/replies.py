@@ -97,7 +97,10 @@ class ReplyChannel[Origin: Event](Plugin, ABC):
     )
     async def refuse_access(self, event: BotTurnSkipped, context: HookContext) -> None:
         async with self._conversation(event=event, context=context) as (replies, origin):
-            await replies.refuse_access(turn=event, origin=origin)
+            told = await replies.refuse_access(turn=event, origin=origin)
+
+        if told:
+            await context.events.emit(event=BotNoticePosted(bot_id=event.bot_id, plugin=self.name))
 
     @final
     @hook(

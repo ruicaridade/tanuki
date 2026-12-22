@@ -1867,9 +1867,6 @@ dependencies = [
 archive = [
     { name = "aiobotocore" },
 ]
-aws = [
-    { name = "aiobotocore" },
-]
 browser = [
     { name = "aiobotocore" },
     { name = "playwright" },
@@ -1910,7 +1907,6 @@ slack = [
 [package.metadata]
 requires-dist = [
     { name = "aiobotocore", marker = "extra == 'archive'", specifier = ">=3.10" },
-    { name = "aiobotocore", marker = "extra == 'aws'", specifier = ">=3.10" },
     { name = "aiobotocore", marker = "extra == 'browser'", specifier = ">=3.10" },
     { name = "aiobotocore", marker = "extra == 'code-interpreter'", specifier = ">=3.10" },
     { name = "aiohttp", specifier = ">=3.14.5" },
@@ -1948,7 +1944,7 @@ requires-dist = [
     { name = "tzdata", marker = "extra == 'schedules'", specifier = ">=2026.6" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.55" },
 ]
-provides-extras = ["code-interpreter", "browser", "oidc", "aws", "datadog", "github", "google-drive", "linear", "slack", "archive", "schedules", "cloudflare-access"]
+provides-extras = ["code-interpreter", "browser", "oidc", "datadog", "github", "google-drive", "linear", "slack", "archive", "schedules", "cloudflare-access"]
 
 [[package]]
 name = "tanuki-protocol"
@@ -1985,6 +1981,7 @@ claude = [
     { name = "claude-agent-sdk" },
 ]
 pydantic-ai = [
+    { name = "genai-prices" },
     { name = "pydantic-ai-harness", extra = ["skills"] },
     { name = "pydantic-ai-slim", extra = ["mcp", "web-fetch"] },
 ]
@@ -1995,6 +1992,7 @@ requires-dist = [
     { name = "anyio", specifier = ">=4.16.0" },
     { name = "claude-agent-sdk", marker = "extra == 'claude'", specifier = ">=0.2.199" },
     { name = "fastapi", marker = "extra == 'agentcore'", specifier = ">=0.165.1" },
+    { name = "genai-prices", marker = "extra == 'pydantic-ai'", specifier = ">=0.3.0" },
     { name = "httpx2", specifier = ">=2.18.1" },
     { name = "pydantic-ai-harness", extras = ["skills"], marker = "extra == 'pydantic-ai'", specifier = ">=0.79" },
     { name = "pydantic-ai-slim", extras = ["bedrock"], marker = "extra == 'bedrock'", specifier = ">=2.79" },

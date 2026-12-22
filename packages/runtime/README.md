@@ -103,6 +103,24 @@ runtime = LocalRuntime(
 
 A `pydantic-ai` harness must send `checkpoint` events that let another worker continue the turn from `assignment.resume`. Send one before any tool runs. Core rejects a tool call without a checkpoint or a call ID. See [recovery](../core/tanuki/plugins/harnesses/remote/README.md#recovery) for what Core does with them.
 
+## Prices
+
+The PydanticAI harness estimates what each request costs from the [genai-prices](https://github.com/pydantic/genai-prices) catalogue. Core uses the estimates for spending limits, the dashboard and the budget for workflow repairs. A model the catalogue doesn't know has no price. Newer Bedrock models often lack one, so give their prices yourself, in dollars per million tokens.
+
+```python
+from decimal import Decimal
+
+from genai_prices.types import ModelPrice
+
+harness = PydanticHarness(
+    model=models.select,
+    workspace=workspace,
+    prices={"example.model-v1": ModelPrice(input_mtok=Decimal("3"), output_mtok=Decimal("15"))},
+)
+```
+
+The key is the model ID from the worker's list, and your price wins over the catalogue. Set `cache_read_mtok` and `cache_write_mtok` too when the provider charges for them separately. The estimate leaves out the requests that summarize a long conversation.
+
 ## AgentCore Runtime
 
 The Runtime Worker and the AgentCore host run in separate processes. Install the `agentcore` extra on the worker and configure `TANUKI_WORKER_HARNESS=pydantic-ai`, an AgentCore placement and `TANUKI_WORKER_RUNTIME_ARN`. The command line builds an `AgentCoreRuntime(arn=...)` and skips model and harness initialization. Give the Runtime Worker permission to invoke its runtime. Keep model credentials on the host.
@@ -137,7 +155,7 @@ TANUKI_WORKER_HARNESS=codex uv run --package tanuki-runtime python -m tanuki_run
 
 Install Codex on PATH. Use a dedicated CODEX_HOME without extra servers, hooks or plugins. Claude uses the Agent SDK with a strict MCP configuration. Both use the provider's own authentication, so confirm the account and billing method locally. Tanuki never needs a copy of a login token. Keep personal subscription workers limited to their owner. Use credentials authorized for shared automation on hosted workers.
 
-Native sessions store a provider reference. Keep each account on one worker with persistent session storage. Starting a worker on another machine does not migrate provider history. A new assignment gets a temporary bundle of shared, connected and bot skills in precedence order. The worker removes it at turn exit. Native steering is offered at tool boundaries. Native permissions follow each client's capabilities. Codex uses read-only or workspace-write mode and controls shell access separately. The clients can still see their own local configuration. Use trusted local accounts or a separately isolated host. Both native adapters reject a separate Code Interpreter workspace. Remote turns export registered Tanuki tools and skills. Core forwards authorized calls to [upstream MCP servers](../core/tanuki/plugins/README.md#tool-permissions). Their credentials and plugin shell secrets stay in Core. Core has no access to the worker filesystem.
+Native sessions store a provider reference. Keep each account on one worker with persistent session storage. Starting a worker on another machine does not migrate provider history. A new assignment gets a temporary bundle of shared, connected and bot skills in precedence order. The worker removes it at turn exit. Native steering is offered at tool boundaries. Native permissions follow each client's capabilities. Codex uses read-only or workspace-write mode and controls shell access separately. The clients can still see their own local configuration. Use trusted local accounts or a separately isolated host. Both native adapters reject a separate Code Interpreter workspace. Remote turns export registered Tanuki tools and skills. Core forwards authorized calls to [upstream MCP servers](../core/tanuki/plugins/README.md#tool-permissions). Their credentials stay in Core. Core has no access to the worker filesystem.
 
 ## Kubernetes
 

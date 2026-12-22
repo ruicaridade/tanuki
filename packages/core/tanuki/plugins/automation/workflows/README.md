@@ -37,7 +37,7 @@ Bot owners can read or replace a policy with `GET` or `PUT /bots/{name}/controls
 }
 ```
 
-Limits count model calls since policy creation over rolling windows. A request reserves a slot before it starts. Only PydanticAI workers report each call before it starts, so a bot on another harness refuses every turn while it has a request limit. No worker can enforce a dollar limit yet: a bot with `hourly_usd` or `daily_usd` set refuses every turn. Leave both unset. Interactive turns have queue priority over scheduled and workflow turns.
+Limits count model calls and their estimated cost since policy creation over rolling windows. A request reserves a slot before it starts and adds its cost when it finishes, so the request that crosses `hourly_usd` or `daily_usd` still completes and the next one is refused. Limits need a PydanticAI worker and dollar limits need a [known price](../../../../../runtime/README.md#prices). Otherwise the bot refuses to work while the limit is set and says why. Interactive turns have queue priority over scheduled and workflow turns.
 
 Pausing stops work at the next check before a turn, model request, tool, workflow step or bot-owned external write. An in-flight operation can finish. Pausing rejects pending approvals. Resuming leaves recurring schedules in place and does not replay skipped work.
 

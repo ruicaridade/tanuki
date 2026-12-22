@@ -20,7 +20,7 @@ class BlockReason(StrEnum):
 
 class WorkflowSaved(BotEvent):
     activity: ClassVar[bool] = True
-    type: ClassVar[str] = "dashboard.workflow.saved"
+    type: ClassVar[str] = "workflows.workflow.saved"
     subscription_id: UUID
     draft: bool = False
     user_id: UUID
@@ -36,14 +36,14 @@ class WorkflowReviewRequested(BotEvent):
 
 class DraftDeleted(BotEvent):
     activity: ClassVar[bool] = True
-    type: ClassVar[str] = "dashboard.draft.deleted"
+    type: ClassVar[str] = "workflows.draft.deleted"
     draft_id: UUID
     user_id: UUID
 
 
 class StepReady(Conversational, BotEvent):
     background: ClassVar[bool] = True
-    type: ClassVar[str] = "dashboard.step.requested"
+    type: ClassVar[str] = "workflows.step.requested"
     counts_as_hop: ClassVar[bool] = False
     workflow_id: UUID
     run_id: UUID
@@ -76,7 +76,7 @@ class StepReady(Conversational, BotEvent):
 
 class ActionRequested(Event):
     starts_workflows: ClassVar[bool] = False
-    type: ClassVar[str] = "dashboard.action.requested"
+    type: ClassVar[str] = "workflows.action.requested"
     step: WorkflowStepRun
     kind: Literal["code", "output"]
     result_ids: tuple[UUID | None, ...]
@@ -92,7 +92,7 @@ class StepSkipped(BotEvent):
 class StepBlocked(BotEvent):
     starts_workflows: ClassVar[bool] = False
     activity: ClassVar[bool] = True
-    type: ClassVar[str] = "dashboard.step.blocked"
+    type: ClassVar[str] = "workflows.step.blocked"
     step_id: str
     workflow_id: UUID
     run_id: UUID | None = None
@@ -102,7 +102,7 @@ class StepBlocked(BotEvent):
 class StepCompleted(BotEvent):
     starts_workflows: ClassVar[bool] = False
     activity: ClassVar[bool] = True
-    type: ClassVar[str] = "dashboard.step.completed"
+    type: ClassVar[str] = "workflows.step.completed"
     result_id: UUID
     step: WorkflowStepRun | None = None
     result: WorkflowResult | None = None
@@ -110,7 +110,7 @@ class StepCompleted(BotEvent):
 
 class NotificationDelivered(PersonalEvent, BotEvent):
     activity: ClassVar[bool] = True
-    type: ClassVar[str] = "dashboard.notification.delivered"
+    type: ClassVar[str] = "workflows.notification.delivered"
     workflow_id: UUID
     watchdog: bool = False
     outage: bool = False

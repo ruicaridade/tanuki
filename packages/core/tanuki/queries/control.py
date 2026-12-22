@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,21 +41,23 @@ async def update_control(db: AsyncSession, bot_id: UUID, policy: ControlUpdate) 
 
 
 async def get_usage(db: AsyncSession, bot_id: UUID, since: datetime) -> tuple[int, Decimal]:
-    statement = select(
-        func.count(),
-        func.coalesce(
-            func.sum(func.coalesce(RequestCharge.cost_usd, RequestCharge.reserved_usd)), Decimal(0)
-        ),
-    ).where(RequestCharge.bot_id == bot_id, RequestCharge.created_at >= since)
+    statement = select(func.count(), func.sum(RequestCharge.cost_usd)).where(
+        RequestCharge.bot_id == bot_id, RequestCharge.created_at >= since
+    )
     total, cost = (await db.execute(statement)).one()
-    return total, cost
+    return total, cost or Decimal(0)
 
 
-async def create_charge(db: AsyncSession, bot_id: UUID, now: datetime, estimate: Decimal) -> RequestCharge:
-    charge = RequestCharge(bot_id=bot_id, created_at=now, reserved_usd=estimate)
+async def create_charge(db: AsyncSession, bot_id: UUID, now: datetime) -> RequestCharge:
+    charge = RequestCharge(bot_id=bot_id, created_at=now)
     db.add(charge)
     await db.flush()
     return charge
+
+
+async def update_charge_cost(db: AsyncSession, charge_id: UUID, cost: Decimal | None) -> None:
+    await db.execute(update(RequestCharge).where(RequestCharge.id == charge_id).values(cost_usd=cost))
+    await db.flush()
 
 
 async def delete_charges(db: AsyncSession, bot_id: UUID, before: datetime) -> None:

@@ -2,6 +2,7 @@ from typing import ClassVar, override
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from tanuki.lib.dependencies import NoticeDep
 from tanuki.lib.engine.hooks import Hook, HookContext, hook
 from tanuki.models.subscription import Subscription
 from tanuki.plugins.automation.maintenance.dependencies import (
@@ -32,6 +33,7 @@ from tanuki.plugins.automation.maintenance.events import (
     SimulationCompleted,
     VerificationInconclusive,
     VerificationRequested,
+    WorkflowActivated,
 )
 from tanuki.plugins.automation.schedules.events import ScheduleTriggered, TimerReviewRequested
 from tanuki.plugins.automation.workflows.events import (
@@ -55,6 +57,7 @@ from tanuki.schema.events.bot import (
 from tanuki.schema.events.tanuki import HookFailed, TanukiStarted
 from tanuki.schema.workflow import TimedTrigger
 
+ACTIVATED = "It passed its checks and is live now."
 OWN_REPORTS = ("maintenance.report_", "workflows.report_")
 
 
@@ -182,6 +185,17 @@ class MaintenanceHooks(TriggerListener):
         repairs: RepairsDep,
     ) -> None:
         await repairs.report(event=event)
+
+    @hook(WorkflowActivated, name="announce_activation")
+    async def announce_activation(
+        self, event: WorkflowActivated, context: HookContext, notices: NoticeDep
+    ) -> None:
+        await notices.tell_home(
+            subscription_id=event.incident.workflow_id,
+            about=event,
+            text=ACTIVATED,
+            topic=f"activated:{event.id}",
+        )
 
     @hook(BotSubscriptionCreated, name="watch", when=lambda event: event.event_type == ScheduleTriggered.type)
     async def watch_schedule(
