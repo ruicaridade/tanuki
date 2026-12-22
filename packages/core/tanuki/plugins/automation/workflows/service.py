@@ -4,12 +4,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.subscription import SubscriptionNotFoundError, SubscriptionRefusedError
 from tanuki.lib.clock import utc_now
-from tanuki.lib.events import EventSink
-from tanuki.lib.plugin import ReplyChannel, WorkflowAction
-from tanuki.lib.registry import PluginRegistry
+from tanuki.lib.engine.events import EventSink
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
 from tanuki.models.user import User
+from tanuki.plugin.registry import PluginRegistry
+from tanuki.plugin.replies import ReplyChannel
+from tanuki.plugin.workflow import WorkflowAction
 from tanuki.plugins.automation.workflows import queries, revisions, routing
 from tanuki.plugins.automation.workflows import triggers as signals
 from tanuki.plugins.automation.workflows.capabilities import capabilities

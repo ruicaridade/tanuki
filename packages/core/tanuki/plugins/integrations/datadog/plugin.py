@@ -6,8 +6,9 @@ from typing import ClassVar, override
 import httpx2
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.plugin import ActiveConnection, IntegrationPlugin, PluginTurn
 from tanuki.lib.prompts import render, template_environment
+from tanuki.plugin.integration import ActiveConnection, IntegrationPlugin
+from tanuki.plugin.turn import PluginTurn
 from tanuki.plugins.integrations.datadog.client import DatadogApi
 from tanuki.plugins.integrations.datadog.schema import (
     PLUGIN_NAME,

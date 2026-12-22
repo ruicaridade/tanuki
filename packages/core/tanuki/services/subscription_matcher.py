@@ -5,7 +5,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.queue import MATCHES
+from tanuki.lib.engine.queue import MATCHES
 from tanuki.models.subscription import Subscription
 from tanuki.proto import SubscriptionMatchProtocol
 from tanuki.queries import event as events

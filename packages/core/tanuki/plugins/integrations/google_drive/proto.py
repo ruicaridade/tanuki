@@ -1,7 +1,7 @@
 from abc import abstractmethod
 from typing import Protocol
 
-from tanuki.lib.plugin import ResourceFact
+from tanuki.plugin.turn import ResourceFact
 from tanuki.plugins.integrations.google_drive.schema import (
     GoogleDocCreate,
     GoogleDriveCommentCreate,

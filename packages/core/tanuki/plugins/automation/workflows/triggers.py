@@ -6,8 +6,8 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.registry import PluginRegistry
 from tanuki.models.subscription import Subscription
+from tanuki.plugin.registry import PluginRegistry
 from tanuki.plugins.automation.workflows import queries
 from tanuki.plugins.automation.workflows.events import (
     NotificationDelivered,

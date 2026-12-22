@@ -11,7 +11,7 @@ Identify the host, target revision and requested outcome. For a plan, describe h
 
 - Follow the consuming application’s launch command to its `Tanuki` instance and plugin registrations. Verify the installed Tanuki revision and plugin extras against the framework’s `packages/core/pyproject.toml`. For source builds, check the framework’s `Makefile` for required assets.
 - Read `packages/core/tanuki/lib/settings.py` and the settings loaded by each registered plugin. Separate startup requirements from credentials needed only for specific features. Trace `SecretSeal` construction in `packages/core/tanuki/lib/dependencies.py` to identify the key that must survive replacement.
-- Trace Core startup and shutdown through the application lifespan and `packages/core/tanuki/lib/execution.py`. Check how many processes the host starts and whether old and new workers overlap during a rollout.
+- Trace Core startup and shutdown through the application lifespan and `packages/core/tanuki/lib/engine/execution.py`. Check how many processes the host starts and whether old and new workers overlap during a rollout.
 
 ## Map requirements to the host
 

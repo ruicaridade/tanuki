@@ -18,11 +18,11 @@ from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.context import TanukiContext
 from tanuki.lib.dependencies import get_current_user
-from tanuki.lib.hooks import DeclaredHooks, HookContext, Schedule, hook
-from tanuki.lib.plugin import Plugin
-from tanuki.lib.registry import PluginRegistry
+from tanuki.lib.engine.hooks import DeclaredHooks, HookContext, Schedule, hook
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.state import get_tanuki
+from tanuki.plugin.base import Plugin
+from tanuki.plugin.registry import PluginRegistry
 from tanuki.queries import bot as bots
 from tanuki.queries import subscription as subscriptions
 from tanuki.queries import user as users

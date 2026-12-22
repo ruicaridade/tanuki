@@ -7,7 +7,8 @@ from aiobotocore.session import AioSession
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.context import PluginContext
-from tanuki.lib.plugin import Plugin, PluginTurn
+from tanuki.plugin.base import Plugin
+from tanuki.plugin.turn import PluginTurn
 from tanuki.plugins.integrations.aws.settings import MINIMUM_SESSION_DURATION, AwsSettings
 from tanuki.plugins.integrations.aws.tokens import SecurityTokens
 from tanuki.tools.base import ToolContext

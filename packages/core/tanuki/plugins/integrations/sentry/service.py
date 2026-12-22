@@ -4,7 +4,7 @@ from typing import override
 import httpx2
 from pydantic import JsonValue, TypeAdapter, ValidationError
 
-from tanuki.lib.plugin import ResourceFact
+from tanuki.plugin.turn import ResourceFact
 from tanuki.plugins.integrations.sentry.api import (
     SentryApiActor,
     SentryApiBreadcrumb,

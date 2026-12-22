@@ -7,12 +7,13 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.context import PluginContext
-from tanuki.lib.hooks import HookContext, hook
+from tanuki.lib.engine.hooks import HookContext, hook
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
-from tanuki.lib.plugin import Plugin, PluginTurn
 from tanuki.lib.prompts import render, template_environment
-from tanuki.lib.resources import resource
 from tanuki.lib.state import Database
+from tanuki.plugin.base import Plugin
+from tanuki.plugin.resources import resource
+from tanuki.plugin.turn import PluginTurn
 from tanuki.plugins.capabilities.memory import queries
 from tanuki.plugins.capabilities.memory.reader import SnapshotReader
 from tanuki.plugins.capabilities.memory.router import router

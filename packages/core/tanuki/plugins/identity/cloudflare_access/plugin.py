@@ -10,7 +10,7 @@ from pydantic import ValidationError
 
 from tanuki.errors.identity import InvalidCredentialsError
 from tanuki.lib.context import PluginContext
-from tanuki.lib.plugin import IdentitySource
+from tanuki.plugin.roles import IdentitySource
 from tanuki.plugins.identity.cloudflare_access.keys import AccessKeys
 from tanuki.plugins.identity.cloudflare_access.schema import AccessApplication, AccessClaims, AccessHeader
 from tanuki.schema.identity import VerifiedIdentity

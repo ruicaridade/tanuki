@@ -5,12 +5,12 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.dependencies import AccessDep, BotRegistryDep, IdentityDep
-from tanuki.lib.hooks import Hook, HookContext, Hooks, HookSource
-from tanuki.lib.injection import bind_hook
-from tanuki.lib.plugin import TurnSource
-from tanuki.lib.queue import MATCHES
+from tanuki.lib.engine.hooks import Hook, HookContext, Hooks, HookSource
+from tanuki.lib.engine.injection import bind_hook
+from tanuki.lib.engine.queue import MATCHES
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
+from tanuki.plugin.roles import TurnSource
 from tanuki.proto import (
     BotAccessProtocol,
     IdentityProtocol,

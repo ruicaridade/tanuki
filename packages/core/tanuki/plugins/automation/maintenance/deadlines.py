@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from uuid import UUID, uuid7
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.hooks import HookContext
+from tanuki.lib.engine.hooks import HookContext
 from tanuki.models.subscription import Subscription
 from tanuki.plugins.automation.maintenance.events import ScheduleCheckRequested
 from tanuki.plugins.automation.schedules.events import ScheduleTriggered

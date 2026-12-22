@@ -9,8 +9,8 @@ from pydantic import BaseModel, JsonValue, TypeAdapter
 
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.errors.workspace import WorkspaceMissingError
-from tanuki.lib.events import EventSink
-from tanuki.lib.turn_workspace import TurnWorkspace
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.turns.workspace import TurnWorkspace
 from tanuki.models.bot import Bot
 from tanuki.proto import WorkspaceFiles
 from tanuki.schema.access import BotAccessLevel

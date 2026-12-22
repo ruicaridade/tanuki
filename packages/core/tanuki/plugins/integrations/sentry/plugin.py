@@ -7,19 +7,12 @@ import httpx2
 from fastapi import Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.plugin import (
-    ActiveConnection,
-    EventSource,
-    Ingress,
-    IntegrationPlugin,
-    Observer,
-    PluginTurn,
-    ResourceRule,
-    ToolBinding,
-    read_body,
-)
 from tanuki.lib.prompts import render, template_environment
 from tanuki.models.bot import Bot
+from tanuki.plugin.ingress import EventSource, Ingress, read_body
+from tanuki.plugin.integration import ActiveConnection, IntegrationPlugin
+from tanuki.plugin.roles import Observer
+from tanuki.plugin.turn import PluginTurn, ResourceRule, ToolRequirements
 from tanuki.plugins.integrations.sentry.client import SentryClient
 from tanuki.plugins.integrations.sentry.events import (
     SentryIssueAssigned,
@@ -155,7 +148,9 @@ class SentryPlugin(
                 values=frozenset(connection.bot_settings.projects) or None,
             )
             yield PluginTurn(
-                bindings={item.name: ToolBinding(resource=rule) for item in SentryWriteTool.permissions},
+                requirements={
+                    item.name: ToolRequirements(resource=rule) for item in SentryWriteTool.permissions
+                },
                 tools=tools,
                 instructions=render(
                     template=TEMPLATE,

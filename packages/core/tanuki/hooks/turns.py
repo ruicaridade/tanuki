@@ -4,10 +4,10 @@ from uuid import UUID
 
 from tanuki.errors.bot import BotTurnError, StructuredOutputError
 from tanuki.errors.control import ControlStoppedError
-from tanuki.lib.control import TurnControl
 from tanuki.lib.dependencies import BotRegistryDep, BotTurnDep, SubscriptionDep, TurnInputDep, TurnSteeringDep
-from tanuki.lib.hooks import HookContext, Hooks, hook
-from tanuki.lib.turn_workspace import TurnWorkspace
+from tanuki.lib.engine.hooks import HookContext, Hooks, hook
+from tanuki.lib.policy.control import TurnControl
+from tanuki.lib.turns.workspace import TurnWorkspace
 from tanuki.models.bot import Bot
 from tanuki.schema.events.api import ApiMessageReceived
 from tanuki.schema.events.bot import TURN_OUTCOMES, BotTurnRequested, TurnSkipReason

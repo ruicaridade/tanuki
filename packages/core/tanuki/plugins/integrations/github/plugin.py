@@ -13,16 +13,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.tool import GatewayError
 from tanuki.lib.context import PluginContext
 from tanuki.lib.dependencies import BotRegistryDep, ConnectionDep, ConnectionResolverDep
-from tanuki.lib.gateway import forward
-from tanuki.lib.governance import require_delivery
-from tanuki.lib.hooks import HookContext, hook
-from tanuki.lib.plugin import McpServer, PluginTurn, ResourceRule, ToolBinding
+from tanuki.lib.engine.hooks import HookContext, hook
+from tanuki.lib.mcp.gateway import forward
+from tanuki.lib.policy.governance import require_delivery
 from tanuki.lib.prompts import render, template_environment
-from tanuki.lib.resources import resource
 from tanuki.lib.secrets import SecretSeal
 from tanuki.lib.state import EventSinkDep
-from tanuki.lib.workflow import IntegrationAction
 from tanuki.models.bot import Bot
+from tanuki.plugin.integration import IntegrationAction
+from tanuki.plugin.resources import resource
+from tanuki.plugin.turn import McpServer, PluginTurn, ResourceRule, ToolRequirements
 from tanuki.plugins.integrations.github.api import (
     HTTP_LOGGER,
     GithubApi,
@@ -262,7 +262,7 @@ class GithubPlugin(IntegrationAction[GithubCredential, GithubConnectionSettings,
             permission=self.delivery_permission,
             binding=event.binding,
             arguments=arguments,
-            requirements=ToolBinding(constraints=repositories(connection=connection)),
+            requirements=ToolRequirements(constraints=repositories(connection=connection)),
         )
         result = await forward(server=self.writer(service=github), name=COMMENT.name, arguments=arguments)
         if result.is_error:
@@ -319,27 +319,27 @@ class GithubPlugin(IntegrationAction[GithubCredential, GithubConnectionSettings,
             yield PluginTurn(
                 tools=[GithubTool(service=service)],
                 servers=servers,
-                bindings={
-                    COMMENT.name: ToolBinding(
+                requirements={
+                    COMMENT.name: ToolRequirements(
                         input_model=GithubCommentInput, constraints=scope, receipt=receipts.comment
                     ),
-                    "github_create_branch": ToolBinding(
+                    "github_create_branch": ToolRequirements(
                         input_model=GithubBranchCreate, constraints=(*scope, branch)
                     ),
-                    "github_create_commit_on_branch": ToolBinding(
+                    "github_create_commit_on_branch": ToolRequirements(
                         input_model=GithubCommitChanges,
                         constraints=(*scope, branch),
                         resource=ResourceRule(
                             argument="repo", lookup=service.default_branch, different_from="branch"
                         ),
                     ),
-                    "github_create_pull_request": ToolBinding(
+                    "github_create_pull_request": ToolRequirements(
                         input_model=GithubPullRequestOpen,
                         constraints=(*scope, ArgumentRule(argument="head", prefix=prefix)),
                         enforced={"draft": True} if settings.draft_only else {},
                         receipt=receipts.opened,
                     ),
-                    "github_pull_request_review_write": ToolBinding(
+                    "github_pull_request_review_write": ToolRequirements(
                         input_model=GithubPullRequestReview,
                         constraints=(*scope, ArgumentRule(argument="event", values=frozenset(events))),
                         receipt=receipts.reviewed,

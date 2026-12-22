@@ -3,7 +3,7 @@ from typing import override
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.events import EventSink
+from tanuki.lib.engine.events import EventSink
 from tanuki.models.user import User
 from tanuki.proto import IdentityProtocol
 from tanuki.queries import user as users

@@ -19,10 +19,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.app import Tanuki
 from tanuki.lib.context import PluginContext, TanukiContext
 from tanuki.lib.dependencies import get_bot_conversation
-from tanuki.lib.events import EventSink
-from tanuki.lib.injection import inject
-from tanuki.lib.plugin import PluginTurn
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.engine.injection import inject
 from tanuki.lib.settings import TanukiSettings
+from tanuki.plugin.turn import PluginTurn
 from tanuki.plugins.harnesses.remote.plugin import RemoteHarness
 from tanuki.plugins.harnesses.remote.schema import RuntimePool
 from tanuki.queries import bot as bots

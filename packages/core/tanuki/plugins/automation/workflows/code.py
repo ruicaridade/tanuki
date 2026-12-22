@@ -6,7 +6,7 @@ import anyio
 from pydantic import TypeAdapter, ValidationError
 
 from tanuki.errors.workspace import WorkspaceError
-from tanuki.lib.plugin import SandboxPlugin
+from tanuki.plugin.roles import SandboxPlugin
 from tanuki.plugins.automation.workflows.schema import CodeStep, RunnerOption
 from tanuki.schema.workflow import WorkflowInput, WorkflowInvocation, WorkflowResult
 

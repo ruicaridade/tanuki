@@ -7,7 +7,7 @@ from aiobotocore.session import AioSession
 
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.context import PluginContext
-from tanuki.lib.plugin import SandboxPlugin
+from tanuki.plugin.roles import SandboxPlugin
 from tanuki.plugins.infrastructure.code_interpreter.remote import RemoteCommands
 from tanuki.plugins.infrastructure.code_interpreter.service import (
     CodeInterpreterProvisioner,

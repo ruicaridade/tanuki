@@ -2,8 +2,8 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.events import EventStore
-from tanuki.lib.hooks import HookContext
+from tanuki.lib.engine.events import EventStore
+from tanuki.lib.engine.hooks import HookContext
 from tanuki.plugins.automation.workflows import queries, routing
 from tanuki.plugins.automation.workflows.events import StepBlocked, StepCompleted, StepReady, StepSkipped
 from tanuki.plugins.automation.workflows.schema import ConnectedStep, WorkflowGraph

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.plugin import PluginTurn
+from tanuki.plugin.turn import PluginTurn
 from tanuki.proto import BotAccessProtocol, TurnPluginsProtocol
 from tanuki.queries import control
 from tanuki.schema.connection import UnsealedConnection

@@ -9,15 +9,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.bot import StructuredOutputError
 from tanuki.errors.control import ApprovalPendingError
 from tanuki.errors.session import SessionConflictError, SessionHarnessConflictError
-from tanuki.lib.checkpoints import Journal
-from tanuki.lib.control import TurnControl
-from tanuki.lib.harness import HarnessTurn
-from tanuki.lib.model_catalog import ModelCatalog
+from tanuki.lib.engine.checkpoints import Journal
+from tanuki.lib.policy.control import TurnControl
 from tanuki.lib.prompts import BOT_TEMPLATE, render
 from tanuki.lib.skills import SKILL_NAMES
-from tanuki.lib.steering import Steer, checkpoint_steering
 from tanuki.lib.tracing import tracer
-from tanuki.lib.usage import attempt_counter, attributes_for, record_turn
+from tanuki.lib.turns.harness import HarnessTurn
+from tanuki.lib.turns.model_catalog import ModelCatalog
+from tanuki.lib.turns.steering import Steer, checkpoint_steering
+from tanuki.lib.turns.usage import attempt_counter, attributes_for, record_turn
 from tanuki.models.session import BotSession
 from tanuki.proto import BotSkillProtocol, ConnectionResolverProtocol
 from tanuki.queries import session as sessions
@@ -84,7 +84,7 @@ class BotTurnService:
             raise SessionHarnessConflictError()
 
         connected = await self.connections.unsealed(bot=bot)
-        library = await self.skills.workspace(bot=bot)
+        library = await self.skills.library(bot=bot)
 
         async with self.tools.open(context=context, connected=connected) as opened:
             request = HarnessTurn(

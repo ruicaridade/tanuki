@@ -3,11 +3,11 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from tanuki.errors.identity import AdminRequiredError, UnauthenticatedError
-from tanuki.lib.plugin import SkillProvider
 from tanuki.lib.secrets import SecretSeal
 from tanuki.lib.state import CurrentTanuki, Database, EventSinkDep
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
+from tanuki.plugin.roles import SkillProvider
 from tanuki.proto import (
     BotAccessProtocol,
     BotConversationProtocol,
@@ -29,9 +29,9 @@ from tanuki.services.bot_message import BotMessageService
 from tanuki.services.bot_skill import BotSkillService
 from tanuki.services.bot_turn import BotTurnService
 from tanuki.services.connection import ConnectionService
+from tanuki.services.failed_hooks import FailedHookService
 from tanuki.services.health import HealthService
 from tanuki.services.identity import IdentityService
-from tanuki.services.reactions import ReactionService
 from tanuki.services.subscription import SubscriptionService
 from tanuki.services.turn_history import TurnHistoryService
 from tanuki.services.turn_input import TurnInputService
@@ -95,13 +95,13 @@ async def get_turn_history(db: Database, events: EventSinkDep) -> TurnHistoryPro
     return TurnHistoryService(db=db, catalog=events.store.catalog)
 
 
-async def get_reactions(db: Database, events: EventSinkDep, tanuki: CurrentTanuki) -> ReactionService:
-    return ReactionService(db=db, events=events, hooks=tanuki.hooks)
+async def get_failed_hooks(db: Database, events: EventSinkDep, tanuki: CurrentTanuki) -> FailedHookService:
+    return FailedHookService(db=db, events=events, hooks=tanuki.hooks)
 
 
 HealthDep = Annotated[HealthService, Depends(get_health_service)]
 AccessDep = Annotated[BotAccessProtocol, Depends(get_access)]
-ReactionDep = Annotated[ReactionService, Depends(get_reactions)]
+FailedHookDep = Annotated[FailedHookService, Depends(get_failed_hooks)]
 BotRegistryDep = Annotated[BotRegistryProtocol, Depends(get_bot_registry)]
 SkillDep = Annotated[BotSkillProtocol, Depends(get_skills)]
 ConnectionDep = Annotated[ConnectionManageProtocol, Depends(get_connections)]

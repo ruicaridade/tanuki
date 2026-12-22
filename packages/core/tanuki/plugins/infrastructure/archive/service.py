@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from botocore.exceptions import BotoCoreError, ClientError
 
 from tanuki.plugins.infrastructure.archive.errors import ArchiveError
-from tanuki.schema.reaction import ArchivedEvent
+from tanuki.schema.hook import ArchivedEvent
 
 if TYPE_CHECKING:
     from types_aiobotocore_s3 import S3Client

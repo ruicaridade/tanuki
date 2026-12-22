@@ -6,10 +6,10 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Request, Response, status
 
 from tanuki.errors.identity import McpAccessDeniedError, McpUnauthenticatedError, UnauthenticatedError
-from tanuki.lib.checkpoints import Journal
 from tanuki.lib.dependencies import AccessDep, BotRegistryDep, ConnectionResolverDep, TurnToolsDep
-from tanuki.lib.events import EventSink
-from tanuki.lib.mcp import handshake, respond
+from tanuki.lib.engine.checkpoints import Journal
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.mcp.server import handshake, respond
 from tanuki.lib.memory import private_memory_actor
 from tanuki.lib.state import CurrentTanuki, Database, EventSinkDep
 from tanuki.models.bot import Bot

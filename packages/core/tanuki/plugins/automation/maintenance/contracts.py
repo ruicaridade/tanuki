@@ -1,7 +1,7 @@
 import json
 import re
 
-from tanuki.lib.registry import PluginRegistry
+from tanuki.plugin.registry import PluginRegistry
 from tanuki.plugins.automation.maintenance.schema import AcceptanceCases
 from tanuki.plugins.automation.schedules.events import ScheduleTriggered
 from tanuki.plugins.automation.workflows import triggers

@@ -1,5 +1,6 @@
-from tanuki.lib.plugin import ReplyChannel, WorkflowAction
-from tanuki.lib.registry import PluginRegistry
+from tanuki.plugin.registry import PluginRegistry
+from tanuki.plugin.replies import ReplyChannel
+from tanuki.plugin.workflow import WorkflowAction
 from tanuki.plugins.automation.workflows import triggers as signals
 from tanuki.plugins.automation.workflows.schema import (
     TriggerOption,

@@ -5,7 +5,7 @@ from fastapi import Depends, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.context import PluginContext, TanukiContext
-from tanuki.lib.events import EventSink
+from tanuki.lib.engine.events import EventSink
 
 
 class TanukiState(TypedDict):

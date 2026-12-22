@@ -12,7 +12,7 @@ uv add --raw "tanuki-protocol @ ${base}/tanuki_protocol-${version}-py3-none-any.
   "tanuki @ ${base}/tanuki-${version}-py3-none-any.whl"
 ```
 
-Commit your project manifest and lockfile together. Set `TANUKI_DATABASE_URL` to a PostgreSQL URL using `postgresql+asyncpg`, supply a persistent random `TANUKI_SECRET_KEY` and run `uv run tanuki-migrate` before starting Core.
+Commit your project manifest and lockfile together. Set `TANUKI_DATABASE_URL` to a PostgreSQL URL using `postgresql+asyncpg`, supply a persistent random `TANUKI_SECRET_KEY` and run `uv run tanuki-migrate` before starting Core. If you register a [plugin with its own tables](tanuki/plugins/README.md#writing-a-plugin-outside-this-repository), run a script that calls `app.migrate()` on your `Tanuki` instance instead.
 
 ## Run
 

@@ -5,9 +5,10 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.hooks import HookContext, hook
-from tanuki.lib.plugin import Plugin, PluginTurn
+from tanuki.lib.engine.hooks import HookContext, hook
 from tanuki.lib.state import Database
+from tanuki.plugin.base import Plugin
+from tanuki.plugin.turn import PluginTurn
 from tanuki.plugins.automation.outcomes import queries
 from tanuki.plugins.automation.outcomes.events import ExpectationCreated, ObservationRecorded
 from tanuki.plugins.automation.outcomes.schema import ObservationCreate

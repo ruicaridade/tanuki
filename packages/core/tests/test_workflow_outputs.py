@@ -22,12 +22,12 @@ from tanuki.app import Tanuki
 from tanuki.lib.clock import utc_now
 from tanuki.lib.context import TanukiContext
 from tanuki.lib.dependencies import get_optional_user
-from tanuki.lib.events import EventSink
-from tanuki.lib.injection import inject
-from tanuki.lib.plugin import Plugin, SandboxPlugin
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.engine.injection import inject
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.state import get_tanuki
-from tanuki.lib.workspace import CommandResult
+from tanuki.plugin.base import Plugin
+from tanuki.plugin.roles import SandboxPlugin
 from tanuki.plugins.automation.maintenance import deadlines
 from tanuki.plugins.automation.maintenance import plugin as maintenance_plugin
 from tanuki.plugins.automation.maintenance.events import (
@@ -53,6 +53,7 @@ from tanuki.plugins.automation.workflows.schema import (
     StateUpdate,
     WorkflowPlan,
 )
+from tanuki.plugins.infrastructure.code_interpreter.service import CommandResult
 from tanuki.plugins.integrations.github.plugin import GithubPlugin
 from tanuki.plugins.integrations.github.settings import GithubSettings
 from tanuki.plugins.integrations.google_drive.plugin import GoogleDrivePlugin

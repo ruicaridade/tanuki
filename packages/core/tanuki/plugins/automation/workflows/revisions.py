@@ -2,7 +2,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.events import EventSink
+from tanuki.lib.engine.events import EventSink
 from tanuki.plugins.automation.workflows import queries
 from tanuki.plugins.automation.workflows.errors import InvalidWorkflowError
 from tanuki.plugins.automation.workflows.models import WorkflowRevision

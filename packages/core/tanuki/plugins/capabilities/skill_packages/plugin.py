@@ -9,14 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.context import PluginContext
 from tanuki.lib.dependencies import AdminUser
-from tanuki.lib.hooks import HookContext, Schedule, hook
-from tanuki.lib.plugin import PluginTurn, SkillProvider
-from tanuki.lib.resources import resource
+from tanuki.lib.engine.hooks import HookContext, Schedule, hook
 from tanuki.lib.secrets import SecretSeal
-from tanuki.lib.skill_workspace import SkillLibrary
 from tanuki.lib.skills import skill_location
 from tanuki.lib.state import Database, EventSinkDep, PluginContextDep
 from tanuki.models.bot import Bot
+from tanuki.plugin.resources import resource
+from tanuki.plugin.roles import SkillProvider
+from tanuki.plugin.turn import PluginTurn, SkillLibrary
 from tanuki.plugins.capabilities.skill_packages import queries
 from tanuki.plugins.capabilities.skill_packages.events import (
     PackageRefreshed,

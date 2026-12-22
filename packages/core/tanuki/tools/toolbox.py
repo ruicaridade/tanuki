@@ -6,10 +6,11 @@ from pydantic import JsonValue
 
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.lib.builtins import builtin_grants
-from tanuki.lib.checkpoints import OPERATION
-from tanuki.lib.gateway import discover, forward
-from tanuki.lib.plugin import McpServer, Plugin, PluginTurn, ToolBinding
+from tanuki.lib.engine.checkpoints import OPERATION
+from tanuki.lib.mcp.gateway import discover, forward
 from tanuki.lib.tracing import tool_span
+from tanuki.plugin.base import Plugin
+from tanuki.plugin.turn import McpServer, PluginTurn, ToolRequirements
 from tanuki.proto import BotAccessProtocol
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.connection import BotConnectionVersion
@@ -25,7 +26,7 @@ type ToolResult = str | ToolImage | McpResult
 @dataclass(frozen=True, kw_only=True)
 class BoundTool:
     plugin: str | None
-    requirements: ToolBinding
+    requirements: ToolRequirements
     binding: BotConnectionVersion | None
     definition: McpDefinition
     permission: ToolPermission
@@ -64,7 +65,7 @@ class ToolLimit:
 class ToolOffer:
     plugin: str | None = None
     binding: BotConnectionVersion | None = None
-    requirements: Mapping[str, ToolBinding] = field(default_factory=dict)
+    requirements: Mapping[str, ToolRequirements] = field(default_factory=dict)
     permissions: Mapping[str, ToolPermission]
 
 
@@ -99,7 +100,7 @@ class Toolbox:
         offer = ToolOffer(
             plugin=plugin.name,
             binding=binding,
-            requirements=turn.bindings,
+            requirements=turn.requirements,
             permissions=self._permitted(permissions=plugin.permissions, plugin=plugin.name, binding=binding),
         )
         for tool in turn.tools:
@@ -183,7 +184,7 @@ class Toolbox:
         if definition.name in self.tools:
             raise ToolDefinitionError(f"bot {self.context.bot.name!r} has duplicate tool {definition.name!r}")
 
-        requirements = offer.requirements.get(definition.name, ToolBinding())
+        requirements = offer.requirements.get(definition.name, ToolRequirements())
 
         if requirements.input_model is not None:
             definition = definition.model_copy(

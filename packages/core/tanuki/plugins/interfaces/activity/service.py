@@ -4,10 +4,10 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.plugin import TurnSource
-from tanuki.lib.registry import PluginRegistry
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
+from tanuki.plugin.registry import PluginRegistry
+from tanuki.plugin.roles import TurnSource
 from tanuki.plugins.interfaces.activity import queries
 from tanuki.plugins.interfaces.activity.schema import (
     EventListItem,

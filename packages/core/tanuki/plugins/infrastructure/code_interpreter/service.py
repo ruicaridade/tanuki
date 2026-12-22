@@ -5,13 +5,13 @@ import re
 import shlex
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager, suppress
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, override
 from uuid import uuid7
 
 from botocore.exceptions import BotoCoreError, ClientError
 
 from tanuki.errors.workspace import WorkspaceError, WorkspaceTimeoutError, WorkspaceUnavailableError
-from tanuki.lib.workspace import CommandResult
 from tanuki.plugins.infrastructure.code_interpreter.errors import CodeInterpreterProvisionError
 from tanuki.proto import SupportsCommands, WorkspaceCommand
 
@@ -36,6 +36,13 @@ WATCH_SECONDS = 5
 MARKER_DIR = "${TMPDIR:-/tmp}"
 FRAME = re.compile(r"TANUKI:(\d+):([A-Za-z0-9+/=]*):([A-Za-z0-9+/=]*)")
 ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+@dataclass(frozen=True, kw_only=True)
+class CommandResult:
+    exit_code: int
+    stdout: str
+    stderr: str
 
 
 class CodeInterpreterWorkspace(SupportsCommands):

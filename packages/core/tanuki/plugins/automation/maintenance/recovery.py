@@ -8,7 +8,7 @@ from pydantic import ValidationError
 from tanuki.errors.base import TanukiError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import AccessDep, SubscriptionDep
-from tanuki.lib.hooks import HookContext, Hooks, hook
+from tanuki.lib.engine.hooks import HookContext, Hooks, hook
 from tanuki.plugins.automation.maintenance import (
     acceptance,
     contracts,

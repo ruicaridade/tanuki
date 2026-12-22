@@ -16,7 +16,7 @@ from tanuki.errors.secret import SecretUnreadableError
 from tanuki.errors.workspace import WorkspaceFileError
 from tanuki.lib.avatars import avatar_digest, render_avatar
 from tanuki.lib.clock import utc_now
-from tanuki.lib.events import EventSink, EventStore
+from tanuki.lib.engine.events import EventSink, EventStore
 from tanuki.lib.prompts import render, template_environment
 from tanuki.lib.secrets import SecretSeal
 from tanuki.models.bot import Bot

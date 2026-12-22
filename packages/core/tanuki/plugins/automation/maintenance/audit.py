@@ -6,7 +6,7 @@ from uuid import UUID, uuid7
 
 from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import AccessDep, SubscriptionDep
-from tanuki.lib.hooks import HookContext, Hooks, hook
+from tanuki.lib.engine.hooks import HookContext, Hooks, hook
 from tanuki.plugins.automation.maintenance import acceptance, queries, verification, watchdog
 from tanuki.plugins.automation.maintenance.events import (
     REVIEW_ORIGINS,

@@ -1,0 +1,94 @@
+from decimal import Decimal
+
+from opentelemetry import metrics
+
+from tanuki.lib.turns.harness import HarnessTurn, sum_usage
+from tanuki.schema.harness import HarnessResult
+from tanuki.schema.turn import TurnUsage
+
+meter = metrics.get_meter("tanuki")
+token_counter = meter.create_counter(
+    name="tanuki.bot.tokens", unit="{token}", description="Tokens bots used, by token type"
+)
+cost_counter = meter.create_counter(
+    name="tanuki.bot.cost", unit="USD", description="Estimated cost of bot model requests"
+)
+request_counter = meter.create_counter(
+    name="tanuki.bot.requests", unit="{request}", description="Model requests bots made"
+)
+attempt_counter = meter.create_counter(
+    name="tanuki.harness.attempts",
+    unit="{attempt}",
+    description="Harness runs observed by Tanuki, including retries",
+)
+
+
+def attributes_for(turn: HarnessTurn) -> dict[str, str]:
+    runtime = turn.model.runtime
+    attributes = {
+        "tanuki.bot.id": str(turn.context.bot.id),
+        "tanuki.bot.name": turn.context.bot.name,
+        "tanuki.plugin": turn.context.origin_plugin or "api",
+        "gen_ai.request.model": turn.model.model_id,
+        "tanuki.runtime": runtime.name,
+    }
+
+    if runtime.worker_harness is not None:
+        attributes["tanuki.harness"] = runtime.worker_harness
+
+    return attributes
+
+
+def record_usage(attributes: dict[str, str], usage: TurnUsage) -> None:
+    tokens = {
+        "input": usage.input_tokens,
+        "cache_read": usage.cache_read_tokens,
+        "cache_write": usage.cache_write_tokens,
+        "output": usage.output_tokens,
+    }
+
+    request_counter.add(amount=usage.requests, attributes=attributes)
+
+    for token_type, amount in tokens.items():
+        token_counter.add(amount=amount, attributes={**attributes, "gen_ai.token.type": token_type})
+
+    if usage.cost_usd is not None:
+        cost_counter.add(amount=float(usage.cost_usd), attributes=attributes)
+
+
+def live_usage(turn: HarnessTurn, result: HarnessResult | None) -> TurnUsage:
+    fresh = sum_usage(entries=turn.fresh)
+    if result is None:
+        return fresh
+
+    total = result.usage
+    restored = sum_usage(entries=turn.restored)
+    cost = fresh.cost_usd if turn.fresh else None
+    if total.cost_usd is not None and restored.cost_usd is not None:
+        cost = max(total.cost_usd - restored.cost_usd, cost if cost is not None else Decimal(0))
+
+    return TurnUsage(
+        requests=max(fresh.requests, total.requests - restored.requests),
+        input_tokens=max(fresh.input_tokens, total.input_tokens - restored.input_tokens),
+        output_tokens=max(fresh.output_tokens, total.output_tokens - restored.output_tokens),
+        cache_read_tokens=max(fresh.cache_read_tokens, total.cache_read_tokens - restored.cache_read_tokens),
+        cache_write_tokens=max(
+            fresh.cache_write_tokens, total.cache_write_tokens - restored.cache_write_tokens
+        ),
+        tool_calls=max(fresh.tool_calls, total.tool_calls - restored.tool_calls),
+        cost_usd=cost,
+    )
+
+
+def record_turn(turn: HarnessTurn, result: HarnessResult | None, attributes: dict[str, str]) -> None:
+    usage = live_usage(turn=turn, result=result)
+
+    if (
+        usage.requests
+        or usage.input_tokens
+        or usage.output_tokens
+        or usage.cache_read_tokens
+        or usage.cache_write_tokens
+        or (usage.cost_usd is not None and usage.cost_usd > 0)
+    ):
+        record_usage(attributes=attributes, usage=usage)

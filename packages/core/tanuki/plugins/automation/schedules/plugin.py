@@ -7,10 +7,11 @@ from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.events import EventSink
-from tanuki.lib.hooks import HookContext, Schedule, hook
-from tanuki.lib.plugin import Observer, PluginTurn, TurnSource
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.engine.hooks import HookContext, Schedule, hook
 from tanuki.models.bot import Bot
+from tanuki.plugin.roles import Observer, TurnSource
+from tanuki.plugin.turn import PluginTurn
 from tanuki.plugins.automation.schedules.dependencies import SchedulesDep, get_schedules
 from tanuki.plugins.automation.schedules.events import (
     ScheduleTriggered,

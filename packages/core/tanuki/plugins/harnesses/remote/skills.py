@@ -3,7 +3,7 @@ from base64 import b64encode
 import anyio
 
 from tanuki.errors.harness import HarnessRequestError
-from tanuki.lib.harness import HarnessTurn
+from tanuki.lib.turns.harness import HarnessTurn
 
 LIMIT = 16 * 1024 * 1024
 

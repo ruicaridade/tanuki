@@ -22,9 +22,9 @@ from tanuki.lib.dependencies import (
     UsableBot,
 )
 from tanuki.lib.dependencies import get_current_user as authenticate
-from tanuki.lib.plugin import read_body
 from tanuki.lib.skills import ARCHIVE_LIMIT, SKILL_FILE, SKILL_FILE_LIMIT
 from tanuki.lib.state import CurrentTanuki, EventSinkDep
+from tanuki.plugin.ingress import read_body
 from tanuki.queries import connection as connections
 from tanuki.queries import control
 from tanuki.schema.access import BotGrantCreate, BotGrantListItem

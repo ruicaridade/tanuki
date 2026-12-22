@@ -22,7 +22,7 @@ from tanuki.errors.skill import (
     SkillPathError,
     SkillTooLargeError,
 )
-from tanuki.lib.plugin import Plugin, SkillDirectory
+from tanuki.plugin.base import Plugin, SkillDirectory
 from tanuki.schema.skill import SkillGroup, SkillMetadata, SkillScope, SkillSummary
 
 PACKAGE = Path(__file__).resolve().parents[1]

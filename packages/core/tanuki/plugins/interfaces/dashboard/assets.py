@@ -7,7 +7,7 @@ from pathlib import Path
 
 import anyio
 
-from tanuki.lib.plugin import Plugin
+from tanuki.plugin.base import Plugin
 from tanuki.plugins.interfaces.dashboard.errors import InvalidBundleError
 from tanuki.plugins.interfaces.dashboard.proto import DashboardFrontend
 from tanuki.plugins.interfaces.dashboard.schema import ExtensionDetail, ExtensionManifest

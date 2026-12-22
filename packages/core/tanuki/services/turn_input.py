@@ -4,8 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.bot import BotTurnError
 from tanuki.lib.prompts import TURN_CONTEXT_TEMPLATE, render
-from tanuki.lib.registry import PluginRegistry
 from tanuki.models.bot import Bot
+from tanuki.plugin.registry import PluginRegistry
 from tanuki.proto import TurnInputProtocol
 from tanuki.schema.events.api import ApiMessageReceived
 from tanuki.schema.events.base import Conversational, Event

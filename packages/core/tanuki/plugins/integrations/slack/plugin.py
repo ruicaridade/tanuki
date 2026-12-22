@@ -23,26 +23,19 @@ from tanuki.lib.dependencies import (
     TurnHistoryDep,
     get_admin_user,
 )
-from tanuki.lib.events import EventSink
-from tanuki.lib.governance import authorize
-from tanuki.lib.hooks import HookContext, hook
-from tanuki.lib.plugin import (
-    EventSource,
-    Ingress,
-    Observer,
-    PluginTurn,
-    ReplyChannel,
-    SubscriptionRule,
-    ToolBinding,
-    TurnSource,
-    WorkflowDestination,
-    read_body,
-)
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.engine.hooks import HookContext, hook
+from tanuki.lib.policy.governance import authorize
 from tanuki.lib.prompts import render, template_environment
-from tanuki.lib.resources import resource
 from tanuki.lib.secrets import SecretSeal
 from tanuki.lib.state import PluginContextDep
 from tanuki.models.bot import Bot
+from tanuki.plugin.ingress import EventSource, Ingress, read_body
+from tanuki.plugin.replies import ReplyChannel
+from tanuki.plugin.resources import resource
+from tanuki.plugin.roles import Observer, TurnSource
+from tanuki.plugin.turn import PluginTurn, SubscriptionRule, ToolRequirements
+from tanuki.plugin.workflow import WorkflowDestination
 from tanuki.plugins.integrations.slack import queries as slack_queries
 from tanuki.plugins.integrations.slack.api import HTTP_LOGGER, SDK_LOGGER, SlackApiService, SlackFileUrlFilter
 from tanuki.plugins.integrations.slack.client import create_slack_client
@@ -175,10 +168,10 @@ def describe_unsaved(unsaved: Sequence[SlackUnsavedFile]) -> str | None:
     return render(template=ATTACHMENTS_TEMPLATE, unsaved=unsaved) if unsaved else None
 
 
-async def message_binding(db: AsyncSession, bot: Bot) -> ToolBinding:
+async def message_requirements(db: AsyncSession, bot: Bot) -> ToolRequirements:
     apps = await slack_queries.list_bot_slack_apps(db=db, bot_id=bot.id)
     teams = frozenset(app.workspace.team_id for app in apps if app.status in USABLE_APP_STATUSES)
-    return ToolBinding(
+    return ToolRequirements(
         input_model=SlackMessageCreate,
         constraints=(ArgumentRule(argument="team_id", values=teams),),
         subscription=SubscriptionRule(
@@ -229,7 +222,7 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
             permission=MESSAGE,
             binding=None,
             arguments=draft.model_dump(mode="json"),
-            requirements=await message_binding(db=events.db, bot=bot),
+            requirements=await message_requirements(db=events.db, bot=bot),
             origin=None,
         )
         if decision != Decision.ALLOW:
@@ -312,7 +305,7 @@ class SlackPlugin(EventSource, TurnSource, Observer, WorkflowDestination, ReplyC
                 )
                 if context.workspace is None
                 else None,
-                bindings={MESSAGE.name: await message_binding(db=db, bot=context.bot)},
+                requirements={MESSAGE.name: await message_requirements(db=db, bot=context.bot)},
                 tools=tools,
                 prepare=save_attachments,
             )

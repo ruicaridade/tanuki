@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from tanuki.lib.resources import resource
+from tanuki.plugin.resources import resource
 from tanuki.plugins.identity.oidc.schema import BrowserSignIn
 from tanuki.plugins.identity.oidc.service import OidcVerifier
 

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.access import BotAccessDeniedError, BotGrantLastOwnerError, BotGrantNotFoundError
 from tanuki.lib.builtins import builtin_open_level
-from tanuki.lib.events import EventSink
+from tanuki.lib.engine.events import EventSink
 from tanuki.models.access import BotGrant
 from tanuki.models.bot import Bot
 from tanuki.models.user import User

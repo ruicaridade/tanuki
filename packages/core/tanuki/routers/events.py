@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response, status
 from opentelemetry.trace import SpanKind
 
 from tanuki.errors.plugin import PluginNotFoundError
-from tanuki.lib.dependencies import AdminUser, Database, EventSinkDep, ReactionDep, get_admin_user
+from tanuki.lib.dependencies import AdminUser, Database, EventSinkDep, FailedHookDep, get_admin_user
 from tanuki.lib.state import CurrentTanuki
 from tanuki.lib.tracing import event_span
 from tanuki.schema.error import ErrorDetail
@@ -36,24 +36,24 @@ async def receive_events(
 
 @router.get("/hook-failures", dependencies=[Depends(get_admin_user)])
 async def list_failures(
-    reactions: ReactionDep, before: UUID | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 50
+    failed: FailedHookDep, before: UUID | None = None, limit: Annotated[int, Query(ge=1, le=100)] = 50
 ) -> list[HookFailed]:
-    return await reactions.failures(before=before, limit=limit)
+    return await failed.failures(before=before, limit=limit)
 
 
 @router.post("/hook-failures/{failure_id}/retry", status_code=status.HTTP_202_ACCEPTED)
 async def retry_failure(
-    failure_id: UUID, user: AdminUser, reactions: ReactionDep, db: Database
+    failure_id: UUID, user: AdminUser, failed: FailedHookDep, db: Database
 ) -> HookRetryRequested:
-    request = await reactions.retry(failure_id=failure_id, user_id=user.id)
+    request = await failed.retry(failure_id=failure_id, user_id=user.id)
     await db.commit()
     return request
 
 
 @router.post("/hook-failures/{failure_id}/resolve")
 async def resolve_failure(
-    failure_id: UUID, user: AdminUser, reactions: ReactionDep, db: Database
+    failure_id: UUID, user: AdminUser, failed: FailedHookDep, db: Database
 ) -> HookFailureResolved:
-    resolved = await reactions.resolve(failure_id=failure_id, user_id=user.id)
+    resolved = await failed.resolve(failure_id=failure_id, user_id=user.id)
     await db.commit()
     return resolved

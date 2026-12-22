@@ -28,6 +28,7 @@ dependencies = [
 
 [project.scripts]
 tanuki-migrate = "tanuki.lib.migrations:migrate"
+tanuki-plugin-migration = "tanuki.lib.migrations:create_migration"
 
 [project.entry-points."tanuki.plugins"]
 activity = "tanuki.plugins.interfaces.activity.plugin:ActivityPlugin"

@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.secret import SecretUnreadableError
 from tanuki.lib.clock import utc_now
-from tanuki.lib.events import EventSink
+from tanuki.lib.engine.events import EventSink
 from tanuki.lib.secrets import SecretSeal
 from tanuki.lib.skills import GlobalSkills
 from tanuki.plugins.capabilities.skill_packages import queries

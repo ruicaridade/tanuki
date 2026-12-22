@@ -5,10 +5,10 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.avatars import compose_avatar
-from tanuki.lib.model_catalog import ModelCatalog
-from tanuki.lib.registry import PluginRegistry
+from tanuki.lib.turns.model_catalog import ModelCatalog
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
+from tanuki.plugin.registry import PluginRegistry
 from tanuki.plugins.interfaces.dashboard import queries
 from tanuki.plugins.interfaces.dashboard.schema import (
     DashboardBot,

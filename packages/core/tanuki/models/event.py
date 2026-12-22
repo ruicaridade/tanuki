@@ -44,7 +44,7 @@ class EventKey(TanukiBase):
     key: Mapped[str] = mapped_column(String(300), primary_key=True)
 
 
-class EventReaction(TanukiBase):
+class PendingHook(TanukiBase):
     __tablename__ = "event_reactions"
     __table_args__ = (
         Index("ix_event_reactions_chain", "correlation_id"),

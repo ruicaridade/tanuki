@@ -1,7 +1,7 @@
 from uuid import UUID
 
-from tanuki.lib.events import EventSink
-from tanuki.lib.steering import Steer
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.turns.steering import Steer
 from tanuki.models.bot import Bot
 from tanuki.proto import TurnHistoryProtocol, TurnInputProtocol
 from tanuki.schema.events.base import Event

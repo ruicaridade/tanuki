@@ -15,9 +15,7 @@ from tanuki.errors.skill import (
     SkillNameTakenError,
     SkillNotFoundError,
 )
-from tanuki.lib.events import EventSink
-from tanuki.lib.plugin import IntegrationPlugin, SkillProvider
-from tanuki.lib.skill_workspace import SkillLibrary
+from tanuki.lib.engine.events import EventSink
 from tanuki.lib.skills import (
     SKILL_FILE,
     SKILL_FILE_LIMIT,
@@ -30,6 +28,9 @@ from tanuki.lib.skills import (
 )
 from tanuki.models.bot import Bot
 from tanuki.models.skill import BotSkill, BotSkillFile
+from tanuki.plugin.integration import IntegrationPlugin
+from tanuki.plugin.roles import SkillProvider
+from tanuki.plugin.turn import SkillLibrary
 from tanuki.proto import BotSkillProtocol, WorkspaceFiles
 from tanuki.queries import connection as connections
 from tanuki.queries import lock as locks
@@ -224,7 +225,7 @@ class BotSkillService(BotSkillProtocol):
         await self.events.emit(event=BotSkillDeleted(bot_id=bot.id, skill=name, deleted_by=user_id))
 
     @override
-    async def workspace(self, bot: Bot) -> SkillLibrary | None:
+    async def library(self, bot: Bot) -> SkillLibrary | None:
         found = [
             skill
             for skill in await skills.list_skills_with_content(db=self.db, bot_id=bot.id)

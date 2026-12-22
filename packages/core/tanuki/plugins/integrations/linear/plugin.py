@@ -13,14 +13,14 @@ from tanuki.errors.connection import ConnectionChangedError
 from tanuki.lib.avatars import avatar_digest
 from tanuki.lib.context import PluginContext
 from tanuki.lib.dependencies import ConnectionResolverDep
-from tanuki.lib.governance import require_delivery
-from tanuki.lib.hooks import HookContext, hook
-from tanuki.lib.plugin import ActiveConnection, McpServer, PluginTurn, ResourceRule, ToolBinding
+from tanuki.lib.engine.hooks import HookContext, hook
+from tanuki.lib.policy.governance import require_delivery
 from tanuki.lib.prompts import render, template_environment
-from tanuki.lib.resources import resource
 from tanuki.lib.state import EventSinkDep
-from tanuki.lib.workflow import IntegrationAction
 from tanuki.models.bot import Bot
+from tanuki.plugin.integration import ActiveConnection, IntegrationAction
+from tanuki.plugin.resources import resource
+from tanuki.plugin.turn import McpServer, PluginTurn, ResourceRule, ToolRequirements
 from tanuki.plugins.integrations.linear import queries
 from tanuki.plugins.integrations.linear.errors import LinearSharedAppError
 from tanuki.plugins.integrations.linear.events import (
@@ -109,9 +109,9 @@ LinearIssuesDep = Annotated[LinearGraphqlIssues, Depends(get_linear_issues)]
 COMMENT = next(item for item in LinearTool.permissions if item.name == "comment_on_linear_issue")
 
 
-def issue_binding(connection: LinearConnection, issues: LinearGraphqlIssues) -> ToolBinding:
+def issue_requirements(connection: LinearConnection, issues: LinearGraphqlIssues) -> ToolRequirements:
     teams = connection.bot_settings.teams
-    return ToolBinding(
+    return ToolRequirements(
         resource=ResourceRule(
             argument="issue", lookup=issues.issue_team, values=None if teams is None else frozenset(teams)
         )
@@ -225,7 +225,7 @@ class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBot
             permission=self.delivery_permission,
             arguments=arguments,
             binding=event.binding,
-            requirements=issue_binding(connection=connection, issues=issues),
+            requirements=issue_requirements(connection=connection, issues=issues),
         )
         comment = await issues.comment(
             draft=LinearCommentCreate.model_validate(arguments),
@@ -270,7 +270,7 @@ class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBot
         )
         teams = connection.bot_settings.teams
         async with AsyncExitStack() as stack:
-            bindings: dict[str, ToolBinding] = {}
+            requirements: dict[str, ToolRequirements] = {}
             tools: list[Tool] = []
             if write:
                 issues = await stack.enter_async_context(
@@ -281,9 +281,9 @@ class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBot
                         connection=connection,
                     )
                 )
-                binding = issue_binding(connection=connection, issues=issues)
-                bindings = {
-                    "create_linear_issue": ToolBinding(
+                binding = issue_requirements(connection=connection, issues=issues)
+                requirements = {
+                    "create_linear_issue": ToolRequirements(
                         constraints=()
                         if teams is None
                         else (ArgumentRule(argument="team", values=frozenset(teams)),)
@@ -303,7 +303,7 @@ class LinearPlugin(IntegrationAction[LinearCredential, LinearSettings, LinearBot
                 auth=LinearBearer(access=access),
             ) as reader:
                 yield PluginTurn(
-                    bindings=bindings,
+                    requirements=requirements,
                     tools=tools,
                     servers=[
                         McpServer(

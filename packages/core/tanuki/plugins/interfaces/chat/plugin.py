@@ -8,8 +8,9 @@ from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.dependencies import TurnHistoryDep
-from tanuki.lib.hooks import HookContext, Schedule, hook
-from tanuki.lib.plugin import Plugin, PluginTurn
+from tanuki.lib.engine.hooks import HookContext, Schedule, hook
+from tanuki.plugin.base import Plugin
+from tanuki.plugin.turn import PluginTurn
 from tanuki.plugins.interfaces.chat import queries
 from tanuki.plugins.interfaces.chat.events import ThreadCreated, ThreadStatusChanged, ThreadUpdated
 from tanuki.plugins.interfaces.chat.models import ChatThread

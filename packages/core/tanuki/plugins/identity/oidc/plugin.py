@@ -6,7 +6,7 @@ from aiohttp import ClientSession, ClientTimeout
 from fastapi import APIRouter, Request
 
 from tanuki.lib.context import PluginContext
-from tanuki.lib.plugin import IdentitySource
+from tanuki.plugin.roles import IdentitySource
 from tanuki.plugins.identity.oidc.router import router
 from tanuki.plugins.identity.oidc.service import PLUGIN_NAME, OidcVerifier, read_bearer
 from tanuki.plugins.identity.oidc.settings import OidcSettings

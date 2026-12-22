@@ -14,24 +14,25 @@ from tanuki.hooks.turns import TurnHooks
 from tanuki.lib.access_log import SecretQueryFilter
 from tanuki.lib.context import TanukiContext
 from tanuki.lib.database import create_engine, create_session_factory
-from tanuki.lib.discovery import load_plugins
-from tanuki.lib.events import EventStore
-from tanuki.lib.execution import SCHEMA, Execution, configure
-from tanuki.lib.hooks import DeclaredHooks, HookRegistry, HookSource
+from tanuki.lib.engine.events import EventStore
+from tanuki.lib.engine.execution import SCHEMA, Execution, configure
+from tanuki.lib.engine.hooks import DeclaredHooks, HookRegistry, HookSource
+from tanuki.lib.engine.queue import QUEUES, HookQueue
+from tanuki.lib.engine.schedules import CronScheduler
+from tanuki.lib.engine.shutdown import Shutdown
 from tanuki.lib.logs import configure_logging
-from tanuki.lib.mcp_integration import mcp_integration
-from tanuki.lib.migrations import read_migration_heads
-from tanuki.lib.model_catalog import ModelCatalog
-from tanuki.lib.plugin import Plugin, RouterHost
-from tanuki.lib.queue import QUEUES, ReactionQueue
-from tanuki.lib.registry import PluginRegistry
-from tanuki.lib.resources import Resources
-from tanuki.lib.schedules import CronScheduler
+from tanuki.lib.mcp.integration import mcp_integration
+from tanuki.lib.migrations import read_migration_heads, upgrade
 from tanuki.lib.settings import TanukiSettings
-from tanuki.lib.shutdown import Shutdown
 from tanuki.lib.skills import load_global_skills
 from tanuki.lib.state import TanukiState
 from tanuki.lib.tracing import configure_telemetry
+from tanuki.lib.turns.model_catalog import ModelCatalog
+from tanuki.plugin.base import Plugin
+from tanuki.plugin.discovery import load_plugins
+from tanuki.plugin.registry import PluginRegistry
+from tanuki.plugin.resources import Resources
+from tanuki.plugin.roles import RouterHost
 from tanuki.proto import SubscriptionMatchProtocol
 from tanuki.routers import bots, connections, events, health, mcp, subscriptions, users
 from tanuki.routers.errors import register_error_handlers
@@ -97,6 +98,9 @@ class Tanuki:
         register_error_handlers(app=app)
         return app
 
+    def migrate(self) -> None:
+        upgrade(database_url=self.settings.database_url, plugins=[*self.registry.plugins.values()])
+
     def run(self) -> None:
         configure_logging()
         configure_telemetry(version=self.version)
@@ -119,13 +123,13 @@ class Tanuki:
                 default_model_id=settings.default_model_id,
             )
             store = EventStore(
-                matcher=self.hooks, queue=ReactionQueue(client=client), catalog=self.registry.events
+                matcher=self.hooks, queue=HookQueue(client=client), catalog=self.registry.events
             )
             tanuki = TanukiContext(
                 version=self.version,
                 settings=settings,
                 engine=engine,
-                migration_heads=read_migration_heads(),
+                migration_heads=read_migration_heads(plugins=[*self.registry.plugins.values()]),
                 session_factory=create_session_factory(engine=engine),
                 models=models,
                 event_store=store,

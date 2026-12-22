@@ -15,11 +15,13 @@ from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.context import PluginContext
 from tanuki.lib.dependencies import AccessDep, IdentityDep
-from tanuki.lib.events import EventSink
-from tanuki.lib.hooks import Hook, HookContext, HookSource, hook
-from tanuki.lib.injection import bind_hook
-from tanuki.lib.plugin import PluginTurn, TurnSource, WorkflowMaintainer
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.engine.hooks import Hook, HookContext, HookSource, hook
+from tanuki.lib.engine.injection import bind_hook
 from tanuki.models.bot import Bot
+from tanuki.plugin.roles import TurnSource
+from tanuki.plugin.turn import PluginTurn
+from tanuki.plugin.workflow import WorkflowMaintainer
 from tanuki.plugins.automation.maintenance import deadlines, queries, watchdog
 from tanuki.plugins.automation.maintenance.audit import AuditHooks
 from tanuki.plugins.automation.maintenance.dependencies import MaintenanceDep, get_maintenance

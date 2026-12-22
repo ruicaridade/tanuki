@@ -18,28 +18,20 @@ from tanuki.errors.identity import UnauthenticatedError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.context import PluginContext
 from tanuki.lib.dependencies import ConnectionResolverDep, EditableBot, get_admin_user
-from tanuki.lib.events import EventSink
-from tanuki.lib.governance import require_delivery
-from tanuki.lib.hooks import HookContext, Schedule, hook
-from tanuki.lib.plugin import (
-    ActiveConnection,
-    EventSource,
-    Ingress,
-    Observer,
-    PluginTurn,
-    ResourceRule,
-    SkillDirectory,
-    ToolBinding,
-    TurnSource,
-    read_body,
-)
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.engine.hooks import HookContext, Schedule, hook
+from tanuki.lib.policy.governance import require_delivery
 from tanuki.lib.prompts import render, template_environment
-from tanuki.lib.resources import resource
 from tanuki.lib.secrets import SecretSeal
 from tanuki.lib.state import Database, EventSinkDep, PluginContextDep
-from tanuki.lib.workflow import IntegrationAction
 from tanuki.models.bot import Bot
 from tanuki.models.connection import Connection
+from tanuki.plugin.base import SkillDirectory
+from tanuki.plugin.ingress import EventSource, Ingress, read_body
+from tanuki.plugin.integration import ActiveConnection, IntegrationAction
+from tanuki.plugin.resources import resource
+from tanuki.plugin.roles import Observer, TurnSource
+from tanuki.plugin.turn import PluginTurn, ResourceRule, ToolRequirements
 from tanuki.plugins.integrations.google_drive import queries
 from tanuki.plugins.integrations.google_drive.auth import GoogleTokens
 from tanuki.plugins.integrations.google_drive.client import HTTP_LOGGER, GoogleQueryFilter
@@ -147,10 +139,10 @@ DriveWriteDep = Annotated[GoogleDriveWriteProtocol, Depends(get_drive)]
 CREATE_DOCUMENT = next(item for item in GoogleDriveWriteTool.permissions if item.name == "create_google_doc")
 
 
-def drive_binding(
+def drive_requirements(
     argument: str, drive: GoogleDriveWriteProtocol, settings: GoogleDriveBotSettings
-) -> ToolBinding:
-    return ToolBinding(
+) -> ToolRequirements:
+    return ToolRequirements(
         resource=ResourceRule(
             argument=argument,
             lookup=drive.location,
@@ -316,7 +308,7 @@ class GoogleDrivePlugin(
             permission=self.delivery_permission,
             arguments=arguments,
             binding=event.binding,
-            requirements=drive_binding(argument="folder", drive=drive, settings=connection.bot_settings),
+            requirements=drive_requirements(argument="folder", drive=drive, settings=connection.bot_settings),
         )
         document = await drive.create_document(create=GoogleDocCreate.model_validate(arguments))
         await context.events.emit(
@@ -345,10 +337,10 @@ class GoogleDrivePlugin(
             if not settings.read_only:
                 tools.append(GoogleDriveWriteTool(service=service, connection_id=connection.id))
 
-            folder = drive_binding(argument="folder", drive=service, settings=connection.bot_settings)
-            file = drive_binding(argument="file", drive=service, settings=connection.bot_settings)
+            folder = drive_requirements(argument="folder", drive=service, settings=connection.bot_settings)
+            file = drive_requirements(argument="file", drive=service, settings=connection.bot_settings)
             turn = PluginTurn(
-                bindings={
+                requirements={
                     CREATE_DOCUMENT.name: folder,
                     "upload_google_drive_file": folder,
                     "update_google_drive_file": file,

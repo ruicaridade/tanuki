@@ -3,7 +3,7 @@ from uuid import UUID, uuid7
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.events import EventSink
+from tanuki.lib.engine.events import EventSink
 from tanuki.models.bot import Bot
 from tanuki.models.user import User
 from tanuki.plugins.interfaces.chat import queries

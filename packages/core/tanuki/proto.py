@@ -6,7 +6,6 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.lib.skill_workspace import SkillLibrary
 from tanuki.models.access import BotGrant
 from tanuki.models.bot import Bot
 from tanuki.models.skill import BotSkill, BotSkillFile
@@ -33,14 +32,16 @@ from tanuki.schema.events.bot import (
     BotTurnSkipped,
     TurnOutcome,
 )
+from tanuki.schema.hook import HookRun
 from tanuki.schema.identity import UserDetail, VerifiedIdentity
-from tanuki.schema.reaction import Reaction
 from tanuki.schema.skill import BotSkillFileExportDetail, SkillFileVersion, SkillGroup
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionOrigin, SubscriptionTypeListItem
 from tanuki.schema.turn import TurnInput
 
 if TYPE_CHECKING:
-    from tanuki.lib.plugin import Observer, Plugin, PluginTurn
+    from tanuki.plugin.base import Plugin
+    from tanuki.plugin.roles import Observer
+    from tanuki.plugin.turn import PluginTurn, SkillLibrary
     from tanuki.tools.base import ToolContext
 
 
@@ -83,7 +84,7 @@ class WorkspaceFiles(Protocol):
 
 class EventMatchProtocol(Protocol):
     @abstractmethod
-    async def match(self, db: AsyncSession, event: Event) -> list[Reaction]: ...
+    async def match(self, db: AsyncSession, event: Event) -> list[HookRun]: ...
 
 
 class IdentityProtocol(Protocol):
@@ -249,7 +250,7 @@ class BotSkillProtocol(Protocol):
     async def delete_skill(self, bot: Bot, name: str, user_id: UUID | None) -> None: ...
 
     @abstractmethod
-    async def workspace(self, bot: Bot) -> SkillLibrary | None: ...
+    async def library(self, bot: Bot) -> SkillLibrary | None: ...
 
 
 class BotConversationProtocol(Protocol):

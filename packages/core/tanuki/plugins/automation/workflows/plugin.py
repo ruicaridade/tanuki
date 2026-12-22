@@ -10,9 +10,10 @@ from fastapi import APIRouter
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.lib.dependencies import AccessDep, BotRegistryDep, IdentityDep, SubscriptionDep
-from tanuki.lib.hooks import Hook, HookContext, HookSource, hook
-from tanuki.lib.injection import bind_hook
-from tanuki.lib.plugin import PluginTurn, SkillDirectory
+from tanuki.lib.engine.hooks import Hook, HookContext, HookSource, hook
+from tanuki.lib.engine.injection import bind_hook
+from tanuki.plugin.base import SkillDirectory
+from tanuki.plugin.turn import PluginTurn
 from tanuki.plugins.automation.workflows import execution, queries, triggers
 from tanuki.plugins.automation.workflows.dependencies import WorkflowCodeDep, get_workflows
 from tanuki.plugins.automation.workflows.events import (

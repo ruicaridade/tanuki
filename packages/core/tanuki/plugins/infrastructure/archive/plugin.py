@@ -9,9 +9,9 @@ from fastapi import Depends
 
 from tanuki.lib.clock import utc_now
 from tanuki.lib.context import PluginContext
-from tanuki.lib.hooks import HookContext, Schedule, hook
-from tanuki.lib.plugin import Plugin
-from tanuki.lib.resources import resource
+from tanuki.lib.engine.hooks import HookContext, Schedule, hook
+from tanuki.plugin.base import Plugin
+from tanuki.plugin.resources import resource
 from tanuki.plugins.infrastructure.archive.service import EventArchive
 from tanuki.plugins.infrastructure.archive.settings import ArchiveSettings
 from tanuki.schema.events.tanuki import ScheduleFired

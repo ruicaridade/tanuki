@@ -8,7 +8,7 @@ from botocore.exceptions import ClientError
 from tanuki.lib.clock import utc_now
 from tanuki.plugins.infrastructure.archive.errors import ArchiveError
 from tanuki.plugins.infrastructure.archive.service import EventArchive
-from tanuki.schema.reaction import ArchivedEvent
+from tanuki.schema.hook import ArchivedEvent
 
 
 def upload_error(status: int) -> ClientError:

@@ -17,12 +17,11 @@ from tanuki.errors.harness import HarnessRequestError, WorkerInterruptedError
 from tanuki.errors.plugin import PluginRegistrationError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import AdminUser
-from tanuki.lib.harness import HarnessTurn, sum_usage
-from tanuki.lib.hooks import HookContext, hook
-from tanuki.lib.mcp import respond
-from tanuki.lib.models import ModelChoice
-from tanuki.lib.plugin import RuntimePlugin
+from tanuki.lib.engine.hooks import HookContext, hook
+from tanuki.lib.mcp.server import respond
 from tanuki.lib.state import Database, EventSinkDep
+from tanuki.lib.turns.harness import HarnessTurn, sum_usage
+from tanuki.plugin.runtime import ModelChoice, RuntimePlugin
 from tanuki.plugins.harnesses.remote.files import FILE_LIMIT, WorkerFiles
 from tanuki.plugins.harnesses.remote.schema import (
     Completion,

@@ -4,8 +4,8 @@ from typing import ClassVar, override
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.plugin import PluginRegistrationError
-from tanuki.lib.plugin import TurnSource
 from tanuki.models.bot import Bot
+from tanuki.plugin.roles import TurnSource
 from tanuki.plugins.automation.workflows import results
 from tanuki.plugins.automation.workflows.code import PYTHON, WorkflowRunner
 from tanuki.plugins.automation.workflows.events import (

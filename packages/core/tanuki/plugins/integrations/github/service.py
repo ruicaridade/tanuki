@@ -7,7 +7,7 @@ from pydantic import AnyHttpUrl, SecretStr, ValidationError
 from tanuki.errors.base import HttpError
 from tanuki.errors.connection import BotConnectionExistsError, ConnectionExistsError
 from tanuki.errors.secret import SecretUnreadableError
-from tanuki.lib.events import EventSink
+from tanuki.lib.engine.events import EventSink
 from tanuki.lib.secrets import SecretSeal
 from tanuki.models.bot import Bot
 from tanuki.plugins.integrations.github.api import NOT_FOUND, GithubApi, GithubConnection

@@ -2,11 +2,12 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from tanuki.lib.clock import utc_now
-from tanuki.lib.hooks import HookContext
+from tanuki.lib.engine.hooks import HookContext
 from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
-from tanuki.lib.plugin import ReplyChannel, WorkflowAction
-from tanuki.lib.registry import PluginRegistry
 from tanuki.models.subscription import Subscription
+from tanuki.plugin.registry import PluginRegistry
+from tanuki.plugin.replies import ReplyChannel
+from tanuki.plugin.workflow import WorkflowAction
 from tanuki.plugins.automation.workflows import queries, results, triggers
 from tanuki.plugins.automation.workflows.code import SandboxExecutor
 from tanuki.plugins.automation.workflows.events import (

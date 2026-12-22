@@ -12,7 +12,7 @@ import anyio.to_thread
 from pydantic import TypeAdapter
 from pypdf.errors import PyPdfError
 
-from tanuki.lib.plugin import ResourceFact
+from tanuki.plugin.turn import ResourceFact
 from tanuki.plugins.integrations.google_drive.api import GoogleApiCommentDetail, GoogleApiFile
 from tanuki.plugins.integrations.google_drive.client import GoogleDriveClient
 from tanuki.plugins.integrations.google_drive.errors import (

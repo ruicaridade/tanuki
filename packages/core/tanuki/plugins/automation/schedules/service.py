@@ -6,9 +6,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.subscription import SubscriptionNotFoundError
 from tanuki.lib.clock import utc_now
-from tanuki.lib.events import EventSink
-from tanuki.lib.hooks import Schedule
-from tanuki.lib.schedules import CronScheduler
+from tanuki.lib.engine.events import EventSink
+from tanuki.lib.engine.hooks import Schedule
+from tanuki.lib.engine.schedules import CronScheduler
 from tanuki.models.bot import Bot
 from tanuki.models.subscription import Subscription
 from tanuki.plugins.automation.schedules.events import (
