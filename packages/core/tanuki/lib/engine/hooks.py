@@ -248,6 +248,11 @@ class DeclaredHooks(HookSource):
 
         declarations = hooks.declarations()
         names = [declaration.hook.name for declaration in declarations]
+        aliases = {
+            f"{previous}.{declaration.hook.name.removeprefix(f'{hooks.name}.')}": declaration
+            for previous in hooks.previous_names
+            for declaration in declarations
+        }
         schedules = [schedule.name for schedule in (*self.schedules, *hooks.schedules)]
 
         if any(len(name) > MAX_HOOK_NAME or name.startswith("subscription:") for name in names):
@@ -256,18 +261,17 @@ class DeclaredHooks(HookSource):
         if len(set(names)) != len(names) or self.declared.keys() & set(names):
             raise HookRegistrationError(f"duplicate hook in {hooks.name!r}")
 
+        if self.previous.keys() & {*names, *aliases} or self.declared.keys() & aliases.keys():
+            raise HookRegistrationError(f"a hook in {hooks.name!r} takes the previous name of another")
+
         if len(set(schedules)) != len(schedules):
             raise HookRegistrationError(f"duplicate schedule in {hooks.name!r}")
 
         self.owners.add(hooks.name)
         self.schedules.extend(hooks.schedules)
 
-        for declaration in declarations:
-            self.declared[declaration.hook.name] = declaration
-            local = declaration.hook.name.removeprefix(f"{hooks.name}.")
-
-            for previous in hooks.previous_names:
-                self.previous.setdefault(f"{previous}.{local}", declaration)
+        self.declared.update({declaration.hook.name: declaration for declaration in declarations})
+        self.previous.update(aliases)
 
     @override
     async def match(self, db: AsyncSession, event: Event) -> list[Hook]:
