@@ -27,34 +27,41 @@ base64 = "0.22"
 bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
 dbos = "0.7"
+dotenvy = "0.15"
+envy = "0.4"
 fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
 futures = "0.3"
-figment = { version = "0.10", features = ["env"] }
 garde = { version = "0.23", features = ["derive", "email", "regex", "url"] }
 hex = "0.4"
 http = "1"
+http-body-util = "0.1"
 include_dir = "0.7"
 inventory = "0.3"
-minijinja = { version = "3", features = ["loader"] }
+minijinja = { version = "3", features = ["json", "serde"] }
 opentelemetry = "0.33"
+opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
 rand = "0.10"
 regex = "1"
 reqwest = { version = "0.13", default-features = false, features = ["http2", "json", "multipart", "query", "form", "rustls", "stream"] }
+resvg = { version = "0.51", default-features = false }
 rust_decimal = { version = "1", features = ["serde-with-str"] }
 schemars = { version = "1.2", features = ["chrono04", "uuid1", "rust_decimal1"] }
 secrecy = { version = "0.10", features = ["serde"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
+serde_norway = "0.9"
+serde_path_to_error = "0.1"
 sha2 = "0.11"
-sqlx = { version = "0.9", default-features = false, features = ["chrono", "json", "macros", "postgres", "runtime-tokio", "rust_decimal", "tls-rustls", "uuid"] }
+sqlx = { version = "0.9", default-features = false, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "rust_decimal", "tls-rustls", "uuid"] }
 strum = { version = "0.28", features = ["derive"] }
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["full"] }
 tracing = "0.1"
+tracing-opentelemetry = "0.34"
+url = { version = "2", features = ["serde"] }
 utoipa = { version = "6", features = ["axum_extras", "chrono", "decimal", "uuid"] }
 utoipa-axum = "0.3"
-url = { version = "2", features = ["serde"] }
 uuid = { version = "1", features = ["serde", "v4", "v7"] }
 
 [profile.dev]

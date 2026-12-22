@@ -1,0 +1,277 @@
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures::future::BoxFuture;
+use rust_decimal::Decimal;
+use secrecy::SecretString;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+use uuid::Uuid;
+
+use crate::checkpoints::Journal;
+use crate::error::Result;
+use crate::event::Occurrence;
+use crate::plugin::CatalogEntry;
+use crate::protocol::{HarnessMessage, TurnUsage};
+use crate::schema::mcp::{McpRequest, McpResponse, McpResult};
+use crate::schema::permission::{ArgumentRule, EnforcedValue};
+use crate::schema::turn::OutputType;
+use crate::schema::{JsonObject, json_schema, parse};
+use crate::services::{WorkspaceError, WorkspaceFiles};
+use crate::skills::SkillLibrary;
+use crate::tool::{ToolContext, Toolset};
+
+pub type Prepare =
+    Arc<dyn for<'a> Fn(&'a dyn WorkspaceFiles) -> BoxFuture<'a, Result<Option<String>>> + Send + Sync>;
+pub type Finish = Box<dyn FnOnce(Arc<[HarnessMessage]>) -> BoxFuture<'static, Result> + Send>;
+pub type Steer = Arc<dyn Fn() -> BoxFuture<'static, Result<Vec<String>>> + Send + Sync>;
+pub type IssueToken = Arc<dyn Fn() -> BoxFuture<'static, Result<SecretString>> + Send + Sync>;
+pub type Lookup = Arc<dyn Fn(String) -> BoxFuture<'static, Result<ResourceFact>> + Send + Sync>;
+pub type ReceiptOf = Arc<dyn Fn(&JsonObject, &McpResult) -> Result<Occurrence> + Send + Sync>;
+
+#[derive(Clone)]
+pub enum ServerToken {
+    None,
+    Fixed(SecretString),
+    Issued(IssueToken),
+}
+
+#[derive(Clone)]
+pub struct McpServer {
+    pub url: String,
+    pub prefix: String,
+    pub token: ServerToken,
+    pub headers: Vec<(String, String)>,
+    pub client: Option<reqwest::Client>,
+    pub constraints: Vec<ArgumentRule>,
+    pub read_prefixes: Vec<String>,
+    pub tools: Option<Vec<String>>,
+}
+
+impl McpServer {
+    pub fn new(url: impl Into<String>, prefix: impl Into<String>) -> Self {
+        Self {
+            url: url.into(),
+            prefix: prefix.into(),
+            token: ServerToken::None,
+            headers: Vec::new(),
+            client: None,
+            constraints: Vec::new(),
+            read_prefixes: Vec::new(),
+            tools: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ResourceFact {
+    pub identity: String,
+    pub scope: String,
+    pub additional_scopes: Vec<String>,
+}
+
+#[derive(Clone)]
+pub struct ResourceRule {
+    pub argument: String,
+    pub lookup: Lookup,
+    pub values: Option<Vec<String>>,
+    pub different_from: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SubscriptionRule {
+    pub event_type: String,
+    pub group: String,
+    pub target: String,
+}
+
+#[derive(Clone, Copy)]
+pub struct InputModel {
+    pub schema: fn() -> Value,
+    pub normalize: fn(JsonObject) -> Result<JsonObject>,
+}
+
+impl InputModel {
+    pub fn of<T>() -> Self
+    where
+        T: schemars::JsonSchema + Serialize + DeserializeOwned + garde::Validate<Context = ()>,
+    {
+        Self {
+            schema: json_schema::<T>,
+            normalize: |arguments| {
+                let input: T = parse(arguments.into())?;
+                let mut normalized: JsonObject = serde_json::from_value(serde_json::to_value(input)?)?;
+                normalized.retain(|_, value| !value.is_null());
+                Ok(normalized)
+            },
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub struct ToolRequirements {
+    pub input: Option<InputModel>,
+    pub constraints: Vec<ArgumentRule>,
+    pub enforced: HashMap<String, EnforcedValue>,
+    pub resource: Option<ResourceRule>,
+    pub subscription: Option<SubscriptionRule>,
+    pub receipt: Option<ReceiptOf>,
+}
+
+#[derive(Default)]
+pub struct PluginTurn {
+    pub requirements: HashMap<String, ToolRequirements>,
+    pub tools: Vec<Arc<dyn Toolset>>,
+    pub servers: Vec<McpServer>,
+    pub instructions: Option<String>,
+    pub skills: Vec<SkillLibrary>,
+    pub prepare: Option<Prepare>,
+    pub finish: Option<Finish>,
+    pub release: Option<BoxFuture<'static, Result>>,
+}
+
+impl PluginTurn {
+    pub fn tool(mut self, toolset: Arc<dyn Toolset>) -> Self {
+        self.tools.push(toolset);
+        self
+    }
+
+    pub fn server(mut self, server: McpServer) -> Self {
+        self.servers.push(server);
+        self
+    }
+
+    pub fn instructions(mut self, instructions: impl Into<String>) -> Self {
+        self.instructions = Some(instructions.into());
+        self
+    }
+
+    pub fn require(mut self, tool: impl Into<String>, requirements: ToolRequirements) -> Self {
+        self.requirements.insert(tool.into(), requirements);
+        self
+    }
+
+    pub fn on_finish<F>(mut self, finish: impl FnOnce(Arc<[HarnessMessage]>) -> F + Send + 'static) -> Self
+    where
+        F: Future<Output = Result> + Send + 'static,
+    {
+        self.finish = Some(Box::new(move |messages| Box::pin(finish(messages))));
+        self
+    }
+
+    pub fn on_release(mut self, release: impl Future<Output = Result> + Send + 'static) -> Self {
+        self.release = Some(Box::pin(release));
+        self
+    }
+}
+
+#[derive(Default)]
+pub struct TurnWorkspace {
+    files: Mutex<Option<Arc<dyn WorkspaceFiles>>>,
+}
+
+pub struct Attached<'a>(&'a TurnWorkspace);
+
+impl TurnWorkspace {
+    #[must_use]
+    pub fn attach(&self, files: Arc<dyn WorkspaceFiles>) -> Attached<'_> {
+        *self.slot() = Some(files);
+        Attached(self)
+    }
+
+    fn slot(&self) -> MutexGuard<'_, Option<Arc<dyn WorkspaceFiles>>> {
+        self.files.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn attached(&self, path: &str) -> Result<Arc<dyn WorkspaceFiles>> {
+        let reason = "no worker has opened it".to_owned();
+        Ok(self.slot().clone().ok_or_else(|| WorkspaceError::File {
+            path: path.to_owned(),
+            reason,
+        })?)
+    }
+}
+
+impl Drop for Attached<'_> {
+    fn drop(&mut self) {
+        *self.0.slot() = None;
+    }
+}
+
+#[async_trait]
+impl WorkspaceFiles for TurnWorkspace {
+    async fn read(&self, path: &str, limit: usize) -> Result<Vec<u8>> {
+        self.attached(path)?.read(path, limit).await
+    }
+
+    async fn write(&self, path: &str, data: &[u8]) -> Result {
+        self.attached(path)?.write(path, data).await
+    }
+}
+
+#[async_trait]
+pub trait Budget: Send + Sync {
+    async fn check(&self) -> Result;
+
+    async fn reserve(&self) -> Result<Option<Uuid>>;
+
+    async fn settle(&self, charge_id: Uuid, cost: Option<Decimal>) -> Result;
+}
+
+#[async_trait]
+pub trait ToolServer: Send + Sync {
+    async fn answer(&self, request: McpRequest) -> Result<Option<McpResponse>>;
+}
+
+#[derive(Default)]
+pub struct UsageLedger(Mutex<Ledger>);
+
+#[derive(Clone, Default)]
+pub struct Ledger {
+    pub fresh: Vec<TurnUsage>,
+    pub restored: Vec<TurnUsage>,
+}
+
+impl UsageLedger {
+    pub fn entries(&self) -> Ledger {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    fn report(&self, usage: TurnUsage, restored: bool) {
+        let mut ledger = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if restored {
+            ledger.restored.push(usage)
+        } else {
+            ledger.fresh.push(usage)
+        }
+    }
+}
+
+pub struct HarnessTurn {
+    pub context: ToolContext,
+    pub model: CatalogEntry,
+    pub instructions: String,
+    pub text: String,
+    pub journal: Arc<Journal>,
+    pub budget: Arc<dyn Budget>,
+    pub tools: Arc<dyn ToolServer>,
+    pub timeout: Duration,
+    pub request_limit: u32,
+    pub isolated: bool,
+    pub output: Option<Arc<OutputType>>,
+    pub steer: Option<Steer>,
+    pub state: Value,
+    pub skills: Vec<SkillLibrary>,
+    pub prepare: Vec<Prepare>,
+    pub usage: UsageLedger,
+}
+
+impl HarnessTurn {
+    pub fn report_usage(&self, usage: TurnUsage, step: Option<&str>) {
+        let restored = step.is_some_and(|step| self.journal.recorded(step).is_some());
+        self.usage.report(usage, restored);
+    }
+}
