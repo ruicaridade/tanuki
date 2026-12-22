@@ -10,6 +10,7 @@ from pydantic import BaseModel, JsonValue, TypeAdapter
 from tanuki.errors.tool import ToolDefinitionError
 from tanuki.errors.workspace import WorkspaceMissingError
 from tanuki.lib.engine.events import EventSink
+from tanuki.lib.turns.participants import Participants
 from tanuki.lib.turns.workspace import TurnWorkspace
 from tanuki.models.bot import Bot
 from tanuki.proto import WorkspaceFiles
@@ -53,7 +54,7 @@ class ToolContext:
     actor_id: str
     memory_actor_id: str
     initiator_user_id: UUID | None
-    participants: list[UUID | None]
+    participants: Participants
     origin: Event | None
     origin_plugin: str | None
     connected: frozenset[str]

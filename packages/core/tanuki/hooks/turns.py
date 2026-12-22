@@ -1,12 +1,12 @@
 import hashlib
 from typing import ClassVar
-from uuid import UUID
 
 from tanuki.errors.bot import BotTurnError, StructuredOutputError
 from tanuki.errors.control import ControlStoppedError
 from tanuki.lib.dependencies import BotRegistryDep, BotTurnDep, SubscriptionDep, TurnInputDep, TurnSteeringDep
 from tanuki.lib.engine.hooks import HookContext, Hooks, hook
 from tanuki.lib.policy.control import TurnControl
+from tanuki.lib.turns.participants import Participants
 from tanuki.lib.turns.workspace import TurnWorkspace
 from tanuki.models.bot import Bot
 from tanuki.schema.events.api import ApiMessageReceived
@@ -71,14 +71,13 @@ class TurnHooks(Hooks):
             await context.events.emit(event=event.skipped(reason=TurnSkipReason.ACCESS_DENIED))
             return
 
-        participants: list[UUID | None] = [event.initiator_user_id]
         tools = ToolContext(
             bot=bot,
             session_id=_session_id(request=event),
             actor_id=event.actor_id,
             memory_actor_id=event.memory_actor_id,
             initiator_user_id=event.initiator_user_id,
-            participants=participants,
+            participants=Participants(event.initiator_user_id),
             origin=None if isinstance(origin, ApiMessageReceived) else origin,
             origin_plugin=event.origin_plugin,
             connected=await subscriptions.connected_plugins(bot=bot),
@@ -100,7 +99,9 @@ class TurnHooks(Hooks):
                     turn=turn,
                     journal=context.checkpoints,
                     control=control,
-                    steer=steering.follow(running=event, origin=origin, bot=bot, participants=participants),
+                    steer=steering.follow(
+                        running=event, origin=origin, bot=bot, participants=tools.participants
+                    ),
                 )
 
             await control.check()

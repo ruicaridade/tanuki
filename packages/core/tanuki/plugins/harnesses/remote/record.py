@@ -22,7 +22,7 @@ class TurnRecord:
 
         record = SAVED.validate_json(saved)
         self.turn.journal.resume(position=record.position)
-        self.turn.context.participants[:] = record.participants
+        self.turn.context.participants.join(*record.participants)
 
         if isinstance(record, Completion):
             self.turn.report_usage(step=self._step, usage=record.result.usage)
@@ -48,7 +48,7 @@ class TurnRecord:
         completion = Completion(
             result=result,
             position=self.turn.journal.position,
-            participants=self.turn.context.participants,
+            participants=list(self.turn.context.participants),
         )
         await self.turn.journal.finish(step=self._step, result=completion.model_dump_json())
 
@@ -57,5 +57,5 @@ class TurnRecord:
             state=self.state,
             usage=sum_usage(entries=[*self.turn.restored, *self.turn.fresh]),
             position=self.turn.journal.position,
-            participants=self.turn.context.participants,
+            participants=list(self.turn.context.participants),
         ).model_dump_json()
