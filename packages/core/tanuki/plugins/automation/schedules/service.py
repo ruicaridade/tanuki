@@ -39,14 +39,14 @@ class WorkflowScheduleService:
         access: BotAccessProtocol,
         scheduler: CronScheduler,
         *,
-        review_timers: bool = False,
+        verify_timers: bool = False,
     ) -> None:
         self.db = db
         self.events = events
         self.subscriptions = subscriptions
         self.access = access
         self.scheduler = scheduler
-        self.review_timers = review_timers
+        self.verify_timers = verify_timers
 
     async def create(
         self,
@@ -56,7 +56,7 @@ class WorkflowScheduleService:
         user_id: UUID | None,
         origin: SubscriptionOrigin = SubscriptionOrigin.USER,
     ) -> ScheduleDetail:
-        if self.review_timers and origin == SubscriptionOrigin.BOT and user_id:
+        if self.verify_timers and origin == SubscriptionOrigin.BOT and user_id:
             identifier = uuid7()
             await self.events.emit(
                 event=TimerReviewRequested(

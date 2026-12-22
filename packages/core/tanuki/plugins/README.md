@@ -6,7 +6,7 @@ Import a plugin from `tanuki.plugins.<category>.<name>`. Each category is a Pyth
 | --- | --- |
 | `harnesses` | [Worker pools](harnesses/remote/README.md) |
 | `interfaces` | [Activity](interfaces/activity/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
-| `automation` | [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
+| `automation` | [Maintenance](automation/maintenance/README.md), [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
 | `capabilities` | [Browser](capabilities/browser/README.md), [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
 | `integrations` | [AWS](integrations/aws/README.md), [Datadog](integrations/datadog/README.md), [GitHub](integrations/github/README.md), [Google Drive](integrations/google_drive/README.md), [Linear](integrations/linear/README.md), [Sentry](integrations/sentry/README.md), [Slack](integrations/slack/README.md) |
 | `identity` | [Cloudflare Access](identity/cloudflare_access/README.md), [OpenID Connect](identity/oidc/README.md) |
@@ -44,6 +44,14 @@ Hooks, routers and providers declare `ForecastApiDep`. Plugin methods such as `t
 A plugin whose events can carry a reply combines `Observer` with [ReplyChannel](../lib/plugin.py). Set `reply_origin` to the event that starts a conversation and yield a `ReplyProtocol` from `replies`. Core decides when to post an answer, apologise, refuse access or mark a hop limit, loads the origin event and calls the matching method. Set `reply_receipt` when posting emits an event that confirms delivery. A subscription to any other event must use `delivery: none`, so an answer can never disappear.
 
 [SlackReplies](integrations/slack/replies.py) is the reference implementation.
+
+## Extending workflows
+
+- An event can start a workflow unless it sets `starts_workflows = False`. Turn it off for bookkeeping events.
+- A `TurnSource` whose turns are Tanuki's own work, such as workflow steps, sets `internal = True`. Their outcomes start nothing and their subscriptions stay out of the workflow list.
+- An event that fires on a timer subclasses `TimedTrigger`. Workflows offers timers when a registered plugin declares one.
+- A [WorkflowMaintainer](../lib/plugin.py) checks a workflow or schedule before it goes live. Register at most one. [Maintenance](automation/maintenance/README.md) is the bundled one.
+- When a hook moves to another plugin, list the old owner in `previous_names` so queued work still finds it.
 
 ## Tool permissions
 

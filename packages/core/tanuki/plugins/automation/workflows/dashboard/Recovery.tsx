@@ -37,11 +37,11 @@ const states: Record<string, string> = {
   'workflows.repair.exhausted': 'Repair limit reached',
 }
 
-export const useRecovery = (id?: string) =>
+export const useRecovery = (enabled: boolean, id?: string) =>
   useQuery({
-    enabled: !!id,
+    enabled: enabled && !!id,
     queryKey: ['workflow-recovery', id],
-    queryFn: () => request<Review | null>('/plugins/workflows/' + id + '/recovery'),
+    queryFn: () => request<Review | null>('/plugins/maintenance/' + id + '/recovery'),
     refetchInterval: (query) => {
       if (query.state.data?.failed_runs) {
         return 15000
@@ -101,7 +101,7 @@ export const Recovery = ({ review, workflow }: { review?: Review | null; workflo
             disabled={approve.isPending}
             onClick={() =>
               approve.mutate(
-                '/plugins/workflows/' +
+                '/plugins/maintenance/' +
                   review.workflow_id +
                   '/recovery/' +
                   review.approval_id +

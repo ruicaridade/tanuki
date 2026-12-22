@@ -14,6 +14,7 @@ class TanukiStarted(Event):
 
 class ScheduleFired(Event):
     type: ClassVar[str] = "schedule.fired"
+    starts_workflows: ClassVar[bool] = False
 
     name: str
     at: datetime

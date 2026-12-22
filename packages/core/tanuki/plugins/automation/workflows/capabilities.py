@@ -37,6 +37,7 @@ def capabilities(*, registry: PluginRegistry, admin: bool) -> WorkflowCapabiliti
         runners=tuple(runner.option for runner in source.runners.values()) if policy else (),
         triggers=triggers,
         workflow_code=policy,
+        maintenance=registry.maintainer is not None,
         actions={
             name: WorkflowActionOption(
                 label=plugin.action_label,

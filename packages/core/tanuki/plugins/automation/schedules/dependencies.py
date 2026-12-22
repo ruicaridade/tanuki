@@ -15,7 +15,7 @@ async def get_schedules(
     access: AccessDep,
 ) -> WorkflowScheduleService:
     return WorkflowScheduleService(
-        review_timers="workflows" in tanuki.plugin_registry.plugins,
+        verify_timers=tanuki.plugin_registry.maintainer is not None,
         scheduler=tanuki.scheduler,
         db=db,
         events=events,

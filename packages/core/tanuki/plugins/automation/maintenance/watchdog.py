@@ -1,19 +1,16 @@
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid7
 
 from tanuki.lib.clock import utc_now
 from tanuki.lib.hooks import HookContext
 from tanuki.models.subscription import Subscription
-from tanuki.plugins.automation.schedules.events import ScheduleTriggered, trigger_key
-from tanuki.plugins.automation.schedules.schema import ScheduleTiming
-from tanuki.plugins.automation.workflows import queries, triggers, verification
-from tanuki.plugins.automation.workflows.events import (
-    ActionRequested,
+from tanuki.plugins.automation.maintenance import queries, verification
+from tanuki.plugins.automation.maintenance.events import (
     FailureDetected,
     Incident,
     MaintenanceChecked,
-    NotificationDelivered,
     RecoveryEvent,
     RepairApplied,
     RepairDeferred,
@@ -21,19 +18,30 @@ from tanuki.plugins.automation.workflows.events import (
     RepairVerified,
     RunHealthy,
     RunInspected,
+    VerificationInconclusive,
+    WorkflowActivated,
+)
+from tanuki.plugins.automation.maintenance.schema import EffectComparison, RunEvidence, Scenario
+from tanuki.plugins.automation.schedules.events import ScheduleTriggered, trigger_key
+from tanuki.plugins.automation.schedules.schema import ScheduleTiming
+from tanuki.plugins.automation.workflows import triggers
+from tanuki.plugins.automation.workflows.events import (
+    ActionRequested,
+    NotificationDelivered,
     StepBlocked,
     StepCompleted,
     StepReady,
     StepSkipped,
-    VerificationInconclusive,
-    WorkflowActivated,
+)
+from tanuki.plugins.automation.workflows.models import WorkflowRevision
+from tanuki.plugins.automation.workflows.queries import (
+    find_definition,
+    find_revision,
+    find_subscription_for_update,
 )
 from tanuki.plugins.automation.workflows.schema import (
     Automation,
-    EffectComparison,
     OutputStep,
-    RunEvidence,
-    Scenario,
     TriggerStep,
     WorkflowCreate,
     WorkflowGraph,
@@ -46,6 +54,17 @@ from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import BotTurnCompleted, BotTurnFailed, BotTurnRequested
 from tanuki.schema.workflow import WorkflowStepRun
+
+REVIEWABLE = (
+    MaintenanceChecked,
+    WorkflowActivated,
+    RepairApplied,
+    RepairDeferred,
+    RepairExhausted,
+    RunHealthy,
+    RepairVerified,
+    VerificationInconclusive,
+)
 
 
 async def _unfinished(
@@ -195,6 +214,26 @@ async def evidence(
     )
 
 
+@dataclass(frozen=True)
+class InspectedRun:
+    subscription: Subscription
+    user_id: UUID
+    title: str
+    graph: WorkflowGraph | None
+    revision: WorkflowRevision | None
+    origin: Event | None
+    at: datetime | None
+    run_id: UUID | None
+
+    @property
+    def occurrence(self) -> str:
+        return self.at.isoformat() if self.at else str(self.run_id)
+
+    @property
+    def family_id(self) -> UUID:
+        return self.revision.family_id if self.revision else self.subscription.id
+
+
 async def inspect_run(
     *,
     cooldown: timedelta,
@@ -206,152 +245,185 @@ async def inspect_run(
     failure: str | None = None,
     behavioural: bool = False,
 ) -> None:
+    run = await _find_run(context=context, workflow_id=workflow_id, run_id=run_id, at=at)
+    if run is None:
+        return
+
+    if failure is None:
+        failure = await _problem(context=context, graph=run.graph, workflow_id=workflow_id, origin=run.origin)
+    if not await allowed(
+        context=context, access=access, bot_id=run.subscription.bot_id, user_id=run.user_id, graph=run.graph
+    ):
+        return
+    if not await find_subscription_for_update(db=context.db, subscription_id=workflow_id):
+        return
+
+    await _assess(cooldown=cooldown, context=context, run=run, failure=failure, behavioural=behavioural)
+
+
+async def _find_run(
+    context: HookContext, workflow_id: UUID, run_id: UUID | None, at: datetime | None
+) -> InspectedRun | None:
     subscription = await find_subscription(db=context.db, subscription_id=workflow_id)
     if (
         not subscription
         or not subscription.created_by_user_id
         or (subscription.expires_at and subscription.expires_at <= utc_now())
     ):
-        return
+        return None
 
+    origin = None
     if at is not None:
         origin = await context.store.find_event(
             db=context.db, key=trigger_key(subscription_id=workflow_id, at=at)
         )
     elif run_id is not None:
         origin = await context.store.get_event(db=context.db, event_id=run_id)
-    else:
-        return
 
     if isinstance(origin, ScheduleTriggered) and not origin.manual:
         at = origin.at.astimezone(UTC)
-    elif origin is None and at is None:
-        return
-
+    if origin is None and at is None:
+        return None
     if subscription.event_type != (origin.type if origin else ScheduleTriggered.type):
-        return
-    definition = await queries.find_definition(db=context.db, subscription_id=workflow_id)
-    graph = definition.graph if definition else None
-    if failure is None:
-        failure = await _problem(context=context, graph=graph, workflow_id=workflow_id, origin=origin)
-    user_id = subscription.created_by_user_id
-    if not await allowed(
-        context=context, access=access, bot_id=subscription.bot_id, user_id=user_id, graph=graph
-    ):
-        return
+        return None
 
-    if not await queries.find_subscription_for_update(db=context.db, subscription_id=workflow_id):
-        return
-    await _assess(
-        cooldown=cooldown,
-        context=context,
+    definition = await find_definition(db=context.db, subscription_id=workflow_id)
+    return InspectedRun(
         subscription=subscription,
-        user_id=user_id,
-        graph=graph,
+        user_id=subscription.created_by_user_id,
+        title=definition.title if definition else "Scheduled turn",
+        graph=definition.graph if definition else None,
+        revision=await find_revision(db=context.db, workflow_id=workflow_id),
         origin=origin,
         at=at,
         run_id=run_id,
-        failure=failure,
-        behavioural=behavioural,
     )
 
 
 async def _assess(
-    *,
-    cooldown: timedelta,
-    context: HookContext,
-    subscription: Subscription,
-    user_id: UUID,
-    graph: WorkflowGraph | None,
-    origin: Event | None,
-    at: datetime | None,
-    run_id: UUID | None,
-    failure: str | None,
-    behavioural: bool,
+    *, cooldown: timedelta, context: HookContext, run: InspectedRun, failure: str | None, behavioural: bool
 ) -> None:
-    workflow_id = subscription.id
-    definition = await queries.find_definition(db=context.db, subscription_id=workflow_id)
-    revision = await queries.find_revision(db=context.db, workflow_id=workflow_id)
-    previous_id = await queries.find_recovery(db=context.db, workflow_id=workflow_id)
-    last = await context.store.get_event(db=context.db, event_id=previous_id) if previous_id else None
-    reviewable = isinstance(
-        last,
-        (
-            MaintenanceChecked,
-            WorkflowActivated,
-            RepairApplied,
-            RepairDeferred,
-            RepairExhausted,
-            RunHealthy,
-            RepairVerified,
-            VerificationInconclusive,
-        ),
-    )
+    pointer = await queries.find_recovery(db=context.db, workflow_id=run.subscription.id)
+    last = await context.store.get_event(db=context.db, event_id=pointer) if pointer else None
+    reviewed = last if isinstance(last, REVIEWABLE) else None
     comparison = None
     observed = None
-    if failure is not None or reviewable:
-        observed = await evidence(context=context, origin=origin, subscription=subscription, graph=graph)
-    if failure is None and observed and isinstance(last, RecoveryEvent):
+
+    if failure is not None or reviewed is not None:
+        observed = await evidence(
+            context=context, origin=run.origin, subscription=run.subscription, graph=run.graph
+        )
+
+    if failure is None and observed is not None and reviewed is not None:
         behavioural = True
-        result = await _completed(context=context, origin=origin, last=last, observed=observed, graph=graph)
+        result = await _completed(
+            context=context, origin=run.origin, last=reviewed, observed=observed, graph=run.graph
+        )
         if isinstance(result, EffectComparison):
             comparison = result
         else:
             failure = result
-    occurrence = at.isoformat() if at else str(run_id)
-    label = definition.title if definition else "Scheduled turn"
-    if failure is None:
-        if origin:
-            priority = 0
-            if (
-                observed
-                and graph
-                and graph.decisions
-                and isinstance(last, RecoveryEvent)
-                and not isinstance(origin, ScheduleTriggered)
-                and origin.occurred_at > last.occurred_at
-                and not _matching_case(origin=origin, incident=last.incident, observed=observed, graph=graph)
-            ):
-                recent = isinstance(
-                    last, (RepairApplied, RepairVerified)
-                ) and origin.occurred_at - last.occurred_at < timedelta(days=1)
-                priority = 1 + int(not observed.outputs) + int(recent)
-            await context.events.emit(
-                event=RunInspected(
-                    key=f"{RunInspected.type}:{workflow_id}:{occurrence}",
-                    workflow_id=workflow_id,
-                    family_id=revision.family_id if revision else workflow_id,
-                    bot_id=subscription.bot_id,
-                    user_id=user_id,
-                    title=label,
-                    revision_id=revision.id if revision else None,
-                    run_id=origin.id,
-                    occurrence=occurrence,
-                    priority=priority,
-                    comparison=comparison,
-                )
-            )
-        return
+
+    if failure is not None:
+        await _report_failure(
+            context=context,
+            run=run,
+            failure=failure,
+            behavioural=behavioural,
+            observed=observed,
+            correlation_id=_open_repair(last=last, cooldown=cooldown) or uuid7(),
+        )
+    elif run.origin is not None:
+        await _report_inspected(
+            context=context,
+            run=run,
+            origin=run.origin,
+            comparison=comparison,
+            priority=_audit_priority(run=run, origin=run.origin, last=reviewed, observed=observed),
+        )
+
+
+def _open_repair(last: Event | None, cooldown: timedelta) -> UUID | None:
+    if isinstance(last, (RepairApplied, RepairDeferred)) and utc_now() - last.occurred_at < cooldown:
+        return last.chain_id
+
+    return None
+
+
+def _audit_priority(
+    run: InspectedRun, origin: Event, last: RecoveryEvent | None, observed: RunEvidence | None
+) -> int:
+    if (
+        observed is None
+        or last is None
+        or run.graph is None
+        or not run.graph.decisions
+        or isinstance(origin, ScheduleTriggered)
+        or origin.occurred_at <= last.occurred_at
+        or _matching_case(origin=origin, incident=last.incident, observed=observed, graph=run.graph)
+    ):
+        return 0
+
+    recent = isinstance(
+        last, (RepairApplied, RepairVerified)
+    ) and origin.occurred_at - last.occurred_at < timedelta(days=1)
+
+    return 1 + int(not observed.outputs) + int(recent)
+
+
+async def _report_inspected(
+    context: HookContext,
+    run: InspectedRun,
+    origin: Event,
+    comparison: EffectComparison | None,
+    priority: int,
+) -> None:
+    await context.events.emit(
+        event=RunInspected(
+            key=f"{RunInspected.type}:{run.subscription.id}:{run.occurrence}",
+            workflow_id=run.subscription.id,
+            family_id=run.family_id,
+            bot_id=run.subscription.bot_id,
+            user_id=run.user_id,
+            title=run.title,
+            revision_id=run.revision.id if run.revision else None,
+            run_id=origin.id,
+            occurrence=run.occurrence,
+            priority=priority,
+            comparison=comparison,
+        )
+    )
+
+
+async def _report_failure(
+    *,
+    context: HookContext,
+    run: InspectedRun,
+    failure: str,
+    behavioural: bool,
+    observed: RunEvidence | None,
+    correlation_id: UUID,
+) -> None:
+    revision = run.revision
     base = Automation.from_plan(plan=WorkflowCreate.model_validate_json(revision.plan)) if revision else None
-    pending = isinstance(last, (RepairApplied, RepairDeferred)) and utc_now() - last.occurred_at < cooldown
     await context.events.emit(
         event=FailureDetected(
-            key=f"workflows.failure:{workflow_id}:{occurrence}",
-            correlation_id=last.chain_id if pending and last else uuid7(),
+            key=f"workflows.failure:{run.subscription.id}:{run.occurrence}",
+            correlation_id=correlation_id,
             incident=Incident(
-                workflow_id=workflow_id,
-                user_id=user_id,
-                bot_id=subscription.bot_id,
-                occurrence=occurrence,
-                title=label,
+                workflow_id=run.subscription.id,
+                user_id=run.user_id,
+                bot_id=run.subscription.bot_id,
+                occurrence=run.occurrence,
+                title=run.title,
                 failure=failure,
-                run_at=at or (origin.occurred_at if origin else None),
+                run_at=run.at or (run.origin.occurred_at if run.origin else None),
                 behavioural=behavioural,
-                original=graph,
-                candidate=graph,
+                original=run.graph,
+                candidate=run.graph,
                 intent="\n".join(revision.requests) if revision else "",
                 revision_id=revision.id if revision else None,
-                family_id=revision.family_id if revision else workflow_id,
+                family_id=run.family_id,
                 base=base,
                 plan=base,
                 evidence=observed,
@@ -476,7 +548,7 @@ async def failed_turn(
     elif source and event.causation_id:
         request = await context.store.get_event(db=context.db, event_id=event.causation_id)
         if isinstance(request, BotTurnRequested) and request.subscription_id:
-            definition = await queries.find_definition(db=context.db, subscription_id=request.subscription_id)
+            definition = await find_definition(db=context.db, subscription_id=request.subscription_id)
             if definition and definition.graph:
                 await inspect_run(
                     cooldown=cooldown,

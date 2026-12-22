@@ -1,17 +1,15 @@
 import json
 from graphlib import TopologicalSorter
 
+from tanuki.plugins.automation.maintenance.events import Incident, ScenarioRequested
+from tanuki.plugins.automation.maintenance.schema import EffectComparison, Expectations, Scenario
 from tanuki.plugins.automation.schedules.events import ScheduleTriggered
 from tanuki.plugins.automation.schedules.schema import ScheduleTiming
 from tanuki.plugins.automation.workflows import routing, triggers
-from tanuki.plugins.automation.workflows.events import Incident, ScenarioRequested
 from tanuki.plugins.automation.workflows.schema import (
     AgentStep,
     Automation,
     CodeStep,
-    EffectComparison,
-    Expectations,
-    Scenario,
     TriggerStep,
     WorkflowGraph,
 )

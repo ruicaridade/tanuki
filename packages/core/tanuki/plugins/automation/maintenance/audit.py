@@ -7,8 +7,9 @@ from uuid import UUID, uuid7
 from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import AccessDep, SubscriptionDep
 from tanuki.lib.hooks import HookContext, Hooks, hook
-from tanuki.plugins.automation.workflows import acceptance, queries, verification, watchdog
-from tanuki.plugins.automation.workflows.events import (
+from tanuki.plugins.automation.maintenance import acceptance, queries, verification, watchdog
+from tanuki.plugins.automation.maintenance.events import (
+    REVIEW_ORIGINS,
     AuditCompleted,
     AuditRequested,
     FailureDetected,
@@ -21,16 +22,16 @@ from tanuki.plugins.automation.workflows.events import (
     VerificationInconclusive,
     WorkflowActivated,
 )
-from tanuki.plugins.automation.workflows.recovery import current, eligible, turn
-from tanuki.plugins.automation.workflows.schema import (
+from tanuki.plugins.automation.maintenance.recovery import current, eligible, turn
+from tanuki.plugins.automation.maintenance.schema import (
     MAX_SCENARIO_FIELDS,
-    Automation,
     EffectComparison,
     EffectVerdict,
     ExpectedEffect,
     Scenario,
-    WorkflowCreate,
 )
+from tanuki.plugins.automation.workflows.queries import find_revision, find_subscription_for_update
+from tanuki.plugins.automation.workflows.schema import Automation, WorkflowCreate
 from tanuki.queries.bot import find_bot_by_id
 from tanuki.schema.events.bot import BotTurnCompleted, BotTurnEvent, BotTurnFailed, BotTurnSkipped
 
@@ -84,9 +85,7 @@ class AuditHooks(Hooks):
         if not await self._within_audit_budget(context=context, bot_id=event.bot_id):
             return
 
-        subscription = await queries.find_subscription_for_update(
-            db=context.db, subscription_id=event.workflow_id
-        )
+        subscription = await find_subscription_for_update(db=context.db, subscription_id=event.workflow_id)
         review = await current(context=context, workflow_id=event.workflow_id)
         if not subscription or not isinstance(
             review,
@@ -118,7 +117,7 @@ class AuditHooks(Hooks):
             return
         origin = await context.store.get_event(db=context.db, event_id=event.run_id)
         bot = await find_bot_by_id(db=context.db, bot_id=event.bot_id)
-        revision = await queries.find_revision(db=context.db, workflow_id=event.workflow_id)
+        revision = await find_revision(db=context.db, workflow_id=event.workflow_id)
         if not origin or not bot or not revision or revision.id != event.revision_id:
             return
         evidence = await watchdog.evidence(
@@ -174,7 +173,7 @@ class AuditHooks(Hooks):
         partition=lambda event: f"workflow-audits:{event.bot_id}",
         when=lambda event: (
             isinstance(event, (BotTurnCompleted, BotTurnFailed, BotTurnSkipped))
-            and event.origin_plugin == "workflows"
+            and event.origin_plugin in REVIEW_ORIGINS
             and event.conversation_key.startswith("audit:")
         ),
     )

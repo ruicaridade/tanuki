@@ -18,6 +18,7 @@ from tanuki.lib.plugin import (
     SandboxPlugin,
     TurnSource,
     WorkflowAction,
+    WorkflowMaintainer,
 )
 from tanuki.proto import SubscriptionCatalogProtocol, TurnPluginsProtocol
 from tanuki.schema.connection import UnsealedConnection
@@ -25,6 +26,7 @@ from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.catalog import EventCatalog
 from tanuki.schema.permission import ToolPermission
 from tanuki.schema.subscription import SubscriptionTypeListItem
+from tanuki.schema.workflow import TimedTrigger
 from tanuki.tools.base import ToolContext
 
 
@@ -35,6 +37,7 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
         self.plugins: dict[str, Plugin] = {}
         self.event_owners: dict[str, str] = {}
         self.sandbox: SandboxPlugin | None = None
+        self.maintainer: WorkflowMaintainer | None = None
         self.runtimes: list[RuntimePlugin] = []
         self.identity_sources: list[IdentitySource] = []
         self.integrations: dict[str, AnyIntegration] = {}
@@ -52,6 +55,11 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
         if isinstance(plugin, SandboxPlugin) and self.sandbox is not None:
             raise PluginRegistrationError(
                 f"plugin {plugin.name!r} provides a sandbox, but {self.sandbox.name!r} already does"
+            )
+
+        if isinstance(plugin, WorkflowMaintainer) and self.maintainer is not None:
+            raise PluginRegistrationError(
+                f"plugin {plugin.name!r} maintains workflows, but {self.maintainer.name!r} already does"
             )
 
         names = [permission.name for permission in plugin.permissions]
@@ -87,6 +95,9 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
 
         if isinstance(plugin, SandboxPlugin):
             self.sandbox = plugin
+
+        if isinstance(plugin, WorkflowMaintainer):
+            self.maintainer = plugin
 
         if isinstance(plugin, RuntimePlugin):
             self.runtimes.append(plugin)
@@ -128,6 +139,24 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
     def turn_source(self, name: str) -> TurnSource | None:
         plugin = self.plugins.get(name)
         return plugin if isinstance(plugin, TurnSource) else None
+
+    @property
+    def timed_trigger(self) -> type[TimedTrigger] | None:
+        return next((kind for kind in self.events.types.values() if issubclass(kind, TimedTrigger)), None)
+
+    @property
+    def internal_types(self) -> frozenset[str]:
+        return frozenset(
+            event.type
+            for plugin in self.plugins.values()
+            if isinstance(plugin, TurnSource) and plugin.internal
+            for event in plugin.events
+            if issubclass(event, Conversational)
+        )
+
+    def is_internal(self, source: str | None) -> bool:
+        plugin = None if source is None else self.turn_source(name=source)
+        return plugin is not None and plugin.internal
 
     @override
     def observer(self, event_type: str) -> Observer | None:

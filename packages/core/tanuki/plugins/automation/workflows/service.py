@@ -1,4 +1,3 @@
-from datetime import timedelta
 from uuid import UUID, uuid7
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -6,7 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.subscription import SubscriptionNotFoundError, SubscriptionRefusedError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.events import EventSink
-from tanuki.lib.memory import PUBLIC_MEMORY_ACTOR
 from tanuki.lib.plugin import ReplyChannel, WorkflowAction
 from tanuki.lib.registry import PluginRegistry
 from tanuki.models.bot import Bot
@@ -18,33 +16,20 @@ from tanuki.plugins.automation.workflows.capabilities import capabilities
 from tanuki.plugins.automation.workflows.code import SandboxExecutor
 from tanuki.plugins.automation.workflows.errors import InvalidWorkflowError, WorkflowDestinationError
 from tanuki.plugins.automation.workflows.events import (
-    ApprovalRequired,
     DraftDeleted,
-    FailureDetected,
-    Incident,
-    OutageUpdated,
-    RecoveryEvent,
-    RepairApplied,
-    RepairApproved,
-    RepairExhausted,
-    RepairVerified,
     StepReady,
-    VerificationInconclusive,
-    VerificationRequested,
     WorkflowSaved,
     WorkflowStateUpdated,
 )
-from tanuki.plugins.automation.workflows.models import WorkflowDefinition
+from tanuki.plugins.automation.workflows.models import WorkflowDefinition, WorkflowRevision
 from tanuki.plugins.automation.workflows.schema import (
     Automation,
+    Maintenance,
     NotificationListItem,
     OutputStep,
-    RecoveryDetail,
-    RecoveryEntry,
-    RepairHistory,
-    RepairRecord,
     RevisionDetail,
     SimulationCreate,
+    SimulationDetail,
     StateDetail,
     StateUpdate,
     TriggerOption,
@@ -53,7 +38,6 @@ from tanuki.plugins.automation.workflows.schema import (
     WorkflowCreate,
     WorkflowDetail,
     WorkflowGraph,
-    WorkflowHealthListItem,
     WorkflowMetadata,
     WorkflowPlan,
     WorkflowSave,
@@ -75,7 +59,7 @@ from tanuki.schema.subscription import (
     SubscriptionOperator,
     SubscriptionOrigin,
 )
-from tanuki.schema.workflow import WorkflowResult
+from tanuki.schema.workflow import TimedTrigger, WorkflowResult
 
 PAGE_SIZE = 40
 MAX_EXAMPLES = 8
@@ -120,6 +104,14 @@ def _check_decisions(
             }
             if paths != {True, False}:
                 raise InvalidWorkflowError(detail="Exercise both sides of each decision condition.")
+
+
+def _preview(graph: WorkflowGraph) -> SimulationDetail:
+    preview = simulate(request=SimulationCreate(graph=graph))
+    if preview.errors:
+        raise InvalidWorkflowError(detail=" ".join(preview.errors))
+
+    return preview
 
 
 class WorkflowService:
@@ -205,62 +197,46 @@ class WorkflowService:
         if any(output.delivery == "origin" for output in plan.graph.outputs) and not trigger.reply:
             raise InvalidWorkflowError(detail="This trigger cannot reply where it started.")
         draft = plan.workflow()
-        if plan.activate and (plan.graph.decisions or isinstance(self.sink.cause, BotTurnRequested)):
+        if plan.activate and self._needs_verification(graph=plan.graph):
             saved = await self._save(
                 bot=bot,
                 user=user,
                 draft=draft.model_copy(update={"draft": True}),
                 origin=SubscriptionOrigin.BOT,
             )
-            return await self._stage(bot=bot, user=user, detail=saved)
+            return await self._verify(detail=saved)
         return await self._save(bot=bot, user=user, draft=draft, origin=SubscriptionOrigin.BOT)
 
-    async def _stage(self, bot: Bot, user: User, detail: WorkflowDetail) -> WorkflowDetail:
-        layout = detail.layout
-        if not layout:
-            raise InvalidWorkflowError()
-        identifier = detail.subscription.id
-        if await queries.find_recovery(db=self.db, workflow_id=identifier):
-            raise InvalidWorkflowError(detail="Verification already requested for this revision.")
-        request = self.sink.cause
-        revision = await queries.find_revision(db=self.db, workflow_id=identifier)
-        if not revision:
+    async def _verify(self, detail: WorkflowDetail) -> WorkflowDetail:
+        workflow_id = detail.subscription.id
+        revision = await queries.find_revision(db=self.db, workflow_id=workflow_id)
+
+        if self.plugins.maintainer is None:
+            raise InvalidWorkflowError(detail="Enable maintenance to verify this workflow.")
+        if revision is None:
             raise InvalidWorkflowError(detail="Review and save this legacy draft before activating it.")
-        base = Automation.from_plan(plan=WorkflowCreate.model_validate_json(revision.plan))
-        event = VerificationRequested(
-            authoring_conversation=request.conversation_key
-            if isinstance(request, BotTurnRequested)
-            else None,
-            correlation_id=uuid7(),
-            incident=Incident(
-                workflow_id=identifier,
-                bot_id=bot.id,
-                user_id=user.id,
-                title=layout.title,
-                occurrence="activation" if detail.draft else f"maintenance:{revision.id}",
-                draft=detail.draft,
-                failure="Pre-activation decision verification failed."
-                if detail.draft
-                else "Maintenance check failed.",
-                original=layout.graph,
-                candidate=layout.graph,
-                intent="\n".join(revision.requests),
-                revision_id=revision.id,
-                family_id=revision.family_id,
-                base=base,
-                plan=base,
-                initial=True,
-            ),
-        )
-        await queries.update_recovery(db=self.db, workflow_id=identifier, event_id=event.id)
-        await self.sink.emit(event=event)
+
+        await self.plugins.maintainer.verify(events=self.sink, workflow_id=workflow_id)
+
         return detail.model_copy(
             update={
                 "verification_pending": True,
                 "revision_id": revision.id,
-                "maintenance": "automatic" if revision.delegated else "manual",
+                "maintenance": self._maintenance(revision=revision),
             }
         )
+
+    def _needs_verification(self, graph: WorkflowGraph) -> bool:
+        return self.plugins.maintainer is not None and (
+            bool(graph.decisions) or isinstance(self.sink.cause, BotTurnRequested)
+        )
+
+    def _maintenance(self, revision: WorkflowRevision) -> Maintenance:
+        return "automatic" if revision.delegated and self.plugins.maintainer is not None else "manual"
+
+    async def _forget(self, workflow_id: UUID) -> None:
+        if self.plugins.maintainer is not None:
+            await self.plugins.maintainer.forget(events=self.sink, workflow_id=workflow_id)
 
     async def activate_for_bot(self, bot: Bot, user: User, draft_id: UUID) -> WorkflowDetail:
         saved = await queries.find_definition(db=self.db, subscription_id=draft_id, lock=True)
@@ -294,10 +270,8 @@ class WorkflowService:
                 origin=SubscriptionOrigin.BOT,
                 cause=self.sink.cause,
             )
-        if saved.graph.decisions or isinstance(self.sink.cause, BotTurnRequested):
-            return await self._stage(
-                bot=bot,
-                user=user,
+        if self._needs_verification(graph=saved.graph):
+            return await self._verify(
                 detail=WorkflowDetail(
                     draft=True,
                     bot_id=bot.id,
@@ -322,7 +296,9 @@ class WorkflowService:
 
     async def workflows(self, user: User) -> list[WorkflowDetail]:
         identifiers = [bot.id for bot, level in await self._visible(user=user) if level != BotAccessLevel.USE]
-        rows = await queries.list_workflows(db=self.db, bot_ids=identifiers)
+        rows = await queries.list_workflows(
+            db=self.db, bot_ids=identifiers, internal_types=self.plugins.internal_types
+        )
         drafts = await queries.list_drafts(db=self.db, bot_ids=identifiers)
         details = [
             WorkflowDetail(
@@ -352,13 +328,29 @@ class WorkflowService:
                 details[index] = detail.model_copy(
                     update={
                         "revision_id": revision.id,
-                        "maintenance": "automatic" if revision.delegated else "manual",
+                        "maintenance": self._maintenance(revision=revision),
                         "maintenance_goal": "\n".join(revision.requests)
                         if revision.user_id == user.id
                         else None,
                     }
                 )
         return details
+
+    def _is_timer(self, event_type: str) -> bool:
+        kind = self.plugins.events.types.get(event_type)
+        return kind is not None and issubclass(kind, TimedTrigger)
+
+    def _signal(self, user: User, draft: WorkflowCreate) -> TriggerOption | None:
+        kind = self.plugins.events.types.get(draft.subscription.event_type)
+
+        if kind is None or issubclass(kind, Conversational):
+            return None
+
+        signal = signals.option(registry=self.plugins, kind=kind, admin=self.identities.is_admin(user=user))
+        if signal is None or draft.graph is None:
+            raise InvalidWorkflowError()
+
+        return signal
 
     async def _agents(
         self,
@@ -373,7 +365,7 @@ class WorkflowService:
         _check_decisions(graph=graph, signal=signal, bot_id=bot.id, bot_authored=bot_authored)
         primary = None if graph.direct else graph.roots[0]
         requested = draft.subscription
-        scheduled = self.plugins.owner(event_type=requested.event_type) == "schedules"
+        scheduled = self._is_timer(event_type=requested.event_type)
         replies = [step for step in graph.outputs if step.delivery == "origin"]
         if (
             (
@@ -485,7 +477,7 @@ class WorkflowService:
             or (item.graph is not None and any(step.bot_id not in allowed for step in item.graph.agents))
         ):
             raise SubscriptionNotFoundError(subscription_id=draft_id)
-        await queries.delete_recovery(db=self.db, workflow_id=draft_id)
+        await self._forget(workflow_id=draft_id)
         await queries.delete_definition(db=self.db, subscription_id=draft_id)
         await self.sink.emit(event=DraftDeleted(bot_id=bot.id, draft_id=draft_id, user_id=user.id))
 
@@ -498,7 +490,7 @@ class WorkflowService:
             existing = await queries.find_definition(db=self.db, subscription_id=draft.replaces, lock=True)
             if existing and existing.draft:
                 if not existing.graph and not graph and existing.bot_id in agents:
-                    await queries.delete_recovery(db=self.db, workflow_id=draft.replaces)
+                    await self._forget(workflow_id=draft.replaces)
                     await queries.delete_definition(db=self.db, subscription_id=draft.replaces)
                     return existing.draft.origin
                 if (
@@ -508,7 +500,7 @@ class WorkflowService:
                     or any(step.bot_id not in agents for step in existing.graph.agents)
                 ):
                     raise InvalidWorkflowError()
-                await queries.delete_recovery(db=self.db, workflow_id=draft.replaces)
+                await self._forget(workflow_id=draft.replaces)
                 await queries.delete_definition(db=self.db, subscription_id=draft.replaces)
                 return existing.draft.origin
 
@@ -581,120 +573,144 @@ class WorkflowService:
         return saved
 
     async def save(self, bot: Bot, user: User, draft: WorkflowSave) -> WorkflowDetail:
+        if draft.maintenance == "automatic" and self.plugins.maintainer is None:
+            raise InvalidWorkflowError(detail="Enable maintenance before turning on automatic maintenance.")
+
         saved = await self._save(bot=bot, user=user, draft=draft, origin=SubscriptionOrigin.USER)
         if draft.replaces:
-            await queries.delete_recovery(db=self.db, workflow_id=draft.replaces)
+            await self._forget(workflow_id=draft.replaces)
         if saved.maintenance == "automatic":
             saved = saved.model_copy(update={"maintenance_goal": (draft.maintenance_goal or "").strip()})
             if not saved.draft:
-                return await self._stage(bot=bot, user=user, detail=saved)
+                return await self._verify(detail=saved)
         return saved
+
+    def _check_request(self, draft: WorkflowCreate) -> None:
+        requested = draft.subscription
+        graph = draft.graph
+
+        if requested.instruction is None and (graph is None or not graph.direct):
+            raise InvalidWorkflowError()
+
+        if draft.destination is not None and (
+            requested.delivery == TurnDelivery.ORIGIN or not self._is_timer(event_type=requested.event_type)
+        ):
+            raise InvalidWorkflowError()
+
+        if requested.expires_at is not None and requested.expires_at.tzinfo is None:
+            raise InvalidWorkflowError()
+
+        if draft.draft and (
+            graph is None
+            or requested.event_type not in self.plugins.events.types
+            or requested.event_type == StepReady.type
+        ):
+            raise InvalidWorkflowError()
 
     async def _save(
         self, bot: Bot, user: User, draft: WorkflowCreate, origin: SubscriptionOrigin
     ) -> WorkflowDetail:
-        requested = draft.subscription
-        if (
-            (requested.instruction is None and (not draft.graph or not draft.graph.direct))
-            or (
-                draft.destination is not None
-                and (
-                    requested.delivery == TurnDelivery.ORIGIN
-                    or self.plugins.owner(event_type=requested.event_type) != "schedules"
-                )
-            )
-            or (requested.expires_at is not None and requested.expires_at.tzinfo is None)
-        ):
-            raise InvalidWorkflowError()
+        self._check_request(draft=draft)
+        preview = _preview(graph=draft.graph) if draft.graph and origin == SubscriptionOrigin.BOT else None
 
-        graph = draft.graph
-        preview = None
-        if graph and origin == SubscriptionOrigin.BOT:
-            preview = simulate(request=SimulationCreate(graph=graph))
-            if preview.errors:
-                raise InvalidWorkflowError(detail=" ".join(preview.errors))
-        if graph is None:
+        if draft.graph is None:
             await self.access.require(bot=bot, user_id=user.id, level=BotAccessLevel.EDIT)
 
-        kind = self.plugins.events.types.get(requested.event_type)
-        signal = None
-        if kind and not issubclass(kind, Conversational):
-            signal = signals.option(
-                registry=self.plugins, kind=kind, admin=self.identities.is_admin(user=user)
-            )
-            if not signal or not graph:
-                raise InvalidWorkflowError()
-        agents = (
-            await self._agents(
+        signal = self._signal(user=user, draft=draft)
+        agents = {bot.id: bot}
+        if draft.graph is not None:
+            agents = await self._agents(
                 bot=bot,
                 user=user,
                 draft=draft,
-                graph=graph,
+                graph=draft.graph,
                 signal=signal,
                 bot_authored=origin == SubscriptionOrigin.BOT,
             )
-            if graph
-            else {bot.id: bot}
+
+        replaced = await self._replace_draft(draft=draft, agents=agents)
+        subscription: Subscription | SubscriptionDetail
+        if draft.draft:
+            subscription = self._plan(user=user, draft=draft, origin=origin, replaced=replaced)
+        else:
+            subscription = await self._activate(
+                bot=bot,
+                user=user,
+                draft=draft,
+                origin=origin,
+                replaced=replaced,
+                agents=agents,
+                signal=signal,
+            )
+
+        return await self._record(
+            bot=bot, user=user, draft=draft, origin=origin, subscription=subscription, preview=preview
         )
-        if draft.draft and (not graph or not kind or requested.event_type == StepReady.type):
+
+    def _plan(
+        self,
+        user: User,
+        draft: WorkflowCreate,
+        origin: SubscriptionOrigin,
+        replaced: SubscriptionOrigin | None,
+    ) -> SubscriptionDetail:
+        if draft.replaces and replaced is None:
             raise InvalidWorkflowError()
 
-        authored = origin
-        draft_origin = await self._replace_draft(draft=draft, agents=agents)
-        origin = draft_origin or origin
-        if draft.draft:
-            if draft.replaces and draft_origin is None:
-                raise InvalidWorkflowError()
-            planned = SubscriptionDetail(
-                id=draft.replaces or uuid7(),
-                origin=origin,
-                created_by=user.actor_id,
-                created_at=utc_now(),
-                **requested.model_dump(),
-            )
-            await queries.create_definition(db=self.db, bot_id=bot.id, subscription=planned, definition=draft)
-            revision = await revisions.record(
-                db=self.db,
-                sink=self.sink,
-                workflow_id=planned.id,
-                bot_id=bot.id,
-                user_id=user.id,
-                plan=draft,
-                origin=authored,
-                cause=self.sink.cause,
-            )
-            await self.sink.emit(
-                event=WorkflowSaved(bot_id=bot.id, subscription_id=planned.id, user_id=user.id, draft=True)
-            )
-            return WorkflowDetail(
-                revision_id=revision.id,
-                maintenance="automatic" if revision.delegated else "manual",
-                draft=True,
-                bot_id=bot.id,
-                subscription=planned,
-                layout=draft,
-                simulation=preview,
-            )
+        return SubscriptionDetail(
+            id=draft.replaces or uuid7(),
+            origin=replaced or origin,
+            created_by=user.actor_id,
+            created_at=utc_now(),
+            **draft.subscription.model_dump(),
+        )
 
-        subscription = None
-        if draft.replaces and draft_origin is None:
-            subscription, origin = await self._replace_subscription(
+    async def _activate(
+        self,
+        *,
+        bot: Bot,
+        user: User,
+        draft: WorkflowCreate,
+        origin: SubscriptionOrigin,
+        replaced: SubscriptionOrigin | None,
+        agents: dict[UUID, Bot],
+        signal: TriggerOption | None,
+    ) -> Subscription:
+        origin = replaced or origin
+
+        if draft.replaces and replaced is None:
+            unchanged, origin = await self._replace_subscription(
                 draft=draft, agents=agents, bot=bot, user=user
             )
+            if unchanged is not None:
+                return unchanged
 
-        if subscription is None:
-            create = (
-                self.subscriptions.create_managed_subscription if signal else self.subscriptions.subscribe
+        create = self.subscriptions.create_managed_subscription if signal else self.subscriptions.subscribe
+        subscription = await create(
+            bot=bot,
+            draft=draft.subscription,
+            created_by=user.actor_id,
+            created_by_user_id=user.id,
+            origin=origin,
+        )
+
+        if draft.graph is not None:
+            await self._register_steps(
+                graph=draft.graph, subscription=subscription, agents=agents, signal=signal is not None
             )
-            subscription = await create(
-                bot=bot, draft=requested, created_by=user.actor_id, created_by_user_id=user.id, origin=origin
-            )
 
-            if graph:
-                await self._register_steps(
-                    graph=graph, subscription=subscription, agents=agents, signal=signal is not None
-                )
+        return subscription
 
+    async def _record(
+        self,
+        *,
+        bot: Bot,
+        user: User,
+        draft: WorkflowCreate,
+        origin: SubscriptionOrigin,
+        subscription: Subscription | SubscriptionDetail,
+        preview: SimulationDetail | None,
+    ) -> WorkflowDetail:
         await queries.create_definition(
             db=self.db, bot_id=bot.id, subscription=subscription, definition=draft
         )
@@ -705,61 +721,24 @@ class WorkflowService:
             bot_id=bot.id,
             user_id=user.id,
             plan=draft,
-            origin=authored,
+            origin=origin,
             cause=self.sink.cause,
         )
         await self.sink.emit(
-            event=WorkflowSaved(bot_id=bot.id, subscription_id=subscription.id, user_id=user.id)
+            event=WorkflowSaved(
+                bot_id=bot.id, subscription_id=subscription.id, user_id=user.id, draft=draft.draft
+            )
         )
+
         return WorkflowDetail(
             revision_id=revision.id,
-            maintenance="automatic" if revision.delegated else "manual",
+            maintenance=self._maintenance(revision=revision),
+            draft=draft.draft,
             bot_id=bot.id,
             subscription=SubscriptionDetail.model_validate(subscription),
             layout=draft,
             simulation=preview,
         )
-
-    async def repair_history(
-        self, bot: Bot, user: User, visibility: str, workflow_id: UUID | None
-    ) -> RepairHistory:
-        await self.access.require(bot=bot, user_id=user.id, level=BotAccessLevel.EDIT)
-        identifiers = await queries.list_repair_records(
-            db=self.db,
-            bot_id=bot.id,
-            user_id=user.id,
-            visibility=[visibility, PUBLIC_MEMORY_ACTOR],
-            workflow_id=workflow_id,
-            kinds=[
-                RepairApplied.type,
-                RepairVerified.type,
-                RepairExhausted.type,
-                VerificationInconclusive.type,
-            ],
-        )
-        records: list[RepairRecord] = []
-        seen: set[UUID] = set()
-        for identifier in identifiers:
-            event = await self.sink.store.get_event(db=self.db, event_id=identifier)
-            if not isinstance(event, RecoveryEvent) or event.chain_id in seen:
-                continue
-            item = event.incident
-            if item.user_id != user.id or item.bot_id != bot.id:
-                continue
-            seen.add(event.chain_id)
-            records.append(
-                RepairRecord(
-                    workflow_id=item.workflow_id,
-                    title=item.title,
-                    revision_id=item.revision_id,
-                    outcome=event.type,
-                    occurrence=item.occurrence,
-                    failure=item.baseline_failure or item.failure,
-                    attempts=item.attempt,
-                    history=item.history[-5:],
-                )
-            )
-        return RepairHistory(records=records)
 
     async def revisions(self, user: User, workflow_id: UUID) -> list[RevisionDetail]:
         revision = await queries.find_revision(db=self.db, workflow_id=workflow_id)
@@ -779,104 +758,6 @@ class WorkflowService:
             )
             for row in rows
         ]
-
-    async def approve(self, user: User, workflow_id: UUID, approval_id: UUID) -> None:
-        await queries.find_subscription_for_update(db=self.db, subscription_id=workflow_id)
-        await queries.find_definition(db=self.db, subscription_id=workflow_id, lock=True)
-        pointer = await queries.find_recovery(db=self.db, workflow_id=workflow_id)
-        proposal = await self.sink.store.get_event(db=self.db, event_id=approval_id)
-        if (
-            pointer != approval_id
-            or not isinstance(proposal, ApprovalRequired)
-            or proposal.incident.user_id != user.id
-            or proposal.incident.workflow_id != workflow_id
-        ):
-            raise InvalidWorkflowError(detail="This review is no longer available.")
-        bot = await self.bots.find_bot(bot_id=proposal.incident.bot_id)
-        if not bot:
-            raise InvalidWorkflowError()
-        await self.access.require(bot=bot, user_id=user.id, level=BotAccessLevel.EDIT)
-        approved = RepairApproved(
-            incident=proposal.incident, causation_id=proposal.id, correlation_id=proposal.chain_id
-        )
-        await queries.update_recovery(db=self.db, workflow_id=workflow_id, event_id=approved.id)
-        await self.sink.emit(event=approved)
-
-    async def _missed(self, incident: Incident) -> list[str]:
-        failures = await queries.list_incidents(
-            db=self.db, family_id=incident.family_id or incident.workflow_id, kinds=[FailureDetected.type]
-        )
-        occurrences: list[str] = []
-        for identifier in failures:
-            event = await self.sink.store.get_event(db=self.db, event_id=identifier)
-            if isinstance(event, FailureDetected) and event.incident.user_id == incident.user_id:
-                occurrences.append(f"{event.incident.occurrence} · {event.incident.failure}")
-        return occurrences
-
-    async def recovery(self, user: User, workflow_id: UUID) -> RecoveryDetail | None:
-        identifier = await queries.find_recovery(db=self.db, workflow_id=workflow_id)
-        revision = await queries.find_revision(db=self.db, workflow_id=workflow_id)
-        pointer = await queries.find_outage(db=self.db, identifier=revision.id if revision else workflow_id)
-        outage = await self.sink.store.get_event(db=self.db, event_id=pointer) if pointer else None
-        if not isinstance(outage, OutageUpdated) or outage.incident.user_id != user.id:
-            outage = None
-        event = await self.sink.store.get_event(db=self.db, event_id=identifier) if identifier else outage
-        if not isinstance(event, RecoveryEvent) or event.incident.user_id != user.id:
-            return None
-        bot = await self.bots.find_bot(bot_id=event.incident.bot_id)
-        if not bot or not await self.access.allows(bot=bot, user_id=user.id, level=BotAccessLevel.EDIT):
-            return None
-        if event.incident.workflow_id != workflow_id:
-            return await self.recovery(user=user, workflow_id=event.incident.workflow_id)
-        timeline = await queries.list_recovery_events(db=self.db, correlation_id=event.chain_id)
-        return RecoveryDetail(
-            failed_runs=outage.failed_runs if outage else 0,
-            outage_notified=outage.notified if outage else False,
-            workflow_id=workflow_id,
-            correlation_id=event.chain_id,
-            status=event.type,
-            attempts=event.incident.attempt,
-            cost_usd=event.incident.cost,
-            missed=await self._missed(incident=event.incident),
-            proposal=event.incident.plan if isinstance(event, ApprovalRequired) else None,
-            approval_id=event.id if isinstance(event, ApprovalRequired) else None,
-            reason=event.incident.approval if isinstance(event, ApprovalRequired) else None,
-            events=[
-                RecoveryEntry(event_id=identifier, event_type=kind, occurred_at=occurred)
-                for identifier, kind, occurred in timeline
-            ],
-        )
-
-    async def health(self, user: User, days: int) -> list[WorkflowHealthListItem]:
-        workflows = await self.workflows(user=user)
-        identifiers = [
-            flow.subscription.id
-            for flow in workflows
-            if flow.subscription.origin != SubscriptionOrigin.SYSTEM
-        ]
-        if not identifiers:
-            return []
-        families = {str(identifier): identifier for identifier in identifiers}
-        for identifier, family in await queries.list_workflow_families(
-            db=self.db, user_id=user.id, workflow_ids=identifiers
-        ):
-            families[str(family)] = identifier
-
-        since = utc_now() - timedelta(days=days)
-        counts = await queries.list_health_counts(
-            db=self.db, user_id=user.id, families=list(families), since=since
-        )
-        costs = await queries.list_health_costs(
-            db=self.db, user_id=user.id, families=list(families), since=since
-        )
-        spending = {row["family"]: row for row in costs}
-        result: list[WorkflowHealthListItem] = []
-        for row in counts:
-            family = row["family"]
-            values = {**row, **spending.get(family, {})}
-            del values["family"]
-            result.append(WorkflowHealthListItem.model_validate({"workflow_id": families[family], **values}))
-        return result
 
     async def notifications(self, user: User) -> list[NotificationListItem]:
         identifiers = [str(bot.id) for bot, _ in await self._visible(user=user)]

@@ -50,7 +50,7 @@ import { Recovery, useRecovery } from './Recovery'
 const Canvas = lazy(() => import('./Canvas').then((m) => ({ default: m.Canvas })))
 type Props = { workspace: Workspace; workflow?: Workflow }
 export const Editor = ({ workspace, workflow }: Props) => {
-  const { data: review } = useRecovery(workflow?.subscription.id)
+  const { data: review } = useRecovery(workspace.maintenance, workflow?.subscription.id)
   const [original] = useState(workflow)
   const [automatic, setAutomatic] = useState(original?.maintenance === 'automatic')
   const [goals, setGoals] = useState<Record<string, string>>({})
@@ -397,49 +397,52 @@ export const Editor = ({ workspace, workflow }: Props) => {
           </Button>
         </div>
       </div>
-      <details
-        className="max-h-64 shrink-0 overflow-auto border-b bg-card px-5 py-2 text-sm"
-        open={automatic && (!original?.maintenance_goal || original.bot_id !== maintainer)}
-      >
-        <summary className="cursor-pointer font-medium">
-          {automatic ? 'Automatic maintenance' : 'Manual maintenance'}
-          <span className="ml-2 font-normal text-muted-foreground">
-            {automatic ? bot?.display_name : 'Notify me of failures'}
-          </span>
-        </summary>
-        <div className="mt-3 flex flex-col items-start gap-3 sm:flex-row">
-          <SelectField
-            aria-label="Maintenance mode"
-            className="sm:w-40"
-            value={automatic ? 'automatic' : 'manual'}
-            onValueChange={(mode) => setAutomatic(mode === 'automatic')}
-          >
-            <SelectItem value="manual">Manual</SelectItem>
-            <SelectItem value="automatic">Automatic</SelectItem>
-          </SelectField>
-          {automatic ? (
-            <label className="w-full max-w-3xl space-y-1">
-              <span>What should {bot?.display_name ?? 'the bot'} maintain?</span>
-              <Textarea
-                rows={2}
-                value={goal}
-                required
-                placeholder="Describe when to act, what to do and when to stay quiet."
-                onChange={(event) => setGoals({ ...goals, [maintainer]: event.target.value })}
-              />
-              <span className="block text-xs text-muted-foreground">
-                Update the goal when you change the intended behaviour. The bot checks the saved workflow
-                and can repair future failures within its permissions. Checks use the bot’s budget.
-              </span>
-            </label>
-          ) : (
-            <p className="py-2 text-muted-foreground">
-              The watchdog reports failures privately. Only you and other editors can change the
-              workflow.
-            </p>
-          )}
-        </div>
-      </details>
+      {workspace.maintenance && (
+        <details
+          className="max-h-64 shrink-0 overflow-auto border-b bg-card px-5 py-2 text-sm"
+          open={automatic && (!original?.maintenance_goal || original.bot_id !== maintainer)}
+        >
+          <summary className="cursor-pointer font-medium">
+            {automatic ? 'Automatic maintenance' : 'Manual maintenance'}
+            <span className="ml-2 font-normal text-muted-foreground">
+              {automatic ? bot?.display_name : 'Notify me of failures'}
+            </span>
+          </summary>
+          <div className="mt-3 flex flex-col items-start gap-3 sm:flex-row">
+            <SelectField
+              aria-label="Maintenance mode"
+              className="sm:w-40"
+              value={automatic ? 'automatic' : 'manual'}
+              onValueChange={(mode) => setAutomatic(mode === 'automatic')}
+            >
+              <SelectItem value="manual">Manual</SelectItem>
+              <SelectItem value="automatic">Automatic</SelectItem>
+            </SelectField>
+            {automatic ? (
+              <label className="w-full max-w-3xl space-y-1">
+                <span>What should {bot?.display_name ?? 'the bot'} maintain?</span>
+                <Textarea
+                  rows={2}
+                  value={goal}
+                  required
+                  placeholder="Describe when to act, what to do and when to stay quiet."
+                  onChange={(event) => setGoals({ ...goals, [maintainer]: event.target.value })}
+                />
+                <span className="block text-xs text-muted-foreground">
+                  Update the goal when you change the intended behaviour. The bot checks the saved
+                  workflow and can repair future failures within its permissions. Checks use the bot’s
+                  budget.
+                </span>
+              </label>
+            ) : (
+              <p className="py-2 text-muted-foreground">
+                The watchdog reports failures privately. Only you and other editors can change the
+                workflow.
+              </p>
+            )}
+          </div>
+        </details>
+      )}
       {preview && <Simulator steps={draft.steps} />}
       {workflow && <Recovery review={review} workflow={workflow} />}
       {(save.error || execute.error) && <Notice error={save.error ?? execute.error} />}

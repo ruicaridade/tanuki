@@ -4,7 +4,8 @@ from uuid import UUID, uuid7
 from tanuki.lib.clock import utc_now
 from tanuki.lib.hooks import HookContext
 from tanuki.models.subscription import Subscription
-from tanuki.plugins.automation.schedules.events import ScheduleCheckRequested, ScheduleTriggered
+from tanuki.plugins.automation.maintenance.events import ScheduleCheckRequested
+from tanuki.plugins.automation.schedules.events import ScheduleTriggered
 from tanuki.plugins.automation.schedules.schema import ScheduleTiming
 from tanuki.queries.subscription import find_subscription, list_active_subscriptions
 from tanuki.schema.workflow import RUN_GRACE

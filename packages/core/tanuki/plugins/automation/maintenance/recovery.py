@@ -9,8 +9,7 @@ from tanuki.errors.base import TanukiError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import AccessDep, SubscriptionDep
 from tanuki.lib.hooks import HookContext, Hooks, hook
-from tanuki.plugins.automation.schedules.events import ScheduleTriggered
-from tanuki.plugins.automation.workflows import (
+from tanuki.plugins.automation.maintenance import (
     acceptance,
     contracts,
     outages,
@@ -18,16 +17,14 @@ from tanuki.plugins.automation.workflows import (
     verification,
     watchdog,
 )
-from tanuki.plugins.automation.workflows.dependencies import WorkflowDep
-from tanuki.plugins.automation.workflows.errors import InvalidWorkflowError
-from tanuki.plugins.automation.workflows.events import (
+from tanuki.plugins.automation.maintenance.events import (
+    REVIEW_ORIGINS,
     ApprovalRequired,
     AuditRequested,
     ExpectationsRequested,
     FailureDetected,
     Incident,
     MaintenanceChecked,
-    NotificationDelivered,
     OutageCheckRequested,
     ProbeRequested,
     RecoveryEvent,
@@ -49,15 +46,23 @@ from tanuki.plugins.automation.workflows.events import (
     VerificationRequested,
     WorkflowActivated,
 )
-from tanuki.plugins.automation.workflows.schema import (
+from tanuki.plugins.automation.maintenance.schema import (
     MAX_SCENARIO_FIELDS,
     AcceptanceCases,
-    Automation,
     EffectComparison,
     EffectVerdict,
     ExpectedEffect,
-    SimulationCreate,
 )
+from tanuki.plugins.automation.schedules.events import ScheduleTriggered
+from tanuki.plugins.automation.workflows.dependencies import WorkflowDep
+from tanuki.plugins.automation.workflows.errors import InvalidWorkflowError
+from tanuki.plugins.automation.workflows.events import NotificationDelivered
+from tanuki.plugins.automation.workflows.queries import (
+    find_definition,
+    find_revision,
+    find_subscription_for_update,
+)
+from tanuki.plugins.automation.workflows.schema import Automation, SimulationCreate
 from tanuki.plugins.automation.workflows.service import WorkflowService
 from tanuki.plugins.automation.workflows.simulation import simulate
 from tanuki.proto import BotAccessProtocol, SubscriptionManageProtocol
@@ -93,7 +98,7 @@ async def current(context: HookContext, workflow_id: UUID) -> RecoveryEvent | No
 async def eligible(context: HookContext, access: BotAccessProtocol, incident: Incident) -> bool:
     identifier = incident.workflow_id
     if not incident.draft:
-        subscription = await queries.find_subscription_for_update(db=context.db, subscription_id=identifier)
+        subscription = await find_subscription_for_update(db=context.db, subscription_id=identifier)
         if (
             not subscription
             or subscription.origin == SubscriptionOrigin.SYSTEM
@@ -102,10 +107,10 @@ async def eligible(context: HookContext, access: BotAccessProtocol, incident: In
             or (subscription.expires_at and subscription.expires_at <= utc_now())
         ):
             return False
-    definition = await queries.find_definition(db=context.db, subscription_id=identifier, lock=True)
+    definition = await find_definition(db=context.db, subscription_id=identifier, lock=True)
     if (definition.graph if definition else None) != incident.original:
         return False
-    revision = await queries.find_revision(db=context.db, workflow_id=identifier)
+    revision = await find_revision(db=context.db, workflow_id=identifier)
     if (
         not revision
         or revision.id != incident.revision_id
@@ -233,7 +238,7 @@ def revised(incident: Incident, proposal: RepairProposal | None) -> Incident | N
 
 
 async def can_defer(context: HookContext, item: Incident) -> bool:
-    subscription = await queries.find_subscription_for_update(db=context.db, subscription_id=item.workflow_id)
+    subscription = await find_subscription_for_update(db=context.db, subscription_id=item.workflow_id)
     return bool(
         subscription
         and subscription.event_type == ScheduleTriggered.type
@@ -278,10 +283,8 @@ class RecoveryHooks(Hooks):
     async def check_outage(
         self, event: OutageCheckRequested, context: HookContext, access: AccessDep
     ) -> None:
-        subscription = await queries.find_subscription_for_update(
-            db=context.db, subscription_id=event.workflow_id
-        )
-        revision = await queries.find_revision(db=context.db, workflow_id=event.workflow_id)
+        subscription = await find_subscription_for_update(db=context.db, subscription_id=event.workflow_id)
+        revision = await find_revision(db=context.db, workflow_id=event.workflow_id)
         if not subscription or (revision.id if revision else None) != event.revision_id:
             return
         prior = await outages.latest(context=context, identifier=event.revision_id or event.workflow_id)
@@ -322,10 +325,8 @@ class RecoveryHooks(Hooks):
     ) -> None:
         item = event.incident
         if not item.behavioural or not await eligible(context=context, access=access, incident=item):
-            subscription = await queries.find_subscription_for_update(
-                db=context.db, subscription_id=item.workflow_id
-            )
-            revision = await queries.find_revision(db=context.db, workflow_id=item.workflow_id)
+            subscription = await find_subscription_for_update(db=context.db, subscription_id=item.workflow_id)
+            revision = await find_revision(db=context.db, workflow_id=item.workflow_id)
             if (
                 subscription
                 and subscription.created_by_user_id == item.user_id
@@ -628,7 +629,7 @@ class RecoveryHooks(Hooks):
         when=lambda event: (
             isinstance(event, (BotTurnCompleted, BotTurnFailed, BotTurnSkipped))
             and event.conversation_key.startswith("review:")
-            and event.origin_plugin == "workflows"
+            and event.origin_plugin in REVIEW_ORIGINS
         ),
     )
     async def review_result(
@@ -851,7 +852,7 @@ class RecoveryHooks(Hooks):
                 error="Activation refused. Recheck access and configuration.",
             )
             return
-        revision = await queries.find_revision(db=context.db, workflow_id=saved.subscription.id)
+        revision = await find_revision(db=context.db, workflow_id=saved.subscription.id)
         if not revision:
             raise InvalidWorkflowError(detail="Missing workflow revision.")
         item = item.model_copy(

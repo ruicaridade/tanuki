@@ -130,6 +130,8 @@ class WorkflowDelivery(Schema):
 
 
 class WorkflowWriteRequested(Event):
+    starts_workflows: ClassVar[bool] = False
+
     binding: BotConnectionVersion
 
     @property

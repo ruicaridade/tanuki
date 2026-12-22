@@ -60,13 +60,6 @@ class WorkflowState(TanukiBase):
     revision: Mapped[int]
 
 
-class WorkflowRecovery(TanukiBase):
-    __tablename__ = "workflow_recovery"
-
-    workflow_id: Mapped[UUID] = mapped_column(primary_key=True)
-    event_id: Mapped[UUID]
-
-
 class WorkflowRevision(TanukiBase):
     __tablename__ = "workflow_revisions"
 

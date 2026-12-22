@@ -4,18 +4,18 @@ from uuid import UUID
 from tanuki.lib.clock import utc_now
 from tanuki.lib.hooks import HookContext
 from tanuki.models.subscription import Subscription
-from tanuki.plugins.automation.schedules.events import ScheduleTriggered
-from tanuki.plugins.automation.schedules.schema import ScheduleTiming
-from tanuki.plugins.automation.workflows import queries
-from tanuki.plugins.automation.workflows.events import (
+from tanuki.plugins.automation.maintenance import queries
+from tanuki.plugins.automation.maintenance.events import (
     FailureDetected,
     Incident,
     OutageCheckRequested,
     OutageUpdated,
     RunInspected,
-    StepBlocked,
-    StepCompleted,
 )
+from tanuki.plugins.automation.schedules.events import ScheduleTriggered
+from tanuki.plugins.automation.schedules.schema import ScheduleTiming
+from tanuki.plugins.automation.workflows.events import StepBlocked, StepCompleted
+from tanuki.plugins.automation.workflows.queries import find_subscription_for_update
 from tanuki.schema.workflow import WorkflowStepRun
 
 WINDOW = timedelta(hours=24)
@@ -127,7 +127,7 @@ async def escalate(context: HookContext, prior: OutageUpdated) -> None:
 
 async def resolve(context: HookContext, event: RunInspected) -> None:
     identifier = event.revision_id or event.workflow_id
-    if not await queries.find_subscription_for_update(db=context.db, subscription_id=event.workflow_id):
+    if not await find_subscription_for_update(db=context.db, subscription_id=event.workflow_id):
         return
     prior = await latest(context=context, identifier=identifier)
     if not prior or not prior.failed_runs:

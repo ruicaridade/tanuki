@@ -29,7 +29,7 @@ For monitoring, identify the exact change that should cause an alert. A record c
 
 ## Runtime monitoring
 
-The watchdog checks for missed runs, failed turns, blocked steps and unconfirmed completion 15 minutes after a scheduled time or a matched workflow event. It can start sooner on explicit failures. It tests reproducible decision failures in isolation. The creator receives a private notice if a repair needs review or reaches a limit. The watchdog waits through transient outages when further runs are possible and sends only one notice until recovery. Never replay a missed action. Do not add a second timer for this. A quiet webhook cannot prove the provider is healthy. A successful turn returning a caught error counts as completed. Route such errors to a private notification yourself. Use a plugin output for delivery that needs a receipt. Never treat a timeout as permission to resend.
+With the maintenance plugin, a watchdog checks for missed runs, failed turns, blocked steps and unconfirmed completion 15 minutes after a scheduled time or a matched workflow event. It can start sooner on explicit failures. It tests reproducible decision failures in isolation. The creator receives a private notice if a repair needs review or reaches a limit. The watchdog waits through transient outages when further runs are possible and sends only one notice until recovery. Never replay a missed action. Do not add a second timer for this. A quiet webhook cannot prove the provider is healthy. A successful turn returning a caught error counts as completed. Route such errors to a private notification yourself. Use a plugin output for delivery that needs a receipt. Never treat a timeout as permission to resend.
 
 ## Trace every path
 

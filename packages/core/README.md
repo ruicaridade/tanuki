@@ -21,7 +21,7 @@ from tanuki import RuntimePlugin, Tanuki
 
 
 def create_app(pool: RuntimePlugin) -> Tanuki:
-    app = Tanuki(plugins=["activity", "chat", "workflows", "dashboard"])
+    app = Tanuki(plugins=["activity", "chat", "workflows", "maintenance", "dashboard"])
     app.register(plugin=pool)
     return app
 ```

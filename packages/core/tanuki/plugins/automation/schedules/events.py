@@ -9,6 +9,7 @@ from tanuki.schema.workflow import TimedTrigger
 
 
 class TimerReviewRequested(BotEvent):
+    starts_workflows: ClassVar[bool] = False
     type: ClassVar[str] = "schedules.verification.requested"
     draft_id: UUID
     user_id: UUID
@@ -17,12 +18,6 @@ class TimerReviewRequested(BotEvent):
 
 class WakeRequested(Event):
     type: ClassVar[str] = "schedules.wake.requested"
-    subscription_id: UUID
-    at: datetime
-
-
-class ScheduleCheckRequested(Event):
-    type: ClassVar[str] = "schedules.check.requested"
     subscription_id: UUID
     at: datetime
 

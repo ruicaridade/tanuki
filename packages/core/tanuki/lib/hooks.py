@@ -2,7 +2,7 @@ import inspect
 from abc import ABC, abstractmethod
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, ClassVar, override
 from uuid import UUID
 
@@ -145,6 +145,7 @@ def hook[Method: HookMethod, Matched: Event](
 
 class Hooks(ABC):
     schedules: ClassVar[tuple[Schedule, ...]] = ()
+    previous_names: ClassVar[tuple[str, ...]] = ()
     bound: TanukiContext | None = None
 
     @property
@@ -172,6 +173,17 @@ class Hooks(ABC):
         overrides: Mapping[Callable[..., Any], Callable[..., Any]] | None = None,
     ) -> AbstractAsyncContextManager[Value]:
         return inject(provider=provider, tanuki=self.started, events=events, overrides=overrides)
+
+    def target_of(self, name: str, prefix: str) -> UUID | None:
+        owner, _, local = name.partition(".")
+
+        if owner not in (self.name, *self.previous_names) or not local.startswith(prefix):
+            return None
+
+        try:
+            return UUID(local.removeprefix(prefix))
+        except ValueError:
+            return None
 
     def bindings(self) -> list[Binding]:
         found: list[Binding] = []
@@ -211,6 +223,7 @@ class DeclaredHooks(HookSource):
     def __init__(self) -> None:
         self.owners: set[str] = set()
         self.bindings: dict[str, Binding] = {}
+        self.previous: dict[str, Binding] = {}
         self.schedules: list[Schedule] = []
 
     def add(self, hooks: Hooks) -> None:
@@ -235,6 +248,10 @@ class DeclaredHooks(HookSource):
 
         for binding in bindings:
             self.bindings[binding.hook.name] = binding
+            local = binding.hook.name.removeprefix(f"{hooks.name}.")
+
+            for previous in hooks.previous_names:
+                self.previous.setdefault(f"{previous}.{local}", binding)
 
     @override
     async def match(self, db: AsyncSession, event: Event) -> list[Hook]:
@@ -242,8 +259,8 @@ class DeclaredHooks(HookSource):
 
     @override
     def resolve(self, name: str) -> Hook | None:
-        binding = self.bindings.get(name)
-        return None if binding is None else binding.hook
+        binding = self.bindings.get(name) or self.previous.get(name)
+        return None if binding is None else replace(binding.hook, name=name)
 
 
 class HookRegistry(EventMatchProtocol):

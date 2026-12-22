@@ -304,7 +304,7 @@ async def advance(
                 if origin is None or (
                     isinstance(origin, Conversational)
                     and origin.memory_actor_id != PUBLIC_MEMORY_ACTOR
-                    and subscription.event_type != "schedules.trigger.fired"
+                    and not isinstance(origin, TimedTrigger)
                 ):
                     await results.block(context=context, step=step, bot_id=subscription.bot_id)
                     continue

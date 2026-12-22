@@ -49,4 +49,4 @@ Tanuki reconciles registrations on startup and when subscriptions or bots are re
 
 ## Runtime watchdog
 
-Enable `workflows` alongside `schedules` to detect missed triggers and stalled runs. See the [workflow watchdog](../workflows/README.md#runtime-watchdog) for deadlines, repairs and notifications.
+Enable [maintenance](../maintenance/README.md#runtime-watchdog) to verify bot-created schedules and detect missed triggers and stalled runs.

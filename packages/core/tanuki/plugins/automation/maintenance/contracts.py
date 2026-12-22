@@ -2,9 +2,10 @@ import json
 import re
 
 from tanuki.lib.registry import PluginRegistry
+from tanuki.plugins.automation.maintenance.schema import AcceptanceCases
 from tanuki.plugins.automation.schedules.events import ScheduleTriggered
 from tanuki.plugins.automation.workflows import triggers
-from tanuki.plugins.automation.workflows.schema import AcceptanceCases, WorkflowAuthoringDetail
+from tanuki.plugins.automation.workflows.schema import WorkflowAuthoringDetail
 from tanuki.tools.base import ToolSpec
 
 

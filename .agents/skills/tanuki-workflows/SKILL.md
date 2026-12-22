@@ -12,6 +12,7 @@ Pick one occurrence and its intended result. For an incident, follow event and c
 - **Schedule.** Trace registration through `packages/core/tanuki/lib/schedules.py` and firing through `packages/core/tanuki/lib/execution.py`. For a saved bot schedule, follow `SchedulesPlugin.fire` to the event it emits.
 - **Conversation.** Start at `SubscriptionHooks.match` in `packages/core/tanuki/hooks/subscriptions.py`. Follow the matcher and the access checks in `packages/core/tanuki/hooks/turns.py`.
 - **Graph.** Check where the app registers `WorkflowsPlugin`. Trace event triggers from `triggers.candidates` into `execution.start_event` in `packages/core/tanuki/plugins/automation/workflows`. Compare the saved graph with `execution.advance` and `results.dependencies`. Use `packages/core/tests/test_workflow_outputs.py` for an example without the dashboard.
+- **Checks and repairs.** Check where the app registers `MaintenancePlugin`. Follow `MaintenanceService.verify` for activation, `watchdog.inspect_run` for missed or failed runs and `RecoveryHooks` for repairs in `packages/core/tanuki/plugins/automation/maintenance`.
 - **Code.** Follow the injected executor from `get_workflow_code` to the configured sandbox's `workflow_workspace`. Check the selected runner and compare the saved policy with the provider's current policy.
 
 ## Follow delivery

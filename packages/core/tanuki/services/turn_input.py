@@ -3,7 +3,6 @@ from typing import override
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.bot import BotTurnError
-from tanuki.lib.plugin import TurnSource
 from tanuki.lib.prompts import TURN_CONTEXT_TEMPLATE, render
 from tanuki.lib.registry import PluginRegistry
 from tanuki.models.bot import Bot
@@ -27,9 +26,8 @@ class TurnInputService(TurnInputProtocol):
         if isinstance(origin, ApiMessageReceived):
             return TurnInput(context="", text=origin.text)
 
-        source = self._source(name=request.origin_plugin) or self._source(
-            name=self.plugins.owner(event_type=origin.type)
-        )
+        owner = self.plugins.owner(event_type=origin.type)
+        source = None if owner is None else self.plugins.turn_source(name=owner)
 
         if source is None:
             raise BotTurnError(reason=PLUGIN_MISSING)
@@ -46,9 +44,6 @@ class TurnInputService(TurnInputProtocol):
             return None
 
         return turn.model_copy(update={"context": self._context(request=request, origin=origin, turn=turn)})
-
-    def _source(self, name: str | None) -> TurnSource | None:
-        return None if name is None else self.plugins.turn_source(name=name)
 
     def _context(self, request: BotTurnRequested, origin: Event, turn: TurnInput) -> str:
         if request.isolated:

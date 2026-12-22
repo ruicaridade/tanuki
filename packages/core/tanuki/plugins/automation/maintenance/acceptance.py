@@ -1,15 +1,15 @@
-from tanuki.plugins.automation.schedules.events import ScheduleTriggered
-from tanuki.plugins.automation.schedules.schema import ScheduleTiming
-from tanuki.plugins.automation.workflows import triggers
-from tanuki.plugins.automation.workflows.events import Incident
-from tanuki.plugins.automation.workflows.schema import (
+from tanuki.plugins.automation.maintenance.events import Incident
+from tanuki.plugins.automation.maintenance.schema import (
     AcceptanceCases,
     ExampleFields,
     Expectations,
     ExpectedEffect,
     Scenario,
-    WorkflowGraph,
 )
+from tanuki.plugins.automation.schedules.events import ScheduleTriggered
+from tanuki.plugins.automation.schedules.schema import ScheduleTiming
+from tanuki.plugins.automation.workflows import triggers
+from tanuki.plugins.automation.workflows.schema import WorkflowGraph
 from tanuki.schema.subscription import SubscriptionCondition, SubscriptionFilter
 
 BRANCHES = 2

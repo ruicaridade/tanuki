@@ -17,6 +17,7 @@ class Event(Schema):
     activity: ClassVar[bool] = False
     store_unmatched: ClassVar[bool] = True
     counts_as_hop: ClassVar[bool] = True
+    starts_workflows: ClassVar[bool] = True
 
     id: UUID = Field(default_factory=uuid7)
     key: str | None = None
@@ -64,6 +65,7 @@ class Conversational(Event):
     isolated: bool = False
     subscription_ids: frozenset[UUID] | None = None
     background: ClassVar[bool] = False
+    starts_workflows: ClassVar[bool] = False
 
     @property
     def starts_turn(self) -> bool:

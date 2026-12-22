@@ -179,7 +179,7 @@ class IdentitySource(Plugin, ABC):
 
 class TurnSource(Plugin, ABC):
     show_instructions_to_editors: ClassVar[bool] = False
-    previous_names: ClassVar[tuple[str, ...]] = ()
+    internal: ClassVar[bool] = False
 
     @abstractmethod
     async def compose_turn(self, db: AsyncSession, event: Event, bot: Bot) -> TurnInput | None: ...
@@ -223,6 +223,14 @@ class WorkflowDestination(WorkflowAction, ABC):
     async def plan_delivery(
         self, events: EventSink, bot: Bot, target: str, text: str, source: Event | None
     ) -> Event | None: ...
+
+
+class WorkflowMaintainer(Plugin, ABC):
+    @abstractmethod
+    async def verify(self, events: EventSink, workflow_id: UUID) -> None: ...
+
+    @abstractmethod
+    async def forget(self, events: EventSink, workflow_id: UUID) -> None: ...
 
 
 class Observer(Plugin, ABC):

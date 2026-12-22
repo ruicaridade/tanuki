@@ -28,24 +28,28 @@ from tanuki.lib.plugin import Plugin, SandboxPlugin
 from tanuki.lib.settings import TanukiSettings
 from tanuki.lib.state import get_tanuki
 from tanuki.lib.workspace import CommandResult
-from tanuki.plugins.automation.schedules import watchdog
-from tanuki.plugins.automation.schedules.events import ScheduleCheckRequested, ScheduleTriggered
+from tanuki.plugins.automation.maintenance import deadlines
+from tanuki.plugins.automation.maintenance import plugin as maintenance_plugin
+from tanuki.plugins.automation.maintenance.events import (
+    FailureDetected,
+    RunCheckRequested,
+    ScheduleCheckRequested,
+)
+from tanuki.plugins.automation.maintenance.plugin import MaintenancePlugin
+from tanuki.plugins.automation.maintenance.schema import RecoveryDetail
+from tanuki.plugins.automation.schedules.events import ScheduleTriggered
 from tanuki.plugins.automation.schedules.plugin import SchedulesPlugin
 from tanuki.plugins.automation.schedules.service import WorkflowScheduleService
 from tanuki.plugins.automation.workflows import execution
-from tanuki.plugins.automation.workflows import plugin as workflow_plugin
 from tanuki.plugins.automation.workflows.dependencies import get_workflows
 from tanuki.plugins.automation.workflows.errors import InvalidWorkflowError
 from tanuki.plugins.automation.workflows.events import (
-    FailureDetected,
     NotificationDelivered,
-    RunCheckRequested,
     StepBlocked,
 )
 from tanuki.plugins.automation.workflows.plugin import WorkflowsPlugin
 from tanuki.plugins.automation.workflows.schema import (
     EventMessageCreate,
-    RecoveryDetail,
     StateUpdate,
     WorkflowPlan,
 )
@@ -295,7 +299,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         )
         application = Tanuki(settings=settings)
         transport = httpx2.MockTransport(self._respond)
-        workflows = WorkflowsPlugin(repair_attempts=1, repair_cooldown=timedelta())
+        workflows = WorkflowsPlugin()
         with tempfile.TemporaryDirectory() as directory:
             folder = anyio.Path(directory)
             application.register(plugin=Model(folder=folder, phase="normal"))
@@ -319,6 +323,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
             )
             application.register(plugin=sentry)
             application.register(plugin=workflows)
+            application.register(plugin=MaintenancePlugin(repair_attempts=1, repair_cooldown=timedelta()))
             app = application.api()
             async with asyncio.timeout(150), app.router.lifespan_context(app):
                 tanuki = workflows.started
@@ -340,7 +345,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                 ) as client:
                     await self._connect(client=client, bot_id=bot.id)
                     await self._run_graph(client=client, tanuki=tanuki, bot_id=bot.id)
-                    with patch.object(watchdog, "RUN_GRACE", timedelta(seconds=10)):
+                    with patch.object(deadlines, "RUN_GRACE", timedelta(seconds=10)):
                         await self._direct(client=client, tanuki=tanuki)
                         await self._scheduled_turns(client=client, tanuki=tanuki)
                     await self._simulate(tanuki=tanuki, email=email)
@@ -412,7 +417,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                 draft = await workflows.create_for_bot(bot=bot, user=user, plan=plan)
             self.assertTrue(draft.draft and draft.verification_pending)
 
-        path = f"/plugins/workflows/{draft.subscription.id}/recovery"
+        path = f"/plugins/maintenance/{draft.subscription.id}/recovery"
         async with asyncio.timeout(40):
             while True:
                 response = await client.get(path)
@@ -430,11 +435,11 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         notices = await client.get("/plugins/workflows/notifications")
         self.assertFalse(any(item["text"] == "LOW" for item in notices.json()))
 
-        with patch.object(workflow_plugin, "RUN_GRACE", timedelta(seconds=8)):
+        with patch.object(maintenance_plugin, "RUN_GRACE", timedelta(seconds=8)):
             async with tanuki.session_factory.begin() as db:
                 event = CapacityMeasured(user_id=user.id, free=1)
                 await tanuki.event_store.append(db=db, events=[event])
-            await DBOS.get_result_async(workflow_id=f"{event.id}:workflows.watch:{detail.workflow_id}")
+            await DBOS.get_result_async(workflow_id=f"{event.id}:maintenance.watch:{detail.workflow_id}")
         async with asyncio.timeout(25):
             while True:
                 result = RecoveryDetail.model_validate((await client.get(path)).json())
@@ -470,7 +475,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                 self.assertFalse(await plugin.match(db=db, event=event.model_copy(update=change)))
             await tanuki.event_store.append(db=db, events=[event])
 
-        await DBOS.get_result_async(workflow_id=f"{event.id}:workflows.watch:{identifier}")
+        await DBOS.get_result_async(workflow_id=f"{event.id}:maintenance.watch:{identifier}")
         async with tanuki.session_factory() as db:
             deadline = await tanuki.event_store.find_event(
                 db=db, key=f"{RunCheckRequested.type}:{identifier}:{event.id}"
@@ -640,7 +645,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
             await asyncio.sleep(0.1)
         self.assertEqual(self.comments.count("Alert Sentry issue 42 regressed in api."), 1)
 
-        with patch.object(workflow_plugin, "RUN_GRACE", timedelta(seconds=8)):
+        with patch.object(maintenance_plugin, "RUN_GRACE", timedelta(seconds=8)):
             for minute, target, expected, notified in (
                 (36, "_deliver", "was blocked", False),
                 (37, "deliver", "Completion was not confirmed", False),
@@ -654,14 +659,14 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                         )
                         if origin is None:
                             self.fail("Missing fault injection event")
-                    await DBOS.get_result_async(workflow_id=f"{origin.id}:workflows.watch:{identifier}")
+                    await DBOS.get_result_async(workflow_id=f"{origin.id}:maintenance.watch:{identifier}")
                     async with tanuki.session_factory() as db:
                         deadline = await tanuki.event_store.find_event(
                             db=db, key=f"{RunCheckRequested.type}:{identifier}:{origin.id}"
                         )
                         if deadline is None:
                             self.fail("Missing deadline")
-                    await DBOS.get_result_async(workflow_id=f"{deadline.id}:workflows.check_run")
+                    await DBOS.get_result_async(workflow_id=f"{deadline.id}:maintenance.check_run")
                     failure = await self._failure(
                         tanuki=tanuki,
                         identifier=identifier,
@@ -710,7 +715,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                         db=db, key=f"workflows.failure:{identifier}:{occurrence}"
                     )
                     if isinstance(failure, FailureDetected):
-                        await DBOS.get_result_async(workflow_id=f"{failure.id}:workflows.begin_repair")
+                        await DBOS.get_result_async(workflow_id=f"{failure.id}:maintenance.begin_repair")
                         notice = await tanuki.event_store.find_event(
                             db=db, key=f"workflows.watchdog:{identifier}:{occurrence}"
                         )
@@ -731,7 +736,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                 if isinstance(check, ScheduleCheckRequested):
                     break
             await asyncio.sleep(0.1)
-        await DBOS.get_result_async(workflow_id=f"{check.id}:workflows.check_schedule")
+        await DBOS.get_result_async(workflow_id=f"{check.id}:maintenance.check_schedule")
 
     async def _scheduled_turns(self, client: httpx2.AsyncClient, tanuki: TanukiContext) -> None:
         at = utc_now() + timedelta(seconds=3)
@@ -952,8 +957,8 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
         blocked = await self._run_until(
             client=client, tanuki=tanuki, identifier=identifier, step_id="document", outcome=StepBlocked
         )
-        await DBOS.get_result_async(workflow_id=f"{blocked.id}:workflows.report_blocked")
-        await DBOS.get_result_async(workflow_id=f"{blocked.run_id}:workflows.watch_manual")
+        await DBOS.get_result_async(workflow_id=f"{blocked.id}:maintenance.report_blocked")
+        await DBOS.get_result_async(workflow_id=f"{blocked.run_id}:maintenance.watch_manual")
         failure = await self._failure(
             tanuki=tanuki, identifier=identifier, occurrence=str(blocked.run_id), notified=False
         )
