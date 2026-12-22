@@ -1,6 +1,7 @@
 from uuid import UUID
 
 from tanuki.errors.base import HttpError, TanukiError
+from tanuki.errors.hook import HookWaitingError
 
 
 class ApprovalUnavailableError(HttpError):
@@ -8,9 +9,9 @@ class ApprovalUnavailableError(HttpError):
     detail = "This approval is not pending"
 
 
-class ApprovalPendingError(TanukiError):
+class ApprovalPendingError(HookWaitingError):
     def __init__(self, approval_id: UUID) -> None:
-        super().__init__(str(approval_id))
+        super().__init__(topic=str(approval_id))
         self.approval_id = approval_id
 
 

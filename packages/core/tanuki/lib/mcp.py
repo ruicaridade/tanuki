@@ -8,7 +8,8 @@ from pydantic import TypeAdapter, ValidationError
 from tanuki.errors.base import TanukiError
 from tanuki.errors.control import ApprovalPendingError, ControlStoppedError
 from tanuki.errors.tool import GatewayError
-from tanuki.lib.checkpoints import TurnJournal
+from tanuki.lib.checkpoints import Journal
+from tanuki.lib.control import TurnControl
 from tanuki.lib.governance import authorize
 from tanuki.lib.tool_executor import ToolExecutor
 from tanuki.schema.access import BotAccessLevel
@@ -17,7 +18,26 @@ from tanuki.schema.mcp import McpCall, McpError, McpRequest, McpResponse, McpRes
 from tanuki.schema.permission import Decision
 from tanuki.tools.toolbox import BoundTool
 
+PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26")
 ARGUMENTS = TypeAdapter(JsonObject)
+
+
+def handshake(message: McpRequest) -> McpResponse | None:
+    if message.method == "initialize":
+        version = message.params.get("protocolVersion")
+        return McpResponse(
+            id=message.id,
+            result={
+                "protocolVersion": version if version in PROTOCOLS else PROTOCOLS[0],
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "tanuki", "version": "1.0"},
+            },
+        )
+
+    if message.method == "ping":
+        return McpResponse(id=message.id, result={})
+
+    return None
 
 
 def failure(message: str) -> McpResult:
@@ -33,7 +53,10 @@ def _error(error: Exception) -> str | None:
 
 
 async def respond(
-    request: McpRequest, tools: Mapping[str, BoundTool], journal: TurnJournal | None
+    request: McpRequest,
+    tools: Mapping[str, BoundTool],
+    journal: Journal | None,
+    control: TurnControl | None = None,
 ) -> McpResponse:
     if request.method == "tools/list":
         definitions = [tool.definition.model_dump(mode="json", by_alias=True) for tool in tools.values()]
@@ -76,10 +99,10 @@ async def respond(
             permission=permission,
             arguments=arguments,
         )
-        if decision == Decision.DENY or (decision == Decision.APPROVAL and journal.control is None):
+        if decision == Decision.DENY or (decision == Decision.APPROVAL and control is None):
             return McpResponse(id=request.id, result=failure(message="Arguments denied by tool policy"))
 
-        result = await ToolExecutor(journal=journal).execute(
+        result = await ToolExecutor(journal=journal, control=control).execute(
             name=call.name,
             call_id=(call.meta.call_id if call.meta else None) or str(request.id),
             arguments=json.dumps(arguments, sort_keys=True),

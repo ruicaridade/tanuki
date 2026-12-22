@@ -205,7 +205,9 @@ class WorkflowSource(TurnSource):
         ):
             return None
         if isinstance(event, ExpectationsRequested):
-            return verification_input(event=event)
+            return verification_input(event=event).model_copy(
+                update={"model_id": event.verifier_model_id, "output_type": event.output_type}
+            )
         if isinstance(event, ScenarioRequested):
             return TurnInput(context=event.instruction, text=event.sample, steerable=False)
         if isinstance(event, RepairRequested):

@@ -5,7 +5,8 @@ from pathlib import Path
 
 from pydantic import JsonValue
 
-from tanuki.lib.checkpoints import TurnJournal
+from tanuki.lib.checkpoints import Journal
+from tanuki.lib.control import TurnControl
 from tanuki.lib.model_catalog import CatalogEntry
 from tanuki.lib.skill_workspace import SkillLibrary
 from tanuki.lib.steering import Steer
@@ -21,7 +22,8 @@ class HarnessTurn:
     model: CatalogEntry
     instructions: str
     text: str
-    journal: TurnJournal
+    journal: Journal
+    control: TurnControl
     timeout: float
     request_limit: int
     isolated: bool = False

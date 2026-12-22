@@ -369,18 +369,17 @@ class RemoteHarness(RuntimePlugin):
     async def assign(self, job: Job, step: str) -> None:
         turn = job.turn
         journal = turn.journal
-        if journal.control:
-            policy = await journal.control.check()
-            if policy and any(
-                value is not None
-                for value in (
-                    policy.hourly_requests if self.worker_harness != "pydantic-ai" else None,
-                    policy.daily_requests if self.worker_harness != "pydantic-ai" else None,
-                    policy.hourly_usd,
-                    policy.daily_usd,
-                )
-            ):
-                raise ControlStoppedError("The worker cannot enforce this model budget")
+        policy = await turn.control.check()
+        if policy and any(
+            value is not None
+            for value in (
+                policy.hourly_requests if self.worker_harness != "pydantic-ai" else None,
+                policy.daily_requests if self.worker_harness != "pydantic-ai" else None,
+                policy.hourly_usd,
+                policy.daily_usd,
+            )
+        ):
+            raise ControlStoppedError("The worker cannot enforce this model budget")
         assignment = Assignment(
             runtime=self.name,
             skills=await bundle(turn=turn),
@@ -432,9 +431,8 @@ class RemoteHarness(RuntimePlugin):
             try:
                 if worker.control.state == "revoked":
                     raise HarnessRequestError("Worker revoked")
-                if journal.control:
-                    await journal.control.check()
-                    await journal.commit()
+                await job.turn.control.check()
+                await journal.commit()
                 message = exchange.message
                 if isinstance(message, McpRequest):
                     exchange.reply.set_result(await self.tool(job=job, message=message))
@@ -482,11 +480,11 @@ class RemoteHarness(RuntimePlugin):
         journal = job.turn.journal
         if message.usage is not None:
             job.turn.report_usage(usage=message.usage)
-        if message.kind == "request" and journal.control:
-            policy = await journal.control.check(lock=True)
+        if message.kind == "request":
+            policy = await job.turn.control.check(lock=True)
             if policy and (policy.hourly_usd is not None or policy.daily_usd is not None):
                 raise ControlStoppedError("The worker cannot enforce a dollar limit")
-            await journal.control.reserve(estimate=Decimal(0))
+            await job.turn.control.reserve(estimate=Decimal(0))
             await journal.commit()
         steer = job.turn.steer
         return Receipt(
@@ -495,11 +493,11 @@ class RemoteHarness(RuntimePlugin):
         )
 
     async def tool(self, job: Job, message: McpRequest) -> McpResponse | Response:
+        if message.id is None:
+            return Response(status_code=202)
         ready = handshake(message=message)
         if ready is not None:
             return ready
-        if message.id is None:
-            return Response(status_code=400)
         if message.id in job.calls:
             previous, reply = job.calls[message.id]
             return reply if previous == message else Response(status_code=409)
@@ -514,7 +512,7 @@ class RemoteHarness(RuntimePlugin):
         tools = {tool.permission.name: tool for tool in job.turn.tools}
         position, steps = journal.position, [*journal.pending]
         try:
-            response = await respond(request=message, tools=tools, journal=journal)
+            response = await respond(request=message, tools=tools, journal=journal, control=job.turn.control)
         except ApprovalPendingError as pending:
             signal = asyncio.Event()
             job.approval = signal
@@ -529,7 +527,7 @@ class RemoteHarness(RuntimePlugin):
             if job.worker is None or self.workers[job.worker].control.state == "revoked":
                 raise ControlStoppedError("Worker registration revoked") from pending
             journal.position, journal.pending = position, steps
-            response = await respond(request=message, tools=tools, journal=journal)
+            response = await respond(request=message, tools=tools, journal=journal, control=job.turn.control)
         if message.method == "tools/call":
             job.calls[message.id] = (message, response)
         return response

@@ -14,4 +14,4 @@ async def handle_http_error(_request: Request, error: Exception) -> JSONResponse
         raise error
 
     body = ErrorDetail(detail=error.detail).model_dump()
-    return JSONResponse(status_code=error.status_code, content=body)
+    return JSONResponse(status_code=error.status_code, content=body, headers=error.headers)

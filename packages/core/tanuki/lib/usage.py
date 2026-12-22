@@ -1,16 +1,8 @@
-import asyncio
-from dataclasses import replace
 from decimal import Decimal
 
 from opentelemetry import metrics
-from opentelemetry.trace import StatusCode
-from pydantic import ValidationError
 
-from tanuki.errors.bot import StructuredOutputError
-from tanuki.errors.control import ApprovalPendingError
 from tanuki.lib.harness import HarnessTurn, sum_usage
-from tanuki.lib.tracing import tracer
-from tanuki.models.bot import Bot
 from tanuki.schema.harness import HarnessResult
 from tanuki.schema.turn import TurnUsage
 
@@ -24,8 +16,6 @@ cost_counter = meter.create_counter(
 request_counter = meter.create_counter(
     name="tanuki.bot.requests", unit="{request}", description="Model requests bots made"
 )
-
-
 attempt_counter = meter.create_counter(
     name="tanuki.harness.attempts",
     unit="{attempt}",
@@ -33,13 +23,20 @@ attempt_counter = meter.create_counter(
 )
 
 
-def attributes_for(bot: Bot, model_id: str, plugin: str | None) -> dict[str, str]:
-    return {
-        "tanuki.bot.id": str(bot.id),
-        "tanuki.bot.name": bot.name,
-        "tanuki.plugin": plugin or "api",
-        "gen_ai.request.model": model_id,
+def attributes_for(turn: HarnessTurn) -> dict[str, str]:
+    runtime = turn.model.runtime
+    attributes = {
+        "tanuki.bot.id": str(turn.context.bot.id),
+        "tanuki.bot.name": turn.context.bot.name,
+        "tanuki.plugin": turn.context.origin_plugin or "api",
+        "gen_ai.request.model": turn.model.model_id,
+        "tanuki.runtime": runtime.name,
     }
+
+    if runtime.worker_harness is not None:
+        attributes["tanuki.harness"] = runtime.worker_harness
+
+    return attributes
 
 
 def record_usage(attributes: dict[str, str], usage: TurnUsage) -> None:
@@ -83,51 +80,15 @@ def live_usage(turn: HarnessTurn, result: HarnessResult | None) -> TurnUsage:
     )
 
 
-async def dispatch_turn(turn: HarnessTurn) -> HarnessResult:
-    turn = replace(turn)
-    attributes = attributes_for(
-        bot=turn.context.bot, model_id=turn.model.model_id, plugin=turn.context.origin_plugin
-    )
-    attributes["tanuki.runtime"] = turn.model.runtime.name
-    if turn.model.runtime.worker_harness is not None:
-        attributes["tanuki.harness"] = turn.model.runtime.worker_harness
-    result = None
-    outcome = "failed"
-    with tracer.start_as_current_span(
-        name="tanuki.harness.run",
-        attributes=attributes,
-        record_exception=False,
-        set_status_on_exception=False,
-    ) as span:
-        try:
-            result = await turn.model.runtime.dispatch(turn=turn)
-            turn.journal.check_replay()
-            if turn.output_type is not None:
-                try:
-                    turn.output_type.model_validate_json(json_data=result.output)
-                except ValidationError as error:
-                    raise StructuredOutputError(usage=result.usage) from error
+def record_turn(turn: HarnessTurn, result: HarnessResult | None, attributes: dict[str, str]) -> None:
+    usage = live_usage(turn=turn, result=result)
 
-            outcome = "completed"
-            return result
-        except ApprovalPendingError:
-            outcome = "waiting_for_approval"
-            raise
-        except asyncio.CancelledError:
-            outcome = "cancelled"
-            raise
-        finally:
-            if outcome == "failed":
-                span.set_status(status=StatusCode.ERROR)
-            span.set_attribute("tanuki.outcome", outcome)
-            attempt_counter.add(amount=1, attributes={**attributes, "tanuki.outcome": outcome})
-            usage = live_usage(turn=turn, result=result)
-            if (
-                usage.requests
-                or usage.input_tokens
-                or usage.output_tokens
-                or usage.cache_read_tokens
-                or usage.cache_write_tokens
-                or (usage.cost_usd is not None and usage.cost_usd > 0)
-            ):
-                record_usage(attributes=attributes, usage=usage)
+    if (
+        usage.requests
+        or usage.input_tokens
+        or usage.output_tokens
+        or usage.cache_read_tokens
+        or usage.cache_write_tokens
+        or (usage.cost_usd is not None and usage.cost_usd > 0)
+    ):
+        record_usage(attributes=attributes, usage=usage)

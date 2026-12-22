@@ -9,7 +9,6 @@ from tanuki.errors.base import TanukiError
 from tanuki.lib.clock import utc_now
 from tanuki.lib.dependencies import AccessDep, SubscriptionDep
 from tanuki.lib.hooks import HookContext, Hooks, hook
-from tanuki.lib.queue import turn_partition
 from tanuki.plugins.automation.schedules.events import ScheduleTriggered
 from tanuki.plugins.automation.workflows import (
     acceptance,
@@ -70,6 +69,7 @@ from tanuki.schema.events.bot import (
     BotTurnFailed,
     BotTurnSkipped,
     TurnDelivery,
+    turn_partition,
 )
 from tanuki.schema.subscription import (
     SubscriptionCondition,

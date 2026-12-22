@@ -3,26 +3,23 @@ from uuid import UUID
 
 from tanuki.plugins.interfaces.chat.models import ChatThread
 from tanuki.plugins.interfaces.chat.schema import ThreadStatus
-from tanuki.schema.events.base import PersonalEvent
+from tanuki.schema.events.base import BotEvent, PersonalEvent
 
 
-class ThreadCreated(PersonalEvent):
+class ThreadCreated(PersonalEvent, BotEvent):
     type: ClassVar[str] = "dashboard.thread.created"
     thread_id: UUID
-    bot_id: UUID
 
 
-class ThreadUpdated(PersonalEvent):
+class ThreadUpdated(PersonalEvent, BotEvent):
     type: ClassVar[str] = "dashboard.thread.updated"
     thread_id: UUID
-    bot_id: UUID
 
 
-class ThreadStatusChanged(PersonalEvent):
+class ThreadStatusChanged(PersonalEvent, BotEvent):
     type: ClassVar[str] = "dashboard.thread_status.changed"
     trigger_fields: ClassVar[tuple[str, ...]] = ("status", "archived")
     thread_id: UUID
-    bot_id: UUID
     status: ThreadStatus
     archived: bool
 

@@ -101,26 +101,25 @@ class PluginRegistry(SubscriptionCatalogProtocol, TurnPluginsProtocol):
     @override
     async def open_turn(
         self, db: AsyncSession, context: ToolContext, connected: Mapping[str, UnsealedConnection]
-    ) -> AsyncGenerator[tuple[list[Plugin], list[PluginTurn]]]:
+    ) -> AsyncGenerator[list[tuple[Plugin, PluginTurn]]]:
         async with AsyncExitStack() as stack:
-            active = [
-                plugin
-                for plugin in self.plugins.values()
-                if not isinstance(plugin, IntegrationPlugin) or plugin.name in connected
-            ]
-            turns = [
-                await stack.enter_async_context(
-                    plugin.connect(db=db, context=context, connection=connected[plugin.name])
-                    if isinstance(plugin, IntegrationPlugin)
-                    else plugin.turn(db=db, context=context)
-                )
-                for plugin in active
-            ]
-            for plugin, turn in zip(active, turns, strict=True):
+            opened: list[tuple[Plugin, PluginTurn]] = []
+
+            for plugin in self.plugins.values():
+                if not isinstance(plugin, IntegrationPlugin):
+                    entered = plugin.turn(db=db, context=context)
+                elif plugin.name in connected:
+                    entered = plugin.connect(db=db, context=context, connection=connected[plugin.name])
+                else:
+                    continue
+
+                turn = await stack.enter_async_context(entered)
                 turn.skills.extend(
                     directory.path for directory in plugin.skill_directories if directory.scope == "connected"
                 )
-            yield active, turns
+                opened.append((plugin, turn))
+
+            yield opened
 
     def event_source(self, name: str) -> EventSource | None:
         plugin = self.plugins.get(name)

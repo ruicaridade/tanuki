@@ -8,6 +8,7 @@ class Reaction(Schema):
     hook: str
     queue: str
     partition: str | None
+    priority: int | None = None
 
 
 class ArchivedEvent(Schema):

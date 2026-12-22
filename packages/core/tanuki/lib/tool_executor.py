@@ -2,12 +2,14 @@ from collections.abc import Awaitable, Callable
 from uuid import uuid4
 
 from tanuki.errors.control import ControlStoppedError
-from tanuki.lib.checkpoints import OPERATION, TurnJournal
+from tanuki.lib.checkpoints import OPERATION, Journal
+from tanuki.lib.control import TurnControl
 
 
 class ToolExecutor:
-    def __init__(self, journal: TurnJournal) -> None:
+    def __init__(self, journal: Journal, control: TurnControl | None) -> None:
         self.journal = journal
+        self.control = control
 
     async def execute[Result](
         self,
@@ -24,8 +26,8 @@ class ToolExecutor:
     ) -> Result:
         journal = self.journal
         if OPERATION.get() is not None:
-            if journal.control:
-                policy = await journal.control.check()
+            if self.control is not None:
+                policy = await self.control.check()
                 if require_approval or (
                     policy and (name in policy.approval_tools or name in policy.denied_tools)
                 ):
@@ -38,8 +40,8 @@ class ToolExecutor:
         if saved is not None:
             return decode(saved)
 
-        if journal.control:
-            await journal.control.authorize(
+        if self.control is not None:
+            await self.control.authorize(
                 step=step, tool=name, arguments=arguments, require_approval=require_approval
             )
 

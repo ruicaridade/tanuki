@@ -57,15 +57,11 @@ class Tanuki:
         self.version = self.settings.version or f"dev-{uuid7().hex}"
         self.registry = PluginRegistry()
         self.declared = DeclaredHooks()
-        turns = TurnHooks()
-        self.core = (BotHooks(), turns)
-        matcher = subscription_matcher if subscription_matcher is not None else SubscriptionMatcher()
-        self.hooks = HookRegistry(
-            sources=[
-                self.declared,
-                SubscriptionHooks(catalog=self.registry, turns=turns, matcher=matcher),
-            ]
+        subscriptions = SubscriptionHooks(
+            catalog=self.registry, matcher=subscription_matcher or SubscriptionMatcher()
         )
+        self.core = (BotHooks(), subscriptions, TurnHooks())
+        self.hooks = HookRegistry(sources=[self.declared, subscriptions])
 
         for hooks in self.core:
             self.declared.add(hooks=hooks)

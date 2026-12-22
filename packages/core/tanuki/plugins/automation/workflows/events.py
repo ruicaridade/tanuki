@@ -19,7 +19,7 @@ from tanuki.plugins.automation.workflows.schema import (
     WorkflowGraph,
 )
 from tanuki.schema.base import Schema
-from tanuki.schema.events.base import Conversational, Event, PersonalEvent
+from tanuki.schema.events.base import BotEvent, Conversational, Event, PersonalEvent
 from tanuki.schema.subscription import SubscriptionInstruction
 from tanuki.schema.workflow import WorkflowResult, WorkflowStepRun
 
@@ -31,11 +31,10 @@ class RunCheckRequested(Event):
     request_id: UUID | None = None
 
 
-class RunInspected(PersonalEvent):
+class RunInspected(PersonalEvent, BotEvent):
     type: ClassVar[str] = "workflows.run.inspected"
     workflow_id: UUID
     family_id: UUID
-    bot_id: UUID
     revision_id: UUID | None
     run_id: UUID
     occurrence: str
@@ -50,31 +49,28 @@ class AuditCompleted(Event):
     cost: Decimal | None
 
 
-class WorkflowSaved(Event):
+class WorkflowSaved(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "dashboard.workflow.saved"
-    bot_id: UUID
     subscription_id: UUID
     draft: bool = False
     user_id: UUID
 
 
-class DraftDeleted(Event):
+class DraftDeleted(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "dashboard.draft.deleted"
-    bot_id: UUID
     draft_id: UUID
     user_id: UUID
 
 
-class StepReady(Conversational):
+class StepReady(Conversational, BotEvent):
     background: ClassVar[bool] = True
     type: ClassVar[str] = "dashboard.step.requested"
     counts_as_hop: ClassVar[bool] = False
     workflow_id: UUID
     run_id: UUID
     step_id: str
-    bot_id: UUID
     result_ids: tuple[UUID | None, ...]
     route: str
     trigger_type: str | None = None
@@ -108,45 +104,40 @@ class ActionRequested(Event):
     result_ids: tuple[UUID | None, ...]
 
 
-class StepSkipped(Event):
+class StepSkipped(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "workflows.step.skipped"
-    bot_id: UUID
     step: WorkflowStepRun
 
 
-class StepBlocked(Event):
+class StepBlocked(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "dashboard.step.blocked"
-    bot_id: UUID
     step_id: str
     workflow_id: UUID
     run_id: UUID | None = None
 
 
-class StepCompleted(Event):
+class StepCompleted(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "dashboard.step.completed"
-    bot_id: UUID
     result_id: UUID
     step: WorkflowStepRun | None = None
     result: WorkflowResult | None = None
 
 
-class NotificationDelivered(PersonalEvent):
+class NotificationDelivered(PersonalEvent, BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "dashboard.notification.delivered"
-    bot_id: UUID
     workflow_id: UUID
     watchdog: bool = False
     title: str
     text: str
 
 
-class WorkflowStateUpdated(Event):
+class WorkflowStateUpdated(BotEvent):
     type: ClassVar[str] = "workflows.state.updated"
     workflow_id: UUID
-    bot_id: UUID
     name: str
     revision: int
 
@@ -256,18 +247,12 @@ class ExpectationsRequested(ReviewTurn):
     fallback_model_id: str | None = None
 
     @property
-    @override
-    def isolated_output_type(self) -> type[AcceptanceCases] | type[ExpectedEffect] | type[EffectVerdict]:
+    def output_type(self) -> type[AcceptanceCases] | type[ExpectedEffect] | type[EffectVerdict]:
         if self.comparison:
             return EffectVerdict
         return ExpectedEffect if self.occurrence_only else AcceptanceCases
 
     type: ClassVar[str] = "workflows.expectations.requested"
-
-    @property
-    @override
-    def isolated_model_id(self) -> str | None:
-        return self.verifier_model_id
 
 
 class AuditRequested(ExpectationsRequested):

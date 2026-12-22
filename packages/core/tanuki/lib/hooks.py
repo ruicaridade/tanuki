@@ -18,13 +18,14 @@ from tanuki.schema.events.tanuki import HookFailed
 from tanuki.schema.reaction import Reaction
 
 if TYPE_CHECKING:
-    from tanuki.lib.checkpoints import TurnJournal
+    from tanuki.lib.checkpoints import Journal
     from tanuki.lib.context import PluginContext, TanukiContext
 
 MAX_HOOK_NAME = 200
 
 type Predicate = Callable[[Event], bool]
 type Partition = Callable[[Event], str]
+type Priority = Callable[[Event], int | None]
 type HookMethod = Callable[..., Awaitable[None]]
 type HookRun = Callable[[Event, HookContext], Awaitable[None]]
 
@@ -43,8 +44,15 @@ class HookContext:
     final_attempt: bool
     store: EventStore
     events: EventSink
-    journal: TurnJournal | None = None
+    journal: Journal | None = None
     operation_id: UUID | None = None
+
+    @property
+    def checkpoints(self) -> Journal:
+        if self.journal is None:
+            raise HookDefinitionError("only a checkpointed hook can save its progress")
+
+        return self.journal
 
 
 @dataclass(frozen=True)
@@ -53,7 +61,9 @@ class HookSpec:
     event_type: type[Event]
     when: Predicate | None
     partition: Partition | None
+    priority: Priority | None
     external_write: bool
+    checkpointed: bool
 
 
 @dataclass(frozen=True)
@@ -61,14 +71,18 @@ class Hook:
     name: str
     run: HookRun
     partition: Partition | None = None
+    priority: Priority | None = None
     queue: str | None = None
     external_write: bool = False
+    checkpointed: bool = False
 
     def reaction(self, event: Event) -> Reaction:
-        if self.partition is None:
-            return Reaction(hook=self.name, queue=self.queue or REACTIONS, partition=None)
-
-        return Reaction(hook=self.name, queue=self.queue or SERIAL, partition=self.partition(event))
+        return Reaction(
+            hook=self.name,
+            queue=self.queue or (REACTIONS if self.partition is None else SERIAL),
+            partition=None if self.partition is None else self.partition(event),
+            priority=None if self.priority is None else self.priority(event),
+        )
 
 
 @dataclass(frozen=True)
@@ -94,8 +108,10 @@ def hook[Method: HookMethod, Matched: Event](
     *,
     name: str,
     external_write: bool = False,
+    checkpointed: bool = False,
     when: Callable[[Matched], bool] | None = None,
     partition: Callable[[Matched], str] | None = None,
+    priority: Callable[[Matched], int | None] | None = None,
 ) -> Callable[[Method], Method]:
     def matches(event: Event) -> bool:
         return isinstance(event, event_type) and (when is None or when(event))
@@ -106,6 +122,9 @@ def hook[Method: HookMethod, Matched: Event](
 
         return partition(event)
 
+    def priority_of(event: Event) -> int | None:
+        return priority(event) if priority is not None and isinstance(event, event_type) else None
+
     def declare(method: Method) -> Method:
         if not name or method in SPECS:
             raise HookDefinitionError("a method needs one named hook")
@@ -114,8 +133,10 @@ def hook[Method: HookMethod, Matched: Event](
             name=name,
             event_type=event_type,
             external_write=external_write,
+            checkpointed=checkpointed,
             when=matches if when is not None else None,
             partition=partition_of if partition is not None else None,
+            priority=priority_of if priority is not None else None,
         )
         return method
 
@@ -168,7 +189,9 @@ class Hooks(ABC):
                         name=f"{self.name}.{spec.name}",
                         run=bind_hook(owner=self, method=getattr(self, method_name)),
                         partition=spec.partition,
+                        priority=spec.priority,
                         external_write=spec.external_write,
+                        checkpointed=spec.checkpointed,
                     ),
                 ),
             )

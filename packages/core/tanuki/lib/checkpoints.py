@@ -5,7 +5,6 @@ from uuid import UUID, uuid4
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from tanuki.errors.hook import ReplayConflictError, UncertainOperationError
-from tanuki.lib.control import TurnControl
 from tanuki.queries import checkpoint as checkpoints
 from tanuki.queries import control
 
@@ -13,10 +12,9 @@ type Commit = Callable[[], Awaitable[None]]
 OPERATION: ContextVar[UUID | None] = ContextVar("operation", default=None)
 
 
-class TurnJournal:
+class Journal:
     def __init__(self, db: AsyncSession, request_id: UUID, commit: Commit) -> None:
         self.db = db
-        self.control: TurnControl | None = None
         self.request_id = request_id
         self.commit = commit
         self.recorded: dict[str, str] = {}

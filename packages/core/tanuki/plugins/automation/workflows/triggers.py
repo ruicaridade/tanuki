@@ -48,7 +48,7 @@ from tanuki.schema.subscription import (
     SubscriptionFilter,
     SubscriptionOperator,
 )
-from tanuki.schema.workflow import WorkflowSignal, WorkflowWriteRequested
+from tanuki.schema.workflow import TimedTrigger, WorkflowSignal, WorkflowWriteRequested
 
 INTERNAL = (
     RunInspected,
@@ -212,8 +212,8 @@ def matches(event: Event, subscription: Subscription) -> bool:
 
 
 async def candidates(db: AsyncSession, event: Event) -> list[UUID]:
-    if isinstance(event, Conversational) and event.workflow_only:
-        return list(event.subscription_ids or ())
+    if isinstance(event, TimedTrigger) and event.direct:
+        return list(event.subscription_ids)
     if isinstance(event, INTERNAL) or (isinstance(event, NotificationDelivered) and event.watchdog):
         return []
     if isinstance(event, BotTurnEvent) and WorkflowSource.owns_turn(origin=event.origin_plugin):

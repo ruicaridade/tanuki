@@ -5,7 +5,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.errors.hook import FailureNotFoundError, RetryUnavailableError
 from tanuki.lib.events import EventSink
 from tanuki.lib.hooks import HookRegistry
-from tanuki.lib.queue import TURN_HOOK
 from tanuki.models.event import EventReaction
 from tanuki.queries import checkpoint as checkpoints
 from tanuki.queries import event as records
@@ -26,11 +25,9 @@ class ReactionService:
     async def retry(self, failure_id: UUID, user_id: UUID) -> HookRetryRequested:
         pending = await self._lock(failure_id=failure_id)
 
-        if (
-            pending.hook == TURN_HOOK
-            or pending.operation_id is not None
-            or self.hooks.resolve(name=pending.hook) is None
-        ):
+        hook = self.hooks.resolve(name=pending.hook)
+
+        if hook is None or hook.checkpointed or pending.operation_id is not None:
             raise RetryUnavailableError()
 
         request = HookRetryRequested(
@@ -43,11 +40,10 @@ class ReactionService:
         await records.update_reaction_failure(
             db=self.db, event_id=pending.event_id, hook=pending.hook, failure_id=None
         )
-        await self.events.store.queue.enqueue(
+        await self.events.store.redeliver(
             db=self.db,
             event_id=pending.event_id,
             reaction=Reaction(hook=pending.hook, queue=pending.queue, partition=pending.partition),
-            delay=None,
             retry_id=request.id,
         )
         return request
@@ -61,7 +57,8 @@ class ReactionService:
             correlation_id=pending.correlation_id,
         )
         await self.events.emit(event=resolved)
-        if pending.hook == TURN_HOOK:
+        hook = self.hooks.resolve(name=pending.hook)
+        if hook is not None and hook.checkpointed:
             await checkpoints.delete_checkpoints(db=self.db, request_id=pending.event_id)
         await records.delete_reaction(db=self.db, event_id=pending.event_id, hook=pending.hook)
         return resolved

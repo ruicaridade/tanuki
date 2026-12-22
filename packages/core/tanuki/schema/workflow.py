@@ -1,14 +1,14 @@
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 from enum import Enum, auto
-from typing import Annotated, ClassVar, Literal
+from typing import Annotated, ClassVar, Literal, override
 from uuid import UUID
 
 from pydantic import Field, JsonValue, StringConstraints
 
 from tanuki.schema.base import Schema
 from tanuki.schema.connection import BotConnectionVersion
-from tanuki.schema.events.base import Event
+from tanuki.schema.events.base import BotEvent, Conversational, Event
 
 RUN_GRACE = timedelta(minutes=15)
 
@@ -132,8 +132,33 @@ class WorkflowDelivery(Schema):
 class WorkflowWriteRequested(Event):
     binding: BotConnectionVersion
 
+    @property
+    @override
+    def acting_bot_id(self) -> UUID:
+        return self.binding.bot_id
 
-class WorkflowSignal(Event):
-    bot_id: UUID
+
+class TimedTrigger(Conversational):
+    background: ClassVar[bool] = True
+
+    subscription_ids: Annotated[frozenset[UUID], Field(min_length=1, max_length=1)]
+    cron: str | None
+    run_at: str | None = None
+    timezone: str
+    at: datetime
+    manual: bool
+    direct: bool = False
+
+    @property
+    def subscription_id(self) -> UUID:
+        return next(iter(self.subscription_ids))
+
+    @property
+    @override
+    def starts_turn(self) -> bool:
+        return not self.direct
+
+
+class WorkflowSignal(BotEvent):
     binding: BotConnectionVersion
     message: str

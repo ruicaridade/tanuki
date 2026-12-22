@@ -799,7 +799,7 @@ class WorkflowOutputs(IsolatedAsyncioTestCase):
                 fired = await tanuki.event_store.find_event(db=db, key=key)
                 if isinstance(fired, ScheduleTriggered):
                     self.assertGreaterEqual(fired.occurred_at, at)
-                    self.assertTrue(fired.workflow_only)
+                    self.assertTrue(fired.direct)
                     step = WorkflowStepRun(workflow_id=identifier, run_id=fired.id, step_id="done")
                     done = await tanuki.event_store.find_event(
                         db=db, key=step.key(event_type=NotificationDelivered.type)

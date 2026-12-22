@@ -19,6 +19,7 @@ from tanuki.proto import (
     IdentityProtocol,
     SubscriptionManageProtocol,
     TurnHistoryProtocol,
+    TurnInputProtocol,
 )
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.bot import BotName
@@ -33,12 +34,15 @@ from tanuki.services.identity import IdentityService
 from tanuki.services.reactions import ReactionService
 from tanuki.services.subscription import SubscriptionService
 from tanuki.services.turn_history import TurnHistoryService
+from tanuki.services.turn_input import TurnInputService
+from tanuki.services.turn_steering import TurnSteeringService
 from tanuki.tools.base import Tool
 from tanuki.tools.bot_builder import BotBuilderTool
 from tanuki.tools.connection import ConnectionTool
 from tanuki.tools.profile import ProfileTool
 from tanuki.tools.skill import SkillTool
 from tanuki.tools.subscription import SubscriptionTool
+from tanuki.tools.turn import TurnTools
 
 
 async def get_health_service(db: Database, tanuki: CurrentTanuki) -> HealthService:
@@ -143,22 +147,44 @@ async def get_core_tools(
 CoreToolsDep = Annotated[list[Tool], Depends(get_core_tools)]
 
 
+async def get_turn_tools(
+    db: Database, tanuki: CurrentTanuki, tools: CoreToolsDep, access: AccessDep
+) -> TurnTools:
+    return TurnTools(db=db, tools=tools, access=access, plugins=tanuki.plugin_registry)
+
+
+TurnToolsDep = Annotated[TurnTools, Depends(get_turn_tools)]
+
+
+async def get_turn_inputs(db: Database, tanuki: CurrentTanuki) -> TurnInputProtocol:
+    return TurnInputService(db=db, plugins=tanuki.plugin_registry, hop_limit=tanuki.settings.hop_limit)
+
+
+TurnInputDep = Annotated[TurnInputProtocol, Depends(get_turn_inputs)]
+
+
+async def get_turn_steering(
+    events: EventSinkDep, history: TurnHistoryDep, inputs: TurnInputDep
+) -> TurnSteeringService:
+    return TurnSteeringService(events=events, history=history, inputs=inputs)
+
+
+TurnSteeringDep = Annotated[TurnSteeringService, Depends(get_turn_steering)]
+
+
 async def get_bot_turn(
     *,
     db: Database,
     tanuki: CurrentTanuki,
-    tools: CoreToolsDep,
-    access: AccessDep,
+    tools: TurnToolsDep,
     connections: ConnectionResolverDep,
     skills: SkillDep,
 ) -> BotTurnService:
     return BotTurnService(
         tools=tools,
-        access=access,
         skill_directories=tanuki.skills.directories,
         db=db,
         models=tanuki.models,
-        plugins=tanuki.plugin_registry,
         connections=connections,
         skills=skills,
         turn_timeout=tanuki.settings.turn_timeout,

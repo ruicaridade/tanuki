@@ -8,19 +8,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from tanuki.schema.reaction import Reaction
 
 REACT = "tanuki.react.v2"
-TURN_HOOK = "turns.run_turn"
 REACTIONS = "tanuki"
 SERIAL = "tanuki-serial"
 MATCHES = "tanuki-matches"
 QUEUES = (REACTIONS, SERIAL, MATCHES)
-
-
-def turn_partition(bot_id: UUID, conversation_key: str) -> str:
-    return f"{bot_id}:{conversation_key}"
-
-
-def match_partition(bot_id: UUID, conversation_key: str) -> str:
-    return f"subscription:{bot_id}:{conversation_key}"
 
 
 class ReactionQueue:
@@ -34,8 +25,6 @@ class ReactionQueue:
         reaction: Reaction,
         delay: timedelta | None,
         retry_id: UUID | None = None,
-        *,
-        background: bool = False,
     ) -> None:
         options: EnqueueOptions = {
             "workflow_name": REACT,
@@ -46,8 +35,8 @@ class ReactionQueue:
         if reaction.partition is not None:
             options["queue_partition_key"] = reaction.partition
 
-        if background and reaction.hook == TURN_HOOK:
-            options["priority"] = 10
+        if reaction.priority is not None:
+            options["priority"] = reaction.priority
 
         if delay is not None:
             options["delay_seconds"] = delay.total_seconds()
@@ -57,3 +46,8 @@ class ReactionQueue:
 
         connection = await db.connection()
         await connection.run_sync(enqueue)
+
+    async def signal(self, workflow_id: str, topic: str, key: str) -> None:
+        await self.client.send_async(
+            destination_id=workflow_id, message=topic, topic=topic, idempotency_key=key
+        )

@@ -6,8 +6,8 @@ from pydantic import Field
 
 from tanuki.schema.access import BotAccessLevel
 from tanuki.schema.avatar import BotAvatar
-from tanuki.schema.events.base import Event
-from tanuki.schema.turn import TurnUsage
+from tanuki.schema.events.base import BotEvent
+from tanuki.schema.turn import TurnReply, TurnUsage
 
 
 class TurnDelivery(StrEnum):
@@ -22,48 +22,43 @@ class TurnSkipReason(StrEnum):
     ANSWERED = "answered"
 
 
-class BotCreated(Event):
+class BotCreated(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.created"
     trigger_fields: ClassVar[tuple[str, ...]] = ("name",)
 
-    bot_id: UUID
     name: str
 
 
-class BotUpdated(Event):
+class BotUpdated(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.updated"
     trigger_fields: ClassVar[tuple[str, ...]] = ("name",)
 
-    bot_id: UUID
     name: str
 
 
-class BotAvatarChanged(Event):
+class BotAvatarChanged(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.avatar.changed"
     trigger_fields: ClassVar[tuple[str, ...]] = ("name",)
 
-    bot_id: UUID
     name: str
     avatar: BotAvatar
 
 
-class BotDeleted(Event):
+class BotDeleted(BotEvent):
     type: ClassVar[str] = "bot.deleted"
     trigger_fields: ClassVar[tuple[str, ...]] = ("name",)
 
-    bot_id: UUID
     name: str
 
 
-class BotAccessGranted(Event):
+class BotAccessGranted(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.access.granted"
     trigger_fields: ClassVar[tuple[str, ...]] = ("level", "previous_level")
 
-    bot_id: UUID
     user_id: UUID
     email: str
     level: BotAccessLevel
@@ -71,48 +66,44 @@ class BotAccessGranted(Event):
     granted_by: UUID | None
 
 
-class BotAccessRevoked(Event):
+class BotAccessRevoked(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.access.revoked"
     trigger_fields: ClassVar[tuple[str, ...]] = ("level",)
 
-    bot_id: UUID
     user_id: UUID
     email: str
     level: BotAccessLevel
     revoked_by: UUID | None
 
 
-class BotSubscriptionCreated(Event):
+class BotSubscriptionCreated(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.subscription.created"
     trigger_fields: ClassVar[tuple[str, ...]] = ("event_type",)
 
-    bot_id: UUID
     subscription_id: UUID
     event_type: str
     created_by: str
     created_by_user_id: UUID | None
 
 
-class BotSubscriptionDeleted(Event):
+class BotSubscriptionDeleted(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.subscription.deleted"
     trigger_fields: ClassVar[tuple[str, ...]] = ("event_type",)
 
-    bot_id: UUID
     subscription_id: UUID
     event_type: str
     deleted_by: str
     deleted_by_user_id: UUID | None
 
 
-class BotConnectionAssigned(Event):
+class BotConnectionAssigned(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.connection.assigned"
     trigger_fields: ClassVar[tuple[str, ...]] = ("plugin",)
 
-    bot_id: UUID
     plugin: str
     connection_id: UUID
     connection_name: str
@@ -120,44 +111,44 @@ class BotConnectionAssigned(Event):
     assigned_by: UUID | None
 
 
-class BotConnectionUnassigned(Event):
+class BotConnectionUnassigned(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.connection.unassigned"
     trigger_fields: ClassVar[tuple[str, ...]] = ("plugin",)
 
-    bot_id: UUID
     plugin: str
     connection_id: UUID
     connection_name: str
     unassigned_by: UUID | None
 
 
-class BotSkillUpdated(Event):
+class BotSkillUpdated(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.skill.updated"
     trigger_fields: ClassVar[tuple[str, ...]] = ("skill", "replaced")
 
-    bot_id: UUID
     skill: str
     paths: list[str]
     replaced: bool
     updated_by: UUID | None
 
 
-class BotSkillDeleted(Event):
+class BotSkillDeleted(BotEvent):
     activity: ClassVar[bool] = True
     type: ClassVar[str] = "bot.skill.deleted"
     trigger_fields: ClassVar[tuple[str, ...]] = ("skill",)
 
-    bot_id: UUID
     skill: str
     deleted_by: UUID | None
 
 
-class BotTurnEvent(Event):
+def turn_partition(bot_id: UUID, conversation_key: str) -> str:
+    return f"{bot_id}:{conversation_key}"
+
+
+class BotTurnEvent(BotEvent):
     activity: ClassVar[bool] = True
     trigger_fields: ClassVar[tuple[str, ...]] = ("origin_plugin", "delivery")
-    bot_id: UUID
     origin_event_id: UUID
     origin_plugin: str | None
     conversation_key: str
@@ -174,6 +165,69 @@ class BotTurnRequested(BotTurnEvent):
     actor_id: str
     memory_actor_id: str
     instruction: str | None
+
+    @property
+    def partition(self) -> str:
+        if self.isolated:
+            return f"isolated:{self.bot_id}"
+
+        return turn_partition(bot_id=self.bot_id, conversation_key=self.conversation_key)
+
+    def continues(self, running: BotTurnRequested) -> bool:
+        return (
+            self.memory_actor_id == running.memory_actor_id
+            and self.origin_plugin == running.origin_plugin
+            and self.delivery == running.delivery
+            and self.instruction == running.instruction
+        )
+
+    def completed(self, reply: TurnReply, speaker_user_id: UUID | None, hops: int) -> BotTurnCompleted:
+        return BotTurnCompleted(
+            key=f"{BotTurnCompleted.type}:{self.id}",
+            causation_id=self.id,
+            correlation_id=self.chain_id,
+            bot_id=self.bot_id,
+            origin_event_id=self.origin_event_id,
+            origin_plugin=self.origin_plugin,
+            conversation_key=self.conversation_key,
+            delivery=self.delivery,
+            initiator_user_id=speaker_user_id,
+            text=reply.text,
+            silent=reply.silent,
+            usage=reply.usage,
+            hops=hops,
+        )
+
+    def skipped(self, reason: TurnSkipReason, answered_by: UUID | None = None) -> BotTurnSkipped:
+        return BotTurnSkipped(
+            causation_id=self.id,
+            correlation_id=self.chain_id,
+            bot_id=self.bot_id,
+            origin_event_id=self.origin_event_id,
+            origin_plugin=self.origin_plugin,
+            conversation_key=self.conversation_key,
+            delivery=self.delivery,
+            initiator_user_id=self.initiator_user_id,
+            reason=reason,
+            answered_by=answered_by,
+        )
+
+    def failed(
+        self, reason: str, speaker_user_id: UUID | None, usage: TurnUsage | None = None
+    ) -> BotTurnFailed:
+        return BotTurnFailed(
+            key=f"{BotTurnFailed.type}:{self.id}",
+            causation_id=self.id,
+            correlation_id=self.chain_id,
+            bot_id=self.bot_id,
+            origin_event_id=self.origin_event_id,
+            origin_plugin=self.origin_plugin,
+            conversation_key=self.conversation_key,
+            delivery=self.delivery,
+            initiator_user_id=speaker_user_id,
+            reason=reason,
+            usage=usage,
+        )
 
 
 class BotTurnCompleted(BotTurnEvent):

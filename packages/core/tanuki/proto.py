@@ -37,6 +37,7 @@ from tanuki.schema.identity import UserDetail, VerifiedIdentity
 from tanuki.schema.reaction import Reaction
 from tanuki.schema.skill import BotSkillFileExportDetail, SkillFileVersion, SkillGroup
 from tanuki.schema.subscription import SubscriptionCreate, SubscriptionOrigin, SubscriptionTypeListItem
+from tanuki.schema.turn import TurnInput
 
 if TYPE_CHECKING:
     from tanuki.lib.plugin import Observer, Plugin, PluginTurn
@@ -171,11 +172,16 @@ class TurnHistoryProtocol(Protocol):
     async def find_last_turn(self, bot_id: UUID, conversation_key: str) -> BotTurnCompleted | None: ...
 
 
+class TurnInputProtocol(Protocol):
+    @abstractmethod
+    async def compose(self, request: BotTurnRequested, origin: Event, bot: Bot) -> TurnInput | None: ...
+
+
 class TurnPluginsProtocol(Protocol):
     @abstractmethod
     def open_turn(
         self, db: AsyncSession, context: ToolContext, connected: Mapping[str, UnsealedConnection]
-    ) -> AbstractAsyncContextManager[tuple[list[Plugin], list[PluginTurn]]]: ...
+    ) -> AbstractAsyncContextManager[Sequence[tuple[Plugin, PluginTurn]]]: ...
 
 
 class ReplyProtocol[Origin: Event](Protocol):

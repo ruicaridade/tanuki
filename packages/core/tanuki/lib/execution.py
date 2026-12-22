@@ -7,32 +7,28 @@ from uuid import UUID, uuid4
 
 from dbos import DBOS, AsyncSQLAlchemyDatasource, DBOSClient
 from opentelemetry.trace import SpanKind
-from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from tanuki.errors.control import ApprovalPendingError
-from tanuki.errors.harness import HarnessRequestError
+from tanuki.errors.base import PermanentError
 from tanuki.errors.hook import (
     HookRegistrationError,
+    HookWaitingError,
     MissingEventError,
-    ReplayConflictError,
     UncertainOperationError,
 )
-from tanuki.lib.checkpoints import TurnJournal
+from tanuki.lib.checkpoints import Journal
 from tanuki.lib.clock import utc_now
 from tanuki.lib.context import TanukiContext
 from tanuki.lib.events import EventSink
 from tanuki.lib.hooks import HookContext, Schedule
-from tanuki.lib.queue import MATCHES, REACT, REACTIONS, SERIAL, TURN_HOOK
+from tanuki.lib.queue import MATCHES, REACT, REACTIONS, SERIAL
 from tanuki.lib.schedules import FIRE
 from tanuki.lib.tracing import event_span
 from tanuki.queries import checkpoint as checkpoints
 from tanuki.queries import event as records
 from tanuki.queries.control import find_control
-from tanuki.schema.events.bot import TURN_OUTCOMES, BotTurnFailed, BotTurnRequested
 from tanuki.schema.events.control import OperationBlocked
 from tanuki.schema.events.tanuki import HookFailed, ScheduleFired
-from tanuki.schema.workflow import WorkflowWriteRequested
 
 APPLICATION = "tanuki"
 APPLICATION_VERSION = "tanuki"
@@ -40,6 +36,7 @@ SCHEMA = "dbos"
 POLL_INTERVAL = 0.5
 RETRY_DELAYS = (timedelta(seconds=10), timedelta(minutes=1), timedelta(minutes=5))
 LINK_AFTER = timedelta(minutes=1)
+WAIT_LIMIT = timedelta(days=1)
 ISOLATION: Final = "READ COMMITTED"
 
 logger = logging.getLogger(__name__)
@@ -106,20 +103,14 @@ class Execution:
             Execution.active = None
 
     async def react(self, event_id: UUID, hook_name: str) -> None:
+        hook = self.tanuki.hooks.resolve(name=hook_name)
+
         for attempt, delay in enumerate((*RETRY_DELAYS, None), start=1):
             try:
-                if hook_name == TURN_HOOK:
-                    while True:
-                        pending = await DBOS.run_step_async(
-                            {"name": hook_name},
-                            self._turn,
-                            event_id=event_id,
-                            attempt=attempt,
-                            final_attempt=delay is None,
-                        )
-                        if pending is None:
-                            break
-                        await DBOS.recv_async(topic=pending, timeout_seconds=86400)
+                if hook is not None and hook.checkpointed:
+                    await self._resume(
+                        hook_name=hook_name, event_id=event_id, attempt=attempt, final_attempt=delay is None
+                    )
                 else:
                     await self.datasource.run_tx_step_async(
                         {"name": hook_name, "isolation_level": ISOLATION},
@@ -134,20 +125,10 @@ class Execution:
                 logger.exception(
                     "hook failed", extra={"hook": hook_name, "event": str(event_id), "attempt": attempt}
                 )
-                declared = self.tanuki.hooks.resolve(name=hook_name)
                 if (
                     delay is None
-                    or (declared is not None and declared.external_write)
-                    or isinstance(
-                        error,
-                        (
-                            UncertainOperationError,
-                            MissingEventError,
-                            HarnessRequestError,
-                            HookRegistrationError,
-                            ReplayConflictError,
-                        ),
-                    )
+                    or isinstance(error, PermanentError)
+                    or (hook is not None and hook.external_write)
                 ):
                     await self.datasource.run_tx_step_async(
                         {"name": "tanuki.fail", "isolation_level": ISOLATION},
@@ -161,6 +142,21 @@ class Execution:
 
             await DBOS.sleep_async(seconds=delay.total_seconds())
 
+    async def _resume(self, hook_name: str, event_id: UUID, attempt: int, final_attempt: bool) -> None:
+        while True:
+            topic = await DBOS.run_step_async(
+                {"name": hook_name},
+                self._checkpoint,
+                hook_name=hook_name,
+                event_id=event_id,
+                attempt=attempt,
+                final_attempt=final_attempt,
+            )
+            if topic is None:
+                return
+
+            await DBOS.recv_async(topic=topic, timeout_seconds=WAIT_LIMIT.total_seconds())
+
     async def _fail(self, event_id: UUID, hook_name: str, attempts: int, error: str) -> None:
         db = self.datasource.sql_session()
         store = self.tanuki.event_store
@@ -169,13 +165,13 @@ class Execution:
         pending = await records.find_reaction(db=db, event_id=event_id, hook=hook_name)
         operation_id = None if pending is None else pending.operation_id
         operation = hook_name if operation_id is not None else None
+        hook = self.tanuki.hooks.resolve(name=hook_name)
 
-        if hook_name == TURN_HOOK:
-            for row in await checkpoints.list_checkpoints(db=db, request_id=event_id):
-                if row.result is None:
-                    operation = row.step
-                    operation_id = row.operation_id
-                    break
+        if hook is not None and hook.checkpointed:
+            uncertain = await checkpoints.find_uncertain_checkpoint(db=db, request_id=event_id)
+            if uncertain is not None:
+                operation = uncertain.step
+                operation_id = uncertain.operation_id
 
         failure = HookFailed(
             key=f"{HookFailed.type}:{DBOS.workflow_id}",
@@ -191,34 +187,6 @@ class Execution:
         await store.append(db=db, events=[failure])
         await records.update_reaction_failure(db=db, event_id=event_id, hook=hook_name, failure_id=failure.id)
 
-        if (
-            hook_name != TURN_HOOK
-            or record is None
-            or await store.exists_caused(db=db, causation_id=event_id, event_types=TURN_OUTCOMES)
-        ):
-            return
-
-        try:
-            request = await store.get_event(db=db, event_id=event_id)
-        except KeyError, ValidationError:
-            return
-
-        if isinstance(request, BotTurnRequested):
-            await EventSink(db=db, store=store, cause=request).emit(
-                event=BotTurnFailed(
-                    key=f"{BotTurnFailed.type}:{event_id}",
-                    bot_id=request.bot_id,
-                    origin_event_id=request.origin_event_id,
-                    origin_plugin=request.origin_plugin,
-                    conversation_key=request.conversation_key,
-                    delivery=request.delivery,
-                    initiator_user_id=None,
-                    reason="A tool's outcome needs reconciliation"
-                    if operation is not None
-                    else "The bot could not complete this turn",
-                )
-            )
-
     async def fire(self, name: str, at: datetime) -> None:
         await self.datasource.run_tx_step_async(
             {"name": FIRE, "isolation_level": ISOLATION}, self._fire, name=name, at=at
@@ -230,22 +198,25 @@ class Execution:
             db=db, hook_name=hook_name, event_id=event_id, attempt=attempt, final_attempt=final_attempt
         )
 
-    async def _turn(self, event_id: UUID, attempt: int, final_attempt: bool) -> str | None:
+    async def _checkpoint(
+        self, hook_name: str, event_id: UUID, attempt: int, final_attempt: bool
+    ) -> str | None:
         async with self.tanuki.session_factory() as db:
-            journal = TurnJournal(db=db, request_id=event_id, commit=db.commit)
+            journal = Journal(db=db, request_id=event_id, commit=db.commit)
             await journal.load()
             try:
                 await self._run(
                     db=db,
-                    hook_name=TURN_HOOK,
+                    hook_name=hook_name,
                     event_id=event_id,
                     attempt=attempt,
                     final_attempt=final_attempt,
                     journal=journal,
                 )
-            except ApprovalPendingError as pending:
+            except HookWaitingError as waiting:
                 await db.commit()
-                return str(pending.approval_id)
+                return waiting.topic
+
             await checkpoints.delete_checkpoints(db=db, request_id=event_id)
             await db.commit()
             return None
@@ -258,7 +229,7 @@ class Execution:
         event_id: UUID,
         attempt: int,
         final_attempt: bool,
-        journal: TurnJournal | None = None,
+        journal: Journal | None = None,
     ) -> None:
         hook = self.tanuki.hooks.resolve(name=hook_name)
         if hook is None:
@@ -273,12 +244,8 @@ class Execution:
         events = EventSink(db=db, store=store, cause=event)
         operation_id = None
         if hook.external_write:
-            bot_id = (
-                event.binding.bot_id
-                if isinstance(event, WorkflowWriteRequested)
-                else getattr(event, "bot_id", None)
-            )
-            if isinstance(bot_id, UUID):
+            bot_id = event.acting_bot_id
+            if bot_id is not None:
                 policy = await find_control(db=db, bot_id=bot_id)
                 if policy and policy.paused:
                     await events.emit(event=OperationBlocked(bot_id=bot_id, hook=hook_name))

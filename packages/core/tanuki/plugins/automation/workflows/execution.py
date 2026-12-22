@@ -30,6 +30,7 @@ from tanuki.schema.connection import BotConnectionVersion
 from tanuki.schema.events.base import Conversational, Event
 from tanuki.schema.events.bot import BotTurnCompleted, BotTurnRequested, TurnDelivery
 from tanuki.schema.workflow import (
+    TimedTrigger,
     WorkflowInvocation,
     WorkflowReceiptMixin,
     WorkflowResult,
@@ -120,14 +121,13 @@ async def authorized_event(
     definition = await queries.find_definition(db=context.db, subscription_id=subscription_id)
     if not definition or not definition.graph:
         return None
-    source = getattr(event, "bot_id", None)
-    scheduled = isinstance(event, Conversational) and event.workflow_only
+    scheduled = isinstance(event, TimedTrigger) and event.direct
     admin = not scheduled and triggers.requires_admin(kind=type(event))
     subscription = await _authorized(
         context=context,
         access=access,
         definition=definition,
-        source=source if not admin and isinstance(source, UUID) else None,
+        source=None if admin else event.acting_bot_id,
     )
     if (
         not subscription

@@ -2,15 +2,14 @@ from typing import Annotated, ClassVar
 from uuid import UUID
 
 from tanuki.plugins.integrations.linear.schema import LinearCommentCreate
-from tanuki.schema.events.base import Event
+from tanuki.schema.events.base import BotEvent, Event
 from tanuki.schema.workflow import WorkflowField, WorkflowReceiptMixin, WorkflowWriteRequested
 
 
-class LinearIssueCreated(Event):
+class LinearIssueCreated(BotEvent):
     type: ClassVar[str] = "linear.issue.created"
     trigger_fields: ClassVar[tuple[str, ...]] = ("team", "identifier", "url")
 
-    bot_id: UUID
     connection_id: UUID
     issue_id: str
     identifier: str
@@ -18,11 +17,10 @@ class LinearIssueCreated(Event):
     url: str
 
 
-class LinearIssueUpdated(Event):
+class LinearIssueUpdated(BotEvent):
     type: ClassVar[str] = "linear.issue.updated"
     trigger_fields: ClassVar[tuple[str, ...]] = ("team", "identifier", "url")
 
-    bot_id: UUID
     connection_id: UUID
     issue_id: str
     identifier: str

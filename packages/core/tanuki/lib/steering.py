@@ -1,13 +1,13 @@
 from collections.abc import Awaitable, Callable, Sequence
 from uuid import UUID
 
-from tanuki.lib.checkpoints import TurnJournal
+from tanuki.lib.checkpoints import Journal
 from tanuki.schema.checkpoint import SteeringDecision
 
 type Steer = Callable[[], Awaitable[Sequence[str]]]
 
 
-def checkpoint_steering(steer: Steer, journal: TurnJournal, participants: list[UUID | None]) -> Steer:
+def checkpoint_steering(steer: Steer, journal: Journal, participants: list[UUID | None]) -> Steer:
     async def poll() -> list[str]:
         replayed: list[str] = []
 

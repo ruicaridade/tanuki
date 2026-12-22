@@ -1,128 +1,130 @@
 import secrets
+from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import Annotated
 
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Depends, Request, Response, status
 
-from tanuki.errors.identity import UnauthenticatedError
-from tanuki.lib.checkpoints import TurnJournal
-from tanuki.lib.dependencies import AccessDep, BotRegistryDep, ConnectionResolverDep, CoreToolsDep
-from tanuki.lib.mcp import respond
+from tanuki.errors.identity import McpAccessDeniedError, McpUnauthenticatedError, UnauthenticatedError
+from tanuki.lib.checkpoints import Journal
+from tanuki.lib.dependencies import AccessDep, BotRegistryDep, ConnectionResolverDep, TurnToolsDep
+from tanuki.lib.events import EventSink
+from tanuki.lib.mcp import handshake, respond
 from tanuki.lib.memory import private_memory_actor
 from tanuki.lib.state import CurrentTanuki, Database, EventSinkDep
+from tanuki.models.bot import Bot
+from tanuki.models.user import User
 from tanuki.queries import checkpoint, control
 from tanuki.queries import user as users
-from tanuki.schema.control import ControlUpdate
 from tanuki.schema.events.api import McpCallCompleted, McpCallReceived
 from tanuki.schema.mcp import McpError, McpRequest, McpResponse, McpResult
 from tanuki.tools.base import ToolContext
-from tanuki.tools.toolbox import ToolRegistry
+from tanuki.tools.toolbox import BoundTool, ToolLimit
 
 router = APIRouter()
-PROTOCOLS = ("2025-11-25", "2025-06-18", "2025-03-26")
 
 
-def handshake(message: McpRequest) -> McpResponse | Response | None:
-    if message.id is None:
-        return Response(status_code=202)
-    if message.method == "initialize":
-        version = message.params.get("protocolVersion")
-        return McpResponse(
-            id=message.id,
-            result={
-                "protocolVersion": version if version in PROTOCOLS else PROTOCOLS[0],
-                "capabilities": {"tools": {}},
-                "serverInfo": {"name": "tanuki", "version": "1.0"},
-            },
-        )
-    if message.method == "ping":
-        return McpResponse(id=message.id, result={})
-    return None
+@dataclass(frozen=True, kw_only=True)
+class McpCaller:
+    user: User
+    bot: Bot
+    limit: ToolLimit
 
 
-@router.post("/mcp", response_model=McpResponse, response_model_exclude_none=True)
-async def mcp(
-    request: Request,
-    message: McpRequest,
-    *,
-    tanuki: CurrentTanuki,
-    db: Database,
-    events: EventSinkDep,
-    bots: BotRegistryDep,
-    access: AccessDep,
-    tools: CoreToolsDep,
-    connections: ConnectionResolverDep,
-) -> McpResponse | Response:
+async def get_caller(
+    request: Request, *, tanuki: CurrentTanuki, db: Database, bots: BotRegistryDep, access: AccessDep
+) -> McpCaller:
     if "origin" in request.headers:
-        return Response(status_code=403)
+        raise McpAccessDeniedError
+
     authorization = request.headers.get("authorization", "").encode()
     grants = [
         grant
         for grant in tanuki.settings.mcp_grants
         if secrets.compare_digest(authorization, f"Bearer {grant.token.get_secret_value()}".encode())
     ]
+
     if len(grants) != 1:
-        return Response(status_code=401, headers={"WWW-Authenticate": "Bearer"})
+        raise McpUnauthenticatedError
 
     grant = grants[0]
     user = await users.find_user(db=db, user_id=grant.user_id)
+
     if user is None:
         raise UnauthenticatedError
+
     bot = await bots.get_bot(name=grant.bot)
     level = await access.level(bot=bot, user_id=user.id)
     policy = await control.find_control(db=db, bot_id=bot.id)
+
     if level is None or (policy is not None and policy.paused):
-        return Response(status_code=403)
-    ready = handshake(message=message)
-    if ready is not None:
+        raise McpAccessDeniedError
+
+    return McpCaller(user=user, bot=bot, limit=ToolLimit(tools=grant.tools, level=level))
+
+
+@router.post("/mcp", response_model=McpResponse, response_model_exclude_none=True)
+async def mcp(
+    message: McpRequest,
+    caller: Annotated[McpCaller, Depends(get_caller)],
+    *,
+    db: Database,
+    events: EventSinkDep,
+    tools: TurnToolsDep,
+    connections: ConnectionResolverDep,
+) -> McpResponse | Response:
+    if message.id is None:
+        return Response(status_code=status.HTTP_202_ACCEPTED)
+
+    if (ready := handshake(message=message)) is not None:
         return ready
 
-    connected = await connections.unsealed(bot=bot)
+    connected = await connections.unsealed(bot=caller.bot)
     context = ToolContext(
-        bot=bot,
-        session_id=f"mcp:{bot.id}:{user.id}",
-        actor_id=user.actor_id,
-        memory_actor_id=private_memory_actor("api", user.actor_id),
-        initiator_user_id=user.id,
-        participants=[user.id],
+        bot=caller.bot,
+        session_id=f"mcp:{caller.bot.id}:{caller.user.id}",
+        actor_id=caller.user.actor_id,
+        memory_actor_id=private_memory_actor("api", caller.user.actor_id),
+        initiator_user_id=caller.user.id,
+        participants=[caller.user.id],
         origin=None,
         origin_plugin=None,
         connected=frozenset(connected),
         events=events,
     )
 
-    async with tanuki.plugin_registry.open_turn(db=db, context=context, connected=connected) as (
-        plugins,
-        turns,
-    ):
-        available = await ToolRegistry(context=context, access=access).bind(
-            connected=connected,
-            tools=tools,
-            plugins=plugins,
-            turns=turns,
-            grant=grant.tools,
-            level=level,
-            policy=ControlUpdate.model_validate(policy, from_attributes=True) if policy else ControlUpdate(),
-        )
-        journal = None
+    async with tools.open(context=context, connected=connected, limit=caller.limit) as opened:
         if message.method == "tools/call":
-            name = message.params.get("name")
-            if not isinstance(name, str) or name not in available:
-                return McpResponse(id=message.id, error=McpError(code=-32602, message="Unknown tool"))
-            received = McpCallReceived(bot_id=bot.id, user_id=user.id, tool=name)
-            await events.emit(event=received)
-            events.cause = received
-            journal = TurnJournal(db=db, request_id=received.id, commit=db.commit)
+            response = await _call(message=message, caller=caller, tools=opened.tools, events=events)
+        else:
+            response = await respond(request=message, tools=opened.tools, journal=None)
 
-        response = await respond(request=message, tools=available, journal=journal)
-        if journal is not None:
-            await checkpoint.delete_checkpoints(db=db, request_id=journal.request_id)
-            await events.emit(
-                event=McpCallCompleted(
-                    bot_id=bot.id,
-                    user_id=user.id,
-                    request_id=journal.request_id,
-                    failed=response.error is not None
-                    or (isinstance(response.result, McpResult) and response.result.is_error),
-                )
-            )
     await db.commit()
+    return response
+
+
+async def _call(
+    message: McpRequest, caller: McpCaller, tools: Mapping[str, BoundTool], events: EventSink
+) -> McpResponse:
+    name = message.params.get("name")
+
+    if not isinstance(name, str) or name not in tools:
+        return McpResponse(id=message.id, error=McpError(code=-32602, message="Unknown tool"))
+
+    received = McpCallReceived(bot_id=caller.bot.id, user_id=caller.user.id, tool=name)
+    await events.emit(event=received)
+    events.cause = received
+
+    journal = Journal(db=events.db, request_id=received.id, commit=events.db.commit)
+    response = await respond(request=message, tools=tools, journal=journal)
+    failed = response.error is not None or (
+        isinstance(response.result, McpResult) and response.result.is_error
+    )
+
+    await checkpoint.delete_checkpoints(db=events.db, request_id=received.id)
+    await events.emit(
+        event=McpCallCompleted(
+            bot_id=caller.bot.id, user_id=caller.user.id, request_id=received.id, failed=failed
+        )
+    )
     return response

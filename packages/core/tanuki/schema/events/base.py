@@ -1,6 +1,6 @@
 from abc import abstractmethod
 from datetime import datetime
-from typing import ClassVar
+from typing import ClassVar, override
 from uuid import UUID, uuid7
 
 from pydantic import ConfigDict, Field
@@ -34,14 +34,26 @@ class Event(Schema):
     def chain_id(self) -> UUID:
         return self.correlation_id or self.id
 
+    @property
+    def acting_bot_id(self) -> UUID | None:
+        return None
+
+
+class BotEvent(Event):
+    bot_id: UUID
+
+    @property
+    @override
+    def acting_bot_id(self) -> UUID | None:
+        return self.bot_id
+
 
 class PersonalEvent(Event):
     user_id: UUID
 
 
-class ReplyReaction(Event):
+class ReplyReaction(BotEvent):
     store_unmatched: ClassVar[bool] = False
-    bot_id: UUID
     request_id: UUID
     actor_id: str
     emoji: str
@@ -50,21 +62,12 @@ class ReplyReaction(Event):
 
 class Conversational(Event):
     isolated: bool = False
+    subscription_ids: frozenset[UUID] | None = None
     background: ClassVar[bool] = False
 
     @property
-    def isolated_output_type(self) -> type[Schema] | None:
-        return None
-
-    @property
-    def isolated_model_id(self) -> str | None:
-        return None
-
-    @property
-    def workflow_only(self) -> bool:
-        return False
-
-    subscription_ids: frozenset[UUID] | None = None
+    def starts_turn(self) -> bool:
+        return True
 
     @property
     @abstractmethod

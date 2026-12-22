@@ -14,6 +14,10 @@ SubscriptionInstruction = Annotated[
 ]
 
 
+def match_partition(bot_id: UUID, conversation_key: str) -> str:
+    return f"subscription:{bot_id}:{conversation_key}"
+
+
 class SubscriptionOrigin(StrEnum):
     USER = "user"
     BOT = "bot"

@@ -34,6 +34,7 @@ from tanuki.schema.bot import BotMessageCreate
 from tanuki.schema.control import ControlUpdate
 from tanuki.schema.events.base import Event
 from tanuki.schema.events.bot import BotTurnRequested
+from tanuki.schema.events.tanuki import HookFailed
 from tanuki.schema.permission import Decision, PluginGrant
 from tanuki.tools.base import Tool, ToolContext, tool
 from tanuki_protocol.runtime import CALL_ID_META, Assignment, Registration, RuntimeEvent
@@ -237,7 +238,11 @@ async def run(folder: anyio.Path, phase: str) -> None:
             if request is None:
                 raise AssertionError
 
-            await DBOS.get_result_async(workflow_id=f"{request.id}:turns.run_turn")
+            turn = f"{request.id}:turns.run_turn"
+            await DBOS.get_result_async(workflow_id=turn)
+            failure = await tanuki.event_store.find_event(db=db, key=f"{HookFailed.type}:{turn}")
+            if failure is not None:
+                await DBOS.get_result_async(workflow_id=f"{failure.id}:turns.report_failed_turn")
             events = EventSink(db=db, store=tanuki.event_store)
             async with inject(provider=get_bot_conversation, tanuki=tanuki, events=events) as service:
                 detail = await service.read_message(

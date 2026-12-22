@@ -12,9 +12,8 @@ from tanuki.lib.tracing import current_trace_parent
 from tanuki.proto import EventMatchProtocol
 from tanuki.queries import event as records
 from tanuki.schema.events.base import Event
-from tanuki.schema.events.bot import BotTurnRequested
 from tanuki.schema.events.catalog import EventCatalog
-from tanuki.schema.reaction import ArchivedEvent
+from tanuki.schema.reaction import ArchivedEvent, Reaction
 
 PAYLOAD: TypeAdapter[dict[str, JsonValue]] = TypeAdapter(dict[str, JsonValue])
 
@@ -43,13 +42,13 @@ class EventStore:
             )
 
             for reaction in reactions:
-                await self.queue.enqueue(
-                    db=db,
-                    event_id=event.id,
-                    reaction=reaction,
-                    delay=delay,
-                    background=isinstance(event, BotTurnRequested) and event.background,
-                )
+                await self.queue.enqueue(db=db, event_id=event.id, reaction=reaction, delay=delay)
+
+    async def redeliver(self, db: AsyncSession, event_id: UUID, reaction: Reaction, retry_id: UUID) -> None:
+        await self.queue.enqueue(db=db, event_id=event_id, reaction=reaction, delay=None, retry_id=retry_id)
+
+    async def resume(self, workflow_id: str, topic: str, key: str) -> None:
+        await self.queue.signal(workflow_id=workflow_id, topic=topic, key=key)
 
     async def take_archivable(self, db: AsyncSession, before: datetime, limit: int) -> list[ArchivedEvent]:
         archivable = await records.list_archivable_event_records(db=db, before=before, limit=limit)
