@@ -1,0 +1,206 @@
+use proc_macro2::TokenStream;
+use quote::quote;
+use syn::parse::{Parse, ParseStream};
+use syn::{Expr, Ident, ImplItem, ItemImpl, LitBool, LitStr, Token, Type};
+
+use crate::syntax::{is_named, parameters};
+
+#[derive(Default)]
+pub struct Arguments {
+    plugin: Option<LitStr>,
+    grant: Option<Ident>,
+    external_write: Option<bool>,
+}
+
+impl Parse for Arguments {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let mut found = Self::default();
+
+        if input.peek(LitStr) {
+            found.plugin = Some(input.parse()?);
+            input.parse::<Option<Token![,]>>()?;
+        }
+
+        while !input.is_empty() {
+            let key: Ident = input.parse()?;
+            input.parse::<Token![=]>()?;
+
+            if key == "grant" {
+                found.grant = Some(input.parse()?);
+            } else if key == "external_write" {
+                found.external_write = Some(input.parse::<LitBool>()?.value);
+            } else {
+                return Err(syn::Error::new(key.span(), "expected grant or external_write"));
+            }
+
+            input.parse::<Option<Token![,]>>()?;
+        }
+
+        Ok(found)
+    }
+}
+
+struct Declaration {
+    description: Expr,
+    scope: Option<Ident>,
+    level: Option<Ident>,
+    external_write: Option<bool>,
+    requires_workspace: bool,
+}
+
+impl Parse for Declaration {
+    fn parse(input: ParseStream) -> syn::Result<Self> {
+        let mut found = Self {
+            description: input.parse()?,
+            scope: None,
+            level: None,
+            external_write: None,
+            requires_workspace: false,
+        };
+
+        while input.parse::<Option<Token![,]>>()?.is_some() && !input.is_empty() {
+            let key: Ident = input.parse()?;
+
+            if key == "requires_workspace" {
+                found.requires_workspace = true;
+                continue;
+            }
+
+            input.parse::<Token![=]>()?;
+
+            if key == "scope" {
+                found.scope = Some(input.parse()?);
+            } else if key == "level" {
+                found.level = Some(input.parse()?);
+            } else if key == "external_write" {
+                found.external_write = Some(input.parse::<LitBool>()?.value);
+            } else {
+                return Err(syn::Error::new(
+                    key.span(),
+                    "expected scope, level, external_write or requires_workspace",
+                ));
+            }
+        }
+
+        Ok(found)
+    }
+}
+
+pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStream> {
+    let toolset = item.self_ty.clone();
+    let plugin = arguments
+        .plugin
+        .map_or_else(|| quote!(::tanuki::tool::CORE), |name| quote!(#name));
+    let grant = arguments.grant.map_or_else(
+        || quote!(None),
+        |grant| quote!(Some(::tanuki::tool::ToolGrant::#grant)),
+    );
+    let mut specs = Vec::new();
+    let mut calls = Vec::new();
+
+    for entry in &mut item.items {
+        let ImplItem::Fn(method) = entry else { continue };
+        let Some(position) = method
+            .attrs
+            .iter()
+            .position(|attribute| attribute.path().is_ident("tool"))
+        else {
+            continue;
+        };
+
+        let declared: Declaration = method.attrs.remove(position).parse_args()?;
+        let ident = &method.sig.ident;
+        let name = ident.to_string();
+        let types = parameters(method.sig.inputs.iter());
+        let inputs: Vec<&Type> = types
+            .iter()
+            .filter(|kind| !is_named(kind, "ToolContext"))
+            .collect();
+
+        if inputs.len() > 1 {
+            return Err(syn::Error::new_spanned(
+                &method.sig,
+                "a tool takes at most one schema besides &ToolContext",
+            ));
+        }
+
+        let input = inputs
+            .first()
+            .map_or_else(|| quote!(::tanuki::tool::NoInput), |kind| quote!(#kind));
+        let description = declared.description;
+        let scope = declared
+            .scope
+            .unwrap_or_else(|| Ident::new("Always", ident.span()));
+        let level = declared.level.unwrap_or_else(|| Ident::new("Use", ident.span()));
+        let external_write = declared
+            .external_write
+            .or(arguments.external_write)
+            .unwrap_or(true);
+        let requires_workspace = declared.requires_workspace;
+        let values = types.iter().map(|kind| {
+            if is_named(kind, "ToolContext") {
+                quote!(context)
+            } else {
+                quote!(input)
+            }
+        });
+
+        specs.push(quote! {
+            ::tanuki::tool::ToolSpec {
+                name: #name,
+                description: (#description).into(),
+                scope: ::tanuki::tool::ToolScope::#scope,
+                level: ::tanuki::schema::access::BotAccessLevel::#level,
+                external_write: #external_write,
+                requires_workspace: #requires_workspace,
+                input_schema: ::tanuki::schema::json_schema::<#input>(),
+            }
+        });
+        calls.push(quote! {
+            #name => {
+                #[allow(unused_variables)]
+                let input: #input = ::tanuki::schema::parse(arguments)?;
+                ::tanuki::tool::IntoOutput::into_output(self.#ident(#(#values),*).await?)
+            }
+        });
+    }
+
+    Ok(quote! {
+        #item
+
+        impl ::tanuki::tool::DeclaredTools for #toolset {
+            fn declared() -> &'static [::tanuki::tool::ToolSpec] {
+                static SPECS: ::std::sync::LazyLock<Vec<::tanuki::tool::ToolSpec>> =
+                    ::std::sync::LazyLock::new(|| vec![#(#specs),*]);
+                &SPECS
+            }
+        }
+
+        #[::tanuki::async_trait]
+        impl ::tanuki::tool::Toolset for #toolset {
+            fn plugin(&self) -> &'static str {
+                #plugin
+            }
+
+            fn grant(&self) -> Option<::tanuki::tool::ToolGrant> {
+                #grant
+            }
+
+            fn specs(&self) -> &'static [::tanuki::tool::ToolSpec] {
+                <Self as ::tanuki::tool::DeclaredTools>::declared()
+            }
+
+            async fn call(
+                &self,
+                context: &::tanuki::tool::ToolContext,
+                name: &str,
+                arguments: ::tanuki::serde_json::Value,
+            ) -> ::tanuki::Result<::tanuki::tool::ToolOutput> {
+                match name {
+                    #(#calls)*
+                    _ => Err(::tanuki::tool::ToolError::Unknown { name: name.to_owned() }.into()),
+                }
+            }
+        }
+    })
+}
