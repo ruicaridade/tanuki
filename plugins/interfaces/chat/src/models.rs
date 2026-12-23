@@ -1,5 +1,4 @@
 use chrono::{DateTime, Utc};
-use sqlx::types::Json;
 use tanuki::prelude::*;
 use tanuki::protocol::{ActivityEntry, TurnActivity};
 
@@ -57,23 +56,27 @@ pub struct ThreadMessage {
     pub occurred_at: DateTime<Utc>,
     pub text: String,
     pub outcome: Option<String>,
-    pub reply: Option<String>,
+    pub replies: Option<Vec<String>>,
     pub stopped: bool,
-    pub activity: Option<Json<TurnActivity>>,
 }
 
 impl ThreadMessage {
-    pub fn list_item(self) -> ChatMessageListItem {
+    pub fn list_item(self, activity: Option<TurnActivity>) -> ChatMessageListItem {
         ChatMessageListItem {
             id: self.id,
             occurred_at: self.occurred_at,
             text: self.text,
             outcome: self.outcome,
-            reply: self.reply.map(without_marker),
+            reply: self.replies.map(joined),
             stopped: self.stopped,
-            activity: self.activity.map(|activity| activity.0.entries.into_iter().map(readable).collect()),
+            activity: activity.map(|activity| activity.entries.into_iter().map(readable).collect()),
         }
     }
+}
+
+fn joined(replies: Vec<String>) -> String {
+    let said = replies.into_iter().map(without_marker).filter(|reply| !reply.is_empty());
+    said.collect::<Vec<_>>().join("\n\n")
 }
 
 fn readable(entry: ActivityEntry) -> ActivityEntry {

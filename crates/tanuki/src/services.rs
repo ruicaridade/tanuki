@@ -9,6 +9,7 @@ use crate::event::{Occurrence, On};
 use crate::events::{BotTurnCompleted, TurnOutcome, VisibilityNarrowed};
 use crate::hooks::Schedule;
 use crate::models::{Bot, Subscription, User};
+use crate::protocol::TurnActivity;
 use crate::schema::JsonObject;
 use crate::schema::access::{BotAccessLevel, BotGrantListItem};
 use crate::schema::bot::{BotCreate, BotMessageCreate, BotMessageDetail, BotPatch, BotProfilePatch};
@@ -228,6 +229,8 @@ pub trait Approvals: Send + Sync {
 #[async_trait]
 pub trait TurnHistory: Send + Sync {
     async fn find_turn_outcome(&self, origin_event_id: Uuid) -> Result<Option<TurnOutcome>>;
+
+    async fn read_progress(&self, origin_event_id: Uuid) -> Result<TurnActivity>;
 
     async fn find_last_turn(
         &self,

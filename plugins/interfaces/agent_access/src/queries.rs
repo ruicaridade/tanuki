@@ -1,8 +1,6 @@
 use chrono::{DateTime, Utc};
-use sqlx::types::Json;
 use sqlx::{query, query_as, query_scalar};
 use tanuki::prelude::*;
-use tanuki::protocol::TurnActivity;
 
 use crate::models::{AgentToken, TokenOwner};
 
@@ -53,27 +51,21 @@ pub async fn delete_token(db: &Db, user_id: Uuid, token_id: Uuid) -> Result<bool
     Ok(query.execute(db).await?.rows_affected() > 0)
 }
 
-pub async fn find_waiting_request(db: &Db, message_id: Uuid, now: DateTime<Utc>) -> Result<Option<Uuid>> {
+pub async fn find_waiting_request(
+    db: &Db,
+    bot_id: Uuid,
+    message_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<Option<Uuid>> {
     let query = query_scalar!(
         "SELECT events.id FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id
-        WHERE events.type = $2 AND events.causation_id = $1
+        WHERE events.type = $2 AND events.correlation_id = $1 AND events.payload ->> 'bot_id' = $4
             AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > $3
         LIMIT 1",
         message_id,
         BotTurnRequested::NAME,
-        now
+        now,
+        bot_id.to_string()
     );
     Ok(query.fetch_optional(db).await?)
-}
-
-pub async fn find_progress(db: &Db, message_id: Uuid) -> Result<Option<TurnActivity>> {
-    let query = query_scalar!(
-        r#"SELECT turn_activities.activity AS "activity: Json<TurnActivity>"
-        FROM events JOIN turn_activities ON turn_activities.request_id = events.id
-        WHERE events.type = $2 AND events.causation_id = $1
-        LIMIT 1"#,
-        message_id,
-        BotTurnRequested::NAME
-    );
-    Ok(query.fetch_optional(db).await?.map(|activity| activity.0))
 }

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE bot_tasks SET status = 'RUNNING', request_id = $2 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4daaa8b8b1b44b5c88f9fc39229e5def88e3007ca95d781ba2ab5c05769e2e53"
+}

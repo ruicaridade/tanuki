@@ -45,6 +45,7 @@ impl Plugin for McpIntegration {
     fn permissions(&self) -> Vec<ToolPermission> {
         let declared = self.deployment.tools.iter().map(|tool| ToolPermission {
             level: tool.level,
+            read_only: tool.read_only,
             default: tool.default,
             constraints: tool.constraints.clone(),
             enforced: tool.enforced.clone(),

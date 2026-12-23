@@ -46,7 +46,7 @@ impl NoticeHooks {
         notices.remember_home(created.subscription_id, created.occurrence()).await
     }
 
-    #[hook]
+    #[hook(when = |failed| failed.turn.task_id.is_none())]
     async fn report_failed_turn(&self, failed: On<BotTurnFailed>, notices: Dep<dyn Notices>) -> Result {
         let text = format!("Sorry, I couldn't finish that. {}.", failed.reason.trim_end_matches('.'));
         notices.tell_requester(failed.occurrence(), &text, FAILED).await

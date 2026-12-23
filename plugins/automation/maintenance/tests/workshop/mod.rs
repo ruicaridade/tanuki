@@ -133,6 +133,7 @@ impl Workshop {
                 conversation_key,
                 delivery: TurnDelivery::Origin,
                 initiator_user_id: Some(self.admin.id),
+                task_id: None,
             },
             background: false,
             isolated: false,
@@ -140,6 +141,7 @@ impl Workshop {
             actor_id: self.admin.actor_id(),
             memory_actor_id: "private".to_owned(),
             instruction: None,
+            finished_batch_id: None,
         };
         let running = &self.rehearsal.running;
         let scope = Scope::open(running.context.container.clone(), Some(turn.into_occurrence()));

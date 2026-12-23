@@ -11,7 +11,7 @@ pub struct SentryReadTool {
     issues: Arc<SentryIssues>,
 }
 
-#[tools("sentry", external_write = false)]
+#[tools("sentry", read_only)]
 impl SentryReadTool {
     pub fn new(issues: Arc<SentryIssues>) -> Self {
         Self { issues }

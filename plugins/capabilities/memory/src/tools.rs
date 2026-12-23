@@ -19,14 +19,15 @@ impl MemoryTool {
         Self { memory, facts }
     }
 
-    #[tool("Inspect the SQLite tables, columns and relationships available in your memory.")]
+    #[tool("Inspect the SQLite tables, columns and relationships available in your memory.", read_only)]
     async fn describe_memory(&self) -> Result<MemoryDescription> {
         Ok(MemoryDescription::default())
     }
 
     #[tool(
         "Run one read-only SQLite SELECT over your visible messages and reaction history. \
-        Use describe_memory for the schema. Optional filters scope the messages before SQL runs."
+        Use describe_memory for the schema. Optional filters scope the messages before SQL runs.",
+        read_only
     )]
     async fn query_memory(&self, context: &ToolContext, query: MemoryQuery) -> Result<MemoryResult> {
         self.memory.query(context, query).await
@@ -35,7 +36,8 @@ impl MemoryTool {
     #[tool(
         "Search transcripts by keyword or exact emoji name. Returns up to five recent reaction changes \
         per message, and said_by tells a person's words from a bot's. Use read_conversation for \
-        surrounding context. Try fewer words if nothing matches."
+        surrounding context. Try fewer words if nothing matches.",
+        read_only
     )]
     async fn search_memory(
         &self,
@@ -48,7 +50,8 @@ impl MemoryTool {
     #[tool(
         "Read a stretch of one of your past conversations word for word, from a position onwards. \
         Public conversations leave out what tools returned. \
-        Positions start at 0; total says how many messages the conversation has."
+        Positions start at 0; total says how many messages the conversation has.",
+        read_only
     )]
     async fn read_conversation(
         &self,
@@ -60,7 +63,8 @@ impl MemoryTool {
 
     #[tool(
         "Look up what you know about the person you're talking to, such as their preferences, \
-        tone of voice, role or how they like to work."
+        tone of voice, role or how they like to work.",
+        read_only
     )]
     async fn search_user_facts(&self, context: &ToolContext, search: FactSearch) -> Result<Vec<FactDetail>> {
         self.facts.search(context, search).await

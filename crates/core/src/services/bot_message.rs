@@ -1,9 +1,7 @@
 use async_trait::async_trait;
 use tanuki::Result;
 use tanuki::event::{Event, EventSink, On};
-use tanuki::events::{
-    ApiMessageReceived, BotTurnRequested, TURN_OUTCOMES, Turn, TurnDelivery, TurnOutcome, TurnSkipReason,
-};
+use tanuki::events::{ApiMessageReceived, BotTurnRequested, Turn, TurnDelivery, TurnOutcome};
 use tanuki::memory::private_memory_actor;
 use tanuki::models::{Bot, User};
 use tanuki::schema::bot::{BotMessageCreate, BotMessageDetail, BotMessageStatus};
@@ -11,8 +9,8 @@ use tanuki::scope::{Dep, Service};
 use tanuki::services::{BotConversation, TurnHistory};
 use uuid::Uuid;
 
-use crate::queries::event as records;
 use crate::services::control::ControlService;
+use crate::services::task::TaskService;
 use crate::services::{SessionError, TurnHistoryService};
 
 pub const API_MEMORY: &str = "api";
@@ -23,6 +21,7 @@ pub struct BotMessageService {
     events: EventSink,
     history: Dep<TurnHistoryService>,
     control: Dep<ControlService>,
+    tasks: Dep<TaskService>,
 }
 
 impl BotMessageService {
@@ -30,18 +29,6 @@ impl BotMessageService {
         let received = self.events.get_as::<ApiMessageReceived>(message_id).await?;
         let own = received.filter(|received| received.bot_id == bot.id && received.user_id == user.id);
         Ok(own.ok_or(SessionError::MessageNotFound { message_id })?)
-    }
-
-    async fn stop(&self, bot: &Bot, user: &User, request: &On<BotTurnRequested>) -> Result {
-        records::find_event_for_update(self.events.db(), request.id()).await?;
-
-        if self.events.exists_caused(request.id(), &TURN_OUTCOMES).await? {
-            return Ok(());
-        }
-
-        let stopped = request.skipped(TurnSkipReason::Stopped);
-        self.events.emit(stopped.caused_by(request.envelope())).await?;
-        self.control.refuse_waiting(bot, user, request.id()).await
     }
 }
 
@@ -75,6 +62,7 @@ impl BotConversation for BotMessageService {
                 conversation_key,
                 delivery: TurnDelivery::Origin,
                 initiator_user_id: Some(user.id),
+                task_id: None,
             },
             background: false,
             isolated: false,
@@ -82,6 +70,7 @@ impl BotConversation for BotMessageService {
             memory_actor_id: private_memory_actor(&[API_MEMORY, &actor_id]),
             actor_id,
             instruction: None,
+            finished_batch_id: None,
         };
         self.events.emit(requested.caused_by(&received)).await?;
 
@@ -126,8 +115,10 @@ impl BotConversation for BotMessageService {
         let conversation_key = received.conversation_key();
 
         for request in self.history.list_unfinished_turns(bot.id, &conversation_key, None).await? {
-            self.stop(bot, user, &request).await?;
+            self.control.stop_turn(bot, Some(user), &request).await?;
         }
+
+        self.tasks.stop(bot, Some(user), &conversation_key).await?;
 
         self.read_message(bot, message_id, user).await
     }

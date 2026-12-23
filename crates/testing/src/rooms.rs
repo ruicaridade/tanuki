@@ -21,6 +21,7 @@ impl RoomMessageReceived {
                 conversation_key: self.conversation_key(),
                 delivery: TurnDelivery::None,
                 initiator_user_id: None,
+                task_id: None,
             },
             background: false,
             isolated: false,
@@ -28,6 +29,7 @@ impl RoomMessageReceived {
             actor_id: self.actor_id(),
             memory_actor_id: self.memory_actor_id(),
             instruction: None,
+            finished_batch_id: None,
         }
     }
 }

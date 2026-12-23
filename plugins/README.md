@@ -69,7 +69,7 @@ pub struct TallyTool {
     tally: Dep<TallyService>,
 }
 
-#[tools("tally", external_write = false)]
+#[tools("tally", read_only)]
 impl TallyTool {
     #[tool("Say how many turns you have finished.")]
     async fn count_turns(&self, context: &ToolContext) -> Result<TallyDetail> {
@@ -291,6 +291,10 @@ To put files in place before the model starts, set `PluginTurn::prepare` to a fu
 Plugin tools start **denied**. A plugin can request access and suggest a default. Only a bot owner can grant access in **Permissions**. The tab reads the same catalog as Core and shows connected integrations. Replacing a connection, changing its credentials or updating the assignment invalidates its grants. Review and grant the tools again after a change.
 
 Tanuki's own tools, such as the ones `geppetto` builds bots with, are listed under `tanuki` and start **allowed**. An owner can deny them or require approval in the same way. No plugin can be named `tanuki`.
+
+### Marking a tool that only reads
+
+Add `read_only` to a tool that changes nothing, in Tanuki or outside, on its method or for all tools of a `#[tools]` block. For an upstream tool call `ToolPermission::read_only()`, and in `TANUKI_MCP_SERVERS` set `"read_only": true`. The [parallel tasks](../crates/core/README.md#parallel-tasks) of a bot can use only these tools unless its owner lets tasks change things. `external_write = false` says less: such a tool may still change rows in Tanuki.
 
 ### Confirming a tool
 

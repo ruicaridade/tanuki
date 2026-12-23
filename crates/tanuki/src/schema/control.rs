@@ -38,9 +38,13 @@ pub struct ControlUpdate {
 }
 
 fn positive(limit: &Option<Decimal>, (): &()) -> garde::Result {
+    limit.as_ref().map_or(Ok(()), |limit| amount(limit, &()))
+}
+
+fn amount(limit: &Decimal, (): &()) -> garde::Result {
     match limit {
-        Some(limit) if *limit <= Decimal::ZERO => Err(garde::Error::new("must be greater than 0")),
-        Some(limit) if limit.scale() > 8 => Err(garde::Error::new("at most 8 decimal places")),
+        limit if *limit <= Decimal::ZERO => Err(garde::Error::new("must be greater than 0")),
+        limit if limit.scale() > 8 => Err(garde::Error::new("at most 8 decimal places")),
         _ => Ok(()),
     }
 }
@@ -76,6 +80,23 @@ impl ControlUpdate {
             Decision::Allow if self.approval_tools.iter().any(|gated| &**gated == tool) => Decision::Approval,
             decision => decision,
         }
+    }
+}
+
+#[schema]
+pub struct TaskLimits {
+    #[garde(range(min = 1, max = 200))]
+    pub per_request: u16,
+    #[garde(range(min = 1, max = 50))]
+    pub at_once: u16,
+    #[garde(custom(amount))]
+    pub budget_usd: Decimal,
+    pub allow_changes: bool,
+}
+
+impl Default for TaskLimits {
+    fn default() -> Self {
+        Self { per_request: 20, at_once: 5, budget_usd: Decimal::from(5), allow_changes: false }
     }
 }
 

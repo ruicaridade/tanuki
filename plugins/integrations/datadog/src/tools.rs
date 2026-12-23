@@ -20,7 +20,7 @@ pub struct DatadogTool {
     defaults: DatadogBotSettings,
 }
 
-#[tools("datadog", external_write = false)]
+#[tools("datadog", read_only)]
 impl DatadogTool {
     pub fn new(api: DatadogApi, defaults: DatadogBotSettings) -> Self {
         Self { api, defaults }

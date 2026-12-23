@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n            SELECT 1 FROM bot_task_batches AS batch\n            WHERE origin_event_id = $1 AND (\n                finished_at IS NULL\n                OR follow_up_id IS NOT NULL AND NOT EXISTS (\n                    SELECT 1 FROM events\n                    WHERE events.causation_id = batch.follow_up_id AND events.type = ANY($2)\n                )\n            )\n        ) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4ed19d753109006fee7b9a753c6b051878dcb1d9ea454e970737f977237531de"
+}

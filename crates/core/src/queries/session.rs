@@ -52,6 +52,11 @@ pub async fn update_session_actor(db: &Db, context: &ToolContext) -> Result {
     Ok(())
 }
 
+pub async fn delete_session(db: &Db, session_id: &str) -> Result {
+    query!("DELETE FROM bot_sessions WHERE id = $1", session_id).execute(db).await?;
+    Ok(())
+}
+
 pub async fn update_session(db: &Db, session_id: &str, context: &SessionContext) -> Result {
     let query = query!(
         "UPDATE bot_sessions SET context = $2, updated_at = now() WHERE id = $1",

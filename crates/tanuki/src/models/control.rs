@@ -2,7 +2,7 @@ use rust_decimal::Decimal;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use crate::schema::control::ControlUpdate;
+use crate::schema::control::{ControlUpdate, TaskLimits};
 use crate::schema::permission::{PluginGrant, ToolName};
 
 #[derive(Clone, Debug)]
@@ -16,6 +16,7 @@ pub struct BotControl {
     pub approval_tools: Vec<String>,
     pub tool_grants: Json<Vec<PluginGrant>>,
     pub denied_tools: Vec<String>,
+    pub task_limits: Option<Json<TaskLimits>>,
 }
 
 impl BotControl {
@@ -25,6 +26,10 @@ impl BotControl {
 
     pub fn limited(&self) -> bool {
         self.spending_limited() || self.hourly_requests.is_some() || self.daily_requests.is_some()
+    }
+
+    pub fn tasks(&self) -> TaskLimits {
+        self.task_limits.as_ref().map(|limits| limits.0.clone()).unwrap_or_default()
     }
 
     pub fn policy(&self) -> ControlUpdate {

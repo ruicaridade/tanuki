@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT progress.activity AS \"activity: _\", handed_out.tasks AS \"tasks!\",\n            handed_out.finished_tasks AS \"finished_tasks!\", handed_out.waiting AS \"waiting!\"\n        FROM events AS request\n        LEFT JOIN turn_activities AS progress ON progress.request_id = request.id\n        CROSS JOIN LATERAL (\n            SELECT count(*) AS tasks,\n                count(*) FILTER (WHERE status IN ('COMPLETED', 'FAILED')) AS finished_tasks,\n                coalesce(bool_or(batch.finished_at IS NULL), false) AS waiting\n            FROM bot_task_batches AS batch JOIN bot_tasks ON bot_tasks.batch_id = batch.id\n            WHERE batch.request_id = request.id\n        ) AS handed_out\n        WHERE request.correlation_id = $1 AND request.type = $2\n            AND request.payload ->> 'origin_event_id' = $1::uuid::text\n        ORDER BY request.occurred_at, request.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "activity: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "turn_activities",
+            "name": "activity"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "tasks!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "finished_tasks!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "waiting!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "b750735c6cef3ee1d57c770130e04bc65b90311f637e7f7feefef1d5dab07efb"
+}

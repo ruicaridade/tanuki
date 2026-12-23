@@ -14,7 +14,7 @@ pub struct Narration<'a> {
     session: &'a str,
     message: Uuid,
     texts: HashMap<u32, String>,
-    tools: HashMap<u32, ToolStatus>,
+    tools: HashMap<u32, (ToolStatus, String)>,
     latest: String,
     spoken: bool,
 }
@@ -68,7 +68,9 @@ impl<'a> Narration<'a> {
     }
 
     fn follow_tool(&mut self, id: u32, tool: &str, detail: Option<String>, status: ToolStatus) -> Result<()> {
-        let known = self.tools.insert(id, status);
+        let name = tool.replace('_', " ");
+        let title = detail.map_or_else(|| name.clone(), |detail| format!("{name}: {detail}"));
+        let known = self.tools.insert(id, (status, title.clone()));
         let tool_call_id = format!("{}-{id}", self.message);
         let progress = match status {
             ToolStatus::Running => "in_progress",
@@ -77,13 +79,9 @@ impl<'a> Narration<'a> {
         };
 
         match known {
-            Some(known) if known == status => Ok(()),
-            Some(_) => self.update(Update::ToolProgress { tool_call_id, status: progress }),
-            None => {
-                let name = tool.replace('_', " ");
-                let title = detail.map_or_else(|| name.clone(), |detail| format!("{name}: {detail}"));
-                self.update(Update::Tool { tool_call_id, title, kind: "other", status: progress })
-            }
+            Some(known) if known == (status, title.clone()) => Ok(()),
+            Some(_) => self.update(Update::ToolProgress { tool_call_id, title, status: progress }),
+            None => self.update(Update::Tool { tool_call_id, title, kind: "other", status: progress }),
         }
     }
 

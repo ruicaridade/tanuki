@@ -74,9 +74,26 @@ Core closes a connection that takes over 100 seconds to send a request's headers
 
 An owner's own limits always win over the defaults. A model without a known price counts towards the request limit, and stops the bot only when its owner set a limit in dollars. Workers that don't report each model request aren't covered by the defaults.
 
+### Parallel tasks
+
+A bot can split a large job with its `start_tasks` tool. Each task is a turn of the same bot in a fresh session, so it waits for a worker, survives a restart and counts towards the bot's limits like any other turn. The bot's own turn ends once the tasks have started. When all of them have ended, Core starts another turn in the same conversation with the results, and that turn's reply answers the person.
+
+An owner sets the limits on the bot's Permissions tab, or through `PUT /bots/{name}/controls/tasks`:
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `per_request` | 20 | The tasks a bot can start for one request, up to 200. |
+| `at_once` | 5 | The tasks of this bot that run at the same time, up to 50. Each one needs a free worker, so start more workers before raising it. |
+| `budget_usd` | 5 | The dollars that the tasks of one request can cost. Once they are spent, running tasks finish and no more start. A model without a known price counts as nothing, and so does a task that failed without reporting its usage. |
+| `allow_changes` | `false` | Whether tasks can use tools that change something. |
+
+Unless changes are allowed, a task gets only the allowed plugin tools marked `read_only`. It never gets Core's own tools, so it can't start tasks, and it can't use the `subagent` tool. Its shell and file tools work in its own workspace. A bot can start tasks up to 3 times for one request, and the limits count all of them together. It can do so only where its reply is posted, so workflow steps and schedules can't. Deny `start_tasks` in the bot's permissions to turn this off, or set it to ask for approval.
+
+Stopping a message stops its tasks too. In a chat app, ask the bot to stop them.
+
 ### Retention
 
-Every hour Core deletes the execution records of hooks that finished more than 7 days ago. It also drops hook failures that nobody retried or resolved for 90 days, and the deduplication keys of events that were [archived](../../plugins/infrastructure/archive/README.md) and are older than 90 days. The events themselves stay until they are archived.
+Every hour Core deletes the execution records of hooks that finished more than 7 days ago. It also drops tasks that ended more than 90 days ago, hook failures that nobody retried or resolved for 90 days, and the deduplication keys of events that were [archived](../../plugins/infrastructure/archive/README.md) and are older than 90 days. The events themselves stay until they are archived.
 
 ## Move from the Python release
 

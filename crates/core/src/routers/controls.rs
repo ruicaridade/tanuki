@@ -6,7 +6,7 @@ use tanuki::http::{
 };
 use tanuki::prelude::*;
 use tanuki::schema::JsonObject;
-use tanuki::schema::control::{ApprovalDetail, ApprovalUpdate, ControlUpdate};
+use tanuki::schema::control::{ApprovalDetail, ApprovalUpdate, ControlUpdate, TaskLimits};
 use tanuki::schema::parse;
 use tanuki::schema::permission::{PermissionDetail, PermissionUpdate};
 
@@ -19,6 +19,7 @@ struct SentControls(#[garde(skip)] JsonObject);
 pub fn router() -> OpenApiRouter {
     OpenApiRouter::new()
         .routes(routes!(controls, change_controls))
+        .routes(routes!(task_limits, change_task_limits))
         .routes(routes!(permissions))
         .routes(routes!(change_permission))
         .routes(routes!(approvals))
@@ -59,6 +60,41 @@ async fn change_controls(
     let policy = control.change(&bot, &user, parse(sent.into())?, grants_sent).await?;
     db.commit().await?;
     Ok(Json(policy))
+}
+
+#[utoipa::path(
+    get,
+    path = "/bots/{name}/controls/tasks",
+    tag = "bots",
+    params(("name" = String, Path)),
+    responses((status = OK, body = TaskLimits), (status = UNAUTHORIZED, body = ErrorDetail))
+)]
+async fn task_limits(bot: OwnedBot, control: Dep<ControlService>) -> Result<Json<TaskLimits>> {
+    Ok(Json(control.read_task_limits(&bot).await?))
+}
+
+#[utoipa::path(
+    put,
+    path = "/bots/{name}/controls/tasks",
+    tag = "bots",
+    params(("name" = String, Path)),
+    request_body = TaskLimits,
+    responses(
+        (status = OK, body = TaskLimits),
+        (status = UNAUTHORIZED, body = ErrorDetail),
+        (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
+    )
+)]
+async fn change_task_limits(
+    bot: OwnedBot,
+    user: CurrentUser,
+    control: Dep<ControlService>,
+    db: Db,
+    Json(limits): Json<TaskLimits>,
+) -> Result<Json<TaskLimits>> {
+    let limits = control.change_task_limits(&bot, &user, limits).await?;
+    db.commit().await?;
+    Ok(Json(limits))
 }
 
 #[utoipa::path(

@@ -51,6 +51,15 @@ impl TurnActivity {
 }
 
 impl ActivityEntry {
+    pub fn shifted(self, by: u32) -> Self {
+        match self {
+            Self::Text { id, text } => Self::Text { id: id.saturating_add(by), text },
+            Self::Tool { id, tool, detail, status } => {
+                Self::Tool { id: id.saturating_add(by), tool, detail, status }
+            }
+        }
+    }
+
     fn bounded(self) -> Self {
         match self {
             Self::Text { id, text } => Self::Text { id, text: shortened(&text, TEXT) },

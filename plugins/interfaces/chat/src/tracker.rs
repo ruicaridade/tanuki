@@ -27,7 +27,7 @@ impl ThreadTracker {
     }
 
     pub async fn finish(&self, turn: &Turn, outcome: &TurnOutcome, at: DateTime<Utc>) -> Result {
-        let (Some((user_id, thread_id)), Some(status)) = (thread_of(turn), status_after(outcome)) else {
+        let (Some((user_id, thread_id)), Some(_)) = (thread_of(turn), status_after(outcome)) else {
             return Ok(());
         };
         let found = queries::find_thread_for_update(&self.db, user_id, turn.bot_id, thread_id).await?;
@@ -38,6 +38,11 @@ impl ThreadTracker {
         if !self.answers_latest(turn, &known).await? {
             return Ok(());
         }
+
+        let latest = self.history.find_turn_outcome(turn.origin_event_id).await?;
+        let Some(status) = latest.as_ref().and_then(status_after) else {
+            return Ok(());
+        };
 
         let thread = ChatThread { status, updated_at: at, ..known };
         queries::update_thread(&self.db, &thread).await?;

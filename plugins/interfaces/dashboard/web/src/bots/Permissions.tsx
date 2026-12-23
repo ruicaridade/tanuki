@@ -9,6 +9,7 @@ import { botPath, client, dateTime, label, request, type Bot } from '../api'
 import { Notice } from '../ui/Notice'
 import { SelectField } from '../ui/SelectField'
 import { ListSkeleton } from '../ui/Loading'
+import { TaskLimits } from './TaskLimits'
 
 const choices = { allow: 'Allow', approval: 'Ask for approval', deny: 'Deny' }
 type Decision = keyof typeof choices
@@ -196,6 +197,7 @@ export const Permissions = ({ bot }: { bot: Bot }) => {
   return (
     <div className="grid gap-4">
       <Approvals bot={bot} />
+      <TaskLimits bot={bot} />
       <div>
         <h3 className="font-semibold">Tool permissions</h3>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">

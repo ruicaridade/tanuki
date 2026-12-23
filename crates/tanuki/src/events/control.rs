@@ -2,13 +2,20 @@ use uuid::Uuid;
 
 use crate::event::{Event, event};
 use crate::events::BotEvent;
-use crate::schema::control::ControlUpdate;
+use crate::schema::control::{ControlUpdate, TaskLimits};
 
 #[event("bot.control.updated", is(BotEvent))]
 pub struct ControlUpdated {
     pub bot_id: Uuid,
     pub user_id: Uuid,
     pub policy: ControlUpdate,
+}
+
+#[event("bot.task_limits.updated", is(BotEvent))]
+pub struct TaskLimitsUpdated {
+    pub bot_id: Uuid,
+    pub user_id: Uuid,
+    pub limits: TaskLimits,
 }
 
 #[event("bot.operation.blocked", is(BotEvent))]

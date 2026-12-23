@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::error::{Failure, Result};
 use crate::event::{EventSink, Occurrence};
+use crate::events::{BotTurnRequested, TurnDelivery};
 use crate::models::Bot;
 use crate::schema::access::BotAccessLevel;
 use crate::schema::permission::ToolPermission;
@@ -31,6 +32,7 @@ pub enum ToolScope {
     Event,
     Origin,
     Connected,
+    Reply,
 }
 
 #[derive(Debug, thiserror::Error, Failure)]
@@ -49,6 +51,7 @@ pub struct ToolSpec {
     pub scope: ToolScope,
     pub level: BotAccessLevel,
     pub external_write: bool,
+    pub read_only: bool,
     pub confirm: bool,
     pub requires_workspace: bool,
     pub input_schema: Value,
@@ -59,6 +62,7 @@ impl ToolSpec {
     pub fn permission(&self) -> ToolPermission {
         ToolPermission {
             external_write: self.external_write,
+            read_only: self.read_only,
             confirm: self.confirm,
             ..ToolPermission::new(self.name, self.description.clone()).level(self.level)
         }
@@ -70,6 +74,7 @@ impl ToolSpec {
             ToolScope::Event => context.origin.is_some(),
             ToolScope::Origin => context.origin_plugin.as_deref() == Some(plugin),
             ToolScope::Connected => context.connected.contains(plugin),
+            ToolScope::Reply => context.replies(),
         };
 
         in_scope && (!self.requires_workspace || context.workspace.is_some())
@@ -178,6 +183,11 @@ impl ToolContext {
             Some(workspace) => Ok(&**workspace),
             None => Err(WorkspaceError::Missing.into()),
         }
+    }
+
+    pub fn replies(&self) -> bool {
+        let request = self.events.cause().and_then(|cause| cause.on::<BotTurnRequested>());
+        request.is_some_and(|request| request.turn.delivery == TurnDelivery::Origin)
     }
 
     pub fn speaker_user_id(&self) -> Option<Uuid> {

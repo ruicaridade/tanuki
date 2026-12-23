@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, bot_id, title, archived, status AS \"status: _\", last_message_id, updated_at,\n            status = 'WORKING' AND EXISTS (\n                SELECT 1 FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id\n                WHERE events.type = $6 AND events.causation_id = chat_threads.last_message_id\n                    AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > now()\n            ) AS \"awaiting_approval!\"\n        FROM chat_threads\n        WHERE user_id = $1 AND bot_id = ANY($2) AND archived = $3\n            AND ($4::uuid IS NULL OR last_message_id < $4)\n            AND strpos(lower(title), lower($5)) > 0\n        ORDER BY last_message_id DESC LIMIT $7",
+  "query": "SELECT id, user_id, bot_id, title, archived, status AS \"status: _\", last_message_id, updated_at,\n            status = 'WORKING' AND EXISTS (\n                SELECT 1 FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id\n                WHERE events.type = $4 AND events.correlation_id = chat_threads.last_message_id\n                    AND events.payload ->> 'bot_id' = chat_threads.bot_id::text\n                    AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > now()\n            ) AS \"awaiting_approval!\"\n        FROM chat_threads WHERE user_id = $1 AND bot_id = $2 AND id = $3",
   "describe": {
     "columns": [
       {
@@ -101,12 +101,9 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "UuidArray",
-        "Bool",
         "Uuid",
-        "Text",
-        "Text",
-        "Int8"
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
@@ -121,5 +118,5 @@
       null
     ]
   },
-  "hash": "dc016baa3142101c9f3c7b4046d8475d4eda465c7e324159d4194ae957659dba"
+  "hash": "145da84868ced63a87993a79a9b58b3a8d5872c4f7ec9628c1fe4c142bb646b4"
 }

@@ -31,7 +31,7 @@ impl OutcomeTool {
         self.outcomes.record(context, draft).await
     }
 
-    #[tool("Find visible expectations with their ten latest observations by subject or ID.")]
+    #[tool("Find visible expectations with their ten latest observations by subject or ID.", read_only)]
     async fn search_outcomes(
         &self,
         context: &ToolContext,

@@ -2,14 +2,14 @@ use std::collections::HashMap;
 
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
-use tanuki::schema::control::{ApprovalDetail, ControlUpdate};
+use tanuki::schema::control::{ApprovalDetail, ControlUpdate, TaskLimits};
 use tanuki::schema::permission::{Decision, PermissionDetail, PermissionUpdate, PluginGrant};
 use tanuki::schema::validate;
 use tanuki::services::{Access, Approvals};
 use tanuki::tool::CORE;
 
 use crate::models::Approval;
-use crate::queries::{connection as connections, control as queries};
+use crate::queries::{connection as connections, control as queries, event as records};
 use crate::tools;
 
 #[derive(Debug, thiserror::Error, Failure)]
@@ -76,6 +76,19 @@ impl ControlService {
         let policy = ControlUpdate { tool_grants: held.tool_grants, ..policy };
         self.save(bot, user, &policy).await?;
         Ok(policy)
+    }
+
+    pub async fn read_task_limits(&self, bot: &Bot) -> Result<TaskLimits> {
+        let held = queries::find_control(&self.db, bot.id).await?;
+        Ok(held.map(|control| control.tasks()).unwrap_or_default())
+    }
+
+    pub async fn change_task_limits(&self, bot: &Bot, user: &User, limits: TaskLimits) -> Result<TaskLimits> {
+        queries::create_control(&self.db, bot.id).await?;
+        queries::update_task_limits(&self.db, bot.id, &limits).await?;
+        let updated = TaskLimitsUpdated { bot_id: bot.id, user_id: user.id, limits: limits.clone() };
+        self.events.emit(updated).await?;
+        Ok(limits)
     }
 
     pub async fn permissions(&self, bot: &Bot) -> Result<Vec<PermissionDetail>> {
@@ -172,7 +185,23 @@ impl ControlService {
         self.settle(bot, user, approval_id, approved).await
     }
 
-    pub async fn refuse_waiting(&self, bot: &Bot, user: &User, request_id: Uuid) -> Result {
+    pub async fn stop_turn(&self, bot: &Bot, user: Option<&User>, request: &On<BotTurnRequested>) -> Result {
+        records::find_event_for_update(&self.db, request.id()).await?;
+
+        if self.events.exists_caused(request.id(), &TURN_OUTCOMES).await? {
+            return Ok(());
+        }
+
+        let stopped = request.skipped(TurnSkipReason::Stopped);
+        self.events.emit(stopped.caused_by(request.envelope())).await?;
+
+        match user {
+            Some(user) => self.refuse_waiting(bot, user, request.id()).await,
+            None => Ok(()),
+        }
+    }
+
+    async fn refuse_waiting(&self, bot: &Bot, user: &User, request_id: Uuid) -> Result {
         for pending in queries::list_pending_approvals(&self.db, bot.id, utc_now()).await? {
             if pending.request_id == request_id {
                 self.settle(bot, user, pending.id, false).await?;

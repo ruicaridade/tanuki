@@ -2,13 +2,14 @@ use serde_json::json;
 use tanuki::Result;
 use tanuki::context::Context;
 use tanuki::event::Occurrence;
-use tanuki::events::{ApiMessageReceived, BotTurnRequested, Conversational, TurnDelivery};
+use tanuki::events::{ApiMessageReceived, BotTaskRequested, BotTurnRequested, Conversational, TurnDelivery};
 use tanuki::models::Bot;
 use tanuki::schema::turn::{SILENT_REPLY, TurnInput};
 use tanuki::scope::{Dep, Scope, Service};
 
 use crate::prompts::PROMPTS;
 use crate::services::TurnError;
+use crate::services::task::TaskService;
 
 const PLUGIN_MISSING: &str = "the plugin that started this turn is gone";
 
@@ -16,6 +17,7 @@ const PLUGIN_MISSING: &str = "the plugin that started this turn is gone";
 pub struct TurnInputService {
     scope: Scope,
     context: Dep<Context>,
+    tasks: Dep<TaskService>,
 }
 
 impl TurnInputService {
@@ -25,6 +27,27 @@ impl TurnInputService {
         origin: &Occurrence,
         bot: &Bot,
     ) -> Result<Option<TurnInput>> {
+        let input = self.read(request, origin, bot).await?;
+
+        match (input, request.finished_batch_id) {
+            (Some(input), Some(batch_id)) => {
+                Ok(Some(TurnInput { text: self.tasks.report(batch_id).await?, steerable: false, ..input }))
+            }
+            (input, _) => Ok(input),
+        }
+    }
+
+    async fn read(
+        &self,
+        request: &BotTurnRequested,
+        origin: &Occurrence,
+        bot: &Bot,
+    ) -> Result<Option<TurnInput>> {
+        if let Some(task) = origin.on::<BotTaskRequested>() {
+            let context = self.tasks.introduce(bot.id).await?;
+            return Ok(Some(TurnInput { steerable: false, ..TurnInput::new(context, task.text.clone()) }));
+        }
+
         if let Some(message) = origin.on::<ApiMessageReceived>() {
             return Ok(Some(TurnInput::new("", message.text.clone())));
         }

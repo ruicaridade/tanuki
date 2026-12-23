@@ -173,7 +173,7 @@ pub enum Update {
     #[serde(rename = "tool_call")]
     Tool { tool_call_id: String, title: String, kind: &'static str, status: &'static str },
     #[serde(rename = "tool_call_update")]
-    ToolProgress { tool_call_id: String, status: &'static str },
+    ToolProgress { tool_call_id: String, title: String, status: &'static str },
 }
 
 #[derive(Serialize)]

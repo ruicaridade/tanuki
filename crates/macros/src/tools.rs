@@ -10,6 +10,7 @@ pub struct Arguments {
     plugin: Option<LitStr>,
     grant: Option<Ident>,
     external_write: Option<bool>,
+    read_only: bool,
 }
 
 impl Parse for Arguments {
@@ -23,6 +24,13 @@ impl Parse for Arguments {
 
         while !input.is_empty() {
             let key: Ident = input.parse()?;
+
+            if key == "read_only" {
+                found.read_only = true;
+                input.parse::<Option<Token![,]>>()?;
+                continue;
+            }
+
             input.parse::<Token![=]>()?;
 
             if key == "grant" {
@@ -30,7 +38,7 @@ impl Parse for Arguments {
             } else if key == "external_write" {
                 found.external_write = Some(input.parse::<LitBool>()?.value);
             } else {
-                return Err(syn::Error::new(key.span(), "expected grant or external_write"));
+                return Err(syn::Error::new(key.span(), "expected grant, external_write or read_only"));
             }
 
             input.parse::<Option<Token![,]>>()?;
@@ -45,6 +53,7 @@ struct Declaration {
     scope: Option<Ident>,
     level: Option<Ident>,
     external_write: Option<bool>,
+    read_only: bool,
     confirm: bool,
     requires_workspace: bool,
 }
@@ -56,6 +65,7 @@ impl Parse for Declaration {
             scope: None,
             level: None,
             external_write: None,
+            read_only: false,
             confirm: false,
             requires_workspace: false,
         };
@@ -65,6 +75,11 @@ impl Parse for Declaration {
 
             if key == "requires_workspace" {
                 found.requires_workspace = true;
+                continue;
+            }
+
+            if key == "read_only" {
+                found.read_only = true;
                 continue;
             }
 
@@ -84,7 +99,7 @@ impl Parse for Declaration {
             } else {
                 return Err(syn::Error::new(
                     key.span(),
-                    "expected scope, level, external_write, confirm or requires_workspace",
+                    "expected scope, level, external_write, read_only, confirm or requires_workspace",
                 ));
             }
         }
@@ -129,7 +144,9 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
         let description = declared.description;
         let scope = declared.scope.unwrap_or_else(|| Ident::new("Always", ident.span()));
         let level = declared.level.unwrap_or_else(|| Ident::new("Use", ident.span()));
-        let external_write = declared.external_write.or(arguments.external_write).unwrap_or(true);
+        let read_only = declared.read_only || (arguments.read_only && declared.external_write.is_none());
+        let external_write =
+            !read_only && declared.external_write.or(arguments.external_write).unwrap_or(true);
         let confirm = declared.confirm;
         let requires_workspace = declared.requires_workspace;
         let values = types
@@ -143,6 +160,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
                 scope: ::tanuki::tool::ToolScope::#scope,
                 level: ::tanuki::schema::access::BotAccessLevel::#level,
                 external_write: #external_write,
+                read_only: #read_only,
                 confirm: #confirm,
                 requires_workspace: #requires_workspace,
                 input_schema: ::tanuki::schema::json_schema::<#input>(),

@@ -6,7 +6,7 @@ use tanuki::hooks::{Owner, Schedule};
 use tanuki::prelude::*;
 
 use crate::engine::store::unexpected;
-use crate::queries::{activity, control, event as records};
+use crate::queries::{activity, control, event as records, task as tasks};
 
 const NAME: &str = "tanuki.retention";
 const HOURLY: &str = "0 30 * * * *";
@@ -67,6 +67,7 @@ impl RetentionHooks {
 
         let before = now - RECORDS;
         activity::delete_turn_activities(&db, before).await?;
+        tasks::delete_finished_batches(&db, before).await?;
         records::delete_abandoned_failures(&db, before).await?;
         records::delete_spent_event_keys(&db, before).await
     }
