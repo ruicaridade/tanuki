@@ -7,6 +7,7 @@ image:
 imagePullSecrets: []
 
 port: 7434
+healthPort: 7435
 
 existingSecret: ""
 

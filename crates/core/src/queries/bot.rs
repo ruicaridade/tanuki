@@ -31,12 +31,17 @@ pub async fn exists_bot_for_update(db: &Db, bot_id: Uuid) -> Result<bool> {
     Ok(query.fetch_optional(db).await?.is_some())
 }
 
-pub async fn create_bot(db: &Db, definition: &BotDefinition, builtin: bool) -> Result<Bot> {
+pub async fn count_created_bots(db: &Db, user_id: Uuid) -> Result<i64> {
+    let query = query_scalar!(r#"SELECT count(*) AS "count!" FROM bots WHERE created_by = $1"#, user_id);
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn create_bot(db: &Db, definition: &BotDefinition, created_by: Option<Uuid>) -> Result<Bot> {
     let query = query_as!(
         Bot,
         r#"INSERT INTO bots
-            (id, name, display_name, description, soul, model_id, tools, config, avatar, builtin)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+            (id, name, display_name, description, soul, model_id, tools, config, avatar, builtin, created_by)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         RETURNING id, name, display_name, description, soul, model_id,
             tools AS "tools: _", config AS "config: _", avatar AS "avatar: _",
             builtin, created_at, updated_at"#,
@@ -49,7 +54,8 @@ pub async fn create_bot(db: &Db, definition: &BotDefinition, builtin: bool) -> R
         Json(&definition.tools) as _,
         Json(&definition.config) as _,
         Json(&definition.avatar) as _,
-        builtin
+        created_by.is_none(),
+        created_by
     );
     Ok(query.fetch_one(db).await?)
 }

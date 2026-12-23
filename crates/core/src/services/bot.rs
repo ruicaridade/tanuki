@@ -5,7 +5,7 @@ use tanuki::services::{Access, Bots, Identities};
 
 use crate::builtins::{BUILTIN_BOTS, BuiltinBot};
 use crate::queries::bot::{self as queries, BotDefinition};
-use crate::queries::{access as grants, user as users};
+use crate::queries::user as users;
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum BotError {
@@ -94,7 +94,7 @@ impl Bots for BotService {
             avatar: draft.avatar.unwrap_or_else(|| avatars::default_for(&name)),
             name,
         };
-        let bot = self.save_new(&definition, false).await?;
+        let bot = self.save_new(&definition, Some(owner_id)).await?;
         self.access.grant_owner(&bot, owner_id).await?;
         Ok(bot)
     }
@@ -151,14 +151,14 @@ impl BotService {
         let definition = builtin.definition(&models.default_model_id);
 
         match queries::find_bot(&self.db, builtin.name).await? {
-            None => self.save_new(&definition, true).await.map(drop),
+            None => self.save_new(&definition, None).await.map(drop),
             Some(bot) if models.entries().is_empty() || self::definition(&bot) == definition => Ok(()),
             Some(bot) => self.save(&bot, &definition).await.map(drop),
         }
     }
 
-    async fn save_new(&self, definition: &BotDefinition, builtin: bool) -> Result<Bot> {
-        let bot = queries::create_bot(&self.db, definition, builtin).await?;
+    async fn save_new(&self, definition: &BotDefinition, created_by: Option<Uuid>) -> Result<Bot> {
+        let bot = queries::create_bot(&self.db, definition, created_by).await?;
         self.events.emit(BotCreated { bot_id: bot.id, name: bot.name.clone() }).await?;
         self.announce_avatar(&bot).await?;
         Ok(bot)
@@ -207,7 +207,7 @@ impl BotService {
         users::get_user_for_update(&self.db, user_id).await?;
 
         let limit = self.context.settings.bots_per_person;
-        let made = grants::count_self_granted_bots(&self.db, user_id).await?;
+        let made = queries::count_created_bots(&self.db, user_id).await?;
 
         if made >= limit.into() {
             return Err(BotError::TooMany { limit }.into());

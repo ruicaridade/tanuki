@@ -18,15 +18,6 @@ pub async fn find_bot_level(db: &Db, bot_id: Uuid, user_id: Uuid) -> Result<Opti
     Ok(query.fetch_optional(db).await?)
 }
 
-pub async fn count_self_granted_bots(db: &Db, user_id: Uuid) -> Result<i64> {
-    let query = query_scalar!(
-        r#"SELECT count(*) AS "count!" FROM bot_grants
-        WHERE user_id = $1 AND granted_by = $1 AND level = 'OWNER'"#,
-        user_id
-    );
-    Ok(query.fetch_one(db).await?)
-}
-
 pub async fn list_bot_levels(db: &Db, user_id: Uuid) -> Result<Vec<BotLevel>> {
     let query = query_as!(
         BotLevel,

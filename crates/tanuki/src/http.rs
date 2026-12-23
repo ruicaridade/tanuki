@@ -1,5 +1,6 @@
 use std::ops::Deref;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::{Body, HttpBody};
 use axum::extract::rejection::{BytesRejection, PathRejection, QueryRejection};
@@ -12,6 +13,7 @@ use garde::Validate;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use tokio::time::timeout;
 use utoipa::ToSchema;
 
 use crate::context::Context;
@@ -28,6 +30,8 @@ use crate::services::{Access, Bots, Identities};
 pub use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header};
 pub use utoipa_axum::router::OpenApiRouter;
 pub use utoipa_axum::routes;
+
+const BODY_DEADLINE: Duration = Duration::from_secs(30);
 
 pub struct CoreRoutes(pub Router);
 
@@ -132,7 +136,12 @@ where
     type Rejection = Error;
 
     async fn from_request(request: Request, state: &S) -> Result<Self> {
-        let body = Bytes::from_request(request, state).await?;
+        if let Some(scope) = request.extensions().get::<Scope>() {
+            scope.db().commit().await?;
+        }
+
+        let body = timeout(BODY_DEADLINE, Bytes::from_request(request, state)).await;
+        let body = body.map_err(|_| RequestError::BodyInterrupted)??;
         let value = serde_json::from_slice(&body)
             .map_err(|error| RequestError::Malformed(format!("the body isn't valid JSON: {error}")))?;
         Ok(Self(parse(value)?))
@@ -140,6 +149,14 @@ where
 }
 
 pub async fn read_body(body: Body, limit: usize) -> Result<Bytes> {
+    read_body_within(body, limit, BODY_DEADLINE).await
+}
+
+pub async fn read_body_within(body: Body, limit: usize, deadline: Duration) -> Result<Bytes> {
+    timeout(deadline, collect(body, limit)).await.map_err(|_| RequestError::BodyInterrupted)?
+}
+
+async fn collect(body: Body, limit: usize) -> Result<Bytes> {
     let announced = usize::try_from(body.size_hint().lower()).unwrap_or(usize::MAX);
 
     if announced > limit {

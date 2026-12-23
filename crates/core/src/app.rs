@@ -1,3 +1,4 @@
+use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -25,6 +26,8 @@ use tanuki::settings::Settings;
 use tanuki::skills::{GlobalSkills, SkillDirectory};
 use tanuki::tracing::info;
 use tokio::net::TcpListener;
+use tokio::sync::watch;
+use tokio::task::JoinSet;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::normalize_path::NormalizePath;
 use tower_http::timeout::RequestBodyTimeoutLayer;
@@ -43,6 +46,7 @@ const BODY_LIMIT: usize = 1024 * 1024;
 const BODY_TIMEOUT: Duration = Duration::from_secs(30);
 const DOCS_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
     img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const PROBE_CONNECTIONS: NonZeroU32 = NonZeroU32::new(64).expect("64 is not zero");
 const QUEUES: u32 = 3;
 const SPARE_CONNECTIONS: u32 = 10;
 
@@ -98,20 +102,25 @@ impl Tanuki {
         let listener = TcpListener::bind((settings.host.as_str(), settings.port)).await?;
         info!(address = %listener.local_addr()?, version = running.context.version, "tanuki listening");
 
-        let (stop, stopped) = tokio::sync::oneshot::channel();
-        let serving = tokio::spawn(server::serve(
-            listener,
-            running.router.clone(),
-            settings.connection_limit,
-            async move {
-                let _ = stopped.await;
-            },
-        ));
+        let (stop, stopped) = watch::channel(false);
+        let mut serving = JoinSet::new();
+        let stopping = |mut stopped: watch::Receiver<bool>| async move {
+            let _ = stopped.wait_for(|stopped| *stopped).await;
+        };
+
+        if let Some(port) = settings.health_port {
+            let listener = TcpListener::bind((settings.host.as_str(), port)).await?;
+            let probes = probes(&running.context);
+            serving.spawn(server::serve(listener, probes, PROBE_CONNECTIONS, stopping(stopped.clone())));
+        }
+
+        let router = running.router.clone();
+        serving.spawn(server::serve(listener, router, settings.connection_limit, stopping(stopped)));
 
         let shutdown = Shutdown::requested(&running.context.registry).await?;
-        let _ = stop.send(());
+        let _ = stop.send(true);
         running.stop(shutdown).await;
-        serving.abort();
+        serving.abort_all();
         Ok(())
     }
 
@@ -238,6 +247,11 @@ fn router(context: &Arc<Context>) -> Router {
         .layer(CatchPanicLayer::custom(answer_panic))
         .layer(map_response(edge::protect))
         .layer(from_fn(log_access))
+}
+
+fn probes(context: &Arc<Context>) -> Router {
+    let router: Router = routers::probes().into();
+    router.layer(from_fn_with_state(context.container.clone(), open_scope))
 }
 
 fn docs(api: OpenApi) -> Router {

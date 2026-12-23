@@ -54,6 +54,8 @@ spec:
           ports:
             - name: http
               containerPort: {{ .Values.port }}
+            - name: health
+              containerPort: {{ .Values.healthPort }}
           env:
             {{- include "tanuki.environment" . | nindent 12 }}
           {{- with .Values.envFrom }}
@@ -63,17 +65,17 @@ spec:
           startupProbe:
             httpGet:
               path: /startupz
-              port: http
+              port: health
             {{- toYaml .Values.probes.startup | nindent 12 }}
           livenessProbe:
             httpGet:
               path: /livez
-              port: http
+              port: health
             {{- toYaml .Values.probes.liveness | nindent 12 }}
           readinessProbe:
             httpGet:
               path: /readyz
-              port: http
+              port: health
             {{- toYaml .Values.probes.readiness | nindent 12 }}
           lifecycle:
             preStop:

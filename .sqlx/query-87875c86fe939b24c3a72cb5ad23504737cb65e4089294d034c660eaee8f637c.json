@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH changed AS (\n            UPDATE identities SET email = $4\n            WHERE plugin = $1 AND external_id = $2 AND email = $3\n                AND NOT EXISTS (SELECT FROM users WHERE email = $4)\n            RETURNING user_id\n        )\n        UPDATE users SET email = $4 FROM changed WHERE users.id = changed.user_id AND users.email = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "87875c86fe939b24c3a72cb5ad23504737cb65e4089294d034c660eaee8f637c"
+}

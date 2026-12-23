@@ -6,13 +6,14 @@ use tanuki::hooks::{Owner, Schedule};
 use tanuki::prelude::*;
 
 use crate::engine::store::unexpected;
-use crate::queries::event as records;
+use crate::queries::{control, event as records};
 
 const NAME: &str = "tanuki.retention";
 const HOURLY: &str = "0 30 * * * *";
 
 const FINISHED_WORKFLOWS: TimeDelta = TimeDelta::days(7);
 const RECORDS: TimeDelta = TimeDelta::days(90);
+const CHARGES: TimeDelta = TimeDelta::days(1);
 
 const BATCH: i64 = 500;
 const BATCHES: usize = 40;
@@ -61,7 +62,10 @@ impl RetentionHooks {
 
     #[hook(when = |schedule| schedule.name == NAME, partition = |_| NAME.to_owned())]
     async fn prune_records(&self, _schedule: On<ScheduleFired>, db: Db) -> Result {
-        let before = utc_now() - RECORDS;
+        let now = utc_now();
+        control::delete_charges(&db, now - CHARGES).await?;
+
+        let before = now - RECORDS;
         records::delete_abandoned_failures(&db, before).await?;
         records::delete_spent_event_keys(&db, before).await
     }

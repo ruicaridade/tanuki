@@ -69,6 +69,8 @@ app.kubernetes.io/instance: {{ .Release.Name }}
   value: 0.0.0.0
 - name: TANUKI_PORT
   value: {{ .Values.port | quote }}
+- name: TANUKI_HEALTH_PORT
+  value: {{ .Values.healthPort | quote }}
 - name: TANUKI_VERSION
   value: {{ default .Chart.AppVersion .Values.image.tag | quote }}
 {{- with .Values.archiveBucket }}

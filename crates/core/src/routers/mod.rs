@@ -11,7 +11,7 @@ mod users;
 
 use tanuki::http::OpenApiRouter;
 
-pub use health::PROBES;
+pub use health::{PROBES, router as probes};
 
 pub fn router() -> OpenApiRouter {
     OpenApiRouter::new()

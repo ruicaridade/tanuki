@@ -7,17 +7,13 @@ use axum::extract::{Request, State};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::{IntoResponse, Response};
 use tanuki::Error;
-use tanuki::http::{HeaderName, HeaderValue, StatusCode, header};
-use tanuki::quota::{Quota, TooManyRequests};
+use tanuki::http::{HeaderName, HeaderValue, header};
+use tanuki::quota::Quota;
 use tanuki::settings::Settings;
 
 use crate::routers::PROBES;
 
 const MINUTE: Duration = Duration::from_secs(60);
-const TEN_MINUTES: Duration = Duration::from_secs(600);
-
-const REFUSALS: [StatusCode; 4] =
-    [StatusCode::UNAUTHORIZED, StatusCode::FORBIDDEN, StatusCode::NOT_FOUND, StatusCode::TOO_MANY_REQUESTS];
 
 const PROTECTIONS: [(HeaderName, &str); 8] = [
     (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
@@ -57,7 +53,6 @@ pub fn limit_addresses(router: Router, settings: &Settings) -> Router {
     let limits = AddressLimits {
         header,
         requests: Quota::new("requests per address and minute", settings.address_requests_per_minute, MINUTE),
-        refusals: Quota::new("refusals per address in ten minutes", settings.address_refusals, TEN_MINUTES),
     };
     router.layer(from_fn_with_state(Arc::new(limits), limit_address))
 }
@@ -65,7 +60,6 @@ pub fn limit_addresses(router: Router, settings: &Settings) -> Router {
 struct AddressLimits {
     header: HeaderName,
     requests: Quota<IpAddr>,
-    refusals: Quota<IpAddr>,
 }
 
 impl AddressLimits {
@@ -77,11 +71,6 @@ impl AddressLimits {
         let written = request.headers().get_all(&self.header).iter().next_back()?;
         parse_address(written.to_str().ok()?)
     }
-
-    async fn admit(&self, address: &IpAddr) -> Result<(), TooManyRequests> {
-        self.refusals.check(address).await?;
-        self.requests.spend(address).await
-    }
 }
 
 async fn limit_address(State(limits): State<Arc<AddressLimits>>, request: Request, next: Next) -> Response {
@@ -89,16 +78,10 @@ async fn limit_address(State(limits): State<Arc<AddressLimits>>, request: Reques
         return next.run(request).await;
     };
 
-    let response = match limits.admit(&address).await {
+    match limits.requests.spend(&address).await {
         Ok(()) => next.run(request).await,
         Err(refused) => Error::from(refused).into_response(),
-    };
-
-    if REFUSALS.contains(&response.status()) {
-        let _ = limits.refusals.spend(&address).await;
     }
-
-    response
 }
 
 fn parse_address(written: &str) -> Option<IpAddr> {

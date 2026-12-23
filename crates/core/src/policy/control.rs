@@ -102,15 +102,13 @@ impl Budget for TurnControl {
         queries::create_control(self.db(), self.bot_id).await?;
 
         let Some(control) = running(queries::find_control_for_update(self.db(), self.bot_id).await?)? else {
-            return Ok(None);
+            return Err(ControlStopped::new("The bot was deleted").into());
         };
         let settings = &self.context.settings;
         let hourly_requests =
             control.hourly_requests.map_or(settings.default_hourly_requests.get().into(), i64::from);
         let daily_usd = control.daily_usd.unwrap_or(settings.default_daily_usd);
         let now = utc_now();
-
-        queries::delete_charges(self.db(), self.bot_id, now - DAY).await?;
 
         for (period, requests, dollars) in [
             (HOUR, Some(hourly_requests), control.hourly_usd),

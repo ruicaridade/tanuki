@@ -1,7 +1,9 @@
+use std::time::Duration;
+
 use axum::extract::{DefaultBodyLimit, Request};
 use tanuki::http::{
     CurrentUser, EditableBot, ErrorDetail, HeaderMap, InvalidDetail, Json, OpenApiRouter, Path, Query,
-    StatusCode, UsableBot, header, read_body, routes,
+    StatusCode, UsableBot, header, read_body, read_body_within, routes,
 };
 use tanuki::prelude::*;
 use tanuki::schema::skill::{
@@ -14,6 +16,8 @@ use crate::models::Skill;
 use crate::services::bot::require_custom;
 use crate::services::bot_skill::{BotSkillService, read_text, require_text};
 use crate::skill_files::ARCHIVE_LIMIT;
+
+const ARCHIVE_DEADLINE: Duration = Duration::from_secs(120);
 
 #[schema]
 #[derive(IntoParams)]
@@ -120,11 +124,13 @@ async fn put_skill(
     db: Db,
     request: Request,
 ) -> Result<Json<BotSkillDetail>> {
+    db.commit().await?;
+
     let saved = if is_markdown(request.headers()) {
         let manifest = read_body(request.into_body(), FILE_LIMIT).await?;
         skills.write_file(&bot, &skill, SKILL_FILE, &manifest, Some(user.id), None).await?
     } else {
-        let archive = read_body(request.into_body(), ARCHIVE_LIMIT).await?;
+        let archive = read_body_within(request.into_body(), ARCHIVE_LIMIT, ARCHIVE_DEADLINE).await?;
         skills.replace(&bot, &skill, archive, Some(user.id)).await?
     };
 

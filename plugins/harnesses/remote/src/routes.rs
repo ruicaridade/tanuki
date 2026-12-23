@@ -6,11 +6,12 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
-use tanuki::http::{AdminUser, Json, OpenApiRouter, Path, RequestError, StatusCode, read_body, routes};
+use tanuki::http::{
+    AdminUser, Json, OpenApiRouter, Path, RequestError, StatusCode, read_body, read_body_within, routes,
+};
 use tanuki::prelude::*;
 use tanuki::protocol::{Receipt, Registration, RuntimeEvent, VERSION};
 use tanuki::schema::mcp::McpRequest;
-use tokio::time::timeout;
 
 use crate::budget::Reservation;
 use crate::credential::Credential;
@@ -165,9 +166,7 @@ async fn receive(dispatcher: &Dispatcher, body: Body, limit: usize) -> Result<(B
     let reserved = if size > MESSAGE_LIMIT { size } else { 0 };
 
     let reservation = dispatcher.budget.reserve(reserved).await?;
-    let body = timeout(TRANSFER_TIMEOUT, read_body(body, size)).await;
-    let late = |_| RequestError::Malformed("the body didn't arrive in time".to_owned());
-    Ok((body.map_err(late)??, reservation))
+    Ok((read_body_within(body, size, TRANSFER_TIMEOUT).await?, reservation))
 }
 
 async fn read<T: DeserializeOwned>(body: Body, limit: usize) -> Result<T> {

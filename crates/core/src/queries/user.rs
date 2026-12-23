@@ -52,3 +52,25 @@ pub async fn create_identity(db: &Db, identity: &VerifiedIdentity, user: &User) 
     );
     Ok(query.execute(db).await?.rows_affected() > 0)
 }
+
+pub async fn update_changed_email(
+    db: &Db,
+    identity: &VerifiedIdentity,
+    user: &User,
+    email: &str,
+) -> Result<bool> {
+    let query = query!(
+        "WITH changed AS (
+            UPDATE identities SET email = $4
+            WHERE plugin = $1 AND external_id = $2 AND email = $3
+                AND NOT EXISTS (SELECT FROM users WHERE email = $4)
+            RETURNING user_id
+        )
+        UPDATE users SET email = $4 FROM changed WHERE users.id = changed.user_id AND users.email = $3",
+        identity.plugin.as_str(),
+        identity.external_id.as_str(),
+        user.email,
+        email
+    );
+    Ok(query.execute(db).await?.rows_affected() > 0)
+}

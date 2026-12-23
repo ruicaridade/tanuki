@@ -112,10 +112,8 @@ pub async fn update_charge_cost(db: &Db, charge_id: Uuid, cost: Option<Decimal>)
     Ok(())
 }
 
-pub async fn delete_charges(db: &Db, bot_id: Uuid, before: DateTime<Utc>) -> Result {
-    query!("DELETE FROM bot_request_charges WHERE bot_id = $1 AND created_at < $2", bot_id, before)
-        .execute(db)
-        .await?;
+pub async fn delete_charges(db: &Db, before: DateTime<Utc>) -> Result {
+    query!("DELETE FROM bot_request_charges WHERE created_at < $1", before).execute(db).await?;
     Ok(())
 }
 

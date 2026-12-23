@@ -52,6 +52,8 @@ pub struct Settings {
     pub host: String,
     #[serde(default = "Settings::port")]
     pub port: u16,
+    #[serde(default)]
+    pub health_port: Option<u16>,
     #[serde(default = "Settings::connection_limit")]
     pub connection_limit: NonZeroU32,
     #[serde(default)]
@@ -64,8 +66,6 @@ pub struct Settings {
     pub client_address_header: Option<HeaderName>,
     #[serde(default = "Settings::address_requests_per_minute")]
     pub address_requests_per_minute: NonZeroU32,
-    #[serde(default = "Settings::address_refusals")]
-    pub address_refusals: NonZeroU32,
     #[serde(default = "Settings::bots_per_person")]
     pub bots_per_person: u32,
     #[serde(default = "Settings::default_hourly_requests")]
@@ -125,10 +125,6 @@ impl Settings {
 
     fn address_requests_per_minute() -> NonZeroU32 {
         const { NonZeroU32::new(1200).expect("1200 is not zero") }
-    }
-
-    fn address_refusals() -> NonZeroU32 {
-        const { NonZeroU32::new(60).expect("60 is not zero") }
     }
 
     fn bots_per_person() -> u32 {

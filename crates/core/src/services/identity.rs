@@ -17,7 +17,7 @@ pub struct IdentityService {
 impl Identities for IdentityService {
     async fn resolve(&self, identity: &VerifiedIdentity) -> Result<User> {
         if let Some(known) = queries::find_user_by_identity(&self.db, identity).await? {
-            return Ok(known);
+            return self.follow_email(identity, known).await;
         }
 
         let user = self.ensure_user(&identity.email).await?;
@@ -52,5 +52,20 @@ impl Identities for IdentityService {
 
     fn is_admin(&self, user: &User) -> bool {
         self.context.settings.admin_emails.iter().any(|email| email.trim().to_lowercase() == user.email)
+    }
+}
+
+impl IdentityService {
+    async fn follow_email(&self, identity: &VerifiedIdentity, user: User) -> Result<User> {
+        let email = identity.email.trim().to_lowercase();
+
+        if email == user.email || !queries::update_changed_email(&self.db, identity, &user, &email).await? {
+            return Ok(user);
+        }
+
+        let changed =
+            UserEmailChanged { user_id: user.id, previous_email: user.email.clone(), email: email.clone() };
+        self.events.emit(changed).await?;
+        Ok(User { email, ..user })
     }
 }

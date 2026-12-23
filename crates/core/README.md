@@ -39,10 +39,11 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_PLUGINS` | The linked plugins to enable, separated by commas. |
 | `TANUKI_DEFAULT_MODEL_ID` | The model for built-in bots and new bots that name none, as `<runtime>:<model>`. The first registered model by default. |
 | `TANUKI_HOST`, `TANUKI_PORT` | Where Core listens, `127.0.0.1` and `7434` by default. |
+| `TANUKI_HEALTH_PORT` | A second port that serves only the health probes, so a full connection limit can't make a healthy Core look dead. Unset by default. |
 | `TANUKI_TURN_TIMEOUT` | The longest a turn may run, in seconds. 900 by default. |
 | `TANUKI_TURN_REQUEST_LIMIT` | The most model requests in one turn. 50 by default. |
 | `TANUKI_HOP_LIMIT` | How many times bots may trigger one another in a row. 4 by default. |
-| `TANUKI_BOTS_PER_PERSON` | How many bots someone who isn't an admin may make and still own. 20 by default. |
+| `TANUKI_BOTS_PER_PERSON` | How many bots made by someone who isn't an admin may exist at once, whoever owns them now. 20 by default. |
 | `TANUKI_DEFAULT_HOURLY_REQUESTS` | The model requests an hour for a bot whose owner set no such limit. 1000 by default. |
 | `TANUKI_DEFAULT_DAILY_USD` | The dollars a day for a bot whose owner set no such limit. 50 by default. |
 | `TANUKI_DAILY_USD` | The dollars a day all bots may spend together. Unset by default. |
@@ -50,7 +51,6 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_REQUESTS_PER_MINUTE`, `TANUKI_REQUESTS_PER_HOUR` | The HTTP requests one signed-in person may send, 600 and 12000 by default. |
 | `TANUKI_CLIENT_ADDRESS_HEADER` | The header in which your proxy writes the client's address. See [client addresses](#client-addresses). |
 | `TANUKI_ADDRESS_REQUESTS_PER_MINUTE` | The requests one client address may send in a minute. 1200 by default. |
-| `TANUKI_ADDRESS_REFUSALS` | The refused requests one client address may send in ten minutes. 60 by default. |
 | `TANUKI_CONNECTION_LIMIT` | How many connections may be open at once. 2048 by default. |
 | `TANUKI_API_DOCS` | `true` serves the API reference at `/docs` and `/openapi.json` to anyone who can reach Core. Off by default. |
 | `TANUKI_RUNTIMES` | A JSON array of the [runtimes and worker pools](../../plugins/harnesses/remote/README.md) that run bots. |
@@ -64,9 +64,9 @@ Each plugin's README lists its own.
 
 Core limits requests by client address only when `TANUKI_CLIENT_ADDRESS_HEADER` names a header, such as `X-Forwarded-For` or `CF-Connecting-IP`. Name one that your proxy always sets or appends to, and let nobody reach Core around the proxy. Otherwise a client can write any address it likes. When the header holds a list, Core uses the last entry, which is the one the nearest proxy wrote.
 
-An address that sends too many requests answered with 401, 403, 404 or 429 is turned away until its ten minutes end. IPv6 addresses count by their /64 network. The health probes are never limited. Every limit answers 429 with `Retry-After`.
+Everyone behind one address shares its limit, so raise it for a large office. Core only limits what the header says and can't tell who wrote it: a worker that can reach Core directly could write another address and use up its limit. IPv6 addresses count by their /64 network. The health probes are never limited. Every limit answers 429 with `Retry-After`.
 
-Core closes a connection that takes over 100 seconds to send a request's headers, or that stays idle that long between requests. A request body may pause for 30 seconds.
+Core closes a connection that takes over 100 seconds to send a request's headers, or that stays idle that long between requests. A request body must arrive within 30 seconds, and Core holds no database connection while it waits.
 
 ### Spending
 

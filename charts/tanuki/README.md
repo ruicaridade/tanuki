@@ -2,6 +2,8 @@
 
 The chart runs Core, its PostgreSQL and any number of workers. Core and PostgreSQL run as one replica each. Every pod runs as a user without root, with a read-only root filesystem, no Linux capabilities, the default seccomp profile and no Kubernetes API token.
 
+The health probes use their own `healthPort`, which no Service or policy opens, so a flood of connections can't get a healthy Core restarted.
+
 [Secrets](#secrets) · [Images](#images) · [Ingress](#ingress) · [Network policies](#network-policies) · [Exposing Tanuki to the internet](#exposing-tanuki-to-the-internet) · [Workers](#workers)
 
 ## Secrets

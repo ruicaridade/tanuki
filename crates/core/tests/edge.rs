@@ -34,7 +34,8 @@ impl IdentitySource for Door {
             return Ok(None);
         };
 
-        let identity = json!({ "plugin": "door", "external_id": email, "email": email });
+        let badge = request.headers.get("x-badge").and_then(|badge| badge.to_str().ok()).unwrap_or(email);
+        let identity = json!({ "plugin": "door", "external_id": badge, "email": email });
         Ok(Some(serde_json::from_value(identity)?))
     }
 }
@@ -175,7 +176,6 @@ async fn an_address_is_limited_by_what_the_trusted_proxy_wrote() {
     let site = Site::open(|settings| {
         settings.client_address_header = Some("x-client".parse().unwrap());
         settings.address_requests_per_minute = few(4);
-        settings.address_refusals = few(2);
     })
     .await;
     let from = |address: &'static str| [("x-client", address), ("x-email", PERSON)];
@@ -188,15 +188,6 @@ async fn an_address_is_limited_by_what_the_trusted_proxy_wrote() {
     assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(site.get("/bots", &from("2001:db8:0:1::1")).await.status, StatusCode::OK);
     assert_eq!(site.get("/livez", &from("2001:db8::2")).await.status, StatusCode::OK);
-
-    for _ in 0..2 {
-        let anonymous = site.get("/bots", &[("x-client", "203.0.113.9")]).await;
-        assert_eq!(anonymous.status, StatusCode::UNAUTHORIZED);
-    }
-
-    let refused = site.get("/bots", &from("203.0.113.9")).await;
-    assert_eq!(refused.status, StatusCode::TOO_MANY_REQUESTS);
-    assert!((1..=600).contains(&refused.header("retry-after").parse().unwrap()));
 
     for _ in 0..6 {
         assert_eq!(site.get("/bots", &from("nonsense")).await.status, StatusCode::OK);
@@ -269,10 +260,18 @@ async fn a_person_makes_a_limited_number_of_bots() {
     let site = Site::open(|settings| settings.bots_per_person = 1).await;
     assert_eq!(site.create_bot(PERSON, "first").await.status, StatusCode::CREATED);
     assert_eq!(site.create_bot(PERSON, "second").await.status, StatusCode::CONFLICT);
+
+    for (email, level) in [(ADMIN, "owner"), (PERSON, "edit")] {
+        let grant = json!({ "email": email, "level": level });
+        let shared = site.write(Method::PUT, "/bots/first/grants", PERSON, grant).await;
+        assert_eq!(shared.status, StatusCode::OK);
+    }
+
+    assert_eq!(site.create_bot(PERSON, "second").await.status, StatusCode::CONFLICT);
     assert_eq!(site.create_bot(ADMIN, "third").await.status, StatusCode::CREATED);
     assert_eq!(site.create_bot(ADMIN, "fourth").await.status, StatusCode::CREATED);
 
-    let deleted = site.write(Method::DELETE, "/bots/first", PERSON, Value::Null).await;
+    let deleted = site.write(Method::DELETE, "/bots/first", ADMIN, Value::Null).await;
     assert_eq!(deleted.status, StatusCode::NO_CONTENT);
     assert_eq!(site.create_bot(PERSON, "second").await.status, StatusCode::CREATED);
     site.close().await;
@@ -328,6 +327,11 @@ async fn all_bots_together_stay_under_the_ceiling() {
     assert_eq!(site.ask("first").await["status"], "completed");
     let stopped = site.ask("second").await.to_string();
     assert!(stopped.contains("All bots together"), "{stopped}");
+
+    let deleted = site.write(Method::DELETE, "/bots/first", ADMIN, Value::Null).await;
+    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
+    let stopped = site.ask("second").await.to_string();
+    assert!(stopped.contains("All bots together"), "{stopped}");
     site.close().await;
 }
 
@@ -365,5 +369,39 @@ async fn an_mcp_client_spends_its_owners_requests() {
     };
     assert_ne!(site.send(ping()).await.status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(site.send(ping()).await.status, StatusCode::TOO_MANY_REQUESTS);
+    site.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unfinished_body_keeps_no_database_connection() {
+    let site = Site::open(|_| ()).await;
+    let unfinished = || {
+        let body = Body::from_stream(futures::stream::pending::<Result<Vec<u8>, std::io::Error>>());
+        let request = Request::post("/bots").header("x-email", PERSON).body(body).unwrap();
+        tokio::spawn(site.running.router.clone().oneshot(request))
+    };
+    let waiting: Vec<_> = (0..60).map(|_| unfinished()).collect();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+
+    let asked = tokio::time::timeout(Duration::from_secs(5), site.get("/bots", &[("x-email", ADMIN)])).await;
+    assert_eq!(asked.unwrap().status, StatusCode::OK);
+    waiting.iter().for_each(tokio::task::JoinHandle::abort);
+    site.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_account_follows_its_address_so_the_next_holder_starts_afresh() {
+    let site = Site::open(|_| ()).await;
+    let id = async |badge: &str, email: &str| {
+        let answer = site.get("/users/me", &[("x-badge", badge), ("x-email", email)]).await;
+        assert_eq!(answer.status, StatusCode::OK);
+        let person = answer.json();
+        (person["id"].clone(), person["email"].clone())
+    };
+
+    let (first, _) = id("one", "ada@example.org").await;
+    assert_eq!(id("one", "ada.l@example.org").await, (first.clone(), json!("ada.l@example.org")));
+    assert_ne!(id("two", "ada@example.org").await.0, first);
+    assert_eq!(id("one", "ada@example.org").await, (first, json!("ada.l@example.org")));
     site.close().await;
 }

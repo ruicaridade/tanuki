@@ -71,15 +71,6 @@ impl<K: Clone + Debug + Eq + Hash + Send + Sync + 'static> Quota<K> {
         Err(self.refuse(caller, &window))
     }
 
-    pub async fn check(&self, caller: &K) -> Result<(), TooManyRequests> {
-        match self.windows.get(caller).await {
-            Some(window) if window.spent.load(Ordering::Relaxed) >= self.limit => {
-                Err(self.refuse(caller, &window))
-            }
-            _ => Ok(()),
-        }
-    }
-
     fn refuse(&self, caller: &K, window: &Window) -> TooManyRequests {
         if !window.reported.swap(true, Ordering::Relaxed) {
             warn!(quota = self.name, ?caller, limit = self.limit, "a caller used up a quota");

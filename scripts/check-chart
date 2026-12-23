@@ -58,3 +58,6 @@ contains "cidr: 10.1.2.3/32" "${policies[@]}" --set-json 'networkPolicy.workerEg
 lacks "kind: Secret" --set existingSecret=mine,postgresql.existingSecret=theirs
 contains "name: mine" --set existingSecret=mine,postgresql.existingSecret=theirs
 contains "name: theirs" --set existingSecret=mine,postgresql.existingSecret=theirs
+
+lacks "port: 7435" --show-only templates/service.yaml
+contains "containerPort: 7435" --show-only templates/deployment.yaml
