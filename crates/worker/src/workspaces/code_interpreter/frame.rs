@@ -33,7 +33,7 @@ pub fn framed(script: &str, limit: Option<Duration>, marker: &str) -> String {
 }
 
 pub fn killing(marker: &str) -> String {
-    format!("kill -KILL -- -\"$(cat {marker}.pid)\" 2>/dev/null; rm -f {marker}.pid")
+    format!("kill -s KILL -- -\"$(cat {marker}.pid)\" 2>/dev/null; rm -f {marker}.pid")
 }
 
 pub fn parsed(output: &str) -> Option<CommandOutput> {
