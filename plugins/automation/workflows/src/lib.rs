@@ -29,7 +29,6 @@ mod validation;
 use std::sync::LazyLock;
 
 use include_dir::{Dir, include_dir};
-use rust_embed::Embed;
 use serde_json::json;
 use tanuki::hooks::Hook;
 use tanuki::http::OpenApiRouter;
@@ -66,16 +65,7 @@ static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATE
 
 const UNEXPLAINED: &str = "it wasn't allowed or couldn't deliver";
 
-#[derive(Embed)]
-#[folder = "dist"]
-#[allow_missing = true]
-struct Dashboard;
-
-#[plugin(
-    "workflows",
-    previous_names("dashboard"),
-    roles(TurnSource, HookSource, DashboardRoutes, DashboardFrontend)
-)]
+#[plugin("workflows", previous_names("dashboard"), roles(TurnSource, HookSource, DashboardRoutes))]
 #[derive(Clone, Default)]
 pub struct Workflows {
     runners: Runners,
@@ -141,12 +131,6 @@ fn find_workflow(context: &ToolContext) -> Option<Uuid> {
 
 fn open_scope(context: &Context, events: &EventSink) -> Scope {
     Scope::with(context.container.clone(), events.db().clone(), events.cause().cloned())
-}
-
-impl DashboardFrontend for Workflows {
-    fn dashboard_assets(&self) -> DashboardAssets {
-        DashboardAssets::of::<Dashboard>()
-    }
 }
 
 impl DashboardRoutes for Workflows {

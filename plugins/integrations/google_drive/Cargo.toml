@@ -24,7 +24,6 @@ quick-xml.workspace = true
 regex.workspace = true
 reqwest.workspace = true
 roxmltree.workspace = true
-rust-embed.workspace = true
 schemars.workspace = true
 secrecy.workspace = true
 serde.workspace = true

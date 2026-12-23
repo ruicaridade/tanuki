@@ -14,7 +14,6 @@ use std::sync::LazyLock;
 
 use include_dir::{Dir, include_dir};
 use regex::Regex;
-use rust_embed::Embed;
 use serde_json::json;
 use tanuki::http::OpenApiRouter;
 use tanuki::prelude::*;
@@ -65,12 +64,7 @@ static IDENTIFIER: LazyLock<Regex> =
 static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
 static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATES));
 
-#[derive(Embed)]
-#[folder = "dist"]
-#[allow_missing = true]
-struct Dashboard;
-
-#[plugin("linear", roles(DashboardFrontend, Integration, IntegrationAction))]
+#[plugin("linear", roles(Integration, IntegrationAction))]
 #[derive(Default)]
 pub struct Linear {
     endpoints: Endpoints,
@@ -214,12 +208,6 @@ impl IntegrationAction for Linear {
 
         let draft: CommentCreate = parse(json!({ "issue": issue, "body": delivery.text }))?;
         Ok(Some(CommentRequested { binding, draft }.into_occurrence()))
-    }
-}
-
-impl DashboardFrontend for Linear {
-    fn dashboard_assets(&self) -> DashboardAssets {
-        DashboardAssets::of::<Dashboard>()
     }
 }
 

@@ -18,7 +18,6 @@ use axum::response::IntoResponse;
 use chrono::TimeDelta;
 use include_dir::{Dir, include_dir};
 use regex::Regex;
-use rust_embed::Embed;
 use serde_json::json;
 use tanuki::http::{OpenApiRouter, RequestError, StatusCode, header, read_body};
 use tanuki::prelude::*;
@@ -62,22 +61,9 @@ static FOLDER_LINK: LazyLock<Regex> = LazyLock::new(|| {
         .expect("the pattern is valid")
 });
 
-#[derive(Embed)]
-#[folder = "dist"]
-#[allow_missing = true]
-struct Dashboard;
-
 #[plugin(
     "google_drive",
-    roles(
-        DashboardFrontend,
-        DashboardRoutes,
-        EventSource,
-        Integration,
-        IntegrationAction,
-        Observer,
-        TurnSource
-    )
+    roles(DashboardRoutes, EventSource, Integration, IntegrationAction, Observer, TurnSource)
 )]
 #[derive(Default)]
 pub struct GoogleDrive {
@@ -245,12 +231,6 @@ impl IntegrationAction for GoogleDrive {
 impl DashboardRoutes for GoogleDrive {
     fn dashboard_routes(&self) -> OpenApiRouter {
         OpenApiRouter::new().nest("/google_drive", routes::router())
-    }
-}
-
-impl DashboardFrontend for GoogleDrive {
-    fn dashboard_assets(&self) -> DashboardAssets {
-        DashboardAssets::of::<Dashboard>()
     }
 }
 

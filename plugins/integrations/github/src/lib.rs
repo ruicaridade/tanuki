@@ -15,7 +15,6 @@ use std::sync::LazyLock;
 
 use chrono::TimeDelta;
 use include_dir::{Dir, include_dir};
-use rust_embed::Embed;
 use serde_json::json;
 use tanuki::http::OpenApiRouter;
 use tanuki::prelude::*;
@@ -70,12 +69,7 @@ const READS: [&str; 16] = [
 static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
 static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATES));
 
-#[derive(Embed)]
-#[folder = "dist"]
-#[allow_missing = true]
-struct Dashboard;
-
-#[plugin("github", roles(DashboardFrontend, Integration, IntegrationAction))]
+#[plugin("github", roles(Integration, IntegrationAction))]
 pub struct Github {
     settings: GithubSettings,
 }
@@ -200,12 +194,6 @@ impl IntegrationAction for Github {
         let body = delivery.text.try_into().map_err(|reason: String| Invalid::new("body", reason))?;
         let draft = CommentPost { repository, number, body };
         Ok(Some(CommentRequested { binding, draft }.into_occurrence()))
-    }
-}
-
-impl DashboardFrontend for Github {
-    fn dashboard_assets(&self) -> DashboardAssets {
-        DashboardAssets::of::<Dashboard>()
     }
 }
 

@@ -155,7 +155,9 @@ Write numbered SQL files in `migrations/` and return `sqlx::migrate!()` from `mi
 
 ## Adding dashboard pages
 
-Take the role `DashboardFrontend`, put the pages in `dashboard/` and return the built files:
+Export the pages of a bundled plugin from `dashboard/index.tsx`. `make dashboard` compiles them into the dashboard, which shows them while the plugin is enabled. The [dashboard's README](interfaces/dashboard/README.md#extend-the-dashboard) has an example.
+
+A plugin that lives elsewhere builds its pages with the [dashboard SDK](interfaces/dashboard/web/sdk/README.md), takes the role `DashboardFrontend` and returns the built files, as [Memory](capabilities/memory) does:
 
 ```rust
 #[derive(Embed)]
@@ -164,7 +166,7 @@ Take the role `DashboardFrontend`, put the pages in `dashboard/` and return the 
 struct Dashboard;
 ```
 
-They are written in React with the [dashboard SDK](interfaces/dashboard/web/sdk/README.md). They work without this plugin importing the dashboard, and the plugin works without a dashboard. Keep authorization on the plugin's own routes.
+Either way, the plugin works without a dashboard. Keep authorization on the plugin's own routes.
 
 ## Dispatching turns
 

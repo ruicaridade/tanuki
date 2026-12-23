@@ -18,7 +18,6 @@ hmac.workspace = true
 include_dir.workspace = true
 parse_link_header.workspace = true
 reqwest.workspace = true
-rust-embed.workspace = true
 schemars.workspace = true
 secrecy.workspace = true
 serde.workspace = true

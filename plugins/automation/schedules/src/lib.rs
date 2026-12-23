@@ -7,7 +7,6 @@ mod service;
 mod tools;
 
 use chrono_tz::Tz;
-use rust_embed::Embed;
 use tanuki::clock::{iso_format, utc_now};
 use tanuki::http::OpenApiRouter;
 use tanuki::prelude::*;
@@ -22,12 +21,7 @@ use crate::tools::ScheduleTool;
 
 pub use crate::recurrence::Recurrence;
 
-#[derive(Embed)]
-#[folder = "dist"]
-#[allow_missing = true]
-struct Dashboard;
-
-#[plugin("schedules", roles(Observer, TurnSource, DashboardFrontend))]
+#[plugin("schedules", roles(Observer, TurnSource))]
 #[derive(Default)]
 pub struct Schedules;
 
@@ -48,12 +42,6 @@ impl Plugin for Schedules {
     async fn turn(&self, scope: &Scope, _context: &ToolContext) -> Result<PluginTurn> {
         let schedules = scope.get::<ScheduleService>().await?;
         Ok(PluginTurn::default().tool(Arc::new(ScheduleTool::new(schedules))))
-    }
-}
-
-impl DashboardFrontend for Schedules {
-    fn dashboard_assets(&self) -> DashboardAssets {
-        DashboardAssets::of::<Dashboard>()
     }
 }
 

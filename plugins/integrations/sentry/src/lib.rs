@@ -16,7 +16,6 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::IntoResponse;
 use garde::Validate;
 use include_dir::{Dir, include_dir};
-use rust_embed::Embed;
 use serde::Deserialize;
 use serde_json::json;
 use tanuki::http::read_body;
@@ -45,12 +44,7 @@ const UNCONFIGURED: &str = "Configure the Sentry regression webhook and connect 
 static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
 static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATES));
 
-#[derive(Embed)]
-#[folder = "dist"]
-#[allow_missing = true]
-struct Dashboard;
-
-#[plugin("sentry", roles(DashboardFrontend, EventSource, Integration, Observer))]
+#[plugin("sentry", roles(EventSource, Integration, Observer))]
 #[derive(Deserialize, Validate)]
 #[garde(allow_unvalidated)]
 pub struct Sentry {
@@ -191,12 +185,6 @@ impl Observer for Sentry {
         let mut conditions = draft.filter.conditions.iter();
         let refusal = conditions.find_map(|condition| mismatch(condition, &settings, &bot_settings, bot));
         Ok(refusal.map(str::to_owned))
-    }
-}
-
-impl DashboardFrontend for Sentry {
-    fn dashboard_assets(&self) -> DashboardAssets {
-        DashboardAssets::of::<Dashboard>()
     }
 }
 
