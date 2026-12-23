@@ -8,6 +8,7 @@ use axum::http::Request;
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::Response;
 use dbos::{Client, ClientConfig};
+use include_dir::{Dir, include_dir};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tanuki::Result;
@@ -25,8 +26,10 @@ use uuid::Uuid;
 
 use crate::engine::store::unexpected;
 use crate::engine::{APPLICATION, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
+use crate::mcp::McpIntegration;
 use crate::{hooks, migrations, routers};
 
+static SKILLS: Dir = include_dir!("$CARGO_MANIFEST_DIR/skills");
 const BODY_LIMIT: usize = 1024 * 1024;
 const QUEUES: u32 = 3;
 const SPARE_CONNECTIONS: u32 = 10;
@@ -39,8 +42,13 @@ pub struct Tanuki {
 
 impl Tanuki {
     pub fn new(settings: Settings) -> Result<Self> {
-        let plugins = load(&settings.plugins)?;
-        Ok(Self { settings, plugins, skills: Vec::new() })
+        let mut plugins = load(&settings.plugins)?;
+
+        for deployment in &settings.mcp_servers {
+            plugins.push(Arc::new(McpIntegration::new(deployment.clone())));
+        }
+
+        Ok(Self { settings, plugins, skills: vec![SkillDirectory::embedded(&SKILLS)] })
     }
 
     pub fn from_env() -> Result<Self> {

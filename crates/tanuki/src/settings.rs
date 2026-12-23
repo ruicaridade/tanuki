@@ -1,3 +1,5 @@
+use std::num::NonZeroU32;
+
 use garde::Validate;
 use secrecy::SecretString;
 use serde::de::{DeserializeOwned, Error as _};
@@ -28,7 +30,7 @@ pub struct Settings {
     #[serde(default = "Settings::turn_timeout")]
     pub turn_timeout: u64,
     #[serde(default = "Settings::turn_request_limit")]
-    pub turn_request_limit: u32,
+    pub turn_request_limit: NonZeroU32,
     #[serde(default)]
     pub public_url: Option<Url>,
     #[serde(default)]
@@ -56,8 +58,8 @@ impl Settings {
         900
     }
 
-    fn turn_request_limit() -> u32 {
-        50
+    fn turn_request_limit() -> NonZeroU32 {
+        const { NonZeroU32::new(50).expect("50 is not zero") }
     }
 
     fn health_check_timeout() -> f64 {

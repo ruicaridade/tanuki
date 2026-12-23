@@ -13,7 +13,7 @@ use tanuki::db::Db;
 use tanuki::event::{Event, EventSink};
 use tanuki::events::{HookFailed, HookRecovered, OperationBlocked, ScheduleFired};
 use tanuki::hooks::{Hook, HookContext, HookError, HookWaiting};
-use tanuki::queries::control::find_control;
+use tanuki::queries::control as controls;
 use tanuki::scope::Scope;
 use tanuki::tracing::{Instrument, continue_from, error, info_span};
 use tanuki::{Error, Result};
@@ -209,7 +209,7 @@ impl Execution {
 
         if hook.external_write
             && let Some(bot_id) = event.acting_bot()
-            && find_control(db, bot_id).await?.is_some_and(|control| control.paused)
+            && controls::find_control(db, bot_id).await?.is_some_and(|control| control.paused)
         {
             events.emit(OperationBlocked { bot_id, hook: name.to_owned() }).await?;
             return records::delete_pending_hook(db, event_id, name).await;

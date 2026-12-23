@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::sync::Arc;
 
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE;
@@ -8,7 +9,9 @@ use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use secrecy::{ExposeSecret, SecretString};
 use sha2::{Digest, Sha256};
 
+use crate::context::Context;
 use crate::error::{Failure, Result};
+use crate::scope::{Dep, provider};
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum SecretError {
@@ -39,6 +42,11 @@ impl JsonSchema for Password {
 #[derive(Clone)]
 pub struct SecretSeal {
     fernet: Option<Fernet>,
+}
+
+#[provider]
+fn provide_seal(context: Dep<Context>) -> Result<Arc<SecretSeal>> {
+    Ok(Arc::new(SecretSeal::new(context.settings.secret_key.as_ref())))
 }
 
 impl SecretSeal {

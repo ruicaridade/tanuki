@@ -31,7 +31,7 @@ pub struct WatchService {
     db: Db,
     events: EventSink,
     clients: Dep<GoogleClients>,
-    context: Dep<Context>,
+    seal: Dep<SecretSeal>,
 }
 
 impl WatchService {
@@ -70,8 +70,7 @@ impl WatchService {
     }
 
     fn open_google(&self, connection_id: Uuid, credential: &str, settings: &JsonObject) -> Result<Google> {
-        let seal = SecretSeal::new(self.context.settings.secret_key.as_ref());
-        let credential = parse(serde_json::from_str(&seal.open(credential)?)?)?;
+        let credential = parse(serde_json::from_str(&self.seal.open(credential)?)?)?;
         Ok(self.clients.open(connection_id, credential, &parse(settings.clone().into())?))
     }
 }

@@ -78,30 +78,30 @@ impl GoogleError {
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum DriveError {
-    #[error("this bot can't see a Google Drive file {file:?}; search Google Drive to find one")]
+    #[error("this bot can't see a Google Drive file '{file}'; search Google Drive to find one")]
     #[failure(name = "GoogleDriveFileUnavailableError")]
     FileUnavailable { file: String },
-    #[error("this bot can't use shared drive {drive:?}; call list_google_shared_drives")]
+    #[error("this bot can't use shared drive '{drive}'; call list_google_shared_drives")]
     #[failure(name = "GoogleDriveDriveNotAllowedError")]
     DriveNotAllowed { drive: String },
-    #[error("{name:?} isn't a folder")]
+    #[error("'{name}' isn't a folder")]
     #[failure(name = "GoogleDriveNotFolderError")]
     NotFolder { name: String },
-    #[error("folder {name:?} isn't in shared drive {drive:?}; search with only one of them")]
+    #[error("folder '{name}' isn't in shared drive '{drive}'; search with only one of them")]
     #[failure(name = "GoogleDriveFolderOutsideDriveError")]
     FolderOutsideDrive { name: String, drive: String },
-    #[error("{name:?} is a folder; search Google Drive with it as the folder to list it")]
+    #[error("'{name}' is a folder; search Google Drive with it as the folder to list it")]
     #[failure(name = "GoogleDriveFolderReadError")]
     FolderRead { name: String },
     #[error(
-        "{name:?} is {mime_type}, which can't be read as text; Google Docs, Sheets, Slides and text files can"
+        "'{name}' is {mime_type}, which can't be read as text; Google Docs, Sheets, Slides and text files can"
     )]
     #[failure(name = "GoogleDriveUnreadableError")]
     Unreadable { name: String, mime_type: String },
-    #[error("{name:?} is {size} bytes, over the {limit}-byte limit for reading files")]
+    #[error("'{name}' is {size} bytes, over the {limit}-byte limit for reading files")]
     #[failure(name = "GoogleDriveFileTooLargeError")]
     FileTooLarge { name: String, size: u64, limit: u64 },
-    #[error("couldn't read {name:?}: {reason}")]
+    #[error("couldn't read '{name}': {reason}")]
     #[failure(name = "GoogleDriveParseError")]
     Parse { name: String, reason: FormatError },
     #[error("Google Drive can't convert {extension} files")]

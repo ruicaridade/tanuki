@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -12,7 +13,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::checkpoints::Journal;
-use crate::error::Result;
+use crate::error::{Failure, Result};
 use crate::event::Occurrence;
 use crate::plugin::CatalogEntry;
 use crate::protocol::{HarnessMessage, TurnUsage};
@@ -154,6 +155,17 @@ impl PluginTurn {
         self
     }
 
+    pub fn on_prepare(
+        mut self,
+        prepare: impl for<'a> Fn(&'a dyn WorkspaceFiles) -> BoxFuture<'a, Result<Option<String>>>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.prepare = Some(Arc::new(prepare));
+        self
+    }
+
     pub fn on_finish<F>(mut self, finish: impl FnOnce(Arc<[HarnessMessage]>) -> F + Send + 'static) -> Self
     where
         F: Future<Output = Result> + Send + 'static,
@@ -209,6 +221,19 @@ impl WorkspaceFiles for TurnWorkspace {
     }
 }
 
+#[derive(Debug, thiserror::Error, Failure)]
+#[error("{reason}")]
+#[failure(name = "ControlStoppedError")]
+pub struct ControlStopped {
+    pub reason: String,
+}
+
+impl ControlStopped {
+    pub fn new(reason: impl Into<String>) -> Self {
+        Self { reason: reason.into() }
+    }
+}
+
 #[async_trait]
 pub trait Budget: Send + Sync {
     async fn check(&self) -> Result;
@@ -252,7 +277,7 @@ pub struct HarnessTurn {
     pub budget: Arc<dyn Budget>,
     pub tools: Arc<dyn ToolServer>,
     pub timeout: Duration,
-    pub request_limit: u32,
+    pub request_limit: NonZeroU32,
     pub isolated: bool,
     pub output: Option<Arc<OutputType>>,
     pub steer: Option<Steer>,

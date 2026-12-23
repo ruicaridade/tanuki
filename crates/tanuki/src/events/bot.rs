@@ -154,6 +154,10 @@ pub struct Turn {
 }
 
 impl Turn {
+    pub fn answered_by(&self, plugin: &str) -> bool {
+        self.origin_plugin.as_deref() == Some(plugin) && self.delivery == TurnDelivery::Origin
+    }
+
     fn spoken_by(&self, user_id: Option<Uuid>) -> Self {
         Self { initiator_user_id: user_id, ..self.clone() }
     }

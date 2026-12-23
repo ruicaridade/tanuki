@@ -4,7 +4,8 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::error::{Failure, Result};
-use crate::event::Occurrence;
+use crate::event::{Occurrence, On};
+use crate::events::{BotTurnCompleted, TurnOutcome};
 use crate::hooks::Schedule;
 use crate::models::{Bot, Subscription, User};
 use crate::schema::JsonObject;
@@ -188,6 +189,17 @@ pub struct DeliveryCheck {
 #[async_trait]
 pub trait Deliveries: Send + Sync {
     async fn require(&self, check: DeliveryCheck) -> Result<JsonObject>;
+}
+
+#[async_trait]
+pub trait TurnHistory: Send + Sync {
+    async fn find_turn_outcome(&self, origin_event_id: Uuid) -> Result<Option<TurnOutcome>>;
+
+    async fn find_last_turn(
+        &self,
+        bot_id: Uuid,
+        conversation_key: &str,
+    ) -> Result<Option<On<BotTurnCompleted>>>;
 }
 
 #[async_trait]
