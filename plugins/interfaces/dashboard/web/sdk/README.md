@@ -2,7 +2,7 @@
 
 Install this folder as a local npm dependency in a plugin project, or run `npm pack` here and install the tarball. The package provides TypeScript declarations and a Vite build helper. The dashboard supplies the runtime, React and React Query.
 
-Export a default `defineExtension(...)` from your entry module. See [Memory](../../../../capabilities/memory/dashboard/extension.tsx) for a lazy bot tab and [the contract](index.d.ts) for pages, commands and other contributions. Use `useWorkspace()` for the current user and `request` for same-origin API calls. Import scoped CSS alongside your components. Shared controls follow the dashboard theme.
+Export a default `defineExtension(...)` from your entry module. See [Memory](../../../../capabilities/memory/dashboard/extension.tsx) for a lazy bot tab and [the contract](index.d.ts) for pages, channels, commands and other contributions. Use `useWorkspace()` for the current user and `request` for same-origin API calls. Import scoped CSS alongside your components. Shared controls follow the dashboard theme.
 
 Use this Vite configuration in the plugin project.
 

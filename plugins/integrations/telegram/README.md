@@ -6,11 +6,11 @@ Add `telegram` to `TANUKI_PLUGINS` to let people talk to a bot in Telegram, in p
 
 1. Set `TANUKI_PUBLIC_URL` to an `https` address that Telegram can reach, and let `/events/telegram` through your proxy without a sign-in. With the Helm chart, add `telegram` to `ingress.eventPlugins`.
 2. Send `/newbot` to [@BotFather](https://t.me/BotFather) in Telegram and copy the token. Create one Telegram bot for each Tanuki bot.
-3. In Tanuki, create a Telegram connection with the token and assign it to the bot. Tanuki registers the webhook. Its **Telegram** page shows the bot's username, or why it isn't working.
+3. In Tanuki, create a Telegram connection with the token and assign it to the bot. Tanuki registers the webhook. Telegram's section under **Channels** shows the bot's username, or why it isn't working.
 
 ## Link your account
 
-Telegram doesn't share an email address, so each person links their account once. Open **Telegram** in the dashboard, choose **Link my account** next to a bot, open the link and press **Start**. The link works once, for 15 minutes. It covers every bot, and you still need access to a bot to use it.
+Telegram doesn't share an email address, so each person links their account once. Open **Channels** in the dashboard, choose **Link my account** next to a bot, open the link and press **Start**. The link works once, for 15 minutes. It covers every bot, and you still need access to a bot to use it.
 
 Someone who hasn't linked an account gets a short explanation instead of an answer, at most once a minute. Tanuki doesn't store what they wrote.
 

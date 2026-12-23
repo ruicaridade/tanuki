@@ -88,7 +88,7 @@ impl Messenger {
         let address = self.context.settings.public_url.as_ref();
         let address = address.map(|url| format!(" at {url}")).unwrap_or_default();
         let text = format!(
-            "I only answer people I know. Sign in to Tanuki{address} and link this account on the Telegram page."
+            "I only answer people I know. Sign in to Tanuki{address} and link this account under Channels."
         );
         self.post(place, reply_to, &text).await
     }

@@ -31,6 +31,10 @@ export const extensionsFor = (workspace: Workspace) =>
   )
 export const extensionFor = (workspace: Workspace, name: string) =>
   extensionsFor(workspace).find((entry) => !entry.builtin && entry.name === name)?.extension
+export const channelsFor = (workspace: Workspace) =>
+  extensionsFor(workspace)
+    .flatMap(({ name, extension: { channel } }) => (channel ? [{ name, ...channel }] : []))
+    .sort((a, b) => a.title.localeCompare(b.title))
 export const pagesFor = (workspace?: Workspace) => {
   const entriesForUser = workspace ? extensionsFor(workspace) : entries
   const pages = entriesForUser.flatMap(({ extension }) => extension.pages ?? [])

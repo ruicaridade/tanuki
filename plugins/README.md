@@ -165,7 +165,7 @@ Write numbered SQL files in `migrations/` and return `sqlx::migrate!()` from `mi
 
 ## Adding dashboard pages
 
-Export the pages of a bundled plugin from `dashboard/index.tsx`. `make dashboard` compiles them into the dashboard, which shows them while the plugin is enabled. The [dashboard's README](interfaces/dashboard/README.md#extend-the-dashboard) has an example.
+Export the pages of a bundled plugin from `dashboard/index.tsx`. A plugin that lets people talk to bots somewhere else exports a `channel` instead of a page, and its component becomes a section of the shared **Channels** page. `make dashboard` compiles them into the dashboard, which shows them while the plugin is enabled. The [dashboard's README](interfaces/dashboard/README.md#extend-the-dashboard) has an example.
 
 A plugin that lives elsewhere builds its pages with the [dashboard SDK](interfaces/dashboard/web/sdk/README.md), takes the role `DashboardFrontend` and returns the built files, as [Memory](capabilities/memory) does:
 

@@ -10,7 +10,7 @@ export const AccountRow = ({ account }: { account: TelegramAccount }) => {
     <div className="grid gap-3 p-4 sm:px-5">
       <div className="flex items-center gap-3">
         <div className="grid min-w-0 flex-1 gap-1">
-          <h3 className="text-sm font-medium wrap-anywhere">{account.name}</h3>
+          <h4 className="text-sm font-medium wrap-anywhere">{account.name}</h4>
           <p className="text-xs text-muted-foreground">Linked {dateTime(account.linked_at)}</p>
         </div>
         <Button
