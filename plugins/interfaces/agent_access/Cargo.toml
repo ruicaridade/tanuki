@@ -1,0 +1,26 @@
+[package]
+name = "tanuki-agent-access"
+description = "Lets a person's own agents message their bots over MCP"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+garde.workspace = true
+hex.workspace = true
+rand.workspace = true
+rmcp = { workspace = true, features = ["macros", "server", "transport-streamable-http-server"] }
+sha2.workspace = true
+sqlx.workspace = true
+tanuki.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+utoipa.workspace = true

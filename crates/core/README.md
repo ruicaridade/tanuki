@@ -105,6 +105,8 @@ This release is also stricter. Check these before you upgrade:
 
 An MCP client can list and call Tanuki tools through `POST /mcp` without running a model in Tanuki. The endpoint uses stateless Streamable HTTP.
 
+To message bots instead, enable [agent access](../../plugins/interfaces/agent_access/README.md), where people create their own tokens.
+
 ### Grant access
 
 Supply a JSON array in `TANUKI_MCP_GRANTS`. Each grant needs four fields.
