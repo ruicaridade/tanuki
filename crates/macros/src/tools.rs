@@ -1,9 +1,9 @@
 use proc_macro2::TokenStream;
 use quote::quote;
 use syn::parse::{Parse, ParseStream};
-use syn::{Expr, Ident, ImplItem, ItemImpl, LitBool, LitStr, Token, Type};
+use syn::{Expr, Ident, ImplItem, ItemImpl, LitBool, LitStr, ReturnType, Token, Type, parse_quote};
 
-use crate::syntax::{is_named, parameters};
+use crate::syntax::{is_named, parameters, wrapped};
 
 #[derive(Default)]
 pub struct Arguments {
@@ -114,6 +114,10 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
             ));
         }
 
+        let ReturnType::Type(_, returned) = &method.sig.output else {
+            return Err(syn::Error::new_spanned(&method.sig, "a tool returns a Result with its schema"));
+        };
+        let output = wrapped(returned).unwrap_or_else(|| parse_quote!(()));
         let input = inputs.first().map_or_else(|| quote!(::tanuki::tool::NoInput), |kind| quote!(#kind));
         let description = declared.description;
         let scope = declared.scope.unwrap_or_else(|| Ident::new("Always", ident.span()));
@@ -133,6 +137,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
                 external_write: #external_write,
                 requires_workspace: #requires_workspace,
                 input_schema: ::tanuki::schema::json_schema::<#input>(),
+                output_schema: <#output as ::tanuki::tool::IntoOutput>::schema,
             }
         });
         calls.push(quote! {

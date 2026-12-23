@@ -23,20 +23,22 @@ pub const ADMIN: &str = "admin@example.org";
 const MODEL: &str = "scripted:model";
 const PATIENCE: Duration = Duration::from_secs(30);
 
+type Script = dyn Fn(&HarnessTurn) -> Option<String> + Send + Sync;
+
 #[derive(Debug, thiserror::Error, Failure)]
 #[error("the script failed this turn")]
 #[failure(permanent)]
 struct ScriptedFailure;
 
 #[plugin("scripted", roles(Runtime))]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct ScriptedRuntime {
-    answer: fn(&str) -> Option<String>,
+    answer: Arc<Script>,
 }
 
 impl Load for ScriptedRuntime {
     fn load() -> Result<Self> {
-        Ok(Self { answer: echo })
+        Ok(Self { answer: Arc::new(|turn| echo(&turn.text)) })
     }
 }
 
@@ -56,7 +58,7 @@ impl Runtime for ScriptedRuntime {
     }
 
     async fn dispatch(&self, turn: &HarnessTurn) -> Result<HarnessResult> {
-        let output = (self.answer)(&turn.text).ok_or(ScriptedFailure)?;
+        let output = (self.answer)(turn).ok_or(ScriptedFailure)?;
         let usage = TurnUsage { requests: 1, ..TurnUsage::default() };
         Ok(HarnessResult { output, usage, messages: Vec::new(), state: Value::Null })
     }
@@ -73,13 +75,21 @@ pub struct Rehearsal {
 
 impl Rehearsal {
     pub async fn start(answer: fn(&str) -> Option<String>, assemble: impl Fn(Tanuki) -> Tanuki) -> Self {
+        Self::perform(move |turn| answer(&turn.text), assemble).await
+    }
+
+    pub async fn perform(
+        answer: impl Fn(&HarnessTurn) -> Option<String> + Send + Sync + 'static,
+        assemble: impl Fn(Tanuki) -> Tanuki,
+    ) -> Self {
         let database = Database::create().await;
+        let runtime = ScriptedRuntime { answer: Arc::new(answer) };
         let tanuki = || {
             let mut settings = settings(&database.url);
             settings.admin_emails = vec![ADMIN.to_owned()];
             settings.default_model_id = Some(MODEL.to_owned());
             settings.secret_key = Some("rehearsal".into());
-            assemble(Tanuki::new(settings).unwrap().plugin(ScriptedRuntime { answer }))
+            assemble(Tanuki::new(settings).unwrap().plugin(runtime.clone()))
         };
 
         tanuki().migrate().await.unwrap();

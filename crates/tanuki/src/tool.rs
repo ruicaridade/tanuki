@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::Value;
 use uuid::Uuid;
@@ -11,7 +12,7 @@ use crate::event::{EventSink, Occurrence};
 use crate::models::Bot;
 use crate::schema::access::BotAccessLevel;
 use crate::schema::permission::ToolPermission;
-use crate::schema::schema;
+use crate::schema::{result_schema, schema};
 use crate::services::{WorkspaceError, WorkspaceFiles};
 use crate::turn::TurnWorkspace;
 
@@ -50,6 +51,7 @@ pub struct ToolSpec {
     pub external_write: bool,
     pub requires_workspace: bool,
     pub input_schema: Value,
+    pub output_schema: fn() -> Value,
 }
 
 impl ToolSpec {
@@ -104,16 +106,26 @@ pub enum ToolOutput {
 }
 
 pub trait IntoOutput {
+    fn schema() -> Value;
+
     fn into_output(self) -> Result<ToolOutput>;
 }
 
-impl<T: Serialize> IntoOutput for T {
+impl<T: Serialize + JsonSchema> IntoOutput for T {
+    fn schema() -> Value {
+        result_schema::<T>()
+    }
+
     fn into_output(self) -> Result<ToolOutput> {
         Ok(ToolOutput::Text(serde_json::to_string(&self)?))
     }
 }
 
 impl IntoOutput for ToolImage {
+    fn schema() -> Value {
+        Value::Bool(false)
+    }
+
     fn into_output(self) -> Result<ToolOutput> {
         Ok(ToolOutput::Image(self))
     }

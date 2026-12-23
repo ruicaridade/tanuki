@@ -168,6 +168,11 @@ impl<E> Draft<E> {
         self
     }
 
+    pub fn correlated(mut self, chain_id: Uuid) -> Self {
+        self.envelope.correlation_id = Some(chain_id);
+        self
+    }
+
     pub fn hops(mut self, hops: u32) -> Self {
         self.envelope.hops = hops;
         self

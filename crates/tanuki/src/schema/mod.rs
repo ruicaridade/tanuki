@@ -63,7 +63,15 @@ fn describe(problems: &[Problem]) -> String {
 }
 
 pub fn json_schema<T: JsonSchema>() -> Value {
-    let settings = SchemaSettings::draft2020_12().with(|settings| settings.meta_schema = None);
+    describe_type::<T>(SchemaSettings::draft2020_12())
+}
+
+pub fn result_schema<T: JsonSchema>() -> Value {
+    describe_type::<T>(SchemaSettings::draft2020_12().for_serialize())
+}
+
+fn describe_type<T: JsonSchema>(settings: SchemaSettings) -> Value {
+    let settings = settings.with(|settings| settings.meta_schema = None);
     SchemaGenerator::new(settings).into_root_schema_for::<T>().to_value()
 }
 
