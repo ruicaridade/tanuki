@@ -77,10 +77,11 @@ pub struct SlackAppTool {
 impl SlackAppTool {
     #[tool(
         "Create a bot's own Slack app, or return the one it already has, in a workspace Tanuki has \
-        been granted. Leave team_id out to use the workspace this conversation is in. Creating takes a \
-        moment: while the result's status is pending, the install link is posted into this conversation \
-        once it's ready, for a Slack admin to open within 30 minutes. Until it's installed the bot can't \
-        read or post in Slack."
+        been granted. Leave team_id out to use the workspace this conversation is in. In a Slack \
+        conversation the install link goes to the person who asked, as a message only they can see, once \
+        the app is ready. Elsewhere it's the result's install_url; while the status is pending, call this \
+        again in a moment to get it. A Slack admin must open the link within 30 minutes. Until the app is \
+        installed the bot can't read or post in Slack."
     )]
     async fn connect_slack_app(
         &self,
@@ -95,8 +96,10 @@ impl SlackAppTool {
 
         let origin = context.origin.as_ref();
         let team_id = self.workspaces.choose_team(request.team_id.map(Into::into), origin).await?;
-        let reply = asked_from(context)
-            .map(|place| SlackReply { place, initiator_user_id: context.speaker_user_id() });
+        let reply = origin
+            .and_then(Occurrence::on::<SlackMessageReceived>)
+            .map(|message| reply_to(&message, context.bot.id, context.speaker_user_id()))
+            .transpose()?;
 
         self.apps.connect(&bot, &team_id, reply).await
     }
@@ -136,11 +139,54 @@ impl SlackMessageCreate {
             },
             text: self.text.to_string(),
             initiator_user_id,
+            visible_to: None,
         }
     }
+}
+
+fn reply_to(
+    message: &SlackMessageReceived,
+    bot_id: Uuid,
+    initiator_user_id: Option<Uuid>,
+) -> Result<SlackReply, SlackError> {
+    if message.is_direct() {
+        return Ok(SlackReply { place: message.place(bot_id), initiator_user_id, visible_to: None });
+    }
+
+    let asker = message.user_id.clone().filter(|_| !message.author_is_bot).ok_or(SlackError::Target {
+        reason: "a Slack app's install link only goes to a person, and a bot asked for this one",
+    })?;
+
+    Ok(SlackReply { place: message.aside(bot_id), initiator_user_id, visible_to: Some(asker) })
 }
 
 fn asked_from(context: &ToolContext) -> Option<Place> {
     let origin = context.origin.as_ref()?.on::<SlackMessageReceived>()?;
     Some(origin.place(context.bot.id))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn asked(channel_type: &str, author_is_bot: bool) -> SlackMessageReceived {
+        let message = json!({
+            "team_id": "T1", "channel_id": "C1", "channel_type": channel_type, "ts": "1.0", "thread_ts": null,
+            "user_id": "U1", "author_is_bot": author_is_bot, "posted_by_bot_id": null,
+            "direct_to_user_id": null, "mentioned_user_ids": [], "is_thread_reply": false, "text": "Connect",
+        });
+        serde_json::from_value(message).unwrap()
+    }
+
+    #[test]
+    fn an_install_link_reaches_only_the_person_who_asked() {
+        let visible = |message| reply_to(&message, Uuid::nil(), None).map(|reply| reply.visible_to).ok();
+
+        assert_eq!(visible(asked("channel", false)), Some(Some("U1".to_owned())));
+        assert_eq!(visible(asked("group", false)), Some(Some("U1".to_owned())));
+        assert_eq!(visible(asked("im", false)), Some(None));
+        assert_eq!(visible(asked("channel", true)), None);
+    }
 }

@@ -53,7 +53,7 @@ use crate::wire::Envelope;
 pub use crate::events::*;
 
 const NAME: &str = "slack";
-const BODY_LIMIT: usize = 1024 * 1024;
+const BODY_LIMIT: usize = 512 * 1024;
 const POST_REQUESTED: &str = "slack.post_requested";
 const TYPING_REFRESHES: u32 = 20;
 const NO_WORKSPACE: &str = "you have no workspace to save files in";
@@ -128,7 +128,7 @@ impl EventSource for Slack {
             events: event.into_iter().collect(),
         };
 
-        Ok(match intake.verify(Signature::read(&head.headers, body)).await? {
+        Ok(match intake.verify(Signature::read(&head.headers, body)?).await? {
             Envelope::UrlVerification { challenge } => {
                 Ingress { response: Json(SlackChallengeDetail { challenge }).into_response(), events: vec![] }
             }
@@ -308,7 +308,17 @@ impl Slack {
 
     #[hook(external_write)]
     async fn post_requested(&self, request: On<SlackMessageRequested>, messenger: Dep<Messenger>) -> Result {
-        messenger.post_message(request.place.clone(), &request.text, request.initiator_user_id, None).await
+        let (place, text) = (&request.place, &request.text);
+
+        let Some(user_id) = &request.visible_to else {
+            return messenger.post_message(place.clone(), text, request.initiator_user_id, None).await;
+        };
+
+        if messenger.post_ephemeral(place, user_id, text).await? {
+            return Ok(());
+        }
+
+        Err(SlackError::AppMissing { team_id: place.team_id.clone() }.into())
     }
 
     #[hook(when = |failure| failure.hook == POST_REQUESTED)]

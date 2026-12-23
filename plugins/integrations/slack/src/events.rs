@@ -91,6 +91,10 @@ impl SlackMessageReceived {
             thread_ts: self.thread_root().map(str::to_owned),
         }
     }
+
+    pub fn aside(&self, bot_id: Uuid) -> Place {
+        Place { thread_ts: self.thread_ts.clone().filter(|_| self.is_thread_reply), ..self.place(bot_id) }
+    }
 }
 
 impl Conversational for SlackMessageReceived {
@@ -99,7 +103,7 @@ impl Conversational for SlackMessageReceived {
             Some(root) => root.to_owned(),
             None => moment(&self.ts).unwrap_or_default().date_naive().to_string(),
         };
-        format!("{NAME}:{}:{}:{place}", self.team_id, self.channel_id)
+        format!("{}{place}", channel_prefix(&self.team_id, &self.channel_id))
     }
 
     fn actor_id(&self) -> String {
@@ -111,11 +115,27 @@ impl Conversational for SlackMessageReceived {
             return PUBLIC_MEMORY_ACTOR.to_owned();
         }
 
-        private_memory_actor(&[NAME, &self.team_id, &self.channel_id])
+        channel_actor(&self.team_id, &self.channel_id)
     }
 
     fn author_bot_id(&self) -> Option<Uuid> {
         self.posted_by_bot_id
+    }
+}
+
+#[event("slack.channel.restricted", is(VisibilityNarrowed))]
+pub struct SlackChannelRestricted {
+    pub team_id: String,
+    pub channel_id: String,
+}
+
+impl VisibilityNarrowed for SlackChannelRestricted {
+    fn conversation_prefix(&self) -> String {
+        channel_prefix(&self.team_id, &self.channel_id)
+    }
+
+    fn memory_actor_id(&self) -> String {
+        channel_actor(&self.team_id, &self.channel_id)
     }
 }
 
@@ -170,6 +190,8 @@ pub struct SlackMessageRequested {
     pub text: String,
     #[serde(default)]
     pub initiator_user_id: Option<Uuid>,
+    #[serde(default)]
+    pub visible_to: Option<String>,
 }
 
 #[event("slack.message.failed", is(BotEvent), trigger_fields(team_id, channel_id, uncertain), activity)]
@@ -193,6 +215,8 @@ pub struct SlackReply {
     #[serde(flatten)]
     pub place: Place,
     pub initiator_user_id: Option<Uuid>,
+    #[serde(default)]
+    pub visible_to: Option<String>,
 }
 
 #[event("slack.app.requested", is(BotEvent))]
@@ -245,6 +269,14 @@ pub struct SlackAppDeleted {
     pub app_id: Option<String>,
 }
 
+#[event("slack.app_deletion.failed", is(BotEvent), activity)]
+pub struct SlackAppDeletionFailed {
+    pub bot_id: Uuid,
+    pub team_id: String,
+    pub app_id: String,
+    pub reason: String,
+}
+
 #[event("slack.avatar_preview.requested", is(BotEvent))]
 pub struct SlackAvatarPreviewRequested {
     #[serde(flatten)]
@@ -279,6 +311,14 @@ pub struct SlackTypingExpired {
 
 pub fn message_key(event_type: &str, team_id: &str, channel_id: &str, ts: &str) -> String {
     format!("{event_type}:{team_id}:{channel_id}:{ts}")
+}
+
+fn channel_prefix(team_id: &str, channel_id: &str) -> String {
+    format!("{NAME}:{team_id}:{channel_id}:")
+}
+
+fn channel_actor(team_id: &str, channel_id: &str) -> String {
+    private_memory_actor(&[NAME, team_id, channel_id])
 }
 
 pub fn actor(team_id: &str, user_id: &str) -> String {

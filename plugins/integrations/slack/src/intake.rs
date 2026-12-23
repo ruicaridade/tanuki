@@ -1,4 +1,5 @@
 use axum::http::HeaderMap;
+use chrono::Utc;
 use slack_morphism::SlackSigningSecret;
 use slack_morphism::signature_verifier::SlackEventSignatureVerifier;
 use tanuki::event::Draft;
@@ -7,8 +8,8 @@ use tanuki::secrets::SecretSeal;
 
 use crate::errors::SlackError;
 use crate::events::{
-    SlackAppUninstalled, SlackMessagePosted, SlackMessageReceived, SlackReactionChanged,
-    SlackUninstallReason, actor, mentioned_users, message_key, moment,
+    SlackAppUninstalled, SlackChannelRestricted, SlackMessagePosted, SlackMessageReceived,
+    SlackReactionChanged, SlackUninstallReason, actor, mentioned_users, message_key, moment,
 };
 use crate::files::read_attachments;
 use crate::models::App;
@@ -16,6 +17,9 @@ use crate::queries;
 use crate::wire::{Callback, Envelope};
 
 const CONVERSATION_SUBTYPES: [&str; 2] = ["thread_broadcast", "file_share"];
+const RESTRICTED: &str = "channel_convert_to_private";
+const CHALLENGE_LIMIT: usize = 4 * 1024;
+const SIGNATURE_SECONDS: u64 = 5 * 60;
 
 pub struct Signature<'a> {
     body: &'a str,
@@ -24,14 +28,19 @@ pub struct Signature<'a> {
 }
 
 impl<'a> Signature<'a> {
-    pub fn read(headers: &'a HeaderMap, body: &'a str) -> Self {
-        let header = |name| headers.get(name).and_then(|value| value.to_str().ok()).unwrap_or_default();
+    pub fn read(headers: &'a HeaderMap, body: &'a str) -> Result<Self, SlackError> {
+        let header = |name| headers.get(name)?.to_str().ok().filter(|value| !value.is_empty());
+        let timestamp =
+            header(SlackEventSignatureVerifier::SLACK_SIGNED_TIMESTAMP).ok_or(SlackError::Signature)?;
+        let hash =
+            header(SlackEventSignatureVerifier::SLACK_SIGNED_HASH_HEADER).ok_or(SlackError::Signature)?;
+        let signed_at: i64 = timestamp.parse().map_err(|_| SlackError::Signature)?;
 
-        Self {
-            body,
-            timestamp: header(SlackEventSignatureVerifier::SLACK_SIGNED_TIMESTAMP),
-            hash: header(SlackEventSignatureVerifier::SLACK_SIGNED_HASH_HEADER),
+        if Utc::now().timestamp().abs_diff(signed_at) > SIGNATURE_SECONDS {
+            return Err(SlackError::Signature);
         }
+
+        Ok(Self { body, timestamp, hash })
     }
 
     fn made_with(&self, secret: String) -> bool {
@@ -71,6 +80,9 @@ impl Intake {
         };
 
         Ok(match &*callback.event.kind {
+            "message" if callback.event.subtype.as_deref() == Some(RESTRICTED) => {
+                restricted(callback).map(Emit::into_occurrence)
+            }
             "message" => self.read_message(&app, callback).await?.map(Emit::into_occurrence),
             "reaction_added" => self.read_reaction(callback, true).await?.map(Emit::into_occurrence),
             "reaction_removed" => self.read_reaction(callback, false).await?.map(Emit::into_occurrence),
@@ -85,6 +97,10 @@ impl Intake {
     }
 
     async fn expects_challenge(&self, signature: &Signature<'_>) -> Result<bool> {
+        if signature.body.len() > CHALLENGE_LIMIT {
+            return Ok(false);
+        }
+
         if queries::exists_app_awaiting_secret(&self.db).await? {
             return Ok(true);
         }
@@ -195,6 +211,14 @@ impl Intake {
 fn revokes_bot(app: &App, callback: &Callback) -> bool {
     let revoked = callback.event.tokens.as_ref();
     revoked.zip(app.bot_user_id.as_ref()).is_some_and(|(tokens, user_id)| tokens.bot.contains(user_id))
+}
+
+fn restricted(callback: Callback) -> Option<Draft<SlackChannelRestricted>> {
+    let Callback { team_id, event, .. } = callback;
+    let (channel_id, ts) = (event.channel?, event.ts?);
+    let key = message_key(SlackChannelRestricted::NAME, &team_id, &channel_id, &ts);
+
+    Some(SlackChannelRestricted { team_id, channel_id }.keyed(key))
 }
 
 fn uninstalled(app: &App, callback: Callback, reason: SlackUninstallReason) -> Draft<SlackAppUninstalled> {

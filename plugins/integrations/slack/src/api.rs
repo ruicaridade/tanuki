@@ -1,9 +1,11 @@
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use axum::http::header;
 use backon::{ExponentialBuilder, Retryable};
 use hyper_rustls::HttpsConnectorBuilder;
 use hyper_util::client::legacy::connect::HttpConnector;
+use regex::Regex;
 use reqwest::Url;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -41,6 +43,7 @@ const REPLIES_PAGE_SIZE: &str = "200";
 const REPLIES_PAGE_LIMIT: usize = 10;
 const FILE_HOST: &str = "slack.com";
 const FILE_PATH: &str = "/files-pri/";
+const ABSENT_APP: [&str; 2] = ["app_not_found", "invalid_app_id"];
 
 type Answer<T = ()> = Result<T, SlackApiError>;
 
@@ -113,8 +116,13 @@ impl SlackApi {
     }
 
     pub async fn delete_app(&self, token: &SlackApiToken, app_id: &str) -> Answer {
-        let _: Acknowledged = self.post(token, "apps.manifest.delete", &json!({ "app_id": app_id })).await?;
-        Ok(())
+        let deleted: ClientResult<Acknowledged> =
+            self.post(token, "apps.manifest.delete", &json!({ "app_id": app_id })).await;
+
+        match deleted {
+            Err(SlackClientError::ApiError(answer)) if ABSENT_APP.contains(&&*answer.code) => Ok(()),
+            deleted => Ok(deleted.map(|_| ())?),
+        }
     }
 
     pub async fn set_icon(&self, token: &SlackApiToken, app_id: &str, image: &[u8]) -> Answer {
@@ -277,7 +285,7 @@ impl SlackApi {
         let complete = SlackApiFilesCompleteUploadExternalRequest::new(vec![file])
             .with_channel_id(place.channel_id.clone().into())
             .opt_thread_ts(place.thread_ts.clone().map(Into::into))
-            .opt_initial_comment(upload.comment.map(str::to_owned));
+            .opt_initial_comment(upload.comment.map(quiet));
         self.post(token, "files.completeUploadExternal", &complete).await
     }
 
@@ -382,7 +390,15 @@ fn icon_form(app_id: &str, image: &[u8]) -> ClientResult<(String, Vec<u8>)> {
 }
 
 fn markdown(text: &str) -> SlackMessageContent {
-    SlackMessageContent::new().with_markdown_text(text.to_owned())
+    SlackMessageContent::new().with_markdown_text(quiet(text))
+}
+
+fn quiet(text: &str) -> String {
+    static BROADCAST: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)<(!(?:channel|here|everyone|group|subteam\^))").expect("a valid pattern")
+    });
+
+    BROADCAST.replace_all(text, "<\u{2060}$1").into_owned()
 }
 
 fn interrupted(error: reqwest::Error) -> SlackApiError {
@@ -397,4 +413,22 @@ fn is_sign_in_page(requested: &Url, response: &reqwest::Response) -> bool {
     let direct = response.url() == requested && requested.path().contains(FILE_PATH);
 
     holds(header::CONTENT_TYPE, "text/html") && !holds(header::CONTENT_DISPOSITION, "attachment") && !direct
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quiet;
+
+    #[test]
+    fn a_bot_never_notifies_a_whole_channel_or_group() {
+        for mention in
+            ["<!channel>", "<!here>", "<!everyone>", "<!HERE|here>", "<!subteam^S1>", "<!subteam^S1|@team>"]
+        {
+            let text = quiet(&format!("Done {mention}, <<!here>"));
+            assert_eq!(text, format!("Done <\u{2060}{}, <<\u{2060}!here>", &mention[1..]));
+        }
+
+        let kept = "<@U1> see <#C1>, <https://example.org|here> and <!date^1^{date}|then>";
+        assert_eq!(quiet(kept), kept);
+    }
 }

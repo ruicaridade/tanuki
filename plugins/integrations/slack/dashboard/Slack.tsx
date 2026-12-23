@@ -120,6 +120,7 @@ export const SlackBot = ({ bot, team }: { bot: Bot; team: string }) => {
           </Button>
         </div>
       </div>
+      {app?.failure_reason && <p className="text-sm text-destructive">{app.failure_reason}</p>}
       {(apps.error || connect.error) && <Notice error={apps.error ?? connect.error} />}
     </div>
   )
