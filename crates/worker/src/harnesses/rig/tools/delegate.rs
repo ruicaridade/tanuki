@@ -6,7 +6,8 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use super::Kit;
-use crate::harnesses::pydantic_ai::history::History;
+use crate::harnesses::rig::session::Session;
+use crate::harnesses::rig::turn::Turn;
 
 pub struct DelegateTask {
     pub kit: Arc<Kit>,
@@ -38,6 +39,8 @@ impl Tool for DelegateTask {
     async fn call(&self, _: &mut ToolContext, task: Task) -> Result<String, ToolExecutionError> {
         let agent = self.kit.agent(self.depth, None).map_err(ToolExecutionError::from_error)?;
 
-        agent.run(&mut History::asking(&task.task)).await.map_err(ToolExecutionError::from_error)
+        let mut turn = Turn::start(Session::default(), &task.task).map_err(ToolExecutionError::from_error)?;
+
+        agent.run(&mut turn).await.map_err(ToolExecutionError::from_error)
     }
 }

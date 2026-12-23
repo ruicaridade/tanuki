@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tanuki_protocol::{Assignment, EnvironmentKind, Placement, Progress, WorkspaceKind};
 use tanuki_worker::environments::Environment;
 use tanuki_worker::environments::agentcore::{AgentCoreHost, AgentCoreRuntime};
-use tanuki_worker::harnesses::pydantic_ai::PydanticHarness;
+use tanuki_worker::harnesses::rig::RigHarness;
 use tanuki_worker::models::BedrockModels;
 use tanuki_worker::workspaces::CodeInterpreter;
 
@@ -20,10 +20,8 @@ const PLACEMENT: Placement = Placement {
 };
 
 async fn host(core: &FakeCore, aws: &FakeAws) -> String {
-    let harness = PydanticHarness::new(
-        BedrockModels::new(&aws.configuration()),
-        CodeInterpreter::new(&aws.configuration()),
-    );
+    let harness =
+        RigHarness::new(BedrockModels::new(&aws.configuration()), CodeInterpreter::new(&aws.configuration()));
     let host =
         AgentCoreHost::new(harness, &core.url).with_workflow(CodeInterpreter::new(&aws.configuration()));
 

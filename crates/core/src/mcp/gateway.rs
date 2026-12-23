@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use futures::future::BoxFuture;
+use reqwest::Client;
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
 use reqwest::redirect::Policy;
-use reqwest::{Client, StatusCode};
 use rmcp::ServiceExt;
 use rmcp::model::{CallToolRequestParams, ContentBlock, PaginatedRequestParams};
 use rmcp::service::{ClientInitializeError, RoleClient, RunningService, ServiceError};
@@ -27,6 +27,7 @@ const READ_LIMIT: Duration = Duration::from_secs(30);
 const DISCOVERY_LIMIT: Duration = Duration::from_secs(10);
 const CALL_LIMIT: Duration = Duration::from_secs(60);
 const MAX_PAGES: usize = 20;
+const UNCHALLENGED: &str = "HTTP 401";
 
 type Connection = RunningService<RoleClient, ()>;
 
@@ -53,12 +54,9 @@ pub async fn discover(server: &McpServer, permissions: &[&ToolPermission]) -> Ve
         return Vec::new();
     }
 
-    match limited(
-        DISCOVERY_LIMIT,
-        authorized(server, true, |connection| list(connection, server, permissions).boxed()),
-    )
-    .await
-    {
+    let listed = authorized(server, true, |connection| list(connection, server, permissions).boxed());
+
+    match limited(DISCOVERY_LIMIT, listed).await {
         Ok(definitions) => definitions,
         Err(error) => {
             warn!(server = server.prefix, reason = error.name(), "MCP discovery failed");
@@ -103,7 +101,7 @@ async fn authorized<'a, T>(
     let (ServerToken::Issued(issuer), Some(refused)) = (&server.token, &token) else {
         return Err(error);
     };
-    let untouched = match error.find::<UpstreamError>() {
+    let repeatable = match error.find::<UpstreamError>() {
         Some(UpstreamError::HandshakeRefused) => true,
         Some(UpstreamError::RequestRefused) => repeatable,
         _ => return Err(error),
@@ -111,7 +109,7 @@ async fn authorized<'a, T>(
 
     issuer.forget(refused).await;
 
-    if !untouched {
+    if !repeatable {
         return Err(error);
     }
 
@@ -208,7 +206,7 @@ fn failed_request(error: &ServiceError) -> UpstreamError {
 fn refused_token(error: &DynamicTransportError) -> bool {
     match error.error.downcast_ref::<StreamableHttpError<reqwest::Error>>() {
         Some(StreamableHttpError::AuthRequired(_)) => true,
-        Some(StreamableHttpError::HttpStatus(answer)) => answer.status == StatusCode::UNAUTHORIZED,
+        Some(StreamableHttpError::UnexpectedServerResponse(answer)) => answer.starts_with(UNCHALLENGED),
         _ => false,
     }
 }

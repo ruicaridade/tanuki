@@ -33,6 +33,8 @@ pub struct Records {
     pub requested_files: VecDeque<FileRequest>,
     pub files: HashMap<Uuid, Vec<u8>>,
     pub file_outcomes: Vec<FileOutcome>,
+    pub refuses_calls: bool,
+    pub loses_calls: bool,
     answered: HashMap<String, Value>,
 }
 
@@ -224,6 +226,12 @@ async fn tools(State(records): Shared, headers: HeaderMap, Json(message): Json<V
                 identifier: request["_meta"][CALL_ID_META].as_str().map(str::to_owned),
                 arguments: request["arguments"].clone(),
             });
+            if records.loses_calls {
+                return StatusCode::BAD_GATEWAY.into_response();
+            }
+            if records.refuses_calls {
+                return refused(id, -32602, "not allowed");
+            }
             match name {
                 "forecast" => json!({
                     "content": [{"type": "text", "text": "{\"rain\":0.5}"}],
@@ -234,11 +242,15 @@ async fn tools(State(records): Shared, headers: HeaderMap, Json(message): Json<V
             }
         }
         _ => {
-            let error = json!({"code": -32601, "message": "Method not found"});
-            return Json(json!({"jsonrpc": "2.0", "id": id, "error": error})).into_response();
+            return refused(id, -32601, "Method not found");
         }
     };
     Json(json!({"jsonrpc": "2.0", "id": id, "result": result})).into_response()
+}
+
+fn refused(id: &Value, code: i32, message: &str) -> Response {
+    let error = json!({"code": code, "message": message});
+    Json(json!({"jsonrpc": "2.0", "id": id, "error": error})).into_response()
 }
 
 fn tool(name: &str) -> Value {

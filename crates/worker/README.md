@@ -13,7 +13,7 @@ export TANUKI_WORKER_MODELS='["example.model-v1"]'
 cargo run --release --package tanuki-worker
 ```
 
-This runs the `pydantic-ai` harness on Bedrock. Give the AWS credentials and region to the worker only. In a bot's profile, select `bedrock:<model-id>`. Start a new conversation when you switch runtimes.
+This runs the `pydantic-ai` harness on Bedrock. It is built on [Rig](https://github.com/0xPlaygrounds/rig); the name is kept from the Python worker, because Core stores it. Give the AWS credentials and region to the worker only. In a bot's profile, select `bedrock:<model-id>`. Start a new conversation when you switch runtimes.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ Three traits are the seams, and each comes with implementations to use or copy.
 | Trait | Decides | Implementations |
 | --- | --- | --- |
 | `Environment` | Where the harness runs | `LocalRuntime`, `AgentCoreRuntime` |
-| `Harness` | How a turn runs | `PydanticHarness`, `Claude`, `Codex` |
+| `Harness` | How a turn runs | `RigHarness`, `Claude`, `Codex` |
 | `WorkspaceProvider` | Where files and commands live | `LocalWorkspace`, `CodeInterpreter` |
 
 Use the crate as a library to choose them yourself, for example to map thinking levels to a model's own request fields and to set prices.
@@ -84,7 +84,7 @@ use std::time::Duration;
 
 use rust_decimal::Decimal;
 use tanuki_worker::environments::local::LocalRuntime;
-use tanuki_worker::harnesses::pydantic_ai::PydanticHarness;
+use tanuki_worker::harnesses::rig::RigHarness;
 use tanuki_worker::models::{
     BedrockChoice, BedrockModels, Price, Pricing, ReasoningStyle, aws_configuration,
 };
@@ -105,7 +105,7 @@ async fn main() -> tanuki_worker::Result<()> {
         cache_write: Decimal::new(375, 2),
         output: Decimal::from(15),
     };
-    let harness = PydanticHarness::new(models, LocalWorkspace::new(&settings.workspace_dir))
+    let harness = RigHarness::new(models, LocalWorkspace::new(&settings.workspace_dir))
         .with_pricing(Pricing::new([("example.model-v1".to_owned(), price)]));
 
     let worker = RuntimeWorker::new(settings, Arc::new(LocalRuntime::new(harness)))?;
@@ -118,7 +118,11 @@ Cancel `Shutdown::draining` to finish the current turn and stop, or `Shutdown::s
 
 ## Conversations and recovery
 
-The `pydantic-ai` harness runs on Rig, but stores conversations as Pydantic AI message JSON. Conversations started by the Python worker continue here, and the other way round.
+The `pydantic-ai` harness drives Rig's `AgentRun` and stores conversations as Rig messages. A checkpoint holds those messages and the harness's own counters, never the `AgentRun` itself, because Rig only reads a run saved by the same run format. The harness rebuilds the run from the messages instead, so a turn survives a worker upgrade.
+
+Rig's message format has no version number and has changed between releases. `tests/fixtures/rig/saved.json` records the format in use. If a Rig upgrade fails the test that reads it, keep the file and convert the old format when a conversation is loaded.
+
+Conversations and unfinished turns saved by the Python worker still open. `src/harnesses/rig/python_sessions.rs` converts them, and can be deleted once none are left. A Python worker can't continue a conversation this worker has saved.
 
 The harness sends Core a checkpoint before each model request and after each response that calls tools. Another worker can then continue the turn. On resume, it repeats an unfinished call to a Core tool with the same call ID, so Core can return the result it already has. Any other unfinished tool is reported to the model as interrupted. See [recovery](../../packages/core/tanuki/plugins/harnesses/remote/README.md#recovery) for Core's side. A new `pydantic-ai` harness must keep these rules, because Core rejects a tool call without a checkpoint or a call ID.
 
@@ -138,14 +142,14 @@ The host is an `axum` router that you serve on port 8080.
 use std::time::Duration;
 
 use tanuki_worker::environments::agentcore::AgentCoreHost;
-use tanuki_worker::harnesses::pydantic_ai::PydanticHarness;
+use tanuki_worker::harnesses::rig::RigHarness;
 use tanuki_worker::models::{BedrockModels, aws_configuration};
 use tanuki_worker::workspaces::CodeInterpreter;
 
 #[tokio::main]
 async fn main() -> std::io::Result<()> {
     let configuration = aws_configuration(Duration::from_secs(900)).await;
-    let harness = PydanticHarness::new(
+    let harness = RigHarness::new(
         BedrockModels::new(&configuration),
         CodeInterpreter::new(&configuration),
     );

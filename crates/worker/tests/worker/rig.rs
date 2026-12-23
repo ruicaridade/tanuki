@@ -1,4 +1,5 @@
 use std::fs;
+use std::num::NonZeroU32;
 
 use axum::http::StatusCode;
 use base64::prelude::{BASE64_STANDARD, Engine};
@@ -6,15 +7,15 @@ use serde_json::{Value, json};
 use tanuki_protocol::{Assignment, HarnessResult, Progress, TurnUsage};
 use tanuki_worker::Result;
 use tanuki_worker::harnesses::Harness;
-use tanuki_worker::harnesses::pydantic_ai::PydanticHarness;
+use tanuki_worker::harnesses::rig::{Checkpoint, RigHarness, Session};
 use tanuki_worker::models::BedrockModels;
 use tanuki_worker::workspaces::LocalWorkspace;
 use tempfile::TempDir;
 
-use crate::conversations::{fixture, written_by_rust};
 use crate::fake_aws::FakeAws;
 use crate::fake_core::FakeCore;
 use crate::fakes::assignment;
+use crate::python_sessions::{fixture, read};
 
 const UNKNOWN_MODEL: &str = "example.model-v1:0";
 
@@ -36,7 +37,7 @@ impl Turn {
     async fn run(&self, tools: &[&str], change: impl FnOnce(&mut Assignment)) -> Result<HarnessResult> {
         let mut job = assignment("bedrock", tools);
         change(&mut job);
-        let harness = PydanticHarness::new(
+        let harness = RigHarness::new(
             BedrockModels::new(&self.aws.configuration()),
             LocalWorkspace::new(self.folder.path()),
         );
@@ -129,7 +130,7 @@ async fn progress_is_checkpointed_before_every_request_and_call() {
         ["steer", "checkpoint", "request", "usage", "checkpoint", "steer", "checkpoint", "request", "usage"]
     );
     let checkpoints = turn.core.checkpoints();
-    assert_eq!(checkpoints[1]["messages"][1]["parts"][0]["tool_call_id"], "tooluse_1");
+    assert_eq!(checkpoints[1]["session"]["messages"][1]["content"][0]["id"]["provider"], "tooluse_1");
     assert_eq!(checkpoints[2]["usage"]["tool_calls"], 1);
 }
 
@@ -166,9 +167,7 @@ async fn a_saved_conversation_continues() {
     assert_eq!(answers[2]["toolResult"]["status"], "error");
     assert_eq!(texts(&messages[4]), ["And tomorrow?"]);
 
-    let state = result.state.as_array().unwrap();
-    assert_eq!(state.len(), 6);
-    assert_eq!(state[..4], fixture("conversation.json").as_array().unwrap()[..]);
+    assert_eq!(result.state["messages"].as_array().unwrap().len(), 6);
     assert_eq!(result.messages.len(), 2);
 }
 
@@ -355,10 +354,9 @@ async fn a_long_conversation_is_summarized_first() {
         .await
         .unwrap();
 
-    let state = result.state.as_array().unwrap();
-    let summary = &state[0]["parts"][0];
-    assert_eq!(summary["part_kind"], "compaction");
-    assert_eq!(summary["metadata"]["pydantic-ai-harness.compaction.summary.v1"], true);
+    assert_eq!(result.state["summarized"], true);
+    assert!(result.state["messages"][0].to_string().contains("It rains in Porto."));
+    assert_eq!(result.messages.len(), 2);
     let request = turn.request(1);
     assert!(texts(&request["messages"][0])[0].contains("It rains in Porto."));
     assert!(request.to_string().len() < long.len() * 2);
@@ -390,54 +388,106 @@ async fn the_request_limit_ends_the_turn() {
     let turn = Turn::prepare().await;
     turn.aws.calls("forecast", "tooluse_1", json!({}));
 
-    let failure = turn.run(&[], |job| job.request_limit = 1).await.unwrap_err();
+    let failure = turn.run(&[], |job| job.request_limit = NonZeroU32::MIN).await.unwrap_err();
 
     assert!(failure.to_string().contains("limit of 1 model requests"));
     assert!(turn.core.has(&Progress::Failed));
 }
 
-#[tokio::test]
-async fn the_saved_format_is_the_one_python_was_checked_against() {
-    let turn = Turn::prepare().await;
+const THINKING: [&str; 2] = ["c2lnbmF0dXJl", "cmVkYWN0ZWQ="];
+
+fn think_and_call(turn: &Turn) {
+    let [signature, redacted] = THINKING;
     turn.aws.replies(
         json!([
-            {"reasoningContent": {"reasoningText": {"text": "Look first.", "signature": "c2lnbmF0dXJl"}}},
-            {"reasoningContent": {"redactedContent": "cmVkYWN0ZWQ="}},
+            {"reasoningContent": {"reasoningText": {"text": "Look first.", "signature": signature}}},
+            {"reasoningContent": {"redactedContent": redacted}},
             {"text": "Checking."},
-            {"toolUse": {"toolUseId": "tooluse_1", "name": "forecast", "input": {"city": "Porto"}}},
-            {"toolUse": {"toolUseId": "tooluse_2", "name": "broken", "input": {}}},
-            {"toolUse": {"toolUseId": "tooluse_3", "name": "photo", "input": {}}},
+            {"toolUse": {"toolUseId": "tooluse_1", "name": "forecast", "input": {"city": "Porto", "days": 2.5}}},
+            {"toolUse": {"toolUseId": "tooluse_2", "name": "photo", "input": {}}},
         ]),
         "tool_use",
     );
     turn.aws.says("Rain, então pack a coat ☔.");
+}
+
+#[tokio::test]
+async fn saved_turns_keep_the_recorded_format() {
+    let turn = Turn::prepare().await;
+    think_and_call(&turn);
 
     let result = turn.run(&[], |_| {}).await.unwrap();
 
-    let mut written = json!({
-        "checkpoint": turn.core.checkpoints()[1],
-        "state": result.state,
-        "messages": result.messages,
-    });
-    settle(&mut written);
-    assert_eq!(written, written_by_rust(), "{written:#}");
+    let written = json!({"checkpoint": turn.core.checkpoints()[1], "state": result.state});
+    assert_eq!(written, read("rig/saved.json"), "{written:#}");
+    let checkpoint = Checkpoint::open(&written["checkpoint"]).unwrap();
+    let session = Session::open(&written["state"]).unwrap();
+    assert_eq!(json!({"checkpoint": checkpoint, "state": session}), written);
 }
 
-fn settle(value: &mut Value) {
-    match value {
-        Value::Object(fields) => {
-            for (name, field) in fields {
-                match name.as_str() {
-                    "timestamp" if field.is_string() => *field = "2026-01-01T00:00:00.000000Z".into(),
-                    "run_id" if field.is_string() => *field = "run-1".into(),
-                    "runs" => *field = json!(["run-1"]),
-                    _ => settle(field),
-                }
-            }
-        }
-        Value::Array(items) => items.iter_mut().for_each(settle),
-        _ => {}
-    }
+#[tokio::test]
+async fn a_checkpoint_resumes_whatever_format_rig_gives_its_runs() {
+    let turn = Turn::prepare().await;
+    turn.aws.says("Rain.");
+    let mut checkpoint = read("rig/saved.json")["checkpoint"].take();
+    checkpoint["run"] = json!({"format": 999, "state": {"Unheard": {"of": true}}});
+
+    let result = turn.run(&[], |job| job.resume = checkpoint).await.unwrap();
+
+    let calls: Vec<Option<String>> =
+        turn.core.records().calls.iter().map(|call| call.identifier.clone()).collect();
+    assert_eq!(calls, [Some("tooluse_1".to_owned()), Some("tooluse_2".to_owned())]);
+    let request = turn.request(0);
+    let thoughts = &request["messages"][1]["content"];
+    assert_eq!(thoughts[0]["reasoningContent"]["reasoningText"]["signature"], THINKING[0]);
+    assert_eq!(thoughts[1]["reasoningContent"]["redactedContent"], THINKING[1]);
+    assert_eq!(turn.answers(0).len(), 2);
+    assert_eq!(result.output, "Rain.");
+    assert_eq!(result.usage.requests, 2);
+    assert_eq!(result.messages.len(), 4);
+}
+
+#[tokio::test]
+async fn the_request_limit_counts_what_was_asked_before_the_interruption() {
+    let turn = Turn::prepare().await;
+    let checkpoint = read("rig/saved.json")["checkpoint"].take();
+
+    let failure = turn
+        .run(&[], |job| {
+            job.resume = checkpoint;
+            job.request_limit = NonZeroU32::MIN;
+        })
+        .await
+        .unwrap_err();
+
+    assert!(failure.to_string().contains("limit of 1 model requests"));
+}
+
+#[tokio::test]
+async fn a_core_call_that_is_cut_off_ends_the_attempt() {
+    let turn = Turn::prepare().await;
+    turn.core.records().loses_calls = true;
+    turn.aws.calls("forecast", "tooluse_1", json!({}));
+
+    let failure = turn.run(&[], |_| {}).await.unwrap_err();
+
+    assert!(failure.to_string().contains("was cut off"), "{failure}");
+    assert!(!turn.core.has(&Progress::Failed));
+    assert_eq!(turn.aws.records().requests.len(), 1);
+}
+
+#[tokio::test]
+async fn the_model_is_told_when_core_refuses_a_call() {
+    let turn = Turn::prepare().await;
+    turn.core.records().refuses_calls = true;
+    turn.aws.calls("forecast", "tooluse_1", json!({}));
+    turn.aws.says("I can't check.");
+
+    turn.run(&[], |_| {}).await.unwrap();
+
+    let answer = &turn.answers(1)[0];
+    assert_eq!(answer["status"], "error");
+    assert!(answer["content"][0]["text"].as_str().unwrap().contains("not allowed"));
 }
 
 #[tokio::test]

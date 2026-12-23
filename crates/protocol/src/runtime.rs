@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::num::{NonZeroU32, NonZeroUsize};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -31,7 +32,9 @@ pub const FILE_TOOLS: [&str; 4] = ["read", "write", "edit", "shell"];
 #[serde(rename_all = "kebab-case")]
 #[strum(serialize_all = "kebab-case")]
 pub enum HarnessKind {
-    PydanticAi,
+    #[serde(rename = "pydantic-ai")]
+    #[strum(serialize = "pydantic-ai")]
+    Rig,
     Claude,
     Codex,
 }
@@ -39,7 +42,7 @@ pub enum HarnessKind {
 impl HarnessKind {
     pub const fn default_runtime(self) -> &'static str {
         match self {
-            Self::PydanticAi => "bedrock",
+            Self::Rig => "bedrock",
             Self::Claude => "claude",
             Self::Codex => "codex",
         }
@@ -99,7 +102,7 @@ pub struct Assignment {
     pub workspace: bool,
     pub output_schema: Option<Value>,
     pub timeout: f64,
-    pub request_limit: u32,
+    pub request_limit: NonZeroU32,
 }
 
 impl fmt::Debug for Assignment {
@@ -246,7 +249,7 @@ pub struct FileRequest {
     pub identifier: Uuid,
     pub operation: FileOperation,
     pub path: String,
-    pub limit: usize,
+    pub limit: NonZeroUsize,
     #[serde(default = "replace")]
     pub replace: bool,
 }
