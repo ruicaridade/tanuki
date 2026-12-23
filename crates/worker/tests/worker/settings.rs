@@ -37,9 +37,19 @@ fn placement_is_json() {
 }
 
 #[test]
+fn the_shell_may_use_more_paths() {
+    let settings =
+        parse(&[("readable_paths", r#"["/opt/tools"]"#), ("writable_paths", r#"["/var/cache/pip"]"#)])
+            .unwrap();
+
+    assert_eq!(settings.shell_paths.readable, [Path::new("/opt/tools")]);
+    assert_eq!(settings.shell_paths.writable, [Path::new("/var/cache/pip")]);
+}
+
+#[test]
 fn unsafe_settings_are_refused() {
     let sandboxed = r#"{"workspace": "code_interpreter"}"#;
-    let cases: [&[(&str, &str)]; 9] = [
+    let cases: [&[(&str, &str)]; 11] = [
         &[("url", "http://tanuki.example")],
         &[("url", "https://user@tanuki.example")],
         &[("url", "https://tanuki.example?query=1")],
@@ -49,6 +59,8 @@ fn unsafe_settings_are_refused() {
         &[("harness", "claude"), ("placement", sandboxed)],
         &[("runtime_arn", "arn:aws:bedrock-agentcore:eu-west-1:1:runtime/tanuki")],
         &[("placement", r#"{"environment": "agentcore"}"#)],
+        &[("readable_paths", r#"["shared"]"#)],
+        &[("writable_paths", r#"["../cache"]"#)],
     ];
 
     for changes in cases {

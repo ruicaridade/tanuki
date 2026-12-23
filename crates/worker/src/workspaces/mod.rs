@@ -1,4 +1,5 @@
 pub mod code_interpreter;
+mod confined;
 pub mod local;
 mod protected;
 

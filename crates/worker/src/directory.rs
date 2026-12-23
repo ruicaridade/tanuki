@@ -1,8 +1,10 @@
+use std::fs::Permissions;
 use std::io;
-use std::os::unix::fs::DirBuilderExt;
+use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
+use tempfile::TempDir;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -23,4 +25,8 @@ pub fn directory(root: &Path, session: &str) -> Result<PathBuf, DirectoryError> 
     }
 
     Ok(folder)
+}
+
+pub fn temporary() -> io::Result<TempDir> {
+    tempfile::Builder::new().prefix("tanuki-").permissions(Permissions::from_mode(0o700)).tempdir()
 }

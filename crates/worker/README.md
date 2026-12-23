@@ -24,6 +24,8 @@ This runs the `pydantic-ai` harness on Bedrock. It is built on [Rig](https://git
 | `TANUKI_WORKER_NAME` | set by the harness | The runtime name that routes turns here |
 | `TANUKI_WORKER_PLACEMENT` | local | JSON that matches the pool's placement |
 | `TANUKI_WORKER_WORKSPACE_DIR` | `workspaces` | Where local workspaces are kept |
+| `TANUKI_WORKER_READABLE_PATHS` | `[]` | A JSON array of absolute paths that the bot's shell may also read and run programs from |
+| `TANUKI_WORKER_WRITABLE_PATHS` | `[]` | A JSON array of absolute paths that the bot's shell may also change |
 | `TANUKI_WORKER_RUNTIME_ARN` | none | The AgentCore Runtime to invoke |
 | `TANUKI_BEDROCK_READ_TIMEOUT` | `900` | Seconds to wait for Bedrock |
 | `RUST_LOG` | `info` | Log levels |
@@ -62,9 +64,21 @@ TANUKI_WORKER_PLACEMENT='{"environment":"agentcore","workspace":"code_interprete
 
 The pool's token is the trust boundary, so give each placement its own. Offline and ephemeral requirements cover commands. Model and MCP connections still use the network.
 
-A local workspace is a folder that lasts between turns. It isolates nothing: a shell in it can reach whatever the worker's account can. Use it only for trusted development. The Code Interpreter workspace opens a fresh sandbox for each turn and stops it at the end.
+A local workspace is a folder that lasts between turns. The Code Interpreter workspace opens a fresh sandbox for each turn and stops it at the end.
 
-The worker removes every `TANUKI_*` variable from the processes it starts. Shell commands in a local workspace see only `PATH`, `HOME`, `LANG`, `LC_ALL` and `LC_CTYPE`.
+On Linux, [Landlock](https://docs.kernel.org/userspace-api/landlock.html) confines the shell of a local workspace:
+
+- It can change its conversation's folder and a temporary folder that lasts for the turn. `HOME` and `TMPDIR` point to the temporary folder.
+- It can read and run the system's programs and libraries, and read the few files in `/etc` that they need, such as certificates and `/etc/gitconfig`.
+- It can't open anything else. That includes other conversations, the worker's home folder, `/proc`, `/opt` and mounted secrets. `sudo` and other setuid programs don't work either.
+
+Add what your bots need, such as a toolchain in `/opt`, with `TANUKI_WORKER_READABLE_PATHS` and `TANUKI_WORKER_WRITABLE_PATHS`, or with `LocalWorkspace::with_shell_paths` in code. Every conversation shares those paths.
+
+Landlock needs Linux 5.13 or later, and a container's seccomp profile must allow it. Without it the worker logs a warning when it starts, and the shell can reach whatever the worker's account can. Landlock doesn't limit the network, memory or processor. Use a network policy to keep the shell from private services and from the cloud's metadata address, which hands out the worker's credentials. When bots need stronger isolation, use the Code Interpreter workspace.
+
+Other processes of the same account can't read the worker's memory or environment, so the worker leaves no core dumps. This doesn't hold against root, so run the worker as another user.
+
+The worker removes every `TANUKI_*` variable from the processes it starts. Shell commands in a local workspace inherit only `PATH`, `LANG`, `LC_ALL` and `LC_CTYPE`.
 
 The file tools can read `.git`, `.env` files, `*.pem`, `*.key` and anything named `secrets*`, but not change them. A bot with the shell can still do both.
 
@@ -107,7 +121,9 @@ async fn main() -> tanuki_worker::Result<()> {
         cache_write: Decimal::new(375, 2),
         output: Decimal::from(15),
     };
-    let harness = RigHarness::new(models, LocalWorkspace::new(&settings.workspace_dir))
+    let workspace =
+        LocalWorkspace::new(&settings.workspace_dir).with_shell_paths(settings.shell_paths.clone());
+    let harness = RigHarness::new(models, workspace)
         .with_pricing(Pricing::new([("example.model-v1".to_owned(), price)]));
 
     let worker = RuntimeWorker::new(settings, Arc::new(LocalRuntime::new(harness)))?;
@@ -173,11 +189,15 @@ TANUKI_WORKER_HARNESS=claude tanuki-worker
 TANUKI_WORKER_HARNESS=codex tanuki-worker
 ```
 
-`claude` or `codex` must be on `PATH`. Tanuki never needs a copy of a login token. Confirm the account and how it is billed, keep a personal subscription's worker for its owner, and use credentials meant for automation on shared hosts. Give Codex its own `CODEX_HOME`, without extra servers, hooks or plugins.
+`claude` or `codex` must be on `PATH`. Tanuki never needs a copy of a login token. Confirm the account and how it is billed, keep a personal subscription's worker for its owner, and use credentials meant for automation on shared hosts.
 
-Both clients keep their session history on the machine, so run each account on one worker with persistent storage. They need a local environment and workspace, and can see the machine's own configuration for that client. Use a trusted account or an isolated host.
+The worker ignores the account's own settings for either client. Claude Code starts without its settings files. Codex gets a private `CODEX_HOME` in `codex` under `TANUKI_WORKER_WORKSPACE_DIR`, with links to `auth.json` and `sessions` in the account's `CODEX_HOME` or `~/.codex`. The rest of that folder, including `config.toml`, isn't read, and neither is a `.codex` folder in a conversation.
 
-Each turn gets a temporary folder with its skills, removed when the turn ends. Messages that arrive during a turn reach the client after its next tool call. Core's tools are offered over MCP, and the credentials behind them stay in Core.
+Both clients keep their session history on the machine, so run each account on one worker with persistent storage. They need a local environment and workspace.
+
+Landlock doesn't confine these clients. Claude Code writes its login and history in the account's home folder, and Codex runs commands in a sandbox of its own, which can't start inside Landlock. Their commands can read other conversations and the account's files, so use a trusted account or an isolated host.
+
+Each turn gets a temporary folder that only the worker's account can open, with its skills and the token for its tools. It is removed when the turn ends. The token opens only that turn's tools. Messages that arrive during a turn reach the client after its next tool call. Core's tools are offered over MCP, and the credentials behind them stay in Core.
 
 ## Kubernetes
 

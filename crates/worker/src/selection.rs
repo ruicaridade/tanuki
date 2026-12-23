@@ -32,7 +32,10 @@ async fn bedrock(settings: &WorkerSettings) -> Result<Arc<dyn Environment>> {
     let configuration = aws_configuration(BedrockSettings::from_environment()?.read_timeout()).await;
     let models = BedrockModels::new(&configuration);
     let harness = match settings.placement.workspace {
-        WorkspaceKind::Local => RigHarness::new(models, LocalWorkspace::new(&settings.workspace_dir)),
+        WorkspaceKind::Local => {
+            let workspace = LocalWorkspace::new(&settings.workspace_dir);
+            RigHarness::new(models, workspace.with_shell_paths(settings.shell_paths.clone()))
+        }
         WorkspaceKind::CodeInterpreter => RigHarness::new(models, CodeInterpreter::new(&configuration)),
     };
 

@@ -32,8 +32,16 @@ pub enum SettingsError {
     Registration(&'static str),
     #[error("this worker was built without the `{0}` feature")]
     Feature(&'static str),
+    #[error("a path the shell may use must be absolute")]
+    RelativePath,
     #[error("{0} must be a positive number of seconds")]
     Seconds(&'static str),
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct ShellPaths {
+    pub readable: Vec<PathBuf>,
+    pub writable: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -45,6 +53,7 @@ pub struct WorkerSettings {
     pub models: BTreeSet<String>,
     pub placement: Placement,
     pub workspace_dir: PathBuf,
+    pub shell_paths: ShellPaths,
     pub runtime_arn: Option<String>,
 }
 
@@ -75,6 +84,10 @@ struct RawSettings {
     placement: Placement,
     #[serde(default = "workspaces")]
     workspace_dir: PathBuf,
+    #[serde(default, deserialize_with = "json")]
+    readable_paths: Vec<PathBuf>,
+    #[serde(default, deserialize_with = "json")]
+    writable_paths: Vec<PathBuf>,
     runtime_arn: Option<String>,
 }
 
@@ -121,6 +134,10 @@ impl TryFrom<RawSettings> for WorkerSettings {
             return Err(SettingsError::RuntimeArn);
         }
 
+        if raw.readable_paths.iter().chain(&raw.writable_paths).any(|path| path.is_relative()) {
+            return Err(SettingsError::RelativePath);
+        }
+
         Ok(Self {
             url: raw.url,
             token: raw.token,
@@ -129,6 +146,7 @@ impl TryFrom<RawSettings> for WorkerSettings {
             models: raw.models,
             placement: raw.placement,
             workspace_dir: raw.workspace_dir,
+            shell_paths: ShellPaths { readable: raw.readable_paths, writable: raw.writable_paths },
             runtime_arn: raw.runtime_arn,
         })
     }
