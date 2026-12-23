@@ -9,6 +9,17 @@ import { Dialog } from './ui/Dialog'
 import { getAppearance, setAppearance, modes, palettes } from './theme'
 
 const icons = { Light: Sun, Dark: Moon, System: Monitor }
+const signOut = async (logoutPath: string | null) => {
+  setToken('')
+  client.clear()
+  const ended = await import('./auth').then((auth) => auth.endProviderSession()).catch(() => false)
+  if (ended) {
+    return
+  }
+  const destination = new URL(logoutPath ?? location.pathname, location.origin)
+  location.replace(destination.origin === location.origin ? destination.href : location.origin)
+}
+
 type Props = { workspace: Workspace; onClose: () => void }
 export const Appearance = ({ workspace, onClose }: Props) => {
   const { user, logout_path: logoutPath } = workspace
@@ -24,18 +35,7 @@ export const Appearance = ({ workspace, onClose }: Props) => {
             <small>{user.admin ? 'Administrator' : 'Member'}</small>
           </div>
           {(hasToken() || logoutPath) && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setToken('')
-                client.clear()
-                const destination = new URL(logoutPath ?? location.pathname, location.origin)
-                location.replace(
-                  destination.origin === location.origin ? destination.href : location.origin,
-                )
-              }}
-            >
+            <Button variant="outline" size="sm" onClick={() => void signOut(logoutPath)}>
               <LogOut />
               Sign out
             </Button>

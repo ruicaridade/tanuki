@@ -28,7 +28,7 @@ const audience = (session: Session | undefined) => {
   ].join('/')
 }
 const loadWorkspace = async () => {
-  const next = await request<Session>(base + '/workspace' + (hasToken() ? '?signed_in=1' : ''))
+  const next = await request<Session>(base + '/workspace')
   const previous = client.getQueryData<Session>(keys.workspace)
   if (previous && audience(previous) !== audience(next)) {
     client.removeQueries({ predicate: (q) => q.queryKey[0] !== 'workspace' && q.queryKey[0] !== 'sso' })

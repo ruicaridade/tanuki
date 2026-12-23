@@ -57,7 +57,7 @@ export const request = async <T>(url: string, method = 'GET', body?: unknown): P
   const payload = body instanceof Blob ? body : body ? JSON.stringify(body) : undefined
   const response = await fetch(url, {
     method,
-    cache: url === base + '/workspace' ? 'default' : 'no-store',
+    cache: 'no-store',
     signal: AbortSignal.timeout(20000),
     headers: {
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
