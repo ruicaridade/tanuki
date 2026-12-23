@@ -1,6 +1,8 @@
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use sqlx::types::Json;
+use tanuki::clock::utc_now;
+use tanuki::schema::JsonObject;
 use tanuki::schema::control::ApprovalDetail;
 use tanuki::schema::skill::{BotSkillDetail, BotSkillFileListItem};
 use uuid::Uuid;
@@ -60,6 +62,13 @@ pub struct Approval {
 }
 
 impl Approval {
+    pub fn covers(&self, tool: &str, arguments: &JsonObject) -> bool {
+        self.tool == tool
+            && self.expires_at > utc_now()
+            && serde_json::from_str::<JsonObject>(&self.arguments)
+                .is_ok_and(|approved| approved == *arguments)
+    }
+
     pub fn detail(self) -> ApprovalDetail {
         ApprovalDetail {
             id: self.id,

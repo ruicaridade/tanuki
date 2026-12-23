@@ -7,6 +7,8 @@ use tanuki_activity as _;
 use tanuki_dashboard as _;
 #[cfg(feature = "github")]
 use tanuki_github as _;
+#[cfg(feature = "google-drive")]
+use tanuki_google_drive as _;
 #[cfg(feature = "linear")]
 use tanuki_linear as _;
 #[cfg(feature = "memory")]

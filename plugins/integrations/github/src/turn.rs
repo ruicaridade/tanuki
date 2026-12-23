@@ -5,7 +5,7 @@ use tanuki::prelude::*;
 use tanuki::schema::permission::EnforcedValue;
 use tanuki::turn::{InputModel, McpServer, ResourceRule, ServerToken, ToolRequirements};
 
-use crate::account::{GithubAccount, TokenAccess, allowed, prefixed};
+use crate::account::{GithubAccount, GithubTokens, TokenAccess, allowed, prefixed};
 use crate::receipts::Receipts;
 use crate::schema::{BranchCreate, CommentInput, CommitChanges, PullRequestOpen, PullRequestReview};
 use crate::settings::GithubSettings;
@@ -42,7 +42,7 @@ pub fn compose(settings: &GithubSettings, account: Arc<GithubAccount>, bot: &Bot
 
 fn reader(url: &str, settings: &GithubSettings, account: &Arc<GithubAccount>) -> McpServer {
     McpServer {
-        token: ServerToken::Issued(account.issue_token(TokenAccess::Read)),
+        token: issued(account, TokenAccess::Read),
         headers: vec![
             ("X-MCP-Readonly".to_owned(), "true".to_owned()),
             ("X-MCP-Toolsets".to_owned(), settings.mcp_toolsets.clone()),
@@ -57,11 +57,15 @@ fn writer(url: &str, account: &Arc<GithubAccount>) -> McpServer {
     let tools = WRITES.map(|(tool, _)| tool);
 
     McpServer {
-        token: ServerToken::Issued(account.issue_token(TokenAccess::Write)),
+        token: issued(account, TokenAccess::Write),
         headers: vec![("X-MCP-Tools".to_owned(), tools.join(","))],
         tools: Some(tools.map(|tool| format!("{NAME}_{tool}")).into()),
         ..McpServer::new(url, NAME)
     }
+}
+
+fn issued(account: &Arc<GithubAccount>, access: TokenAccess) -> ServerToken {
+    ServerToken::Issued(Arc::new(GithubTokens { account: account.clone(), access }))
 }
 
 fn requirements(

@@ -1,10 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet};
 
+use garde::Validate;
 use schemars::JsonSchema;
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::protocol::CALL_ID_META;
@@ -22,7 +24,7 @@ pub struct McpGrant {
     pub tools: BTreeSet<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(untagged)]
 pub enum RequestId {
     Text(String),
@@ -38,20 +40,22 @@ impl std::fmt::Display for RequestId {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 pub enum JsonRpc {
     #[default]
     #[serde(rename = "2.0")]
     V2,
 }
 
-#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, ToSchema, Validate)]
+#[garde(allow_unvalidated)]
 pub struct McpRequest {
     pub jsonrpc: JsonRpc,
     pub method: String,
     #[serde(default)]
     pub id: Option<RequestId>,
     #[serde(default)]
+    #[schema(value_type = Object)]
     pub params: JsonObject,
 }
 
@@ -119,13 +123,13 @@ impl McpResult {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, ToSchema)]
 pub struct McpError {
     pub code: i32,
     pub message: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, ToSchema)]
 pub struct McpResponse {
     pub jsonrpc: JsonRpc,
     pub id: Option<RequestId>,

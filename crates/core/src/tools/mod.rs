@@ -3,6 +3,7 @@ mod connection;
 mod profile;
 mod skill;
 mod subscription;
+mod turn;
 
 use std::sync::Arc;
 
@@ -18,6 +19,7 @@ pub use connection::ConnectionTool;
 use profile::ProfileTool;
 use skill::SkillTool;
 use subscription::SubscriptionTool;
+pub use turn::{OpenedPlugins, TurnTools};
 
 pub async fn core(scope: &Scope) -> Result<Vec<Arc<dyn Toolset>>> {
     Ok(vec![

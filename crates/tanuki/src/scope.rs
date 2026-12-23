@@ -115,7 +115,7 @@ impl<T: ?Sized + Send + Sync + 'static> FromScope for Dep<T> {
 
 impl FromScope for Scope {
     async fn from_scope(scope: &Scope) -> Result<Self> {
-        Ok(scope.clone())
+        Ok(scope.branch())
     }
 }
 
@@ -259,6 +259,12 @@ impl Scope {
 
     pub fn fresh(&self) -> Self {
         Self::with(self.0.container.clone(), self.db().clone(), self.events().cause().cloned())
+    }
+
+    fn branch(&self) -> Self {
+        let known = self.0.values.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        let (container, events) = (self.0.container.clone(), self.0.events.clone());
+        Self(Arc::new(Opened { container, events, values: Mutex::new(known) }))
     }
 
     pub fn supply<T: ?Sized + Send + Sync + 'static>(self, value: Arc<T>) -> Self {

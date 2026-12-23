@@ -192,17 +192,6 @@ pub trait Deliveries: Send + Sync {
 }
 
 #[async_trait]
-pub trait TurnHistory: Send + Sync {
-    async fn find_turn_outcome(&self, origin_event_id: Uuid) -> Result<Option<TurnOutcome>>;
-
-    async fn find_last_turn(
-        &self,
-        bot_id: Uuid,
-        conversation_key: &str,
-    ) -> Result<Option<On<BotTurnCompleted>>>;
-}
-
-#[async_trait]
 pub trait BotConversation: Send + Sync {
     async fn send_message(
         &self,
@@ -212,6 +201,17 @@ pub trait BotConversation: Send + Sync {
     ) -> Result<BotMessageDetail>;
 
     async fn read_message(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<BotMessageDetail>;
+}
+
+#[async_trait]
+pub trait TurnHistory: Send + Sync {
+    async fn find_turn_outcome(&self, origin_event_id: Uuid) -> Result<Option<TurnOutcome>>;
+
+    async fn find_last_turn(
+        &self,
+        bot_id: Uuid,
+        conversation_key: &str,
+    ) -> Result<Option<On<BotTurnCompleted>>>;
 }
 
 #[async_trait]

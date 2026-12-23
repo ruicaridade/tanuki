@@ -64,7 +64,7 @@ impl AccessVerifier {
 
     pub async fn verify(&self, assertion: &str) -> Result<AccessClaims> {
         let rules = TokenRules {
-            issuer: &self.issuer,
+            issuers: &[&self.issuer],
             audience: self.application.audience.as_str(),
             algorithms: &[Algorithm::RS256],
             required: &["iss", "aud", "exp", "iat", "sub"],

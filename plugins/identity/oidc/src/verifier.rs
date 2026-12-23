@@ -71,7 +71,7 @@ impl OidcVerifier {
             .await
             .map_err(unavailable)?;
         let rules = TokenRules {
-            issuer: &discovery.issuer,
+            issuers: &[&discovery.issuer],
             audience: self.settings.audience.as_str(),
             algorithms: ALGORITHMS,
             required: REQUIRED_CLAIMS,

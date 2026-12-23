@@ -18,6 +18,7 @@ default = [
     "activity",
     "dashboard",
     "github",
+    "google-drive",
     "linear",
     "memory",
     "oidc",
@@ -28,6 +29,7 @@ default = [
 activity = ["dep:tanuki-activity"]
 dashboard = ["dep:tanuki-dashboard"]
 github = ["dep:tanuki-github"]
+google-drive = ["dep:tanuki-google-drive"]
 linear = ["dep:tanuki-linear"]
 memory = ["dep:tanuki-memory"]
 oidc = ["dep:tanuki-oidc"]
@@ -41,6 +43,7 @@ tanuki-core.workspace = true
 tanuki-activity = { workspace = true, optional = true }
 tanuki-dashboard = { workspace = true, optional = true }
 tanuki-github = { workspace = true, optional = true }
+tanuki-google-drive = { workspace = true, optional = true }
 tanuki-linear = { workspace = true, optional = true }
 tanuki-memory = { workspace = true, optional = true }
 tanuki-oidc = { workspace = true, optional = true }
