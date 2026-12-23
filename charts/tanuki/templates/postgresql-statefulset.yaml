@@ -28,7 +28,7 @@ spec:
         {{- toYaml .Values.postgresql.podSecurityContext | nindent 8 }}
       containers:
         - name: postgresql
-          image: {{ printf "%s:%s" .Values.postgresql.image.repository .Values.postgresql.image.tag }}
+          image: {{ include "tanuki.imageReference" .Values.postgresql.image }}
           imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
           ports:
             - name: postgresql
@@ -41,7 +41,7 @@ spec:
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: {{ include "tanuki.postgresql.fullname" . }}
+                  name: {{ include "tanuki.postgresql.secretName" . }}
                   key: password
           startupProbe:
             exec:

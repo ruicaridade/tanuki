@@ -1,13 +1,20 @@
 image:
   repository: tanuki
   tag: ""
+  digest: ""
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
 
 port: 7434
 
+existingSecret: ""
+
 publicUrl: ""
+
+clientAddressHeader: ""
+
+apiDocs: false
 
 adminEmails: []
 
@@ -36,6 +43,7 @@ extraManifests: []
 networkPolicy:
   enabled: false
   from: []
+  workerEgress: []
 
 replicaCount: 1
 
@@ -61,9 +69,11 @@ envFrom: []
 
 postgresql:
   enabled: true
+  existingSecret: ""
   image:
     repository: postgres
     tag: 19-alpine
+    digest: ""
     pullPolicy: IfNotPresent
   username: tanuki
   database: tanuki
