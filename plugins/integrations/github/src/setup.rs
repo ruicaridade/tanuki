@@ -13,7 +13,7 @@ use crate::client::{CreatedApp, GithubApi};
 use crate::errors::{GithubError, SetupError};
 use crate::schema::{ManifestCode, Owner};
 use crate::settings::GithubSettings;
-use crate::{NAME, PROMPTS};
+use crate::{NAME, PROMPTS, queries};
 
 const LIFETIME: Duration = Duration::hours(1);
 const APP_NAME: usize = 34;
@@ -21,6 +21,7 @@ const APP_DESCRIPTION: usize = 500;
 
 #[schema]
 struct SetupState {
+    id: Uuid,
     bot_id: Uuid,
     owner: Owner,
     user_id: Uuid,
@@ -28,6 +29,7 @@ struct SetupState {
 
 #[derive(Service)]
 pub struct SetupService {
+    db: Db,
     api: Dep<GithubApi>,
     bots: Dep<dyn Bots>,
     connections: Dep<dyn Connections>,
@@ -63,7 +65,9 @@ impl SetupService {
             },
             "default_events": [],
         });
-        let state = SetupState { bot_id: bot.id, owner: owner.clone(), user_id };
+        let state = SetupState { id: Uuid::now_v7(), bot_id: bot.id, owner: owner.clone(), user_id };
+        queries::update_setup(&self.db, bot.id, state.id).await?;
+
         let state = seal.seal(&serde_json::to_string(&state)?)?;
 
         PROMPTS.render(
@@ -80,6 +84,12 @@ impl SetupService {
     pub async fn finish(&self, state: &str, code: &ManifestCode) -> Result<String> {
         let setup = self.read_state(state)?;
         self.connections.require_admin(Some(setup.user_id)).await?;
+
+        if !queries::delete_setup(&self.db, setup.bot_id, setup.id).await? {
+            return Err(
+                SetupError::failed("this setup was already finished or replaced by a newer one").into()
+            );
+        }
 
         let bot = self.bots.find(setup.bot_id).await?;
         let bot = bot.ok_or_else(|| SetupError::failed("the bot this setup was started for is gone"))?;
@@ -197,5 +207,89 @@ fn refused(error: GithubError) -> SetupError {
         ),
         Some(0) => SetupError::Unreachable,
         _ => SetupError::Upstream,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::routing::post;
+    use axum::{Json, Router, serve};
+    use rcgen::{KeyPair, PKCS_RSA_SHA256};
+    use sqlx::query;
+    use tanuki::services::Identities;
+    use tanuki_testing::{Database, Tanuki, bot, scope, settings};
+    use tokio::net::TcpListener;
+
+    use super::*;
+    use crate::Github;
+
+    const ADMIN: &str = "admin@example.org";
+
+    async fn github() -> Github {
+        let app = json!({
+            "id": 1,
+            "slug": "scout",
+            "pem": KeyPair::generate_for(&PKCS_RSA_SHA256).unwrap().serialize_pem(),
+            "owner": { "login": "acme" },
+        });
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        let router =
+            Router::new().route("/app-manifests/{code}/conversions", post(async move || Json(app.clone())));
+        tokio::spawn(async move { serve(listener, router).await.unwrap() });
+
+        Github::new(serde_json::from_value(json!({ "api_url": address })).unwrap())
+    }
+
+    fn state(page: &str) -> String {
+        let action = page.split("action=\"").nth(1).and_then(|rest| rest.split('"').next()).unwrap();
+        let action = Url::parse(&action.replace("&#x2f;", "/")).unwrap();
+        action.query_pairs().find(|(name, _)| name == "state").unwrap().1.into_owned()
+    }
+
+    #[tokio::test]
+    async fn a_setup_finishes_once_and_only_when_it_is_the_latest() {
+        let database = Database::create().await;
+        let github = github().await;
+        let tanuki = || {
+            let mut settings = settings(&database.url);
+            settings.admin_emails = vec![ADMIN.to_owned()];
+            settings.secret_key = Some("setup".into());
+            settings.public_url = Some("https://tanuki.example.org".parse().unwrap());
+            Tanuki::new(settings).unwrap().plugin(Github::new(github.settings.clone()))
+        };
+        tanuki().migrate().await.unwrap();
+        let running = tanuki().start().await.unwrap();
+
+        let opened = scope(&running);
+        let admin = opened.get::<dyn Identities>().await.unwrap().ensure_user(ADMIN).await.unwrap();
+        let bot = bot("scout");
+        query(
+            "INSERT INTO bots (id, name, display_name, description, soul, model_id, tools, config, avatar, builtin)
+            VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, false)",
+        )
+        .bind(bot.id)
+        .bind(&bot.name)
+        .bind(&bot.description)
+        .bind(&bot.soul)
+        .bind(&bot.model_id)
+        .bind(&bot.tools)
+        .bind(&bot.config)
+        .bind(&bot.avatar)
+        .execute(opened.db())
+        .await
+        .unwrap();
+
+        let setups = opened.get::<SetupService>().await.unwrap();
+        let begin = async || {
+            let page = setups.start(&bot, "acme".parse().unwrap(), false, admin.id).await.unwrap();
+            state(&page)
+        };
+        let finish = async |state: &str| setups.finish(state, &"code".parse().unwrap()).await;
+        let (replaced, latest) = (begin().await, begin().await);
+
+        assert!(finish(&replaced).await.unwrap_err().to_string().contains("replaced"));
+        assert!(finish(&latest).await.unwrap().ends_with("/apps/scout/installations/new"));
+        assert!(finish(&latest).await.unwrap_err().to_string().contains("already finished"));
     }
 }

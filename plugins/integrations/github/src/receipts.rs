@@ -39,8 +39,10 @@ impl Mutation {
         Ok(id.ok_or(GithubError::Unreceipted)?)
     }
 
-    fn link(self) -> Result<String> {
-        Ok(self.html_url.or(self.url).ok_or(GithubError::Unreceipted)?)
+    fn link(self, web_url: &str) -> Result<Url> {
+        let link = self.html_url.or(self.url).and_then(|link| Url::parse(&link).ok());
+        let web = Url::parse(web_url)?;
+        Ok(link.filter(|link| link.origin() == web.origin()).ok_or(GithubError::Unreceipted)?)
     }
 }
 
@@ -65,7 +67,7 @@ impl Receipts {
     pub fn commented(&self, arguments: JsonObject, result: &McpResult) -> Result<CommentCreated> {
         let request: CommentInput = parse(arguments.into())?;
         let created = Mutation::read(result)?;
-        Ok(self.comment(request, created.id()?, created.link()?))
+        Ok(self.comment(request, created.id()?, created.link(&self.web_url)?.into()))
     }
 
     pub fn comment(&self, request: CommentInput, comment_id: u64, url: String) -> CommentCreated {
@@ -81,9 +83,8 @@ impl Receipts {
 
     pub fn opened(&self, arguments: JsonObject, result: &McpResult) -> Result<PullRequestOpened> {
         let request: PullRequestOpen = parse(arguments.into())?;
-        let url = Mutation::read(result)?.link()?;
-        let address = Url::parse(&url)?;
-        let number = address.path().trim_end_matches('/').rsplit('/').next();
+        let url = Mutation::read(result)?.link(&self.web_url)?;
+        let number = url.path().trim_end_matches('/').rsplit('/').next();
         let number = number.and_then(|number| number.parse().ok()).ok_or(GithubError::Unreceipted)?;
 
         Ok(PullRequestOpened {
@@ -94,7 +95,7 @@ impl Receipts {
             head: request.head.into_inner(),
             base: request.base.into_inner(),
             draft: request.draft,
-            url,
+            url: url.into(),
         })
     }
 
@@ -112,5 +113,46 @@ impl Receipts {
             state: request.event.state().to_owned(),
             url,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use tanuki::prelude::*;
+    use tanuki::schema::mcp::McpResult;
+
+    use super::Receipts;
+
+    fn opened(url: &str) -> Option<(u64, String)> {
+        let receipts = Receipts {
+            bot_id: Uuid::now_v7(),
+            connection_id: Uuid::now_v7(),
+            web_url: "https://github.example.org".to_owned(),
+        };
+        let request = json!({
+            "owner": "acme", "repo": "app", "head": "scout/fix", "base": "main", "title": "Fix",
+        });
+        let result = McpResult { structured_content: json!({ "url": url }), ..McpResult::default() };
+
+        receipts
+            .opened(serde_json::from_value(request).unwrap(), &result)
+            .ok()
+            .map(|event| (event.number, event.url))
+    }
+
+    #[test]
+    fn a_pull_request_link_comes_only_from_the_configured_address() {
+        let link = "https://github.example.org/acme/app/pull/7";
+        assert_eq!(opened(link), Some((7, link.to_owned())));
+
+        for elsewhere in [
+            "https://example.org/acme/app/pull/7",
+            "http://github.example.org/acme/app/pull/7",
+            "https://github.example.org:8443/acme/app/pull/7",
+            "https://github.example.org@example.org/acme/app/pull/7",
+        ] {
+            assert_eq!(opened(elsewhere), None, "{elsewhere}");
+        }
     }
 }
