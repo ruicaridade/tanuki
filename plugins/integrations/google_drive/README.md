@@ -1,4 +1,24 @@
-# Google Drive notifications
+# Google Drive
+
+Enable `google_drive` to let bots search, read and comment on Google Drive through a service account, move files to and from their workspace, and start workflows when files change. A connection holds the service account key, an optional delegated `subject`, `read_only` and the push settings. Each bot chooses the shared drives it may use.
+
+The plugin works with Google's endpoints by default. To send its requests elsewhere, such as to a stand-in server, build it with `GoogleDrive::new(Endpoints { .. })` and pass it to `Tanuki::plugin`.
+
+## Documents
+
+Bots read Google Docs, Sheets and Slides, Word, Excel and PowerPoint files, PDFs and plain text as marked-up text with comments and suggestions. Parsing runs on blocking threads, four documents at a time. Every document is treated as untrusted:
+
+| Limit | Value |
+| --- | --- |
+| Download | 50 MB |
+| Parsed document | 25 MB |
+| Upload | 100 MB |
+| Text of a PDF | 50 MB |
+| Unpacked Office file | 200 MB, 50 MB for one part |
+| Text in one answer | 40,000 characters |
+| Comments in one answer | 200 |
+
+An Office file with a document type declaration is refused, so no external entity is ever resolved. So is one whose XML nests more than 256 levels deep or puts more than 256 attributes on an element. `edit_word_copy` edits files of up to 50 MB unpacked and checks the result by reading it again.
 
 ## File polling
 

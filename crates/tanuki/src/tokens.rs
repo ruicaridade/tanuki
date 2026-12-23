@@ -30,7 +30,7 @@ pub enum TokenError {
 }
 
 pub struct TokenRules<'a> {
-    pub issuer: &'a str,
+    pub issuers: &'a [&'a str],
     pub audience: &'a str,
     pub algorithms: &'a [Algorithm],
     pub required: &'a [&'a str],
@@ -101,7 +101,7 @@ impl TokenRules<'_> {
         }
 
         let mut validation = Validation::new(algorithm);
-        validation.set_issuer(&[self.issuer]);
+        validation.set_issuer(self.issuers);
         validation.set_audience(&[self.audience]);
         validation.set_required_spec_claims(self.required);
         validation.leeway = self.leeway.as_secs();
