@@ -50,11 +50,12 @@ impl MemoryService {
             return Ok(MemoryResult::refused("History too large. Set conversation_id, since or before."));
         }
 
+        let slot = self.reader.slot().await?;
         let snapshot = Snapshot {
             messages: queries::list_snapshot_messages(&self.db, bot_id, &actors, &query).await?,
             reactions: queries::list_snapshot_reactions(&self.db, bot_id, &actors, &query).await?,
         };
-        self.reader.read(snapshot, query.sql).await
+        self.reader.read(slot, snapshot, query.sql).await
     }
 
     pub async fn search(

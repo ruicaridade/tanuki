@@ -7,8 +7,9 @@ use rusqlite::limits::Limit;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, ErrorCode, params};
 use serde_json::Value;
+use tanuki::error::Unexpected;
 use tanuki::prelude::*;
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use crate::functions::replace_quadratic;
 use crate::models::{Message, Reaction};
@@ -129,9 +130,16 @@ impl Default for SnapshotReader {
 }
 
 impl SnapshotReader {
-    pub async fn read(&self, snapshot: Snapshot, sql: SelectStatement) -> Result<MemoryResult> {
-        let slot = self.slots.clone().acquire_owned().await;
+    pub async fn slot(&self) -> Result<OwnedSemaphorePermit> {
+        Ok(self.slots.clone().acquire_owned().await.map_err(Unexpected::new)?)
+    }
 
+    pub async fn read(
+        &self,
+        slot: OwnedSemaphorePermit,
+        snapshot: Snapshot,
+        sql: SelectStatement,
+    ) -> Result<MemoryResult> {
         let read = tokio::task::spawn_blocking(move || {
             let _slot = slot;
             snapshot.select(&sql)
