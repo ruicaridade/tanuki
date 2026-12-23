@@ -81,6 +81,14 @@ The first rule is the EKS Pod Identity agent. The second stands for a private en
 
 An empty `to` in a rule opens every address.
 
+If your cluster gives pods or nodes public or global IPv6 addresses, list those ranges in `networkPolicy.workerEgressExcept` so workers can't reach them:
+
+```yaml
+networkPolicy:
+  workerEgressExcept:
+    - 2001:db8:1234::/48
+```
+
 ## Exposing Tanuki to the internet
 
 Work through this list before a hostname becomes public. The examples use Cloudflare. Any edge with a firewall and an identity-aware proxy does the same job.
@@ -145,7 +153,7 @@ Set `harness: pydantic-ai` and `placement.environment: agentcore` to connect the
 
 Build the worker image with the matching Cargo features. Use a separate existing volume named by `claimName` for each native account. Keep a single replica for native clients or persistent local directories. Scale independent `pydantic-ai` workers with disposable workspaces. Administrative controls are on the bot profile for the selected runtime. Each process has one slot. Drain stops new claims and leaves the current turn running. Wait for it to finish before upgrading. SIGTERM also stops polling after the current request. Set `gracePeriod` above the longest turn plus the claim timeout.
 
-Requests and limits have defaults. Core with twelve plugins used 13 MiB idle and 47 MiB under four growing conversations and constant dashboard requests. The browser's driver adds about 75 MiB once a bot opens a page. A worker used 4 MiB idle and 39 MiB during turns. PostgreSQL used about 200 MiB. The 1 GiB limits leave room for transfers, which are held in memory. In Core they share a [budget](../../plugins/harnesses/remote/README.md) of 256 MiB, so raise its limit together with `TANUKI_RUNTIME_TRANSFER_BYTES`. There is no CPU limit, so a burst isn't throttled. Set `workers[].resources` to replace `workerResources` for one deployment. A worker with a local workspace also runs the bot's commands, so give it what they need.
+Requests and limits have defaults. Core with twelve plugins used 13 MiB idle and 47 MiB under four growing conversations and constant dashboard requests. The browser's driver adds about 75 MiB once a bot opens a page. A worker used 4 MiB idle and 39 MiB during turns. PostgreSQL used about 200 MiB. The 1 GiB limits leave room for transfers, which are held in memory. In Core, files share a [budget](../../plugins/harnesses/remote/README.md) of 256 MiB, so raise its limit together with `TANUKI_RUNTIME_TRANSFER_BYTES`. There is no CPU limit, so a burst isn't throttled. Set `workers[].resources` to replace `workerResources` for one deployment. A worker with a local workspace also runs the bot's commands, so give it what they need.
 
 On SIGTERM Core waits for claimed turns before it stops. Keep `lifecycle.terminationGracePeriodSeconds` at 600 or more. Workers must be able to reach the terminating pod during that time, so check that your ingress keeps routing to it. If they can't, `pydantic-ai` turns [resume](../../plugins/harnesses/remote/README.md#recovery) on the new pod, but Claude Code and Codex turns fail. Drain those workers before you replace Core.
 

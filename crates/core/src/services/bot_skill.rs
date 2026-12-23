@@ -162,7 +162,7 @@ impl BotSkillService {
         let file_name = path.rsplit('/').next().unwrap_or(path);
         let destination =
             destination.filter(|chosen| !chosen.is_empty()).unwrap_or_else(|| file_name.to_owned());
-        workspace.write(&destination, &file.content).await?;
+        workspace.write(&destination, file.content.into()).await?;
 
         Ok(BotSkillFileExportDetail {
             skill: name.to_owned(),

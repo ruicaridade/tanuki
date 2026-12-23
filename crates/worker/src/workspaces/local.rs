@@ -6,13 +6,12 @@ use async_trait::async_trait;
 use rig_agent::tool::RegisteredTool;
 use rig_tools::Shell;
 use rig_tools::process::Launcher;
-use rig_tools::workspace::{Local, Root};
+use rig_tools::workspace::Root;
 use tanuki_protocol::WorkspaceKind;
-use tempfile::TempDir;
-use tracing::warn;
 
-use super::confined::{Confined, is_supported};
+use super::confined::Confined;
 use super::{Workspace, WorkspaceError, WorkspaceProvider};
+use crate::boundary::warn_of_gaps;
 use crate::directory::{DirectoryError, directory, temporary};
 use crate::files::{LocalFiles, WorkspaceFiles};
 use crate::settings::ShellPaths;
@@ -26,10 +25,7 @@ pub struct LocalWorkspace {
 
 impl LocalWorkspace {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        if !is_supported() {
-            warn!("this system has no Landlock, so a bot's shell can reach whatever the worker can");
-        }
-
+        warn_of_gaps();
         Self { root: root.into(), paths: Arc::default() }
     }
 
@@ -45,28 +41,22 @@ impl WorkspaceProvider for LocalWorkspace {
     }
 
     async fn open(&self, session: &str) -> Result<Arc<dyn Workspace>, WorkspaceError> {
-        Ok(Arc::new(Folder {
-            path: directory(&self.root, session)?,
+        Ok(Arc::new(Confined {
+            folder: directory(&self.root, session)?,
             temporary: Arc::new(temporary().map_err(DirectoryError::from)?),
             paths: self.paths.clone(),
         }))
     }
 }
 
-struct Folder {
-    path: PathBuf,
-    temporary: Arc<TempDir>,
-    paths: Arc<ShellPaths>,
-}
-
 #[async_trait]
-impl Workspace for Folder {
+impl Workspace for Confined {
     fn files(&self) -> Arc<dyn WorkspaceFiles> {
-        Arc::new(LocalFiles::new(self.path.clone()))
+        Arc::new(LocalFiles::new(self.folder.clone()))
     }
 
     fn root(&self) -> Root {
-        Root { workspace: Arc::new(Local), base: Some(self.path.clone()), confine: true }
+        Root { workspace: Arc::new(self.clone()), base: Some(self.folder.clone()), confine: true }
     }
 
     fn shell(&self) -> RegisteredTool {
@@ -75,18 +65,13 @@ impl Workspace for Folder {
             .filter(|name| !SHARED_VARIABLES.iter().any(|shared| name == shared));
 
         let launcher = Launcher::default()
-            .in_dir(&self.path)
+            .in_dir(&self.folder)
             .without_env(private)
             .with_env("HOME", self.temporary.path())
             .with_env("TMPDIR", self.temporary.path());
-        let workspace = Confined {
-            folder: self.path.clone(),
-            temporary: self.temporary.clone(),
-            paths: self.paths.clone(),
-        };
 
         RegisteredTool::from_tool(Shell {
-            workspace: Arc::new(workspace),
+            workspace: Arc::new(self.clone()),
             launcher,
             confine: true,
             ..Shell::default()

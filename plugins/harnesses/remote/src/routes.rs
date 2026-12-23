@@ -13,7 +13,7 @@ use tanuki::prelude::*;
 use tanuki::protocol::{Receipt, Registration, RuntimeEvent, VERSION};
 use tanuki::schema::mcp::McpRequest;
 
-use crate::budget::Reservation;
+use crate::budget::{EVENT_LIMIT, TransferBudget, reserved};
 use crate::credential::Credential;
 use crate::dispatcher::Dispatcher;
 use crate::files::TRANSFER_TIMEOUT;
@@ -21,7 +21,6 @@ use crate::lease::Access;
 use crate::schema::{WorkerDetail, WorkerUpdate};
 
 const MESSAGE_LIMIT: usize = 1024 * 1024;
-const EVENT_LIMIT: usize = 32 * 1024 * 1024;
 
 type Workers = State<Arc<Dispatcher>>;
 
@@ -59,7 +58,7 @@ async fn report_event(
         dispatcher.line(execution, &credential, Access::Worker)?;
     }
 
-    let (body, _reservation) = receive(&dispatcher, body, EVENT_LIMIT).await?;
+    let body = receive(&dispatcher.events, body, EVENT_LIMIT).await?;
     let event: RuntimeEvent = decode(&body)?;
     drop(body);
 
@@ -110,8 +109,7 @@ async fn receive_file(
     let files = dispatcher.line(execution, &credential, Access::Worker)?.files;
     let limit = files.size_limit(identifier)?;
 
-    let (content, _reservation) = receive(&dispatcher, body, limit).await?;
-    files.receive(identifier, content);
+    files.receive(identifier, receive(&dispatcher.budget, body, limit).await?);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -160,13 +158,12 @@ fn answer<T: serde::Serialize>(found: Option<T>, otherwise: StatusCode) -> Respo
     found.map_or_else(|| otherwise.into_response(), |found| Json(found).into_response())
 }
 
-async fn receive(dispatcher: &Dispatcher, body: Body, limit: usize) -> Result<(Bytes, Reservation)> {
+async fn receive(budget: &TransferBudget, body: Body, limit: usize) -> Result<Bytes> {
     let announced = body.size_hint().upper().and_then(|size| usize::try_from(size).ok());
     let size = announced.unwrap_or(limit).min(limit);
-    let reserved = if size > MESSAGE_LIMIT { size } else { 0 };
+    let reservation = budget.reserve(if size > MESSAGE_LIMIT { size } else { 0 }).await?;
 
-    let reservation = dispatcher.budget.reserve(reserved).await?;
-    Ok((read_body_within(body, size, TRANSFER_TIMEOUT).await?, reservation))
+    Ok(reserved(read_body_within(body, size, TRANSFER_TIMEOUT).await?, reservation))
 }
 
 async fn read<T: DeserializeOwned>(body: Body, limit: usize) -> Result<T> {
@@ -179,19 +176,13 @@ fn decode<T: DeserializeOwned>(body: &Bytes) -> Result<T> {
 
 #[cfg(test)]
 mod tests {
-    use tanuki::protocol::HarnessKind;
-
     use super::*;
-    use crate::budget::TransferBudget;
-    use crate::settings::{RuntimePool, RuntimeSettings};
 
     #[tokio::test]
     async fn a_body_over_its_limit_is_refused() {
-        let pool = RuntimePool::new("pool-token-with-at-least-32-characters", ["model"]);
-        let settings = RuntimeSettings::new(HarnessKind::Rig, pool);
-        let dispatcher = Dispatcher::new(settings, TransferBudget::default());
+        let budget = TransferBudget::default();
 
-        assert!(receive(&dispatcher, Body::from("hello"), 4).await.is_err());
-        assert_eq!(receive(&dispatcher, Body::from("hello"), 5).await.unwrap().0, "hello");
+        assert!(receive(&budget, Body::from("hello"), 4).await.is_err());
+        assert_eq!(receive(&budget, Body::from("hello"), 5).await.unwrap(), "hello");
     }
 }

@@ -20,7 +20,7 @@ The default server reads its runtimes from `TANUKI_RUNTIMES`, a JSON array. It h
 | `pools` | required | Each pool's `token`, `models` and optional `placement` |
 | `minimum` | none | The isolation that every turn on this runtime needs |
 
-All runtimes share one memory budget for files and large events in transit. The rest wait until there is room. Set it in bytes with `TANUKI_RUNTIME_TRANSFER_BYTES`. It defaults to 268435456, which is 256 MiB, and can't be less than 100000000, the largest file.
+All runtimes share one memory budget for the files that Core moves between workers and other services. A file counts until Core is done with it, and the rest wait until there is room. Set it in bytes with `TANUKI_RUNTIME_TRANSFER_BYTES`. It defaults to 268435456, which is 256 MiB, and can't be less than 100000000, the largest file. Each runtime also has 64 MiB for large worker events, so files never delay them.
 
 A server with its own `main` can register them in code instead:
 

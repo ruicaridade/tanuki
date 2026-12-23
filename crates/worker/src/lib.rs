@@ -1,3 +1,4 @@
+mod boundary;
 pub mod channel;
 pub mod directory;
 pub mod environments;

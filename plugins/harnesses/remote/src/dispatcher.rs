@@ -40,6 +40,7 @@ pub struct Dispatcher {
     pub settings: RuntimeSettings,
     pub finals: FinalReceipts,
     pub budget: TransferBudget,
+    pub events: TransferBudget,
     board: Mutex<Board>,
     changed: watch::Sender<()>,
 }
@@ -56,6 +57,7 @@ impl Dispatcher {
             settings,
             finals: FinalReceipts::default(),
             budget,
+            events: TransferBudget::for_events(),
             board: Mutex::default(),
             changed: watch::Sender::new(()),
         }
@@ -354,6 +356,6 @@ mod tests {
         assert_eq!(offer.lease.files.size_limit(request.identifier).unwrap(), 10);
 
         offer.lease.files.receive(request.identifier, "hello".into());
-        assert_eq!(reading.await.unwrap().unwrap(), b"hello");
+        assert_eq!(reading.await.unwrap().unwrap(), "hello");
     }
 }

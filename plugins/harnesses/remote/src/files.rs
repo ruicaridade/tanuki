@@ -9,7 +9,7 @@ use tokio::sync::{Mutex, oneshot, watch};
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
-use crate::budget::{Reservation, TransferBudget};
+use crate::budget::{TransferBudget, reserved};
 use crate::errors::WorkerError;
 
 pub const FILE_LIMIT: usize = 100_000_000;
@@ -22,7 +22,6 @@ struct Transfer {
     request: FileRequest,
     content: Bytes,
     answer: Option<oneshot::Sender<Answer>>,
-    _reservation: Reservation,
 }
 
 impl Transfer {
@@ -84,7 +83,7 @@ impl WorkerFiles {
         });
     }
 
-    pub async fn write(&self, path: &str, data: &[u8], replace: bool) -> Result {
+    pub async fn write(&self, path: &str, data: Bytes, replace: bool) -> Result {
         if data.len() > FILE_LIMIT {
             return Err(unusable(path, oversized(FILE_LIMIT)));
         }
@@ -111,7 +110,7 @@ impl WorkerFiles {
         });
     }
 
-    async fn ask(&self, request: FileRequest, data: &[u8]) -> Result<Bytes> {
+    async fn ask(&self, request: FileRequest, data: Bytes) -> Result<Bytes> {
         let _turn = self.queue.lock().await;
         let path = request.path.clone();
 
@@ -128,11 +127,11 @@ impl WorkerFiles {
         answer.map_err(|reason| unusable(&path, reason))
     }
 
-    async fn exchange(&self, request: FileRequest, data: &[u8]) -> Result<Answer> {
+    async fn exchange(&self, request: FileRequest, data: Bytes) -> Result<Answer> {
         let reservation = self.budget.reserve(data.len()).await?;
-        let content = Bytes::copy_from_slice(data);
+        let content = reserved(data, reservation);
         let (answer, answered) = oneshot::channel();
-        let transfer = Transfer { request, content, answer: Some(answer), _reservation: reservation };
+        let transfer = Transfer { request, content, answer: Some(answer) };
         self.transfer.send_replace(Some(transfer));
 
         Ok(answered.await.map_err(|_| WorkerError::LeaseClosed)?)
@@ -141,13 +140,12 @@ impl WorkerFiles {
 
 #[async_trait]
 impl WorkspaceFiles for WorkerFiles {
-    async fn read(&self, path: &str, limit: usize) -> Result<Vec<u8>> {
+    async fn read(&self, path: &str, limit: usize) -> Result<Bytes> {
         let limit = limit.min(FILE_LIMIT);
-        let content = self.ask(request(FileOperation::Read, path, limit), &[]).await?;
-        Ok(content.into())
+        self.ask(request(FileOperation::Read, path, limit), Bytes::new()).await
     }
 
-    async fn write(&self, path: &str, data: &[u8]) -> Result {
+    async fn write(&self, path: &str, data: Bytes) -> Result {
         self.write(path, data, true).await
     }
 }
@@ -156,11 +154,11 @@ pub struct KeepingExisting<'a>(pub &'a WorkerFiles);
 
 #[async_trait]
 impl WorkspaceFiles for KeepingExisting<'_> {
-    async fn read(&self, path: &str, limit: usize) -> Result<Vec<u8>> {
+    async fn read(&self, path: &str, limit: usize) -> Result<Bytes> {
         self.0.read(path, limit).await
     }
 
-    async fn write(&self, path: &str, data: &[u8]) -> Result {
+    async fn write(&self, path: &str, data: Bytes) -> Result {
         self.0.write(path, data, false).await
     }
 }

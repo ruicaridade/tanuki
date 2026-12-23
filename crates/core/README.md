@@ -54,7 +54,7 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_CONNECTION_LIMIT` | How many connections may be open at once. 2048 by default. |
 | `TANUKI_API_DOCS` | `true` serves the API reference at `/docs` and `/openapi.json` to anyone who can reach Core. Off by default. |
 | `TANUKI_RUNTIMES` | A JSON array of the [runtimes and worker pools](../../plugins/harnesses/remote/README.md) that run bots. |
-| `TANUKI_RUNTIME_TRANSFER_BYTES` | The memory that workspace files and large worker events may use at once. Defaults to 256 MiB. |
+| `TANUKI_RUNTIME_TRANSFER_BYTES` | The memory that workspace files may use at once. Defaults to 256 MiB. |
 | `TANUKI_MCP_SERVERS` | A JSON array of [third-party MCP servers](../../plugins/README.md#third-party-mcp-integrations). |
 | `TANUKI_MCP_GRANTS` | A JSON array of [direct client grants](#direct-mcp-clients). |
 

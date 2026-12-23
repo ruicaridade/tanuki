@@ -48,9 +48,9 @@ impl Drive {
             Some(path) => path.to_string(),
             None => format!("drive/{}/{}", file.id, safe_name(&file.name, extension)),
         };
-        workspace.write(&path, &data).await?;
-
         let (mime_type, size) = (mime_type.to_owned(), data.len());
+        workspace.write(&path, data.into()).await?;
+
         Ok(GoogleDriveFileDownloadDetail { file: file.into(), path, mime_type, size })
     }
 
@@ -86,7 +86,7 @@ impl Drive {
     pub async fn create_document(&self, create: GoogleDocCreate) -> Result<GoogleDriveFileListItem> {
         let folder = self.folder(&create.folder).await?;
         let file = FileCreate { name: &create.name, mime_type: Some(DOCUMENT_TYPE), parents: [&folder.id] };
-        let upload = Upload { data: create.markdown.into_inner().into_bytes(), content_type: MARKDOWN_TYPE };
+        let upload = Upload { data: create.markdown.into_inner().into(), content_type: MARKDOWN_TYPE };
 
         Ok(self.google.create_file(&file, upload).await?.into())
     }
@@ -106,7 +106,7 @@ pub async fn edit_word(
         .unwrap_or_else(|_| Err(FormatError::new("its contents broke the editor")))?;
 
     let path = format!("edited-{}.docx", Uuid::now_v7());
-    workspace.write(&path, &revised).await?;
+    workspace.write(&path, revised.into()).await?;
     Ok(WordEditDetail { path, replacements, tracked })
 }
 

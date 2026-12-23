@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use bytes::Bytes;
 use futures::future::BoxFuture;
 use rust_decimal::Decimal;
 use secrecy::SecretString;
@@ -218,11 +219,11 @@ impl Drop for Attached<'_> {
 
 #[async_trait]
 impl WorkspaceFiles for TurnWorkspace {
-    async fn read(&self, path: &str, limit: usize) -> Result<Vec<u8>> {
+    async fn read(&self, path: &str, limit: usize) -> Result<Bytes> {
         self.attached(path)?.read(path, limit).await
     }
 
-    async fn write(&self, path: &str, data: &[u8]) -> Result {
+    async fn write(&self, path: &str, data: Bytes) -> Result {
         self.attached(path)?.write(path, data).await
     }
 }

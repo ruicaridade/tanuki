@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
+use bytes::Bytes;
 use uuid::Uuid;
 
 use crate::error::{Failure, Result};
@@ -237,9 +238,9 @@ pub trait Scheduler: Send + Sync {
 
 #[async_trait]
 pub trait WorkspaceFiles: Send + Sync {
-    async fn read(&self, path: &str, limit: usize) -> Result<Vec<u8>>;
+    async fn read(&self, path: &str, limit: usize) -> Result<Bytes>;
 
-    async fn write(&self, path: &str, data: &[u8]) -> Result;
+    async fn write(&self, path: &str, data: Bytes) -> Result;
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

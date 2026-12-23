@@ -45,6 +45,7 @@ networkPolicy:
   enabled: false
   from: []
   workerEgress: []
+  workerEgressExcept: []
 
 replicaCount: 1
 

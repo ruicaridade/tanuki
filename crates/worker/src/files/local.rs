@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use tokio::task::spawn_blocking;
 
+use crate::boundary::within;
 use crate::files::{FileError, WorkspaceFiles};
 
 const FILE_MODE: u32 = 0o666;
@@ -26,8 +27,9 @@ impl LocalFiles {
         work: impl FnOnce(&Path) -> Result<Value, FileError> + Send + 'static,
     ) -> Result<Value, FileError> {
         let (root, path) = (self.root.clone(), PathBuf::from(path));
+        let confined = move || within(&[], &[&root], || work(&contained(&root, &path)?));
 
-        spawn_blocking(move || work(&contained(&root, &path)?)).await.map_err(|_| FileError::Failed)?
+        spawn_blocking(confined).await.map_err(|_| FileError::Failed)?
     }
 }
 
@@ -101,4 +103,30 @@ fn resolved(path: &Path) -> Result<PathBuf, FileError> {
     };
 
     Ok(resolved(folder)?.join(name))
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn a_file_swapped_for_a_link_stays_closed() {
+        let (outside, folder) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let secret = outside.path().join("secret.txt");
+        fs::write(&secret, "secret").unwrap();
+        fs::write(folder.path().join("note.txt"), "note").unwrap();
+        let files = LocalFiles::new(folder.path().to_owned());
+
+        let swapped = files.at("note.txt", move |target| {
+            fs::remove_file(target)?;
+            symlink(&secret, target)?;
+            Ok(fs::read(target)?)
+        });
+
+        assert!(
+            matches!(swapped.await, Err(FileError::Io(error)) if error.kind() == io::ErrorKind::PermissionDenied)
+        );
+    }
 }

@@ -131,7 +131,7 @@ impl Transfers {
             }
         };
 
-        match workspace.write(&path, &content).await {
+        match workspace.write(&path, content.into()).await {
             Err(error) if matches!(error.find(), Some(WorkspaceError::File { .. })) => {
                 Ok(Some(WRITE_FAILED.to_owned()))
             }

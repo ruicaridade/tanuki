@@ -31,7 +31,7 @@ pub mod turn;
 pub use async_trait::async_trait;
 pub use error::{Error, Result};
 pub use tanuki_protocol as protocol;
-pub use {axum, garde, inventory, regex, schemars, serde, serde_json, sqlx, strum, utoipa, uuid};
+pub use {axum, bytes, garde, inventory, regex, schemars, serde, serde_json, sqlx, strum, utoipa, uuid};
 
 pub mod prelude {
     pub use std::sync::Arc;

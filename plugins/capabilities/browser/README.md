@@ -4,7 +4,7 @@ List `browser` in `TANUKI_PLUGINS` and add `browser` to the bot’s tools. Core 
 
 The bot uses Playwright in a remote browser session. Set `TANUKI_BROWSER_IDENTIFIER` to select a browser instead of the default `aws.browser.v1`. See [browser settings](src/settings.rs) for session, navigation and action timeouts.
 
-The browser opens only public `http` and `https` pages. Core refuses private addresses, `localhost` and names ending in `.local`, `.internal` or `.localhost`, and leaves a page that leads to one. It checks the address, not what a name resolves to, so give a custom browser with access to a private network its own network rules.
+The browser opens only public `http` and `https` pages. Core refuses private addresses, `localhost` and names ending in `.local`, `.internal` or `.localhost`, and leaves a page that leads to one or embeds one. It checks again after reading a page and drops what it read if the page moved meanwhile. It checks the address, not what a name resolves to, so give a custom browser with access to a private network its own network rules.
 
 Core drives the browser with [playwright-rs](https://docs.rs/playwright-rs), which runs Playwright's own Node.js driver. No local browser is needed.
 

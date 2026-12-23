@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use reqwest::header::{CONTENT_TYPE, LOCATION};
 use reqwest::{Method, RequestBuilder, Url};
 use serde::{Deserialize, Serialize};
+use tanuki::bytes::Bytes;
 use tanuki::prelude::*;
 
 use crate::errors::GoogleError;
@@ -104,7 +105,7 @@ pub struct Found {
 }
 
 pub struct Upload {
-    pub data: Vec<u8>,
+    pub data: Bytes,
     pub content_type: &'static str,
 }
 
@@ -267,6 +268,7 @@ mod tests {
     use rcgen::{KeyPair, PKCS_RSA_SHA256};
     use reqwest::header::LOCATION;
     use serde_json::json;
+    use tanuki::bytes::Bytes;
     use tanuki::prelude::*;
     use tanuki::schema::parse;
     use tokio::net::TcpListener;
@@ -308,7 +310,7 @@ mod tests {
         );
         let file = FileCreate { name: "Report", mime_type: None, parents: ["inbox"] };
         let created =
-            google.create_file(&file, Upload { data: b"text".to_vec(), content_type: "text/plain" }).await;
+            google.create_file(&file, Upload { data: "text".into(), content_type: "text/plain" }).await;
 
         (created.map(|file| file.id), received.load(Ordering::SeqCst))
     }

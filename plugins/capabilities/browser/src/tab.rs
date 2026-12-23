@@ -11,6 +11,7 @@ use crate::remote::RemoteBrowser;
 use crate::schema::PageDetail;
 
 const BLANK: &str = "about:blank";
+const INLINE_SCHEMES: [&str; 4] = ["about", "blob", "chrome-error", "data"];
 
 type Outcome<T> = Result<T, BrowserError>;
 
@@ -84,6 +85,8 @@ impl BrowserTab {
         let page = self.page().await?;
         leave_private_page(&page).await?;
         let data = page.screenshot(None).await?;
+        leave_private_page(&page).await?;
+
         Ok(ToolImage { data, media_type: "image/png".to_owned() })
     }
 
@@ -156,11 +159,13 @@ impl BrowserTab {
 
         let limit = self.browser.settings.snapshot_limit;
         let snapshot = page.aria_snapshot(AriaSnapshotOptions::default().mode(AriaSnapshotMode::Ai)).await?;
+        let title = page.title().await?;
+        leave_private_page(page).await?;
         let end = snapshot.char_indices().nth(limit).map(|(index, _)| index);
 
         Ok(PageDetail {
             url: page.url(),
-            title: page.title().await?,
+            title,
             snapshot: snapshot[..end.unwrap_or(snapshot.len())].to_owned(),
             truncated: end.is_some(),
         })
@@ -174,14 +179,28 @@ fn check(address: &str) -> Outcome<()> {
     }
 }
 
+fn check_embedded(address: &str) -> Outcome<()> {
+    match Url::parse(address) {
+        Ok(url) if !INLINE_SCHEMES.contains(&url.scheme()) => check(address),
+        _ => Ok(()),
+    }
+}
+
 async fn leave_private_page(page: &Page) -> Outcome<()> {
     let address = page.url();
+    let shown = if address == BLANK { Ok(()) } else { check(&address) };
+    let mut frames = page.main_frame().await?.child_frames();
+    let mut embedded = Vec::new();
 
-    if address == BLANK {
-        return Ok(());
+    while let Some(frame) = frames.pop() {
+        if !frame.is_detached() {
+            frames.extend(frame.child_frames());
+            embedded.push(frame.url());
+        }
     }
 
-    if let Err(refused) = check(&address) {
+    if let Err(refused) = shown.and_then(|()| embedded.iter().try_for_each(|address| check_embedded(address)))
+    {
         page.goto(BLANK, None).await?;
         return Err(refused);
     }
@@ -209,5 +228,11 @@ mod tests {
         }
 
         assert!(check("https://example.com/").is_ok());
+        assert!(check_embedded("http://169.254.169.254/").is_err());
+        assert!(check_embedded("file:///etc/passwd").is_err());
+
+        for address in ["about:srcdoc", "chrome-error://chromewebdata/", "https://example.com/", ""] {
+            assert!(check_embedded(address).is_ok(), "{address}");
+        }
     }
 }

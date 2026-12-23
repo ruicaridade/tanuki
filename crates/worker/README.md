@@ -66,7 +66,7 @@ The pool's token is the trust boundary, so give each placement its own. Offline 
 
 A local workspace is a folder that lasts between turns. The Code Interpreter workspace opens a fresh sandbox for each turn and stops it at the end.
 
-On Linux, [Landlock](https://docs.kernel.org/userspace-api/landlock.html) confines the shell of a local workspace:
+On Linux, [Landlock](https://docs.kernel.org/userspace-api/landlock.html) confines the shell and the file tools of a local workspace, and the files that Core reads and writes there:
 
 - It can change its conversation's folder and a temporary folder that lasts for the turn. `HOME` and `TMPDIR` point to the temporary folder.
 - It can read and run the system's programs and libraries, and read the few files in `/etc` that they need, such as certificates and `/etc/gitconfig`.
@@ -74,7 +74,17 @@ On Linux, [Landlock](https://docs.kernel.org/userspace-api/landlock.html) confin
 
 Add what your bots need, such as a toolchain in `/opt`, with `TANUKI_WORKER_READABLE_PATHS` and `TANUKI_WORKER_WRITABLE_PATHS`, or with `LocalWorkspace::with_shell_paths` in code. Every conversation shares those paths.
 
-Landlock needs Linux 5.13 or later, and a container's seccomp profile must allow it. Without it the worker logs a warning when it starts, and the shell can reach whatever the worker's account can. Landlock doesn't limit the network, memory or processor. Use a network policy to keep the shell from private services and from the cloud's metadata address, which hands out the worker's credentials. When bots need stronger isolation, use the Code Interpreter workspace.
+Landlock needs Linux 5.13 or later, and a container's seccomp profile must allow it. Without it the shell can reach whatever the worker's account can. Older kernels also confine less:
+
+| Before Linux | A bot's command can |
+| --- | --- |
+| 6.2 | Empty any file that the worker may change |
+| 6.12 | Signal the worker's processes |
+| 7.1 | Connect to any Unix socket that the worker may use, such as a container runtime's |
+
+The worker logs a warning when it starts that names what its kernel leaves open. Don't mount sockets into a worker on an older kernel. There, prefer the Code Interpreter workspace for bots that don't trust each other.
+
+Landlock doesn't limit the network, memory or processor. Use a network policy to keep the shell from private services and from the cloud's metadata address, which hands out the worker's credentials. When bots need stronger isolation, use the Code Interpreter workspace.
 
 Other processes of the same account can't read the worker's memory or environment, so the worker leaves no core dumps. This doesn't hold against root, so run the worker as another user.
 

@@ -18,7 +18,6 @@ bedrock = [
     "dep:genai-prices",
     "dep:htmd",
     "dep:ignore",
-    "dep:landlock",
     "dep:regex",
     "dep:rig-agent",
     "dep:rig-bedrock",
@@ -73,7 +72,7 @@ url.workspace = true
 uuid.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
-landlock = { workspace = true, optional = true }
+landlock.workspace = true
 rustix.workspace = true
 
 [dev-dependencies]

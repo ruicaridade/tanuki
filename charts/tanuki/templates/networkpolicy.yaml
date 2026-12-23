@@ -70,6 +70,11 @@ spec:
               - 192.168.0.0/16
               - 198.18.0.0/15
               - 224.0.0.0/3
+              {{- range .Values.networkPolicy.workerEgressExcept }}
+              {{- if not (contains ":" .) }}
+              - {{ . | quote }}
+              {{- end }}
+              {{- end }}
         - ipBlock:
             cidr: ::/0
             except:
@@ -79,6 +84,11 @@ spec:
               - fc00::/7
               - fe80::/10
               - ff00::/8
+              {{- range .Values.networkPolicy.workerEgressExcept }}
+              {{- if contains ":" . }}
+              - {{ . | quote }}
+              {{- end }}
+              {{- end }}
     {{- with .Values.networkPolicy.workerEgress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

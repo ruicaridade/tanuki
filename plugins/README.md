@@ -282,7 +282,7 @@ The plugin that asks checks `registry.handled(WorkflowReviewRequested::NAME)` wh
 
 ## Using the workspace
 
-The workspace belongs to the worker. A tool marked `requires_workspace` calls `context.files()?.read(path, limit)` and `.write(path, data)`. Core asks the worker that holds the turn. The worker keeps every path inside the bot's workspace. A failure is a `WorkspaceError`. Bots without a file or shell tool have no workspace, and Core omits these tools for them.
+The workspace belongs to the worker. A tool marked `requires_workspace` calls `context.files()?.read(path, limit)` and `.write(path, data)`, which use `tanuki::bytes::Bytes`. The content counts against Core's transfer budget until you drop it. Core asks the worker that holds the turn. The worker keeps every path inside the bot's workspace. A failure is a `WorkspaceError`. Bots without a file or shell tool have no workspace, and Core omits these tools for them.
 
 To put files in place before the model starts, set `PluginTurn::prepare` to a function that receives the workspace. It can return instructions, such as which files could not be saved. When a turn resumes, `prepare` runs again and keeps files that already exist. The [Slack plugin](integrations/slack) saves message attachments this way.
 
