@@ -1,6 +1,8 @@
 use tanuki::failures::WriteOutcome;
 use tanuki::prelude::*;
 
+const REASON: usize = 500;
+
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum LinearError {
     #[error("Linear refused connection '{connection}''s app credentials: {reason}")]
@@ -42,6 +44,8 @@ impl LinearError {
     }
 
     pub fn write(outcome: WriteOutcome, reason: String) -> Self {
+        let reason = capped(&reason);
+
         match outcome {
             WriteOutcome::Uncertain => Self::Api { reason },
             WriteOutcome::Unavailable => Self::Unavailable { reason },
@@ -55,10 +59,25 @@ impl LinearError {
     }
 }
 
+pub fn capped(reason: &str) -> String {
+    reason.chars().take(REASON).collect()
+}
+
 pub fn describe(error: &reqwest::Error) -> &'static str {
     match error {
         error if error.is_timeout() => "it took too long to answer",
         error if error.is_connect() => "the connection failed",
         _ => "the connection was lost",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_error_keeps_only_the_start_of_a_long_answer() {
+        let error = LinearError::write(WriteOutcome::Refused, "x".repeat(10_000));
+        assert!(error.to_string().len() < 2 * REASON);
     }
 }

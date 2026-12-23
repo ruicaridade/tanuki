@@ -6,6 +6,7 @@ export type SlackApp = {
   status: string
   install_url: string | null
   app_id: string | null
+  failure_reason: string | null
 }
 
 export const slackTeams = base + '/slack/workspaces'

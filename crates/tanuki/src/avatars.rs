@@ -1,14 +1,20 @@
 use std::collections::HashMap;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
+use bytes::Bytes;
 use include_dir::{Dir, include_dir};
+use moka::future::Cache;
 use sha2::{Digest, Sha256};
 use strum::IntoEnumIterator;
+use tokio::sync::Semaphore;
 
-use crate::error::{Failure, Result, Unexpected};
+use crate::error::{Failure, Result};
 use crate::schema::avatar::{
     AvatarAnimal, AvatarColor, AvatarExtra, AvatarEyes, AvatarGlasses, AvatarHat, AvatarMouth, BotAvatar,
 };
+
+const CACHED_BYTES: u64 = 32 * 1024 * 1024;
+const CONCURRENT_RENDERS: usize = 2;
 
 static ASSETS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/avatars");
 
@@ -22,11 +28,23 @@ static PARTS: LazyLock<HashMap<String, &'static str>> = LazyLock::new(|| {
         .collect()
 });
 
-#[derive(Debug, thiserror::Error, Failure)]
+static RENDERED: LazyLock<Cache<(String, u32), Bytes>> = LazyLock::new(|| {
+    Cache::builder().max_capacity(CACHED_BYTES).weigher(|_, image: &Bytes| image.len() as u32).build()
+});
+
+static RENDERING: Semaphore = Semaphore::const_new(CONCURRENT_RENDERS);
+
+#[derive(Clone, Debug, thiserror::Error, Failure)]
 #[error("the avatar couldn't be rendered: {reason}")]
 #[failure(name = "AvatarRenderError")]
 pub struct AvatarRenderError {
     pub reason: String,
+}
+
+impl AvatarRenderError {
+    fn new(reason: impl ToString) -> Self {
+        Self { reason: reason.to_string() }
+    }
 }
 
 pub struct AvatarLayer {
@@ -109,21 +127,42 @@ pub fn default_for(name: &str) -> BotAvatar {
 }
 
 pub async fn render(avatar: &BotAvatar, size: u32) -> Result<Vec<u8>> {
-    let svg = compose(avatar);
-    tokio::task::spawn_blocking(move || rasterize(&svg, size)).await?
+    let drawing = draw(compose(avatar), size);
+    let image = RENDERED.try_get_with((digest(avatar), size), drawing).await;
+    Ok(image.map_err(Arc::unwrap_or_clone)?.into())
 }
 
-fn rasterize(svg: &str, size: u32) -> Result<Vec<u8>> {
+async fn draw(svg: String, size: u32) -> Result<Bytes, AvatarRenderError> {
+    let _turn = RENDERING.acquire().await.map_err(AvatarRenderError::new)?;
+    let drawn = tokio::task::spawn_blocking(move || rasterize(&svg, size)).await;
+    drawn.map_err(AvatarRenderError::new)?.map(Bytes::from)
+}
+
+fn rasterize(svg: &str, size: u32) -> Result<Vec<u8>, AvatarRenderError> {
     let tree = resvg::usvg::Tree::from_str(
         svg,
         &resvg::usvg::Options::default(),
         &resvg::usvg::Resolvers::default(),
     )
-    .map_err(|error| AvatarRenderError { reason: error.to_string() })?;
+    .map_err(AvatarRenderError::new)?;
     let mut canvas = resvg::tiny_skia::Pixmap::new(size, size)
-        .ok_or_else(|| AvatarRenderError { reason: format!("{size} isn't a valid size") })?;
+        .ok_or_else(|| AvatarRenderError::new(format!("{size} isn't a valid size")))?;
     let scale = size as f32 / tree.size().width();
 
     resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut canvas.as_mut());
-    Ok(canvas.encode_png().map_err(Unexpected::new)?)
+    canvas.encode_png().map_err(AvatarRenderError::new)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_rendered_avatar_is_kept() {
+        let avatar = default_for("scout");
+        let image = render(&avatar, 32).await.unwrap();
+
+        assert_eq!(RENDERED.get(&(digest(&avatar), 32)).await.unwrap(), image);
+        assert!(render(&avatar, 0).await.is_err());
+    }
 }

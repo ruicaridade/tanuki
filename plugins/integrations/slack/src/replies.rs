@@ -51,17 +51,23 @@ impl Replies<SlackMessageReceived> for SlackReplies {
             return Ok(false);
         };
 
+        let name = &bot.display_name;
         let owners = turn.owner_emails.join(" or ");
         let owners = if owners.is_empty() { ADMINS } else { &owners };
-        let text =
-            format!("You don't have access to {} yet. Ask {owners} to share it with you.", bot.display_name);
-        let place = origin.place(bot.id);
+        let text = match turn.turn.initiator_user_id {
+            Some(_) => format!("You don't have access to {name} yet. Ask {owners} to share it with you."),
+            None => format!(
+                "I can't tell which Tanuki account is yours, so {name} can't answer you. It answers full \
+                members of this Slack workspace who have confirmed their email address. Guests and people \
+                from other workspaces can ask {ADMINS} for another way in."
+            ),
+        };
 
         if origin.is_direct() {
-            self.messenger.post_message(place, &text, None, None).await?;
+            self.messenger.post_message(origin.place(bot.id), &text, None, None).await?;
             return Ok(true);
         }
 
-        self.messenger.post_ephemeral(&place, user_id, &text).await
+        self.messenger.post_ephemeral(&origin.aside(bot.id), user_id, &text).await
     }
 }

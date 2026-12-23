@@ -35,6 +35,12 @@ pub trait Conversational: Send + Sync {
     }
 }
 
+pub trait VisibilityNarrowed: Send + Sync {
+    fn conversation_prefix(&self) -> String;
+
+    fn memory_actor_id(&self) -> String;
+}
+
 pub trait ReplyReaction: BotEvent {
     fn request_id(&self) -> Uuid;
 

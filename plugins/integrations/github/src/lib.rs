@@ -2,6 +2,7 @@ mod account;
 mod client;
 mod errors;
 mod events;
+mod queries;
 mod receipts;
 mod routes;
 mod schema;
@@ -21,7 +22,7 @@ use tanuki::prelude::*;
 use tanuki::prompts::Prompts;
 use tanuki::schema::connection::BotConnectionVersion;
 use tanuki::schema::workflow::WorkflowDelivery;
-use tanuki::schema::{Invalid, parse};
+use tanuki::schema::{Invalid, parse, validate};
 use tanuki::services::{Deliveries, DeliveryCheck};
 use tanuki::settings::from_env;
 use tanuki::turn::ToolRequirements;
@@ -66,6 +67,7 @@ const READS: [&str; 16] = [
     "get_job_logs",
 ];
 
+static MIGRATIONS: Migrator = sqlx::migrate!();
 static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
 static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATES));
 
@@ -95,11 +97,17 @@ impl Plugin for Github {
         permissions
     }
 
+    fn migrations(&self) -> Option<&'static Migrator> {
+        Some(&MIGRATIONS)
+    }
+
     fn routes(&self) -> OpenApiRouter {
         routes::router()
     }
 
     async fn start(&self, starting: &mut Starting) -> Result {
+        validate(&self.settings)?;
+
         let turn_timeout = TimeDelta::seconds(starting.context.settings.turn_timeout.cast_signed());
 
         starting.supply(Arc::new(self.settings.clone()));
@@ -199,6 +207,11 @@ impl IntegrationAction for Github {
 
 #[hooks]
 impl Github {
+    #[hook]
+    async fn forget_setup(&self, bot: On<BotDeleted>, db: Db) -> Result {
+        queries::delete_bot_setup(&db, bot.bot_id).await
+    }
+
     #[hook(external_write)]
     async fn post_comment(
         &self,

@@ -13,4 +13,6 @@ The bot can query logs, metrics, traces, monitors and Error Tracking. A bot’s 
 | [`summary.rs`](src/summary.rs), [`trace.rs`](src/trace.rs) | How an answer is cut down to what fits a model's context |
 | [`moment.rs`](src/moment.rs) | Times such as `now-15m` |
 
-Pass `Datadog::new(client)` to `Tanuki::plugin` to use your own HTTP client, such as one with a proxy. Turn its redirects off, because a redirect would carry the keys to another host.
+Pass `Datadog::new(builder)?` to `Tanuki::plugin` to use your own HTTP client, such as one with a proxy. It takes a `reqwest::ClientBuilder` and always turns redirects off, because a redirect would carry the keys to another host.
+
+Tanuki refuses a query with unbalanced quotes or parentheses, so a search never leaves the bot’s default service by accident.

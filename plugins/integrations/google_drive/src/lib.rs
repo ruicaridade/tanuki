@@ -238,6 +238,8 @@ impl DashboardRoutes for GoogleDrive {
 impl EventSource for GoogleDrive {
     async fn receive(&self, scope: &Scope, request: Request) -> Result<Ingress> {
         let (parts, body) = request.into_parts();
+        let authorization = parts.headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
+        let sender = scope.get::<PushVerifier>().await?.verify(authorization).await?;
         let push = Push::read(&read_body(body, BODY_LIMIT).await?)?;
 
         let pushed = queries::list_pushed_connections(scope.db(), &push.subscription).await?;
@@ -245,10 +247,11 @@ impl EventSource for GoogleDrive {
             return Err(RequestError::Unauthenticated.into());
         };
         let settings: GoogleDriveSettings = parse(connection.settings.0.clone().into())?;
-        let notifications = settings.notifications.ok_or(RequestError::Unauthenticated)?;
-        let authorization = parts.headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
 
-        scope.get::<PushVerifier>().await?.verify(authorization, &notifications).await?;
+        if !settings.notifications.is_some_and(|notifications| sender.serves(&notifications)) {
+            return Err(RequestError::Unauthenticated.into());
+        }
+
         Ok(Ingress { response: StatusCode::NO_CONTENT.into_response(), events: push.events(connection.id)? })
     }
 }

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE memory_messages SET memory_actor_id = $2\n        WHERE memory_actor_id = 'public' AND starts_with(conversation_key, $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "80eaccbec8447f524f5e961a20457773bb2fc19bb3fd39c49159f05742472ac1"
+}

@@ -2,7 +2,7 @@ use axum::response::Redirect;
 use serde::Deserialize;
 use tanuki::garde::Validate;
 use tanuki::http::{
-    AdminUser, EditableBot, ErrorDetail, Json, OpenApiRouter, Path, Query, StatusCode, UsableBot, routes,
+    AdminUser, EditableBot, ErrorDetail, Json, OpenApiRouter, Path, Query, StatusCode, routes,
 };
 use tanuki::prelude::*;
 use utoipa::IntoParams;
@@ -103,7 +103,7 @@ async fn delete_workspace(
         (status = NOT_FOUND, body = ErrorDetail)
     )
 )]
-async fn list_apps(bot: UsableBot, apps: Dep<Apps>) -> Result<Json<Vec<SlackAppDetail>>> {
+async fn list_apps(bot: EditableBot, apps: Dep<Apps>) -> Result<Json<Vec<SlackAppDetail>>> {
     Ok(Json(apps.list(&bot).await?))
 }
 

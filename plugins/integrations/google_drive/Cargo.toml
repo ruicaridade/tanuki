@@ -35,3 +35,7 @@ thiserror.workspace = true
 tokio.workspace = true
 utoipa.workspace = true
 zip.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
+tanuki-testing.workspace = true

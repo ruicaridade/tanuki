@@ -38,7 +38,7 @@ use crate::tools::{SentryReadTool, SentryWriteTool};
 pub use crate::schema::SentryWebhook;
 
 const NAME: &str = "sentry";
-const DELIVERY_BYTES: usize = 2_097_152;
+const DELIVERY_BYTES: usize = 1_048_576;
 const UNCONFIGURED: &str = "Configure the Sentry regression webhook and connect this bot.";
 
 static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
@@ -121,7 +121,7 @@ impl Integration for Sentry {
                 "organization": organization,
                 "projects": bot_settings.projects,
                 "read_only": settings.read_only,
-                "webhook": self.webhook.as_ref().is_some_and(|webhook| *webhook.organization == organization),
+                "webhook": self.webhook.as_ref().is_some_and(|webhook| webhook.serves(&settings)),
             }),
         )?;
 
@@ -178,8 +178,9 @@ impl Observer for Sentry {
         let settings: SentryConnectionSettings = parse(assigned.connection_settings.0.into())?;
         let bot_settings: SentryBotSettings = parse(assigned.settings.0.into())?;
 
-        if settings.organization != webhook.organization {
-            return Ok(Some("The webhook and connection must use the same organization.".to_owned()));
+        if !webhook.serves(&settings) {
+            let reason = "The webhook and connection must use the same Sentry server and organization.";
+            return Ok(Some(reason.to_owned()));
         }
 
         let mut conditions = draft.filter.conditions.iter();

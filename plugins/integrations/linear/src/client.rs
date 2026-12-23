@@ -16,7 +16,7 @@ use tanuki::turn::TokenIssuer;
 use tokio::sync::Mutex;
 
 use crate::Linear;
-use crate::errors::{LinearError, describe};
+use crate::errors::{LinearError, capped, describe};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const REFRESH_MARGIN: TimeDelta = TimeDelta::hours(1);
@@ -80,8 +80,8 @@ impl LinearApp {
         Sha256::digest([&self.client_id, secret, self.scopes.as_str()].join("\n")).into()
     }
 
-    fn refused(&self, reason: impl Into<String>) -> LinearError {
-        LinearError::Unauthorized { connection: self.connection.clone(), reason: reason.into() }
+    fn refused(&self, reason: impl AsRef<str>) -> LinearError {
+        LinearError::Unauthorized { connection: self.connection.clone(), reason: capped(reason.as_ref()) }
     }
 }
 

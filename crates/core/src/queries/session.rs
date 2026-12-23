@@ -42,6 +42,16 @@ pub async fn create_session(db: &Db, context: &ToolContext) -> Result {
     Ok(())
 }
 
+pub async fn update_session_actor(db: &Db, context: &ToolContext) -> Result {
+    let query = query!(
+        "UPDATE bot_sessions SET memory_actor_id = $2, updated_at = now() WHERE id = $1",
+        context.session_id,
+        context.memory_actor_id
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
 pub async fn update_session(db: &Db, session_id: &str, context: &SessionContext) -> Result {
     let query = query!(
         "UPDATE bot_sessions SET context = $2, updated_at = now() WHERE id = $1",

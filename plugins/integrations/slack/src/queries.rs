@@ -136,7 +136,9 @@ pub async fn list_signing_secrets(db: &Db) -> Result<Vec<String>> {
 pub async fn exists_app_awaiting_secret(db: &Db) -> Result<bool> {
     let query = query_scalar!(
         r#"SELECT EXISTS (
-            SELECT FROM slack_apps WHERE signing_secret_sealed IS NULL AND status = 'PENDING'
+            SELECT FROM slack_apps
+            WHERE signing_secret_sealed IS NULL AND status = 'PENDING'
+                AND updated_at > now() - interval '10 minutes'
         ) AS "exists!""#
     );
     Ok(query.fetch_one(db).await?)
@@ -184,6 +186,13 @@ pub async fn update_app_failed(db: &Db, id: Uuid, reason: &str) -> Result {
     Ok(())
 }
 
+pub async fn update_app_kept(db: &Db, id: Uuid, reason: &str) -> Result {
+    let query =
+        query!("UPDATE slack_apps SET failure_reason = $2, updated_at = now() WHERE id = $1", id, reason);
+    query.execute(db).await?;
+    Ok(())
+}
+
 pub async fn update_app_manifest(db: &Db, id: Uuid, digest: &str, status: SlackAppStatus) -> Result {
     let query = query!(
         "UPDATE slack_apps SET manifest_digest = $2, status = $3, updated_at = now() WHERE id = $1",
@@ -205,7 +214,7 @@ pub async fn update_app_icon(db: &Db, id: Uuid, digest: &str) -> Result {
 pub async fn update_app_installed(db: &Db, id: Uuid, bot_token_sealed: &str, bot_user_id: &str) -> Result {
     let query = query!(
         "UPDATE slack_apps
-        SET status = 'INSTALLED', bot_token_sealed = $2, bot_user_id = $3, updated_at = now()
+        SET status = 'INSTALLED', failure_reason = NULL, bot_token_sealed = $2, bot_user_id = $3, updated_at = now()
         WHERE id = $1",
         id,
         bot_token_sealed,

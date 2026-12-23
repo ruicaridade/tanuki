@@ -35,6 +35,8 @@ async fn read_avatar(db: Db, Path((bot_id, image)): Path<(Uuid, String)>) -> Res
         return Err(LinearError::AvatarNotFound.into());
     }
 
+    db.commit().await?;
+
     let picture = avatars::render(&bot.avatar, SIZE).await?;
     Ok(([(CONTENT_TYPE, "image/png"), (CACHE_CONTROL, IMMUTABLE)], picture))
 }

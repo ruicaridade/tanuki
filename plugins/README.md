@@ -244,6 +244,7 @@ A hook that runs without emitting anything leaves no event. While a hook is stil
 - **Webhook.** A plugin has one address, `POST /events/<plugin>`. Put the bot's ID in the query string when each bot needs its own. In `receive`, find the bot with `scope.get::<dyn Bots>()`, call `unsealed` on `dyn ConnectionResolver` and read your plugin's entry with `ActiveConnection::read`.
 - **One bot per account.** A connection can be assigned to several bots. When the service allows one receiver per token, refuse the second in a hook on `BotConnectionAssigned`.
 - **People.** Return a `VerifiedIdentity` from `initiator` only when the service vouches for the email address. Otherwise let people link their account from the dashboard. `SecretSeal::seal` makes the link's code, and `open` with a maximum age refuses an old one.
+- **Visibility.** `memory_actor_id` says who may recall a message later. When a public room becomes private, emit an event that is `VisibilityNarrowed`. It names the prefix that the room's conversation keys share and the actor they now belong to, and memory plugins move the history.
 - **Repeats.** Give each event a key built from the service's message ID.
 - **Exposure.** Add the plugin to `ingress.eventPlugins` in the Helm chart. Other public addresses go in `ingress.publicPaths`.
 

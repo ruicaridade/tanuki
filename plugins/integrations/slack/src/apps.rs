@@ -14,8 +14,8 @@ use crate::api::SlackApi;
 use crate::defaults::default_subscriptions;
 use crate::errors::{SlackApiError, SlackError};
 use crate::events::{
-    SlackAppCreated, SlackAppDeleted, SlackAppFailed, SlackAppInstalled, SlackAppRequested,
-    SlackMessageRequested, SlackReply, SlackWorkspaceRemoved,
+    SlackAppCreated, SlackAppDeleted, SlackAppDeletionFailed, SlackAppFailed, SlackAppInstalled,
+    SlackAppRequested, SlackMessageRequested, SlackReply, SlackWorkspaceRemoved,
 };
 use crate::manifest::{BOT_SCOPES, Manifest};
 use crate::models::{App, AppCredentials};
@@ -59,7 +59,13 @@ impl Apps {
         queries::create_pending_app(&self.db, bot.id, workspace.id).await?;
         let app = queries::get_bot_app(&self.db, bot.id, team_id).await?;
 
-        if app.app_id.is_none() {
+        let mut detail = self.describe(&app)?;
+
+        if reply.is_some() {
+            detail.install_url = None;
+        }
+
+        if app.app_id.is_none() || reply.is_some() {
             let requested = SlackAppRequested {
                 bot_id: bot.id,
                 team_id: team_id.to_owned(),
@@ -69,7 +75,7 @@ impl Apps {
             self.events.emit(requested).await?;
         }
 
-        self.describe(&app)
+        Ok(detail)
     }
 
     pub async fn create_requested(&self, request: &SlackAppRequested) -> Result {
@@ -90,6 +96,7 @@ impl Apps {
                 place: reply.place.clone(),
                 text,
                 initiator_user_id: reply.initiator_user_id,
+                visible_to: reply.visible_to.clone(),
             };
             self.events.emit(message).await?;
         }
@@ -193,8 +200,14 @@ impl Apps {
             return Ok(());
         };
 
+        let mut kept = false;
+
         for app in queries::list_workspace_apps(&self.db, workspace.id).await? {
-            self.delete(app).await?;
+            kept |= !self.delete(app).await?;
+        }
+
+        if kept {
+            return Ok(());
         }
 
         queries::delete_workspace(&self.db, workspace.id).await?;
@@ -296,20 +309,42 @@ impl Apps {
         Ok(())
     }
 
-    async fn delete(&self, app: App) -> Result {
-        if let Some(app_id) = app.app_id.as_ref().filter(|_| self.setup.configured()) {
-            let deleting = async {
-                let token = self.workspaces.config_token(app.workspace_id).await?;
-                Ok(self.api.delete_app(&token, app_id).await?)
-            };
-            tolerate(app_id, "deletion", deleting).await?;
+    async fn delete(&self, app: App) -> Result<bool> {
+        let refusal = self.delete_remote(&app).await?;
+        let App { id, bot_id, team_id, app_id, .. } = app;
+
+        if let (Some(reason), Some(app_id)) = (refusal, &app_id) {
+            warn!(app_id, reason, "slack app deletion failed");
+            queries::update_app_kept(&self.db, id, &format!("Slack didn't delete the app: {reason}")).await?;
+
+            let failed = SlackAppDeletionFailed { bot_id, team_id, app_id: app_id.clone(), reason };
+            self.events.emit(failed).await?;
+            return Ok(false);
         }
 
-        queries::delete_app(&self.db, app.id).await?;
-
-        let App { bot_id, team_id, app_id, .. } = app;
+        queries::delete_app(&self.db, id).await?;
         self.events.emit(SlackAppDeleted { bot_id, team_id, app_id }).await?;
-        Ok(())
+        Ok(true)
+    }
+
+    async fn delete_remote(&self, app: &App) -> Result<Option<String>> {
+        let Some(app_id) = &app.app_id else {
+            return Ok(None);
+        };
+
+        let deleting = async {
+            self.setup.require()?;
+            let token = self.workspaces.config_token(app.workspace_id).await?;
+            Ok(self.api.delete_app(&token, app_id).await?)
+        };
+        let deleted: Result = deleting.await;
+
+        match deleted {
+            Err(error) if error.is::<SlackApiError>() || error.is::<SlackError>() => {
+                Ok(Some(error.to_string()))
+            }
+            deleted => deleted.map(|()| None),
+        }
     }
 
     fn outcome(&self, app: &App, bot: &Bot) -> Result<Option<String>> {

@@ -33,3 +33,7 @@ tokio.workspace = true
 unicode-normalization.workspace = true
 url.workspace = true
 utoipa.workspace = true
+
+[dev-dependencies]
+hmac.workspace = true
+tanuki-testing.workspace = true

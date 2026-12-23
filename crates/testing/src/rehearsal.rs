@@ -7,7 +7,7 @@ use tanuki::axum::body::Body;
 use tanuki::axum::extract::Request;
 use tanuki::axum::http::StatusCode;
 use tanuki::prelude::*;
-use tanuki::protocol::{HarnessResult, TurnUsage};
+use tanuki::protocol::{HarnessMessage, HarnessResult, MessageRole, TurnUsage};
 use tanuki::schema::bot::{BotConfig, BotCreate};
 use tanuki::schema::subscription::{SubscriptionCreate, SubscriptionFilter};
 use tanuki::services::{Author, Bots, Identities, Subscriptions};
@@ -18,6 +18,7 @@ use tower::ServiceExt;
 
 use crate::{Database, scope, settings};
 
+pub const SECRET_KEY: &str = "a rehearsal key that is long enough";
 pub const ADMIN: &str = "admin@example.org";
 
 const MODEL: &str = "scripted:model";
@@ -60,7 +61,11 @@ impl Runtime for ScriptedRuntime {
     async fn dispatch(&self, turn: &HarnessTurn) -> Result<HarnessResult> {
         let output = (self.answer)(turn).ok_or(ScriptedFailure)?;
         let usage = TurnUsage { requests: 1, ..TurnUsage::default() };
-        Ok(HarnessResult { output, usage, messages: Vec::new(), state: Value::Null })
+        let messages = vec![
+            HarnessMessage::text(MessageRole::Request, &turn.text),
+            HarnessMessage::text(MessageRole::Response, &output),
+        ];
+        Ok(HarnessResult { output, usage, messages, state: Value::Null })
     }
 }
 
@@ -89,7 +94,7 @@ impl Rehearsal {
             let mut settings = settings(&database.url);
             settings.admin_emails = vec![ADMIN.to_owned()];
             settings.default_model_id = Some(MODEL.to_owned());
-            settings.secret_key = Some("a rehearsal key that is long enough".into());
+            settings.secret_key = Some(SECRET_KEY.into());
             assemble(Tanuki::new(settings).unwrap().plugin(runtime.clone()))
         };
 
