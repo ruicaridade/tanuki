@@ -3,10 +3,10 @@ mod schema;
 mod verifier;
 
 use tanuki::axum::http::request::Parts;
-use tanuki::hooks::Owner;
 use tanuki::http::LogoutPath;
 use tanuki::prelude::*;
 use tanuki::schema::identity::VerifiedIdentity;
+use tanuki::settings::from_env;
 
 use crate::verifier::AccessVerifier;
 
@@ -15,7 +15,7 @@ pub use crate::schema::AccessApplication;
 const NAME: &str = "cloudflare_access";
 const LOGOUT: &str = "/cdn-cgi/access/logout";
 
-#[plugin(roles(IdentitySource))]
+#[plugin("cloudflare_access", roles(IdentitySource))]
 pub struct CloudflareAccess {
     application: AccessApplication,
 }
@@ -26,9 +26,9 @@ impl CloudflareAccess {
     }
 }
 
-impl Owner for CloudflareAccess {
-    fn name(&self) -> &str {
-        NAME
+impl Load for CloudflareAccess {
+    fn load() -> Result<Self> {
+        Ok(Self::new(from_env("TANUKI_CLOUDFLARE_ACCESS_")?))
     }
 }
 

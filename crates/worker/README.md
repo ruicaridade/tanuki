@@ -1,10 +1,10 @@
 # Tanuki worker
 
-`tanuki-worker` claims bot turns from Core, runs them and reports back. It connects outbound to the [remote harness](../../packages/core/tanuki/plugins/harnesses/remote/README.md), so it needs no open port. Run the commands below from the repository root.
+`tanuki-worker` claims bot turns from Core, runs them and reports back. It connects outbound to the [remote harness](../../plugins/harnesses/remote/README.md), so it needs no open port. Run the commands below from the repository root.
 
 ## Start a worker
 
-Register a pool in Core with a token and a list of model IDs, then give the worker the same values.
+Register a pool in Core with a token and a list of model IDs, as in [`TANUKI_RUNTIMES`](../../plugins/harnesses/remote/README.md), then give the worker the same values.
 
 ```sh
 export TANUKI_WORKER_URL=https://core.example
@@ -54,7 +54,7 @@ Only workers registered for the selected runtime can claim its turns. Replicas s
 
 ## Isolation
 
-Core decides which placement a turn needs, and [refuses claims](../../packages/core/tanuki/plugins/harnesses/remote/README.md) that don't match the pool. Set the pool's exact placement on the worker:
+Core decides which placement a turn needs, and [refuses claims](../../plugins/harnesses/remote/README.md) that don't match the pool. Set the pool's exact placement on the worker:
 
 ```sh
 TANUKI_WORKER_PLACEMENT='{"environment":"agentcore","workspace":"code_interpreter","offline":true}'
@@ -124,7 +124,7 @@ Rig's message format has no version number and has changed between releases. `te
 
 Conversations and unfinished turns saved by the Python worker still open. `src/harnesses/rig/python_sessions.rs` converts them, and can be deleted once none are left. A Python worker can't continue a conversation this worker has saved.
 
-The harness sends Core a checkpoint before each model request and after each response that calls tools. Another worker can then continue the turn. On resume, it repeats an unfinished call to a Core tool with the same call ID, so Core can return the result it already has. Any other unfinished tool is reported to the model as interrupted. See [recovery](../../packages/core/tanuki/plugins/harnesses/remote/README.md#recovery) for Core's side. A new `pydantic-ai` harness must keep these rules, because Core rejects a tool call without a checkpoint or a call ID.
+The harness sends Core a checkpoint before each model request and after each response that calls tools. Another worker can then continue the turn. On resume, it repeats an unfinished call to a Core tool with the same call ID, so Core can return the result it already has. Any other unfinished tool is reported to the model as interrupted. See [recovery](../../plugins/harnesses/remote/README.md#recovery) for Core's side. A new `pydantic-ai` harness must keep these rules, because Core rejects a tool call without a checkpoint or a call ID.
 
 A conversation that fills 70% of the model's context window is summarized, and its latest messages are kept as they are.
 

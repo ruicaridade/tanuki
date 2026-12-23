@@ -263,6 +263,9 @@ pub trait Commands: Send + Sync {
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum WorkspaceError {
     #[error("{reason}")]
+    #[failure(name = "WorkspaceError")]
+    Failed { reason: String },
+    #[error("{reason}")]
     #[failure(name = "WorkspaceUnavailableError")]
     Unavailable { reason: String },
     #[error("{message}")]

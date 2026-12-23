@@ -36,6 +36,7 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_TURN_REQUEST_LIMIT` | The most model requests in one turn. 50 by default. |
 | `TANUKI_HOP_LIMIT` | How many times bots may trigger one another in a row. 4 by default. |
 | `TANUKI_EXECUTION_CONCURRENCY` | How many hooks run at once in each queue. 10 by default. |
+| `TANUKI_RUNTIMES` | A JSON array of the [runtimes and worker pools](../../plugins/harnesses/remote/README.md) that run bots. |
 | `TANUKI_MCP_SERVERS` | A JSON array of [third-party MCP servers](../../plugins/README.md#third-party-mcp-integrations). |
 | `TANUKI_MCP_GRANTS` | A JSON array of [direct client grants](#direct-mcp-clients). |
 

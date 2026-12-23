@@ -17,10 +17,15 @@ module_inception = "allow"
 
 [workspace.dependencies]
 tanuki = { path = "crates/tanuki" }
-tanuki-core = { path = "crates/core" }
 tanuki-activity = { path = "plugins/interfaces/activity" }
+tanuki-archive = { path = "plugins/infrastructure/archive" }
+tanuki-browser = { path = "plugins/capabilities/browser" }
+tanuki-chat = { path = "plugins/interfaces/chat" }
 tanuki-cloudflare-access = { path = "plugins/identity/cloudflare_access" }
+tanuki-code-interpreter = { path = "plugins/infrastructure/code_interpreter" }
+tanuki-core = { path = "crates/core" }
 tanuki-dashboard = { path = "plugins/interfaces/dashboard" }
+tanuki-datadog = { path = "plugins/integrations/datadog" }
 tanuki-github = { path = "plugins/integrations/github" }
 tanuki-google-drive = { path = "plugins/integrations/google_drive" }
 tanuki-linear = { path = "plugins/integrations/linear" }
@@ -29,6 +34,7 @@ tanuki-memory = { path = "plugins/capabilities/memory" }
 tanuki-oidc = { path = "plugins/identity/oidc" }
 tanuki-outcomes = { path = "plugins/automation/outcomes" }
 tanuki-protocol = { path = "crates/protocol" }
+tanuki-remote = { path = "plugins/harnesses/remote" }
 tanuki-schedules = { path = "plugins/automation/schedules" }
 tanuki-sentry = { path = "plugins/integrations/sentry" }
 tanuki-skill-packages = { path = "plugins/capabilities/skill_packages" }
@@ -39,16 +45,17 @@ tanuki-workflows = { path = "plugins/automation/workflows" }
 async-trait = "0.1"
 aws-config = { version = "1", default-features = false, features = ["behavior-version-latest", "credentials-process", "default-https-client", "rt-tokio", "sso"] }
 aws-sdk-bedrockagentcore = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
+aws-sdk-bedrockagentcorecontrol = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-bedrockruntime = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
-aws-sdk-s3 = "1"
+aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-sts = "1"
+aws-sigv4 = "1"
 aws-smithy-eventstream = "0.61"
 aws-smithy-types = "1"
 axum = { version = "0.8", features = ["macros", "multipart"] }
 backon = "1"
 base64 = "0.22"
 bytes = "1"
-chromiumoxide = "0.9"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 clap = { version = "4", features = ["derive"] }
@@ -58,6 +65,7 @@ dbos = "0.7"
 dotenvy = "0.15"
 envy = "0.4"
 fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
+flate2 = "1"
 futures = "0.3"
 garde = { version = "0.23", features = ["derive", "email", "regex", "url"] }
 genai-prices = "0.4"
@@ -73,6 +81,7 @@ include_dir = "0.7"
 indexmap = { version = "2", features = ["serde"] }
 inventory = "0.3"
 ip_network = "0.4"
+jiff = "0.2"
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 mime_guess = "2"
 minijinja = { version = "3", features = ["json", "serde"] }
@@ -83,6 +92,7 @@ opentelemetry-otlp = "0.33"
 opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
 parse_link_header = "0.4"
 pdf_oxide = { version = "0.3", default-features = false }
+playwright-rs = { version = "0.22", default-features = false, features = ["aws-lc"] }
 quick-xml = "0.43"
 rand = "0.10"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
@@ -109,6 +119,7 @@ serde_norway = "0.9"
 serde_path_to_error = "0.1"
 serde_with = { version = "3", default-features = false, features = ["macros", "std"] }
 sha2 = "0.11"
+shlex = "2"
 slack-morphism = { version = "2", features = ["hyper-base"] }
 sqlx = { version = "0.9", default-features = false, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "rust_decimal", "tls-rustls", "uuid"] }
 strum = { version = "0.28", features = ["derive"] }

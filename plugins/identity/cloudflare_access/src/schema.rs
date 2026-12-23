@@ -1,3 +1,4 @@
+use garde::Validate;
 use serde::Deserialize;
 use tanuki::Result;
 use tanuki::schema::identity::{IdentitySubject, UserEmail};
@@ -9,7 +10,8 @@ text!(pub AccessTeam(1..=63) matching r"^[a-z0-9][a-z0-9-]{0,62}$");
 text!(pub AccessHostname(1..=253) matching r"^[a-z0-9.-]+$");
 text!(pub AccessAudience(64..=64) matching r"^[a-f0-9]{64}$");
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Deserialize, Validate)]
+#[garde(allow_unvalidated)]
 pub struct AccessApplication {
     pub(crate) team: AccessTeam,
     pub(crate) hostname: AccessHostname,

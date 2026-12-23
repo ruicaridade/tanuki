@@ -60,7 +60,7 @@ impl Sandbox for Desk {
         Some(WorkflowCodePolicy { isolation: CodeIsolation::Local, network: true, timeout_seconds: 30 })
     }
 
-    async fn workflow_workspace(&self) -> Result<Box<dyn Commands>> {
+    async fn workflow_workspace(&self, _: &Scope) -> Result<Box<dyn Commands>> {
         Ok(Box::new(Folder(TempDir::new()?)))
     }
 }

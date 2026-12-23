@@ -6,6 +6,7 @@ use tanuki::prelude::*;
 use tanuki::schema::workflow::{WorkflowInput, WorkflowResult};
 use tanuki::services::{Command, CommandOutput, WorkspaceError};
 
+use crate::open_scope;
 use crate::schema::{CodeStep, Language, RunnerOption, python};
 
 const MAX_BYTES: usize = 65_536;
@@ -73,6 +74,7 @@ impl Runners {
 
 #[derive(Service)]
 pub struct CodeExecutor {
+    events: EventSink,
     context: Dep<Context>,
     runners: Dep<Runners>,
 }
@@ -93,7 +95,7 @@ impl CodeExecutor {
             timeout: Some(Duration::from_secs(step.policy.timeout_seconds.into())),
             ..Command::default()
         };
-        let output = match execute(sandbox, command).await {
+        let output = match self.execute(sandbox, command).await {
             Err(error) if error.is::<WorkspaceError>() || error.is::<io::Error>() => return Ok(None),
             output => output?,
         };
@@ -105,16 +107,17 @@ impl CodeExecutor {
         Ok(serde_json::from_str(&output.stdout).ok())
     }
 
+    async fn execute(&self, sandbox: &dyn Sandbox, command: Command) -> Result<CommandOutput> {
+        let scope = open_scope(&self.context, &self.events);
+        let workspace = sandbox.workflow_workspace(&scope).await?;
+        let output = workspace.run(command).await;
+        workspace.close().await?;
+        output
+    }
+
     fn find_runner(&self, step: &CodeStep) -> Option<(&dyn Sandbox, &WorkflowRunner)> {
         let sandbox = self.context.registry.sandbox()?;
         let permitted = sandbox.workflow_code() == Some(step.policy);
         self.runners.find(&step.language).filter(|_| permitted).map(|runner| (sandbox, runner))
     }
-}
-
-async fn execute(sandbox: &dyn Sandbox, command: Command) -> Result<CommandOutput> {
-    let workspace = sandbox.workflow_workspace().await?;
-    let output = workspace.run(command).await;
-    workspace.close().await?;
-    output
 }

@@ -1,0 +1,71 @@
+use chrono::{DateTime, Utc};
+use tanuki::prelude::*;
+
+use crate::events::{ThreadCreated, ThreadStatusChanged, ThreadUpdated};
+use crate::marker::without_marker;
+use crate::schema::{ChatMessageListItem, ThreadListItem, ThreadStatus};
+
+pub struct ChatThread {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub bot_id: Uuid,
+    pub title: String,
+    pub archived: bool,
+    pub status: ThreadStatus,
+    pub awaiting_approval: bool,
+    pub last_message_id: Uuid,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl ChatThread {
+    pub fn created(&self) -> ThreadCreated {
+        ThreadCreated { user_id: self.user_id, bot_id: self.bot_id, thread_id: self.id }
+    }
+
+    pub fn updated(&self) -> ThreadUpdated {
+        ThreadUpdated { user_id: self.user_id, bot_id: self.bot_id, thread_id: self.id }
+    }
+
+    pub fn status_changed(&self) -> ThreadStatusChanged {
+        ThreadStatusChanged {
+            user_id: self.user_id,
+            bot_id: self.bot_id,
+            thread_id: self.id,
+            status: self.status,
+            archived: self.archived,
+        }
+    }
+
+    pub fn list_item(self) -> ThreadListItem {
+        ThreadListItem {
+            id: self.id,
+            bot_id: self.bot_id,
+            title: self.title,
+            archived: self.archived,
+            status: self.status,
+            awaiting_approval: self.awaiting_approval,
+            last_message_id: self.last_message_id,
+            updated_at: self.updated_at,
+        }
+    }
+}
+
+pub struct ThreadMessage {
+    pub id: Uuid,
+    pub occurred_at: DateTime<Utc>,
+    pub text: String,
+    pub outcome: Option<String>,
+    pub reply: Option<String>,
+}
+
+impl ThreadMessage {
+    pub fn list_item(self) -> ChatMessageListItem {
+        ChatMessageListItem {
+            id: self.id,
+            occurred_at: self.occurred_at,
+            text: self.text,
+            outcome: self.outcome,
+            reply: self.reply.map(without_marker),
+        }
+    }
+}

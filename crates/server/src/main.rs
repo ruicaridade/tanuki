@@ -3,8 +3,20 @@ use tanuki_core::Tanuki;
 
 #[cfg(feature = "activity")]
 use tanuki_activity as _;
+#[cfg(feature = "archive")]
+use tanuki_archive as _;
+#[cfg(feature = "browser")]
+use tanuki_browser as _;
+#[cfg(feature = "chat")]
+use tanuki_chat as _;
+#[cfg(feature = "cloudflare-access")]
+use tanuki_cloudflare_access as _;
+#[cfg(feature = "code-interpreter")]
+use tanuki_code_interpreter as _;
 #[cfg(feature = "dashboard")]
 use tanuki_dashboard as _;
+#[cfg(feature = "datadog")]
+use tanuki_datadog as _;
 #[cfg(feature = "github")]
 use tanuki_github as _;
 #[cfg(feature = "google-drive")]
@@ -17,6 +29,8 @@ use tanuki_memory as _;
 use tanuki_oidc as _;
 #[cfg(feature = "outcomes")]
 use tanuki_outcomes as _;
+#[cfg(feature = "remote")]
+use tanuki_remote::RemoteHarness;
 #[cfg(feature = "schedules")]
 use tanuki_schedules as _;
 #[cfg(feature = "sentry")]
@@ -44,10 +58,20 @@ enum Command {
 #[tokio::main]
 async fn main() -> tanuki::Result {
     let arguments = Arguments::parse();
-    let tanuki = Tanuki::from_env()?;
+    let tanuki = with_runtimes(Tanuki::from_env()?)?;
 
     match arguments.command {
         Some(Command::Migrate) => tanuki.migrate().await,
         None => tanuki.run().await,
     }
+}
+
+#[cfg(feature = "remote")]
+fn with_runtimes(tanuki: Tanuki) -> tanuki::Result<Tanuki> {
+    Ok(RemoteHarness::from_env()?.into_iter().fold(tanuki, Tanuki::plugin))
+}
+
+#[cfg(not(feature = "remote"))]
+fn with_runtimes(tanuki: Tanuki) -> tanuki::Result<Tanuki> {
+    Ok(tanuki)
 }
