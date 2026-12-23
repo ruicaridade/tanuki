@@ -1,0 +1,7 @@
+query Users($email: String!) {
+  users(filter: { email: { eqIgnoreCase: $email } }) {
+    nodes {
+      id
+    }
+  }
+}

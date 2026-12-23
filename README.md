@@ -1,6 +1,6 @@
 # Tanuki
 
-Tanuki is a Python framework for building AI bots that respond to messages, react to events and run scheduled workflows. Give each bot a role, connect the tools it can use and choose where its model runs.
+Tanuki is a Rust framework for building AI bots that respond to messages, react to events and run scheduled workflows. Give each bot a role, connect the tools it can use and choose where its model runs.
 
 ## How it works
 
@@ -20,12 +20,12 @@ flowchart LR
 
 ## Inside a bot turn
 
-**Runtime** workers run the model and manage its workspace. A worker claims a turn that matches its models and isolation settings. **Protocol** defines the messages Core and Runtime exchange, so they can run on different machines.
+**Workers** run the model and manage its workspace. A worker claims a turn that matches its models and isolation settings. They talk to Core over HTTP, so they can run on other machines.
 
 ```mermaid
 sequenceDiagram
     participant C as Core
-    participant R as Runtime
+    participant R as Worker
     participant M as Model
     R->>C: Claim a compatible turn
     C-->>R: Instructions, skills and session state
@@ -44,4 +44,4 @@ sequenceDiagram
 
 Core keeps the event history and checkpoints completed work. If a workflow is interrupted, it can resume from a checkpoint. If a write may already have reached another service, Tanuki flags it for review before retrying.
 
-[Get started](packages/core) · [Run workers](packages/runtime) · [Explore plugins](packages/core/tanuki/plugins) · [Deploy](charts/tanuki) · [Releases](https://github.com/ruicaridade/tanuki/releases)
+[Get started](crates/core) · [Run workers](crates/worker) · [Explore plugins](plugins) · [Deploy](charts/tanuki) · [Releases](https://github.com/ruicaridade/tanuki/releases)

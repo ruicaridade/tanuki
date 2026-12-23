@@ -154,6 +154,17 @@ impl PluginTurn {
         self
     }
 
+    pub fn on_prepare(
+        mut self,
+        prepare: impl for<'a> Fn(&'a dyn WorkspaceFiles) -> BoxFuture<'a, Result<Option<String>>>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.prepare = Some(Arc::new(prepare));
+        self
+    }
+
     pub fn on_finish<F>(mut self, finish: impl FnOnce(Arc<[HarnessMessage]>) -> F + Send + 'static) -> Self
     where
         F: Future<Output = Result> + Send + 'static,

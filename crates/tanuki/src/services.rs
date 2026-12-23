@@ -8,6 +8,7 @@ use crate::event::{Occurrence, On};
 use crate::events::{BotTurnCompleted, TurnOutcome};
 use crate::hooks::Schedule;
 use crate::models::{Bot, Subscription, User};
+use crate::schema::JsonObject;
 use crate::schema::access::{BotAccessLevel, BotGrantListItem};
 use crate::schema::bot::{BotCreate, BotMessageCreate, BotMessageDetail, BotPatch, BotProfilePatch};
 use crate::schema::connection::{
@@ -16,7 +17,9 @@ use crate::schema::connection::{
 };
 use crate::schema::conversation::Conversation;
 use crate::schema::identity::{UserDetail, VerifiedIdentity};
+use crate::schema::permission::ToolPermission;
 use crate::schema::subscription::{SubscriptionCreate, SubscriptionOrigin};
+use crate::turn::ToolRequirements;
 
 #[async_trait]
 pub trait Identities: Send + Sync {
@@ -174,16 +177,18 @@ pub trait Connections: ConnectionResolver {
     async fn unassign(&self, bot: &Bot, plugin: &str, unassigned_by: Option<Uuid>) -> Result;
 }
 
-#[async_trait]
-pub trait BotConversation: Send + Sync {
-    async fn send_message(
-        &self,
-        bot: &Bot,
-        message: BotMessageCreate,
-        user: &User,
-    ) -> Result<BotMessageDetail>;
+pub struct DeliveryCheck {
+    pub bot_id: Uuid,
+    pub plugin: String,
+    pub binding: Option<BotConnectionVersion>,
+    pub permission: ToolPermission,
+    pub arguments: JsonObject,
+    pub requirements: ToolRequirements,
+}
 
-    async fn read_message(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<BotMessageDetail>;
+#[async_trait]
+pub trait Deliveries: Send + Sync {
+    async fn require(&self, check: DeliveryCheck) -> Result<JsonObject>;
 }
 
 #[async_trait]
@@ -195,6 +200,18 @@ pub trait TurnHistory: Send + Sync {
         bot_id: Uuid,
         conversation_key: &str,
     ) -> Result<Option<On<BotTurnCompleted>>>;
+}
+
+#[async_trait]
+pub trait BotConversation: Send + Sync {
+    async fn send_message(
+        &self,
+        bot: &Bot,
+        message: BotMessageCreate,
+        user: &User,
+    ) -> Result<BotMessageDetail>;
+
+    async fn read_message(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<BotMessageDetail>;
 }
 
 #[async_trait]

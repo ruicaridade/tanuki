@@ -14,37 +14,32 @@ repos:
 
   - repo: local
     hooks:
-      - id: uv-lock
-        name: uv lock
-        entry: uv lock --check
+      - id: format
+        name: cargo fmt
+        entry: cargo fmt --all --check
         language: system
-        files: (^|/)(pyproject\.toml|uv\.lock)$
+        files: \.rs$
         pass_filenames: false
 
-      - id: ruff-check
-        name: ruff check
-        entry: uv run --frozen ruff check --fix --exit-non-zero-on-fix
+      - id: lint
+        name: cargo clippy
+        entry: cargo clippy --workspace --all-targets --all-features --locked -- --deny warnings
         language: system
-        types: [python]
-
-      - id: ruff-format
-        name: ruff format
-        entry: uv run --frozen ruff format
-        language: system
-        types: [python]
-
-      - id: ty
-        name: ty check
-        entry: uv run --frozen ty check
-        language: system
-        types_or: [python, toml]
+        files: (\.rs|\.sql|Cargo\.(toml|lock))$
         pass_filenames: false
+        stages: [pre-push]
+
+      - id: comments
+        name: no comments in Rust
+        entry: ^\s*//
+        language: pygrep
+        files: \.rs$
 
       - id: plugin-api
-        name: plugins use only the public API
-        entry: \b(from|import) tanuki(?!\.plugin import |\.plugins\.(capabilities\.memory|integrations\.datadog)\b)
+        name: plugins don't depend on Core
+        entry: ^tanuki-(core|macros|worker)\b
         language: pygrep
-        files: ^(packages/core/tanuki/plugins/(capabilities/memory|integrations/datadog)/.*|\.agents/skills/tanuki-plugins/scripts/chat_plugin)\.py$
+        files: ^plugins/.*/Cargo\.toml$
 
       - id: helm-lint
         name: helm lint
@@ -52,11 +47,3 @@ repos:
         language: system
         files: ^charts/
         pass_filenames: false
-
-      - id: migrations
-        name: alembic check
-        entry: scripts/check-migrations
-        language: system
-        files: ^packages/core/tanuki/
-        pass_filenames: false
-        stages: [pre-push]

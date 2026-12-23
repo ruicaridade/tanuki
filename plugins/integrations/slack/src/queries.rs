@@ -1,0 +1,289 @@
+use sqlx::{query, query_as, query_scalar};
+use tanuki::prelude::*;
+
+use crate::models::{App, AppCredentials, ReplyTarget, TurnMessage, Workspace, WorkspaceTokens};
+use crate::schema::SlackAppStatus;
+
+macro_rules! query_apps {
+    ($rest:literal $(, $value:expr)* $(,)?) => {
+        query_as!(
+            App,
+            r#"SELECT app.id, app.bot_id, app.workspace_id, workspace.team_id, app.status AS "status: _",
+                app.failure_reason, app.app_id, app.client_id, app.client_secret_sealed,
+                app.signing_secret_sealed, app.manifest_digest, app.icon_digest, app.bot_token_sealed,
+                app.bot_user_id, app.updated_at
+            FROM slack_apps AS app
+            JOIN slack_workspaces AS workspace ON workspace.id = app.workspace_id "# + $rest
+            $(, $value)*
+        )
+    };
+}
+
+pub async fn find_workspace(db: &Db, team_id: &str) -> Result<Option<Workspace>> {
+    let query = query_as!(Workspace, "SELECT * FROM slack_workspaces WHERE team_id = $1", team_id);
+    Ok(query.fetch_optional(db).await?)
+}
+
+pub async fn get_workspace_for_update(db: &Db, workspace_id: Uuid) -> Result<Workspace> {
+    let query = query_as!(Workspace, "SELECT * FROM slack_workspaces WHERE id = $1 FOR UPDATE", workspace_id);
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn list_workspaces(db: &Db) -> Result<Vec<Workspace>> {
+    let query = query_as!(Workspace, "SELECT * FROM slack_workspaces ORDER BY created_at");
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn create_workspace(db: &Db, tokens: &WorkspaceTokens) -> Result<Workspace> {
+    let query = query_as!(
+        Workspace,
+        "INSERT INTO slack_workspaces
+            (id, team_id, user_id, refresh_token_sealed, access_token_sealed, access_expires_at,
+            created_at, updated_at)
+        VALUES ($1, $2, $3, $4, $5, $6, now(), now())
+        RETURNING *",
+        Uuid::now_v7(),
+        tokens.team_id,
+        tokens.user_id,
+        tokens.refresh_token_sealed,
+        tokens.access_token_sealed,
+        tokens.access_expires_at
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn update_workspace_tokens(
+    db: &Db,
+    workspace_id: Uuid,
+    tokens: &WorkspaceTokens,
+) -> Result<Workspace> {
+    let query = query_as!(
+        Workspace,
+        "UPDATE slack_workspaces
+        SET user_id = $2, refresh_token_sealed = $3, access_token_sealed = $4, access_expires_at = $5,
+            updated_at = now()
+        WHERE id = $1
+        RETURNING *",
+        workspace_id,
+        tokens.user_id,
+        tokens.refresh_token_sealed,
+        tokens.access_token_sealed,
+        tokens.access_expires_at
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn delete_workspace(db: &Db, workspace_id: Uuid) -> Result {
+    query!("DELETE FROM slack_workspaces WHERE id = $1", workspace_id).execute(db).await?;
+    Ok(())
+}
+
+pub async fn find_app(db: &Db, id: Uuid) -> Result<Option<App>> {
+    Ok(query_apps!("WHERE app.id = $1", id).fetch_optional(db).await?)
+}
+
+pub async fn get_app(db: &Db, id: Uuid) -> Result<App> {
+    Ok(query_apps!("WHERE app.id = $1", id).fetch_one(db).await?)
+}
+
+pub async fn find_app_by_app_id(db: &Db, app_id: &str) -> Result<Option<App>> {
+    Ok(query_apps!("WHERE app.app_id = $1", app_id).fetch_optional(db).await?)
+}
+
+pub async fn find_app_by_bot_user(db: &Db, team_id: &str, bot_user_id: &str) -> Result<Option<App>> {
+    let query = query_apps!("WHERE workspace.team_id = $1 AND app.bot_user_id = $2", team_id, bot_user_id);
+    Ok(query.fetch_optional(db).await?)
+}
+
+pub async fn find_bot_app(db: &Db, bot_id: Uuid, team_id: &str) -> Result<Option<App>> {
+    let query = query_apps!("WHERE app.bot_id = $1 AND workspace.team_id = $2", bot_id, team_id);
+    Ok(query.fetch_optional(db).await?)
+}
+
+pub async fn get_bot_app(db: &Db, bot_id: Uuid, team_id: &str) -> Result<App> {
+    find_bot_app(db, bot_id, team_id).await?.ok_or_else(|| sqlx::Error::RowNotFound.into())
+}
+
+pub async fn find_installed_app(db: &Db, team_id: &str) -> Result<Option<App>> {
+    let query = query_apps!(
+        "WHERE workspace.team_id = $1 AND app.status IN ('INSTALLED', 'OUTDATED')
+            AND app.bot_token_sealed IS NOT NULL
+        ORDER BY app.created_at LIMIT 1",
+        team_id
+    );
+    Ok(query.fetch_optional(db).await?)
+}
+
+pub async fn list_apps(db: &Db) -> Result<Vec<App>> {
+    Ok(query_apps!("ORDER BY app.created_at").fetch_all(db).await?)
+}
+
+pub async fn list_bot_apps(db: &Db, bot_id: Uuid) -> Result<Vec<App>> {
+    Ok(query_apps!("WHERE app.bot_id = $1 ORDER BY app.created_at", bot_id).fetch_all(db).await?)
+}
+
+pub async fn list_workspace_apps(db: &Db, workspace_id: Uuid) -> Result<Vec<App>> {
+    Ok(query_apps!("WHERE app.workspace_id = $1 ORDER BY app.created_at", workspace_id).fetch_all(db).await?)
+}
+
+pub async fn list_signing_secrets(db: &Db) -> Result<Vec<String>> {
+    let query = query_scalar!(
+        r#"SELECT signing_secret_sealed AS "sealed!" FROM slack_apps WHERE signing_secret_sealed IS NOT NULL"#
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn exists_app_awaiting_secret(db: &Db) -> Result<bool> {
+    let query = query_scalar!(
+        r#"SELECT EXISTS (
+            SELECT FROM slack_apps WHERE signing_secret_sealed IS NULL AND status = 'PENDING'
+        ) AS "exists!""#
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn create_pending_app(db: &Db, bot_id: Uuid, workspace_id: Uuid) -> Result {
+    let query = query!(
+        "INSERT INTO slack_apps (id, bot_id, workspace_id, status, created_at, updated_at)
+        VALUES ($1, $2, $3, 'PENDING', now(), now())
+        ON CONFLICT (bot_id, workspace_id) DO UPDATE
+            SET status = 'PENDING', failure_reason = NULL, updated_at = now()
+            WHERE slack_apps.app_id IS NULL",
+        Uuid::now_v7(),
+        bot_id,
+        workspace_id
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_app_credentials(db: &Db, id: Uuid, credentials: &AppCredentials) -> Result {
+    let query = query!(
+        "UPDATE slack_apps
+        SET status = 'CREATED', failure_reason = NULL, app_id = $2, client_id = $3,
+            client_secret_sealed = $4, signing_secret_sealed = $5, manifest_digest = $6, updated_at = now()
+        WHERE id = $1",
+        id,
+        credentials.app_id,
+        credentials.client_id,
+        credentials.client_secret_sealed,
+        credentials.signing_secret_sealed,
+        credentials.manifest_digest
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_app_failed(db: &Db, id: Uuid, reason: &str) -> Result {
+    let query = query!(
+        "UPDATE slack_apps SET status = 'FAILED', failure_reason = $2, updated_at = now() WHERE id = $1",
+        id,
+        reason
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_app_manifest(db: &Db, id: Uuid, digest: &str, status: SlackAppStatus) -> Result {
+    let query = query!(
+        "UPDATE slack_apps SET manifest_digest = $2, status = $3, updated_at = now() WHERE id = $1",
+        id,
+        digest,
+        status as _
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_app_icon(db: &Db, id: Uuid, digest: &str) -> Result {
+    query!("UPDATE slack_apps SET icon_digest = $2, updated_at = now() WHERE id = $1", id, digest)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+pub async fn update_app_installed(db: &Db, id: Uuid, bot_token_sealed: &str, bot_user_id: &str) -> Result {
+    let query = query!(
+        "UPDATE slack_apps
+        SET status = 'INSTALLED', bot_token_sealed = $2, bot_user_id = $3, updated_at = now()
+        WHERE id = $1",
+        id,
+        bot_token_sealed,
+        bot_user_id
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_app_uninstalled(db: &Db, app_id: &str) -> Result {
+    let query = query!(
+        "UPDATE slack_apps SET status = 'CREATED', bot_token_sealed = NULL, updated_at = now()
+        WHERE app_id = $1",
+        app_id
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn delete_app(db: &Db, id: Uuid) -> Result {
+    query!("DELETE FROM slack_apps WHERE id = $1", id).execute(db).await?;
+    Ok(())
+}
+
+pub async fn create_turn_message(db: &Db, message: &TurnMessage<'_>) -> Result {
+    let query = query!(
+        "INSERT INTO slack_turn_messages
+            (id, team_id, channel_id, ts, bot_id, initiator_user_id, reply_to_request_id, created_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, now())
+        ON CONFLICT (team_id, channel_id, ts) DO NOTHING",
+        Uuid::now_v7(),
+        message.team_id,
+        message.channel_id,
+        message.ts,
+        message.bot_id,
+        message.initiator_user_id,
+        message.reply_to_request_id
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn find_message_initiator(
+    db: &Db,
+    team_id: &str,
+    channel_id: &str,
+    ts: &str,
+) -> Result<Option<Uuid>> {
+    let query = query_scalar!(
+        "SELECT initiator_user_id FROM slack_turn_messages
+        WHERE team_id = $1 AND channel_id = $2 AND ts = $3",
+        team_id,
+        channel_id,
+        ts
+    );
+    Ok(query.fetch_optional(db).await?.flatten())
+}
+
+pub async fn find_reply_target(
+    db: &Db,
+    app_id: &str,
+    channel_id: &str,
+    ts: &str,
+    user_id: &str,
+) -> Result<Option<ReplyTarget>> {
+    let query = query_as!(
+        ReplyTarget,
+        r#"SELECT message.bot_id, message.reply_to_request_id AS "request_id!"
+        FROM slack_turn_messages AS message
+        JOIN slack_apps AS app ON app.bot_id = message.bot_id
+        JOIN slack_workspaces AS workspace
+            ON workspace.id = app.workspace_id AND workspace.team_id = message.team_id
+        WHERE app.app_id = $1 AND app.bot_user_id <> $4 AND app.status IN ('INSTALLED', 'OUTDATED')
+            AND message.channel_id = $2 AND message.ts = $3 AND message.reply_to_request_id IS NOT NULL"#,
+        app_id,
+        channel_id,
+        ts,
+        user_id
+    );
+    Ok(query.fetch_optional(db).await?)
+}

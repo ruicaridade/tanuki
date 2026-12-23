@@ -5,7 +5,7 @@ use tanuki::prelude::*;
 use tanuki::protocol::{
     Assignment, HarnessResult, Placement, Progress, Receipt, RuntimeEvent, TurnUsage, VERSION,
 };
-use tanuki::queries::control::find_control;
+use tanuki::queries::control as controls;
 use tanuki::services::WorkspaceFiles;
 use tanuki::turn::{ControlStopped, HarnessTurn};
 use tokio::time::timeout;
@@ -78,7 +78,7 @@ impl<'a> RemoteTurn<'a> {
             return Ok(());
         }
 
-        let control = find_control(self.turn.journal.db(), self.turn.context.bot.id).await?;
+        let control = controls::find_control(self.turn.journal.db(), self.turn.context.bot.id).await?;
 
         if control.is_some_and(|control| control.limited()) {
             return Err(ControlStopped::new("The worker cannot enforce this model budget").into());
