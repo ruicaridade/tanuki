@@ -58,6 +58,9 @@ pub enum RequestError {
     #[error("the request body is larger than {limit} bytes")]
     #[failure(status = PAYLOAD_TOO_LARGE, name = "PayloadTooLargeError")]
     TooLarge { limit: usize },
+    #[error("the request body is too large")]
+    #[failure(status = PAYLOAD_TOO_LARGE, name = "PayloadTooLargeError")]
+    BodyTooLarge,
     #[error("{0}")]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "ValidationError")]
     Malformed(String),
@@ -77,6 +80,10 @@ impl From<QueryRejection> for Error {
 
 impl From<BytesRejection> for Error {
     fn from(rejection: BytesRejection) -> Self {
+        if rejection.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            return RequestError::BodyTooLarge.into();
+        }
+
         RequestError::Malformed(rejection.body_text()).into()
     }
 }

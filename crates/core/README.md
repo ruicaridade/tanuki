@@ -1,0 +1,71 @@
+# Tanuki Core
+
+Core runs the API, event processing and workflow engine in one process. A binary links the plugins it needs, declares its worker pools and starts Core. A [worker](../worker/README.md) claims each model turn. You can also [connect an MCP client](#direct-mcp-clients) directly to Core.
+
+## Run
+
+The [server](../server) crate builds `tanuki`, the default binary, with every bundled plugin. Set `TANUKI_PLUGINS` to the ones you want, as in `TANUKI_PLUGINS=memory,slack`. To add your own plugins or configure one in code, write your own `main`:
+
+```rust
+use tanuki_core::Tanuki;
+
+#[tokio::main]
+async fn main() -> tanuki::Result {
+    Tanuki::from_env()?.plugin(Tally::default()).skills("skills").run().await
+}
+```
+
+`plugin` registers a plugin, `skills` adds a folder of skills for every bot and `migrate` brings the database up to date instead of starting the server. The [plugin guide](../../plugins/README.md) shows how to write a plugin and set up its crate. Register [third-party MCP integrations](../../plugins/README.md#third-party-mcp-integrations) through `TANUKI_MCP_SERVERS` and grant each bot the tools it needs.
+
+Run one Core replica. Stop it before applying migrations. Deploy workers separately and keep model credentials on the workers. See the [Helm chart](../../charts/tanuki) for Kubernetes.
+
+## Settings
+
+Core reads these environment variables, and a `.env` file in the working directory.
+
+| Variable | Value |
+| --- | --- |
+| `TANUKI_DATABASE_URL` | The PostgreSQL URL. Required. |
+| `TANUKI_SECRET_KEY` | A persistent random key that seals connection credentials. Losing it makes them unreadable. |
+| `TANUKI_PUBLIC_URL` | The address people and services use to reach Core. |
+| `TANUKI_ADMIN_EMAILS` | The admins' email addresses, separated by commas. |
+| `TANUKI_PLUGINS` | The linked plugins to enable, separated by commas. |
+| `TANUKI_DEFAULT_MODEL_ID` | The model for built-in bots and new bots that name none, as `<runtime>:<model>`. The first registered model by default. |
+| `TANUKI_HOST`, `TANUKI_PORT` | Where Core listens, `127.0.0.1` and `7434` by default. |
+| `TANUKI_TURN_TIMEOUT` | The longest a turn may run, in seconds. 900 by default. |
+| `TANUKI_TURN_REQUEST_LIMIT` | The most model requests in one turn. 50 by default. |
+| `TANUKI_HOP_LIMIT` | How many times bots may trigger one another in a row. 4 by default. |
+| `TANUKI_EXECUTION_CONCURRENCY` | How many hooks run at once in each queue. 10 by default. |
+| `TANUKI_MCP_SERVERS` | A JSON array of [third-party MCP servers](../../plugins/README.md#third-party-mcp-integrations). |
+| `TANUKI_MCP_GRANTS` | A JSON array of [direct client grants](#direct-mcp-clients). |
+
+Each plugin's README lists its own.
+
+## Direct MCP clients
+
+An MCP client can list and call Tanuki tools through `POST /mcp` without running a model in Tanuki. The endpoint uses stateless Streamable HTTP.
+
+### Grant access
+
+Supply a JSON array in `TANUKI_MCP_GRANTS`. Each grant needs four fields.
+
+| Field | Value |
+| --- | --- |
+| `token` | A unique random bearer token of at least 32 characters |
+| `user_id` | An existing Tanuki user's UUID |
+| `bot` | The bot's name |
+| `tools` | An explicit list of allowed tool names |
+
+Keep tokens in deployment secrets. Send the token in the `Authorization` header as `Bearer <token>`. Use HTTPS outside loopback. Tanuki rejects requests with an `Origin` header.
+
+### Check the grant
+
+Start with `geppetto` and `["list_bots", "list_models"]`. Call `tools/list` to see which tools the user can access. Tanuki checks permissions on every request and runs integrations under the bot's assigned accounts. Plugin tools also require an explicit [bot permission](../../plugins/README.md#tool-permissions). Paused bots and tools requiring turn approval are unavailable.
+
+A deployment without a model provider can serve tools. Its new built-in bot needs a provider before it can run a turn.
+
+## Development
+
+From the repository root, install Rust, Node.js 24 and Docker. Run `make setup`, then `make database` and `make migrate` for local PostgreSQL. Run `make check` for verification and `make build` to build the server and the dashboard.
+
+The [contributor guide](../../AGENTS.md) and [repository skills](../../.agents/skills) describe the architecture and extension points.
