@@ -30,6 +30,7 @@ tanuki-testing = { path = "crates/testing" }
 async-trait = "0.1"
 aws-config = { version = "1", default-features = false, features = ["behavior-version-latest", "credentials-process", "default-https-client", "rt-tokio", "sso"] }
 aws-sdk-bedrockagentcore = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
+aws-sdk-bedrockagentcorecontrol = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-bedrockruntime = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-s3 = "1"
 aws-sdk-sts = "1"
@@ -98,6 +99,7 @@ serde_norway = "0.9"
 serde_path_to_error = "0.1"
 serde_with = { version = "3", default-features = false, features = ["macros", "std"] }
 sha2 = "0.11"
+shlex = "2"
 slack-morphism = { version = "2", features = ["hyper-base"] }
 sqlx = { version = "0.9", default-features = false, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "rust_decimal", "tls-rustls", "uuid"] }
 strum = { version = "0.28", features = ["derive"] }

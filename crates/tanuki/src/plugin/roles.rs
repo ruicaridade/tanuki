@@ -127,7 +127,7 @@ pub trait Sandbox: Send + Sync {
         None
     }
 
-    async fn workflow_workspace(&self) -> Result<Box<dyn Commands>>;
+    async fn workflow_workspace(&self, scope: &Scope) -> Result<Box<dyn Commands>>;
 }
 
 #[async_trait]

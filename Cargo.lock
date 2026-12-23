@@ -298,6 +298,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-bedrockagentcorecontrol"
+version = "1.114.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "366aadb6dfa4643a0e0727617a6ed3451af0d27ed1904a9765a6b93d59052f6d"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-bedrockruntime"
 version = "1.161.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5019,6 +5042,23 @@ dependencies = [
  "tanuki",
  "thiserror",
  "utoipa",
+]
+
+[[package]]
+name = "tanuki-code-interpreter"
+version = "0.1.0"
+dependencies = [
+ "aws-config",
+ "aws-sdk-bedrockagentcore",
+ "aws-sdk-bedrockagentcorecontrol",
+ "base64 0.22.1",
+ "garde",
+ "serde",
+ "serde_json",
+ "shlex",
+ "tanuki",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]
