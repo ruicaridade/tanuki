@@ -42,7 +42,20 @@ replicaCount: 1
 updateStrategy:
   type: Recreate
 
-resources: {}
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 1Gi
+
+workerResources:
+  requests:
+    cpu: 25m
+    memory: 64Mi
+  limits:
+    memory: 1Gi
+
 env: []
 envFrom: []
 
@@ -57,7 +70,12 @@ postgresql:
   persistence:
     size: 8Gi
     storageClassName: ""
-  resources: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
   podSecurityContext:
     runAsNonRoot: true
     runAsUser: 70

@@ -82,7 +82,7 @@ spec:
             {{- with $worker.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          resources: {{ default dict $worker.resources | toYaml | nindent 12 }}
+          resources: {{ $worker.resources | default $.Values.workerResources | toYaml | nindent 12 }}
           volumeMounts:
             - name: temporary
               mountPath: /tmp
