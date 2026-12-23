@@ -9,6 +9,11 @@ use tanuki::services::{Access, Bots};
 
 use crate::tools::require_bot;
 
+#[derive(Debug, thiserror::Error, Failure)]
+#[error("no person could be identified behind this turn, so nobody would own the bot")]
+#[failure(status = FORBIDDEN, name = "BotOwnerMissingError")]
+struct OwnerMissing;
+
 #[derive(Service)]
 pub struct BotBuilderTool {
     bots: Dep<dyn Bots>,
@@ -76,6 +81,7 @@ impl BotBuilderTool {
         and nobody else can use it until they share it."
     )]
     async fn create_bot(&self, context: &ToolContext, draft: BotBuilderCreate) -> Result<BotDetail> {
+        let owner_id = context.initiator_user_id.ok_or(OwnerMissing)?;
         let created = BotCreate {
             name: draft.name,
             display_name: Some(draft.display_name),
@@ -86,13 +92,7 @@ impl BotBuilderTool {
             config: draft.config,
             avatar: Some(draft.avatar),
         };
-        let bot = self.bots.create(created).await?;
-
-        if let Some(user_id) = context.initiator_user_id {
-            self.access.grant_owner(&bot, user_id).await?;
-        }
-
-        Ok(bot.detail())
+        Ok(self.bots.create(created, owner_id).await?.detail())
     }
 
     #[tool(
@@ -111,7 +111,7 @@ impl BotBuilderTool {
             config: update.config,
             avatar: update.avatar,
         };
-        Ok(self.bots.update(&bot, changes).await?.detail())
+        Ok(self.bots.update(&bot, changes, context.speaker_user_id()).await?.detail())
     }
 
     #[tool("List who can use, change or own a bot, by email, and who gave each of them access.")]
@@ -120,7 +120,7 @@ impl BotBuilderTool {
         context: &ToolContext,
         target: BotBuilderAccess,
     ) -> Result<Vec<BotGrantListItem>> {
-        let bot = self.require(context, &target.bot, BotAccessLevel::Use).await?;
+        let bot = self.require(context, &target.bot, BotAccessLevel::Edit).await?;
         self.access.list_grants(&bot).await
     }
 

@@ -15,6 +15,7 @@ impl ProfileTool {
         level = Edit
     )]
     async fn update_profile(&self, context: &ToolContext, profile: BotProfilePatch) -> Result<BotDetail> {
-        Ok(self.bots.update_profile(&context.bot, profile).await?.detail())
+        let updated = self.bots.update_profile(&context.bot, profile, context.speaker_user_id()).await?;
+        Ok(updated.detail())
     }
 }

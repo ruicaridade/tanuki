@@ -28,14 +28,18 @@ pub struct ApprovalCreate<'a> {
     pub expires_at: DateTime<Utc>,
 }
 
-pub async fn get_control_for_update(db: &Db, bot_id: Uuid) -> Result<BotControl> {
-    let create = query!(
+pub async fn create_control(db: &Db, bot_id: Uuid) -> Result {
+    let query = query!(
         "INSERT INTO bot_controls (bot_id, paused, approval_tools, denied_tools)
-        VALUES ($1, false, '{}', '{}') ON CONFLICT (bot_id) DO NOTHING",
+        SELECT id, false, '{}', '{}' FROM bots WHERE id = $1 ON CONFLICT (bot_id) DO NOTHING",
         bot_id
     );
-    create.execute(db).await?;
+    query.execute(db).await?;
+    Ok(())
+}
 
+pub async fn get_control_for_update(db: &Db, bot_id: Uuid) -> Result<BotControl> {
+    create_control(db, bot_id).await?;
     Ok(find_control_for_update(db, bot_id).await?.ok_or(Error::RowNotFound)?)
 }
 
@@ -80,6 +84,14 @@ pub async fn get_usage(db: &Db, bot_id: Uuid, since: DateTime<Utc>) -> Result<Bo
         r#"SELECT count(*) AS "requests!", COALESCE(sum(cost_usd), 0) AS "cost!"
         FROM bot_request_charges WHERE bot_id = $1 AND created_at >= $2"#,
         bot_id,
+        since
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn get_total_cost(db: &Db, since: DateTime<Utc>) -> Result<Decimal> {
+    let query = query_scalar!(
+        r#"SELECT COALESCE(sum(cost_usd), 0) AS "cost!" FROM bot_request_charges WHERE created_at >= $1"#,
         since
     );
     Ok(query.fetch_one(db).await?)

@@ -1,5 +1,5 @@
 use tanuki::http::{
-    AdminUser, ErrorDetail, InvalidDetail, Json, OpenApiRouter, Path, StatusCode, UsableBot, routes,
+    AdminUser, EditableBot, ErrorDetail, InvalidDetail, Json, OpenApiRouter, Path, StatusCode, routes,
 };
 use tanuki::prelude::*;
 use tanuki::schema::connection::{
@@ -187,7 +187,7 @@ async fn check_connection(
     )
 )]
 async fn list_bot_connections(
-    bot: UsableBot,
+    bot: EditableBot,
     connections: Dep<dyn Connections>,
     db: Db,
 ) -> Result<Json<Vec<BotConnectionDetail>>> {

@@ -147,6 +147,16 @@ async fn start(&self, starting: &mut Starting) -> Result {
 
 `starting.on_stop(...)` closes them again.
 
+## Adding routes
+
+Return them from `routes`. Core serves them under `/plugins/<name>`.
+
+- `CurrentUser` and the types built on it answer 401 without a signed-in person and 429 once that person has sent too many requests.
+- `UsableBot`, `EditableBot` and `OwnedBot` answer 404 when there is no such bot or the person has no access to it, and 403 when their access is too low.
+- Core adds protective headers to every answer that doesn't set them itself. They forbid caching, framing, scripts, styles and forms. A route that returns HTML sets its own `Content-Security-Policy`, and one that may be cached its own `Cache-Control`.
+
+Text declared with `text!` refuses control characters other than tabs and line breaks. If you store text from outside in your own tables without it, pass it through `tanuki::db::storable_text` or `storable_json`, because PostgreSQL refuses the null character.
+
 ## Storing data
 
 Write numbered SQL files in `migrations/` and return `sqlx::migrate!()` from `migrations`. Table names start with the plugin's name. Each plugin keeps its own history in `tanuki_migrations_<plugin>`, `tanuki migrate` applies Core's and then every enabled plugin's, and the startup probe fails while one is missing.

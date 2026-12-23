@@ -7,12 +7,13 @@ use tanuki::services::{Access, Identities};
 
 use crate::builtins;
 use crate::queries::{access as queries, user as users};
+use crate::services::bot::BotError;
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum AccessError {
-    #[error("{who}, and {needed} is needed: {}", ask(owners))]
+    #[error("{email} has {held} access to bot '{bot}', and {needed} is needed: {}", ask(owners))]
     #[failure(status = FORBIDDEN, name = "BotAccessDeniedError")]
-    Denied { who: String, needed: BotAccessLevel, owners: Vec<String> },
+    Denied { email: String, held: BotAccessLevel, bot: String, needed: BotAccessLevel, owners: Vec<String> },
     #[error("{email} has no access to bot '{bot}' to take away")]
     #[failure(status = NOT_FOUND, name = "BotGrantNotFoundError")]
     GrantNotFound { bot: String, email: String },
@@ -53,22 +54,17 @@ impl Access for AccessService {
     }
 
     async fn require(&self, bot: &Bot, user_id: Option<Uuid>, level: BotAccessLevel) -> Result {
-        let name = &bot.name;
+        let unknown = || BotError::NotFound { name: bot.name.clone() };
+        let user = self.find_user(user_id).await?.ok_or_else(unknown)?;
+        let held = self.level_of(bot, &user).await?.ok_or_else(unknown)?;
 
-        let who = match self.find_user(user_id).await? {
-            None => {
-                format!(
-                    "no person could be identified behind this turn, so no access to bot '{name}' can be checked"
-                )
-            }
-            Some(user) => match self.level_of(bot, &user).await? {
-                Some(held) if held >= level => return Ok(()),
-                Some(held) => format!("{} has {held} access to bot '{name}'", user.email),
-                None => format!("{} has no access to bot '{name}'", user.email),
-            },
-        };
+        if held >= level {
+            return Ok(());
+        }
 
-        Err(AccessError::Denied { who, needed: level, owners: self.owner_emails(bot).await? }.into())
+        let owners = self.owner_emails(bot).await?;
+        Err(AccessError::Denied { email: user.email, held, bot: bot.name.clone(), needed: level, owners }
+            .into())
     }
 
     async fn owner_emails(&self, bot: &Bot) -> Result<Vec<String>> {

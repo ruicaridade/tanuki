@@ -11,6 +11,12 @@ pub async fn get_user_by_email(db: &Db, email: &str) -> Result<User> {
     find_user_by_email(db, email).await?.ok_or_else(|| sqlx::Error::RowNotFound.into())
 }
 
+pub async fn get_user_for_update(db: &Db, user_id: Uuid) -> Result<User> {
+    let query =
+        query_as!(User, "SELECT id, email, created_at FROM users WHERE id = $1 FOR NO KEY UPDATE", user_id);
+    Ok(query.fetch_one(db).await?)
+}
+
 pub async fn create_user(db: &Db, email: &str) -> Result<Option<User>> {
     let query = query_as!(
         User,

@@ -1,19 +1,26 @@
 use tanuki::avatars;
 use tanuki::prelude::*;
 use tanuki::schema::bot::{BotCreate, BotPatch, BotProfilePatch, BotToolName};
-use tanuki::services::Bots;
+use tanuki::services::{Access, Bots, Identities};
 
 use crate::builtins::{BUILTIN_BOTS, BuiltinBot};
 use crate::queries::bot::{self as queries, BotDefinition};
+use crate::queries::{access as grants, user as users};
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum BotError {
-    #[error("no bot is named '{name}'")]
+    #[error("no bot is named '{name}', or the person asking has no access to it")]
     #[failure(status = NOT_FOUND, name = "BotNotFoundError")]
     NotFound { name: String },
     #[error("a bot named '{name}' already exists")]
     #[failure(status = CONFLICT, name = "BotExistsError")]
     Exists { name: String },
+    #[error("the name '{name}' is kept for an MCP client; choose another or ask a Tanuki admin")]
+    #[failure(status = FORBIDDEN, name = "BotNameReservedError")]
+    Reserved { name: String },
+    #[error("nobody may own more than {limit} bots they made; delete one first, or ask a Tanuki admin")]
+    #[failure(status = CONFLICT, name = "BotLimitError")]
+    TooMany { limit: u32 },
     #[error("bot '{name}' is built in and can't be changed or deleted")]
     #[failure(status = FORBIDDEN, name = "BuiltinBotError")]
     Builtin { name: String },
@@ -36,6 +43,8 @@ pub struct BotService {
     db: Db,
     events: EventSink,
     context: Dep<Context>,
+    access: Dep<dyn Access>,
+    identities: Dep<dyn Identities>,
 }
 
 #[async_trait]
@@ -61,8 +70,13 @@ impl Bots for BotService {
         queries::find_bot_by_id(&self.db, bot_id).await
     }
 
-    async fn create(&self, draft: BotCreate) -> Result<Bot> {
-        self.require_free_name(&draft.name).await?;
+    async fn create(&self, draft: BotCreate, owner_id: Uuid) -> Result<Bot> {
+        let admin = self.is_admin(Some(owner_id)).await?;
+        self.require_free_name(&draft.name, admin).await?;
+
+        if !admin {
+            self.require_room(owner_id).await?;
+        }
 
         let models = &self.context.models;
         let model_id = draft.model_id.map_or_else(|| models.default_model_id.clone(), String::from);
@@ -80,14 +94,16 @@ impl Bots for BotService {
             avatar: draft.avatar.unwrap_or_else(|| avatars::default_for(&name)),
             name,
         };
-        self.save_new(&definition, false).await
+        let bot = self.save_new(&definition, false).await?;
+        self.access.grant_owner(&bot, owner_id).await?;
+        Ok(bot)
     }
 
-    async fn update(&self, bot: &Bot, changes: BotPatch) -> Result<Bot> {
+    async fn update(&self, bot: &Bot, changes: BotPatch, updated_by: Option<Uuid>) -> Result<Bot> {
         require_custom(bot)?;
 
         if let Some(name) = changes.name.as_deref().filter(|name| *name != bot.name) {
-            self.require_free_name(name).await?;
+            self.require_free_name(name, self.is_admin(updated_by).await?).await?;
         }
 
         if let Some(model_id) = changes.model_id.as_deref().filter(|model_id| *model_id != bot.model_id) {
@@ -112,8 +128,13 @@ impl Bots for BotService {
         self.save(bot, &definition).await
     }
 
-    async fn update_profile(&self, bot: &Bot, profile: BotProfilePatch) -> Result<Bot> {
-        self.update(bot, profile.into()).await
+    async fn update_profile(
+        &self,
+        bot: &Bot,
+        profile: BotProfilePatch,
+        updated_by: Option<Uuid>,
+    ) -> Result<Bot> {
+        self.update(bot, profile.into(), updated_by).await
     }
 
     async fn delete(&self, bot: &Bot) -> Result {
@@ -161,9 +182,35 @@ impl BotService {
         Ok(())
     }
 
-    async fn require_free_name(&self, name: &str) -> Result {
+    async fn is_admin(&self, user_id: Option<Uuid>) -> Result<bool> {
+        let Some(user_id) = user_id else {
+            return Ok(false);
+        };
+
+        let user = users::find_user(&self.db, user_id).await?;
+        Ok(user.is_some_and(|user| self.identities.is_admin(&user)))
+    }
+
+    async fn require_free_name(&self, name: &str, admin: bool) -> Result {
         if BuiltinBot::named(name).is_some() || queries::exists_bot(&self.db, name).await? {
             return Err(BotError::Exists { name: name.to_owned() }.into());
+        }
+
+        if !admin && self.context.settings.mcp_grants.iter().any(|grant| grant.bot.as_str() == name) {
+            return Err(BotError::Reserved { name: name.to_owned() }.into());
+        }
+
+        Ok(())
+    }
+
+    async fn require_room(&self, user_id: Uuid) -> Result {
+        users::get_user_for_update(&self.db, user_id).await?;
+
+        let limit = self.context.settings.bots_per_person;
+        let made = grants::count_self_granted_bots(&self.db, user_id).await?;
+
+        if made >= limit.into() {
+            return Err(BotError::TooMany { limit }.into());
         }
 
         Ok(())
