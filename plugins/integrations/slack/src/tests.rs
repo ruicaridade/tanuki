@@ -181,6 +181,29 @@ async fn a_workspace_leaves_once_slack_has_deleted_its_apps() {
 }
 
 #[tokio::test]
+async fn no_bot_joins_a_workspace_that_is_being_removed() {
+    let office = Office::open().await;
+    let bot = office.rehearsal.add_bot("latecomer").await;
+    office.rehearsal.settle().await;
+
+    let removing = office.scope();
+    queries::update_workspace_removing(removing.db(), office.bot.id).await.unwrap();
+
+    let joining = office.scope();
+    let apps = joining.get::<Apps>().await.unwrap();
+    let connected = async { apps.connect(&bot, TEAM, None).await };
+    let removed = async {
+        tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+        removing.db().commit().await.unwrap();
+    };
+    let (connected, ()) = tokio::join!(connected, removed);
+    assert!(connected.is_err());
+
+    joining.db().rollback().await.unwrap();
+    office.rehearsal.stop().await;
+}
+
+#[tokio::test]
 async fn a_deletion_is_repeated_while_slack_is_down() {
     let office = Office::open().await;
     let request = office.app().await.unwrap().deletion();

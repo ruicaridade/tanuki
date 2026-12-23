@@ -63,6 +63,16 @@ impl Db {
     }
 
     pub async fn nested<T>(&self, work: impl Future<Output = Result<T>>) -> Result<T> {
+        if self.transaction.lock().await.is_none() {
+            let outcome = work.await;
+
+            if outcome.is_err() {
+                self.rollback().await?;
+            }
+
+            return outcome;
+        }
+
         self.execute("SAVEPOINT nested").await?;
         let outcome = work.await;
 

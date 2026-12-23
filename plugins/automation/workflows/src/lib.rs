@@ -51,6 +51,7 @@ use crate::library::WorkflowLibrary;
 use crate::listener::TriggerListener;
 use crate::receipts::Receipts;
 use crate::results::StepResults;
+use crate::revisions::WorkflowRevisions;
 use crate::service::WorkflowService;
 use crate::state::WorkflowStates;
 use crate::tools::{StateTool, TimerTool, WorkflowTool};
@@ -256,6 +257,15 @@ impl Workflows {
         let text = format!("{}. {}", event.title, event.text);
         let topic = if event.outage { "failed".to_owned() } else { format!("warning:{}", event.id()) };
         notices.tell_home(event.workflow_id, event.occurrence(), &text, &topic).await
+    }
+
+    #[hook]
+    async fn restrict_revisions(
+        &self,
+        narrowed: On<dyn VisibilityNarrowed>,
+        revisions: Dep<WorkflowRevisions>,
+    ) -> Result {
+        revisions.restrict(&narrowed).await
     }
 
     #[hook]

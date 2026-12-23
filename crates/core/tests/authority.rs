@@ -455,7 +455,7 @@ async fn an_owner_sees_and_denies_the_tools_tanuki_brings() {
     );
     assert_eq!(find("list_connections")["confirm"], false);
 
-    for tool in ["update_bot", "update_config"] {
+    for tool in ["create_bot", "update_bot", "update_config"] {
         assert_eq!(find(tool)["confirm"], true, "{tool}");
     }
 
@@ -539,5 +539,44 @@ async fn a_bot_has_room_for_only_so_many_subscriptions() {
     let refused = subscriptions.subscribe(&office.bot, draft(), &author).await.unwrap_err();
     assert_eq!(refused.name(), "SubscriptionLimitError");
     scope.db().rollback().await.unwrap();
+    office.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_person_with_too_many_waiting_requests_is_told_to_wait() {
+    let office = Office::open().await;
+    office.subscribe(json!([])).await;
+    let message = |email: &str| MessagePosted {
+        team: "T1".to_owned(),
+        channel: "C1".to_owned(),
+        email: email.to_owned(),
+        text: call("post", json!({ "team": "T1", "channel": "C1" }), "call-1").to_string(),
+    };
+
+    let scope = scope(&office.running);
+    let crowd = "WITH waiting AS (
+            INSERT INTO events (id, type, key, payload, occurred_at, correlation_id, hops, created_at)
+            SELECT lpad(to_hex(number), 32, '0')::uuid, 'bot.turn.requested', 'waiting:' || number,
+                jsonb_build_object('actor_id', $1::text), now(), lpad(to_hex(number), 32, '0')::uuid, 0, now()
+            FROM generate_series(1, 100) AS number
+            RETURNING id
+        )
+        INSERT INTO event_reactions (event_id, hook, correlation_id, queue)
+        SELECT id, 'turns.run_turn', id, 'turns' FROM waiting";
+    query(crowd).bind(message(GUEST).actor_id()).execute(scope.db()).await.unwrap();
+    scope.db().commit().await.unwrap();
+
+    emit(&office.running, message(GUEST)).await;
+    assert!(office.next_post().await.contains("100 requests waiting"));
+
+    emit(&office.running, message(ADMIN)).await;
+    assert!(office.next_post().await.contains("Posted in C1"));
+
+    query("DELETE FROM event_reactions WHERE event_id < $1")
+        .bind(Uuid::from_u128(1000))
+        .execute(scope.db())
+        .await
+        .unwrap();
+    scope.db().commit().await.unwrap();
     office.close().await;
 }

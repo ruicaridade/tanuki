@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM event_reactions AS reaction\n        JOIN events AS request ON request.id = reaction.event_id\n        WHERE reaction.hook = 'turns.run_turn' AND reaction.failure_id IS NULL AND reaction.event_id < $1\n            AND request.payload ->> 'actor_id' = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d171d7f13a3b5e65197273bd33d1ad5e4c56a99bebb61c363ea150f50dbb4f1c"
+}

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE workflow_revisions SET visibility = $2\n        WHERE visibility = 'public'\n            AND EXISTS (SELECT FROM unnest(conversation_keys) AS key WHERE starts_with(key, $1))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3af10cc95de37d2b93c29850a82928dc955a1572219b7c0e553b73221b50b7f9"
+}

@@ -334,14 +334,16 @@ pub async fn delete_bot_state(db: &Db, bot_id: Uuid) -> Result {
 pub async fn create_revision(db: &Db, revision: &WorkflowRevision) -> Result {
     let query = query!(
         "INSERT INTO workflow_revisions
-            (id, workflow_id, family_id, bot_id, user_id, visibility, requests, plan, delegated)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            (id, workflow_id, family_id, bot_id, user_id, visibility, conversation_keys, requests, plan,
+            delegated)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         revision.id,
         revision.workflow_id,
         revision.family_id,
         revision.bot_id,
         revision.user_id,
         revision.visibility,
+        &revision.conversation_keys,
         &revision.requests,
         revision.plan,
         revision.delegated
@@ -350,10 +352,23 @@ pub async fn create_revision(db: &Db, revision: &WorkflowRevision) -> Result {
     Ok(())
 }
 
+pub async fn update_public_revisions(db: &Db, prefix: &str, memory_actor_id: &str) -> Result {
+    let query = query!(
+        "UPDATE workflow_revisions SET visibility = $2
+        WHERE visibility = 'public'
+            AND EXISTS (SELECT FROM unnest(conversation_keys) AS key WHERE starts_with(key, $1))",
+        prefix,
+        memory_actor_id
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
 pub async fn find_latest_revision(db: &Db, workflow_id: Uuid) -> Result<Option<WorkflowRevision>> {
     let query = query_as!(
         WorkflowRevision,
-        "SELECT id, workflow_id, family_id, bot_id, user_id, visibility, requests, plan, delegated
+        "SELECT id, workflow_id, family_id, bot_id, user_id, visibility, conversation_keys, requests, plan,
+            delegated
         FROM workflow_revisions WHERE workflow_id = $1 ORDER BY id DESC LIMIT 1",
         workflow_id
     );
@@ -378,7 +393,8 @@ pub async fn list_revisions(
 ) -> Result<Vec<WorkflowRevision>> {
     let query = query_as!(
         WorkflowRevision,
-        "SELECT id, workflow_id, family_id, bot_id, user_id, visibility, requests, plan, delegated
+        "SELECT id, workflow_id, family_id, bot_id, user_id, visibility, conversation_keys, requests, plan,
+            delegated
         FROM workflow_revisions WHERE family_id = $1 AND bot_id = $2 AND user_id = $3
         ORDER BY id DESC LIMIT 30",
         family_id,

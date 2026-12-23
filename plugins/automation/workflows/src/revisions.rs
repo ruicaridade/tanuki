@@ -3,6 +3,7 @@ use tanuki::clock::utc_now;
 use tanuki::prelude::*;
 use tanuki::queries::subscription as subscriptions;
 use tanuki::schema::subscription::{SubscriptionFilter, SubscriptionOrigin};
+use tanuki::services::Visibility;
 
 use crate::errors::WorkflowError;
 use crate::models::WorkflowRevision;
@@ -54,6 +55,7 @@ pub struct RevisionCreate<'a> {
 pub struct WorkflowRevisions {
     db: Db,
     events: EventSink,
+    visibility: Dep<dyn Visibility>,
 }
 
 impl WorkflowRevisions {
@@ -101,6 +103,17 @@ impl WorkflowRevisions {
         self.find(workflow_id).await
     }
 
+    pub async fn actor(&self, request: &BotTurnRequested) -> Result<String> {
+        self.visibility.settle_actor(&request.turn.conversation_key, &request.memory_actor_id).await
+    }
+
+    pub async fn restrict(&self, narrowed: &On<dyn VisibilityNarrowed>) -> Result {
+        self.visibility.narrow(narrowed).await?;
+
+        let (prefix, actor) = (narrowed.conversation_prefix(), narrowed.memory_actor_id());
+        queries::update_public_revisions(&self.db, &prefix, &actor).await
+    }
+
     pub async fn list_readable(
         &self,
         bot_id: Uuid,
@@ -125,16 +138,24 @@ impl WorkflowRevisions {
         let prior = replaced.filter(|prior| prior.user_id == user_id && prior.bot_id == bot_id);
         let family_id = prior.as_ref().map_or(workflow_id, |prior| prior.family_id);
         let was_delegated = prior.as_ref().is_none_or(|prior| prior.delegated);
-        let (mut requests, mut visibility) =
-            prior.map(|prior| (prior.requests, prior.visibility)).unwrap_or_default();
+        let (mut requests, mut visibility, mut conversation_keys) = prior
+            .map(|prior| (prior.requests, prior.visibility, prior.conversation_keys))
+            .unwrap_or_default();
 
         if let Some(request) = cause.and_then(|cause| cause.on::<BotTurnRequested>())
             && request.turn.initiator_user_id == Some(user_id)
             && !request.background
-            && visibility.as_ref().is_none_or(|visibility| *visibility == request.memory_actor_id)
         {
-            visibility = Some(request.memory_actor_id.clone());
-            self.add_requests(&mut requests, &request, user_id).await?;
+            let actor = self.actor(&request).await?;
+
+            if visibility.as_ref().is_none_or(|visibility| *visibility == actor) {
+                visibility = Some(actor);
+                self.add_requests(&mut requests, &request, user_id).await?;
+
+                if !conversation_keys.contains(&request.turn.conversation_key) {
+                    conversation_keys.push(request.turn.conversation_key.clone());
+                }
+            }
         }
 
         let mut delegated = origin == SubscriptionOrigin::Bot && !requests.is_empty() && was_delegated;
@@ -148,6 +169,7 @@ impl WorkflowRevisions {
             if goal != requests.join("\n").trim() {
                 requests = vec![goal.to_owned()];
                 visibility = None;
+                conversation_keys.clear();
             }
 
             delegated = true;
@@ -160,6 +182,7 @@ impl WorkflowRevisions {
             bot_id,
             user_id,
             visibility,
+            conversation_keys,
             requests,
             plan: serde_json::to_string(plan)?,
             delegated,

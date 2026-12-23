@@ -21,6 +21,8 @@ const REPLY_REFUSED: &str =
 const REPLY_UNCONFIRMED: &str =
     "I sent a reply, but nothing confirmed that it arrived. If you can't see it, please ask me again.";
 const CREATOR_REFUSED: &str = "A run didn't start, because the person who set it up can no longer edit me.";
+const TOO_MANY_WAITING: &str =
+    "You have 100 requests waiting already. Please ask again once some of them are done.";
 const PAUSED: &str = "I'm paused, so I couldn't finish this.";
 const APPROVAL_TIME: &str = "an hour";
 const ADMINS: &str = "a Tanuki admin";
@@ -64,6 +66,11 @@ impl NoticeHooks {
             }
             None => Ok(()),
         }
+    }
+
+    #[hook(when = |turn| turn.reason == TurnSkipReason::TooManyWaiting)]
+    async fn report_crowded_turn(&self, skipped: On<BotTurnSkipped>, notices: Dep<dyn Notices>) -> Result {
+        notices.tell_requester(skipped.occurrence(), TOO_MANY_WAITING, FAILED).await
     }
 
     #[hook]

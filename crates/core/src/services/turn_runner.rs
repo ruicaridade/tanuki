@@ -15,12 +15,14 @@ use tanuki::tool::{Participants, ToolContext};
 use tanuki::turn::{Budget, ControlStopped, TurnWorkspace};
 
 use crate::policy::TurnControl;
+use crate::queries::event as records;
 use crate::services::{
     BotTurnService, RunningTurn, TurnError, TurnInputService, TurnRequest, TurnSteeringService,
     VisibilityService,
 };
 use crate::telemetry::API;
 
+const WAITING_LIMIT: i64 = 100;
 const SESSION_DIGEST: usize = 24;
 const EMPTY_REPLY: &str = "the bot returned an empty reply";
 const ORIGIN_MISSING: &str = "the event that started this turn is gone";
@@ -49,6 +51,12 @@ impl TurnRunner {
 
         if origin.envelope.hops >= self.context.settings.hop_limit {
             return self.skip(request, TurnSkipReason::HopLimit).await;
+        }
+
+        if records::count_waiting_turns(self.events.db(), request.id(), &request.actor_id).await?
+            >= WAITING_LIMIT
+        {
+            return self.skip(request, TurnSkipReason::TooManyWaiting).await;
         }
 
         let Some(input) = self.inputs.compose(request, &origin, &bot).await? else {

@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::db::Db;
 use crate::error::Result;
-use crate::hooks::HookError;
+use crate::hooks::{HookError, HookWaiting};
 use crate::queries::checkpoint;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,8 +65,14 @@ impl Journal {
 
         place.leave();
         let outcome = wait.await;
+
+        let settled = match &outcome {
+            Err(error) if !error.is::<HookWaiting>() => self.db.rollback().await,
+            _ => self.db.commit().await,
+        };
+
         place.retake().await;
-        outcome
+        settled.and(outcome)
     }
 
     pub fn db(&self) -> &Db {

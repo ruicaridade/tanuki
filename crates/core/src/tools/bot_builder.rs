@@ -77,8 +77,9 @@ impl BotBuilderTool {
 
     #[tool(
         "Create a bot on the model the person chose, named exactly as list_models names it. Call it only \
-        after the person confirms the full definition. The person you're talking to becomes its owner, \
-        and nobody else can use it until they share it."
+        with the full definition. The person you're talking to becomes its owner, and nobody else can use \
+        it until they share it. A person confirms each call in Tanuki before it happens.",
+        confirm
     )]
     async fn create_bot(&self, context: &ToolContext, draft: BotBuilderCreate) -> Result<BotDetail> {
         let owner_id = context.initiator_user_id.ok_or(OwnerMissing)?;

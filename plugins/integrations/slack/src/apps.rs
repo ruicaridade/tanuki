@@ -72,6 +72,7 @@ impl Apps {
         self.setup.require()?;
 
         let workspace = self.workspaces.get(team_id).await?;
+        let workspace = queries::get_workspace_for_update(&self.db, workspace.id).await?;
 
         if workspace.removing {
             return Err(SlackError::WorkspaceRemoving { team_id: workspace.team_id }.into());

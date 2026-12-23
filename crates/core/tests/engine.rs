@@ -4,10 +4,11 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
 
+use sqlx::{query, query_scalar};
 use tanuki::hooks::HookWaiting;
 use tanuki::prelude::*;
 use tanuki_core::engine::Shutdown;
-use tanuki_testing::{Database, emit, start, wait_for};
+use tanuki_testing::{Database, emit, scope, start, wait_for};
 
 const CRASH: i32 = 80;
 
@@ -276,5 +277,59 @@ async fn work_that_had_no_room_at_shutdown_runs_after_the_restart() {
     }
 
     assert_eq!(lines(&folder.join("naps")), naps.len());
+    running.stop(Shutdown::Drained).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn nested_work_undoes_only_itself_and_opens_nothing_early() {
+    let database = Database::create().await;
+    let running = start(&database.url, |tanuki| tanuki).await;
+    let (working, watching) = (scope(&running), scope(&running));
+    let savepoints = async || {
+        let find = "SELECT count(*) FROM pg_stat_activity
+            WHERE datname = current_database() AND query = 'SAVEPOINT nested'";
+        query_scalar::<_, i64>(find).fetch_one(watching.db()).await.unwrap()
+    };
+    let add = async |email: &str| {
+        query("INSERT INTO users (id, email) VALUES ($1, $2)")
+            .bind(Uuid::now_v7())
+            .bind(email)
+            .execute(working.db())
+            .await?;
+        Ok(())
+    };
+    let count = async || {
+        let count = "SELECT count(*) FROM users WHERE email LIKE '%@nested.example'";
+        query_scalar::<_, i64>(count).fetch_one(working.db()).await.unwrap()
+    };
+    let fail = async |email: &str| {
+        let work = async {
+            add(email).await?;
+            Err::<(), _>(HookWaiting { topic: "never".to_owned() }.into())
+        };
+        working.db().nested(work).await.unwrap_err();
+    };
+
+    let slow = async {
+        assert_eq!(savepoints().await, 0);
+        Ok(())
+    };
+    working.db().nested(slow).await.unwrap();
+
+    fail("alone@nested.example").await;
+    assert_eq!(count().await, 0);
+
+    add("before@nested.example").await.unwrap();
+    fail("within@nested.example").await;
+    assert_eq!(count().await, 1);
+
+    working.db().nested(add("after@nested.example")).await.unwrap();
+    working.db().commit().await.unwrap();
+    assert_eq!(count().await, 2);
+
+    for scope in [working, watching] {
+        scope.db().rollback().await.unwrap();
+    }
+
     running.stop(Shutdown::Drained).await;
 }

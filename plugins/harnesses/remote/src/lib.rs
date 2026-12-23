@@ -22,7 +22,7 @@ use tanuki::prelude::*;
 use tanuki::protocol::{HarnessKind, HarnessResult};
 use tanuki::settings::from_env;
 use tanuki::turn::HarnessTurn;
-use tokio::time::{Instant, timeout_at};
+use tokio::time::timeout;
 
 use crate::dispatcher::Dispatcher;
 use crate::errors::DispatchError;
@@ -115,15 +115,13 @@ impl Runtime for RemoteHarness {
             person: turn.context.initiator_user_id,
         };
         let limit = requirements.time_limit();
-        let deadline = Instant::now() + limit;
         let mut offer = self.dispatcher.offer(turn.journal.request_id(), requirements)?;
 
         let work = async {
-            let claim =
-                timeout_at(deadline, offer.claimed()).await.map_err(|_| DispatchError::Unclaimed)??;
+            let claim = timeout(limit, offer.claimed()).await.map_err(|_| DispatchError::Unclaimed)??;
             let remote = RemoteTurn::new(turn, &self.dispatcher, offer, record);
 
-            timeout_at(deadline, remote.run(claim, limit.as_secs_f64()))
+            timeout(limit, remote.run(claim, limit.as_secs_f64()))
                 .await
                 .map_err(|_| DispatchError::Refused("The turn exceeded its time limit"))?
         };

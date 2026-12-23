@@ -28,6 +28,7 @@ pub enum TurnSkipReason {
     BotMissing,
     AccessDenied,
     Answered,
+    TooManyWaiting,
 }
 
 #[schema]

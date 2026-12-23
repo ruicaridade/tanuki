@@ -232,6 +232,18 @@ pub async fn find_pending_hook(db: &Db, event_id: Uuid, hook: &str) -> Result<Op
     Ok(query.fetch_optional(db).await?)
 }
 
+pub async fn count_waiting_turns(db: &Db, before: Uuid, actor_id: &str) -> Result<i64> {
+    let query = query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM event_reactions AS reaction
+        JOIN events AS request ON request.id = reaction.event_id
+        WHERE reaction.hook = 'turns.run_turn' AND reaction.failure_id IS NULL AND reaction.event_id < $1
+            AND request.payload ->> 'actor_id' = $2"#,
+        before,
+        actor_id
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
 pub async fn find_failed_hook(db: &Db, failure_id: Uuid) -> Result<Option<PendingHook>> {
     let query = query_as!(
         PendingHook,

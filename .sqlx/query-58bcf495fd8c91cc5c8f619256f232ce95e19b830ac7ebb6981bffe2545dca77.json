@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, workflow_id, family_id, bot_id, user_id, visibility, requests, plan, delegated\n        FROM workflow_revisions WHERE workflow_id = $1 ORDER BY id DESC LIMIT 1",
+  "query": "SELECT id, workflow_id, family_id, bot_id, user_id, visibility, conversation_keys, requests, plan,\n            delegated\n        FROM workflow_revisions WHERE workflow_id = $1 ORDER BY id DESC LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,17 @@
       },
       {
         "ordinal": 6,
+        "name": "conversation_keys",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "workflow_revisions",
+            "name": "conversation_keys"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "requests",
         "type_info": "VarcharArray",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "plan",
         "type_info": "Varchar",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "delegated",
         "type_info": "Bool",
         "origin": {
@@ -117,8 +128,9 @@
       true,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "6fb998a317b0b9093504d45910bc5e30679fcb17b0663e91b416ddc8e59412f4"
+  "hash": "58bcf495fd8c91cc5c8f619256f232ce95e19b830ac7ebb6981bffe2545dca77"
 }

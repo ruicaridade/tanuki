@@ -46,6 +46,7 @@ pub struct WorkflowRevision {
     pub bot_id: Uuid,
     pub user_id: Uuid,
     pub visibility: Option<String>,
+    pub conversation_keys: Vec<String>,
     pub requests: Vec<String>,
     pub plan: String,
     pub delegated: bool,

@@ -95,6 +95,8 @@ impl ToolRun<'_> {
         }
 
         let operation_id = if permission.external_write { Some(journal.reserve(&step).await?) } else { None };
+        journal.db().commit().await?;
+
         let result = match journal.db().nested(self.invoke(arguments, operation_id)).await {
             Ok(result) => result,
             Err(error) if stops_turn(&error) || error.is::<McpToolError>() => return Err(error),

@@ -113,9 +113,10 @@ impl WorkflowService {
         draft_id: Uuid,
         request: &On<BotTurnRequested>,
     ) -> Result {
-        let authored = queries::find_latest_revision(&self.db, draft_id).await?.filter(|revision| {
-            revision.delegated && revision.visibility.as_ref() == Some(&request.memory_actor_id)
-        });
+        let actor = self.revisions.actor(request).await?;
+        let authored = queries::find_latest_revision(&self.db, draft_id)
+            .await?
+            .filter(|revision| revision.delegated && revision.visibility.as_ref() == Some(&actor));
         let Some(authored) = authored else {
             return Err(WorkflowError::because("Activate from the original authoring context.").into());
         };
