@@ -80,6 +80,12 @@ A deployment without a model provider can serve tools. Its new built-in bot need
 
 ## Development
 
-From the repository root, install Rust, Node.js 24 and Docker. Run `make setup`, then `make database` and `make migrate` for local PostgreSQL. Run `make check` for verification and `make build` to build the server and the dashboard.
+Install Rust, Node.js 24, Docker, the PostgreSQL client `psql`, [prek](https://prek.j178.dev) and the sqlx command line:
+
+```sh
+cargo install sqlx-cli --no-default-features --features postgres,rustls
+```
+
+From the repository root, run `make setup`, then `make database` and `make migrate` for local PostgreSQL. Run `make check` for verification and `make build` to build the server and the dashboard.
 
 The [contributor guide](../../AGENTS.md) and [repository skills](../../.agents/skills) describe the architecture and extension points.

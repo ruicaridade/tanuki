@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO bot_connections (id, bot_id, connection_id, plugin, settings, assigned_by)\n        VALUES ($1, $2, $3, $4, $5, $6)\n        ON CONFLICT (bot_id, plugin) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Varchar",
+        "Jsonb",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e2e7a287b521bc0e87568d7fd4638e44d5f45297b2ca3c1a241c4bdce9e92af9"
+}

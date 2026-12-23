@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n            SELECT FROM connections\n            WHERE plugin = $1 AND id <> $2 AND (\n                settings #>> '{notifications,topic}' = $3\n                OR settings #>> '{notifications,subscription}' = $4\n            )\n        ) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "bda6a50c33a026b5ca2830dfa8eb36f3f9debc0fff4e078acb2f8d5f9b947726"
+}

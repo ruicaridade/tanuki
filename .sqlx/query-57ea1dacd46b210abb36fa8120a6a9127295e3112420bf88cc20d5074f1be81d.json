@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM google_drive_snapshots WHERE connection_id = $1 AND target_id <> ALL($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "57ea1dacd46b210abb36fa8120a6a9127295e3112420bf88cc20d5074f1be81d"
+}

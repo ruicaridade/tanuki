@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT payload ->> 'bot_id' AS \"bot_id!\" FROM events\n        WHERE type = $1 AND payload ->> 'bot_id' = ANY($2) AND payload ->> 'conversation_key' = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bot_id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d9c79819a4995fb9622e6f23556551ae1355f2934abf25f751b751ab47c8f328"
+}

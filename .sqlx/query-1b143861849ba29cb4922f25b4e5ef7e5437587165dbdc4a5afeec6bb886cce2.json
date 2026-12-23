@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE skill_packages\n        SET request_id = $2, credential = coalesce($3, credential), error = NULL\n        WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1b143861849ba29cb4922f25b4e5ef7e5437587165dbdc4a5afeec6bb886cce2"
+}

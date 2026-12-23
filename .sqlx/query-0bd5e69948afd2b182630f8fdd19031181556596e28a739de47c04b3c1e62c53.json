@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT package.name AS package, skill.name, skill.description\n        FROM package_skills AS skill\n        JOIN skill_packages AS package ON package.id = skill.package_id\n        WHERE skill.enabled\n        ORDER BY package.name, skill.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "package",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "package_skills",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "package_skills",
+            "name": "description"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "0bd5e69948afd2b182630f8fdd19031181556596e28a739de47c04b3c1e62c53"
+}

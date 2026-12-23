@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM event_reactions WHERE event_id = $1 AND hook = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "96e7bdae0f4e7c4cfc50650674c2a20459e86e988ba48d855240c3956c06dee8"
+}

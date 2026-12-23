@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM events\n        WHERE type = ANY($2) AND payload -> 'incident' ->> 'revision_id' = ANY($1::uuid[]::text[])\n        ORDER BY id DESC\n        LIMIT 20",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "44e74235b4191fc18fa93596a1c1aa90bca92fb174c7d453f12ba3edf265c9ae"
+}

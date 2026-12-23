@@ -1,0 +1,92 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, request_id, subject, expectation, evaluate_after, created_at\n        FROM outcome_expectations\n        WHERE bot_id = $1 AND memory_actor_id = ANY($2)\n            AND ($3::text IS NULL OR strpos(lower(subject), lower($3)) > 0)\n            AND ($4::uuid IS NULL OR id = $4)\n        ORDER BY created_at DESC LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "outcome_expectations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "request_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "outcome_expectations",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "subject",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "outcome_expectations",
+            "name": "subject"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "expectation",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "outcome_expectations",
+            "name": "expectation"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "evaluate_after",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "outcome_expectations",
+            "name": "evaluate_after"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "outcome_expectations",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "e70658a046c41251eaf78b6fea4f344cdfee1c52f25a67f087c1955e53c93afc"
+}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT bots.name FROM bots JOIN bot_connections AS assigned ON assigned.bot_id = bots.id\n        WHERE assigned.connection_id = $1 ORDER BY bots.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bce8079fe1330cfe1c0433a66b81717ced2b9c7b97419a2151d1261b5a120e0e"
+}

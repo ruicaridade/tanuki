@@ -1,0 +1,77 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT recent.message_id AS \"message_id!\", recent.actor_id AS \"actor_id!\",\n            recent.emoji AS \"emoji!\", recent.added AS \"added!\", recent.occurred_at AS \"occurred_at!\"\n        FROM unnest($1::uuid[]) AS target(id)\n        CROSS JOIN LATERAL (\n            SELECT * FROM memory_reactions WHERE message_id = target.id\n            ORDER BY occurred_at DESC, id DESC LIMIT $2\n        ) AS recent\n        ORDER BY recent.occurred_at, recent.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "message_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "memory_reactions",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "actor_id!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "memory_reactions",
+            "name": "actor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "emoji!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "memory_reactions",
+            "name": "emoji"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "added!",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "memory_reactions",
+            "name": "added"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "occurred_at!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "memory_reactions",
+            "name": "occurred_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9f95de2f598c8f5da1465ef7593c3f00924d32acfc90ee2089642e8b0862a2d6"
+}

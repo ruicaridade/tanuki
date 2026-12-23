@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM workflow_revisions\n        WHERE bot_id = $1 AND user_id = $2 AND visibility = ANY($3) AND ($4::uuid IS NULL OR family_id IN (\n            SELECT family_id FROM workflow_revisions WHERE bot_id = $1 AND user_id = $2 AND workflow_id = $4\n        ))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_revisions",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "TextArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "05ca71a113052705f6e76d5ef0dbbbe5f5ae792cc1735ba70f1c7dc2d8001e21"
+}

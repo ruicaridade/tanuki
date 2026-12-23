@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE skill_packages\n        SET request_id = NULL, checked_at = $2, checked_revision = $3, error = $4\n        WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Varchar",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3a24ad0da72d872ab27a9af1d980dfd7ccfd3aff74a6f7b269c1f7c407514f35"
+}

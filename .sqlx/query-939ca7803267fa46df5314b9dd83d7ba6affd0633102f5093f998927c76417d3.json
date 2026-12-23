@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO identities (id, plugin, external_id, user_id, email) VALUES ($1, $2, $3, $4, $5)\n        ON CONFLICT (plugin, external_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Uuid",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "939ca7803267fa46df5314b9dd83d7ba6affd0633102f5093f998927c76417d3"
+}

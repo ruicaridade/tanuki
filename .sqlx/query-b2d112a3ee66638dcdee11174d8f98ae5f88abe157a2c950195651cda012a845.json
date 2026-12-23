@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT subscription_id, bot_id, title, positions AS \"positions: _\", destination,\n                NULLIF(graph, 'null'::jsonb) AS \"graph: _\", draft AS \"draft: _\"\n        FROM workflow_definitions WHERE subscription_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "subscription_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_definitions",
+            "name": "subscription_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "workflow_definitions",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "workflow_definitions",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "positions: _",
+        "type_info": "Int4Array",
+        "origin": {
+          "Table": {
+            "table": "workflow_definitions",
+            "name": "positions"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "destination",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "workflow_definitions",
+            "name": "destination"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "graph: _",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "draft: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "workflow_definitions",
+            "name": "draft"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      null,
+      true
+    ]
+  },
+  "hash": "b2d112a3ee66638dcdee11174d8f98ae5f88abe157a2c950195651cda012a845"
+}

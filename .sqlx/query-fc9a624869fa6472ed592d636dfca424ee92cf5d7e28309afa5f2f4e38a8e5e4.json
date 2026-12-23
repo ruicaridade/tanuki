@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE chat_threads\n        SET title = $2, archived = $3, status = $4, last_message_id = $5, updated_at = $6\n        WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Bool",
+        "Varchar",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fc9a624869fa6472ed592d636dfca424ee92cf5d7e28309afa5f2f4e38a8e5e4"
+}

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT step FROM tool_approvals WHERE request_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "step",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "step"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "848bc43f272933365b2ba609848df95f933e9101275c3df9e056792751b619d1"
+}

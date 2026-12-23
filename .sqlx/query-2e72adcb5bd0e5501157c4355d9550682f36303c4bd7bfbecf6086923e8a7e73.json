@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT payload ->> 'workflow_id' AS \"workflow_id!\" FROM events\n        WHERE correlation_id = $1 AND type = $2\n        UNION\n        SELECT payload -> 'step' ->> 'workflow_id' FROM events\n        WHERE correlation_id = $1 AND type = $3 AND payload -> 'step' ->> 'workflow_id' IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "workflow_id!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2e72adcb5bd0e5501157c4355d9550682f36303c4bd7bfbecf6086923e8a7e73"
+}

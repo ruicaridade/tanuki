@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT initiator_user_id FROM slack_turn_messages\n        WHERE team_id = $1 AND channel_id = $2 AND ts = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "initiator_user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "slack_turn_messages",
+            "name": "initiator_user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "79fc8815935a7cd118ffd9f5f950f81069c0141b56174d914bf57b8930546bf2"
+}

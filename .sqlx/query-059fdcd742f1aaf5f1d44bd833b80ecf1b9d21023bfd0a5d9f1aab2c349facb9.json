@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE package_skills SET enabled = $3 WHERE package_id = $1 AND name = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "059fdcd742f1aaf5f1d44bd833b80ecf1b9d21023bfd0a5d9f1aab2c349facb9"
+}

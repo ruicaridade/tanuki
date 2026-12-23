@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id FROM events AS requests\n        WHERE type = $1 AND payload ->> 'bot_id' = $2::uuid::text\n            AND payload ->> 'initiator_user_id' = $3::uuid::text\n            AND payload ->> 'conversation_key' = $4 AND payload ->> 'memory_actor_id' = $5\n            AND (id <= $6 OR EXISTS (\n                SELECT FROM events AS answered\n                WHERE answered.type = $7 AND answered.causation_id = requests.id\n                    AND answered.payload ->> 'answered_by' = $8::uuid::text\n            ))\n        ORDER BY id DESC LIMIT 20",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "970d764e39f78ac88c7bbf459b77c64c203982c695ba826740409d28484129a0"
+}

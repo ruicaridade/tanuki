@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE turn_checkpoints SET result = $3 WHERE request_id = $1 AND step = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf198f7b4859ef4210034d97477977a323e745a7fc74d0063ec15dfc15aee0e3"
+}

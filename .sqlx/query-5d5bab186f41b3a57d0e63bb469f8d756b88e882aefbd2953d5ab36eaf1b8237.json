@@ -1,0 +1,148 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT assigned.id, assigned.bot_id, assigned.plugin, assigned.settings AS \"settings: _\",\n                assigned.assigned_by, assigned.updated_at, assigned.connection_id,\n                connections.name AS connection_name, connections.credential AS connection_credential,\n                connections.settings AS \"connection_settings: _\",\n                connections.updated_at AS connection_updated_at\n        FROM bot_connections AS assigned JOIN connections ON connections.id = assigned.connection_id\n        WHERE assigned.plugin = 'sentry' AND connections.settings ->> 'organization' = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_connections",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_connections",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "plugin",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bot_connections",
+            "name": "plugin"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "settings: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "bot_connections",
+            "name": "settings"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "assigned_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_connections",
+            "name": "assigned_by"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "bot_connections",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "connection_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_connections",
+            "name": "connection_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "connection_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "connections",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "connection_credential",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "connections",
+            "name": "credential"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "connection_settings: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "connections",
+            "name": "settings"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "connection_updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "connections",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "5d5bab186f41b3a57d0e63bb469f8d756b88e882aefbd2953d5ab36eaf1b8237"
+}

@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH answered AS (\n            SELECT answers.id, definitions.bot_id, answers.occurred_at, definitions.destination AS title,\n                answers.payload ->> 'text' AS text\n            FROM events AS requests\n            JOIN events AS answers ON answers.causation_id = requests.id\n            JOIN subscriptions ON subscriptions.id::text = requests.payload ->> 'subscription_id'\n            JOIN workflow_definitions AS definitions ON definitions.subscription_id = subscriptions.id\n            WHERE subscriptions.created_by_user_id = $2 AND definitions.destination IS NOT NULL\n                AND requests.type = $4 AND answers.type = $5\n                AND requests.payload ->> 'bot_id' = ANY($1)\n                AND definitions.bot_id::text = requests.payload ->> 'bot_id'\n            ORDER BY answers.id DESC LIMIT $3\n        ), delivered AS (\n            SELECT events.id, (events.payload ->> 'bot_id')::uuid AS bot_id, events.occurred_at,\n                events.payload ->> 'title' AS title, events.payload ->> 'text' AS text\n            FROM events\n            LEFT JOIN subscriptions ON subscriptions.id::text = events.payload ->> 'workflow_id'\n            WHERE (subscriptions.id IS NOT NULL OR events.payload ->> 'watchdog' = 'true')\n                AND events.type = $6 AND events.payload ->> 'user_id' = $2::uuid::text\n                AND events.payload ->> 'bot_id' = ANY($1)\n        )\n        SELECT id AS \"id!\", bot_id AS \"bot_id!\", occurred_at AS \"occurred_at!\", title, text AS \"text!\"\n        FROM (SELECT * FROM answered UNION ALL SELECT * FROM delivered) AS notifications\n        ORDER BY id DESC LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "bot_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "occurred_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "text!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Uuid",
+        "Int8",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "d1682694f2f0609df767275a8cb8fa70ebb72b96fd069842a488cc1e528ba6ec"
+}

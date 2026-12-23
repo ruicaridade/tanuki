@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT bot_id, paused, hourly_usd, daily_usd, hourly_requests, daily_requests,\n            approval_tools, tool_grants AS \"tool_grants: _\", denied_tools\n        FROM bot_controls WHERE bot_id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_controls",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "paused",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "bot_controls",
+            "name": "paused"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "hourly_usd",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "bot_controls",
+            "name": "hourly_usd"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "daily_usd",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "bot_controls",
+            "name": "daily_usd"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "hourly_requests",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "bot_controls",
+            "name": "hourly_requests"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "daily_requests",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "bot_controls",
+            "name": "daily_requests"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "approval_tools",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "bot_controls",
+            "name": "approval_tools"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "tool_grants: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "bot_controls",
+            "name": "tool_grants"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "denied_tools",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "bot_controls",
+            "name": "denied_tools"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "8db7fc8ecb3efc5252c92d566ca92ee90de671b0a9d58bda4518af1f3d80c93b"
+}

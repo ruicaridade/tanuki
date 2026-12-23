@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO workflow_state (workflow_id, bot_id, name, value, revision) VALUES ($1, $2, $3, $4, 1)\n        ON CONFLICT DO NOTHING RETURNING revision",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_state",
+            "name": "revision"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Varchar",
+        "Varchar"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b353534b89d6f2fdd2a069aadf7f2b4dce8b09933ab5c2e65aeed0f3896f0f4c"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO slack_apps (id, bot_id, workspace_id, status, created_at, updated_at)\n        VALUES ($1, $2, $3, 'PENDING', now(), now())\n        ON CONFLICT (bot_id, workspace_id) DO UPDATE\n            SET status = 'PENDING', failure_reason = NULL, updated_at = now()\n            WHERE slack_apps.app_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8a35598c0b386117e1bf29af9cc24670f9c16a2760f5e2ca2b56201b7dbd52e0"
+}

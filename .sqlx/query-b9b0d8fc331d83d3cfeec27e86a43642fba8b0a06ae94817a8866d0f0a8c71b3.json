@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM workflow_definitions\n        WHERE bot_id = $1 OR (draft IS NOT NULL AND graph @> jsonb_build_object(\n            'steps', jsonb_build_array(jsonb_build_object('bot_id', $1::uuid))\n        ))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b9b0d8fc331d83d3cfeec27e86a43642fba8b0a06ae94817a8866d0f0a8c71b3"
+}

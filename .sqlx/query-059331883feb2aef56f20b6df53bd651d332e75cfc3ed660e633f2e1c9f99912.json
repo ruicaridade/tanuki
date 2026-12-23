@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT connections.plugin, connections.name,\n            array_remove(array_agg(bots.name ORDER BY bots.name), NULL) AS \"bots!\"\n        FROM connections\n            LEFT JOIN bot_connections AS assigned ON assigned.connection_id = connections.id\n            LEFT JOIN bots ON bots.id = assigned.bot_id\n        GROUP BY connections.plugin, connections.name\n        ORDER BY connections.plugin, connections.name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "plugin",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "connections",
+            "name": "plugin"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "connections",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "bots!",
+        "type_info": "VarcharArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "059331883feb2aef56f20b6df53bd651d332e75cfc3ed660e633f2e1c9f99912"
+}

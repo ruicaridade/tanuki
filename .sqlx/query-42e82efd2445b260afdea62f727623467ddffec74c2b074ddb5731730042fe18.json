@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO bot_controls (bot_id, paused, approval_tools, denied_tools)\n        VALUES ($1, false, '{}', '{}') ON CONFLICT (bot_id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "42e82efd2445b260afdea62f727623467ddffec74c2b074ddb5731730042fe18"
+}

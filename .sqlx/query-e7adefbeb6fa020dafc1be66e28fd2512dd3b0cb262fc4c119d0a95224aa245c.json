@@ -1,0 +1,162 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, bot_id, event_type, filter AS \"filter: _\", instruction, delivery AS \"delivery: _\",\n                origin AS \"origin: _\", created_by, created_by_user_id, expires_at, home AS \"home: _\", created_at\n        FROM subscriptions\n        WHERE event_type = $1 AND (expires_at IS NULL OR expires_at > $2)\n            AND ($3::uuid IS NULL OR bot_id = $3)\n        ORDER BY created_at, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "event_type",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "event_type"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "filter: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "filter"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "instruction",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "instruction"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "delivery: _",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "delivery"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "origin: _",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "origin"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_by",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_by_user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "created_by_user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "home: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "home"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "e7adefbeb6fa020dafc1be66e28fd2512dd3b0cb262fc4c119d0a95224aa245c"
+}

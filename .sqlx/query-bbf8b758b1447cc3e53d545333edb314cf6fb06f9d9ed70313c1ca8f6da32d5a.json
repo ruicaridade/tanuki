@@ -1,0 +1,93 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, session_id, position, role AS \"role: _\", text, created_at\n        FROM memory_messages\n        WHERE bot_id = $1 AND memory_actor_id = ANY($2) AND text <> ''\n            AND ($3 = '' OR search @@ websearch_to_tsquery('english', $3))\n            AND ($4::text IS NULL OR session_id = $4)\n            AND ($5::uuid IS NULL OR id < $5)\n        ORDER BY id DESC LIMIT $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "session_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "session_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "role: _",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "text",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Text",
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "bbf8b758b1447cc3e53d545333edb314cf6fb06f9d9ed70313c1ca8f6da32d5a"
+}

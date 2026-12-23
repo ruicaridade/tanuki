@@ -1,0 +1,160 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, name, display_name, description, soul, model_id,\n                tools AS \"tools: _\", config AS \"config: _\", avatar AS \"avatar: _\",\n                builtin, created_at, updated_at\n        FROM bots WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "display_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "soul",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "soul"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "model_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "model_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "tools: _",
+        "type_info": "Json",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "tools"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "config: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "config"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "avatar: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "avatar"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "builtin",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "builtin"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2c9b3b26e8908f2fef9357068d5c64c282b4c5638bc61e8144303ecaab66c819"
+}

@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT coalesce(sum(octet_length(text) + 200 * (1 + (\n            SELECT count(*) FROM memory_reactions WHERE message_id = memory_messages.id\n        ))), 0)::bigint AS \"size!\"\n        FROM memory_messages\n        WHERE bot_id = $1 AND memory_actor_id = ANY($2)\n            AND ($3::text IS NULL OR session_id = $3)\n            AND ($4::timestamptz IS NULL OR created_at >= $4)\n            AND ($5::timestamptz IS NULL OR created_at < $5)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "size!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "87801db5f71f36fff3c6ae00c11f1c3eb65ee47f997db7cc032558c87460765a"
+}

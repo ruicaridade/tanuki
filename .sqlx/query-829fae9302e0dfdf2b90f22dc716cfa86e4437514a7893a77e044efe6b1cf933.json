@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO browser_sessions (session_id, bot_id, browser_id)\n        VALUES ($1, $2, $3)\n        ON CONFLICT (session_id) DO UPDATE SET browser_id = excluded.browser_id, updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Uuid",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "829fae9302e0dfdf2b90f22dc716cfa86e4437514a7893a77e044efe6b1cf933"
+}

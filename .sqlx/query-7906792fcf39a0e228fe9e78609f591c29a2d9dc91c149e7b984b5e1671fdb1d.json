@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT bot_id, memory_actor_id, context AS \"context: _\" FROM bot_sessions WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_sessions",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "memory_actor_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bot_sessions",
+            "name": "memory_actor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "context: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "bot_sessions",
+            "name": "context"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "7906792fcf39a0e228fe9e78609f591c29a2d9dc91c149e7b984b5e1671fdb1d"
+}

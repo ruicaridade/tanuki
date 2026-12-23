@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO outcome_expectations\n            (id, bot_id, memory_actor_id, request_id, subject, expectation, evaluate_after, created_at)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n        RETURNING id, request_id, subject, expectation, evaluate_after, created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "outcome_expectations",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "request_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "outcome_expectations",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "subject",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "outcome_expectations",
+            "name": "subject"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "expectation",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "outcome_expectations",
+            "name": "expectation"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "evaluate_after",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "outcome_expectations",
+            "name": "evaluate_after"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "outcome_expectations",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Varchar",
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "3e42d35e4274b3fc7061e3a9c41d492cafc800de799b240cf9b4b5888c1f2bb1"
+}

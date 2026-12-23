@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT browser_id FROM browser_sessions WHERE session_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "browser_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "browser_sessions",
+            "name": "browser_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f863d9f477c55c96fd946a1ef99fd99b55ee06466966e1a8aabfcf9cf5b51581"
+}

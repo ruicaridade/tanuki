@@ -1,0 +1,116 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE slack_workspaces\n        SET user_id = $2, refresh_token_sealed = $3, access_token_sealed = $4, access_expires_at = $5,\n            updated_at = now()\n        WHERE id = $1\n        RETURNING *",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "team_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "refresh_token_sealed",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "refresh_token_sealed"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "access_token_sealed",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "access_token_sealed"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "access_expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "access_expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a173ca83ca9b277d10ac2510a28b3bbb3ff594c42aec0cb76b42e8af347fcf83"
+}
