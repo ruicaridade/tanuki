@@ -89,6 +89,16 @@ The Rust release uses the same database, events and worker protocol. Bots, conve
 
 A plugin written in Python has to be ported. The [plugin guide](../../plugins/README.md) shows the Rust API.
 
+This release is also stricter. Check these before you upgrade:
+
+- `TANUKI_SECRET_KEY` needs at least 32 characters. Connections have to be entered again after a new key.
+- Your sign-in provider must use HTTPS and send `email_verified`. If it can't send that, see [OIDC](../../plugins/identity/oidc/README.md).
+- A bot that needs more than 1000 model requests an hour or 50 dollars a day needs its own limits or higher defaults.
+- A bot that posts through a subscription needs one that names the channel.
+- Sharing a bot, connecting it to a service and changing its settings in chat wait until a person confirms. An unanswered request expires after an hour.
+- An admin has to install each update of a skill package.
+- In Slack, guests and people from other workspaces can no longer use bots. Install links issued before the upgrade stop working.
+
 ## Direct MCP clients
 
 An MCP client can list and call Tanuki tools through `POST /mcp` without running a model in Tanuki. The endpoint uses stateless Streamable HTTP.

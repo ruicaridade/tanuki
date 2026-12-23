@@ -38,6 +38,11 @@ pub async fn list_bot_event_types(db: &Db, bot_id: Uuid) -> Result<Vec<String>> 
     Ok(query.fetch_all(db).await?)
 }
 
+pub async fn count_bot_subscriptions(db: &Db, bot_id: Uuid) -> Result<i64> {
+    let query = query_scalar!(r#"SELECT count(*) AS "count!" FROM subscriptions WHERE bot_id = $1"#, bot_id);
+    Ok(query.fetch_one(db).await?)
+}
+
 pub async fn exists_matching_subscription(
     db: &Db,
     bot_id: Uuid,

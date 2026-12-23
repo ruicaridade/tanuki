@@ -8,6 +8,8 @@ use tanuki::services::{Author, Subscriptions};
 use crate::queries::subscription as queries;
 use crate::services::{open_scope, quoted};
 
+const PER_BOT: i64 = 200;
+
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum SubscriptionError {
     #[error("no subscription {id} belongs to you")]
@@ -19,6 +21,9 @@ pub enum SubscriptionError {
     #[error("the subscription was refused: {reason}")]
     #[failure(status = FORBIDDEN, name = "SubscriptionRefusedError")]
     Refused { reason: String },
+    #[error("a bot can have at most {PER_BOT} subscriptions; remove one first")]
+    #[failure(status = CONFLICT, name = "SubscriptionLimitError")]
+    TooMany,
 }
 
 impl SubscriptionError {
@@ -43,6 +48,12 @@ impl Subscriptions for SubscriptionService {
         draft: SubscriptionCreate,
         author: &Author,
     ) -> Result<Subscription> {
+        if author.origin != SubscriptionOrigin::System
+            && queries::count_bot_subscriptions(&self.db, bot.id).await? >= PER_BOT
+        {
+            return Err(SubscriptionError::TooMany.into());
+        }
+
         let created = queries::create_subscription(&self.db, bot.id, &draft, author).await?;
         let event = BotSubscriptionCreated {
             bot_id: bot.id,

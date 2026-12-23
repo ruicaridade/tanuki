@@ -15,7 +15,7 @@ use tanuki::schema::access::TurnInitiator;
 use tanuki::schema::bot::{BotConfig, BotCreate};
 use tanuki::schema::identity::VerifiedIdentity;
 use tanuki::schema::mcp::McpRequest;
-use tanuki::schema::subscription::{SubscriptionCreate, SubscriptionFilter};
+use tanuki::schema::subscription::{SubscriptionCreate, SubscriptionFilter, SubscriptionOrigin};
 use tanuki::schema::turn::TurnInput;
 use tanuki::services::{Access, Author, Bots, Identities, Subscriptions};
 use tanuki::tool::Toolset;
@@ -515,5 +515,29 @@ async fn a_call_id_is_short_and_plain() {
         assert!(refused.contains("Invalid call ID"), "{refused}");
     }
 
+    office.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_bot_has_room_for_only_so_many_subscriptions() {
+    let office = Office::open().await;
+    let scope = scope(&office.running);
+    let subscriptions = scope.get::<dyn Subscriptions>().await.unwrap();
+    let author = Author { origin: SubscriptionOrigin::User, ..Author::system("guest") };
+    let draft = || SubscriptionCreate {
+        event_type: MessagePosted::NAME.parse().unwrap(),
+        filter: SubscriptionFilter::default(),
+        instruction: None,
+        delivery: TurnDelivery::Origin,
+        expires_at: None,
+    };
+
+    for _ in 0..200 {
+        subscriptions.subscribe(&office.bot, draft(), &author).await.unwrap();
+    }
+
+    let refused = subscriptions.subscribe(&office.bot, draft(), &author).await.unwrap_err();
+    assert_eq!(refused.name(), "SubscriptionLimitError");
+    scope.db().rollback().await.unwrap();
     office.close().await;
 }
