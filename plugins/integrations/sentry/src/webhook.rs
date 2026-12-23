@@ -14,7 +14,7 @@ use url::Url;
 use crate::errors::SentryError;
 use crate::events::IssueRegressed;
 use crate::queries;
-use crate::schema::{EventId, IssueId, SentryBotSettings, SentryWebhook, Slug};
+use crate::schema::{EventId, IssueId, SentryBotSettings, SentryConnectionSettings, SentryWebhook, Slug};
 
 #[derive(Deserialize)]
 struct Envelope {
@@ -128,6 +128,13 @@ impl SentryWebhook {
         let mut events = Vec::new();
 
         for assignment in queries::list_assignments(db, &self.organization).await? {
+            let connection =
+                parse::<SentryConnectionSettings>(assignment.connection_settings.0.clone().into());
+
+            if !connection.is_ok_and(|settings| self.serves(&settings)) {
+                continue;
+            }
+
             let settings: SentryBotSettings = parse(assignment.settings.0.clone().into())?;
 
             if settings.allows(&regression.project) {

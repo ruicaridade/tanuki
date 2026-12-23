@@ -2,7 +2,7 @@
 
 The normal connection is enough to search issues and inspect their current `substatus`. To react when an issue regresses, enable `sentry` and `workflows` and configure an incoming integration. Use a dedicated installation for one organization. Connect each bot to that organization and restrict its project list as appropriate.
 
-Point the integration's webhook at `POST /events/sentry`. Supply `TANUKI_SENTRY_WEBHOOK` as a JSON object through your secret store. Set `organization` to the slug, `installation_id` to the installation UUID and `client_secret` to the integration client secret. Keep the connection's API token separate. Restart Tanuki after changing the setting. The endpoint checks the [Sentry signature](https://docs.sentry.io/integrations/integration-platform/webhooks/) against the original request body and checks the installation ID.
+Point the integration's webhook at `POST /events/sentry`. Supply `TANUKI_SENTRY_WEBHOOK` as a JSON object through your secret store. Set `organization` to the slug, `base_url` to the same server address as the connection (default `https://sentry.io`), `installation_id` to the installation UUID and `client_secret` to the integration client secret. Keep the connection's API token separate. Restart Tanuki after changing the setting. Only connections with the same server address and organization receive the alerts. Every server address must use HTTPS. The endpoint checks the [Sentry signature](https://docs.sentry.io/integrations/integration-platform/webhooks/) against the original request body and checks the installation ID.
 
 Choose one source for the deployment.
 

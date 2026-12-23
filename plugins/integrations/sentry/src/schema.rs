@@ -76,7 +76,17 @@ pub struct SentryWebhook {
     pub client_secret: SecretString,
     pub installation_id: Uuid,
     pub organization: Slug,
+    #[serde(default = "sentry_io")]
+    #[garde(custom(web_address))]
+    pub base_url: Url,
     pub regression_rule: Option<RuleLabel>,
+}
+
+impl SentryWebhook {
+    pub fn serves(&self, settings: &SentryConnectionSettings) -> bool {
+        let address = |url: &Url| url.as_str().trim_end_matches('/').to_owned();
+        self.organization == settings.organization && address(&self.base_url) == address(&settings.base_url)
+    }
 }
 
 #[schema]
@@ -349,8 +359,43 @@ fn header_safe(secret: &SecretString, (): &()) -> garde::Result {
 }
 
 fn web_address(url: &Url, (): &()) -> garde::Result {
-    match url.scheme() {
-        "http" | "https" => Ok(()),
-        _ => Err(garde::Error::new("must be an http or https address")),
+    if url.scheme() == "https" { Ok(()) } else { Err(garde::Error::new("must be an https address")) }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use tanuki::schema::parse;
+
+    use super::{SentryConnectionSettings, SentryWebhook};
+
+    fn webhook(base_url: &str) -> SentryWebhook {
+        let webhook = json!({
+            "client_secret": "secret", "installation_id": uuid(), "organization": "acme", "base_url": base_url,
+        });
+        parse(webhook).unwrap()
+    }
+
+    fn uuid() -> &'static str {
+        "019b0000-0000-7000-8000-000000000001"
+    }
+
+    #[test]
+    fn a_webhook_serves_only_its_own_server_and_organization() {
+        let serves = |base_url: &str, organization: &str| {
+            let settings = json!({ "organization": organization, "base_url": base_url });
+            webhook("https://de.sentry.io").serves(&parse(settings).unwrap())
+        };
+
+        assert!(serves("https://de.sentry.io/", "acme"));
+        assert!(!serves("https://sentry.example.org", "acme"));
+        assert!(!serves("https://sentry.io", "acme"));
+        assert!(!serves("https://de.sentry.io", "other"));
+    }
+
+    #[test]
+    fn a_server_address_uses_https() {
+        let settings = json!({ "organization": "acme", "base_url": "http://sentry.example.org" });
+        assert!(parse::<SentryConnectionSettings>(settings).is_err());
     }
 }

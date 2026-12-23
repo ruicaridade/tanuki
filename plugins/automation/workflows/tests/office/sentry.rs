@@ -12,6 +12,7 @@ pub fn plugin() -> Sentry {
         client_secret: SIGNING_KEY.into(),
         installation_id: INSTALLATION,
         organization: "acme".parse().unwrap(),
+        base_url: "https://sentry.io".parse().unwrap(),
         regression_rule: None,
     }))
 }
