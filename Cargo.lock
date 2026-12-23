@@ -1823,6 +1823,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "enumflags2"
+version = "0.7.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1027f7680c853e056ebcec683615fb6fbbc07dbaa13b4d5d9442b146ded4ecef"
+dependencies = [
+ "enumflags2_derive",
+]
+
+[[package]]
+name = "enumflags2_derive"
+version = "0.7.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67c78a4d8fdf9953a5c9d458f9efe940fd97a0cab0941c075a813ac594733827"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
+]
+
+[[package]]
 name = "env_filter"
 version = "2.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3235,6 +3255,17 @@ dependencies = [
  "euclid",
  "polycool",
  "smallvec",
+]
+
+[[package]]
+name = "landlock"
+version = "0.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03795bb5dba9d001e861618f7301289e3ad0bb146d0a8192ff5fd8b06d069087"
+dependencies = [
+ "enumflags2",
+ "libc",
+ "thiserror",
 ]
 
 [[package]]
@@ -6094,6 +6125,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tanuki",
+ "tanuki-testing",
  "thiserror",
  "tokio",
  "url",
@@ -6384,12 +6416,14 @@ dependencies = [
 name = "tanuki-protocol"
 version = "0.1.0"
 dependencies = [
+ "ip_network",
  "rust_decimal",
  "schemars 1.2.3",
  "serde",
  "serde_json",
  "strum 0.28.0",
  "thiserror",
+ "url",
  "utoipa",
  "uuid",
 ]
@@ -6574,7 +6608,7 @@ dependencies = [
  "hex",
  "htmd",
  "ignore",
- "ip_network",
+ "landlock",
  "regex",
  "reqwest",
  "rig-agent",
@@ -6585,6 +6619,7 @@ dependencies = [
  "rig-tools",
  "rmcp",
  "rust_decimal",
+ "rustix",
  "schemars 1.2.3",
  "secrecy",
  "serde",

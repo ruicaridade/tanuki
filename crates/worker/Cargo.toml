@@ -18,7 +18,7 @@ bedrock = [
     "dep:genai-prices",
     "dep:htmd",
     "dep:ignore",
-    "dep:ip_network",
+    "dep:landlock",
     "dep:regex",
     "dep:rig-agent",
     "dep:rig-bedrock",
@@ -46,7 +46,6 @@ genai-prices = { workspace = true, optional = true }
 hex.workspace = true
 htmd = { workspace = true, optional = true }
 ignore = { workspace = true, optional = true }
-ip_network = { workspace = true, optional = true }
 regex = { workspace = true, optional = true }
 reqwest.workspace = true
 rig-agent = { workspace = true, optional = true }
@@ -72,6 +71,10 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
 uuid.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = { workspace = true, optional = true }
+rustix.workspace = true
 
 [dev-dependencies]
 aws-smithy-eventstream.workspace = true

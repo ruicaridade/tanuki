@@ -1,8 +1,10 @@
 use playwright_rs::protocol::{AriaSnapshotMode, AriaSnapshotOptions, GotoOptions, Locator, WaitUntil};
 use playwright_rs::{Browser, ConnectOverCdpOptions, Page, Playwright};
+use tanuki::protocol::is_public_page;
 use tanuki::scope::Dep;
 use tanuki::tool::ToolImage;
 use tokio::time::timeout;
+use url::Url;
 
 use crate::errors::BrowserError;
 use crate::remote::RemoteBrowser;
@@ -71,16 +73,17 @@ impl BrowserTab {
 
     pub async fn back(&mut self) -> Outcome<PageDetail> {
         let page = self.page().await?;
-        let [.., previous, _] = self.visited.as_slice() else { return Err(BrowserError::NoEarlierPage) };
-        let previous = previous.clone();
+        self.visited.pop_if(|visited| *visited == page.url());
+        let previous = self.visited.pop().ok_or(BrowserError::NoEarlierPage)?;
 
-        self.visited.truncate(self.visited.len() - 2);
         self.navigate(&page, &previous).await?;
         self.describe(&page).await
     }
 
     pub async fn screenshot(&mut self) -> Outcome<ToolImage> {
-        let data = self.page().await?.screenshot(None).await?;
+        let page = self.page().await?;
+        leave_private_page(&page).await?;
+        let data = page.screenshot(None).await?;
         Ok(ToolImage { data, media_type: "image/png".to_owned() })
     }
 
@@ -112,7 +115,7 @@ impl BrowserTab {
         };
         let earlier = context.pages();
         let page = context.new_page().await?;
-        let resumed = earlier.iter().rev().map(Page::url).find(|url| url != BLANK);
+        let resumed = earlier.iter().rev().map(Page::url).find(|url| check(url).is_ok());
 
         page.set_default_timeout(self.browser.settings.action_timeout().as_secs_f64() * 1000.0).await;
         self.connection = Some(Connection { playwright, browser, page: page.clone() });
@@ -129,6 +132,8 @@ impl BrowserTab {
     }
 
     async fn navigate(&self, page: &Page, url: &str) -> Outcome<()> {
+        check(url)?;
+
         let limit = self.browser.settings.navigation_timeout();
         let options = GotoOptions::new().wait_until(WaitUntil::DomContentLoaded).timeout(limit);
         page.goto(url, options).await?;
@@ -142,6 +147,7 @@ impl BrowserTab {
     }
 
     async fn describe(&mut self, page: &Page) -> Outcome<PageDetail> {
+        leave_private_page(page).await?;
         let url = page.url();
 
         if url != BLANK && self.visited.last() != Some(&url) {
@@ -161,11 +167,47 @@ impl BrowserTab {
     }
 }
 
+fn check(address: &str) -> Outcome<()> {
+    match Url::parse(address) {
+        Ok(url) if is_public_page(&url) => Ok(()),
+        _ => Err(BrowserError::NotPublic { address: address.to_owned() }),
+    }
+}
+
+async fn leave_private_page(page: &Page) -> Outcome<()> {
+    let address = page.url();
+
+    if address == BLANK {
+        return Ok(());
+    }
+
+    if let Err(refused) = check(&address) {
+        page.goto(BLANK, None).await?;
+        return Err(refused);
+    }
+
+    Ok(())
+}
+
 async fn find(page: &Page, reference: &str) -> Outcome<Locator> {
     let element = page.get_by_ref(reference);
 
     match element.count().await? {
         0 => Err(BrowserError::NoElement { reference: reference.to_owned() }),
         _ => Ok(element),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_browser_opens_only_public_pages() {
+        for address in ["file:///etc/passwd", "http://169.254.169.254/", "http://localhost/", "nonsense"] {
+            assert!(matches!(check(address), Err(BrowserError::NotPublic { .. })), "{address}");
+        }
+
+        assert!(check("https://example.com/").is_ok());
     }
 }
