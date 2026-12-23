@@ -2226,6 +2226,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "parse_link_header"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ea268bbfa973f67b2ae358da61c30a2a311b56992643197521cd18315e82bcf1"
+dependencies = [
+ "http",
+]
+
+[[package]]
 name = "pastey"
 version = "0.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3746,6 +3755,33 @@ dependencies = [
  "thiserror",
  "utoipa",
  "uuid",
+]
+
+[[package]]
+name = "tanuki-sentry"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "garde",
+ "hex",
+ "hmac 0.13.0",
+ "include_dir",
+ "parse_link_header",
+ "reqwest",
+ "rust-embed",
+ "schemars 1.2.3",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "serde_with",
+ "sha2 0.11.3",
+ "sqlx",
+ "tanuki",
+ "thiserror",
+ "tokio",
+ "url",
+ "utoipa",
 ]
 
 [[package]]
