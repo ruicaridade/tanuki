@@ -18,7 +18,7 @@ fn parse(changes: &[(&str, &str)]) -> Result<WorkerSettings, SettingsError> {
 fn defaults_describe_a_local_bedrock_worker() {
     let settings = parse(&[]).unwrap();
 
-    assert_eq!(settings.harness, HarnessKind::PydanticAi);
+    assert_eq!(settings.harness, HarnessKind::Rig);
     assert_eq!(settings.workspace_dir, Path::new("workspaces"));
     assert_eq!(settings.placement.environment, EnvironmentKind::Local);
     assert_eq!(settings.endpoint(), "https://tanuki.example/plugins/bedrock");

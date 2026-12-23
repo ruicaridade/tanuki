@@ -1,12 +1,12 @@
 use std::ops::Deref;
 use std::sync::Arc;
 
-use axum::Json as JsonBody;
 use axum::body::Body;
 use axum::extract::rejection::{BytesRejection, PathRejection, QueryRejection};
 use axum::extract::{FromRequest, FromRequestParts, RawPathParams, Request};
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
+use axum::{Json as JsonBody, Router};
 use bytes::Bytes;
 use garde::Validate;
 use http_body_util::{BodyExt, Limited};
@@ -27,6 +27,10 @@ use crate::services::{Access, Bots, Identities};
 pub use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header};
 pub use utoipa_axum::router::OpenApiRouter;
 pub use utoipa_axum::routes;
+
+pub struct CoreRoutes(pub Router);
+
+pub struct LogoutPath(pub &'static str);
 
 #[derive(Clone, Debug, Serialize, ToSchema)]
 pub struct ErrorDetail {

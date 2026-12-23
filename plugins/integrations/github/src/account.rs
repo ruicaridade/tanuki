@@ -4,7 +4,7 @@ use secrecy::SecretString;
 use tanuki::plugin::integration::delivery_target;
 use tanuki::prelude::*;
 use tanuki::schema::permission::ArgumentRule;
-use tanuki::turn::{IssueToken, ResourceFact};
+use tanuki::turn::{ResourceFact, TokenIssuer};
 
 use crate::client::{Comment, GithubApi, TokenRequest};
 use crate::schema::{CommentInput, CommitChanges, CommitDetail};
@@ -60,17 +60,12 @@ impl GithubAccount {
     }
 
     pub async fn token(&self, access: TokenAccess) -> Result<SecretString> {
-        let repositories = self.connection.bot_settings.repositories.clone();
-        let request = TokenRequest { repositories, permissions: access.permissions() };
-        Ok(self.api.token(&self.connection, request).await?)
+        Ok(self.api.token(&self.connection, self.token_request(access)).await?)
     }
 
-    pub fn issue_token(self: &Arc<Self>, access: TokenAccess) -> IssueToken {
-        let account = self.clone();
-        Arc::new(move || {
-            let account = account.clone();
-            Box::pin(async move { account.token(access).await })
-        })
+    fn token_request(&self, access: TokenAccess) -> TokenRequest {
+        let repositories = self.connection.bot_settings.repositories.clone();
+        TokenRequest { repositories, permissions: access.permissions() }
     }
 
     pub async fn default_branch(&self, repository: String) -> Result<ResourceFact> {
@@ -87,6 +82,23 @@ impl GithubAccount {
     pub async fn comment(&self, comment: &CommentInput) -> Result<Comment> {
         let token = self.token(TokenAccess::Write).await?;
         Ok(self.api.comment(token, comment).await?)
+    }
+}
+
+pub struct GithubTokens {
+    pub account: Arc<GithubAccount>,
+    pub access: TokenAccess,
+}
+
+#[async_trait]
+impl TokenIssuer for GithubTokens {
+    async fn issue(&self) -> Result<SecretString> {
+        self.account.token(self.access).await
+    }
+
+    async fn forget(&self, refused: &SecretString) {
+        let GithubAccount { api, connection } = &*self.account;
+        api.forget(connection, &self.account.token_request(self.access), refused).await;
     }
 }
 

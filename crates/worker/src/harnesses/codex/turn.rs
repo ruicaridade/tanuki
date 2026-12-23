@@ -144,7 +144,7 @@ impl Follower<'_> {
         self.channel.send(Progress::UsageUpdated(usage)).await?;
         self.usage = self.usage + usage;
 
-        if self.usage.requests > u64::from(self.channel.assignment().request_limit) {
+        if self.usage.requests > u64::from(self.channel.assignment().request_limit.get()) {
             return Err(NativeError::RequestLimit.into());
         }
         Ok(())

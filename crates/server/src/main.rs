@@ -1,14 +1,24 @@
 use clap::{Parser, Subcommand};
 use tanuki_core::Tanuki;
 
+#[cfg(feature = "activity")]
+use tanuki_activity as _;
+#[cfg(feature = "dashboard")]
+use tanuki_dashboard as _;
 #[cfg(feature = "github")]
 use tanuki_github as _;
+#[cfg(feature = "google-drive")]
+use tanuki_google_drive as _;
 #[cfg(feature = "linear")]
 use tanuki_linear as _;
 #[cfg(feature = "memory")]
 use tanuki_memory as _;
+#[cfg(feature = "oidc")]
+use tanuki_oidc as _;
 #[cfg(feature = "sentry")]
 use tanuki_sentry as _;
+#[cfg(feature = "skill-packages")]
+use tanuki_skill_packages as _;
 #[cfg(feature = "slack")]
 use tanuki_slack as _;
 

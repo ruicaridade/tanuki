@@ -10,7 +10,7 @@ use crate::hooks::Schedule;
 use crate::models::{Bot, Subscription, User};
 use crate::schema::JsonObject;
 use crate::schema::access::{BotAccessLevel, BotGrantListItem};
-use crate::schema::bot::{BotCreate, BotPatch, BotProfilePatch};
+use crate::schema::bot::{BotCreate, BotMessageCreate, BotMessageDetail, BotPatch, BotProfilePatch};
 use crate::schema::connection::{
     BotConnectionDetail, BotConnectionUpdate, BotConnectionVersion, ConnectionCreate, ConnectionDetail,
     ConnectionListItem, ConnectionPatch, ConnectionTypeListItem, UnsealedConnection,
@@ -189,6 +189,18 @@ pub struct DeliveryCheck {
 #[async_trait]
 pub trait Deliveries: Send + Sync {
     async fn require(&self, check: DeliveryCheck) -> Result<JsonObject>;
+}
+
+#[async_trait]
+pub trait BotConversation: Send + Sync {
+    async fn send_message(
+        &self,
+        bot: &Bot,
+        message: BotMessageCreate,
+        user: &User,
+    ) -> Result<BotMessageDetail>;
+
+    async fn read_message(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<BotMessageDetail>;
 }
 
 #[async_trait]

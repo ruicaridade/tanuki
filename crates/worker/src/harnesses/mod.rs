@@ -2,7 +2,7 @@ pub mod claude;
 pub mod codex;
 pub mod native;
 #[cfg(feature = "bedrock")]
-pub mod pydantic_ai;
+pub mod rig;
 
 use async_trait::async_trait;
 use tanuki_protocol::{HarnessKind, HarnessResult, Placement, WorkspaceKind};

@@ -1,4 +1,5 @@
 use std::fs;
+use std::num::NonZeroUsize;
 use std::os::unix::fs::symlink;
 use std::sync::Arc;
 use std::time::Duration;
@@ -15,7 +16,13 @@ use crate::fakes::assignment;
 const PATIENCE: Duration = Duration::from_secs(5);
 
 fn request(operation: FileOperation, path: &str, replace: bool) -> FileRequest {
-    FileRequest { identifier: Uuid::now_v7(), operation, path: path.to_owned(), limit: 10, replace }
+    FileRequest {
+        identifier: Uuid::now_v7(),
+        operation,
+        path: path.to_owned(),
+        limit: NonZeroUsize::new(10).unwrap(),
+        replace,
+    }
 }
 
 async fn outcomes(core: &FakeCore, requests: Vec<FileRequest>) -> Vec<Option<String>> {

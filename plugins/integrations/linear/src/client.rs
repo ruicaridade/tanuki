@@ -12,7 +12,7 @@ use sha2::{Digest, Sha256};
 use tanuki::clock::utc_now;
 use tanuki::failures::WriteOutcome;
 use tanuki::prelude::*;
-use tanuki::turn::IssueToken;
+use tanuki::turn::TokenIssuer;
 use tokio::sync::Mutex;
 
 use crate::Linear;
@@ -192,13 +192,6 @@ impl LinearAccess {
         Self { client, app }
     }
 
-    pub fn issue_token(self: Arc<Self>) -> IssueToken {
-        Arc::new(move || {
-            let access = self.clone();
-            Box::pin(async move { Ok(access.client.token(&access.app).await?) })
-        })
-    }
-
     pub async fn execute<T: DeserializeOwned>(&self, document: &str, variables: Value) -> Answer<T> {
         let response = self.post(&json!({ "query": document, "variables": variables })).await?;
         let status = response.status();
@@ -232,7 +225,7 @@ impl LinearAccess {
             return Ok(response);
         }
 
-        self.client.forget(&self.app, &token).await;
+        self.forget(&token).await;
         self.send(request, &self.client.token(&self.app).await?).await
     }
 
@@ -241,5 +234,16 @@ impl LinearAccess {
         let sent =
             http.post(&endpoints.graphql).bearer_auth(token.expose_secret()).json(request).send().await;
         sent.map_err(|error| LinearError::unanswered(&error))
+    }
+}
+
+#[async_trait]
+impl TokenIssuer for LinearAccess {
+    async fn issue(&self) -> Result<SecretString> {
+        Ok(self.client.token(&self.app).await?)
+    }
+
+    async fn forget(&self, refused: &SecretString) {
+        self.client.forget(&self.app, refused).await;
     }
 }

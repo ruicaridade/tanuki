@@ -29,6 +29,10 @@ pub trait Failure: StandardError + Send + Sync + 'static {
     fn unwritten(&self) -> bool {
         false
     }
+
+    fn internal(&self) -> bool {
+        false
+    }
 }
 
 pub struct Error(Box<dyn Failure>);
@@ -48,6 +52,10 @@ impl Error {
 
     pub fn unwritten(&self) -> bool {
         self.0.unwritten()
+    }
+
+    pub fn internal(&self) -> bool {
+        self.0.internal()
     }
 
     pub fn is<F: Failure>(&self) -> bool {
@@ -124,6 +132,10 @@ impl Failure for Unexpected {
     fn name(&self) -> &'static str {
         "Unexpected"
     }
+
+    fn internal(&self) -> bool {
+        true
+    }
 }
 
 macro_rules! foreign {
@@ -132,6 +144,10 @@ macro_rules! foreign {
             impl Failure for $kind {
                 fn name(&self) -> &'static str {
                     $name
+                }
+
+                fn internal(&self) -> bool {
+                    true
                 }
             }
         )*

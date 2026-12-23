@@ -56,7 +56,7 @@ pub fn expand(item: DeriveInput) -> syn::Result<TokenStream> {
     let ident = &item.ident;
     let shared = Traits::default().read(&item.attrs)?;
 
-    let (names, statuses, permanents, unwrittens, sources) = match &item.data {
+    let (names, statuses, permanents, unwrittens, sources, internals) = match &item.data {
         Data::Struct(_) => {
             let name = shared.name_for(ident);
             let status = shared.status_or_none();
@@ -72,7 +72,7 @@ pub fn expand(item: DeriveInput) -> syn::Result<TokenStream> {
             });
         }
         Data::Enum(data) => {
-            let mut arms = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
+            let mut arms = (Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new());
 
             for variant in &data.variants {
                 let traits = shared.clone().read(&variant.attrs)?;
@@ -91,6 +91,7 @@ pub fn expand(item: DeriveInput) -> syn::Result<TokenStream> {
                     arms.2.push(quote!(Self::#name(inner) => ::tanuki::error::Failure::permanent(inner)));
                     arms.3.push(quote!(Self::#name(inner) => ::tanuki::error::Failure::unwritten(inner)));
                     arms.4.push(quote!(Self::#name(inner) => ::tanuki::error::Failure::headers(inner)));
+                    arms.5.push(quote!(Self::#name(inner) => ::tanuki::error::Failure::internal(inner)));
                     continue;
                 }
 
@@ -103,6 +104,7 @@ pub fn expand(item: DeriveInput) -> syn::Result<TokenStream> {
                 arms.2.push(quote!(Self::#name { .. } => #permanent));
                 arms.3.push(quote!(Self::#name { .. } => #unwritten));
                 arms.4.push(quote!(Self::#name { .. } => Vec::new()));
+                arms.5.push(quote!(Self::#name { .. } => false));
             }
 
             arms
@@ -117,6 +119,7 @@ pub fn expand(item: DeriveInput) -> syn::Result<TokenStream> {
             fn permanent(&self) -> bool { match self { #(#permanents,)* } }
             fn unwritten(&self) -> bool { match self { #(#unwrittens,)* } }
             fn headers(&self) -> Vec<(&'static str, String)> { match self { #(#sources,)* } }
+            fn internal(&self) -> bool { match self { #(#internals,)* } }
         }
     })
 }

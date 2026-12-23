@@ -24,6 +24,7 @@ hex.workspace = true
 http-body-util.workspace = true
 include_dir.workspace = true
 inventory.workspace = true
+jsonwebtoken.workspace = true
 minijinja.workspace = true
 opentelemetry.workspace = true
 opentelemetry_sdk.workspace = true

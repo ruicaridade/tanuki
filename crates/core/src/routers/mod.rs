@@ -1,6 +1,10 @@
 mod bots;
 mod connections;
 mod controls;
+mod events;
+mod health;
+mod mcp;
+mod messages;
 mod skills;
 mod subscriptions;
 mod users;
@@ -12,6 +16,10 @@ pub fn router() -> OpenApiRouter {
         .merge(bots::router())
         .merge(connections::router())
         .merge(controls::router())
+        .merge(events::router())
+        .merge(health::router())
+        .merge(mcp::router())
+        .merge(messages::router())
         .merge(skills::router())
         .merge(subscriptions::router())
         .merge(users::router())
