@@ -1,8 +1,10 @@
 use std::collections::HashMap;
 
-use genai_prices::{PriceRequest, Usage, calculate};
+use genai_prices::{Calculator, PriceRequest, Usage, calculate};
 use rust_decimal::Decimal;
 use tanuki_protocol::TurnUsage;
+
+use super::ChatModel;
 
 const PROVIDER: &str = "aws";
 
@@ -36,12 +38,20 @@ impl Pricing {
         Self { per_million: per_million.into_iter().collect() }
     }
 
-    pub fn cost(&self, model: &str, usage: &TurnUsage) -> Option<Decimal> {
-        match self.per_million.get(model) {
-            Some(price) => Some(price.cost(usage)),
-            None => catalogued(model, usage),
+    pub fn cost(&self, model: &ChatModel, usage: &TurnUsage) -> Option<Decimal> {
+        if let Some(price) = self.per_million.get(&model.id) {
+            return Some(price.cost(usage));
         }
+
+        catalogued(&model.id, usage).or_else(|| catalogued(model.priced_like.as_deref()?, usage))
     }
+}
+
+pub fn context_window(model: &str) -> Option<u32> {
+    let provider = Calculator::bundled().providers().find(|provider| provider.id() == PROVIDER)?;
+    let listed = provider.models().find(|listed| listed.id() == model)?;
+
+    listed.context_window()?.try_into().ok()
 }
 
 fn catalogued(model: &str, usage: &TurnUsage) -> Option<Decimal> {

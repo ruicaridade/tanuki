@@ -63,3 +63,8 @@ contains "name: theirs" --set existingSecret=mine,postgresql.existingSecret=thei
 
 lacks "port: 7435" --show-only templates/service.yaml
 contains "containerPort: 7435" --show-only templates/deployment.yaml
+
+workers=(--show-only templates/workers.yaml --set-json "$worker")
+contains 'command: ["tanuki-worker"]' "${workers[@]}"
+contains 'command: ["my-worker"]' "${workers[@]}" --set 'workers[0].command={my-worker}'
+contains "key: dedicated" "${workers[@]}" --set 'workers[0].tolerations[0].key=dedicated'

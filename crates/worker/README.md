@@ -144,6 +144,16 @@ async fn main() -> tanuki_worker::Result<()> {
 
 Cancel `Shutdown::draining` to finish the current turn and stop, or `Shutdown::stopping` to interrupt it. The worker checks its harness and placement before it claims anything. For another model provider, implement `Models` and return a `ChatModel` around any [Rig](https://github.com/0xPlaygrounds/rig) completion model.
 
+### Models that are too new
+
+The worker reads a model's context window, its limits and its price from the catalogues of [Rig](https://github.com/0xPlaygrounds/rig) and [genai-prices](https://github.com/pydantic/genai-prices). A new model is often missing from them. Name a similar one with `like`, and the worker uses its facts, and its price until the catalogue has one:
+
+```rust
+BedrockChoice::new("example.model-v2", ReasoningStyle::Reasoning).like("example.model-v1")
+```
+
+`with_efforts` changes the effort a model gets for fast and deep thinking, `medium` and `xhigh` by default. A model that neither catalogue knows is treated as having a context window of 200,000 tokens.
+
 ## Conversations and recovery
 
 The `pydantic-ai` harness drives Rig's `AgentRun` and stores conversations as Rig messages. A checkpoint holds those messages and the harness's own counters, never the `AgentRun` itself, because Rig only reads a run saved by the same run format. The harness rebuilds the run from the messages instead, so a turn survives a worker upgrade.

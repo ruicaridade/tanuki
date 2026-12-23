@@ -82,11 +82,12 @@ impl RigHarness {
         };
 
         let (mut turn, spent) = open(channel)?;
+        let model = self.models.select(&job.model, job.thinking);
         let kit = Arc::new(Kit {
             job: job.clone(),
-            model: self.models.select(&job.model, job.thinking),
+            ledger: Arc::new(Ledger::new(channel.clone(), model.clone(), self.pricing.clone(), spent)),
+            model,
             instructions: complete(instructions, channel, &skills),
-            ledger: Arc::new(Ledger::new(channel.clone(), self.pricing.clone(), spent)),
             managed,
             workspace,
             skills,

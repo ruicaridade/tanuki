@@ -33,6 +33,19 @@ Tanuki::from_env()?
     .await
 ```
 
+The dashboard and the bots show a model by its ID unless you describe it. Pass a [`ModelChoice`](../../../crates/tanuki/src/plugin/catalog.rs) with a name, a summary and what it's best for to `describe`. Set `deprecated` on a model that only existing bots should keep.
+
+```rust
+RemoteHarness::new(RuntimeSettings::new(HarnessKind::Rig, workers))?.describe([ModelChoice {
+    model_id: "anthropic.claude-sonnet".to_owned(),
+    name: "Claude Sonnet".to_owned(),
+    summary: "Good with tools and quick to answer.".to_owned(),
+    best_for: "Most bots.".to_owned(),
+    alternatives: Vec::new(),
+    deprecated: false,
+}])?
+```
+
 Each harness registered this way gets its own budget of 256 MiB. To share or change it, create a `TransferBudget` and pass a clone to each `RemoteHarness::with_budget`.
 
 In code the harness is `Rig`, `Claude` or `Codex`; `Rig` is stored and sent as `pydantic-ai`. See the [worker](../../../crates/worker/README.md) for the matching worker commands.

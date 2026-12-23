@@ -15,6 +15,7 @@ base64.workspace = true
 bytes.workspace = true
 chrono.workspace = true
 garde.workspace = true
+indexmap.workspace = true
 rand.workspace = true
 secrecy.workspace = true
 serde.workspace = true

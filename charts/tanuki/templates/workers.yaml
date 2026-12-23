@@ -49,7 +49,7 @@ spec:
       containers:
         - name: worker
           image: {{ required "worker image is required" $worker.image | quote }}
-          command: [tanuki-worker]
+          command: {{ $worker.command | default (list "tanuki-worker") | toJson }}
           securityContext:
             {{- toYaml $.Values.securityContext | nindent 12 }}
           env:
@@ -98,4 +98,16 @@ spec:
           {{- else }}
           {{- fail "native harnesses require a dedicated claimName" }}
           {{- end }}
+      {{- with $worker.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $worker.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $worker.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
 {{- end }}

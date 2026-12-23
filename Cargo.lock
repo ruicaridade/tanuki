@@ -6457,6 +6457,7 @@ dependencies = [
  "bytes",
  "chrono",
  "garde",
+ "indexmap 2.15.0",
  "rand 0.10.5",
  "secrecy",
  "serde",

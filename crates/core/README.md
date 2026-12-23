@@ -15,6 +15,8 @@ async fn main() -> tanuki::Result {
 }
 ```
 
+The dashboard's pages are built with Node.js before Cargo embeds them, so a Git dependency on Tanuki has none. To serve the dashboard from your own binary, check Tanuki out at a fixed commit, depend on its crates by `path` and run `npm ci --ignore-scripts` and `npm run build` in `plugins/interfaces/dashboard/web` before `cargo build`. Tanuki's repository uses SHA-256 hashes, so Git can't add it as a submodule to a SHA-1 repository.
+
 `plugin` registers a plugin, `skills` adds a folder of skills for every bot and `migrate` brings the database up to date instead of starting the server. The [plugin guide](../../plugins/README.md) shows how to write a plugin and set up its crate. Register [third-party MCP integrations](../../plugins/README.md#third-party-mcp-integrations) through `TANUKI_MCP_SERVERS` and grant each bot the tools it needs.
 
 Each [release](https://github.com/ruicaridade/tanuki/releases) has the `tanuki` and `tanuki-worker` binaries for Linux x64. Check a download against its checksum and the record of the workflow that built it:
