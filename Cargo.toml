@@ -20,6 +20,7 @@ tanuki = { path = "crates/tanuki" }
 tanuki-core = { path = "crates/core" }
 tanuki-macros = { path = "crates/macros" }
 tanuki-memory = { path = "plugins/capabilities/memory" }
+tanuki-outcomes = { path = "plugins/automation/outcomes" }
 tanuki-protocol = { path = "crates/protocol" }
 tanuki-testing = { path = "crates/testing" }
 

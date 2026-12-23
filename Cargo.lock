@@ -3321,6 +3321,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-outcomes"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "garde",
+ "sqlx",
+ "tanuki",
+ "thiserror",
+ "utoipa",
+]
+
+[[package]]
 name = "tanuki-protocol"
 version = "0.1.0"
 dependencies = [

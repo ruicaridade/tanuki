@@ -1,6 +1,6 @@
 # Outcomes
 
-Enable the optional `outcomes` plugin and apply the database migration. A bot can call three tools.
+Enable the optional `outcomes` plugin and run `tanuki migrate`. A bot can call three tools.
 
 - `track_outcome` links a subject and expectation to the current turn. For example, track whether a particular pull request merges. The optional `evaluate_after` is a timestamp for review. Set up a separate schedule if a check should run automatically.
 - `record_outcome` appends a result, observation and optional evidence to an expectation. Use `pending`, `unknown`, `succeeded` or `failed`. The source identifies the model turn.
