@@ -1,0 +1,151 @@
+use std::time::Duration;
+
+use serde_json::Value;
+use sqlx::types::Json;
+use sqlx::{query_as, query_scalar};
+use tanuki::axum::body::Body;
+use tanuki::axum::extract::Request;
+use tanuki::axum::http::StatusCode;
+use tanuki::prelude::*;
+use tanuki::protocol::{HarnessResult, TurnUsage};
+use tanuki::schema::bot::{BotConfig, BotCreate};
+use tanuki::schema::subscription::{SubscriptionCreate, SubscriptionFilter};
+use tanuki::services::{Access, Author, Bots, Identities, Subscriptions};
+use tanuki::turn::HarnessTurn;
+use tanuki_core::engine::Shutdown;
+use tanuki_core::{Running, Tanuki};
+use tower::ServiceExt;
+
+use crate::{Database, scope, settings};
+
+pub const ADMIN: &str = "admin@example.org";
+
+const MODEL: &str = "scripted:model";
+const PATIENCE: Duration = Duration::from_secs(30);
+
+#[derive(Debug, thiserror::Error, Failure)]
+#[error("the script failed this turn")]
+#[failure(permanent)]
+struct ScriptedFailure;
+
+#[plugin("scripted", roles(Runtime))]
+#[derive(Clone, Copy)]
+struct ScriptedRuntime {
+    answer: fn(&str) -> Option<String>,
+}
+
+impl Load for ScriptedRuntime {
+    fn load() -> Result<Self> {
+        Ok(Self { answer: echo })
+    }
+}
+
+impl Plugin for ScriptedRuntime {}
+
+#[async_trait]
+impl Runtime for ScriptedRuntime {
+    fn models(&self) -> Vec<ModelChoice> {
+        vec![ModelChoice {
+            model_id: "model".to_owned(),
+            name: "Scripted".to_owned(),
+            summary: String::new(),
+            best_for: String::new(),
+            alternatives: Vec::new(),
+            deprecated: false,
+        }]
+    }
+
+    async fn dispatch(&self, turn: &HarnessTurn) -> Result<HarnessResult> {
+        let output = (self.answer)(&turn.text).ok_or(ScriptedFailure)?;
+        let usage = TurnUsage { requests: 1, ..TurnUsage::default() };
+        Ok(HarnessResult { output, usage, messages: Vec::new(), state: Value::Null })
+    }
+}
+
+pub fn echo(text: &str) -> Option<String> {
+    Some(format!("You said: {text}"))
+}
+
+pub struct Rehearsal {
+    pub running: Running,
+    started: Uuid,
+}
+
+impl Rehearsal {
+    pub async fn start(answer: fn(&str) -> Option<String>, assemble: impl Fn(Tanuki) -> Tanuki) -> Self {
+        let database = Database::create().await;
+        let tanuki = || {
+            let mut settings = settings(&database.url);
+            settings.admin_emails = vec![ADMIN.to_owned()];
+            settings.default_model_id = Some(MODEL.to_owned());
+            settings.secret_key = Some("rehearsal".into());
+            assemble(Tanuki::new(settings).unwrap().plugin(ScriptedRuntime { answer }))
+        };
+
+        tanuki().migrate().await.unwrap();
+        let running = tanuki().start().await.unwrap();
+        Self { running, started: Uuid::now_v7() }
+    }
+
+    pub async fn add_bot(&self, name: &str) -> Bot {
+        let scope = scope(&self.running);
+        let owner = scope.get::<dyn Identities>().await.unwrap().ensure_user(ADMIN).await.unwrap();
+        let draft = BotCreate {
+            name: name.parse().unwrap(),
+            display_name: None,
+            description: "Rehearses a plugin".parse().unwrap(),
+            soul: "Be brief.".parse().unwrap(),
+            model_id: None,
+            tools: Vec::new(),
+            config: BotConfig::default(),
+            avatar: None,
+        };
+
+        let bot = scope.get::<dyn Bots>().await.unwrap().create(draft).await.unwrap();
+        scope.get::<dyn Access>().await.unwrap().grant_owner(&bot, owner.id).await.unwrap();
+        scope.db().commit().await.unwrap();
+        bot
+    }
+
+    pub async fn subscribe(&self, bot: &Bot, event: &Kind) {
+        let draft = SubscriptionCreate {
+            event_type: event.name.parse().unwrap(),
+            filter: SubscriptionFilter::default(),
+            instruction: None,
+            delivery: TurnDelivery::Origin,
+            expires_at: None,
+        };
+
+        let scope = scope(&self.running);
+        let subscriptions = scope.get::<dyn Subscriptions>().await.unwrap();
+        subscriptions.subscribe(bot, draft, &Author::system("rehearsal")).await.unwrap();
+        scope.db().commit().await.unwrap();
+    }
+
+    pub async fn deliver(&self, request: Request<Body>) -> StatusCode {
+        self.running.router.clone().oneshot(request).await.unwrap().status()
+    }
+
+    pub async fn settle(&self) -> Vec<Occurrence> {
+        let settled = tokio::time::timeout(PATIENCE, async {
+            while self.busy().await {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        });
+        settled.await.expect("a hook is still running or waiting to retry");
+
+        let find = "SELECT type, payload FROM events WHERE id > $1 ORDER BY id";
+        let found: Vec<(String, Json<_>)> =
+            query_as(find).bind(self.started).fetch_all(scope(&self.running).db()).await.unwrap();
+        found.into_iter().map(|(kind, Json(body))| self.running.log().parse(&kind, body).unwrap()).collect()
+    }
+
+    pub async fn stop(self) {
+        self.running.stop(Shutdown::Drained).await;
+    }
+
+    async fn busy(&self) -> bool {
+        let find = "SELECT EXISTS (SELECT 1 FROM event_reactions WHERE event_id > $1 AND failure_id IS NULL)";
+        query_scalar(find).bind(self.started).fetch_one(scope(&self.running).db()).await.unwrap()
+    }
+}

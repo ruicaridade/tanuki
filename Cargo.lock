@@ -5832,12 +5832,16 @@ dependencies = [
 name = "tanuki-testing"
 version = "0.1.0"
 dependencies = [
+ "garde",
  "serde_json",
  "sqlx",
  "tanuki",
  "tanuki-core",
+ "thiserror",
  "tokio",
+ "tower",
  "url",
+ "utoipa",
  "uuid",
 ]
 

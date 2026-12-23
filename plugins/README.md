@@ -86,11 +86,11 @@ Copy the bundled plugin closest to yours.
 | --- | --- |
 | Tools, storage and a dashboard page | [Memory](capabilities/memory) |
 | A connected service | [Datadog](integrations/datadog) |
-| A chat service or anything that replies | [Slack](integrations/slack) |
+| A chat service or anything that replies | The [pager example](../crates/testing/examples/pager.rs), then [Slack](integrations/slack) |
 
 ## Setting up the crate
 
-1. Create `plugins/<category>/<name>` with a `Cargo.toml` like [Memory's](capabilities/memory/Cargo.toml). The crate is named `tanuki-<name>`. The workspace picks it up.
+1. Create `plugins/<category>/<name>` with a `Cargo.toml` like [Memory's](capabilities/memory/Cargo.toml). The crate is named `tanuki-<name>`. The workspace picks it up. `#[schema]` needs `garde` and `utoipa` listed next to `tanuki`.
 2. Add it to `crates/server/Cargo.toml` as a feature and to its `main.rs`, so the default binary links it.
 3. Keep one file per concern: `schema.rs`, `events.rs`, `errors.rs`, `models.rs`, `queries.rs`, `service.rs`, `tools.rs`, `routes.rs`. Leave out what you don't need. `lib.rs` holds the plugin itself and reads as its summary.
 4. Put templates in `prompts/`, skills in `skills/<name>/`, dashboard pages in `dashboard/` and SQL in `migrations/`.
@@ -108,6 +108,15 @@ async fn main() -> tanuki::Result {
 ```
 
 Plugins listed in `TANUKI_PLUGINS` load by name. Pass one that needs configuration in code to `Tanuki::plugin`. Plugin crates run with Core's privileges, including its database and secrets, so link only code you trust.
+
+## Trying it out
+
+[`Rehearsal`](../crates/testing/src/rehearsal.rs) starts Core in one process with a new database, a scripted model and an admin. The [pager example](../crates/testing/examples/pager.rs) is a complete chat plugin that uses it to show an answered, a failed and a refused message:
+
+```sh
+TANUKI_TEST_DATABASE_URL=postgres://tanuki:tanuki@127.0.0.1:5432/postgres \
+  cargo run -p tanuki-testing --example pager
+```
 
 ## Dependencies
 
