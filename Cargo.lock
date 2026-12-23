@@ -6021,6 +6021,7 @@ dependencies = [
  "inventory",
  "jsonwebtoken 12.0.0",
  "minijinja",
+ "moka",
  "opentelemetry",
  "opentelemetry_sdk",
  "regex",
