@@ -2,6 +2,8 @@ mod errors;
 mod routes;
 mod schema;
 mod settings;
+#[cfg(test)]
+mod tests;
 mod verifier;
 
 use tanuki::axum::http::request::Parts;

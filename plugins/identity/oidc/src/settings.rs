@@ -4,6 +4,7 @@ use garde::Validate;
 use serde::de::Error;
 use serde::{Deserialize, Deserializer};
 use tanuki::text;
+use url::{Host, Url};
 
 text!(pub IssuerAddress(1..=500, trim));
 text!(pub Audience(1..=200, trim));
@@ -13,12 +14,15 @@ text!(pub ClientId(1..=200, trim));
 #[derive(Clone, Deserialize, Validate)]
 #[garde(allow_unvalidated)]
 pub struct OidcSettings {
+    #[garde(custom(trusted_issuer))]
     pub issuer: IssuerAddress,
     pub audience: Audience,
     #[serde(default)]
     pub browser_client_id: Option<ClientId>,
     #[serde(default = "OidcSettings::email_claim")]
     pub email_claim: ClaimName,
+    #[serde(default)]
+    pub trust_unverified_emails: bool,
     #[serde(default = "OidcSettings::hour", deserialize_with = "seconds")]
     pub discovery_cache_ttl: Duration,
     #[serde(default = "OidcSettings::hour", deserialize_with = "seconds")]
@@ -65,6 +69,36 @@ impl OidcSettings {
 
     fn request_timeout() -> Duration {
         Duration::from_secs(5)
+    }
+}
+
+pub fn is_private(address: &Url) -> bool {
+    address.scheme() == "https"
+        || address.scheme() == "http"
+            && match address.host() {
+                Some(Host::Domain(name)) => name == "localhost",
+                Some(Host::Ipv4(address)) => address.is_loopback(),
+                Some(Host::Ipv6(address)) => address.is_loopback(),
+                None => false,
+            }
+}
+
+fn trusted_issuer(issuer: &IssuerAddress, (): &()) -> garde::Result {
+    let address = Url::parse(issuer.as_str()).map_err(|_| garde::Error::new("the issuer isn't a URL"))?;
+
+    if !is_private(&address) {
+        return Err(garde::Error::new("the issuer must use https; only a loopback address may use http"));
+    }
+
+    let bare = address.username().is_empty()
+        && address.password().is_none()
+        && address.query().is_none()
+        && address.fragment().is_none();
+
+    if bare {
+        Ok(())
+    } else {
+        Err(garde::Error::new("the issuer can't carry credentials, a query or a fragment"))
     }
 }
 
