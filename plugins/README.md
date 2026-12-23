@@ -8,7 +8,7 @@ Each plugin is a crate in `plugins/<category>/<name>`. Enable the ones you want 
 | `interfaces` | [Activity](interfaces/activity/README.md), [Agent access](interfaces/agent_access/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
 | `automation` | [Maintenance](automation/maintenance/README.md), [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
 | `capabilities` | [Browser](capabilities/browser/README.md), [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
-| `integrations` | [Datadog](integrations/datadog/README.md), [GitHub](integrations/github/README.md), [Google Drive](integrations/google_drive/README.md), [Linear](integrations/linear/README.md), [Sentry](integrations/sentry/README.md), [Slack](integrations/slack/README.md), [Telegram](integrations/telegram/README.md) |
+| `integrations` | [Datadog](integrations/datadog/README.md), [GitHub](integrations/github/README.md), [Google Drive](integrations/google_drive/README.md), [iMessage](integrations/imessage/README.md), [Linear](integrations/linear/README.md), [Sentry](integrations/sentry/README.md), [Slack](integrations/slack/README.md), [Telegram](integrations/telegram/README.md) |
 | `identity` | [Cloudflare Access](identity/cloudflare_access/README.md), [OpenID Connect](identity/oidc/README.md) |
 | `infrastructure` | [Archive](infrastructure/archive/README.md), [Code Interpreter](infrastructure/code_interpreter/README.md) |
 
@@ -245,6 +245,7 @@ A hook that runs without emitting anything leaves no event. While a hook is stil
 - **One bot per account.** A connection can be assigned to several bots. When the service allows one receiver per token, refuse the second in a hook on `BotConnectionAssigned`.
 - **People.** Return a `VerifiedIdentity` from `initiator` only when the service vouches for the email address. Otherwise let people link their account from the dashboard. `SecretSeal::seal` makes the link's code, and `open` with a maximum age refuses an old one.
 - **Visibility.** `memory_actor_id` says who may recall a message later. When a public room becomes private, emit an event that is `VisibilityNarrowed`. It names the prefix that the room's conversation keys share and the actor they now belong to, and plugins that store history move it. Core remembers the prefix, so a message still marked public is treated as private. A plugin that stores its own records by visibility takes `Dep<dyn Visibility>` and calls `settle_actor` before each write, which returns the actor to store. Its hook on `dyn VisibilityNarrowed` calls `narrow` first and then moves the rows it already has. Follow [Memory](capabilities/memory/src/lib.rs).
+- **Long messages.** `tanuki::chat::split_message` cuts a reply to the service's limit, at line ends where it can.
 - **Repeats.** Give each event a key built from the service's message ID.
 - **Exposure.** Add the plugin to `ingress.eventPlugins` in the Helm chart. Other public addresses go in `ingress.publicPaths`.
 

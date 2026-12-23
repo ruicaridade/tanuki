@@ -4,6 +4,7 @@ use reqwest::Client;
 use reqwest::redirect::Policy;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
+use tanuki::chat::split_message;
 use tanuki::failures::{WriteError, WriteOutcome};
 use tanuki::prelude::*;
 use url::Url;
@@ -79,7 +80,7 @@ impl TelegramApi {
     ) -> Result<i64> {
         let mut last = None;
 
-        for part in split(text) {
+        for part in split_message(text, PLAIN_LIMIT) {
             let reply_to = reply_to.filter(|_| last.is_none());
             let message = addressed(place, reply_to, json!({ "text": part }));
 
@@ -127,25 +128,4 @@ fn addressed(place: &Place, reply_to: Option<i64>, mut body: Value) -> Value {
     }
 
     body
-}
-
-fn split(text: &str) -> Vec<&str> {
-    let mut parts = Vec::new();
-    let mut rest = text.trim();
-
-    while !rest.is_empty() {
-        let mut units = 0;
-        let fits = rest.char_indices().find(|(_, character)| {
-            units += character.len_utf16();
-            units > PLAIN_LIMIT
-        });
-        let cut = fits.map_or(rest.len(), |(end, _)| {
-            rest[..end].rfind('\n').or_else(|| rest[..end].rfind(' ')).filter(|cut| *cut > 0).unwrap_or(end)
-        });
-
-        parts.push(rest[..cut].trim_end());
-        rest = rest[cut..].trim_start();
-    }
-
-    parts
 }

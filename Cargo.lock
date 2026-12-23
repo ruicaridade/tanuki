@@ -6365,6 +6365,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-imessage"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "garde",
+ "hex",
+ "hmac 0.13.0",
+ "include_dir",
+ "rand 0.10.5",
+ "regex",
+ "reqwest",
+ "schemars 1.2.3",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "tanuki",
+ "thiserror",
+ "url",
+ "utoipa",
+]
+
+[[package]]
 name = "tanuki-linear"
 version = "0.1.0"
 dependencies = [
@@ -6575,6 +6601,7 @@ dependencies = [
  "tanuki-datadog",
  "tanuki-github",
  "tanuki-google-drive",
+ "tanuki-imessage",
  "tanuki-linear",
  "tanuki-maintenance",
  "tanuki-memory",
