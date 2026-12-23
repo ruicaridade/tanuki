@@ -7,6 +7,18 @@ use tanuki_protocol::TurnUsage;
 pub enum Incoming {
     Assistant {
         message: AssistantMessage,
+        #[serde(default)]
+        parent_tool_use_id: Option<String>,
+    },
+    User {
+        message: UserMessage,
+        #[serde(default)]
+        parent_tool_use_id: Option<String>,
+    },
+    StreamEvent {
+        event: StreamEvent,
+        #[serde(default)]
+        parent_tool_use_id: Option<String>,
     },
     Result(ResultMessage),
     ControlRequest {
@@ -30,14 +42,60 @@ pub struct AssistantMessage {
 
 impl AssistantMessage {
     pub fn tool_calls(&self) -> u64 {
-        self.content.iter().filter(|block| matches!(block, Block::ToolUse)).count() as u64
+        self.content.iter().filter(|block| matches!(block, Block::ToolUse { .. })).count() as u64
     }
 }
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum Block {
-    ToolUse,
+    ToolUse {
+        #[serde(default)]
+        id: String,
+        #[serde(default)]
+        name: String,
+        #[serde(default)]
+        input: Value,
+    },
+    ToolResult {
+        #[serde(default)]
+        tool_use_id: String,
+        #[serde(default)]
+        is_error: Option<bool>,
+    },
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct UserMessage {
+    #[serde(default)]
+    content: Value,
+}
+
+impl UserMessage {
+    pub fn blocks(self) -> Vec<Block> {
+        serde_json::from_value(self.content).unwrap_or_default()
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum StreamEvent {
+    ContentBlockStart,
+    ContentBlockDelta {
+        delta: Delta,
+    },
+    #[serde(other)]
+    Other,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Delta {
+    TextDelta {
+        text: String,
+    },
     #[serde(other)]
     Other,
 }
@@ -52,6 +110,15 @@ pub struct ResultMessage {
     pub usage: Option<Counts>,
     #[serde(default)]
     pub structured_output: Value,
+}
+
+impl ResultMessage {
+    pub fn answers_nothing(&self) -> bool {
+        !self.is_error
+            && self.num_turns == 0
+            && self.structured_output.is_null()
+            && self.result.as_deref().is_none_or(str::is_empty)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize)]

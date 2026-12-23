@@ -1,5 +1,7 @@
 use chrono::{DateTime, Utc};
+use sqlx::types::Json;
 use tanuki::prelude::*;
+use tanuki::protocol::{ActivityEntry, TurnActivity};
 
 use crate::events::{ThreadCreated, ThreadStatusChanged, ThreadUpdated};
 use crate::marker::without_marker;
@@ -56,6 +58,8 @@ pub struct ThreadMessage {
     pub text: String,
     pub outcome: Option<String>,
     pub reply: Option<String>,
+    pub stopped: bool,
+    pub activity: Option<Json<TurnActivity>>,
 }
 
 impl ThreadMessage {
@@ -66,6 +70,15 @@ impl ThreadMessage {
             text: self.text,
             outcome: self.outcome,
             reply: self.reply.map(without_marker),
+            stopped: self.stopped,
+            activity: self.activity.map(|activity| activity.0.entries.into_iter().map(readable).collect()),
         }
+    }
+}
+
+fn readable(entry: ActivityEntry) -> ActivityEntry {
+    match entry {
+        ActivityEntry::Text { id, text } => ActivityEntry::Text { id, text: without_marker(text) },
+        tool @ ActivityEntry::Tool { .. } => tool,
     }
 }

@@ -1,5 +1,6 @@
 use chrono::{DateTime, Utc};
 use tanuki::prelude::*;
+use tanuki::protocol::ActivityEntry;
 use tanuki::schema::bot::{BotMessageStatus, BotMessageText, BotSessionId};
 use tanuki::text;
 
@@ -59,6 +60,21 @@ pub struct ReplyQuery {
     pub bot: String,
     #[schemars(description = "The message_id that message_bot returned")]
     pub message_id: Uuid,
+    #[serde(default = "wait")]
+    #[schemars(description = "Set it to false to get the answer or the progress so far at once")]
+    pub wait: bool,
+}
+
+const fn wait() -> bool {
+    true
+}
+
+#[schema]
+pub struct StopRequest {
+    #[schemars(description = "The bot the message went to")]
+    pub bot: String,
+    #[schemars(description = "The message_id that message_bot returned")]
+    pub message_id: Uuid,
 }
 
 #[schema]
@@ -73,6 +89,8 @@ pub struct AgentReply {
     pub approval_page: Option<String>,
     #[schemars(description = "What decide_approval can answer")]
     pub approvals: Vec<AgentApproval>,
+    #[schemars(description = "What the bot has said and done so far, when read_reply doesn't wait")]
+    pub progress: Option<Vec<ActivityEntry>>,
 }
 
 #[schema]

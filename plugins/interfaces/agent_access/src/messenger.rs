@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
+use tanuki::protocol::ActivityEntry;
 use tanuki::schema::bot::{BotMessageCreate, BotMessageDetail, BotMessageStatus};
 use tanuki::schema::control::ApprovalDetail;
 use tanuki::services::{Access, Approvals, BotConversation, Bots};
@@ -11,6 +12,7 @@ use crate::errors::TokenError;
 use crate::queries;
 use crate::schema::{
     AgentApproval, AgentDecision, AgentMessage, AgentReply, ReachableBot, ReachableBots, ReplyQuery,
+    StopRequest,
 };
 use crate::tokens::AgentIdentity;
 
@@ -53,13 +55,20 @@ impl Messenger {
             let reply = self.read(identity, &query.bot, query.message_id).await?;
             let settled = reply.status != BotMessageStatus::Pending || reply.awaiting_approval;
 
-            if settled || Instant::now() >= deadline {
-                return Ok(reply);
+            if settled || !query.wait || Instant::now() >= deadline {
+                let progress = if query.wait { None } else { self.find_progress(identity, &query).await? };
+                return Ok(AgentReply { progress, ..reply });
             }
 
             self.db.commit().await?;
             sleep(INTERVAL).await;
         }
+    }
+
+    pub async fn stop(&self, identity: &AgentIdentity, request: StopRequest) -> Result<AgentReply> {
+        let bot = self.usable(&identity.user, &request.bot).await?;
+        let found = self.conversation.stop_message(&bot, request.message_id, &identity.user).await?;
+        Ok(self.describe(&bot, found, false, Vec::new()))
     }
 
     pub async fn decide(&self, identity: &AgentIdentity, decision: AgentDecision) -> Result<AgentReply> {
@@ -97,6 +106,17 @@ impl Messenger {
         Ok(self.describe(&bot, found, waiting.is_some(), approvals))
     }
 
+    async fn find_progress(
+        &self,
+        identity: &AgentIdentity,
+        query: &ReplyQuery,
+    ) -> Result<Option<Vec<ActivityEntry>>> {
+        let bot = self.usable(&identity.user, &query.bot).await?;
+        let found = self.conversation.read_message(&bot, query.message_id, &identity.user).await?;
+        let answering = found.answered_by.unwrap_or(found.message_id);
+        Ok(queries::find_progress(&self.db, answering).await?.map(|progress| progress.entries))
+    }
+
     async fn list_approvals(&self, user: &User, bot: &Bot, request_id: Uuid) -> Result<Vec<AgentApproval>> {
         let pending = self.approvals.list_pending(bot, user).await?;
         let waiting = pending.into_iter().filter(|approval| approval.request_id == request_id);
@@ -131,6 +151,7 @@ impl Messenger {
             awaiting_approval,
             approval_page: self.approval_page(bot).filter(|_| awaiting_approval),
             approvals,
+            progress: None,
         }
     }
 

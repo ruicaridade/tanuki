@@ -22,12 +22,24 @@ export type Thread = {
 export const canAcknowledge = (thread: Thread) =>
   thread.status === ThreadStatus.Done || thread.status === ThreadStatus.Failed
 
+export type ActivityEntry =
+  | { type: 'text'; id: number; text: string }
+  | {
+      type: 'tool'
+      id: number
+      tool: string
+      detail: string | null
+      status: 'running' | 'done' | 'failed'
+    }
+
 export type Message = {
   id: string
   occurred_at: string
   text: string
   outcome: string | null
   reply: string | null
+  stopped: boolean
+  activity: ActivityEntry[] | null
 }
 export type History = { thread: Thread; messages: Message[] }
 export const threadPath = (bot: Bot) => base + botPath(bot) + '/threads'

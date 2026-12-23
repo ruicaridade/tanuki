@@ -3,7 +3,7 @@ use tokio::process::Command;
 
 use crate::harnesses::claude::PROGRAM;
 use crate::harnesses::claude::messages::{
-    AssistantMessage, ControlRequest, ControlResponse, HookInput, Incoming, ResultMessage,
+    AssistantMessage, Block, ControlRequest, ControlResponse, HookInput, Incoming, ResultMessage, StreamEvent,
 };
 use crate::harnesses::native::{JsonLines, NativeError};
 
@@ -12,7 +12,9 @@ const INTERRUPT: &str = "interrupt";
 const STEERING_HOOKS: [&str; 2] = ["PostToolUse", "PostToolUseFailure"];
 
 pub enum Event {
-    Assistant(AssistantMessage),
+    Assistant { message: AssistantMessage, delegated: bool },
+    ToolResults(Vec<Block>),
+    Stream(StreamEvent),
     Hook { request: String, input: HookInput },
     Finished(ResultMessage),
 }
@@ -44,14 +46,25 @@ impl Session {
     pub async fn next(&mut self) -> Result<Event, NativeError> {
         loop {
             match self.process.read().await? {
-                Incoming::Assistant { message } => return Ok(Event::Assistant(message)),
+                Incoming::Assistant { message, parent_tool_use_id: parent } => {
+                    return Ok(Event::Assistant { message, delegated: parent.is_some() });
+                }
+                Incoming::User { message, parent_tool_use_id: None } => {
+                    return Ok(Event::ToolResults(message.blocks()));
+                }
+                Incoming::StreamEvent { event, parent_tool_use_id: None } => {
+                    return Ok(Event::Stream(event));
+                }
                 Incoming::Result(result) => return Ok(Event::Finished(result)),
                 Incoming::ControlRequest {
                     request_id: request,
                     request: ControlRequest::HookCallback { input },
                 } => return Ok(Event::Hook { request, input }),
                 Incoming::ControlRequest { request_id, .. } => self.deny(&request_id).await?,
-                Incoming::ControlResponse { .. } | Incoming::Other => {}
+                Incoming::User { .. }
+                | Incoming::StreamEvent { .. }
+                | Incoming::ControlResponse { .. }
+                | Incoming::Other => {}
             }
         }
     }

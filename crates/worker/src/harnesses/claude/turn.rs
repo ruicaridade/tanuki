@@ -3,12 +3,17 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 use tanuki_protocol::{HarnessResult, Progress};
 
+use crate::activity::detail;
 use crate::channel::Channel;
 use crate::error::Result;
 use crate::harnesses::claude::PROGRAM;
-use crate::harnesses::claude::messages::{AssistantMessage, HookInput, ResultMessage};
+use crate::harnesses::claude::messages::{
+    AssistantMessage, Block, Delta, HookInput, ResultMessage, StreamEvent,
+};
 use crate::harnesses::claude::session::{Event, Session};
 use crate::harnesses::native::{NativeError, finished};
+
+const CORE_TOOLS: &str = "mcp__tanuki__";
 
 struct Follower<'a> {
     channel: &'a Channel,
@@ -27,17 +32,49 @@ pub async fn follow(session: &mut Session, channel: &Channel) -> Result<HarnessR
 
     loop {
         match session.next().await? {
-            Event::Assistant(message) => follower.count(message).await?,
+            Event::Assistant { message, delegated } => {
+                if !delegated {
+                    follower.narrate(&message.content);
+                }
+                follower.count(message).await?;
+            }
+            Event::ToolResults(results) => follower.narrate(&results),
+            Event::Stream(event) => follower.write(event),
             Event::Hook { request, input } => {
                 let answer = follower.steer(input).await?;
                 session.answer(&request, answer).await?;
             }
+            Event::Finished(result) if result.answers_nothing() => {}
             Event::Finished(result) => return follower.finish(result).await,
         }
     }
 }
 
 impl Follower<'_> {
+    fn narrate(&self, blocks: &[Block]) {
+        let narrator = self.channel.narrator();
+
+        for block in blocks {
+            match block {
+                Block::ToolUse { id, name, input } => narrator.start_tool(id, plain(name), detail(input)),
+                Block::ToolResult { tool_use_id, is_error } => {
+                    narrator.finish_tool(tool_use_id, *is_error != Some(true));
+                }
+                Block::Other => {}
+            }
+        }
+    }
+
+    fn write(&self, event: StreamEvent) {
+        match event {
+            StreamEvent::ContentBlockStart => self.channel.narrator().start_text(),
+            StreamEvent::ContentBlockDelta { delta: Delta::TextDelta { text } } => {
+                self.channel.narrator().write(&text);
+            }
+            StreamEvent::ContentBlockDelta { delta: Delta::Other } | StreamEvent::Other => {}
+        }
+    }
+
     async fn count(&mut self, message: AssistantMessage) -> Result<()> {
         let calls = message.tool_calls();
         self.tool_calls += calls;
@@ -94,5 +131,20 @@ impl Follower<'_> {
         }
 
         Ok(NativeError::Failed { program: PROGRAM, reason: result.subtype })
+    }
+}
+
+fn plain(tool: &str) -> &str {
+    match tool {
+        "Read" => "read",
+        "Glob" | "Grep" => "search_files",
+        "Edit" => "edit",
+        "Write" => "write",
+        "Bash" => "shell",
+        "WebFetch" => "web_fetch",
+        "TodoWrite" => "todo_write",
+        "Agent" => "subagent",
+        "Skill" => "skill",
+        other => other.strip_prefix(CORE_TOOLS).unwrap_or(other),
     }
 }

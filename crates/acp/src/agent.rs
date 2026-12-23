@@ -12,12 +12,12 @@ use uuid::Uuid;
 use crate::client::{PendingApproval, ReachableBot, Reply, ReplyStatus, TanukiClient};
 use crate::editor::Editor;
 use crate::errors::{AdapterError, Result};
+use crate::narration::Narration;
 use crate::prompt::write_message;
 use crate::protocol::{
-    AgentCapabilities, AgentInfo, Choice, ConfigOption, Incoming, Introduction, MessageChunk, OptionChange,
+    AgentCapabilities, AgentInfo, Choice, ConfigOption, Incoming, Introduction, OptionChange,
     PermissionAnswer, PermissionOption, PermissionOutcome, PermissionRequest, Prompt, PromptCapabilities,
-    PromptEnd, SessionOptions, SessionReference, SessionUpdate, StopReason, Text, ToolCall, ToolContent,
-    VERSION,
+    PromptEnd, SessionOptions, SessionReference, StopReason, Text, ToolCall, ToolContent, VERSION,
 };
 use crate::sessions::{Session, Sessions};
 
@@ -25,6 +25,8 @@ const BOT_OPTION: &str = "bot";
 const APPROVE: &str = "approve";
 const REFUSE: &str = "refuse";
 const APPROVAL_INTERVAL: Duration = Duration::from_secs(10);
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(700);
+const STOPPED: &str = "stopped";
 const RETRY_INTERVAL: Duration = Duration::from_secs(5);
 const RETRIES: u32 = 60;
 
@@ -127,32 +129,49 @@ impl Agent {
         self.sessions.remember(id, &bot)?;
         let sent = self.client.message_bot(&bot, &message, id).await?;
 
+        let message_id = sent.message_id;
+        let mut narration = Narration::new(editor, id, message_id);
+
         let reply = tokio::select! {
-            reply = self.wait_for_reply(editor, id, &bot, sent) => reply?,
-            () = cancellation.cancelled() => {
-                say(editor, id, format!("Stopped waiting. {bot} may still finish this."))?;
-                return Ok(PromptEnd { stop_reason: StopReason::Cancelled });
+            reply = self.wait_for_reply(editor, id, &bot, message_id, &mut narration) => Some(reply?),
+            () = cancellation.cancelled() => None,
+        };
+        let Some(reply) = reply else {
+            if let Err(error) = self.client.stop(&bot, message_id).await {
+                warn!(%error, "couldn't stop the bot");
+                narration.say(&format!("Tanuki couldn't stop {bot}, so it may still finish this."))?;
             }
+            return Ok(PromptEnd { stop_reason: StopReason::Cancelled });
         };
 
         match reply.status {
+            ReplyStatus::Skipped if reply.reason.as_deref() == Some(STOPPED) => {
+                Ok(PromptEnd { stop_reason: StopReason::Cancelled })
+            }
             ReplyStatus::Failed | ReplyStatus::Skipped => {
                 let reason = reply.reason.unwrap_or_else(|| "no reason given".to_owned());
                 Err(AdapterError::Refused(format!("{bot} didn't answer: {reason}")))
             }
             ReplyStatus::Completed | ReplyStatus::Pending => {
-                say(editor, id, reply.text.unwrap_or_default())?;
+                narration.finish(&reply.text.unwrap_or_default())?;
                 Ok(PromptEnd { stop_reason: StopReason::EndTurn })
             }
         }
     }
 
-    async fn wait_for_reply(&self, editor: &Editor, id: &str, bot: &str, sent: Reply) -> Result<Reply> {
+    async fn wait_for_reply(
+        &self,
+        editor: &Editor,
+        id: &str,
+        bot: &str,
+        message_id: Uuid,
+        narration: &mut Narration<'_>,
+    ) -> Result<Reply> {
         let mut failures = 0;
         let mut announced = false;
 
         loop {
-            let reply = match self.client.read_reply(bot, sent.message_id).await {
+            let mut reply = match self.client.read_reply(bot, message_id).await {
                 Ok(reply) => reply,
                 Err(error) if error.is_temporary() && failures < RETRIES => {
                     warn!(%error, "couldn't read the reply, so trying again");
@@ -164,25 +183,24 @@ impl Agent {
                 Err(error) => return Err(error),
             };
             failures = 0;
+            narration.follow(reply.progress.take().unwrap_or_default())?;
 
             if reply.status != ReplyStatus::Pending {
                 return Ok(reply);
             }
 
             if let Some(approval) = reply.approvals.first() {
-                self.settle(editor, id, bot, sent.message_id, approval).await?;
+                self.settle(editor, id, bot, message_id, approval).await?;
                 continue;
             }
 
             if reply.awaiting_approval && !announced {
                 let page = reply.approval_page.as_deref().unwrap_or("Tanuki's dashboard");
-                say(editor, id, format!("{bot} needs your approval to continue: {page}\n\n"))?;
+                narration.say(&format!("{bot} needs your approval to continue: {page}"))?;
             }
             announced = reply.awaiting_approval;
 
-            if reply.awaiting_approval {
-                sleep(APPROVAL_INTERVAL).await;
-            }
+            sleep(if reply.awaiting_approval { APPROVAL_INTERVAL } else { PROGRESS_INTERVAL }).await;
         }
     }
 
@@ -268,11 +286,6 @@ async fn ask(editor: &Editor, id: &str, bot: &str, approval: &PendingApproval) -
         PermissionOutcome::Selected { option_id } => Ok(option_id == APPROVE),
         PermissionOutcome::Cancelled => Err(AdapterError::Undecided),
     }
-}
-
-fn say(editor: &Editor, id: &str, text: String) -> Result<()> {
-    let update = MessageChunk { content: Text { text } };
-    editor.notify("session/update", SessionUpdate { session_id: id, update })
 }
 
 fn read<T: DeserializeOwned>(params: Value) -> Result<T> {

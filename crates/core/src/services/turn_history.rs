@@ -1,4 +1,5 @@
 use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use tanuki::Result;
 use tanuki::event::{Event, EventSink, Occurrence, On};
 use tanuki::events::{BotTurnCompleted, BotTurnRequested, TURN_OUTCOMES, TurnOutcome};
@@ -20,12 +21,22 @@ impl TurnHistoryService {
         &self,
         running: &On<BotTurnRequested>,
     ) -> Result<Vec<On<BotTurnRequested>>> {
+        let after = Some((running.occurred_at(), running.id()));
+        self.list_unfinished_turns(running.turn.bot_id, &running.turn.conversation_key, after).await
+    }
+
+    pub async fn list_unfinished_turns(
+        &self,
+        bot_id: Uuid,
+        conversation_key: &str,
+        after: Option<(DateTime<Utc>, Uuid)>,
+    ) -> Result<Vec<On<BotTurnRequested>>> {
         let pending = PendingTurns {
             event_type: BotTurnRequested::NAME,
             outcome_types: &TURN_OUTCOMES,
-            bot_id: running.turn.bot_id,
-            conversation_key: &running.turn.conversation_key,
-            after: (running.occurred_at(), running.id()),
+            bot_id,
+            conversation_key,
+            after,
         };
         let records = queries::list_pending_bot_turns(self.events.db(), pending).await?;
         let turns =

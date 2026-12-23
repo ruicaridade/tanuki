@@ -15,7 +15,7 @@ use tracing::error;
 use crate::errors::TokenError;
 use crate::messenger::Messenger;
 use crate::routes::AgentCaller;
-use crate::schema::{AgentDecision, AgentMessage, AgentReply, ReachableBots, ReplyQuery};
+use crate::schema::{AgentDecision, AgentMessage, AgentReply, ReachableBots, ReplyQuery, StopRequest};
 
 const BODY_LIMIT: usize = 1024 * 1024;
 const INSTRUCTIONS: &str = "Message the Tanuki bots this person can use. Find a bot with list_bots, send it \
@@ -92,6 +92,26 @@ impl AgentServer {
             validate(&query)?;
             let AgentCaller { scope, identity } = caller(&parts)?;
             scope.get::<Messenger>().await?.wait_for_reply(identity, query).await
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Stop a bot's work on a message and anything else waiting in that conversation. What \
+            it already did stays done.",
+        annotations(destructive_hint = true)
+    )]
+    async fn stop_bot(
+        &self,
+        Extension(parts): Extension<Parts>,
+        Parameters(request): Parameters<StopRequest>,
+    ) -> Answer<AgentReply> {
+        respond(async {
+            validate(&request)?;
+            let AgentCaller { scope, identity } = caller(&parts)?;
+            let reply = scope.get::<Messenger>().await?.stop(identity, request).await?;
+            scope.db().commit().await?;
+            Ok(reply)
         })
         .await
     }

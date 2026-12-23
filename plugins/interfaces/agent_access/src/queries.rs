@@ -1,6 +1,8 @@
 use chrono::{DateTime, Utc};
+use sqlx::types::Json;
 use sqlx::{query, query_as, query_scalar};
 use tanuki::prelude::*;
+use tanuki::protocol::TurnActivity;
 
 use crate::models::{AgentToken, TokenOwner};
 
@@ -62,4 +64,16 @@ pub async fn find_waiting_request(db: &Db, message_id: Uuid, now: DateTime<Utc>)
         now
     );
     Ok(query.fetch_optional(db).await?)
+}
+
+pub async fn find_progress(db: &Db, message_id: Uuid) -> Result<Option<TurnActivity>> {
+    let query = query_scalar!(
+        r#"SELECT turn_activities.activity AS "activity: Json<TurnActivity>"
+        FROM events JOIN turn_activities ON turn_activities.request_id = events.id
+        WHERE events.type = $2 AND events.causation_id = $1
+        LIMIT 1"#,
+        message_id,
+        BotTurnRequested::NAME
+    );
+    Ok(query.fetch_optional(db).await?.map(|activity| activity.0))
 }

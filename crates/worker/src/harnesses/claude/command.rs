@@ -12,6 +12,7 @@ use crate::skills::SkillError;
 
 const PLUGIN: &str = "tanuki";
 const CORE_TOOLS: &str = "mcp__tanuki__*";
+const BACKGROUND_TASKS_OFF: &str = "CLAUDE_CODE_DISABLE_BACKGROUND_TASKS";
 const PARENT_VARIABLES: [&str; 2] = ["CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"];
 
 pub fn skills(desk: &Desk) -> Result<Vec<String>, SkillError> {
@@ -33,6 +34,7 @@ pub fn build(executable: &Path, channel: &Channel, desk: &Desk, skills: &[String
     for variable in PARENT_VARIABLES {
         command.env_remove(variable);
     }
+    command.env(BACKGROUND_TASKS_OFF, "1");
 
     let mut tools: Vec<&str> = job.builtin_tools.iter().flat_map(|tool| names(tool)).copied().collect();
     if !skills.is_empty() {
@@ -47,6 +49,10 @@ pub fn build(executable: &Path, channel: &Channel, desk: &Desk, skills: &[String
         .arg(format!("--max-turns={}", job.request_limit))
         .arg(format!("--tools={}", tools.join(",")))
         .args(["--permission-mode=dontAsk", "--strict-mcp-config", "--setting-sources="]);
+
+    if job.live {
+        command.arg("--include-partial-messages");
+    }
 
     let mut allowed: Vec<String> = skills.iter().map(|skill| format!("Skill({skill})")).collect();
     if !job.isolated {

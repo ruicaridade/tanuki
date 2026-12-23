@@ -41,6 +41,7 @@ pub fn assignment(runtime: &str, tools: &[&str]) -> Assignment {
         thinking: BotThinking::Fast,
         builtin_tools: tools.iter().map(|tool| (*tool).to_owned()).collect::<BTreeSet<_>>(),
         isolated: false,
+        live: false,
         workspace: false,
         output_schema: None,
         timeout: 20.0,

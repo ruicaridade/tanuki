@@ -70,6 +70,10 @@ impl Agent {
         self.ledger.record(&reply).await?;
         turn.respond(&reply)?;
 
+        if let Some(journal) = &self.journal {
+            journal.tell(&reply.choice);
+        }
+
         Ok(reply.choice)
     }
 
@@ -97,6 +101,10 @@ impl Agent {
             _ => return Err(AgentError::UnknownCall),
         };
 
+        if let Some(journal) = &self.journal {
+            journal.start(call.tool_call());
+        }
+
         let result = if interrupted && !self.toolbox.is_managed(call.name().as_str()) {
             ToolResult::success(ToolOutput::text(INTERRUPTED))
         } else {
@@ -104,6 +112,10 @@ impl Agent {
         };
         if result.is_success() {
             self.ledger.count_tool_call().await;
+        }
+
+        if let Some(journal) = &self.journal {
+            journal.finish(call.tool_call(), result.is_success());
         }
 
         Ok(call.answer(result))

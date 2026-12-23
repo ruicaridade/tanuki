@@ -66,7 +66,8 @@ impl TurnRunner {
         let bot = Arc::new(bot);
         let tools = self.open_context(request, &origin, bot.clone()).await?;
         let control = Arc::new(TurnControl::new(self.events.clone(), request, self.context.clone()));
-        let turn = TurnRequest { context: tools.clone(), input, journal: journal.clone(), control };
+        let turn =
+            TurnRequest { context: tools.clone(), input, journal: journal.clone(), control: control.clone() };
         let running = RunningTurn {
             request: request.clone(),
             origin: origin.clone(),
@@ -85,6 +86,10 @@ impl TurnRunner {
             }
             Err(error) => error,
         };
+
+        if matches!(control.is_stopped().await, Ok(true)) {
+            return Ok(());
+        }
 
         let usage = match error.find::<TurnError>() {
             Some(TurnError::StructuredOutput { usage }) => Some(*usage),
@@ -105,7 +110,7 @@ impl TurnRunner {
             self.turns.take_turn(turn, self.steering.follow(running)).await?
         };
 
-        control.check().await?;
+        control.hold().await?;
         Ok(reply)
     }
 

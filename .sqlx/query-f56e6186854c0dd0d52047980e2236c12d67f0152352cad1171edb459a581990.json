@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT turn_activities.activity AS \"activity: Json<TurnActivity>\"\n        FROM events JOIN turn_activities ON turn_activities.request_id = events.id\n        WHERE events.type = $2 AND events.causation_id = $1\n        LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "activity: Json<TurnActivity>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "turn_activities",
+            "name": "activity"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f56e6186854c0dd0d52047980e2236c12d67f0152352cad1171edb459a581990"
+}

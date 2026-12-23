@@ -6,7 +6,26 @@ import { dateTime, type Bot } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Markdown } from '@/ui/Markdown'
 import { Portrait } from '@/ui/Portrait'
+import { Activity } from './Activity'
 import type { Message } from './threads'
+
+const describe = (message: Message, awaitingApproval?: boolean) => {
+  if (message.stopped) {
+    return 'You stopped this.'
+  }
+  if (!message.outcome) {
+    return awaitingApproval
+      ? 'Waiting for tool approval…'
+      : message.activity?.length
+        ? 'Working…'
+        : 'Thinking…'
+  }
+  if (message.outcome.endsWith('failed')) {
+    return 'The run failed. Try sending your message again.'
+  }
+  return message.outcome.endsWith('skipped') ? 'This turn was skipped.' : 'No text returned.'
+}
+
 export const Exchange = memo(
   ({ bot, message, awaitingApproval }: { bot: Bot; message: Message; awaitingApproval?: boolean }) => {
     const [copied, setCopied] = useState(false)
@@ -49,17 +68,12 @@ export const Exchange = memo(
           {message.reply ? (
             <Markdown>{message.reply}</Markdown>
           ) : (
-            <p className="text-muted-foreground">
-              {!message.outcome
-                ? awaitingApproval
-                  ? 'Waiting for tool approval…'
-                  : 'Thinking…'
-                : message.outcome.endsWith('failed')
-                  ? 'The run failed. Try sending your message again.'
-                  : message.outcome.endsWith('skipped')
-                    ? 'This turn was skipped.'
-                    : 'No text returned.'}
-            </p>
+            <>
+              {message.activity && (
+                <Activity entries={message.activity} stopped={message.outcome !== null} />
+              )}
+              <p className="text-muted-foreground">{describe(message, awaitingApproval)}</p>
+            </>
           )}
         </div>
       </article>

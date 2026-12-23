@@ -1,12 +1,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use reqwest::Client;
+use reqwest::{Client, StatusCode};
 use secrecy::ExposeSecret;
 use tanuki_protocol::{Assignment, HarnessResult, Progress, Registration, VERSION};
 use tokio::time::{sleep, timeout};
 use tokio_util::sync::CancellationToken;
-use tracing::warn;
+use tracing::{info, warn};
 use uuid::Uuid;
 
 use crate::channel::{Channel, ChannelError, exchange, http_client};
@@ -68,6 +68,10 @@ impl RuntimeWorker {
         match self.execute(&channel, stopping).await {
             Ok(result) => {
                 channel.send(Progress::Completed(result)).await?;
+                Ok(true)
+            }
+            Err(WorkerError::Channel(ChannelError::Refused(StatusCode::UNAUTHORIZED))) => {
+                info!("Core took the turn back");
                 Ok(true)
             }
             Err(error) => {

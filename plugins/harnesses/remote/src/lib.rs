@@ -157,4 +157,13 @@ impl RemoteHarness {
         self.dispatcher.settle_approval(&decision.approval_id.to_string());
         Ok(())
     }
+
+    #[hook(when = |turn| turn.reason == TurnSkipReason::Stopped)]
+    async fn stop_worker(&self, stopped: On<BotTurnSkipped>) -> Result {
+        if let Some(request_id) = stopped.envelope().causation_id {
+            self.dispatcher.stop(request_id);
+        }
+
+        Ok(())
+    }
 }

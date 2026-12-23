@@ -31,5 +31,6 @@ pub async fn run_monitored(harness: &dyn Harness, channel: &Channel) -> Result<H
     tokio::select! {
         result = harness.run(channel) => result,
         error = channel.beat() => Err(error.into()),
+        error = channel.narrate() => Err(error.into()),
     }
 }

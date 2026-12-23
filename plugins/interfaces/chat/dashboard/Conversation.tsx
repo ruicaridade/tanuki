@@ -40,7 +40,7 @@ export const Conversation = ({ bot, workspace, threadId, draft, onDraft, onOpenI
     getNextPageParam: (page) =>
       page.messages.length === pageSize ? page.messages.at(-1)?.id : undefined,
     refetchInterval: (query) =>
-      query.state.data?.pages[0]?.thread.status === ThreadStatus.Working ? 1200 : 60000,
+      query.state.data?.pages[0]?.thread.status === ThreadStatus.Working ? 800 : 60000,
     staleTime: 0,
   })
   const thread = history.data?.pages[0]?.thread
@@ -62,6 +62,13 @@ export const Conversation = ({ bot, workspace, threadId, draft, onDraft, onOpenI
       if (threadId) {
         await client.invalidateQueries({ queryKey })
       }
+    },
+  })
+  const stop = useMutation({
+    mutationFn: () => request<Thread>(endpoint + '/stop', 'POST'),
+    onSettled: async () => {
+      void client.invalidateQueries({ queryKey: threadKeys.all })
+      await client.invalidateQueries({ queryKey })
     },
   })
   const patch = useThreadPatch(workspace.user.id)
@@ -272,6 +279,7 @@ export const Conversation = ({ bot, workspace, threadId, draft, onDraft, onOpenI
       </div>
       <div className="px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] @lg:px-8 @lg:pb-8 [&>[role=alert]]:mx-auto [&>[role=alert]]:mb-2 [&>[role=alert]]:max-w-3xl">
         {send.error && <Notice error={send.error} />}
+        {stop.error && <Notice error={stop.error} />}
         {thread?.archived ? (
           <Button
             variant="outline"
@@ -291,6 +299,8 @@ export const Conversation = ({ bot, workspace, threadId, draft, onDraft, onOpenI
             loading={loading}
             sending={send.isPending}
             waiting={waiting}
+            stopping={stop.isPending}
+            onStop={() => stop.mutate()}
             needsInput={thread?.status === ThreadStatus.NeedsInput}
             onSend={() => send.mutate({ text: draft.trim(), route: location.hash })}
           />

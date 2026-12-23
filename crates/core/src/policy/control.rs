@@ -6,7 +6,7 @@ use tanuki::clock::utc_now;
 use tanuki::context::Context;
 use tanuki::db::Db;
 use tanuki::event::{Event, EventSink, On};
-use tanuki::events::{ApprovalRequested, BotTurnRequested};
+use tanuki::events::{ApprovalRequested, BotTurnRequested, BotTurnSkipped};
 use tanuki::hooks::HookWaiting;
 use tanuki::models::BotControl;
 use tanuki::schema::JsonObject;
@@ -20,6 +20,7 @@ use crate::models::Approval;
 use crate::policy::Approver;
 use crate::queries::control as queries;
 use crate::queries::control::ApprovalCreate;
+use crate::queries::event as records;
 
 const HOUR: TimeDelta = TimeDelta::hours(1);
 const DAY: TimeDelta = TimeDelta::days(1);
@@ -36,6 +37,15 @@ impl TurnControl {
         Self { events, bot_id: request.turn.bot_id, request_id: request.id(), context }
     }
 
+    pub async fn is_stopped(&self) -> Result<bool> {
+        records::exists_caused_event(self.db(), self.request_id, &[BotTurnSkipped::NAME]).await
+    }
+
+    pub async fn hold(&self) -> Result {
+        records::find_event_for_update(self.db(), self.request_id).await?;
+        self.check().await
+    }
+
     pub async fn authorize(
         &self,
         step: &str,
@@ -44,7 +54,7 @@ impl TurnControl {
         approver: Option<Approver>,
         participants: &Participants,
     ) -> Result {
-        running(queries::find_control(self.db(), self.bot_id).await?)?;
+        self.check().await?;
 
         let requested = queries::find_step_approval(self.db(), self.request_id, step).await?;
         let approval = match (requested, approver) {
@@ -75,6 +85,8 @@ impl TurnControl {
         arguments: &JsonObject,
         confirmers: Vec<Uuid>,
     ) -> Result<Approval> {
+        self.hold().await?;
+
         let workflow_id =
             dbos::workflow_id().ok_or_else(|| ControlStopped::new("Approval requires a durable workflow"))?;
         let approval = ApprovalCreate {
@@ -108,6 +120,10 @@ impl TurnControl {
 #[async_trait]
 impl Budget for TurnControl {
     async fn check(&self) -> Result {
+        if self.is_stopped().await? {
+            return Err(ControlStopped::new("The turn was stopped").into());
+        }
+
         running(queries::find_control(self.db(), self.bot_id).await?).map(drop)
     }
 

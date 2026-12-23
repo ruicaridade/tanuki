@@ -5,7 +5,7 @@ use tanuki::prelude::*;
 use tanuki::protocol::{
     Assignment, HarnessResult, Placement, Progress, Receipt, RuntimeEvent, TurnUsage, VERSION,
 };
-use tanuki::queries::control as controls;
+use tanuki::queries::{activity as activities, control as controls};
 use tanuki::services::WorkspaceFiles;
 use tanuki::turn::{ControlStopped, HarnessTurn};
 use tokio::time::timeout;
@@ -109,6 +109,7 @@ impl<'a> RemoteTurn<'a> {
             thinking: config.thinking,
             builtin_tools: tools.map(ToString::to_string).collect(),
             isolated: turn.isolated,
+            live: turn.live,
             workspace: turn.context.workspace.is_some(),
             output_schema: turn.output.as_ref().map(|output| (output.schema)()),
             timeout: seconds,
@@ -190,8 +191,16 @@ impl<'a> RemoteTurn<'a> {
             }
             Progress::Checkpoint(state) => self.record.checkpoint(state.clone()).await?,
             Progress::UsageUpdated(usage) => self.settle(*usage).await?,
+            Progress::Activity(activity) if self.turn.live => {
+                let (db, request_id) = (self.turn.journal.db(), self.turn.journal.request_id());
+                activities::update_turn_activity(db, request_id, &activity.clone().bounded()).await?;
+            }
             Progress::Completed(result) => self.result = Some(self.record.complete(result.clone()).await?),
-            Progress::Started | Progress::Heartbeat | Progress::Failed | Progress::Interrupted => {}
+            Progress::Started
+            | Progress::Activity(_)
+            | Progress::Heartbeat
+            | Progress::Failed
+            | Progress::Interrupted => {}
         }
 
         Ok(receipt)

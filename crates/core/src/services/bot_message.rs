@@ -1,7 +1,9 @@
 use async_trait::async_trait;
 use tanuki::Result;
-use tanuki::event::{Event, EventSink};
-use tanuki::events::{ApiMessageReceived, BotTurnRequested, Turn, TurnDelivery, TurnOutcome};
+use tanuki::event::{Event, EventSink, On};
+use tanuki::events::{
+    ApiMessageReceived, BotTurnRequested, TURN_OUTCOMES, Turn, TurnDelivery, TurnOutcome, TurnSkipReason,
+};
 use tanuki::memory::private_memory_actor;
 use tanuki::models::{Bot, User};
 use tanuki::schema::bot::{BotMessageCreate, BotMessageDetail, BotMessageStatus};
@@ -9,7 +11,9 @@ use tanuki::scope::{Dep, Service};
 use tanuki::services::{BotConversation, TurnHistory};
 use uuid::Uuid;
 
-use crate::services::SessionError;
+use crate::queries::event as records;
+use crate::services::control::ControlService;
+use crate::services::{SessionError, TurnHistoryService};
 
 pub const API_MEMORY: &str = "api";
 
@@ -17,7 +21,28 @@ pub const API_MEMORY: &str = "api";
 #[service(dyn BotConversation)]
 pub struct BotMessageService {
     events: EventSink,
-    history: Dep<dyn TurnHistory>,
+    history: Dep<TurnHistoryService>,
+    control: Dep<ControlService>,
+}
+
+impl BotMessageService {
+    async fn find_own(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<On<ApiMessageReceived>> {
+        let received = self.events.get_as::<ApiMessageReceived>(message_id).await?;
+        let own = received.filter(|received| received.bot_id == bot.id && received.user_id == user.id);
+        Ok(own.ok_or(SessionError::MessageNotFound { message_id })?)
+    }
+
+    async fn stop(&self, bot: &Bot, user: &User, request: &On<BotTurnRequested>) -> Result {
+        records::find_event_for_update(self.events.db(), request.id()).await?;
+
+        if self.events.exists_caused(request.id(), &TURN_OUTCOMES).await? {
+            return Ok(());
+        }
+
+        let stopped = request.skipped(TurnSkipReason::Stopped);
+        self.events.emit(stopped.caused_by(request.envelope())).await?;
+        self.control.refuse_waiting(bot, user, request.id()).await
+    }
 }
 
 #[async_trait]
@@ -64,10 +89,7 @@ impl BotConversation for BotMessageService {
     }
 
     async fn read_message(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<BotMessageDetail> {
-        let received = self.events.get_as::<ApiMessageReceived>(message_id).await?;
-        let received = received
-            .filter(|received| received.bot_id == bot.id && received.user_id == user.id)
-            .ok_or(SessionError::MessageNotFound { message_id })?;
+        let received = self.find_own(bot, message_id, user).await?;
 
         let mut detail = pending(message_id, received.session_id.clone());
         let mut outcome = self.history.find_turn_outcome(message_id).await?;
@@ -97,6 +119,17 @@ impl BotConversation for BotMessageService {
                 ..detail
             },
         })
+    }
+
+    async fn stop_message(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<BotMessageDetail> {
+        let received = self.find_own(bot, message_id, user).await?;
+        let conversation_key = received.conversation_key();
+
+        for request in self.history.list_unfinished_turns(bot.id, &conversation_key, None).await? {
+            self.stop(bot, user, &request).await?;
+        }
+
+        self.read_message(bot, message_id, user).await
     }
 }
 

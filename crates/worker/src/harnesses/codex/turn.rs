@@ -1,7 +1,8 @@
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Map, Value, json};
 use tanuki_protocol::{HarnessResult, Progress, TurnUsage};
 
+use crate::activity::detail;
 use crate::channel::Channel;
 use crate::error::Result;
 use crate::harnesses::codex::PROGRAM;
@@ -11,6 +12,14 @@ use crate::harnesses::native::{NativeError, ProcessError, finished};
 
 const TOOL_ITEMS: [&str; 5] =
     ["commandExecution", "mcpToolCall", "fileChange", "webSearch", "dynamicToolCall"];
+const ITEM_STARTED: &str = "item/started";
+const FOLLOWED: [&str; 5] = [
+    ITEM_STARTED,
+    "item/completed",
+    "item/agentMessage/delta",
+    "turn/completed",
+    "thread/tokenUsage/updated",
+];
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -19,6 +28,8 @@ struct Update {
     turn_id: Option<String>,
     turn: Option<TurnState>,
     item: Option<Item>,
+    #[serde(default)]
+    delta: String,
     token_usage: Option<Tokens>,
 }
 
@@ -33,8 +44,41 @@ struct TurnState {
 struct Item {
     r#type: String,
     #[serde(default)]
+    id: String,
+    #[serde(default)]
     text: String,
     phase: Option<String>,
+    #[serde(flatten)]
+    rest: Map<String, Value>,
+}
+
+impl Item {
+    fn is_tool(&self) -> bool {
+        TOOL_ITEMS.contains(&self.r#type.as_str())
+    }
+
+    fn tool(&self) -> &str {
+        match self.r#type.as_str() {
+            "commandExecution" => "shell",
+            "fileChange" => "edit",
+            "webSearch" => "web_search",
+            other => self.rest.get("tool").and_then(Value::as_str).unwrap_or(other),
+        }
+    }
+
+    fn detail(&self) -> Option<String> {
+        match self.r#type.as_str() {
+            "fileChange" => detail(self.rest.get("changes")?.get(0)?),
+            "mcpToolCall" | "dynamicToolCall" => detail(self.rest.get("arguments")?),
+            _ => {
+                ["command", "query"].iter().find_map(|name| Some(self.rest.get(*name)?.as_str()?.to_owned()))
+            }
+        }
+    }
+
+    fn succeeded(&self) -> bool {
+        !matches!(self.rest.get("status").and_then(Value::as_str), Some("failed" | "declined"))
+    }
 }
 
 #[derive(Deserialize)]
@@ -96,15 +140,21 @@ pub async fn follow(server: &mut Server, channel: &Channel, turn: Turn) -> Resul
 
 impl Follower<'_> {
     async fn advance(&mut self) -> Result<bool> {
-        let Some(update) = self.update().await? else {
+        let Some((method, update)) = self.update().await? else {
             return Ok(false);
         };
+
+        self.channel.narrator().write(&update.delta);
 
         if let Some(tokens) = update.token_usage {
             self.count(tokens).await?;
         }
         if let Some(item) = update.item {
-            self.complete(item).await?;
+            if method == ITEM_STARTED {
+                self.start(&item);
+            } else {
+                self.complete(item).await?;
+            }
         }
 
         match update.turn {
@@ -120,9 +170,9 @@ impl Follower<'_> {
         }
     }
 
-    async fn update(&mut self) -> Result<Option<Update>, NativeError> {
+    async fn update(&mut self) -> Result<Option<(String, Update)>, NativeError> {
         let Notification { method, params } = self.server.next().await?;
-        if !["item/completed", "turn/completed", "thread/tokenUsage/updated"].contains(&method.as_str()) {
+        if !FOLLOWED.contains(&method.as_str()) {
             return Ok(None);
         }
 
@@ -131,7 +181,7 @@ impl Follower<'_> {
         let ours = update.thread_id.as_ref() == Some(&self.turn.thread)
             && update.turn_id.as_ref().is_none_or(|turn| *turn == self.turn.id);
 
-        Ok(ours.then_some(update))
+        Ok(ours.then_some((method, update)))
     }
 
     async fn count(&mut self, tokens: Tokens) -> Result<()> {
@@ -150,10 +200,21 @@ impl Follower<'_> {
         Ok(())
     }
 
+    fn start(&self, item: &Item) {
+        let narrator = self.channel.narrator();
+
+        if item.is_tool() {
+            narrator.start_tool(&item.id, item.tool(), item.detail());
+        } else if item.r#type == "agentMessage" {
+            narrator.start_text();
+        }
+    }
+
     async fn complete(&mut self, item: Item) -> Result<()> {
         if item.r#type == "agentMessage" && item.phase.as_deref() != Some("commentary") {
             self.output = item.text;
-        } else if TOOL_ITEMS.contains(&item.r#type.as_str()) {
+        } else if item.is_tool() {
+            self.channel.narrator().finish_tool(&item.id, item.succeeded());
             self.usage.tool_calls += 1;
             self.steer().await?;
         }

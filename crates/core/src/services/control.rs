@@ -172,6 +172,16 @@ impl ControlService {
         self.settle(bot, user, approval_id, approved).await
     }
 
+    pub async fn refuse_waiting(&self, bot: &Bot, user: &User, request_id: Uuid) -> Result {
+        for pending in queries::list_pending_approvals(&self.db, bot.id, utc_now()).await? {
+            if pending.request_id == request_id {
+                self.settle(bot, user, pending.id, false).await?;
+            }
+        }
+
+        Ok(())
+    }
+
     async fn settle(&self, bot: &Bot, user: &User, approval_id: Uuid, approved: bool) -> Result<Approval> {
         let decided =
             queries::update_pending_approval(&self.db, bot.id, approval_id, user.id, approved, utc_now())

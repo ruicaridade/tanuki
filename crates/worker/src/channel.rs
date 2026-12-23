@@ -1,3 +1,4 @@
+use std::future::pending;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,9 +11,12 @@ use tokio::sync::Mutex;
 use tokio::task::JoinError;
 use tokio::time::sleep;
 
+use crate::activity::Narrator;
+
 const ATTEMPTS: [Duration; 4] =
     [Duration::ZERO, Duration::from_millis(250), Duration::from_secs(1), Duration::from_secs(2)];
 const HEARTBEAT: Duration = Duration::from_secs(5);
+const ACTIVITY_INTERVAL: Duration = Duration::from_millis(400);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Error)]
@@ -62,6 +66,7 @@ pub struct Channel(Arc<Connection>);
 struct Connection {
     client: Client,
     url: String,
+    narrator: Narrator,
     assignment: Assignment,
     sequence: Mutex<u64>,
 }
@@ -71,6 +76,7 @@ impl Channel {
         Self(Arc::new(Connection {
             client,
             url: format!("{endpoint}/{}", assignment.execution),
+            narrator: Narrator::new(assignment.live),
             assignment,
             sequence: Mutex::new(sequence),
         }))
@@ -78,6 +84,10 @@ impl Channel {
 
     pub fn assignment(&self) -> &Assignment {
         &self.0.assignment
+    }
+
+    pub fn narrator(&self) -> &Narrator {
+        &self.0.narrator
     }
 
     pub fn mcp_url(&self) -> String {
@@ -104,6 +114,22 @@ impl Channel {
             if let Err(error) = self.send(Progress::Heartbeat).await {
                 return error;
             }
+        }
+    }
+
+    pub async fn narrate(&self) -> ChannelError {
+        let mut story = self.narrator().follow();
+
+        loop {
+            let Some(activity) = story.next().await else {
+                return pending().await;
+            };
+
+            if let Err(error) = self.send(Progress::Activity(activity)).await {
+                return error;
+            }
+
+            sleep(ACTIVITY_INTERVAL).await;
         }
     }
 

@@ -103,6 +103,7 @@ impl BotTurnService {
                     request.journal.clone(),
                     context.participants.clone(),
                 )),
+                live: context.origin_plugin.is_none(),
                 state: session.map(|session| session.payload).unwrap_or_default(),
                 skills: [&self.context.skills.shared, &opened.skills]
                     .into_iter()
@@ -146,6 +147,7 @@ impl BotTurnService {
             timeout: Duration::from_secs(settings.turn_timeout),
             request_limit: settings.turn_request_limit,
             isolated: false,
+            live: false,
             output: None,
             steer: None,
             state: Value::Null,
