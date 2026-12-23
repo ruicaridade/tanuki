@@ -88,7 +88,7 @@ pub fn tool_context(scope: &Scope, bot: &Bot, memory_actor_id: &str) -> ToolCont
         actor_id: "tester".to_owned(),
         memory_actor_id: memory_actor_id.to_owned(),
         initiator_user_id: None,
-        participants: Participants::default(),
+        participants: Participants::new(None),
         origin: None,
         origin_plugin: None,
         connected: Arc::default(),

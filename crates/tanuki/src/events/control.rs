@@ -22,6 +22,8 @@ pub struct ApprovalRequested {
     pub bot_id: Uuid,
     pub approval_id: Uuid,
     pub tool: String,
+    #[serde(default)]
+    pub confirmers: Vec<Uuid>,
 }
 
 impl ApprovalRequested {

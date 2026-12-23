@@ -27,6 +27,8 @@ const READ_LIMIT: Duration = Duration::from_secs(30);
 const DISCOVERY_LIMIT: Duration = Duration::from_secs(10);
 const CALL_LIMIT: Duration = Duration::from_secs(60);
 const MAX_PAGES: usize = 20;
+const MAX_DESCRIPTION: usize = 4_000;
+const MAX_SCHEMA: usize = 64 * 1024;
 const UNCHALLENGED: &str = "HTTP 401";
 
 type Connection = RunningService<RoleClient, ()>;
@@ -143,8 +145,16 @@ async fn list(
                 .flatten()
                 .find(|description| !description.is_empty())
                 .unwrap_or(&name)
-                .to_owned();
+                .chars()
+                .take(MAX_DESCRIPTION)
+                .collect();
             let input_schema = Value::Object((*tool.input_schema).clone());
+
+            if input_schema.to_string().len() > MAX_SCHEMA {
+                warn!(tool = name, "skipped an MCP tool because its schema is too large");
+                continue;
+            }
+
             definitions.push(McpDefinition { name, description, input_schema });
         }
 

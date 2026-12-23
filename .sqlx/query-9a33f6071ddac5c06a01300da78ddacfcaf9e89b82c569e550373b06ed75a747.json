@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO tool_approvals\n            (id, bot_id, request_id, workflow_id, step, tool, arguments, expires_at)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
+  "query": "INSERT INTO tool_approvals\n            (id, bot_id, request_id, workflow_id, step, tool, arguments, expires_at, confirmers)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
   "describe": {
     "columns": [
       {
@@ -112,6 +112,17 @@
             "name": "reviewer_id"
           }
         }
+      },
+      {
+        "ordinal": 10,
+        "name": "confirmers",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "confirmers"
+          }
+        }
       }
     ],
     "parameters": {
@@ -123,7 +134,8 @@
         "Varchar",
         "Varchar",
         "Varchar",
-        "Timestamptz"
+        "Timestamptz",
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -136,8 +148,9 @@
       false,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "3156d1940f80414650c3a2f3783ccba638a85f2ba9f832d846c239f9f37c05ba"
+  "hash": "9a33f6071ddac5c06a01300da78ddacfcaf9e89b82c569e550373b06ed75a747"
 }

@@ -14,6 +14,9 @@ use crate::schema::access::BotAccessLevel;
 use crate::schema::connection::PluginName;
 use crate::schema::permission::{ArgumentRule, Decision, EnforcedValue, ToolName, usable};
 use crate::schema::{JsonObject, schema};
+use crate::text;
+
+text!(pub CallId(1..=200) matching r"^[A-Za-z0-9_.:|=-]{1,200}$");
 
 const SHORTEST_TOKEN: usize = 32;
 

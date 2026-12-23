@@ -36,4 +36,8 @@ impl RouterHost for Dashboard {
             offered.fold(OpenApiRouter::new(), |routes, plugin| routes.merge(plugin.dashboard_routes()));
         routes.split_for_parts().0.into()
     }
+
+    fn approvals_path(&self, bot: &str) -> Option<String> {
+        Some(format!("#/bots/{bot}/permissions"))
+    }
 }

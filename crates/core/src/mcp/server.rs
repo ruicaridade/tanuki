@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use tanuki::Result;
 use tanuki::checkpoints::Journal;
-use tanuki::schema::mcp::{McpCall, McpRequest, McpResponse};
+use tanuki::schema::mcp::{CallId, McpCall, McpRequest, McpResponse};
 use tanuki::turn::ToolServer;
 
 use crate::mcp::Toolbox;
@@ -66,6 +66,10 @@ impl TurnToolServer {
         let call_id = match (call.call_id(), &request.id) {
             (Some(call_id), _) => call_id.to_owned(),
             (None, id) => id.as_ref().map(ToString::to_string).unwrap_or_default(),
+        };
+        let Ok(call_id) = call_id.parse::<CallId>() else {
+            let reason = "Invalid call ID";
+            return Ok(McpResponse::failure(request.id.clone(), INVALID_PARAMETERS, reason));
         };
         let result = ToolRun { tool, server: self, call_id }.perform(call.arguments).await?;
 

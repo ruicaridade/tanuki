@@ -132,7 +132,7 @@ impl Workshop {
         let scope = Scope::open(running.context.container.clone(), Some(turn.into_occurrence()));
         let context = ToolContext {
             initiator_user_id: Some(self.admin.id),
-            participants: Participants::new([Some(self.admin.id)]),
+            participants: Participants::new(Some(self.admin.id)),
             ..tool_context(&scope, &self.bot, "private")
         };
 

@@ -185,7 +185,7 @@ impl McpCaller {
             memory_actor_id: private_memory_actor(&[API, &actor_id]),
             actor_id,
             initiator_user_id: Some(self.user.id),
-            participants: Participants::new([Some(self.user.id)]),
+            participants: Participants::new(Some(self.user.id)),
             origin: None,
             origin_plugin: None,
             connected: Arc::new(connected.keys().cloned().collect()),

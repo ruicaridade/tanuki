@@ -1,7 +1,8 @@
 use garde::Validate;
 use serde::Deserialize;
 use tanuki::http::{
-    CurrentUser, ErrorDetail, InvalidDetail, Json, OpenApiRouter, OwnedBot, Path, StatusCode, routes,
+    CurrentUser, ErrorDetail, InvalidDetail, Json, OpenApiRouter, OwnedBot, Path, StatusCode, UsableBot,
+    routes,
 };
 use tanuki::prelude::*;
 use tanuki::schema::JsonObject;
@@ -103,8 +104,12 @@ async fn change_permission(
     params(("name" = String, Path)),
     responses((status = OK, body = Vec<ApprovalDetail>), (status = UNAUTHORIZED, body = ErrorDetail))
 )]
-async fn approvals(bot: OwnedBot, control: Dep<ControlService>) -> Result<Json<Vec<ApprovalDetail>>> {
-    let pending = control.list_approvals(&bot).await?;
+async fn approvals(
+    bot: UsableBot,
+    user: CurrentUser,
+    control: Dep<ControlService>,
+) -> Result<Json<Vec<ApprovalDetail>>> {
+    let pending = control.list_approvals(&bot, &user).await?;
     Ok(Json(pending.into_iter().map(Approval::detail).collect()))
 }
 
@@ -122,7 +127,7 @@ async fn approvals(bot: OwnedBot, control: Dep<ControlService>) -> Result<Json<V
     )
 )]
 async fn decide_approval(
-    bot: OwnedBot,
+    bot: UsableBot,
     Path((_name, approval_id)): Path<(String, Uuid)>,
     user: CurrentUser,
     control: Dep<ControlService>,

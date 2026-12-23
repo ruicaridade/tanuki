@@ -9,10 +9,13 @@ use tanuki::events::{ApprovalRequested, BotTurnRequested};
 use tanuki::hooks::HookWaiting;
 use tanuki::models::BotControl;
 use tanuki::schema::JsonObject;
+use tanuki::tool::Participants;
 use tanuki::turn::{Budget, ControlStopped};
 use uuid::Uuid;
 
+use crate::engine::WAIT_LIMIT;
 use crate::models::Approval;
+use crate::policy::Approver;
 use crate::queries::control as queries;
 use crate::queries::control::ApprovalCreate;
 
@@ -35,35 +38,40 @@ impl TurnControl {
         step: &str,
         tool: &str,
         arguments: &JsonObject,
-        require_approval: bool,
+        approver: Option<Approver>,
+        participants: &Participants,
     ) -> Result {
-        let control = running(queries::find_control(self.db(), self.bot_id).await?)?;
-        let lists = |tools: fn(&BotControl) -> &[String]| {
-            control.as_ref().is_some_and(|control| tools(control).iter().any(|listed| listed == tool))
-        };
+        running(queries::find_control(self.db(), self.bot_id).await?)?;
 
-        if lists(|control| &control.denied_tools) {
-            return Err(ControlStopped::new("Tool access revoked").into());
-        }
-
-        let approval = match queries::find_step_approval(self.db(), self.request_id, step).await? {
-            Some(approval) => approval,
-            None if require_approval || lists(|control| &control.approval_tools) => {
-                self.request_approval(step, tool, arguments).await?
+        let requested = queries::find_step_approval(self.db(), self.request_id, step).await?;
+        let approval = match (requested, approver) {
+            (Some(approval), _) => approval,
+            (None, Some(approver)) => {
+                let confirmers = match approver {
+                    Approver::Owner => Vec::new(),
+                    Approver::Participant => participants.all().into_iter().flatten().collect(),
+                };
+                self.request_approval(step, tool, arguments, confirmers).await?
             }
-            None => return Ok(()),
+            (None, None) => return Ok(()),
         };
+        let covers = approval.covers(tool, arguments)
+            && (approver != Some(Approver::Owner) || approval.confirmers.is_empty());
 
         match approval.approved {
-            Some(true) if approval.covers(tool, arguments) => Ok(()),
-            None if approval.covers(tool, arguments) => {
-                Err(HookWaiting { topic: approval.id.to_string() }.into())
-            }
+            Some(true) if covers => Ok(()),
+            None if covers => Err(HookWaiting { topic: approval.id.to_string() }.into()),
             _ => Err(ControlStopped::new("Tool approval was denied, expired or no longer matches").into()),
         }
     }
 
-    async fn request_approval(&self, step: &str, tool: &str, arguments: &JsonObject) -> Result<Approval> {
+    async fn request_approval(
+        &self,
+        step: &str,
+        tool: &str,
+        arguments: &JsonObject,
+        confirmers: Vec<Uuid>,
+    ) -> Result<Approval> {
         let workflow_id =
             dbos::workflow_id().ok_or_else(|| ControlStopped::new("Approval requires a durable workflow"))?;
         let approval = ApprovalCreate {
@@ -73,12 +81,17 @@ impl TurnControl {
             step,
             tool,
             arguments: &serde_json::to_string(arguments)?,
-            expires_at: utc_now() + DAY,
+            confirmers: &confirmers,
+            expires_at: utc_now() + WAIT_LIMIT,
         };
 
         let approval = queries::create_approval(self.db(), approval).await?;
-        let requested =
-            ApprovalRequested { bot_id: self.bot_id, approval_id: approval.id, tool: tool.to_owned() };
+        let requested = ApprovalRequested {
+            bot_id: self.bot_id,
+            approval_id: approval.id,
+            tool: tool.to_owned(),
+            confirmers,
+        };
         self.events.emit(requested.keyed(ApprovalRequested::key_for(approval.id))).await?;
 
         Ok(approval)

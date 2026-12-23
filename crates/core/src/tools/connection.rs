@@ -18,17 +18,20 @@ pub struct ConnectionTool {
 impl ConnectionTool {
     #[tool(
         "List the services a bot can be connected to, with the settings each connection and each connected \
-        bot takes."
+        bot takes. Only a Tanuki admin can."
     )]
-    async fn list_connection_types(&self) -> Result<Vec<ConnectionTypeListItem>> {
+    async fn list_connection_types(&self, context: &ToolContext) -> Result<Vec<ConnectionTypeListItem>> {
+        self.require_admins(context).await?;
         Ok(self.connections.list_types())
     }
 
     #[tool(
         "List the connections Tanuki admins have set up, by service and name, with the bots using each. \
-        Each connection carries its own access to the service, such as read-only or full."
+        Each connection carries its own access to the service, such as read-only or full. \
+        Only a Tanuki admin can."
     )]
-    async fn list_connections(&self) -> Result<Vec<ConnectionListItem>> {
+    async fn list_connections(&self, context: &ToolContext) -> Result<Vec<ConnectionListItem>> {
+        self.require_admins(context).await?;
         self.connections.list().await
     }
 
@@ -45,7 +48,9 @@ impl ConnectionTool {
 
     #[tool(
         "Connect a bot to a service through one of the connections from list_connections, replacing any \
-        connection it already has to that service. Only a Tanuki admin can."
+        connection it already has to that service. Only a Tanuki admin can, and a person confirms each \
+        call in Tanuki before it happens.",
+        confirm
     )]
     async fn connect_bot(
         &self,

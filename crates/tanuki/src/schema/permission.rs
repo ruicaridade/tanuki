@@ -65,6 +65,8 @@ pub struct ToolPermission {
     #[serde(default = "yes")]
     pub external_write: bool,
     #[serde(default)]
+    pub confirm: bool,
+    #[serde(default)]
     pub enforced: BTreeMap<String, EnforcedValue>,
     #[serde(default)]
     pub arguments: Option<BTreeSet<String>>,
@@ -91,6 +93,7 @@ impl ToolPermission {
             server: None,
             level: BotAccessLevel::Use,
             external_write: true,
+            confirm: false,
             enforced: BTreeMap::new(),
             arguments: None,
             default: Decision::Deny,
@@ -104,6 +107,11 @@ impl ToolPermission {
 
     pub fn read_only(mut self) -> Self {
         self.external_write = false;
+        self
+    }
+
+    pub fn confirm(mut self) -> Self {
+        self.confirm = true;
         self
     }
 

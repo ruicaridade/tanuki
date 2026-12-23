@@ -113,7 +113,7 @@ impl TurnRunner {
             actor_id: request.actor_id.clone(),
             memory_actor_id: request.memory_actor_id.clone(),
             initiator_user_id: initiator,
-            participants: Participants::new([initiator]),
+            participants: Participants::new(initiator),
             origin: Some(origin.clone()).filter(|origin| !origin.is::<ApiMessageReceived>()),
             origin_plugin: request.turn.origin_plugin.clone(),
             connected: Arc::new(self.subscriptions.connected_plugins(&bot).await?),

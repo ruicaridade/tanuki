@@ -19,6 +19,7 @@ type Permission = {
   plugin: string
   server: string | null
   level: string
+  confirm: boolean
   default: Decision
   decision: Decision
   bot_constraints: Rule[]
@@ -109,7 +110,7 @@ const Limits = ({
   )
 }
 
-const Pending = ({ bot }: { bot: Bot }) => {
+export const Approvals = ({ bot, empty }: { bot: Bot; empty?: string }) => {
   const url = botPath(bot) + '/approvals'
   const queryKey = ['approvals', bot.id]
   const pending = useQuery({ queryKey, queryFn: () => request<Approval[]>(url), refetchInterval: 15000 })
@@ -121,6 +122,8 @@ const Pending = ({ bot }: { bot: Bot }) => {
   return (
     <>
       {(pending.error || review.error) && <Notice error={pending.error ?? review.error} />}
+      {empty && pending.isPending && <ListSkeleton label="approvals" />}
+      {empty && pending.data?.length === 0 && <Notice>{empty}</Notice>}
       {pending.data?.map((item) => (
         <section className="grid min-w-0 gap-3 rounded-xl border bg-sidebar p-4" key={item.id}>
           <div>
@@ -192,12 +195,14 @@ export const Permissions = ({ bot }: { bot: Bot }) => {
   }
   return (
     <div className="grid gap-4">
-      <Pending bot={bot} />
+      <Approvals bot={bot} />
       <div>
         <h3 className="font-semibold">Tool permissions</h3>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          Plugin tools start denied. Choose what {bot.display_name} can use. Connection limits and
-          participant access still apply. Tools that need approval are available only in managed turns.
+          Plugin tools start denied and Tanuki’s own tools start allowed. Choose what {bot.display_name}{' '}
+          can use. Connection limits and participant access still apply. Tools that need approval are
+          available only in managed turns. The people in the conversation confirm each use of a tool
+          marked “Asks first”. Only an owner approves a tool set to “Ask for approval”.
         </p>
       </div>
       <Input
@@ -232,6 +237,7 @@ export const Permissions = ({ bot }: { bot: Bot }) => {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="break-all font-mono text-xs font-semibold">{tool.name}</span>
                     {tool.server && <Badge variant="secondary">MCP</Badge>}
+                    {tool.confirm && <Badge variant="secondary">Asks first</Badge>}
                     {tool.level !== 'use' && (
                       <Badge variant="secondary">{label(tool.level)} access</Badge>
                     )}

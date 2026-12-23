@@ -15,7 +15,7 @@ import { Notice } from '../ui/Notice'
 import { AvatarEditor } from './AvatarEditor'
 import { Profile, type ProfileDraft } from './Profile'
 import { Access } from './Access'
-import { Permissions } from './Permissions'
+import { Approvals, Permissions } from './Permissions'
 import { extensionsFor } from '../extensions/registry'
 
 const BotConnections = lazy(() =>
@@ -48,7 +48,9 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
           { key: 'permissions', title: 'Permissions' },
           { key: 'access', title: 'Access' },
         ]
-      : []),
+      : bot
+        ? [{ key: 'permissions', title: 'Approvals' }]
+        : []),
   ]
   const current = tabs.find((tab) => tab.key === action)?.key ?? 'profile'
   const Panel = extensions.find(({ name }) => name === current && !reserved.has(name))?.extension.botTab
@@ -135,6 +137,10 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
                     </Slot>
                   ) : current === 'permissions' && owner ? (
                     <Permissions bot={bot} />
+                  ) : current === 'permissions' ? (
+                    <div className="grid gap-4">
+                      <Approvals bot={bot} empty="Nothing is waiting for you to confirm." />
+                    </div>
                   ) : current === 'access' && owner ? (
                     <Access bot={bot} />
                   ) : current === 'connections' ? (

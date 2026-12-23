@@ -35,7 +35,7 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_TURN_TIMEOUT` | The longest a turn may run, in seconds. 900 by default. |
 | `TANUKI_TURN_REQUEST_LIMIT` | The most model requests in one turn. 50 by default. |
 | `TANUKI_HOP_LIMIT` | How many times bots may trigger one another in a row. 4 by default. |
-| `TANUKI_EXECUTION_CONCURRENCY` | How many hooks run at once in each queue. 10 by default. |
+| `TANUKI_EXECUTION_CONCURRENCY` | How many hooks run at once in each queue. 10 by default. A hook that waits, as for an approval, takes no place. |
 | `TANUKI_RUNTIMES` | A JSON array of the [runtimes and worker pools](../../plugins/harnesses/remote/README.md) that run bots. |
 | `TANUKI_MCP_SERVERS` | A JSON array of [third-party MCP servers](../../plugins/README.md#third-party-mcp-integrations). |
 | `TANUKI_MCP_GRANTS` | A JSON array of [direct client grants](#direct-mcp-clients). |
@@ -74,7 +74,7 @@ Keep tokens in deployment secrets. Send the token in the `Authorization` header 
 
 ### Check the grant
 
-Start with `geppetto` and `["list_bots", "list_models"]`. Call `tools/list` to see which tools the user can access. Tanuki checks permissions on every request and runs integrations under the bot's assigned accounts. Plugin tools also require an explicit [bot permission](../../plugins/README.md#tool-permissions). Paused bots and tools requiring turn approval are unavailable.
+Start with `geppetto` and `["list_bots", "list_models"]`. Call `tools/list` to see which tools the user can access. Tanuki checks permissions on every request and runs integrations under the bot's assigned accounts. Plugin tools also require an explicit [bot permission](../../plugins/README.md#tool-permissions). A paused bot is unavailable, and so is a tool that an owner has to approve. A tool that a person confirms answers that it can only be used in a conversation with the bot.
 
 A deployment without a model provider can serve tools. Its new built-in bot needs a provider before it can run a turn.
 

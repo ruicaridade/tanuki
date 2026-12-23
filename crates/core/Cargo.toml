@@ -49,3 +49,4 @@ zip.workspace = true
 
 [dev-dependencies]
 tanuki-testing.workspace = true
+tower.workspace = true

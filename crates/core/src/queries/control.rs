@@ -25,6 +25,7 @@ pub struct ApprovalCreate<'a> {
     pub step: &'a str,
     pub tool: &'a str,
     pub arguments: &'a str,
+    pub confirmers: &'a [Uuid],
     pub expires_at: DateTime<Utc>,
 }
 
@@ -132,8 +133,8 @@ pub async fn create_approval(db: &Db, approval: ApprovalCreate<'_>) -> Result<Ap
     let query = query_as!(
         Approval,
         "INSERT INTO tool_approvals
-            (id, bot_id, request_id, workflow_id, step, tool, arguments, expires_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *",
+            (id, bot_id, request_id, workflow_id, step, tool, arguments, expires_at, confirmers)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
         Uuid::now_v7(),
         approval.bot_id,
         approval.request_id,
@@ -141,7 +142,8 @@ pub async fn create_approval(db: &Db, approval: ApprovalCreate<'_>) -> Result<Ap
         approval.step,
         approval.tool,
         approval.arguments,
-        approval.expires_at
+        approval.expires_at,
+        approval.confirmers
     );
     Ok(query.fetch_one(db).await?)
 }
