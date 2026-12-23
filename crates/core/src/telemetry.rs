@@ -1,6 +1,5 @@
 use std::any::Any;
 use std::io::{IsTerminal, stderr};
-use std::sync::LazyLock;
 use std::time::Duration;
 
 use opentelemetry::trace::TracerProvider;
@@ -9,7 +8,6 @@ use opentelemetry_otlp::{MetricExporter, SpanExporter};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::metrics::SdkMeterProvider;
 use opentelemetry_sdk::trace::SdkTracerProvider;
-use regex::Regex;
 use tanuki::Result;
 use tanuki::axum::extract::Request;
 use tanuki::axum::middleware::Next;
@@ -28,9 +26,6 @@ pub const METER: &str = "tanuki";
 const SERVICE: &str = "tanuki";
 const EXPORTER_SETTING: &str = "OTEL_EXPORTER_OTLP_ENDPOINT";
 const FLUSH_TIMEOUT: Duration = Duration::from_secs(5);
-
-static SECRET_QUERY: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"((?:code|state)=)[^&\s]+").expect("a valid pattern"));
 
 pub struct Telemetry(Option<Exporters>);
 
@@ -112,7 +107,7 @@ impl Exporters {
 
 pub async fn log_access(request: Request, next: Next) -> Response {
     let method = request.method().clone();
-    let path = redact(&request.uri().to_string());
+    let path = without_addresses(request.uri().path());
 
     let response = next.run(request).await;
 
@@ -127,6 +122,22 @@ pub fn answer_panic(panic: Box<dyn Any + Send>) -> Response {
     ErrorDetail::response(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
 }
 
-fn redact(path: &str) -> String {
-    SECRET_QUERY.replace_all(path, "$1[redacted]").into_owned()
+fn without_addresses(path: &str) -> String {
+    let shown = |segment| match segment {
+        email if str::contains(email, '@') || str::contains(email, "%40") => "[email]",
+        plain => plain,
+    };
+    path.split('/').map(shown).collect::<Vec<_>>().join("/")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_logged_path_names_nobody() {
+        assert_eq!(without_addresses("/bots/scout/grants/ada%40example.org"), "/bots/scout/grants/[email]");
+        assert_eq!(without_addresses("/bots/scout/grants/ada@example.org/"), "/bots/scout/grants/[email]/");
+        assert_eq!(without_addresses("/bots/scout"), "/bots/scout");
+    }
 }

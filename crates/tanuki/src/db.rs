@@ -1,13 +1,33 @@
+use std::borrow::Cow;
 use std::fmt;
 use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use futures::stream::{BoxStream, StreamExt, TryStreamExt};
+use serde_json::Value;
 use sqlx::postgres::{PgPool, PgQueryResult, PgRow, PgStatement, PgTypeInfo};
 use sqlx::{Describe, Either, Execute, Executor, PgConnection, Postgres, SqlStr, Transaction};
 use tokio::sync::{MappedMutexGuard, Mutex, MutexGuard};
 
 use crate::error::Result;
+
+const NUL: char = '\0';
+
+pub fn storable_text(text: &str) -> Cow<'_, str> {
+    if text.contains(NUL) { text.replace(NUL, "").into() } else { text.into() }
+}
+
+pub fn storable_json(value: Value) -> Value {
+    match value {
+        Value::String(text) if text.contains(NUL) => text.replace(NUL, "").into(),
+        Value::Array(items) => items.into_iter().map(storable_json).collect(),
+        Value::Object(fields) => fields
+            .into_iter()
+            .map(|(name, field)| (storable_text(&name).into_owned(), storable_json(field)))
+            .collect(),
+        plain => plain,
+    }
+}
 
 type Step = Either<PgQueryResult, PgRow>;
 

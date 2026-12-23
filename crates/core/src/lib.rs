@@ -1,5 +1,6 @@
 mod app;
 pub mod builtins;
+mod edge;
 pub mod engine;
 mod hooks;
 mod mcp;
@@ -9,6 +10,7 @@ mod policy;
 mod prompts;
 pub mod queries;
 mod routers;
+mod server;
 pub mod services;
 mod skill_files;
 mod telemetry;

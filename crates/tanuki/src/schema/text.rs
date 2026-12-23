@@ -22,6 +22,10 @@ impl Rules {
             return Err(format!("expected {} to {} characters, found {length}", self.min, self.max));
         }
 
+        if text.contains(|letter: char| letter.is_control() && !matches!(letter, '\t' | '\n' | '\r')) {
+            return Err("control characters aren't allowed".to_owned());
+        }
+
         match &self.pattern {
             Some(pattern) if !pattern.is_match(&text) => {
                 Err(format!("expected a match of {}", pattern.as_str()))
@@ -151,3 +155,17 @@ macro_rules! text {
 }
 
 pub use crate::text;
+
+#[cfg(test)]
+mod tests {
+    use crate::schema::bot::BotMessageText;
+
+    #[test]
+    fn text_holds_no_control_characters_besides_tabs_and_line_breaks() {
+        assert!("one\ttwo\r\nthree".parse::<BotMessageText>().is_ok());
+
+        for refused in ["one\0two", "one\u{1b}[31mtwo", "one\u{7f}", "one\u{85}two"] {
+            assert!(refused.parse::<BotMessageText>().is_err(), "{refused:?}");
+        }
+    }
+}

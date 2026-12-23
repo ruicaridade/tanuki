@@ -14,6 +14,7 @@ use tanuki::events::{McpCallCompleted, McpCallReceived};
 use tanuki::http::{ErrorDetail, HeaderMap, Json, OpenApiRouter, RequestError, StatusCode, header, routes};
 use tanuki::memory::private_memory_actor;
 use tanuki::models::{Bot, User};
+use tanuki::quota::PersonQuota;
 use tanuki::schema::mcp::{McpGrant, McpRequest, McpResponse};
 use tanuki::scope::Scope;
 use tanuki::services::{Access, Bots, ConnectionResolver};
@@ -102,6 +103,7 @@ impl<S: Send + Sync> FromRequestParts<S> for McpCaller {
         let scope = Scope::from_request_parts(parts, state).await?;
         let context = scope.get::<Context>().await?;
         let grant = recognise(&parts.headers, &context.settings.mcp_grants)?;
+        scope.get::<PersonQuota>().await?.spend(grant.user_id).await?;
 
         let user = users::find_user(scope.db(), grant.user_id).await?.ok_or(RequestError::Unauthenticated)?;
         let bot = scope.get::<dyn Bots>().await?.get(&grant.bot).await?;

@@ -3,7 +3,7 @@ use sqlx::types::Json;
 use sqlx::{query, query_as, query_scalar};
 use tanuki::Result;
 use tanuki::clock::utc_now;
-use tanuki::db::Db;
+use tanuki::db::{Db, storable_json};
 use tanuki::event::{Occurrence, Payload};
 use tanuki::schema::hook::{ArchivedEvent, HookRun};
 use uuid::Uuid;
@@ -41,7 +41,7 @@ pub async fn create_event(db: &Db, event: &Occurrence) -> Result<bool> {
         envelope.id,
         event.name(),
         key,
-        serde_json::Value::Object(event.payload()?),
+        storable_json(event.payload()?.into()),
         envelope.occurred_at,
         envelope.causation_id,
         envelope.chain_id(),

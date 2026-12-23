@@ -174,14 +174,13 @@ async fn read_skill_file(
     Path((_name, skill)): Path<(String, SkillName)>,
     Query(SkillFileQuery { path }): Query<SkillFileQuery>,
     skills: Dep<BotSkillService>,
-) -> Result<([(header::HeaderName, &'static str); 1], Json<SkillFileDetail>)> {
+) -> Result<Json<SkillFileDetail>> {
     require_custom(&bot)?;
     let file = skills.read_file(&bot, &skill, &path).await?;
     let text = read_text(&skill, &path, file.content)?;
     require_text(&skill, &path, &text)?;
 
-    let detail = SkillFileDetail { text, version: file.updated_at };
-    Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(detail)))
+    Ok(Json(SkillFileDetail { text, version: file.updated_at }))
 }
 
 #[utoipa::path(

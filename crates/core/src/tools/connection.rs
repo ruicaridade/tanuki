@@ -38,7 +38,7 @@ impl ConnectionTool {
         context: &ToolContext,
         target: ConnectionBuilderBot,
     ) -> Result<Vec<BotConnectionDetail>> {
-        let level = BotAccessLevel::Use;
+        let level = BotAccessLevel::Edit;
         let bot = require_bot(&*self.bots, &*self.access, context, &target.bot, level).await?;
         self.connections.list_for_bot(&bot).await
     }

@@ -1,7 +1,7 @@
 use sqlx::types::Json;
 use sqlx::{query, query_as};
 use tanuki::Result;
-use tanuki::db::Db;
+use tanuki::db::{Db, storable_json};
 use tanuki::protocol::runtime::HarnessKind;
 use tanuki::schema::schema;
 use tanuki::tool::ToolContext;
@@ -46,7 +46,7 @@ pub async fn update_session(db: &Db, session_id: &str, context: &SessionContext)
     let query = query!(
         "UPDATE bot_sessions SET context = $2, updated_at = now() WHERE id = $1",
         session_id,
-        Json(context) as _
+        storable_json(serde_json::to_value(context)?)
     );
     query.execute(db).await?;
     Ok(())

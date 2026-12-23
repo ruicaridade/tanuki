@@ -67,11 +67,16 @@ pub trait Bots: Send + Sync {
 
     async fn find(&self, bot_id: Uuid) -> Result<Option<Bot>>;
 
-    async fn create(&self, draft: BotCreate) -> Result<Bot>;
+    async fn create(&self, draft: BotCreate, owner_id: Uuid) -> Result<Bot>;
 
-    async fn update(&self, bot: &Bot, changes: BotPatch) -> Result<Bot>;
+    async fn update(&self, bot: &Bot, changes: BotPatch, updated_by: Option<Uuid>) -> Result<Bot>;
 
-    async fn update_profile(&self, bot: &Bot, profile: BotProfilePatch) -> Result<Bot>;
+    async fn update_profile(
+        &self,
+        bot: &Bot,
+        profile: BotProfilePatch,
+        updated_by: Option<Uuid>,
+    ) -> Result<Bot>;
 
     async fn delete(&self, bot: &Bot) -> Result;
 }

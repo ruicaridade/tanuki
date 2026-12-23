@@ -28,12 +28,7 @@ async fn index(scope: Scope, dashboard: Dep<DashboardService>) -> Result<Respons
     let page = Shell::get("index.html").ok_or(DashboardError::Missing)?;
     let nonce = BASE64_URL_SAFE_NO_PAD.encode(rand::random::<[u8; 24]>());
     let policy = page_policy(&nonce, &dashboard.sign_in_origins(&scope).await?);
-    let headers = [
-        (header::CACHE_CONTROL, "no-cache"),
-        (header::X_FRAME_OPTIONS, "DENY"),
-        (header::REFERRER_POLICY, "no-referrer"),
-        (header::CONTENT_SECURITY_POLICY, &policy),
-    ];
+    let headers = [(header::CACHE_CONTROL, "no-cache"), (header::CONTENT_SECURITY_POLICY, &policy)];
 
     let html = String::from_utf8_lossy(&page.data).replace(NONCE, &nonce);
     Ok((headers, Html(html)).into_response())
@@ -56,7 +51,6 @@ async fn asset(Path(asset): Path<AssetName>, request: HeaderMap) -> Result<Respo
         (header::CONTENT_TYPE, content_type(asset)),
         (header::CACHE_CONTROL, IMMUTABLE.to_owned()),
         (header::VARY, "Accept-Encoding".to_owned()),
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
     ];
 
     let compressed = accepts_brotli(&request).then(|| Shell::get(&format!("assets/{asset}.br"))).flatten();

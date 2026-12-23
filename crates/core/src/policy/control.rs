@@ -3,12 +3,14 @@ use chrono::TimeDelta;
 use rust_decimal::Decimal;
 use tanuki::Result;
 use tanuki::clock::utc_now;
+use tanuki::context::Context;
 use tanuki::db::Db;
 use tanuki::event::{Event, EventSink, On};
 use tanuki::events::{ApprovalRequested, BotTurnRequested};
 use tanuki::hooks::HookWaiting;
 use tanuki::models::BotControl;
 use tanuki::schema::JsonObject;
+use tanuki::scope::Dep;
 use tanuki::turn::{Budget, ControlStopped};
 use uuid::Uuid;
 
@@ -23,11 +25,12 @@ pub struct TurnControl {
     events: EventSink,
     bot_id: Uuid,
     request_id: Uuid,
+    context: Dep<Context>,
 }
 
 impl TurnControl {
-    pub fn new(events: EventSink, request: &On<BotTurnRequested>) -> Self {
-        Self { events, bot_id: request.turn.bot_id, request_id: request.id() }
+    pub fn new(events: EventSink, request: &On<BotTurnRequested>, context: Dep<Context>) -> Self {
+        Self { events, bot_id: request.turn.bot_id, request_id: request.id(), context }
     }
 
     pub async fn authorize(
@@ -96,26 +99,38 @@ impl Budget for TurnControl {
     }
 
     async fn reserve(&self) -> Result<Option<Uuid>> {
+        queries::create_control(self.db(), self.bot_id).await?;
+
         let Some(control) = running(queries::find_control_for_update(self.db(), self.bot_id).await?)? else {
             return Ok(None);
         };
+        let settings = &self.context.settings;
+        let hourly_requests =
+            control.hourly_requests.map_or(settings.default_hourly_requests.get().into(), i64::from);
+        let daily_usd = control.daily_usd.unwrap_or(settings.default_daily_usd);
         let now = utc_now();
 
         queries::delete_charges(self.db(), self.bot_id, now - DAY).await?;
 
         for (period, requests, dollars) in [
-            (HOUR, control.hourly_requests, control.hourly_usd),
-            (DAY, control.daily_requests, control.daily_usd),
+            (HOUR, Some(hourly_requests), control.hourly_usd),
+            (DAY, control.daily_requests.map(i64::from), Some(daily_usd)),
         ] {
             let used = queries::get_usage(self.db(), self.bot_id, now - period).await?;
 
-            if requests.is_some_and(|limit| used.requests >= limit.into()) {
+            if requests.is_some_and(|limit| used.requests >= limit) {
                 return Err(ControlStopped::new("The bot reached its model request limit").into());
             }
 
             if dollars.is_some_and(|limit| used.cost >= limit) {
                 return Err(ControlStopped::new("The bot reached its spending limit").into());
             }
+        }
+
+        if let Some(limit) = settings.daily_usd
+            && queries::get_total_cost(self.db(), now - DAY).await? >= limit
+        {
+            return Err(ControlStopped::new("All bots together reached the daily spending limit").into());
         }
 
         let charge_id = queries::create_charge(self.db(), self.bot_id, now).await?;

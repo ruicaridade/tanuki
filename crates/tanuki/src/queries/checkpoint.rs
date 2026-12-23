@@ -1,7 +1,7 @@
 use sqlx::{query, query_as, query_scalar};
 use uuid::Uuid;
 
-use crate::db::Db;
+use crate::db::{Db, storable_text};
 use crate::error::Result;
 
 pub struct Checkpoint {
@@ -31,11 +31,12 @@ pub async fn create_checkpoint(
     result: Option<&str>,
     operation_id: Option<Uuid>,
 ) -> Result {
+    let result = result.map(storable_text);
     query!(
         "INSERT INTO turn_checkpoints (request_id, step, result, operation_id) VALUES ($1, $2, $3, $4)",
         request_id,
         step,
-        result,
+        result.as_deref(),
         operation_id
     )
     .execute(db)
@@ -48,7 +49,7 @@ pub async fn update_checkpoint(db: &Db, request_id: Uuid, step: &str, result: &s
         "UPDATE turn_checkpoints SET result = $3 WHERE request_id = $1 AND step = $2",
         request_id,
         step,
-        result
+        &storable_text(result)
     )
     .execute(db)
     .await?;

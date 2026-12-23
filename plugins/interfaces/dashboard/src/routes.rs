@@ -1,5 +1,4 @@
-use axum::response::IntoResponse;
-use tanuki::http::{CurrentUser, Json, LogoutPath, OpenApiRouter, OptionalUser, header, routes};
+use tanuki::http::{CurrentUser, Json, LogoutPath, OpenApiRouter, OptionalUser, routes};
 use tanuki::prelude::*;
 use tanuki::schema::avatar::BotAvatar;
 
@@ -34,7 +33,7 @@ async fn workspace(
     dashboard: Dep<DashboardService>,
     scope: Scope,
     db: Db,
-) -> Result<impl IntoResponse> {
+) -> Result<Json<Workspace>> {
     let workspace = match user {
         Some(user) => {
             let logout_path = scope.peek::<LogoutPath>().map(|path| path.0.to_owned());
@@ -44,7 +43,7 @@ async fn workspace(
     };
 
     db.commit().await?;
-    Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(workspace)))
+    Ok(Json(workspace))
 }
 
 #[utoipa::path(

@@ -10,7 +10,7 @@ use tanuki::prelude::*;
 use tanuki::protocol::{HarnessResult, TurnUsage};
 use tanuki::schema::bot::{BotConfig, BotCreate};
 use tanuki::schema::subscription::{SubscriptionCreate, SubscriptionFilter};
-use tanuki::services::{Access, Author, Bots, Identities, Subscriptions};
+use tanuki::services::{Author, Bots, Identities, Subscriptions};
 use tanuki::turn::HarnessTurn;
 use tanuki_core::engine::Shutdown;
 use tanuki_core::{Running, Tanuki};
@@ -88,7 +88,7 @@ impl Rehearsal {
             let mut settings = settings(&database.url);
             settings.admin_emails = vec![ADMIN.to_owned()];
             settings.default_model_id = Some(MODEL.to_owned());
-            settings.secret_key = Some("rehearsal".into());
+            settings.secret_key = Some("a rehearsal key that is long enough".into());
             assemble(Tanuki::new(settings).unwrap().plugin(runtime.clone()))
         };
 
@@ -111,8 +111,7 @@ impl Rehearsal {
             avatar: None,
         };
 
-        let bot = scope.get::<dyn Bots>().await.unwrap().create(draft).await.unwrap();
-        scope.get::<dyn Access>().await.unwrap().grant_owner(&bot, owner.id).await.unwrap();
+        let bot = scope.get::<dyn Bots>().await.unwrap().create(draft, owner.id).await.unwrap();
         scope.db().commit().await.unwrap();
         bot
     }

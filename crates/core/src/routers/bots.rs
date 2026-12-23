@@ -41,6 +41,7 @@ async fn list_bots(
     responses(
         (status = CREATED, body = BotDetail),
         (status = UNAUTHORIZED, body = ErrorDetail),
+        (status = FORBIDDEN, body = ErrorDetail),
         (status = CONFLICT, body = ErrorDetail),
         (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
     )
@@ -48,12 +49,10 @@ async fn list_bots(
 async fn create_bot(
     user: CurrentUser,
     bots: Dep<dyn Bots>,
-    access: Dep<dyn Access>,
     db: Db,
     Json(draft): Json<BotCreate>,
 ) -> Result<(StatusCode, Json<BotDetail>)> {
-    let bot = bots.create(draft).await?;
-    access.grant_owner(&bot, user.id).await?;
+    let bot = bots.create(draft, user.id).await?;
     db.commit().await?;
     Ok((StatusCode::CREATED, Json(bot.detail())))
 }
@@ -92,11 +91,12 @@ async fn read_bot(bot: UsableBot, db: Db) -> Result<Json<BotDetail>> {
 )]
 async fn update_bot(
     bot: EditableBot,
+    user: CurrentUser,
     bots: Dep<dyn Bots>,
     db: Db,
     Json(changes): Json<BotPatch>,
 ) -> Result<Json<BotDetail>> {
-    let updated = bots.update(&bot, changes).await?;
+    let updated = bots.update(&bot, changes, Some(user.id)).await?;
     db.commit().await?;
     Ok(Json(updated.detail()))
 }
@@ -131,7 +131,11 @@ async fn delete_bot(bot: OwnedBot, bots: Dep<dyn Bots>, db: Db) -> Result<Status
         (status = NOT_FOUND, body = ErrorDetail),
     )
 )]
-async fn list_grants(bot: UsableBot, access: Dep<dyn Access>, db: Db) -> Result<Json<Vec<BotGrantListItem>>> {
+async fn list_grants(
+    bot: EditableBot,
+    access: Dep<dyn Access>,
+    db: Db,
+) -> Result<Json<Vec<BotGrantListItem>>> {
     let found = access.list_grants(&bot).await?;
     db.commit().await?;
     Ok(Json(found))

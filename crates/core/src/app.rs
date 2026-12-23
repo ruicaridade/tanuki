@@ -1,11 +1,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, State};
-use axum::http::Request;
-use axum::middleware::{Next, from_fn, from_fn_with_state};
+use axum::http::{HeaderValue, Request};
+use axum::middleware::{Next, from_fn, from_fn_with_state, map_response};
 use axum::response::Response;
 use dbos::{Client, ClientConfig};
 use include_dir::{Dir, include_dir};
@@ -16,8 +17,9 @@ use tanuki::context::Context;
 use tanuki::event::{Event, EventLog};
 use tanuki::events::TanukiStarted;
 use tanuki::hooks::Schedule;
-use tanuki::http::CoreRoutes;
+use tanuki::http::{CoreRoutes, header};
 use tanuki::plugin::{ModelCatalog, Plugin, PluginRegistry, Starting, load};
+use tanuki::quota::PersonQuota;
 use tanuki::scope::{Container, Scope};
 use tanuki::settings::Settings;
 use tanuki::skills::{GlobalSkills, SkillDirectory};
@@ -25,7 +27,8 @@ use tanuki::tracing::info;
 use tokio::net::TcpListener;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::normalize_path::NormalizePath;
-use utoipa::openapi::Info;
+use tower_http::timeout::RequestBodyTimeoutLayer;
+use utoipa::openapi::{Info, OpenApi};
 use utoipa_swagger_ui::SwaggerUi;
 use uuid::Uuid;
 
@@ -33,10 +36,13 @@ use crate::engine::store::unexpected;
 use crate::engine::{APPLICATION, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
 use crate::mcp::McpIntegration;
 use crate::telemetry::{Telemetry, answer_panic, log_access};
-use crate::{hooks, migrations, routers};
+use crate::{edge, hooks, migrations, routers, server};
 
 const TITLE: &str = "Tanuki";
 const BODY_LIMIT: usize = 1024 * 1024;
+const BODY_TIMEOUT: Duration = Duration::from_secs(30);
+const DOCS_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+    img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const QUEUES: u32 = 3;
 const SPARE_CONNECTIONS: u32 = 10;
 
@@ -93,14 +99,14 @@ impl Tanuki {
         info!(address = %listener.local_addr()?, version = running.context.version, "tanuki listening");
 
         let (stop, stopped) = tokio::sync::oneshot::channel();
-        let router = running.router.clone();
-        let serving = tokio::spawn(async move {
-            axum::serve(listener, router)
-                .with_graceful_shutdown(async move {
-                    let _ = stopped.await;
-                })
-                .await
-        });
+        let serving = tokio::spawn(server::serve(
+            listener,
+            running.router.clone(),
+            settings.connection_limit,
+            async move {
+                let _ = stopped.await;
+            },
+        ));
 
         let shutdown = Shutdown::requested(&running.context.registry).await?;
         let _ = stop.send(());
@@ -136,6 +142,7 @@ impl Tanuki {
             container: container.clone(),
         });
         container.supply(context.clone());
+        container.supply(Arc::new(PersonQuota::new(&context.settings)));
         container.supply(hooks.clone());
         container.supply(store.clone());
         container.supply(Arc::new(client.clone()));
@@ -220,15 +227,26 @@ fn router(context: &Arc<Context>) -> Router {
 
     let (router, mut api) = routes.split_for_parts();
     api.info = Info::new(TITLE, context.version.as_str());
-    let router = router
-        .layer(from_fn_with_state(context.container.clone(), open_scope))
-        .layer(DefaultBodyLimit::max(BODY_LIMIT));
-
-    Router::new()
-        .merge(SwaggerUi::new("/docs").url("/openapi.json", api))
+    let router = router.layer(from_fn_with_state(context.container.clone(), open_scope));
+    let docs = if context.settings.api_docs { docs(api) } else { Router::new() };
+    let router = docs
         .fallback_service(NormalizePath::trim_trailing_slash(router))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(RequestBodyTimeoutLayer::new(BODY_TIMEOUT));
+
+    edge::limit_addresses(router, &context.settings)
         .layer(CatchPanicLayer::custom(answer_panic))
+        .layer(map_response(edge::protect))
         .layer(from_fn(log_access))
+}
+
+fn docs(api: OpenApi) -> Router {
+    let allow_scripts = async |mut response: Response| {
+        let policy = HeaderValue::from_static(DOCS_POLICY);
+        response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, policy);
+        response
+    };
+    Router::from(SwaggerUi::new("/docs").url("/openapi.json", api)).layer(map_response(allow_scripts))
 }
 
 async fn open_scope(

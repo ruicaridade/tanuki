@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use tanuki::db::storable_json;
 use tanuki::memory::PUBLIC_MEMORY_ACTOR;
 use tanuki::prelude::*;
 use tanuki::protocol::HarnessMessage;
@@ -34,7 +35,7 @@ impl MemoryService {
                 position: i32::try_from(start).unwrap_or(i32::MAX).saturating_add(offset as i32),
                 role: message.role.into(),
                 text: render(message),
-                message: &message.raw,
+                message: storable_json(message.raw.clone()),
                 reply_to_request_id: request.as_ref().filter(|_| offset == last).map(On::id),
             };
             queries::create_message(&self.db, context, recorded).await?;

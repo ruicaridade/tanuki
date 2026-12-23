@@ -55,7 +55,7 @@ impl TurnRunner {
 
         let bot = Arc::new(bot);
         let tools = self.open_context(request, &origin, bot.clone()).await?;
-        let control = Arc::new(TurnControl::new(self.events.clone(), request));
+        let control = Arc::new(TurnControl::new(self.events.clone(), request, self.context.clone()));
         let turn = TurnRequest { context: tools.clone(), input, journal: journal.clone(), control };
         let running = RunningTurn {
             request: request.clone(),

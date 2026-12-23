@@ -2,16 +2,19 @@ use std::sync::{Arc, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
+use http_body_util::{BodyExt, Limited};
 use jsonwebtoken::errors::ErrorKind;
 use jsonwebtoken::jwk::{Jwk, JwkSet, KeyAlgorithm};
 use jsonwebtoken::{DecodingKey, Validation, decode, decode_header};
-use reqwest::{Client, StatusCode};
+use reqwest::{Body, Client, Response, StatusCode};
 use tokio::sync::Mutex;
 
 use crate::clock::utc_now;
 use crate::schema::JsonObject;
 
 pub use jsonwebtoken::Algorithm;
+
+const DOCUMENT_LIMIT: usize = 512 * 1024;
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 pub enum TokenError {
@@ -145,13 +148,18 @@ fn refused(error: jsonwebtoken::errors::Error) -> TokenError {
 }
 
 pub async fn read_document(client: &Client, url: &str) -> Result<Bytes, String> {
-    let unreadable = |_| format!("{url} couldn't be read");
-    let response = client.get(url).send().await.map_err(unreadable)?;
+    let unreadable = || format!("{url} couldn't be read");
+    let response = client.get(url).send().await.map_err(|_| unreadable())?;
 
     match response.status() {
-        StatusCode::OK => response.bytes().await.map_err(unreadable),
+        StatusCode::OK => read_capped(response).await.ok_or_else(unreadable),
         status => Err(format!("{url} answered {}", status.as_u16())),
     }
+}
+
+pub async fn read_capped(response: Response) -> Option<Bytes> {
+    let body = Limited::new(Body::from(response), DOCUMENT_LIMIT);
+    body.collect().await.ok().map(|body| body.to_bytes())
 }
 
 pub struct Refreshed<T, E> {

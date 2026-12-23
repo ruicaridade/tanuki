@@ -1,15 +1,17 @@
 use std::str::FromStr;
 
 use moka::future::Cache;
+use reqwest::redirect::Policy;
 use reqwest::{Client, StatusCode, Url};
 use tanuki::http::RequestError;
 use tanuki::prelude::*;
 use tanuki::schema::identity::VerifiedIdentity;
-use tanuki::tokens::{Algorithm, Refreshed, SigningKeys, TokenError, TokenRules, read_document};
+use tanuki::tokens::{Algorithm, Refreshed, SigningKeys, TokenError, TokenRules, read_capped, read_document};
+use tracing::warn;
 
 use crate::errors::OidcError;
 use crate::schema::{BrowserSignIn, Claims, Discovery};
-use crate::settings::OidcSettings;
+use crate::settings::{OidcSettings, is_private};
 
 const DISCOVERY_PATH: &str = "/.well-known/openid-configuration";
 const REQUIRED_CLAIMS: &[&str] = &["exp", "iss", "aud", "sub"];
@@ -35,7 +37,7 @@ pub struct OidcVerifier {
 
 impl OidcVerifier {
     pub fn new(settings: OidcSettings) -> Result<Self> {
-        let client = Client::builder().timeout(settings.request_timeout).build()?;
+        let client = Client::builder().timeout(settings.request_timeout).redirect(Policy::none()).build()?;
 
         Ok(Self {
             discovery: Refreshed::new(settings.provider_retry_interval),
@@ -106,18 +108,28 @@ impl OidcVerifier {
     ) -> Result<String> {
         let claim = self.settings.email_claim.as_str();
 
-        if let Some(email) = claims.text(claim) {
-            return verified(claims, email);
+        let carried = claims.text(claim);
+
+        if let Some(email) = carried
+            && self.confirmed(claims)?
+        {
+            return Ok(email.to_owned());
         }
 
         if let Some(email) = self.emails.get(subject).await {
             return Ok(email);
         }
 
-        let Some(endpoint) = &discovery.userinfo_endpoint else {
-            return Err(refusal(format!("the token carries no '{claim}' claim")));
+        let missing = |reason: String| match carried {
+            Some(_) => unconfirmed(),
+            None => refusal(reason),
         };
-        let info = self.user_info(endpoint, token).await?;
+        let Some(endpoint) = &discovery.userinfo_endpoint else {
+            return Err(missing(format!("the token carries no '{claim}' claim")));
+        };
+        let Some(info) = self.user_info(endpoint, token).await? else {
+            return Err(missing("the identity provider rejected the token".to_owned()));
+        };
 
         if info.text("sub") != Some(subject) {
             return Err(refusal("the userinfo response is about another subject"));
@@ -125,31 +137,42 @@ impl OidcVerifier {
 
         let found = info.text(claim);
         let found = found
-            .ok_or_else(|| refusal(format!("the identity provider knows no '{claim}' for this token")))?;
-        let email = verified(&info, found)?;
-        self.emails.insert(subject.to_owned(), email.clone()).await;
-        Ok(email)
+            .ok_or_else(|| missing(format!("the identity provider knows no '{claim}' for this token")))?;
+
+        if !self.confirmed(&info)? {
+            return Err(unconfirmed());
+        }
+
+        self.emails.insert(subject.to_owned(), found.to_owned()).await;
+        Ok(found.to_owned())
     }
 
-    async fn user_info(&self, endpoint: &str, token: &str) -> Result<Claims> {
+    fn confirmed(&self, claims: &Claims) -> Result<bool> {
+        match claims.email_verified() {
+            Some(true) => Ok(true),
+            Some(false) => Err(refusal("the email address on this token isn't verified")),
+            None => Ok(self.settings.trust_unverified_emails),
+        }
+    }
+
+    async fn user_info(&self, endpoint: &str, token: &str) -> Result<Option<Claims>> {
         let sent = self.client.get(endpoint).bearer_auth(token).send().await;
-        let response = sent.map_err(|_| unavailable(format!("{endpoint} couldn't be read")))?;
+        let response = sent.map_err(|_| unavailable(&format!("{endpoint} couldn't be read")))?;
 
         match response.status() {
             StatusCode::OK => {
-                let read = response.json().await;
-                read.map_err(|_| unavailable("the userinfo response couldn't be read".to_owned()))
+                let read = read_capped(response).await;
+                let claims = read.and_then(|body| serde_json::from_slice(&body).ok());
+                claims.map(Some).ok_or_else(|| unavailable("the userinfo response couldn't be read"))
             }
-            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => {
-                Err(refusal("the identity provider rejected the token"))
-            }
-            status => Err(unavailable(format!("{endpoint} answered {}", status.as_u16()))),
+            StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Ok(None),
+            status => Err(unavailable(&format!("{endpoint} answered {}", status.as_u16()))),
         }
     }
 
     async fn discovery(&self) -> Result<Arc<Discovery>> {
         let found = self.discovery.get(self.settings.discovery_cache_ttl, self.discover()).await;
-        found.map_err(unavailable)
+        found.map_err(|reason| unavailable(&reason))
     }
 
     async fn discover(&self) -> Result<Arc<Discovery>, String> {
@@ -162,16 +185,15 @@ impl OidcVerifier {
             return Err(format!("the discovery document names issuer '{}'", found.issuer.escape_debug()));
         }
 
+        let addresses = [Some(&found.jwks_uri), found.userinfo_endpoint.as_ref()];
+        let private = |address: &String| Url::parse(address).is_ok_and(|address| is_private(&address));
+
+        if !addresses.into_iter().flatten().all(private) {
+            return Err("the discovery document names an address that isn't https".to_owned());
+        }
+
         Ok(Arc::new(found))
     }
-}
-
-fn verified(claims: &Claims, email: &str) -> Result<String> {
-    if claims.denies_email() {
-        return Err(refusal("the email address on this token isn't verified"));
-    }
-
-    Ok(email.to_owned())
 }
 
 fn usable<T: FromStr>(text: &str, reason: &str) -> Result<T> {
@@ -182,13 +204,21 @@ fn refusal(reason: impl Into<String>) -> Error {
     RequestError::InvalidCredentials { reason: reason.into() }.into()
 }
 
-fn unavailable(reason: String) -> Error {
-    OidcError::ProviderUnavailable { reason }.into()
+fn unconfirmed() -> Error {
+    refusal(
+        "the identity provider doesn't say whether this email address is verified; an operator who trusts \
+        it can set TANUKI_OIDC_TRUST_UNVERIFIED_EMAILS",
+    )
+}
+
+fn unavailable(reason: &str) -> Error {
+    warn!(reason, "the identity provider couldn't be reached");
+    OidcError::ProviderUnavailable.into()
 }
 
 fn refuse(error: TokenError) -> Error {
     match error {
-        TokenError::ProviderUnavailable(reason) => unavailable(reason),
+        TokenError::ProviderUnavailable(reason) => unavailable(&reason),
         refused => refusal(refused.to_string()),
     }
 }

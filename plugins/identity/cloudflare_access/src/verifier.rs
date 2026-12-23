@@ -38,24 +38,32 @@ impl AccessVerifier {
     }
 
     pub fn assertion<'a>(&self, request: &'a Parts) -> Result<Option<&'a str>> {
-        let hostname = self.application.hostname.as_str();
         let mut assertions = request.headers.get_all(ASSERTION).iter();
-        let assertion = assertions.next();
+        let Some(assertion) = assertions.next() else {
+            return Ok(None);
+        };
+
+        let hostname = self.application.hostname.as_str();
 
         if requested_host(request).as_deref() != Some(hostname) {
-            return match assertion {
-                Some(_) => Err(refusal("unexpected Access host")),
-                None => Ok(None),
-            };
+            return Err(refusal("unexpected Access host"));
         }
 
         let only = assertions.next().is_none() && !request.headers.contains_key(header::AUTHORIZATION);
-        let assertion = assertion.filter(|_| only).and_then(|value| value.to_str().ok());
+        let assertion = if only { assertion.to_str().ok() } else { None };
         let assertion = assertion.ok_or_else(|| refusal("expected only an Access assertion"))?;
-        let reads = matches!(request.method, Method::GET | Method::HEAD);
-        let origin = request.headers.get(header::ORIGIN).map(|origin| origin.as_bytes());
+        let sent = |name: &str| request.headers.get(name).map(|value| value.as_bytes());
 
-        if !reads && origin != Some(format!("https://{hostname}").as_bytes()) {
+        let same_origin = match request.method {
+            Method::GET | Method::HEAD => {
+                sent("sec-fetch-site") != Some(b"cross-site")
+                    || sent("sec-fetch-mode") == Some(b"navigate")
+                        && sent("sec-fetch-dest") == Some(b"document")
+            }
+            _ => sent("origin") == Some(format!("https://{hostname}").as_bytes()),
+        };
+
+        if !same_origin {
             return Err(refusal("expected a same-origin request"));
         }
 
@@ -95,5 +103,59 @@ fn refuse(error: TokenError) -> Error {
         TokenError::ProviderUnavailable(_) => AccessError::SigningKeysUnavailable.into(),
         TokenError::UnknownKey(_) => refusal("unknown Access signing key"),
         _ => refusal("invalid Access assertion"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use tanuki::axum::http::Request;
+
+    use super::*;
+
+    const HOST: &str = "tanuki.example.org";
+
+    fn read(method: Method, headers: &[(&str, &str)]) -> Result<Option<String>, String> {
+        let application = AccessApplication::new("acme", HOST, &"a".repeat(64)).unwrap();
+        let verifier = AccessVerifier::new(application).unwrap();
+        let request = headers
+            .iter()
+            .fold(Request::builder().method(method), |request, (name, value)| request.header(*name, *value));
+        let (parts, ()) = request.body(()).unwrap().into_parts();
+        let read = verifier.assertion(&parts).map_err(|error| error.to_string());
+        read.map(|assertion| assertion.map(str::to_owned))
+    }
+
+    #[test]
+    fn a_request_without_an_assertion_is_left_to_other_sign_ins() {
+        assert_eq!(read(Method::GET, &[("host", HOST)]), Ok(None));
+        assert_eq!(read(Method::POST, &[("host", HOST), ("authorization", "Bearer token")]), Ok(None));
+    }
+
+    #[test]
+    fn an_assertion_counts_only_alone_on_its_own_host() {
+        let signed = ("cf-access-jwt-assertion", "signed");
+        assert_eq!(read(Method::GET, &[("host", HOST), signed]), Ok(Some("signed".to_owned())));
+        assert!(read(Method::GET, &[("host", "other.example.org"), signed]).is_err());
+        assert!(read(Method::GET, &[("host", HOST), signed, signed]).is_err());
+        assert!(read(Method::GET, &[("host", HOST), signed, ("authorization", "Bearer token")]).is_err());
+    }
+
+    #[test]
+    fn another_site_can_only_link_here() {
+        let from = |method, sent: &[(&str, &str)]| {
+            let mut headers = vec![("host", HOST), ("cf-access-jwt-assertion", "signed")];
+            headers.extend(sent);
+            read(method, &headers).is_ok()
+        };
+        let cross_site = ("sec-fetch-site", "cross-site");
+        let navigates = ("sec-fetch-mode", "navigate");
+
+        assert!(from(Method::GET, &[("sec-fetch-site", "same-origin")]));
+        assert!(from(Method::GET, &[cross_site, navigates, ("sec-fetch-dest", "document")]));
+        assert!(!from(Method::GET, &[cross_site, navigates, ("sec-fetch-dest", "iframe")]));
+        assert!(!from(Method::GET, &[cross_site, ("sec-fetch-mode", "no-cors")]));
+        assert!(!from(Method::POST, &[]));
+        assert!(!from(Method::POST, &[("origin", "https://other.example.org")]));
+        assert!(from(Method::POST, &[("origin", "https://tanuki.example.org")]));
     }
 }
