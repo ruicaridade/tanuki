@@ -7,6 +7,7 @@ use tanuki::stored_by_name;
 use utoipa::IntoParams;
 
 text!(pub SearchWords(1..=500, trim));
+text!(pub FactText(1..=500, trim));
 text!(pub SelectStatement(1..=4096, trim));
 
 #[schema]
@@ -100,6 +101,33 @@ pub struct TranscriptExcerpt {
     pub conversation_id: String,
     pub total: i64,
     pub lines: Vec<TranscriptMessage>,
+}
+
+#[schema]
+pub struct FactSearch {
+    #[schemars(description = "Words to look for. Leave out to list every fact, newest first.")]
+    pub query: Option<SearchWords>,
+}
+
+#[schema]
+pub struct FactCreate {
+    #[schemars(
+        description = "One fact in a short sentence, as in \"Prefers short answers without bullet points.\""
+    )]
+    pub text: FactText,
+}
+
+#[schema]
+pub struct FactTarget {
+    #[schemars(description = "The fact's id, as search_user_facts returns it.")]
+    pub id: Uuid,
+}
+
+#[schema]
+pub struct FactDetail {
+    pub id: Uuid,
+    pub text: String,
+    pub learned_at: DateTime<Utc>,
 }
 
 #[schema]

@@ -28,7 +28,7 @@ pub struct MemoryService {
 
 impl MemoryService {
     pub async fn record(&self, context: &ToolContext, messages: &[HarnessMessage]) -> Result {
-        let request = context.events.cause().and_then(|cause| cause.on::<BotTurnRequested>());
+        let request = find_request(context);
         let conversation_key = request.as_ref().map(|request| &*request.turn.conversation_key);
         let actor = match conversation_key {
             Some(key) => self.visibility.settle_actor(key, &context.memory_actor_id).await?,
@@ -129,7 +129,11 @@ impl MemoryService {
     }
 }
 
-fn visible_actors(context: &ToolContext) -> Vec<String> {
+pub fn find_request(context: &ToolContext) -> Option<On<BotTurnRequested>> {
+    context.events.cause().and_then(|cause| cause.on::<BotTurnRequested>())
+}
+
+pub fn visible_actors(context: &ToolContext) -> Vec<String> {
     let mut actors = vec![PUBLIC_MEMORY_ACTOR.to_owned()];
 
     if context.memory_actor_id != PUBLIC_MEMORY_ACTOR {
@@ -139,7 +143,7 @@ fn visible_actors(context: &ToolContext) -> Vec<String> {
     actors
 }
 
-fn find_asker(context: &ToolContext) -> Option<Speaker> {
+pub fn find_asker(context: &ToolContext) -> Option<Speaker> {
     let origin = context.origin.as_ref().and_then(|origin| origin.on::<dyn Conversational>());
 
     if origin.is_some_and(|origin| origin.author_bot_id().is_some()) {

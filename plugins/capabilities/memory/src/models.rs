@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use tanuki::prelude::*;
 
 use crate::schema::{
-    MemoryListItem, ReactionDetail, Speaker, TranscriptMatch, TranscriptMessage, TranscriptRole,
+    FactDetail, MemoryListItem, ReactionDetail, Speaker, TranscriptMatch, TranscriptMessage, TranscriptRole,
 };
 
 pub struct Message {
@@ -67,5 +67,17 @@ impl Reaction {
             added: self.added,
             occurred_at: self.occurred_at,
         }
+    }
+}
+
+pub struct Fact {
+    pub id: Uuid,
+    pub text: String,
+    pub created_at: DateTime<Utc>,
+}
+
+impl Fact {
+    pub fn detail(self) -> FactDetail {
+        FactDetail { id: self.id, text: self.text, learned_at: self.created_at }
     }
 }

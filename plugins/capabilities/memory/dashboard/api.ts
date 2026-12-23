@@ -6,3 +6,9 @@ export type Memory = {
   text: string
   occurred_at: string
 }
+
+export type Fact = {
+  id: string
+  text: string
+  learned_at: string
+}

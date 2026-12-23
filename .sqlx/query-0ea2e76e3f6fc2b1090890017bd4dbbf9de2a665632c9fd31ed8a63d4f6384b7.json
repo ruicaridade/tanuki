@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM memory_facts WHERE bot_id = $1 AND user_id = $2 AND id = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0ea2e76e3f6fc2b1090890017bd4dbbf9de2a665632c9fd31ed8a63d4f6384b7"
+}

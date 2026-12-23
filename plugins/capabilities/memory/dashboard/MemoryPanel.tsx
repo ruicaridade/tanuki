@@ -12,6 +12,7 @@ import {
 import { useState } from 'react'
 import { Search, ArrowLeft, MessagesSquare } from 'lucide-react'
 import type { Memory } from './api'
+import { Facts } from './Facts'
 
 export const MemoryPanel = ({ bot }: { bot: Bot }) => {
   const [search, setSearch] = useState('')
@@ -28,8 +29,9 @@ export const MemoryPanel = ({ bot }: { bot: Bot }) => {
   const rows = messages.data?.pages.flat() ?? []
   return (
     <div className="grid gap-4">
-      <div>
-        <h3 className="font-semibold">Memory</h3>
+      <Facts bot={bot} />
+      <div className="mt-4">
+        <h3 className="font-semibold">Messages</h3>
         <p className="mt-1 text-muted-foreground">
           Public messages and your private Tanuki chats, newest first.
         </p>

@@ -1,4 +1,5 @@
 mod errors;
+mod facts;
 mod functions;
 mod models;
 mod queries;
@@ -19,6 +20,7 @@ use tanuki::prelude::*;
 use tanuki::prompts::Prompts;
 use tanuki::services::Visibility;
 
+use crate::facts::FactService;
 use crate::service::MemoryService;
 use crate::snapshot::SnapshotReader;
 use crate::tools::MemoryTool;
@@ -57,12 +59,14 @@ impl Plugin for Memory {
 
     async fn turn(&self, scope: &Scope, context: &ToolContext) -> Result<PluginTurn> {
         let memory = scope.get::<MemoryService>().await?;
+        let facts = scope.get::<FactService>().await?;
         let public = context.memory_actor_id == PUBLIC_MEMORY_ACTOR;
+        let instructions = json!({ "public": public, "known": facts.knows(context).await? });
         let context = context.clone();
 
         Ok(PluginTurn::default()
-            .tool(Arc::new(MemoryTool::new(memory.clone())))
-            .instructions(PROMPTS.render("memory.md.j2", json!({ "public": public }))?)
+            .tool(Arc::new(MemoryTool::new(memory.clone(), facts)))
+            .instructions(PROMPTS.render("memory.md.j2", instructions)?)
             .on_finish(async move |messages| memory.record(&context, &messages).await))
     }
 }
@@ -95,6 +99,7 @@ impl Memory {
 
     #[hook]
     async fn forget_bot(&self, bot: On<BotDeleted>, db: Db) -> Result {
-        queries::delete_messages(&db, bot.bot_id).await
+        queries::delete_messages(&db, bot.bot_id).await?;
+        queries::delete_bot_facts(&db, bot.bot_id).await
     }
 }

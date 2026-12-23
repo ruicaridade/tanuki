@@ -2,7 +2,7 @@ use serde_json::Value;
 use sqlx::{query, query_as, query_scalar};
 use tanuki::prelude::*;
 
-use crate::models::{Message, Reaction};
+use crate::models::{Fact, Message, Reaction};
 use crate::schema::{MemoryFilter, MemoryQuery, Speaker, TranscriptRead, TranscriptRole};
 
 pub struct MessageCreate {
@@ -56,11 +56,24 @@ pub async fn update_public_conversations(db: &Db, prefix: &str, memory_actor_id:
         memory_actor_id
     );
     query.execute(db).await?;
+
+    let query = query!(
+        "UPDATE memory_facts SET memory_actor_id = $2
+        WHERE memory_actor_id = 'public' AND starts_with(conversation_key, $1)",
+        prefix,
+        memory_actor_id
+    );
+    query.execute(db).await?;
     Ok(())
 }
 
 pub async fn delete_messages(db: &Db, bot_id: Uuid) -> Result {
     query!("DELETE FROM memory_messages WHERE bot_id = $1", bot_id).execute(db).await?;
+    Ok(())
+}
+
+pub async fn delete_bot_facts(db: &Db, bot_id: Uuid) -> Result {
+    query!("DELETE FROM memory_facts WHERE bot_id = $1", bot_id).execute(db).await?;
     Ok(())
 }
 
@@ -267,4 +280,99 @@ pub async fn list_snapshot_reactions(
         filter.before
     );
     Ok(query.fetch_all(db).await?)
+}
+
+pub struct FactCreation<'a> {
+    pub bot_id: Uuid,
+    pub user_id: Uuid,
+    pub memory_actor_id: &'a str,
+    pub conversation_key: Option<&'a str>,
+    pub text: &'a str,
+}
+
+pub async fn create_fact(db: &Db, fact: FactCreation<'_>) -> Result<Fact> {
+    let query = query_as!(
+        Fact,
+        "INSERT INTO memory_facts (id, bot_id, user_id, memory_actor_id, conversation_key, text)
+        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, text, created_at",
+        Uuid::now_v7(),
+        fact.bot_id,
+        fact.user_id,
+        fact.memory_actor_id,
+        fact.conversation_key,
+        fact.text
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn count_facts(db: &Db, bot_id: Uuid, user_id: Uuid, actors: &[String]) -> Result<i64> {
+    let query = query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM memory_facts
+        WHERE bot_id = $1 AND user_id = $2 AND memory_actor_id = ANY($3)"#,
+        bot_id,
+        user_id,
+        actors
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn list_facts(
+    db: &Db,
+    bot_id: Uuid,
+    user_id: Uuid,
+    actors: &[String],
+    words: Option<&str>,
+) -> Result<Vec<Fact>> {
+    let query = query_as!(
+        Fact,
+        "SELECT id, text, created_at FROM memory_facts
+        WHERE bot_id = $1 AND user_id = $2 AND memory_actor_id = ANY($3)
+            AND ($4::text IS NULL OR search @@ websearch_to_tsquery('english', $4))
+        ORDER BY id DESC",
+        bot_id,
+        user_id,
+        actors,
+        words
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn delete_fact(
+    db: &Db,
+    bot_id: Uuid,
+    user_id: Uuid,
+    actors: &[String],
+    fact_id: Uuid,
+) -> Result<Option<Fact>> {
+    let query = query_as!(
+        Fact,
+        "DELETE FROM memory_facts
+        WHERE bot_id = $1 AND user_id = $2 AND memory_actor_id = ANY($3) AND id = $4
+        RETURNING id, text, created_at",
+        bot_id,
+        user_id,
+        actors,
+        fact_id
+    );
+    Ok(query.fetch_optional(db).await?)
+}
+
+pub async fn list_own_facts(db: &Db, bot_id: Uuid, user_id: Uuid) -> Result<Vec<Fact>> {
+    let query = query_as!(
+        Fact,
+        "SELECT id, text, created_at FROM memory_facts WHERE bot_id = $1 AND user_id = $2 ORDER BY id DESC",
+        bot_id,
+        user_id
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn delete_own_fact(db: &Db, bot_id: Uuid, user_id: Uuid, fact_id: Uuid) -> Result<bool> {
+    let query = query!(
+        "DELETE FROM memory_facts WHERE bot_id = $1 AND user_id = $2 AND id = $3",
+        bot_id,
+        user_id,
+        fact_id
+    );
+    Ok(query.execute(db).await?.rows_affected() > 0)
 }
