@@ -60,7 +60,11 @@ impl Telemetry {
         let lines = tracing_subscriber::fmt::layer()
             .with_writer(stderr)
             .with_ansi(stderr().is_terminal())
-            .with_filter(LevelFilter::INFO);
+            .with_filter(
+                Targets::new()
+                    .with_default(LevelFilter::INFO)
+                    .with_target("sqlx::postgres::notice", LevelFilter::WARN),
+            );
 
         if tracing_subscriber::registry().with(lines).with(traces).try_init().is_err() {
             warn!("this process already has a tracing subscriber, so Tanuki uses that one");
