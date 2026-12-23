@@ -12,7 +12,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::checkpoints::Journal;
-use crate::error::Result;
+use crate::error::{Failure, Result};
 use crate::event::Occurrence;
 use crate::plugin::CatalogEntry;
 use crate::protocol::{HarnessMessage, TurnUsage};
@@ -154,6 +154,17 @@ impl PluginTurn {
         self
     }
 
+    pub fn on_prepare(
+        mut self,
+        prepare: impl for<'a> Fn(&'a dyn WorkspaceFiles) -> BoxFuture<'a, Result<Option<String>>>
+        + Send
+        + Sync
+        + 'static,
+    ) -> Self {
+        self.prepare = Some(Arc::new(prepare));
+        self
+    }
+
     pub fn on_finish<F>(mut self, finish: impl FnOnce(Arc<[HarnessMessage]>) -> F + Send + 'static) -> Self
     where
         F: Future<Output = Result> + Send + 'static,
@@ -206,6 +217,19 @@ impl WorkspaceFiles for TurnWorkspace {
 
     async fn write(&self, path: &str, data: &[u8]) -> Result {
         self.attached(path)?.write(path, data).await
+    }
+}
+
+#[derive(Debug, thiserror::Error, Failure)]
+#[error("{reason}")]
+#[failure(name = "ControlStoppedError")]
+pub struct ControlStopped {
+    pub reason: String,
+}
+
+impl ControlStopped {
+    pub fn new(reason: impl Into<String>) -> Self {
+        Self { reason: reason.into() }
     }
 }
 

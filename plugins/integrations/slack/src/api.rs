@@ -1,0 +1,394 @@
+use std::time::Duration;
+
+use axum::http::header;
+use backon::{ExponentialBuilder, Retryable};
+use hyper_rustls::HttpsConnectorBuilder;
+use hyper_util::client::legacy::connect::HttpConnector;
+use reqwest::Url;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::json;
+use slack_morphism::api::*;
+use slack_morphism::errors::{SlackClientError, SlackClientHttpProtocolError};
+use slack_morphism::hyper_tokio::{SlackClientHyperConnector, SlackHyperClient};
+use slack_morphism::multipart_form::FileMultipartData;
+use slack_morphism::{
+    ClientResult, SlackApiToken, SlackClient, SlackClientApiCallContext, SlackClientHttpConnector,
+    SlackMessageContent,
+};
+use tanuki::prelude::*;
+use tanuki::tracing::Span;
+use tokio::time::timeout;
+
+use crate::errors::{SlackApiError, answered};
+use crate::events::Place;
+use crate::files::{FILE_LIMIT, describe_size};
+use crate::manifest::Manifest;
+use crate::wire::{
+    Acknowledged, AppCreation, File, FileInfo, ManifestUpdate, Member, MemberInfo, PostedMessage,
+    ThreadMessage, ThreadPage, TokenRotation, UploadSlot, UploadedFiles,
+};
+
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
+const UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
+const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
+const LONGEST_PAUSE: Duration = Duration::from_secs(30);
+const RETRIES: usize = 2;
+const REPLIES_PAGE_SIZE: &str = "200";
+const REPLIES_PAGE_LIMIT: usize = 10;
+const FILE_HOST: &str = "slack.com";
+const FILE_PATH: &str = "/files-pri/";
+
+type Answer<T = ()> = Result<T, SlackApiError>;
+
+pub struct Upload<'a> {
+    pub name: &'a str,
+    pub title: &'a str,
+    pub content: &'a [u8],
+    pub comment: Option<&'a str>,
+    pub alt_text: Option<&'a str>,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Call {
+    Read,
+    Write,
+}
+
+pub struct SlackApi {
+    client: SlackHyperClient,
+    downloads: reqwest::Client,
+}
+
+impl SlackApi {
+    pub fn connect() -> Result<Self> {
+        let mut http = HttpConnector::new();
+        http.enforce_http(false);
+        http.set_connect_timeout(Some(CONNECT_TIMEOUT));
+
+        let https = HttpsConnectorBuilder::new()
+            .with_provider_and_native_roots(rustls::crypto::aws_lc_rs::default_provider())?
+            .https_only()
+            .enable_all_versions()
+            .wrap_connector(http);
+
+        Ok(Self {
+            client: SlackClient::new(SlackClientHyperConnector::with_connector(https)),
+            downloads: reqwest::Client::builder().timeout(DOWNLOAD_TIMEOUT).build()?,
+        })
+    }
+
+    pub async fn rotate_token(&self, refresh_token: &str) -> Answer<TokenRotation> {
+        let span = Span::current();
+        let params = [("refresh_token", Some(refresh_token))];
+        let rotate = || {
+            let context = SlackClientApiCallContext {
+                rate_control_params: None,
+                token: None,
+                tracing_span: &span,
+                is_sensitive_url: true,
+            };
+            self.client.http_api.connector.http_get("tooling.tokens.rotate", &params, context)
+        };
+
+        Ok(call(Call::Write, rotate).await?)
+    }
+
+    pub async fn create_app(&self, token: &SlackApiToken, manifest: &Manifest) -> Answer<AppCreation> {
+        let body = json!({ "manifest": manifest.json() });
+        Ok(self.post(token, "apps.manifest.create", &body).await?)
+    }
+
+    pub async fn update_app(
+        &self,
+        token: &SlackApiToken,
+        app_id: &str,
+        manifest: &Manifest,
+    ) -> Answer<ManifestUpdate> {
+        let body = json!({ "app_id": app_id, "manifest": manifest.json() });
+        Ok(self.post(token, "apps.manifest.update", &body).await?)
+    }
+
+    pub async fn delete_app(&self, token: &SlackApiToken, app_id: &str) -> Answer {
+        let _: Acknowledged = self.post(token, "apps.manifest.delete", &json!({ "app_id": app_id })).await?;
+        Ok(())
+    }
+
+    pub async fn set_icon(&self, token: &SlackApiToken, app_id: &str, image: &[u8]) -> Answer {
+        let session = self.client.open_session(token);
+        let params = [("app_id", Some(app_id))];
+        let upload = || {
+            let file = FileMultipartData {
+                name: "icon.png".to_owned(),
+                content_type: "image/png".to_owned(),
+                data: image,
+            };
+            session.http_session_api.http_post_multipart_form("apps.icon.set", Some(file), &params, None)
+        };
+
+        let _: Acknowledged = call(Call::Write, upload).await?;
+        Ok(())
+    }
+
+    pub async fn exchange_code(
+        &self,
+        request: &SlackOAuthV2AccessTokenRequest,
+    ) -> Answer<SlackOAuthV2AccessTokenResponse> {
+        Ok(call(Call::Write, || self.client.oauth2_access(request)).await?)
+    }
+
+    pub async fn post_message(&self, token: &SlackApiToken, place: &Place, text: &str) -> Answer<String> {
+        let message = SlackApiChatPostMessageRequest::new(place.channel_id.clone().into(), markdown(text))
+            .opt_thread_ts(place.thread_ts.clone().map(Into::into))
+            .with_unfurl_links(false)
+            .with_unfurl_media(false);
+        let posted: PostedMessage = self.post(token, "chat.postMessage", &message).await?;
+        Ok(posted.ts)
+    }
+
+    pub async fn post_ephemeral(
+        &self,
+        token: &SlackApiToken,
+        place: &Place,
+        user_id: &str,
+        text: &str,
+    ) -> Answer {
+        let message = SlackApiChatPostEphemeralRequest::new(
+            place.channel_id.clone().into(),
+            user_id.into(),
+            markdown(text),
+        )
+        .opt_thread_ts(place.thread_ts.clone().map(Into::into));
+        let _: Acknowledged = self.post(token, "chat.postEphemeral", &message).await?;
+        Ok(())
+    }
+
+    pub async fn set_status(
+        &self,
+        token: &SlackApiToken,
+        channel_id: &str,
+        thread_ts: &str,
+        status: &str,
+    ) -> Answer {
+        let status = SlackApiAssistantThreadsSetStatusRequest::new(
+            channel_id.into(),
+            status.to_owned(),
+            thread_ts.into(),
+        );
+        let _: Acknowledged = self.post(token, "assistant.threads.setStatus", &status).await?;
+        Ok(())
+    }
+
+    pub async fn add_reaction(
+        &self,
+        token: &SlackApiToken,
+        channel_id: &str,
+        ts: &str,
+        name: &str,
+    ) -> Answer {
+        let reaction = SlackApiReactionsAddRequest::new(channel_id.into(), name.into(), ts.into());
+        let _: Acknowledged = self.post(token, "reactions.add", &reaction).await?;
+        Ok(())
+    }
+
+    pub async fn read_member(&self, token: &SlackApiToken, user_id: &str) -> Answer<Member> {
+        let found: MemberInfo = self.get(token, "users.info", [("user", Some(user_id))]).await?;
+        Ok(found.user)
+    }
+
+    pub async fn read_file(&self, token: &SlackApiToken, file_id: &str) -> Answer<File> {
+        let found: FileInfo = self.get(token, "files.info", [("file", Some(file_id))]).await?;
+        Ok(found.file)
+    }
+
+    pub async fn check_history(&self, token: &SlackApiToken, channel_id: &str) -> Answer {
+        let params = [("channel", Some(channel_id)), ("limit", Some("1"))];
+        let _: Acknowledged = self.get(token, "conversations.history", params).await?;
+        Ok(())
+    }
+
+    pub async fn list_replies(
+        &self,
+        token: &SlackApiToken,
+        channel_id: &str,
+        thread_ts: &str,
+        oldest: Option<&str>,
+        latest: &str,
+    ) -> Answer<Vec<ThreadMessage>> {
+        let mut messages = Vec::new();
+        let mut cursor = String::new();
+
+        for _ in 0..REPLIES_PAGE_LIMIT {
+            let params = [
+                ("channel", Some(channel_id)),
+                ("ts", Some(thread_ts)),
+                ("oldest", oldest),
+                ("latest", Some(latest)),
+                ("limit", Some(REPLIES_PAGE_SIZE)),
+                ("cursor", Some(&*cursor).filter(|cursor| !cursor.is_empty())),
+            ];
+            let page: ThreadPage = self.get(token, "conversations.replies", params).await?;
+
+            messages.extend(page.messages);
+            cursor = page.response_metadata.map(|metadata| metadata.next_cursor).unwrap_or_default();
+
+            if cursor.is_empty() {
+                break;
+            }
+        }
+
+        Ok(messages)
+    }
+
+    pub async fn upload_file(
+        &self,
+        token: &SlackApiToken,
+        place: &Place,
+        upload: Upload<'_>,
+    ) -> Answer<String> {
+        let uploaded = timeout(UPLOAD_TIMEOUT, self.send_file(token, place, upload)).await.map_err(|_| {
+            let seconds = UPLOAD_TIMEOUT.as_secs();
+            let reason = format!("Slack didn't finish the upload within {seconds} seconds");
+            SlackApiError::Unconfirmed { reason }
+        })?;
+        let stored = uploaded.map_err(SlackApiError::in_upload)?.files.into_iter().next();
+
+        stored.map(|file| file.id).ok_or_else(|| SlackApiError::Uncertain {
+            reason: "Slack didn't say which file it stored".to_owned(),
+        })
+    }
+
+    async fn send_file(
+        &self,
+        token: &SlackApiToken,
+        place: &Place,
+        upload: Upload<'_>,
+    ) -> ClientResult<UploadedFiles> {
+        let length = upload.content.len().to_string();
+        let params =
+            [("filename", Some(upload.name)), ("length", Some(&*length)), ("alt_txt", upload.alt_text)];
+        let slot: UploadSlot = self.get(token, "files.getUploadURLExternal", params).await?;
+
+        let session = self.client.open_session(token);
+        let send = || {
+            let kind = "application/octet-stream".to_owned();
+            session.http_session_api.http_post_uri_binary(slot.upload_url.clone(), kind, upload.content, None)
+        };
+        let _: Acknowledged = call(Call::Write, send).await?;
+
+        let file = SlackApiFilesComplete::new(slot.file_id.into()).with_title(upload.title.to_owned());
+        let complete = SlackApiFilesCompleteUploadExternalRequest::new(vec![file])
+            .with_channel_id(place.channel_id.clone().into())
+            .opt_thread_ts(place.thread_ts.clone().map(Into::into))
+            .opt_initial_comment(upload.comment.map(str::to_owned));
+        self.post(token, "files.completeUploadExternal", &complete).await
+    }
+
+    pub async fn download_file(&self, token: &SlackApiToken, url: &str) -> Answer<Vec<u8>> {
+        let location = Url::parse(url).map_err(|_| SlackApiError::refused("the file link is malformed"))?;
+        let host = location.host_str().unwrap_or_default();
+        let trusted =
+            host == FILE_HOST || host.strip_suffix(FILE_HOST).is_some_and(|rest| rest.ends_with('.'));
+
+        if location.scheme() != "https" || !trusted {
+            return Err(SlackApiError::refused("it isn't a Slack file link"));
+        }
+
+        let request = self.downloads.get(location.clone()).bearer_auth(&token.token_value.0);
+        let mut response = request.send().await.map_err(interrupted)?;
+
+        if response.status() != reqwest::StatusCode::OK {
+            let status = response.status().as_u16();
+            return Err(SlackApiError::refused(format!("Slack answered the download with {status}")));
+        }
+
+        if is_sign_in_page(&location, &response) {
+            let reason = "Slack sent a sign-in page instead of the file; the app may lack files:read";
+            return Err(SlackApiError::refused(reason));
+        }
+
+        let too_large =
+            || SlackApiError::refused(format!("it's larger than the {} limit", describe_size(FILE_LIMIT)));
+
+        if response.content_length().is_some_and(|length| length > FILE_LIMIT) {
+            return Err(too_large());
+        }
+
+        let mut content = Vec::new();
+
+        while let Some(chunk) = response.chunk().await.map_err(interrupted)? {
+            content.extend_from_slice(&chunk);
+
+            if content.len() as u64 > FILE_LIMIT {
+                return Err(too_large());
+            }
+        }
+
+        Ok(content)
+    }
+
+    async fn get<T: DeserializeOwned + Send, const N: usize>(
+        &self,
+        token: &SlackApiToken,
+        method: &str,
+        params: [(&str, Option<&str>); N],
+    ) -> ClientResult<T> {
+        let session = self.client.open_session(token);
+        call(Call::Read, || session.http_session_api.http_get(method, &params, None)).await
+    }
+
+    async fn post<T: DeserializeOwned + Send>(
+        &self,
+        token: &SlackApiToken,
+        method: &str,
+        body: &(impl Serialize + Send + Sync),
+    ) -> ClientResult<T> {
+        let session = self.client.open_session(token);
+        call(Call::Write, || session.http_session_api.http_post(method, body, None)).await
+    }
+}
+
+async fn call<T, F>(kind: Call, request: impl Fn() -> F) -> ClientResult<T>
+where
+    F: Future<Output = ClientResult<T>>,
+{
+    let attempt = || async {
+        timeout(REQUEST_TIMEOUT, request()).await.unwrap_or_else(|elapsed| {
+            let failure = SlackClientHttpProtocolError::new().with_cause(Box::new(elapsed));
+            Err(SlackClientError::HttpProtocolError(failure))
+        })
+    };
+
+    attempt
+        .retry(ExponentialBuilder::default().with_max_times(RETRIES).with_jitter())
+        .when(|error| match error {
+            SlackClientError::RateLimitError(_) => true,
+            error => kind == Call::Read && !answered(error),
+        })
+        .adjust(|error, pause| match error {
+            SlackClientError::RateLimitError(limit) => {
+                pause.map(|pause| limit.retry_after.unwrap_or(pause)).filter(|pause| *pause <= LONGEST_PAUSE)
+            }
+            _ => pause,
+        })
+        .await
+}
+
+fn markdown(text: &str) -> SlackMessageContent {
+    SlackMessageContent::new().with_markdown_text(text.to_owned())
+}
+
+fn interrupted(error: reqwest::Error) -> SlackApiError {
+    SlackApiError::Unavailable { reason: format!("the download was interrupted: {}", error.without_url()) }
+}
+
+fn is_sign_in_page(requested: &Url, response: &reqwest::Response) -> bool {
+    let holds = |name, text: &str| {
+        let value = response.headers().get(name).and_then(|value| value.to_str().ok());
+        value.is_some_and(|value| value.to_lowercase().contains(text))
+    };
+    let direct = response.url() == requested && requested.path().contains(FILE_PATH);
+
+    holds(header::CONTENT_TYPE, "text/html") && !holds(header::CONTENT_DISPOSITION, "attachment") && !direct
+}

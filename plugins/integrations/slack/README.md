@@ -1,6 +1,6 @@
 # Slack
 
-Install `tanuki[slack]` and enable `slack`. Grant access to a workspace with a Slack app configuration refresh token, connect the bot to that workspace and finish installing its Slack app. Tanuki receives signed Slack events at `POST /events/slack`.
+Enable `slack` and set `TANUKI_PUBLIC_URL` and `TANUKI_SECRET_KEY`. Grant access to a workspace with a Slack app configuration refresh token, connect the bot to that workspace and finish installing its Slack app. Tanuki receives signed Slack events at `POST /events/slack`.
 
 ## Failed replies
 
