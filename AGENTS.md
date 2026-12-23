@@ -20,7 +20,7 @@ Tanuki turns messages, schedules and changes in connected services into durable 
 - **`crates/tanuki`** is everything a plugin is built from: events, hooks, roles, tools, turns, dependency injection and the shared schemas, models and queries. Plugins depend on it and never on Core.
 - **`crates/core`** is the application. It records events, matches subscriptions and coordinates workflows. It owns bot configuration, session history, steering, permissions, approvals, telemetry and delivery.
 - **`crates/worker`** runs workers. A worker claims a turn that fits its models and isolation policy, prepares the workspace and runs the agent loop. It calls authorized tools through Core over MCP and reports progress, usage, session state and the result.
-- **`crates/protocol`** defines the messages between Core and workers. It has no application logic or storage dependencies. Core and the worker never depend on each other.
+- **`crates/protocol`** defines the messages between Core and workers, and which web addresses count as public. It has no application logic or storage dependencies. Core and the worker never depend on each other.
 - **`crates/macros`** holds the attributes that `crates/tanuki` re-exports. Never depend on it directly.
 - **`crates/server`** is the default binary, with one Cargo feature per plugin. A deployment that adds its own plugins writes its own `main`.
 - **`crates/testing`** runs Tanuki against a throwaway database.

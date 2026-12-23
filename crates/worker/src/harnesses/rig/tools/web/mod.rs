@@ -1,4 +1,4 @@
-mod addresses;
+mod resolver;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -11,9 +11,10 @@ use rig_core::tool::{Tool, ToolContext, ToolExecutionError, args_schema};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
+use tanuki_protocol::is_public_page;
 use url::Url;
 
-use addresses::{PublicResolver, is_allowed};
+use resolver::PublicResolver;
 
 const TIME_LIMIT: Duration = Duration::from_secs(30);
 const LARGEST_PAGE: usize = 50 * 1024 * 1024;
@@ -36,7 +37,7 @@ impl WebFetch {
         let redirects = Policy::custom(|attempt| {
             if attempt.previous().len() > MOST_REDIRECTS {
                 attempt.error("too many redirects")
-            } else if is_allowed(attempt.url()) {
+            } else if is_public_page(attempt.url()) {
                 attempt.follow()
             } else {
                 attempt.error("the page redirects to an address that isn't public")
@@ -69,7 +70,7 @@ impl Tool for WebFetch {
     }
 
     async fn call(&self, _: &mut ToolContext, page: Page) -> Result<String, ToolExecutionError> {
-        let url = Url::parse(&page.url).ok().filter(is_allowed).ok_or_else(|| {
+        let url = Url::parse(&page.url).ok().filter(is_public_page).ok_or_else(|| {
             ToolExecutionError::invalid_args("The URL must be a public HTTP or HTTPS address")
         })?;
 

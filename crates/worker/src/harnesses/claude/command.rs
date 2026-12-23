@@ -1,5 +1,6 @@
-use std::fs;
-use std::io;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use serde_json::json;
@@ -51,7 +52,8 @@ pub fn build(executable: &Path, channel: &Channel, desk: &Desk, skills: &[String
     if !job.isolated {
         allowed.extend(tools.into_iter().chain([CORE_TOOLS]).map(str::to_owned));
         let connections = desk.skills.folder().join("connections.json");
-        fs::write(&connections, servers(channel))?;
+        let mut file = OpenOptions::new().write(true).create_new(true).mode(0o600).open(&connections)?;
+        file.write_all(servers(channel).as_bytes())?;
         command.arg(format!("--mcp-config={}", connections.display()));
     }
     if !allowed.is_empty() {
@@ -74,7 +76,7 @@ fn servers(channel: &Channel) -> String {
     let server = json!({
         "type": "http",
         "url": channel.mcp_url(),
-        "headers": {"Authorization": format!("Bearer {}", channel.assignment().lease)},
+        "headers": {"Authorization": format!("Bearer {}", channel.assignment().tools_token)},
     });
 
     json!({"mcpServers": {"tanuki": server}}).to_string()

@@ -1,11 +1,10 @@
-use std::io;
-use std::net::{IpAddr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr};
 use std::sync::LazyLock;
 
 use ip_network::{IpNetwork, Ipv6Network};
-use reqwest::dns::{Addrs, Name, Resolve, Resolving};
-use tokio::net::lookup_host;
 use url::{Host, Url};
+
+const PRIVATE_NAMES: [&str; 3] = ["localhost", "local", "internal"];
 
 static GLOBAL_UNICAST: LazyLock<Ipv6Network> = LazyLock::new(|| "2000::/3".parse().expect("a valid network"));
 
@@ -14,35 +13,18 @@ static REFUSED: LazyLock<[IpNetwork; 6]> = LazyLock::new(|| {
         .map(|network| network.parse().expect("a valid network"))
 });
 
-pub struct PublicResolver;
-
-impl Resolve for PublicResolver {
-    fn resolve(&self, name: Name) -> Resolving {
-        Box::pin(async move {
-            let addresses: Vec<SocketAddr> = lookup_host((name.as_str(), 0)).await?.collect();
-
-            if addresses.is_empty() || !addresses.iter().all(|address| is_public(address.ip())) {
-                let refusal = "the address isn't public";
-                return Err(io::Error::new(io::ErrorKind::PermissionDenied, refusal).into());
-            }
-
-            Ok(Box::new(addresses.into_iter()) as Addrs)
-        })
-    }
-}
-
-pub fn is_allowed(url: &Url) -> bool {
+pub fn is_public_page(url: &Url) -> bool {
     let public = match url.host() {
-        Some(Host::Domain(_)) => true,
-        Some(Host::Ipv4(address)) => is_public(address.into()),
-        Some(Host::Ipv6(address)) => is_public(address.into()),
+        Some(Host::Domain(name)) => !is_private_name(name),
+        Some(Host::Ipv4(address)) => is_public_address(address.into()),
+        Some(Host::Ipv6(address)) => is_public_address(address.into()),
         None => false,
     };
 
     public && matches!(url.scheme(), "http" | "https")
 }
 
-fn is_public(address: IpAddr) -> bool {
+pub fn is_public_address(address: IpAddr) -> bool {
     let address = address.to_canonical();
     let reachable = match address {
         IpAddr::V4(_) => true,
@@ -52,6 +34,14 @@ fn is_public(address: IpAddr) -> bool {
     reachable
         && IpNetwork::from(address).is_global()
         && !REFUSED.iter().any(|network| network.contains(address))
+}
+
+fn is_private_name(name: &str) -> bool {
+    let name = name.trim_end_matches('.');
+
+    PRIVATE_NAMES.iter().any(|private| {
+        name.strip_suffix(private).is_some_and(|parent| parent.is_empty() || parent.ends_with('.'))
+    })
 }
 
 fn is_isatap(address: Ipv6Addr) -> bool {
@@ -64,9 +54,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_public_addresses_are_allowed() {
+    fn only_public_pages_are_allowed() {
         for url in [
             "http://127.0.0.1/",
+            "http://2130706433/",
             "http://10.0.0.8/",
             "http://169.254.169.254/latest/meta-data",
             "http://100.64.0.1/",
@@ -84,12 +75,26 @@ mod tests {
             "http://[2600:1f00::200:5efe:a00:1]/",
             "http://[::7f00:1]/",
             "http://[fd00:ec2::254]/",
+            "http://localhost:8080/",
+            "http://LOCALHOST./",
+            "http://app.localhost/",
+            "http://printer.local/",
+            "http://metadata.google.internal/",
             "file:///etc/passwd",
+            "about:blank",
+            "data:text/html,hello",
         ] {
-            assert!(!is_allowed(&Url::parse(url).unwrap()), "{url}");
+            assert!(!is_public_page(&Url::parse(url).unwrap()), "{url}");
         }
-        for url in ["https://93.184.216.34/", "https://[2606:4700:4700::1111]/", "https://example.com/"] {
-            assert!(is_allowed(&Url::parse(url).unwrap()), "{url}");
+        for url in [
+            "https://93.184.216.34/",
+            "https://[2606:4700:4700::1111]/",
+            "https://example.com/",
+            "https://notlocalhost.example/",
+            "https://thelocal.example/",
+            "https://mylocal/",
+        ] {
+            assert!(is_public_page(&Url::parse(url).unwrap()), "{url}");
         }
     }
 }

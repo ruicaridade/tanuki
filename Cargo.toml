@@ -83,6 +83,7 @@ ip_network = "0.4"
 jiff = "0.2"
 jsonschema = { version = "0.63", default-features = false }
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+landlock = "0.4"
 memchr = "2"
 mime_guess = "2"
 minijinja = { version = "3", features = ["serde"] }
@@ -111,6 +112,7 @@ roxmltree = "0.21"
 rusqlite = { version = "0.39", features = ["bundled", "functions", "hooks", "limits"] }
 rust-embed = "8"
 rust_decimal = { version = "1", features = ["serde-with-str"] }
+rustix = { version = "1", features = ["process"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 schemars = { version = "1.2", features = ["chrono04", "indexmap2", "uuid1", "rust_decimal1"] }
 secrecy = { version = "0.10", features = ["serde"] }

@@ -12,6 +12,7 @@ use uuid::Uuid;
 
 pub const TOKEN: &str = "pool-token-with-at-least-32-characters";
 pub const LEASE: &str = "lease-of-this-turn";
+pub const TOOLS_TOKEN: &str = "tools-token-of-this-turn";
 pub const MODEL: &str = "eu.anthropic.claude-sonnet-5-v1:0";
 
 pub async fn listen(router: Router) -> String {
@@ -30,6 +31,7 @@ pub fn assignment(runtime: &str, tools: &[&str]) -> Assignment {
         runtime: runtime.to_owned(),
         execution: Uuid::now_v7(),
         lease: LEASE.to_owned(),
+        tools_token: TOOLS_TOKEN.to_owned(),
         model: MODEL.to_owned(),
         session: "conversation-1".to_owned(),
         instructions: "Be brief.".to_owned(),

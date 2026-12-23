@@ -1,3 +1,4 @@
+mod budget;
 mod calls;
 mod credential;
 mod dispatcher;
@@ -30,6 +31,7 @@ use crate::record::TurnRecord;
 use crate::settings::DeployedRuntimes;
 use crate::turn::RemoteTurn;
 
+pub use crate::budget::TransferBudget;
 pub use crate::settings::{RuntimePool, RuntimeSettings};
 
 #[plugin(roles(Runtime))]
@@ -39,13 +41,19 @@ pub struct RemoteHarness {
 
 impl RemoteHarness {
     pub fn new(settings: RuntimeSettings) -> Result<Self> {
+        Self::with_budget(settings, TransferBudget::default())
+    }
+
+    pub fn with_budget(settings: RuntimeSettings, budget: TransferBudget) -> Result<Self> {
         settings.check()?;
-        Ok(Self { dispatcher: Arc::new(Dispatcher::new(settings)) })
+        Ok(Self { dispatcher: Arc::new(Dispatcher::new(settings, budget)) })
     }
 
     pub fn from_env() -> Result<Vec<Self>> {
         let deployed: DeployedRuntimes = from_env("TANUKI_")?;
-        deployed.runtimes.into_iter().map(Self::new).collect()
+        let budget = TransferBudget::new(deployed.runtime_transfer_bytes);
+
+        deployed.runtimes.into_iter().map(|settings| Self::with_budget(settings, budget.clone())).collect()
     }
 
     fn settings(&self) -> &RuntimeSettings {

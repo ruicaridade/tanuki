@@ -12,6 +12,11 @@ use crate::errors::WorkerError;
 pub struct Credential(SecretString);
 
 impl Credential {
+    #[cfg(test)]
+    pub const fn new(token: SecretString) -> Self {
+        Self(token)
+    }
+
     pub fn matches(&self, token: &SecretString) -> bool {
         self.0.expose_secret().as_bytes().ct_eq(token.expose_secret().as_bytes()).into()
     }

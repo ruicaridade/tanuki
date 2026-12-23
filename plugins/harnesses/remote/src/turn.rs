@@ -99,6 +99,7 @@ impl<'a> RemoteTurn<'a> {
             runtime: self.dispatcher.settings.name().to_owned(),
             execution: turn.journal.request_id(),
             lease: self.offer.lease.token.expose_secret().to_owned(),
+            tools_token: self.offer.lease.tools_token.expose_secret().to_owned(),
             model: turn.model.choice.model_id.clone(),
             session: turn.context.session_id.clone(),
             instructions: turn.instructions.clone(),

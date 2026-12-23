@@ -9,7 +9,7 @@ text!(pub KeyPress(1..=50));
 
 #[schema]
 pub struct PageOpen {
-    #[garde(custom(web_address))]
+    #[garde(skip)]
     #[schemars(with = "String", extend("format" = "uri"))]
     #[schema(value_type = String)]
     pub url: Url,
@@ -48,11 +48,4 @@ pub struct PageDetail {
     pub title: String,
     pub snapshot: String,
     pub truncated: bool,
-}
-
-fn web_address(url: &Url, _: &()) -> garde::Result {
-    match url.scheme() {
-        "http" | "https" => Ok(()),
-        _ => Err(garde::Error::new("URL scheme should be 'http' or 'https'")),
-    }
 }

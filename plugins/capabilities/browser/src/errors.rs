@@ -18,6 +18,9 @@ pub enum BrowserError {
     #[error("no element has ref {reference}; call read_page for fresh refs")]
     #[failure(name = "BrowserActionError")]
     NoElement { reference: String },
+    #[error("{address} isn't a public web address; open another page")]
+    #[failure(name = "BrowserActionError")]
+    NotPublic { address: String },
     #[error("there is no earlier page to go back to")]
     #[failure(name = "BrowserActionError")]
     NoEarlierPage,

@@ -1,4 +1,5 @@
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::mem;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -10,10 +11,11 @@ use tanuki::protocol::{Assignment, Registration};
 use tokio::sync::{oneshot, watch};
 use tokio::time::timeout;
 
+use crate::budget::TransferBudget;
 use crate::credential::Credential;
 use crate::errors::{DispatchError, WorkerError};
 use crate::files::POLL_TIMEOUT;
-use crate::lease::{Claim, Holder, Lease, Leased, Line, Requirements};
+use crate::lease::{Access, Claim, Holder, Lease, Leased, Line, Requirements};
 use crate::receipts::FinalReceipts;
 use crate::schema::{WorkerDetail, WorkerState};
 use crate::settings::{RuntimePool, RuntimeSettings};
@@ -37,6 +39,7 @@ struct Board {
 pub struct Dispatcher {
     pub settings: RuntimeSettings,
     pub finals: FinalReceipts,
+    pub budget: TransferBudget,
     board: Mutex<Board>,
     changed: watch::Sender<()>,
 }
@@ -48,10 +51,11 @@ pub struct Offer<'a> {
 }
 
 impl Dispatcher {
-    pub fn new(settings: RuntimeSettings) -> Self {
+    pub fn new(settings: RuntimeSettings, budget: TransferBudget) -> Self {
         Self {
             settings,
             finals: FinalReceipts::default(),
+            budget,
             board: Mutex::default(),
             changed: watch::Sender::new(()),
         }
@@ -62,8 +66,16 @@ impl Dispatcher {
             return Err(DispatchError::Refused("No compatible worker pool").into());
         }
 
-        let (lease, leased) = Lease::open(requirements);
-        self.change(|board| board.leases.insert(execution, lease));
+        let (lease, leased) = Lease::open(requirements, self.budget.clone());
+
+        self.change(|board| match board.leases.entry(execution) {
+            Entry::Vacant(place) => {
+                place.insert(lease);
+                Ok(())
+            }
+            Entry::Occupied(_) => Err(DispatchError::Interrupted("The turn is already running")),
+        })?;
+
         Ok(Offer { lease: leased, execution, dispatcher: self })
     }
 
@@ -81,11 +93,10 @@ impl Dispatcher {
         }
     }
 
-    pub fn line(&self, execution: Uuid, credential: &Credential) -> Result<Line> {
+    pub fn line(&self, execution: Uuid, credential: &Credential, access: Access) -> Result<Line> {
         let board = self.board();
-        let lease = board.leases.get(&execution);
-        let open = lease.filter(|lease| !lease.revoked.is_cancelled() && credential.matches(&lease.token));
-        Ok(open.ok_or(WorkerError::Credential)?.line.clone())
+        let lease = board.leases.get(&execution).filter(|lease| lease.admits(credential, access));
+        Ok(lease.ok_or(WorkerError::Credential)?.line.clone())
     }
 
     pub fn list_workers(&self) -> Vec<WorkerDetail> {
@@ -263,5 +274,86 @@ impl Offer<'_> {
 impl Drop for Offer<'_> {
     fn drop(&mut self) {
         self.dispatcher.change(|board| board.leases.remove(&self.execution));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use secrecy::SecretString;
+    use tanuki::protocol::{HarnessKind, IsolationPolicy, Placement, VERSION};
+
+    use super::*;
+
+    const TOKEN: &str = "pool-token-with-at-least-32-characters";
+
+    fn dispatcher() -> Dispatcher {
+        let pool = RuntimePool::new(TOKEN, ["model"]);
+        Dispatcher::new(RuntimeSettings::new(HarnessKind::Rig, pool), TransferBudget::default())
+    }
+
+    fn requirements() -> Requirements {
+        Requirements {
+            model: "model".to_owned(),
+            policies: [IsolationPolicy::default(); 2],
+            timeout: Duration::from_secs(60),
+        }
+    }
+
+    fn credential(token: &SecretString) -> Credential {
+        Credential::new(token.clone())
+    }
+
+    #[tokio::test]
+    async fn each_credential_opens_only_its_own_routes() {
+        let (dispatcher, execution) = (dispatcher(), Uuid::now_v7());
+        let offer = dispatcher.offer(execution, requirements()).unwrap();
+        let (worker, tools) = (credential(&offer.lease.token), credential(&offer.lease.tools_token));
+
+        assert!(dispatcher.line(execution, &worker, Access::Worker).is_ok());
+        assert!(dispatcher.line(execution, &tools, Access::Tools).is_ok());
+        assert!(dispatcher.line(execution, &worker, Access::Tools).is_err());
+        assert!(dispatcher.line(execution, &tools, Access::Worker).is_err());
+    }
+
+    #[tokio::test]
+    async fn a_second_offer_leaves_the_worker_its_lease() {
+        let (dispatcher, execution) = (dispatcher(), Uuid::now_v7());
+        let mut offer = dispatcher.offer(execution, requirements()).unwrap();
+        let registration = Registration {
+            placement: Placement::default(),
+            version: VERSION,
+            worker: Uuid::now_v7(),
+            runtime: "bedrock".to_owned(),
+            harness: HarnessKind::Rig,
+            models: ["model".to_owned()].into(),
+        };
+        let worker = registration.worker;
+        dispatcher.register(&credential(&TOKEN.into()), registration).unwrap();
+        let _assignment = dispatcher.match_turn(worker).await.unwrap();
+        assert_eq!(offer.claimed().await.unwrap().worker, worker);
+
+        assert!(dispatcher.offer(execution, requirements()).is_err());
+
+        assert!(dispatcher.board().leases[&execution].is_held_by(worker));
+        assert!(dispatcher.line(execution, &credential(&offer.lease.token), Access::Worker).is_ok());
+
+        drop(offer);
+        assert!(dispatcher.offer(execution, requirements()).is_ok());
+    }
+
+    #[tokio::test]
+    async fn a_received_file_is_no_larger_than_core_asked_for() {
+        use tanuki::services::WorkspaceFiles;
+
+        let (dispatcher, execution) = (dispatcher(), Uuid::now_v7());
+        let offer = dispatcher.offer(execution, requirements()).unwrap();
+        let files = offer.lease.files.clone();
+        let reading = tokio::spawn(async move { files.read("note.txt", 10).await });
+        let request = offer.lease.files.next_request(None).await.unwrap();
+
+        assert_eq!(offer.lease.files.size_limit(request.identifier).unwrap(), 10);
+
+        offer.lease.files.receive(request.identifier, "hello".into());
+        assert_eq!(reading.await.unwrap().unwrap(), b"hello");
     }
 }

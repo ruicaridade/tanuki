@@ -9,6 +9,7 @@ use tanuki_worker::Result;
 use tanuki_worker::harnesses::Harness;
 use tanuki_worker::harnesses::rig::{Checkpoint, RigHarness, Session};
 use tanuki_worker::models::BedrockModels;
+use tanuki_worker::settings::ShellPaths;
 use tanuki_worker::workspaces::LocalWorkspace;
 use tempfile::TempDir;
 
@@ -268,6 +269,57 @@ async fn the_bots_own_tools_work_in_its_folder() {
         assert_eq!(turn.answers(request)[0]["status"], "error", "{request}");
     }
     assert_eq!(result.usage.tool_calls, 2);
+}
+
+#[tokio::test]
+async fn the_shell_reaches_only_its_own_folder() {
+    let turn = Turn::prepare().await;
+    let shared = tempfile::tempdir().unwrap();
+    let sibling = turn.folder.path().join("another-conversation");
+    fs::create_dir(&sibling).unwrap();
+    fs::write(sibling.join("note.txt"), "secret").unwrap();
+    fs::write(turn.folder.path().join("secret.txt"), "secret").unwrap();
+    fs::write(shared.path().join("shared.txt"), "shared").unwrap();
+    let refused = [
+        format!("cat {}", sibling.join("note.txt").display()),
+        format!("ls {}", sibling.display()),
+        format!("cat {}", turn.folder.path().join("secret.txt").display()),
+        format!("touch {}", shared.path().join("new.txt").display()),
+        "cat /proc/$PPID/environ".to_owned(),
+        "ls /tmp".to_owned(),
+    ];
+    let allowed = [
+        "ls /usr".to_owned(),
+        "git init -q project && cd project && echo hi > note.txt && git add . && git status --short"
+            .to_owned(),
+        "python3 -c 'import json, ssl, tempfile; tempfile.TemporaryFile()'".to_owned(),
+        "echo hi > \"$TMPDIR/note\" && mv \"$TMPDIR/note\" moved.txt && cat < moved.txt | sort".to_owned(),
+        "touch \"$HOME/.profile\" && sleep 0.3".to_owned(),
+        format!("cat {}", shared.path().join("shared.txt").display()),
+    ];
+    let commands = refused.iter().chain(&allowed);
+    for (index, command) in commands.enumerate() {
+        turn.aws.calls("shell", &format!("tooluse_{index}"), json!({"command": command}));
+    }
+    turn.aws.says("Done.");
+    let paths = ShellPaths { readable: vec![shared.path().to_owned()], writable: Vec::new() };
+    let workspace = LocalWorkspace::new(turn.folder.path()).with_shell_paths(paths);
+    let harness = RigHarness::new(BedrockModels::new(&turn.aws.configuration()), workspace);
+    let mut job = assignment("bedrock", &["shell"]);
+    job.workspace = true;
+    job.request_limit = NonZeroU32::new(20).unwrap();
+
+    harness.run(&turn.core.channel(job)).await.unwrap();
+
+    let output = |index: usize| turn.answers(index + 1)[0]["content"][0]["text"].as_str().unwrap().to_owned();
+    for (index, command) in refused.iter().enumerate() {
+        let output = output(index);
+        assert!(output.contains("Permission denied") && !output.contains("secret\n"), "{command}: {output}");
+    }
+    for (index, command) in allowed.iter().enumerate() {
+        let output = output(refused.len() + index);
+        assert!(output.ends_with("[exit code 0]"), "{command}: {output}");
+    }
 }
 
 #[tokio::test]

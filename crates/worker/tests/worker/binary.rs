@@ -10,6 +10,7 @@ use crate::fakes::{MODEL, TOKEN, assignment, script};
 
 const CLAUDE: &str = r#"
 env > "$(dirname "$0")/environment"
+cat /proc/$PPID/environ > "$(dirname "$0")/worker" 2>&1
 read -r initialize
 echo '{"type":"control_response","response":{"subtype":"success","request_id":"initialize"}}'
 read -r question
@@ -51,4 +52,6 @@ async fn the_binary_serves_until_it_is_terminated() {
     assert_eq!(core.result().unwrap().output, "Rain.");
     let environment = fs::read_to_string(folder.path().join("environment")).unwrap();
     assert!(environment.contains("HOME=") && !environment.contains("TANUKI_"));
+    let worker = fs::read_to_string(folder.path().join("worker")).unwrap();
+    assert!(worker.contains("Permission denied") && !worker.contains(TOKEN), "{worker}");
 }

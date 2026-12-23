@@ -30,7 +30,7 @@ pub async fn begin(server: &mut Server, channel: &Channel, desk: &Desk) -> Resul
         "approvalPolicy": "never",
         "developerInstructions": desk.shared.instructions,
         "sandbox": sandbox(job),
-        "config": config(channel),
+        "config": config(channel, desk),
     });
     let method = match session(job) {
         Some(thread) => {
@@ -72,7 +72,7 @@ fn sandbox(job: &Assignment) -> &'static str {
     if writes { "workspace-write" } else { "read-only" }
 }
 
-fn config(channel: &Channel) -> Map<String, Value> {
+fn config(channel: &Channel, desk: &Desk) -> Map<String, Value> {
     let job = channel.assignment();
     let has = |tool: &str| job.builtin_tools.contains(tool);
 
@@ -80,13 +80,17 @@ fn config(channel: &Channel) -> Map<String, Value> {
         ("features.shell_tool".to_owned(), has("shell").into()),
         ("features.multi_agent".to_owned(), has("subagent").into()),
         ("web_search".to_owned(), if has("web_fetch") { "live" } else { "disabled" }.into()),
+        (
+            "projects".to_owned(),
+            json!({desk.folder.to_string_lossy().into_owned(): {"trust_level": "untrusted"}}),
+        ),
     ]);
     if !job.isolated {
         config.insert(
             "mcp_servers.tanuki".to_owned(),
             json!({
                 "url": channel.mcp_url(),
-                "http_headers": {"Authorization": format!("Bearer {}", job.lease)},
+                "http_headers": {"Authorization": format!("Bearer {}", job.tools_token)},
                 "default_tools_approval_mode": "approve",
                 "required": true,
             }),

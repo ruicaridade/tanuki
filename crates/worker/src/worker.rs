@@ -32,6 +32,7 @@ pub struct RuntimeWorker {
 impl RuntimeWorker {
     pub fn new(settings: WorkerSettings, environment: Arc<dyn Environment>) -> Result<Self> {
         environment.validate(&settings)?;
+        hide_process();
 
         let registration = Registration {
             placement: settings.placement,
@@ -117,6 +118,18 @@ impl RuntimeWorker {
             .map_err(|_| WorkerError::TimedOut)?
     }
 }
+
+#[cfg(target_os = "linux")]
+fn hide_process() {
+    use rustix::process::{DumpableBehavior, set_dumpable_behavior};
+
+    if let Err(error) = set_dumpable_behavior(DumpableBehavior::NotDumpable) {
+        warn!(%error, "other processes of this account can read the worker's memory");
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+const fn hide_process() {}
 
 pub fn time_limit(assignment: &Assignment) -> Result<Duration> {
     Duration::try_from_secs_f64(assignment.timeout)

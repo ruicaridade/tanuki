@@ -17,7 +17,7 @@ use tanuki_protocol::{
 use tanuki_worker::channel::Channel;
 use uuid::Uuid;
 
-use crate::fakes::{LEASE, TOKEN, listen};
+use crate::fakes::{LEASE, TOKEN, TOOLS_TOKEN, listen};
 
 const PHOTO: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
@@ -198,7 +198,7 @@ async fn upload(
 }
 
 async fn tools(State(records): Shared, headers: HeaderMap, Json(message): Json<Value>) -> Response {
-    if !authorized(&headers, LEASE) {
+    if !authorized(&headers, TOOLS_TOKEN) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     let Some(id) = message.get("id") else {

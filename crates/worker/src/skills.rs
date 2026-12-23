@@ -6,6 +6,8 @@ use base64::prelude::{BASE64_STANDARD, Engine};
 use tempfile::TempDir;
 use thiserror::Error;
 
+use crate::directory::temporary;
+
 #[derive(Debug, Error)]
 pub enum SkillError {
     #[error("`{0}` isn't a valid skill path")]
@@ -23,7 +25,7 @@ pub struct Skills {
 
 impl Skills {
     pub fn materialize(files: &BTreeMap<String, String>) -> Result<Self, SkillError> {
-        let folder = tempfile::Builder::new().prefix("tanuki-").tempdir()?;
+        let folder = temporary()?;
         let mut skills = Self { folder, names: BTreeSet::new() };
         std::fs::create_dir(skills.root())?;
 

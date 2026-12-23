@@ -60,7 +60,7 @@ impl Plugin for Browser {
         let (db, bot_id, session_id) = (scope.db().clone(), context.bot.id, context.session_id.clone());
         let browser = scope.get::<RemoteBrowser>().await?;
         let instructions = PROMPTS.render("browser.md.j2", json!({ "facts": browser.facts() }))?;
-        let browser_id = queries::find_browser_id(&db, &session_id).await?;
+        let browser_id = queries::find_browser_id(&db, &session_id, bot_id).await?;
         let tab = Arc::new(Mutex::new(BrowserTab::new(browser, browser_id)));
         let tool = BrowserTool::new(tab.clone());
 

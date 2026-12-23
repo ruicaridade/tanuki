@@ -1,13 +1,13 @@
 use std::ops::Deref;
 use std::sync::Arc;
 
-use axum::body::Body;
+use axum::body::{Body, HttpBody};
 use axum::extract::rejection::{BytesRejection, PathRejection, QueryRejection};
 use axum::extract::{FromRequest, FromRequestParts, RawPathParams, Request};
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
 use axum::{Json as JsonBody, Router};
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
 use garde::Validate;
 use http_body_util::{BodyExt, Limited};
 use serde::Serialize;
@@ -136,8 +136,21 @@ where
 }
 
 pub async fn read_body(body: Body, limit: usize) -> Result<Bytes> {
-    let read = Limited::new(body, limit).collect().await;
-    Ok(read.map_err(|_| RequestError::TooLarge { limit })?.to_bytes())
+    let announced = usize::try_from(body.size_hint().lower()).unwrap_or(usize::MAX);
+
+    if announced > limit {
+        return Err(RequestError::TooLarge { limit }.into());
+    }
+
+    let mut content = BytesMut::with_capacity(announced);
+    let mut body = Limited::new(body, limit);
+
+    while let Some(frame) = body.frame().await {
+        let frame = frame.map_err(|_| RequestError::TooLarge { limit })?;
+        content.extend_from_slice(frame.data_ref().map_or(&[], |data| data));
+    }
+
+    Ok(content.freeze())
 }
 
 fn scope_of(parts: &Parts) -> Result<Scope> {

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT browser_id FROM browser_sessions WHERE session_id = $1",
+  "query": "SELECT browser_id FROM browser_sessions WHERE session_id = $1 AND bot_id = $2",
   "describe": {
     "columns": [
       {
@@ -17,12 +17,13 @@
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Text",
+        "Uuid"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "f863d9f477c55c96fd946a1ef99fd99b55ee06466966e1a8aabfcf9cf5b51581"
+  "hash": "4504711b5b7450715bfe05af3c184d2102839053b1f3ae1dc27098fcf00da615"
 }

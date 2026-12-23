@@ -44,6 +44,7 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_HOP_LIMIT` | How many times bots may trigger one another in a row. 4 by default. |
 | `TANUKI_EXECUTION_CONCURRENCY` | How many hooks run at once in each queue. 10 by default. |
 | `TANUKI_RUNTIMES` | A JSON array of the [runtimes and worker pools](../../plugins/harnesses/remote/README.md) that run bots. |
+| `TANUKI_RUNTIME_TRANSFER_BYTES` | The memory that workspace files and large worker events may use at once. Defaults to 256 MiB. |
 | `TANUKI_MCP_SERVERS` | A JSON array of [third-party MCP servers](../../plugins/README.md#third-party-mcp-integrations). |
 | `TANUKI_MCP_GRANTS` | A JSON array of [direct client grants](#direct-mcp-clients). |
 

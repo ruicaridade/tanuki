@@ -2,6 +2,7 @@ mod process;
 
 pub use process::{JsonLines, ProcessError, child};
 
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -22,6 +23,8 @@ pub enum NativeError {
     Rejected { program: &'static str, method: &'static str },
     #[error("{program}'s turn failed ({reason})")]
     Failed { program: &'static str, reason: String },
+    #[error("Codex's private folder couldn't be prepared: {0}")]
+    Home(#[source] io::Error),
     #[error("the turn reached its request limit")]
     RequestLimit,
 }

@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::isolation::Placement;
 use crate::turns::{HarnessResult, TurnUsage};
 
-pub const VERSION: u8 = 4;
+pub const VERSION: u8 = 5;
 pub const CALL_ID_META: &str = "tanuki/callId";
 pub const FILE_TOOLS: [&str; 4] = ["read", "write", "edit", "shell"];
 
@@ -88,6 +88,7 @@ pub struct Assignment {
     pub runtime: String,
     pub execution: Uuid,
     pub lease: String,
+    pub tools_token: String,
     pub model: String,
     pub session: String,
     pub instructions: String,
