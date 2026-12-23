@@ -97,7 +97,7 @@ pub async fn list_turns(
         LEFT JOIN events AS outcome ON outcome.causation_id = request.id AND outcome.type = ANY($1)
         LEFT JOIN events AS origin ON origin.id = request.causation_id
         CROSS JOIN LATERAL (
-            SELECT request.payload ->> 'memory_actor_id' = $2 AND NOT EXISTS (
+            SELECT coalesce(request.payload ->> 'memory_actor_id' = $2, false) AND NOT EXISTS (
                     SELECT FROM narrowed_conversations
                     WHERE starts_with(request.payload ->> 'conversation_key', prefix)
                 ) AS public,
