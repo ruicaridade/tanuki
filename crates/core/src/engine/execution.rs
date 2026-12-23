@@ -19,14 +19,16 @@ use tanuki::tracing::{Instrument, continue_from, error, info_span};
 use tanuki::{Error, Result};
 use uuid::Uuid;
 
+use crate::engine::capacity::{Capacity, Slot};
+use crate::engine::registry::queue_of;
 use crate::engine::store::unexpected;
-use crate::engine::{APPLICATION, FIRE, HookRegistry, MATCHES, PARALLEL, RUN_HOOK, SERIAL, workflow_id};
+use crate::engine::{APPLICATION, FIRE, HookRegistry, PARALLEL, RUN_HOOK, WAIT_LIMIT, workflow_id};
 use crate::queries::{checkpoint as checkpoints, event as records};
 
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
 const RETRY_DELAYS: [Duration; 3] =
     [Duration::from_secs(10), Duration::from_secs(60), Duration::from_secs(5 * 60)];
-const WAIT_LIMIT: Duration = Duration::from_secs(24 * 60 * 60);
+const HELD_WORKFLOWS: i32 = 1_000;
 const LINK_AFTER: TimeDelta = TimeDelta::minutes(1);
 
 #[derive(Clone)]
@@ -50,27 +52,28 @@ struct Unrecorded(String);
 pub struct Execution {
     context: Arc<Context>,
     hooks: Arc<HookRegistry>,
+    capacity: Capacity,
     dbos: DBOS,
 }
 
 impl Execution {
     pub async fn start(context: Arc<Context>, hooks: Arc<HookRegistry>) -> Result<Arc<Self>> {
         let settings = &context.settings;
-        let concurrency = settings.execution_concurrency.cast_signed();
+        let capacity = Capacity::new(settings.execution_concurrency);
         let dbos = DBOS::new(Config {
             app_version: Some(APPLICATION.to_owned()),
             scheduler_polling_interval: Some(Duration::from_secs(1)),
             ..Config::new(APPLICATION, &settings.database_url)
         });
-        let execution = Arc::new(Self { context, hooks, dbos });
+        let execution = Arc::new(Self { context, hooks, capacity, dbos });
 
         execution.register().map_err(unexpected)?;
         execution.dbos.launch().await.map_err(unexpected)?;
 
-        for (queue, partition_concurrency) in [(PARALLEL, None), (SERIAL, Some(1)), (MATCHES, Some(1))] {
+        for queue in Capacity::QUEUES {
             let options = QueueOptions {
-                worker_concurrency: Some(concurrency),
-                partition_concurrency,
+                worker_concurrency: Some(HELD_WORKFLOWS),
+                partition_concurrency: (queue != PARALLEL).then_some(1),
                 polling_interval: POLL_INTERVAL,
                 ..QueueOptions::default()
             };
@@ -85,6 +88,7 @@ impl Execution {
     }
 
     pub async fn stop(&self, patience: Duration) {
+        self.capacity.close();
         self.dbos.shutdown_with(ShutdownOptions { workflow_completion_timeout: patience }).await;
     }
 
@@ -131,6 +135,10 @@ impl Execution {
         attempt: &Attempt,
     ) -> dbos::Result<Option<(String, bool)>, Unrecorded> {
         loop {
+            let Some(slot) = self.enter(name, event_id).await else {
+                let workflow_id = workflow_id(event_id, name);
+                return Err(dbos::Error::Interrupted { workflow_id });
+            };
             let outcome = dbos::step(name, || async {
                 Ok(AssertUnwindSafe(self.perform(event_id, name, attempt))
                     .catch_unwind()
@@ -138,7 +146,10 @@ impl Execution {
                     .unwrap_or_else(|_| Outcome::Failed { error: "Panic".to_owned(), retryable: true }))
             });
 
-            match outcome.await? {
+            let outcome = outcome.await;
+            drop(slot);
+
+            match outcome? {
                 Outcome::Finished => return Ok(None),
                 Outcome::Failed { error, retryable } => return Ok(Some((error, retryable))),
                 Outcome::Waiting { topic } => {
@@ -149,8 +160,8 @@ impl Execution {
     }
 
     async fn perform(&self, event_id: Uuid, name: &str, attempt: &Attempt) -> Outcome {
-        let db = Db::new(self.context.pool().clone());
         let hook = self.hooks.resolve(name);
+        let db = Db::new(self.context.pool().clone());
         let external_write = hook.as_ref().is_some_and(|hook| hook.external_write);
 
         let error = match self.run(&db, hook, event_id, name, attempt).await {
@@ -185,6 +196,19 @@ impl Execution {
             Ok(()) => failed(name, event_id, attempt, &error, external_write),
             Err(error) => failed(name, event_id, attempt, &error, external_write),
         }
+    }
+
+    async fn enter(&self, name: &str, event_id: Uuid) -> Option<Slot<'_>> {
+        let hook = self.hooks.resolve(name);
+        let background = match hook.as_ref().filter(|hook| hook.is_prioritized()) {
+            Some(hook) => {
+                let db = Db::new(self.context.pool().clone());
+                let event = self.context.container.log().get(&db, event_id).await;
+                event.ok().flatten().is_some_and(|event| hook.priority(&event).is_some())
+            }
+            None => false,
+        };
+        self.capacity.enter(hook.as_ref().map_or(PARALLEL, queue_of), background).await
     }
 
     async fn run(

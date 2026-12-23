@@ -104,12 +104,14 @@ impl HookRegistry {
     }
 }
 
-fn run_for(hook: &Hook, event: &Occurrence) -> HookRun {
-    let queue = hook.queue.unwrap_or(if hook.is_partitioned() { SERIAL } else { PARALLEL });
+pub fn queue_of(hook: &Hook) -> &'static str {
+    hook.queue.unwrap_or(if hook.is_partitioned() { SERIAL } else { PARALLEL })
+}
 
+fn run_for(hook: &Hook, event: &Occurrence) -> HookRun {
     HookRun {
         hook: hook.name.clone(),
-        queue: queue.to_owned(),
+        queue: queue_of(hook).to_owned(),
         partition: hook.partition(event),
         priority: hook.priority(event),
     }

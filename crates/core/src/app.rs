@@ -30,14 +30,13 @@ use utoipa_swagger_ui::SwaggerUi;
 use uuid::Uuid;
 
 use crate::engine::store::unexpected;
-use crate::engine::{APPLICATION, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
+use crate::engine::{APPLICATION, Capacity, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
 use crate::mcp::McpIntegration;
 use crate::telemetry::{Telemetry, answer_panic, log_access};
 use crate::{hooks, migrations, routers};
 
 const TITLE: &str = "Tanuki";
 const BODY_LIMIT: usize = 1024 * 1024;
-const QUEUES: u32 = 3;
 const SPARE_CONNECTIONS: u32 = 10;
 
 static SKILLS: Dir = include_dir!("$CARGO_MANIFEST_DIR/skills");
@@ -190,7 +189,8 @@ fn development_version() -> String {
 }
 
 async fn connect(settings: &Settings) -> Result<PgPool> {
-    let connections = QUEUES * settings.execution_concurrency + SPARE_CONNECTIONS;
+    let queues = u32::try_from(Capacity::QUEUES.len()).expect("there are three queues");
+    let connections = queues * settings.execution_concurrency + SPARE_CONNECTIONS;
     Ok(PgPoolOptions::new().max_connections(connections).connect(&settings.database_url).await?)
 }
 

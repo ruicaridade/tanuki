@@ -2,6 +2,7 @@ use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;
+use std::time::{Duration, Instant};
 
 use tanuki::hooks::HookWaiting;
 use tanuki::prelude::*;
@@ -25,6 +26,14 @@ struct PostingRequested {}
 
 #[event("probe.pause.requested")]
 struct PauseRequested {}
+
+#[event("probe.errand.requested")]
+struct ErrandRequested {
+    waits: bool,
+}
+
+#[event("probe.nap.requested")]
+struct NapRequested {}
 
 #[event("probe.answer.received")]
 struct AnswerReceived {}
@@ -92,6 +101,26 @@ impl Probe {
             .await?;
         Ok(())
     }
+
+    #[hook(checkpointed, partition = |errand| errand.id().to_string())]
+    async fn run_errand(&self, errand: On<ErrandRequested>, context: HookContext) -> Result {
+        if errand.waits {
+            self.record("waits");
+            return Err(HookWaiting { topic: format!("never:{}", errand.id()) }.into());
+        }
+
+        let done = NoteCopied { text: "done".into() }.keyed(format!("errand:{}", errand.id()));
+        context.events.emit(done).await?;
+        Ok(())
+    }
+
+    #[hook]
+    async fn nap(&self, nap: On<NapRequested>, events: EventSink) -> Result {
+        self.record("naps");
+        tokio::time::sleep(Duration::from_secs(2)).await;
+        events.emit(NoteCopied { text: "rested".into() }.keyed(format!("nap:{}", nap.id()))).await?;
+        Ok(())
+    }
 }
 
 fn lines(path: &PathBuf) -> usize {
@@ -133,7 +162,7 @@ async fn crashing_process() {
         _ => emit(&running, PauseRequested {}.draft().identified(id)).await,
     };
 
-    tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+    tokio::time::sleep(Duration::from_secs(30)).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -178,5 +207,61 @@ async fn a_checkpointed_hook_resumes_after_a_crash_and_a_wait() {
 
     wait_for(&running, &format!("resumed:{id}")).await;
     assert_eq!(lines(&folder.join("asks")), 1);
+    running.stop(Shutdown::Drained).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn waiting_hooks_leave_room_for_others() {
+    const WAITING: usize = 6;
+
+    let (database, folder) = (Database::create().await, folder());
+    let running =
+        start(&database.url, |tanuki| tanuki.plugin(Probe { folder: folder.clone(), crash: false })).await;
+    assert!(running.context.settings.execution_concurrency < WAITING as u32);
+
+    for _ in 0..WAITING {
+        emit(&running, ErrandRequested { waits: true }).await;
+    }
+
+    let all_wait = tokio::time::timeout(Duration::from_secs(30), async {
+        while lines(&folder.join("waits")) < WAITING {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    });
+    all_wait.await.expect("waiting hooks held every slot");
+
+    let errand = emit(&running, ErrandRequested { waits: false }).await;
+    wait_for(&running, &format!("errand:{errand}")).await;
+    running.stop(Shutdown::Interrupted).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn work_that_had_no_room_at_shutdown_runs_after_the_restart() {
+    let (database, folder) = (Database::create().await, folder());
+    let open =
+        || start(&database.url, |tanuki| tanuki.plugin(Probe { folder: folder.clone(), crash: false }));
+    let running = open().await;
+    let mut naps = Vec::new();
+
+    for _ in 0..12 {
+        naps.push(emit(&running, NapRequested {}).await);
+    }
+
+    while lines(&folder.join("naps")) == 0 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    let stopping = Instant::now();
+    running.stop(Shutdown::Drained).await;
+    assert!(stopping.elapsed() < Duration::from_secs(15));
+    assert!(lines(&folder.join("naps")) < naps.len());
+
+    let running = open().await;
+
+    for nap in &naps {
+        wait_for(&running, &format!("nap:{nap}")).await;
+    }
+
+    assert_eq!(lines(&folder.join("naps")), naps.len());
     running.stop(Shutdown::Drained).await;
 }
