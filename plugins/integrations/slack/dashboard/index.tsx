@@ -9,7 +9,7 @@ export default {
     list: async () =>
       (await request<SlackTeam[]>(slackTeams)).map((team) => ({
         name: team.team_id,
-        subtitle: 'Slack workspace',
+        subtitle: team.removing ? 'Slack workspace · Being removed' : 'Slack workspace',
       })),
     create: lazy(() => import('./Slack').then((m) => ({ default: m.SlackGrant }))),
     detail: ({ name, workspace }) => <SlackPanel team={name} workspace={workspace} />,
