@@ -16,6 +16,7 @@ workspace = true
 [features]
 default = [
     "activity",
+    "agent-access",
     "archive",
     "browser",
     "chat",
@@ -38,6 +39,7 @@ default = [
     "workflows",
 ]
 activity = ["dep:tanuki-activity"]
+agent-access = ["dep:tanuki-agent-access"]
 archive = ["dep:tanuki-archive"]
 browser = ["dep:tanuki-browser"]
 chat = ["dep:tanuki-chat"]
@@ -63,6 +65,7 @@ workflows = ["dep:tanuki-workflows"]
 clap.workspace = true
 tanuki-core.workspace = true
 tanuki-activity = { workspace = true, optional = true }
+tanuki-agent-access = { workspace = true, optional = true }
 tanuki-archive = { workspace = true, optional = true }
 tanuki-browser = { workspace = true, optional = true }
 tanuki-chat = { workspace = true, optional = true }

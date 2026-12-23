@@ -18,6 +18,7 @@ module_inception = "allow"
 [workspace.dependencies]
 tanuki = { path = "crates/tanuki" }
 tanuki-activity = { path = "plugins/interfaces/activity" }
+tanuki-agent-access = { path = "plugins/interfaces/agent_access" }
 tanuki-archive = { path = "plugins/infrastructure/archive" }
 tanuki-browser = { path = "plugins/capabilities/browser" }
 tanuki-chat = { path = "plugins/interfaces/chat" }

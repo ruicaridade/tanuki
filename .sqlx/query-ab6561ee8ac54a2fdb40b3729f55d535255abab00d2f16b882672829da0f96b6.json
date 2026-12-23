@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT events.id FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id\n        WHERE events.type = $2 AND events.causation_id = $1\n            AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > $3\n        LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ab6561ee8ac54a2fdb40b3729f55d535255abab00d2f16b882672829da0f96b6"
+}

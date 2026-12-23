@@ -3,6 +3,8 @@ use tanuki_core::Tanuki;
 
 #[cfg(feature = "activity")]
 use tanuki_activity as _;
+#[cfg(feature = "agent-access")]
+use tanuki_agent_access as _;
 #[cfg(feature = "archive")]
 use tanuki_archive as _;
 #[cfg(feature = "browser")]

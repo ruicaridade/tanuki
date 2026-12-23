@@ -4812,17 +4812,21 @@ version = "3.17.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7c873a454021a27fbfcb2f04c63f8d1fae9998d3f0b3eff277795ed78794ffcf"
 dependencies = [
+ "async-trait",
  "base64 0.23.1",
  "bytes",
  "chrono",
  "futures",
  "http",
+ "http-body",
+ "http-body-util",
  "indexmap 2.15.0",
  "jiff 1.1.1",
  "libc",
  "pastey",
  "percent-encoding",
  "pin-project-lite",
+ "rand 0.10.5",
  "reqwest",
  "rmcp-macros",
  "schemars 1.2.3",
@@ -4835,6 +4839,7 @@ dependencies = [
  "tokio",
  "tokio-stream",
  "tokio-util",
+ "tower-service",
  "tracing",
  "unicode-general-category",
  "unicode-normalization",
@@ -6097,6 +6102,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-agent-access"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "garde",
+ "hex",
+ "rand 0.10.5",
+ "rmcp",
+ "sha2 0.11.3",
+ "sqlx",
+ "tanuki",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "utoipa",
+]
+
+[[package]]
 name = "tanuki-archive"
 version = "0.1.0"
 dependencies = [
@@ -6520,6 +6545,7 @@ dependencies = [
  "clap",
  "tanuki",
  "tanuki-activity",
+ "tanuki-agent-access",
  "tanuki-archive",
  "tanuki-browser",
  "tanuki-chat",

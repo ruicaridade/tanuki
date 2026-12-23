@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT user_id, can_approve FROM agent_access_tokens WHERE digest = $1 AND expires_at > $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "agent_access_tokens",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "can_approve",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "agent_access_tokens",
+            "name": "can_approve"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "04a092fed6f6e747cc3af87db3f461e85887afc48e6bd870488247575143ef5c"
+}

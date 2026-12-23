@@ -134,7 +134,7 @@ async fn decide_approval(
     db: Db,
     Json(decision): Json<ApprovalUpdate>,
 ) -> Result<Json<ApprovalDetail>> {
-    let decided = control.decide(&bot, &user, approval_id, decision.approved).await?;
+    let decided = control.decide_pending(&bot, &user, approval_id, decision.approved).await?;
     db.commit().await?;
     Ok(Json(decided.detail()))
 }
