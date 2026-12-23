@@ -1,0 +1,20 @@
+[package]
+name = "tanuki-chat"
+description = "Gives people private threads with the bots they can use"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+garde.workspace = true
+rust-embed.workspace = true
+sqlx.workspace = true
+tanuki.workspace = true
+thiserror.workspace = true
+utoipa.workspace = true

@@ -4,11 +4,12 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::error::{Failure, Result};
-use crate::event::Occurrence;
+use crate::event::{Occurrence, On};
+use crate::events::{BotTurnCompleted, TurnOutcome};
 use crate::hooks::Schedule;
 use crate::models::{Bot, Subscription, User};
 use crate::schema::access::{BotAccessLevel, BotGrantListItem};
-use crate::schema::bot::{BotCreate, BotPatch, BotProfilePatch};
+use crate::schema::bot::{BotCreate, BotMessageCreate, BotMessageDetail, BotPatch, BotProfilePatch};
 use crate::schema::connection::{
     BotConnectionDetail, BotConnectionUpdate, BotConnectionVersion, ConnectionCreate, ConnectionDetail,
     ConnectionListItem, ConnectionPatch, ConnectionTypeListItem, UnsealedConnection,
@@ -171,6 +172,29 @@ pub trait Connections: ConnectionResolver {
     ) -> Result<BotConnectionDetail>;
 
     async fn unassign(&self, bot: &Bot, plugin: &str, unassigned_by: Option<Uuid>) -> Result;
+}
+
+#[async_trait]
+pub trait BotConversation: Send + Sync {
+    async fn send_message(
+        &self,
+        bot: &Bot,
+        message: BotMessageCreate,
+        user: &User,
+    ) -> Result<BotMessageDetail>;
+
+    async fn read_message(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<BotMessageDetail>;
+}
+
+#[async_trait]
+pub trait TurnHistory: Send + Sync {
+    async fn find_turn_outcome(&self, origin_event_id: Uuid) -> Result<Option<TurnOutcome>>;
+
+    async fn find_last_turn(
+        &self,
+        bot_id: Uuid,
+        conversation_key: &str,
+    ) -> Result<Option<On<BotTurnCompleted>>>;
 }
 
 #[async_trait]

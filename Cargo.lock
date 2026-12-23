@@ -3270,6 +3270,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-chat"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "garde",
+ "rust-embed",
+ "sqlx",
+ "tanuki",
+ "thiserror",
+ "utoipa",
+]
+
+[[package]]
 name = "tanuki-core"
 version = "0.1.0"
 dependencies = [
