@@ -48,7 +48,7 @@ Use push for comment, reply, approval and permission events, or when you need Go
 }
 ```
 
-Expose only the exact integration path `/events/google_drive` on the public API host. When using the bundled Ingress, add `google_drive` to `ingress.eventPlugins`. Keep the dashboard and management routes private. A push must identify exactly one configured subscription and carry a Google-signed token for its audience and verified service account.
+Expose only the exact integration path `/events/google_drive` on the public API host. When using the bundled Ingress, add `google_drive` to `ingress.eventPlugins`. Keep the dashboard and management routes private. A push must carry a Google-signed token, which Tanuki checks before reading anything else. It must also identify exactly one configured subscription and match its audience and verified service account.
 
 ## Verify delivery
 

@@ -1,6 +1,6 @@
 use chrono::{DateTime, Utc};
 use reqwest::header::{CONTENT_TYPE, LOCATION};
-use reqwest::{Method, RequestBuilder};
+use reqwest::{Method, RequestBuilder, Url};
 use serde::{Deserialize, Serialize};
 use tanuki::prelude::*;
 
@@ -213,16 +213,19 @@ impl Google {
             .header("X-Upload-Content-Length", data.len());
 
         let session = self.send(start).await?;
-        let location =
-            session.headers.get(LOCATION).and_then(|location| location.to_str().ok()).ok_or_else(|| {
-                GoogleError::Request {
-                    status: Some(session.status),
-                    detail: "Google Drive didn't start the upload".to_owned(),
-                }
-            })?;
+        let location = session.headers.get(LOCATION).and_then(|location| location.to_str().ok());
+        let location = location.filter(|location| self.serves(location)).ok_or_else(|| {
+            let detail = "Google Drive didn't start the upload".to_owned();
+            GoogleError::Request { status: Some(session.status), detail }
+        })?;
 
         let transfer = self.request(Method::PUT, location).header(CONTENT_TYPE, content_type).body(data);
         self.fetch(transfer.timeout(TRANSFER_TIMEOUT)).await
+    }
+
+    fn serves(&self, location: &str) -> bool {
+        let origin = |url: &str| Url::parse(url).map(|url| url.origin());
+        origin(location).is_ok_and(|found| origin(&self.endpoints.api).is_ok_and(|api| api == found))
     }
 
     fn files_url(&self) -> String {
@@ -250,5 +253,73 @@ impl From<File> for GoogleDriveFileListItem {
             url: file.web_view_link,
             drive: file.drive_id,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use axum::routing::{post, put};
+    use axum::{Json, Router, serve};
+    use chrono::TimeDelta;
+    use rcgen::{KeyPair, PKCS_RSA_SHA256};
+    use reqwest::header::LOCATION;
+    use serde_json::json;
+    use tanuki::prelude::*;
+    use tanuki::schema::parse;
+    use tokio::net::TcpListener;
+
+    use super::{FileCreate, Upload};
+    use crate::errors::GoogleError;
+    use crate::google::{Endpoints, GoogleClients};
+
+    async fn upload_to(host: &str) -> (Result<String, GoogleError>, usize) {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (location, received) = (format!("http://{host}:{port}/upload"), Arc::new(AtomicUsize::new(0)));
+        let counter = received.clone();
+        let router = Router::new()
+            .route("/token", post(async || Json(json!({ "access_token": "fake", "expires_in": 7200 }))))
+            .route("/upload/drive/v3/files", post(async move || [(LOCATION, location)]))
+            .route(
+                "/upload",
+                put(async move || {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    Json(json!({ "id": "doc", "name": "Report", "mimeType": "text/plain" }))
+                }),
+            );
+        tokio::spawn(async move { serve(listener, router).await.unwrap() });
+
+        let address = format!("http://127.0.0.1:{port}");
+        let endpoints =
+            Endpoints { api: address.clone(), token: format!("{address}/token"), ..Endpoints::default() };
+        let credential = json!({
+            "client_email": "bot@example.org",
+            "private_key_id": "abcd",
+            "private_key": KeyPair::generate_for(&PKCS_RSA_SHA256).unwrap().serialize_pem(),
+        });
+        let settings = parse(json!({ "read_only": false })).unwrap();
+        let google = GoogleClients::new(endpoints.http().unwrap(), &endpoints, TimeDelta::zero()).open(
+            Uuid::now_v7(),
+            parse(credential).unwrap(),
+            &settings,
+        );
+        let file = FileCreate { name: "Report", mime_type: None, parents: ["inbox"] };
+        let created =
+            google.create_file(&file, Upload { data: b"text".to_vec(), content_type: "text/plain" }).await;
+
+        (created.map(|file| file.id), received.load(Ordering::SeqCst))
+    }
+
+    #[tokio::test]
+    async fn an_upload_continues_only_at_the_configured_address() {
+        let (created, received) = upload_to("127.0.0.1").await;
+        assert_eq!((created.unwrap().as_str(), received), ("doc", 1));
+
+        let (refused, received) = upload_to("localhost").await;
+        assert!(matches!(refused, Err(GoogleError::Request { .. })));
+        assert_eq!(received, 0);
     }
 }
