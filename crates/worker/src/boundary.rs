@@ -2,6 +2,7 @@ use std::io;
 use std::path::Path;
 use std::thread;
 
+#[cfg(feature = "bedrock")]
 use tracing::warn;
 
 const SYSTEM_PATHS: [&str; 40] = [
@@ -62,6 +63,7 @@ pub fn within<Value: Send, Failure: From<io::Error> + Send>(
         .unwrap_or_else(|_| Err(io::Error::other("the confined thread failed").into()))
 }
 
+#[cfg(feature = "bedrock")]
 pub fn warn_of_gaps() {
     let gaps = thread::spawn(|| restrict(&[], &[])).join().ok().and_then(Result::ok);
 

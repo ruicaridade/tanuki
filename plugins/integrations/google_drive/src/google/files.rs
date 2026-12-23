@@ -268,7 +268,6 @@ mod tests {
     use rcgen::{KeyPair, PKCS_RSA_SHA256};
     use reqwest::header::LOCATION;
     use serde_json::json;
-    use tanuki::bytes::Bytes;
     use tanuki::prelude::*;
     use tanuki::schema::parse;
     use tokio::net::TcpListener;
