@@ -10,6 +10,7 @@ use serde_json::Value;
 use tanuki::prelude::*;
 use tokio::sync::Semaphore;
 
+use crate::functions::replace_quadratic;
 use crate::models::{Message, Reaction};
 use crate::schema::SelectStatement;
 
@@ -18,7 +19,8 @@ const ROW_LIMIT: usize = 50;
 const RESULT_BYTES: usize = 12_000;
 const CONCURRENCY: usize = 2;
 const PATIENCE: Duration = Duration::from_secs(1);
-const INSTRUCTIONS_BETWEEN_CHECKS: i32 = 1000;
+const INSTRUCTIONS_BETWEEN_CHECKS: i32 = 10;
+const MEMORY_BYTES: i64 = 256 * 1024 * 1024;
 const LIMITS: [(Limit, i32); 6] = [
     (Limit::SQLITE_LIMIT_COLUMN, 24),
     (Limit::SQLITE_LIMIT_LENGTH, 1024 * 1024),
@@ -139,6 +141,9 @@ impl SnapshotReader {
             Some(ErrorCode::OperationInterrupted) => {
                 MemoryResult::refused("Query timed out. Narrow the conversation or date range.")
             }
+            Some(ErrorCode::OutOfMemory) => {
+                MemoryResult::refused("Query needs too much memory. Narrow the conversation or date range.")
+            }
             _ => MemoryResult::refused(error.to_string()),
         }))
     }
@@ -190,7 +195,8 @@ impl Snapshot {
 
     fn load(self, connection: &mut Connection) -> rusqlite::Result<()> {
         connection.execute_batch(&format!(
-            "PRAGMA temp_store = MEMORY;
+            "PRAGMA hard_heap_limit = {MEMORY_BYTES};
+            PRAGMA temp_store = MEMORY;
             CREATE TABLE messages ({});
             CREATE TABLE reactions ({});",
             MESSAGES.join(", "),
@@ -240,6 +246,8 @@ fn restrict(connection: &Connection) -> rusqlite::Result<()> {
     for (limit, value) in LIMITS {
         connection.set_limit(limit, value)?;
     }
+
+    replace_quadratic(connection)?;
 
     let deadline = Instant::now() + PATIENCE;
     connection.authorizer(Some(authorize))?;

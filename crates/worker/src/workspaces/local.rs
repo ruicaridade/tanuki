@@ -13,6 +13,8 @@ use super::{Workspace, WorkspaceError, WorkspaceProvider};
 use crate::directory::directory;
 use crate::files::{LocalFiles, WorkspaceFiles};
 
+const SHARED_VARIABLES: [&str; 5] = ["PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE"];
+
 pub struct LocalWorkspace {
     root: PathBuf,
 }
@@ -47,11 +49,12 @@ impl Workspace for Folder {
     }
 
     fn shell(&self) -> RegisteredTool {
-        let secrets =
-            env::vars_os().map(|(name, _)| name).filter(|name| name.to_string_lossy().starts_with("TANUKI_"));
+        let private = env::vars_os()
+            .map(|(name, _)| name)
+            .filter(|name| !SHARED_VARIABLES.iter().any(|shared| name == shared));
 
         RegisteredTool::from_tool(Shell {
-            launcher: Launcher::default().in_dir(&self.0).without_env(secrets),
+            launcher: Launcher::default().in_dir(&self.0).without_env(private),
             confine: true,
             ..Shell::default()
         })

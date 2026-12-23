@@ -1,4 +1,5 @@
 mod errors;
+mod functions;
 mod models;
 mod queries;
 mod routes;

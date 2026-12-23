@@ -152,9 +152,13 @@ async fn read_folder(root: PathBuf) -> Result<BTreeMap<String, Bytes>> {
         let mut entries = tokio::fs::read_dir(&folder).await.map_err(|_| unusable(&folder))?;
 
         while let Some(entry) = entries.next_entry().await? {
-            let path = entry.path();
+            let (path, kind) = (entry.path(), entry.file_type().await?);
 
-            if path.is_dir() {
+            if kind.is_symlink() {
+                continue;
+            }
+
+            if kind.is_dir() {
                 folders.push(path);
             } else if let Some(name) = path.strip_prefix(&root).ok().and_then(Path::to_str) {
                 found.insert(name.to_owned(), tokio::fs::read(&path).await?.into());

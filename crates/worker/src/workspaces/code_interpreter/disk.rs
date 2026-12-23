@@ -15,6 +15,7 @@ use super::transfer::first_line;
 use crate::files::FileError;
 
 const FILES_PER_CALL: usize = 100;
+const GIT: &str = "git -c core.fsmonitor=false -c core.hooksPath=/dev/null";
 
 pub struct SandboxDisk {
     sandbox: Sandbox,
@@ -120,8 +121,8 @@ impl Workspace for SandboxDisk {
         let globs = glob.map(|glob| globs(root, glob)).transpose()?;
         let output = self.script(&format!(
             "r={}; [ -f \"$r\" ] && {{ printf /; exit; }}; cd -- \"$r\" || exit; \
-             if git rev-parse --is-inside-work-tree >/dev/null 2>&1; \
-             then git ls-files -z -co --exclude-standard; else find . -type f -print0; fi",
+             if {GIT} rev-parse --is-inside-work-tree >/dev/null 2>&1; \
+             then {GIT} ls-files -z -co --exclude-standard; else find . -type f -print0; fi",
             shell_path(root)
         ))?;
         if output == b"/" {

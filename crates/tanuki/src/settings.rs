@@ -18,6 +18,7 @@ pub struct Settings {
     #[garde(dive)]
     pub mcp_servers: Vec<McpDeployment>,
     #[serde(default, deserialize_with = "json")]
+    #[garde(dive)]
     pub mcp_grants: Vec<McpGrant>,
     #[serde(default, deserialize_with = "names")]
     pub plugins: Vec<String>,

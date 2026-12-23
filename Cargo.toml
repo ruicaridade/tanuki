@@ -83,6 +83,7 @@ inventory = "0.3"
 ip_network = "0.4"
 jiff = "0.2"
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+memchr = "2"
 mime_guess = "2"
 minijinja = { version = "3", features = ["json", "serde"] }
 moka = { version = "0.12", features = ["future"] }
@@ -107,7 +108,7 @@ rig-rmcp = "0.47"
 rig-tools = "0.47"
 rmcp = { version = "3.9", default-features = false }
 roxmltree = "0.21"
-rusqlite = { version = "0.39", features = ["bundled", "chrono", "hooks", "limits", "uuid"] }
+rusqlite = { version = "0.39", features = ["bundled", "chrono", "functions", "hooks", "limits", "uuid"] }
 rust-embed = "8"
 rust_decimal = { version = "1", features = ["serde-with-str"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }

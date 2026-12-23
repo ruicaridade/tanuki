@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use garde::Validate;
 use schemars::JsonSchema;
-use secrecy::SecretString;
+use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use url::Url;
@@ -15,9 +15,13 @@ use crate::schema::connection::PluginName;
 use crate::schema::permission::{ArgumentRule, Decision, EnforcedValue, ToolName, usable};
 use crate::schema::{JsonObject, schema};
 
-#[derive(Clone, Debug, Deserialize)]
+const SHORTEST_TOKEN: usize = 32;
+
+#[derive(Clone, Debug, Deserialize, Validate)]
 #[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct McpGrant {
+    #[garde(custom(long_enough))]
     pub token: SecretString,
     pub user_id: Uuid,
     pub bot: String,
@@ -177,6 +181,14 @@ pub struct McpDeployment {
     pub url: Url,
     #[garde(length(min = 1), dive)]
     pub tools: Vec<McpToolDeclaration>,
+}
+
+fn long_enough(token: &SecretString, (): &()) -> garde::Result {
+    if token.expose_secret().chars().count() >= SHORTEST_TOKEN {
+        Ok(())
+    } else {
+        Err(garde::Error::new(format!("the token needs at least {SHORTEST_TOKEN} characters")))
+    }
 }
 
 fn plain_https(url: &Url, (): &()) -> garde::Result {

@@ -64,7 +64,9 @@ The pool's token is the trust boundary, so give each placement its own. Offline 
 
 A local workspace is a folder that lasts between turns. It isolates nothing: a shell in it can reach whatever the worker's account can. Use it only for trusted development. The Code Interpreter workspace opens a fresh sandbox for each turn and stops it at the end.
 
-The worker removes every `TANUKI_*` variable from the processes it starts.
+The worker removes every `TANUKI_*` variable from the processes it starts. Shell commands in a local workspace see only `PATH`, `HOME`, `LANG`, `LC_ALL` and `LC_CTYPE`.
+
+The file tools can read `.git`, `.env` files, `*.pem`, `*.key` and anything named `secrets*`, but not change them. A bot with the shell can still do both.
 
 ## Build your own worker
 

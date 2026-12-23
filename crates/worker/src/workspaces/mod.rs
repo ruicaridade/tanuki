@@ -1,5 +1,6 @@
 pub mod code_interpreter;
 pub mod local;
+mod protected;
 
 pub use code_interpreter::CodeInterpreter;
 pub use local::LocalWorkspace;
@@ -16,6 +17,7 @@ use thiserror::Error;
 
 use crate::directory::DirectoryError;
 use crate::files::WorkspaceFiles;
+use crate::workspaces::protected::protected;
 
 #[derive(Debug, Error)]
 pub enum WorkspaceError {
@@ -60,7 +62,7 @@ pub trait Workspace: Send + Sync {
 }
 
 pub fn workspace_tools(workspace: &dyn Workspace, builtin: &BTreeSet<String>) -> ToolSet {
-    let (root, seen) = (workspace.root(), Seen::default());
+    let (root, seen) = (protected(workspace.root()), Seen::default());
     let mut tools = ToolSet::default();
 
     if builtin.contains("read") {
