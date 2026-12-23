@@ -39,7 +39,7 @@ In code the harness is `Rig`, `Claude` or `Codex`; `Rig` is stored and sent as `
 
 ## Runtime names
 
-Register one plugin per independently selectable runtime. The plugin name is the prefix of the bot's model ID and the route for worker claims, events, MCP and admin controls. Its default name comes from the harness: `bedrock`, `claude` or `codex`. Set `name` on `RuntimeSettings` to override it. Each pool needs a distinct token. Additional `pools` on one plugin share the same model prefix and compete for eligible turns. Core waits for a worker on the selected runtime even if another runtime advertises the same model.
+Register one plugin per independently selectable runtime. The plugin name is the prefix of the bot's model ID and the route for worker claims, events, MCP and admin controls. Its default name comes from the harness: `bedrock`, `claude` or `codex`. Set `name` on `RuntimeSettings` to override it. Each pool needs a distinct token. Additional `pools` on one plugin share the same model prefix and compete for eligible turns. A free worker takes the oldest turn of whoever has the fewest turns running. Core waits for a worker on the selected runtime even if another runtime advertises the same model.
 
 Core and workers must use the same protocol version. When upgrading to version 5, let running turns finish, then update Core, workers and Protocol together. Core refuses claims from workers on another version. When upgrading from version 1, also replace `remote:` in bot and default model IDs with `bedrock:` or your configured runtime name. Set the worker harness to `pydantic-ai` and start new sessions. A saved session belongs to both the selected runtime and its harness.
 

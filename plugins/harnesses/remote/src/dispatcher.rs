@@ -239,9 +239,16 @@ impl Board {
         }
 
         let Registration { models, placement, .. } = &worker.registration;
-        let suited = self.leases.values_mut().find(|lease| {
-            matches!(lease.holder, Holder::Awaited(_)) && lease.requirements.met_by(models, placement)
-        });
+        let working = |lease: &&Lease| matches!(lease.holder, Holder::Worker(_));
+        let busy: Vec<_> =
+            self.leases.values().filter(working).map(|lease| lease.requirements.person).collect();
+        let suited = self
+            .leases
+            .values_mut()
+            .filter(|lease| {
+                matches!(lease.holder, Holder::Awaited(_)) && lease.requirements.met_by(models, placement)
+            })
+            .min_by_key(|lease| busy.iter().filter(|person| **person == lease.requirements.person).count());
         let Some(lease) = suited else {
             return Ok(None);
         };
@@ -298,11 +305,42 @@ mod tests {
             model: "model".to_owned(),
             policies: [IsolationPolicy::default(); 2],
             timeout: Duration::from_secs(60),
+            person: None,
         }
     }
 
     fn credential(token: &SecretString) -> Credential {
         Credential::new(token.clone())
+    }
+
+    fn register(dispatcher: &Dispatcher) -> Uuid {
+        let registration = Registration {
+            placement: Placement::default(),
+            version: VERSION,
+            worker: Uuid::now_v7(),
+            runtime: "bedrock".to_owned(),
+            harness: HarnessKind::Rig,
+            models: ["model".to_owned()].into(),
+        };
+        let worker = registration.worker;
+        dispatcher.register(&credential(&TOKEN.into()), registration).unwrap();
+        worker
+    }
+
+    #[tokio::test]
+    async fn the_next_worker_goes_to_whoever_holds_the_fewest() {
+        let dispatcher = dispatcher();
+        let [busy, patient] = [Uuid::now_v7(), Uuid::now_v7()];
+        let executions = [busy, busy, patient].map(|person| (Uuid::now_v7(), person));
+        let _offers = executions.map(|(execution, person)| {
+            dispatcher.offer(execution, Requirements { person: Some(person), ..requirements() }).unwrap()
+        });
+
+        for execution in [0, 2, 1].map(|index| executions[index].0) {
+            let worker = register(&dispatcher);
+            let _assignment = dispatcher.match_turn(worker).await.unwrap();
+            assert!(dispatcher.board().leases[&execution].is_held_by(worker));
+        }
     }
 
     #[tokio::test]
@@ -321,16 +359,7 @@ mod tests {
     async fn a_second_offer_leaves_the_worker_its_lease() {
         let (dispatcher, execution) = (dispatcher(), Uuid::now_v7());
         let mut offer = dispatcher.offer(execution, requirements()).unwrap();
-        let registration = Registration {
-            placement: Placement::default(),
-            version: VERSION,
-            worker: Uuid::now_v7(),
-            runtime: "bedrock".to_owned(),
-            harness: HarnessKind::Rig,
-            models: ["model".to_owned()].into(),
-        };
-        let worker = registration.worker;
-        dispatcher.register(&credential(&TOKEN.into()), registration).unwrap();
+        let worker = register(&dispatcher);
         let _assignment = dispatcher.match_turn(worker).await.unwrap();
         assert_eq!(offer.claimed().await.unwrap().worker, worker);
 

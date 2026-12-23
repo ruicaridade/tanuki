@@ -32,6 +32,9 @@ struct ErrandRequested {
     waits: bool,
 }
 
+#[event("probe.rest.requested")]
+struct RestRequested {}
+
 #[event("probe.nap.requested")]
 struct NapRequested {}
 
@@ -112,6 +115,15 @@ impl Probe {
         let done = NoteCopied { text: "done".into() }.keyed(format!("errand:{}", errand.id()));
         context.events.emit(done).await?;
         Ok(())
+    }
+
+    #[hook(checkpointed, partition = |rest| rest.id().to_string())]
+    async fn rest(&self, _rest: On<RestRequested>, context: HookContext) -> Result {
+        let endless = async {
+            self.record("rests");
+            std::future::pending().await
+        };
+        context.checkpoints()?.rest(endless).await
     }
 
     #[hook]
@@ -211,7 +223,7 @@ async fn a_checkpointed_hook_resumes_after_a_crash_and_a_wait() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn waiting_hooks_leave_room_for_others() {
+async fn hooks_that_wait_or_rest_leave_room_for_others() {
     const WAITING: usize = 6;
 
     let (database, folder) = (Database::create().await, folder());
@@ -221,10 +233,11 @@ async fn waiting_hooks_leave_room_for_others() {
 
     for _ in 0..WAITING {
         emit(&running, ErrandRequested { waits: true }).await;
+        emit(&running, RestRequested {}).await;
     }
 
     let all_wait = tokio::time::timeout(Duration::from_secs(30), async {
-        while lines(&folder.join("waits")) < WAITING {
+        while ["waits", "rests"].iter().any(|file| lines(&folder.join(file)) < WAITING) {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
     });

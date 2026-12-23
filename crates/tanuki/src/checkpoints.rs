@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::db::Db;
@@ -14,9 +15,17 @@ pub struct JournalMark {
     pending: Vec<String>,
 }
 
+#[async_trait]
+pub trait Place: Send + Sync {
+    fn leave(&self);
+
+    async fn retake(&self);
+}
+
 pub struct Journal {
     db: Db,
     request_id: Uuid,
+    place: Option<Arc<dyn Place>>,
     state: Mutex<State>,
 }
 
@@ -40,7 +49,24 @@ impl Journal {
         state.steps.extend(state.recorded.keys().cloned());
         state.steps.extend(checkpoint::list_approval_steps(&db, request_id).await?);
 
-        Ok(Self { db, request_id, state: Mutex::new(state) })
+        Ok(Self { db, request_id, place: None, state: Mutex::new(state) })
+    }
+
+    pub fn holding(self, place: Arc<dyn Place>) -> Self {
+        Self { place: Some(place), ..self }
+    }
+
+    pub async fn rest<T>(&self, wait: impl Future<Output = Result<T>>) -> Result<T> {
+        self.db.commit().await?;
+
+        let Some(place) = &self.place else {
+            return wait.await;
+        };
+
+        place.leave();
+        let outcome = wait.await;
+        place.retake().await;
+        outcome
     }
 
     pub fn db(&self) -> &Db {

@@ -118,6 +118,7 @@ impl<'a> RemoteTurn<'a> {
 
     async fn converse(&mut self, worker: Uuid) -> Result<HarnessResult> {
         loop {
+            self.turn.journal.db().commit().await?;
             let message = self.receive().await?;
             self.offer.saw(worker);
             self.turn.budget.check().await?;

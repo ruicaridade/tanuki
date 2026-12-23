@@ -112,17 +112,22 @@ impl Runtime for RemoteHarness {
             model: turn.model.choice.model_id.clone(),
             policies: [settings.minimum, turn.context.bot.config.isolation],
             timeout: turn.timeout,
+            person: turn.context.initiator_user_id,
         };
         let limit = requirements.time_limit();
         let deadline = Instant::now() + limit;
         let mut offer = self.dispatcher.offer(turn.journal.request_id(), requirements)?;
 
-        let claim = timeout_at(deadline, offer.claimed()).await.map_err(|_| DispatchError::Unclaimed)??;
-        let remote = RemoteTurn::new(turn, &self.dispatcher, offer, record);
+        let work = async {
+            let claim =
+                timeout_at(deadline, offer.claimed()).await.map_err(|_| DispatchError::Unclaimed)??;
+            let remote = RemoteTurn::new(turn, &self.dispatcher, offer, record);
 
-        timeout_at(deadline, remote.run(claim, limit.as_secs_f64()))
-            .await
-            .map_err(|_| DispatchError::Refused("The turn exceeded its time limit"))?
+            timeout_at(deadline, remote.run(claim, limit.as_secs_f64()))
+                .await
+                .map_err(|_| DispatchError::Refused("The turn exceeded its time limit"))?
+        };
+        turn.journal.rest(work).await
     }
 
     async fn drain(&self) -> Result {

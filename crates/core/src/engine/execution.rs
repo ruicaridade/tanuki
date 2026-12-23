@@ -139,8 +139,9 @@ impl Execution {
                 let workflow_id = workflow_id(event_id, name);
                 return Err(dbos::Error::Interrupted { workflow_id });
             };
+            let slot = Arc::new(slot);
             let outcome = dbos::step(name, || async {
-                Ok(AssertUnwindSafe(self.perform(event_id, name, attempt))
+                Ok(AssertUnwindSafe(self.perform(event_id, name, attempt, &slot))
                     .catch_unwind()
                     .await
                     .unwrap_or_else(|_| Outcome::Failed { error: "Panic".to_owned(), retryable: true }))
@@ -159,12 +160,12 @@ impl Execution {
         }
     }
 
-    async fn perform(&self, event_id: Uuid, name: &str, attempt: &Attempt) -> Outcome {
+    async fn perform(&self, event_id: Uuid, name: &str, attempt: &Attempt, slot: &Arc<Slot>) -> Outcome {
         let hook = self.hooks.resolve(name);
         let db = Db::new(self.context.pool().clone());
         let external_write = hook.as_ref().is_some_and(|hook| hook.external_write);
 
-        let error = match self.run(&db, hook, event_id, name, attempt).await {
+        let error = match self.run(&db, hook, event_id, name, attempt, slot).await {
             Ok(()) => match db.commit().await {
                 Ok(()) => return Outcome::Finished,
                 Err(error) => error,
@@ -198,7 +199,7 @@ impl Execution {
         }
     }
 
-    async fn enter(&self, name: &str, event_id: Uuid) -> Option<Slot<'_>> {
+    async fn enter(&self, name: &str, event_id: Uuid) -> Option<Slot> {
         let hook = self.hooks.resolve(name);
         let background = match hook.as_ref().filter(|hook| hook.is_prioritized()) {
             Some(hook) => {
@@ -218,6 +219,7 @@ impl Execution {
         event_id: Uuid,
         name: &str,
         attempt: &Attempt,
+        slot: &Arc<Slot>,
     ) -> Result {
         let hook =
             hook.ok_or_else(|| HookError::Registration(format!("no hook is registered as {name:?}")))?;
@@ -240,8 +242,11 @@ impl Execution {
         }
 
         let operation_id = if hook.external_write { Some(reserve(db, event_id, name).await?) } else { None };
-        let journal =
-            if hook.checkpointed { Some(Arc::new(Journal::load(db.clone(), event_id).await?)) } else { None };
+        let journal = if hook.checkpointed {
+            Some(Arc::new(Journal::load(db.clone(), event_id).await?.holding(slot.clone())))
+        } else {
+            None
+        };
         let span = info_span!(
             "hook",
             otel.name = name,

@@ -47,7 +47,7 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_DEFAULT_HOURLY_REQUESTS` | The model requests an hour for a bot whose owner set no such limit. 1000 by default. |
 | `TANUKI_DEFAULT_DAILY_USD` | The dollars a day for a bot whose owner set no such limit. 50 by default. |
 | `TANUKI_DAILY_USD` | The dollars a day all bots may spend together. Unset by default. |
-| `TANUKI_EXECUTION_CONCURRENCY` | How many hooks run at once in each queue. 10 by default. A hook that waits, as for an approval, takes no place. |
+| `TANUKI_EXECUTION_CONCURRENCY` | How many hooks run at once in each queue. 10 by default. A hook that waits, as for an approval, takes no place, and neither does a turn that a worker runs: your workers limit those. |
 | `TANUKI_REQUESTS_PER_MINUTE`, `TANUKI_REQUESTS_PER_HOUR` | The HTTP requests one signed-in person may send, 600 and 12000 by default. |
 | `TANUKI_CLIENT_ADDRESS_HEADER` | The header in which your proxy writes the client's address. See [client addresses](#client-addresses). |
 | `TANUKI_ADDRESS_REQUESTS_PER_MINUTE` | The requests one client address may send in a minute. 1200 by default. |

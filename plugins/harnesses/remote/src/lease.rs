@@ -27,6 +27,7 @@ pub struct Requirements {
     pub model: String,
     pub policies: [IsolationPolicy; 2],
     pub timeout: Duration,
+    pub person: Option<Uuid>,
 }
 
 impl Requirements {
