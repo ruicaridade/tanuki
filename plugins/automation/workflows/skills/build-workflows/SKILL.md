@@ -57,6 +57,6 @@ Scheduled and workflow turns can use read_workflow_state and write_workflow_stat
 
 ## Save and report
 
-When the user asks to enable a saved draft, use activate_workflow with its saved ID. Use a clearly specified destination without asking again. Resolve an uncertain destination before enabling delivery. Explain local execution or network access before activating code. Run a saved schedule immediately only when requested.
+When the user asks to enable a saved draft, use activate_workflow with its saved ID. Use a clearly specified destination without asking again. Resolve an uncertain destination before enabling delivery. Explain local execution or network access before activating code. Code you wrote waits until a person approves it in the dashboard, so say that it isn't live yet. Run a saved schedule immediately only when requested.
 
 Report the returned ID, draft, pending verification or active state, trigger and outcome. Claim a successful run only after observing its result.

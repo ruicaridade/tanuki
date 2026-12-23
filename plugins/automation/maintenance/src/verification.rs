@@ -13,6 +13,8 @@ use crate::events::Incident;
 use crate::evidence::clip;
 use crate::schema::{EffectComparison, Expectations, Scenario, trigger_fields};
 
+pub const CODE_REVIEW: &str = "Code execution requires review.";
+
 pub enum Comparison {
     Same,
     Different,
@@ -80,8 +82,8 @@ fn find_wider_scope(before: &WorkflowGraph, after: &WorkflowGraph) -> Option<&'s
     let graphs = [before, after];
     let changed = before != after;
 
-    if graphs.iter().any(|graph| graph.code_steps().next().is_some()) {
-        return Some("Code execution requires review.");
+    if graphs.iter().any(|graph| graph.runs_code()) {
+        return Some(CODE_REVIEW);
     }
 
     if deliveries(before) != deliveries(after) {

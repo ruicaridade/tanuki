@@ -383,9 +383,12 @@ impl WorkflowGraph {
         self.agents().map(|agent| agent.bot_id)
     }
 
-    pub fn requires_owner(&self) -> bool {
+    pub fn runs_code(&self) -> bool {
         self.code_steps().next().is_some()
-            || self.outputs().any(|output| output.delivery == OutputDelivery::Plugin)
+    }
+
+    pub fn requires_owner(&self) -> bool {
+        self.runs_code() || self.outputs().any(|output| output.delivery == OutputDelivery::Plugin)
     }
 
     pub fn without_positions(&self) -> Self {

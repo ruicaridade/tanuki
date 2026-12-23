@@ -20,7 +20,7 @@ A workflow or scheduled turn can keep named checkpoints with `read_workflow_stat
 
 ## Verification and repair
 
-Add the [maintenance plugin](../maintenance/README.md) to verify bot-authored workflows before activation, detect missed or failed runs, repair workflows and report their health. Without it, `activate=true` makes a workflow live immediately after structural simulation. `GET /plugins/workflows/{workflow_id}/revisions` returns saved plans either way.
+Add the [maintenance plugin](../maintenance/README.md) to verify bot-authored workflows before activation, detect missed or failed runs, repair workflows and report their health. Without it, `activate=true` makes a workflow live immediately after structural simulation. A workflow with a code step that a bot wrote never goes live on the bot's word. With the maintenance plugin it waits for the person who asked to approve it in the editor. Without it Tanuki refuses, and an admin activates the saved draft in the dashboard. `GET /plugins/workflows/{workflow_id}/revisions` returns saved plans either way.
 
 ## Bot controls
 
@@ -41,7 +41,7 @@ Limits count model calls and their estimated cost since policy creation over rol
 
 Pausing stops work at the next check before a turn, model request, tool, workflow step or bot-owned external write. An in-flight operation can finish. Pausing rejects pending approvals. Resuming leaves recurring schedules in place and does not replay skipped work.
 
-List pending tool calls with `GET /bots/{name}/approvals`. Review the exact arguments and send `{"approved":true}` or `{"approved":false}` to `PUT /bots/{name}/approvals/{approval_id}`. Decisions expire after 24 hours. The gate applies to named model tools. For fixed deliveries, gate `schedule_message`, `notify_on_event`, `create_workflow` and `activate_workflow`. Already active workflows do not call those tools at delivery time.
+List pending tool calls with `GET /bots/{name}/approvals`. Review the exact arguments and send `{"approved":true}` or `{"approved":false}` to `PUT /bots/{name}/approvals/{approval_id}`. A request expires after an hour. Arguments longer than 10,000 characters are cut and say so. Only an owner decides on tools in `approval_tools`. Some tools instead ask [the people in the conversation to confirm](../../README.md#confirming-a-tool). The gate applies to named model tools. For fixed deliveries, gate `schedule_message`, `notify_on_event`, `create_workflow` and `activate_workflow`. Already active workflows do not call those tools at delivery time.
 
 ## Reporting failures
 

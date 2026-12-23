@@ -43,7 +43,7 @@ impl WorkflowService {
     pub async fn create_for_bot(&self, bot: &Bot, user: &User, plan: WorkflowPlan) -> Result<WorkflowDetail> {
         self.validator.check_plan(bot, user, &plan)?;
 
-        let reviewed = plan.activate && self.safeguard.requires_review(&plan.graph);
+        let reviewed = plan.activate && self.safeguard.requires_review(&plan.graph)?;
         let draft = plan.workflow();
         let draft = WorkflowCreate { draft: draft.draft || reviewed, ..draft };
         let saved = self.publish(bot, user, &draft).await?;
@@ -67,7 +67,7 @@ impl WorkflowService {
             return Err(missing.into());
         }
 
-        let reviewed = self.safeguard.requires_review(graph);
+        let reviewed = self.safeguard.requires_review(graph)?;
 
         if reviewed {
             self.safeguard.refuse_repeat(draft_id).await?;

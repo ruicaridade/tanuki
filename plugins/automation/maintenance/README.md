@@ -33,6 +33,8 @@ Tanuki records a failure if the scheduled trigger is missing, a turn has not fin
 
 Bot-authored graphs undergo structural simulation before saving. For conditional decisions directly on ordinary plugin events the bot must supply synthetic examples on the agent step. Each example has an input string and the expected exact response. Include one example for each accepted label and exercise both sides of each condition. There are up to six examples per step and eight per workflow. Downstream agents can also declare examples. Tool-dependent steps can supply data to such a decision.
 
+A draft with a code step skips these checks, because Tanuki cannot test code without running it. It waits for the person who asked to approve it in the workflow editor.
+
 Before activation, two isolated verifier turns derive cases from the saved request and the typed event catalogue. Neither sees the plan or the other turn’s answers. The second looks for edge cases. Tanuki checks that the cases agree on the source, timing and expected results for identical inputs.
 
 Both verifiers must say whether the user requires literal wording, even if they chose different inputs. Quoted filter values alone do not prescribe message text. A missing answer or disagreement triggers another check within the retry and cost limits. An unresolved conflict leaves verification inconclusive.

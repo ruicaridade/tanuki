@@ -12,8 +12,9 @@ use tanuki_workflows::simulation::simulate;
 
 use crate::errors::AnswerError;
 use crate::events::{
-    Consultation, ExpectationsRequested, Incident, ProbeRequested, Question, RepairExhausted, Review,
-    ReviewTurn, ScenarioRequested, SimulationCompleted, VerificationInconclusive, VerificationRequested,
+    ApprovalRequired, Consultation, ExpectationsRequested, Incident, ProbeRequested, Question,
+    RepairExhausted, Review, ReviewTurn, ScenarioRequested, SimulationCompleted, VerificationInconclusive,
+    VerificationRequested,
 };
 use crate::evidence::clip;
 use crate::policy::MaintenancePolicy;
@@ -104,6 +105,12 @@ impl Verifier {
         let (Some(bot), Some(user)) = (bot, user) else {
             return Ok(());
         };
+
+        if incident.draft && incident.candidate.as_ref().is_some_and(WorkflowGraph::runs_code) {
+            let approval = Some(verification::CODE_REVIEW.to_owned());
+            let incident = Incident { approval, ..incident.clone() };
+            return self.reviews.advance(ApprovalRequired { incident }.draft()).await;
+        }
 
         let options = self.library.authoring(&bot, &user).await?;
         let consultation = contracts::catalogue(&self.context.registry, &options, &incident.intent);

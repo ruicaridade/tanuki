@@ -251,6 +251,35 @@ async fn a_bot_drafts_and_activates_only_what_its_connection_allows() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_bot_cannot_start_its_own_code() {
+    let office = Office::open().await;
+    let policy = office.get("/plugins/workflows/capabilities").await["workflow_code"].clone();
+    let ask = |tool, arguments| office.call(Asking { bot: &office.bot, origin: None }, tool, arguments);
+    let plan = |activate: bool| {
+        json!({
+            "title": "Format",
+            "event_type": ScheduleTriggered::NAME,
+            "activate": activate,
+            "filter": { "conditions": [{ "field": "cron", "operator": "equals", "value": "0 8 * * *" }] },
+            "graph": { "steps": [
+                { "kind": "trigger", "id": "trigger", "text": "Morning" },
+                { "kind": "code", "id": "format", "inputs": ["trigger"], "source": FORMAT, "policy": policy },
+                { "kind": "output", "id": "done", "inputs": ["format"], "delivery": "notification" },
+            ] },
+        })
+    };
+
+    let refused = ask("create_workflow", plan(true)).await.unwrap_err();
+    assert!(refused.to_string().contains("in the dashboard"), "{refused}");
+
+    let draft = ask("create_workflow", plan(false)).await.unwrap();
+    let target = json!({ "draft_id": draft["subscription"]["id"] });
+    let refused = ask("activate_workflow", target).await.unwrap_err();
+    assert!(refused.to_string().contains("in the dashboard"), "{refused}");
+    office.close().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_signal_reaches_a_matching_workflow_once() {
     let office = Office::open().await;
     let reopened = workflow(
