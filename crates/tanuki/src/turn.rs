@@ -29,7 +29,6 @@ pub type Prepare =
     Arc<dyn for<'a> Fn(&'a dyn WorkspaceFiles) -> BoxFuture<'a, Result<Option<String>>> + Send + Sync>;
 pub type Finish = Box<dyn FnOnce(Arc<[HarnessMessage]>) -> BoxFuture<'static, Result> + Send>;
 pub type Steer = Arc<dyn Fn() -> BoxFuture<'static, Result<Vec<String>>> + Send + Sync>;
-pub type IssueToken = Arc<dyn Fn() -> BoxFuture<'static, Result<SecretString>> + Send + Sync>;
 pub type Lookup = Arc<dyn Fn(String) -> BoxFuture<'static, Result<ResourceFact>> + Send + Sync>;
 pub type ReceiptOf = Arc<dyn Fn(&JsonObject, &McpResult) -> Result<Occurrence> + Send + Sync>;
 
@@ -37,7 +36,14 @@ pub type ReceiptOf = Arc<dyn Fn(&JsonObject, &McpResult) -> Result<Occurrence> +
 pub enum ServerToken {
     None,
     Fixed(SecretString),
-    Issued(IssueToken),
+    Issued(Arc<dyn TokenIssuer>),
+}
+
+#[async_trait]
+pub trait TokenIssuer: Send + Sync {
+    async fn issue(&self) -> Result<SecretString>;
+
+    async fn forget(&self, refused: &SecretString);
 }
 
 #[derive(Clone)]

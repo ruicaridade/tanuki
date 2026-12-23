@@ -158,7 +158,7 @@ impl Integration for Linear {
             }),
         )?;
         let turn = PluginTurn::default().instructions(instructions).server(McpServer {
-            token: ServerToken::Issued(reader.issue_token()),
+            token: ServerToken::Issued(reader),
             read_prefixes: READ_PREFIXES.map(str::to_owned).into(),
             ..McpServer::new(&self.endpoints.mcp, NAME)
         });

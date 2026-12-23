@@ -187,6 +187,24 @@ impl GithubApi {
         self.issue(connection, &installation, &request).await
     }
 
+    pub async fn forget(
+        &self,
+        connection: &ActiveConnection<Github>,
+        request: &TokenRequest,
+        refused: &SecretString,
+    ) {
+        let key = InstallationKey::of(connection);
+        let Some(installation) = self.installations.lock().await.get(&key).cloned() else {
+            return;
+        };
+
+        let mut tokens = installation.tokens.lock().await;
+
+        if tokens.get(request).is_some_and(|held| held.token.expose_secret() == refused.expose_secret()) {
+            tokens.remove(request);
+        }
+    }
+
     pub async fn default_branch(
         &self,
         token: SecretString,

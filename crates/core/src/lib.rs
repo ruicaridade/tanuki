@@ -11,6 +11,7 @@ pub mod queries;
 mod routers;
 pub mod services;
 mod skill_files;
+mod telemetry;
 pub mod tools;
 mod turns;
 

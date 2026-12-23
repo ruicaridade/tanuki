@@ -1,11 +1,29 @@
 pub mod access;
 pub mod bot;
+mod bot_message;
 pub mod bot_skill;
+mod bot_turn;
 pub mod connection;
 pub mod control;
+mod failed_hooks;
+mod health;
 pub mod identity;
+mod notice;
 pub mod subscription;
 pub mod subscription_matcher;
+mod turn_history;
+mod turn_input;
+mod turn_runner;
+mod turn_steering;
+
+pub use bot_turn::{BotTurnService, SessionError, TurnError, TurnRequest};
+pub use failed_hooks::FailedHookService;
+pub use health::{CheckStatus, HealthReport, HealthService};
+pub use notice::NoticeService;
+pub use turn_history::TurnHistoryService;
+pub use turn_input::TurnInputService;
+pub use turn_runner::TurnRunner;
+pub use turn_steering::{RunningTurn, TurnSteeringService};
 
 use tanuki::context::Context;
 use tanuki::event::EventSink;

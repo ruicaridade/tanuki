@@ -1,0 +1,137 @@
+use std::sync::Arc;
+
+use sha2::{Digest, Sha256};
+use tanuki::Result;
+use tanuki::checkpoints::Journal;
+use tanuki::context::Context;
+use tanuki::event::{EventSink, Occurrence, On};
+use tanuki::events::{ApiMessageReceived, BotTurnRequested, TurnSkipReason};
+use tanuki::models::Bot;
+use tanuki::protocol::runtime::FILE_TOOLS;
+use tanuki::schema::turn::TurnReply;
+use tanuki::scope::{Dep, Service};
+use tanuki::services::{Bots, Subscriptions};
+use tanuki::tool::{Participants, ToolContext};
+use tanuki::turn::{Budget, ControlStopped, TurnWorkspace};
+
+use crate::policy::TurnControl;
+use crate::services::{
+    BotTurnService, RunningTurn, TurnError, TurnInputService, TurnRequest, TurnSteeringService,
+};
+use crate::telemetry::API;
+
+const SESSION_DIGEST: usize = 24;
+const EMPTY_REPLY: &str = "the bot returned an empty reply";
+const ORIGIN_MISSING: &str = "the event that started this turn is gone";
+
+#[derive(Service)]
+pub struct TurnRunner {
+    events: EventSink,
+    context: Dep<Context>,
+    bots: Dep<dyn Bots>,
+    subscriptions: Dep<dyn Subscriptions>,
+    turns: Dep<BotTurnService>,
+    inputs: Dep<TurnInputService>,
+    steering: Dep<TurnSteeringService>,
+}
+
+impl TurnRunner {
+    pub async fn run(&self, request: &On<BotTurnRequested>, journal: &Arc<Journal>) -> Result {
+        let Some(bot) = self.bots.find(request.turn.bot_id).await? else {
+            return self.skip(request, TurnSkipReason::BotMissing).await;
+        };
+        let Some(origin) = self.events.get(request.turn.origin_event_id).await? else {
+            self.events.emit(request.failed(ORIGIN_MISSING, request.turn.initiator_user_id, None)).await?;
+            return Ok(());
+        };
+
+        if origin.envelope.hops >= self.context.settings.hop_limit {
+            return self.skip(request, TurnSkipReason::HopLimit).await;
+        }
+
+        let Some(input) = self.inputs.compose(request, &origin, &bot).await? else {
+            return self.skip(request, TurnSkipReason::AccessDenied).await;
+        };
+
+        let bot = Arc::new(bot);
+        let tools = self.open_context(request, &origin, bot.clone()).await?;
+        let control = Arc::new(TurnControl::new(self.events.clone(), request));
+        let turn = TurnRequest { context: tools.clone(), input, journal: journal.clone(), control };
+        let running = RunningTurn {
+            request: request.clone(),
+            origin: origin.clone(),
+            bot,
+            participants: tools.participants.clone(),
+        };
+
+        let error = match self.answer(turn, running).await {
+            Ok(reply) if !reply.silent && reply.text.trim().is_empty() => {
+                return Err(TurnError::Incomplete { reason: EMPTY_REPLY }.into());
+            }
+            Ok(reply) => {
+                let hops = origin.envelope.hops + u32::from(origin.kind().counts_as_hop);
+                self.events.emit(request.completed(reply, tools.speaker_user_id(), hops)).await?;
+                return Ok(());
+            }
+            Err(error) => error,
+        };
+
+        let usage = match error.find::<TurnError>() {
+            Some(TurnError::StructuredOutput { usage }) => Some(*usage),
+            _ if error.is::<ControlStopped>() => None,
+            _ => return Err(error),
+        };
+        self.events.emit(request.failed(error.to_string(), tools.speaker_user_id(), usage)).await?;
+        Ok(())
+    }
+
+    async fn answer(&self, turn: TurnRequest, running: RunningTurn) -> Result<TurnReply> {
+        let control = turn.control.clone();
+        control.check().await?;
+
+        let reply = if running.request.isolated {
+            self.turns.take_isolated_turn(turn).await?
+        } else {
+            self.turns.take_turn(turn, self.steering.follow(running)).await?
+        };
+
+        control.check().await?;
+        Ok(reply)
+    }
+
+    async fn open_context(
+        &self,
+        request: &On<BotTurnRequested>,
+        origin: &Occurrence,
+        bot: Arc<Bot>,
+    ) -> Result<ToolContext> {
+        let initiator = request.turn.initiator_user_id;
+        let works_on_files = bot.config.builtin_tools.iter().any(|tool| FILE_TOOLS.contains(&(*tool).into()));
+
+        Ok(ToolContext {
+            session_id: session_id(request),
+            actor_id: request.actor_id.clone(),
+            memory_actor_id: request.memory_actor_id.clone(),
+            initiator_user_id: initiator,
+            participants: Participants::new([initiator]),
+            origin: Some(origin.clone()).filter(|origin| !origin.is::<ApiMessageReceived>()),
+            origin_plugin: request.turn.origin_plugin.clone(),
+            connected: Arc::new(self.subscriptions.connected_plugins(&bot).await?),
+            events: self.events.clone(),
+            workspace: (works_on_files && !request.isolated).then(|| Arc::new(TurnWorkspace::default())),
+            operation_id: None,
+            bot,
+        })
+    }
+
+    async fn skip(&self, request: &On<BotTurnRequested>, reason: TurnSkipReason) -> Result {
+        self.events.emit(request.skipped(reason)).await?;
+        Ok(())
+    }
+}
+
+fn session_id(request: &BotTurnRequested) -> String {
+    let source = request.turn.origin_plugin.as_deref().unwrap_or(API);
+    let digest = hex::encode(Sha256::digest(&request.turn.conversation_key));
+    format!("{source}-{}-{}", request.turn.bot_id.simple(), &digest[..SESSION_DIGEST])
+}

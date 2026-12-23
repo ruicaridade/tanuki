@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use sqlx::types::Json;
-use sqlx::{query, query_as, query_scalar};
+use sqlx::{Error, query, query_as, query_scalar};
 use tanuki::Result;
 use tanuki::db::Db;
 use tanuki::models::BotControl;
@@ -36,6 +36,10 @@ pub async fn get_control_for_update(db: &Db, bot_id: Uuid) -> Result<BotControl>
     );
     create.execute(db).await?;
 
+    Ok(find_control_for_update(db, bot_id).await?.ok_or(Error::RowNotFound)?)
+}
+
+pub async fn find_control_for_update(db: &Db, bot_id: Uuid) -> Result<Option<BotControl>> {
     let query = query_as!(
         BotControl,
         r#"SELECT bot_id, paused, hourly_usd, daily_usd, hourly_requests, daily_requests,
@@ -43,7 +47,7 @@ pub async fn get_control_for_update(db: &Db, bot_id: Uuid) -> Result<BotControl>
         FROM bot_controls WHERE bot_id = $1 FOR UPDATE"#,
         bot_id
     );
-    Ok(query.fetch_one(db).await?)
+    Ok(query.fetch_optional(db).await?)
 }
 
 pub async fn update_control(db: &Db, bot_id: Uuid, policy: &ControlUpdate) -> Result {
