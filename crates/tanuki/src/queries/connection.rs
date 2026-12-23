@@ -51,3 +51,12 @@ pub async fn list_bot_plugins(db: &Db, bot_id: Uuid) -> Result<Vec<String>> {
     let query = query_scalar!("SELECT plugin FROM bot_connections WHERE bot_id = $1", bot_id);
     Ok(query.fetch_all(db).await?)
 }
+
+pub async fn list_connected_bot_names(db: &Db, connection_id: Uuid) -> Result<Vec<String>> {
+    let query = query_scalar!(
+        "SELECT bots.name FROM bots JOIN bot_connections AS assigned ON assigned.bot_id = bots.id
+        WHERE assigned.connection_id = $1 ORDER BY bots.name",
+        connection_id
+    );
+    Ok(query.fetch_all(db).await?)
+}

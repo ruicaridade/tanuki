@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use garde::Validate;
 use schemars::JsonSchema;
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
@@ -9,9 +10,9 @@ use crate::event::Occurrence;
 use crate::events::WriteRequested;
 use crate::models::Bot;
 use crate::plugin::{ActionInfo, Plugin};
-use crate::queries::bot::get_bot_by_id;
-use crate::queries::connection::find_bot_connection;
-use crate::queries::control::find_control;
+use crate::queries::bot as bots;
+use crate::queries::connection as connections;
+use crate::queries::control as controls;
 use crate::schema::connection::{BotConnectionVersion, ConnectionTypeListItem, UnsealedConnection};
 use crate::schema::permission::{Decision, ToolPermission};
 use crate::schema::workflow::WorkflowDelivery;
@@ -62,8 +63,8 @@ impl<T: Integration + ?Sized> ActiveConnection<T> {
 #[async_trait]
 pub trait Integration: Plugin {
     type Credential: Fields;
-    type Settings: Fields;
-    type BotSettings: Fields;
+    type Settings: Fields + Serialize;
+    type BotSettings: Fields + Serialize;
 
     const CHECKABLE: bool = false;
 
@@ -95,9 +96,9 @@ pub trait ConnectedPlugin: Send + Sync {
 
     fn validate_credential(&self, credential: &JsonObject) -> Result;
 
-    fn validate_settings(&self, settings: &JsonObject) -> Result;
+    fn read_settings(&self, settings: &JsonObject) -> Result<JsonObject>;
 
-    fn validate_bot_settings(&self, settings: &JsonObject) -> Result;
+    fn read_bot_settings(&self, settings: &JsonObject) -> Result<JsonObject>;
 
     async fn check(&self, credential: JsonObject, settings: JsonObject) -> Result;
 
@@ -134,12 +135,12 @@ impl<T: Integration> ConnectedPlugin for T {
         parse::<T::Credential>(credential.clone().into()).map(drop)
     }
 
-    fn validate_settings(&self, settings: &JsonObject) -> Result {
-        parse::<T::Settings>(settings.clone().into()).map(drop)
+    fn read_settings(&self, settings: &JsonObject) -> Result<JsonObject> {
+        complete::<T::Settings>(settings)
     }
 
-    fn validate_bot_settings(&self, settings: &JsonObject) -> Result {
-        parse::<T::BotSettings>(settings.clone().into()).map(drop)
+    fn read_bot_settings(&self, settings: &JsonObject) -> Result<JsonObject> {
+        complete::<T::BotSettings>(settings)
     }
 
     async fn check(&self, credential: JsonObject, settings: JsonObject) -> Result {
@@ -154,6 +155,11 @@ impl<T: Integration> ConnectedPlugin for T {
     ) -> Result<PluginTurn> {
         self.integrate(scope, context, ActiveConnection::read(connection)?).await
     }
+}
+
+fn complete<T: Fields + Serialize>(settings: &JsonObject) -> Result<JsonObject> {
+    let parsed: T = parse(settings.clone().into())?;
+    Ok(serde_json::from_value(serde_json::to_value(parsed)?)?)
 }
 
 #[async_trait]
@@ -176,10 +182,11 @@ pub async fn plan<T: IntegrationAction>(
     bot: &Bot,
     delivery: WorkflowDelivery,
 ) -> Result<Option<Occurrence>> {
-    let Some(assigned) = find_bot_connection(scope.db(), bot.id, plugin.name()).await? else {
+    let Some(assigned) = connections::find_bot_connection(scope.db(), bot.id, plugin.name()).await? else {
         return Ok(None);
     };
-    let Some(control) = find_control(scope.db(), bot.id).await?.filter(|control| !control.paused) else {
+    let Some(control) = controls::find_control(scope.db(), bot.id).await?.filter(|control| !control.paused)
+    else {
         return Ok(None);
     };
     let binding = assigned.version();
@@ -209,7 +216,7 @@ pub async fn delivery_target<T: Integration>(
     let binding = requested.as_ref().ok_or(IntegrationError::Changed)?.binding();
     let connections = scope.get::<dyn ConnectionResolver>().await?;
     let connection = connections.resolve_assignment(plugin, binding).await?;
-    let bot = get_bot_by_id(scope.db(), binding.bot_id).await?;
+    let bot = bots::get_bot_by_id(scope.db(), binding.bot_id).await?;
 
     Ok((bot, ActiveConnection::read(connection)?))
 }

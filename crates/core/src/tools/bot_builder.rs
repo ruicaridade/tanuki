@@ -1,0 +1,160 @@
+use tanuki::error::Unexpected;
+use tanuki::prelude::*;
+use tanuki::schema::access::{BotBuilderAccess, BotBuilderGrant, BotBuilderRevoke, BotGrantListItem};
+use tanuki::schema::bot::{
+    BotBuilderCreate, BotBuilderListItem, BotBuilderUpdate, BotCreate, BotDetail, BotModelId,
+    BotModelListItem, BotPatch, BotToolListItem,
+};
+use tanuki::services::{Access, Bots};
+
+use crate::tools::require_bot;
+
+#[derive(Service)]
+pub struct BotBuilderTool {
+    bots: Dep<dyn Bots>,
+    access: Dep<dyn Access>,
+    context: Dep<Context>,
+}
+
+#[tools(grant = BotBuilder, external_write = false)]
+impl BotBuilderTool {
+    #[tool(
+        "List the bots the person you're talking to can reach, with each one's handle, display name, \
+        description, model, tools, config and avatar."
+    )]
+    async fn list_bots(&self, context: &ToolContext) -> Result<Vec<BotBuilderListItem>> {
+        let mut allowed = self.bots.list().await?;
+
+        for user_id in context.participants.all() {
+            allowed = self.access.accessible(allowed, user_id).await?;
+        }
+
+        let item = |bot: Bot| BotBuilderListItem {
+            model: self.context.models.name(&bot.model_id).to_owned(),
+            name: bot.name,
+            display_name: bot.display_name,
+            description: bot.description,
+            tools: bot.tools.0,
+            config: bot.config.0,
+            avatar: bot.avatar.0,
+        };
+        Ok(allowed.into_iter().map(item).collect())
+    }
+
+    #[tool(
+        "List the models a bot can use, by the name to show people, with a one-line summary and the default."
+    )]
+    async fn list_models(&self) -> Result<Vec<BotModelListItem>> {
+        let models = &self.context.models;
+        let listed = models.entries().iter().filter_map(|entry| {
+            let default = entry.model_id == models.default_model_id;
+
+            (default || !entry.choice.deprecated).then(|| BotModelListItem {
+                name: entry.choice.name.clone(),
+                summary: entry.choice.summary.clone(),
+                best_for: entry.choice.best_for.clone(),
+                alternatives: entry.choice.alternatives.clone(),
+                default,
+            })
+        });
+        Ok(listed.collect())
+    }
+
+    #[tool("List the tools a bot can be given, by name, with what each does.")]
+    async fn list_tools(&self) -> Result<Vec<BotToolListItem>> {
+        let offered = self.context.registry.bot_tools().iter();
+        let item = |(name, description): (&&str, &&str)| BotToolListItem {
+            name: (*name).to_owned(),
+            description: (*description).to_owned(),
+        };
+        Ok(offered.map(item).collect())
+    }
+
+    #[tool(
+        "Create a bot on the model the person chose, named exactly as list_models names it. Call it only \
+        after the person confirms the full definition. The person you're talking to becomes its owner, \
+        and nobody else can use it until they share it."
+    )]
+    async fn create_bot(&self, context: &ToolContext, draft: BotBuilderCreate) -> Result<BotDetail> {
+        let created = BotCreate {
+            name: draft.name,
+            display_name: Some(draft.display_name),
+            description: draft.description,
+            soul: draft.soul,
+            model_id: Some(self.model_id(&draft.model)?),
+            tools: draft.tools,
+            config: draft.config,
+            avatar: Some(draft.avatar),
+        };
+        let bot = self.bots.create(created).await?;
+
+        if let Some(user_id) = context.initiator_user_id {
+            self.access.grant_owner(&bot, user_id).await?;
+        }
+
+        Ok(bot.detail())
+    }
+
+    #[tool(
+        "Change an existing bot, named in 'bot'. Omit fields that stay the same; a config you send \
+        replaces the whole config."
+    )]
+    async fn update_bot(&self, context: &ToolContext, update: BotBuilderUpdate) -> Result<BotDetail> {
+        let bot = self.require(context, &update.bot, BotAccessLevel::Edit).await?;
+        let changes = BotPatch {
+            name: update.name,
+            display_name: update.display_name,
+            description: update.description,
+            soul: update.soul,
+            model_id: update.model.map(|name| self.model_id(&name)).transpose()?,
+            tools: update.tools,
+            config: update.config,
+            avatar: update.avatar,
+        };
+        Ok(self.bots.update(&bot, changes).await?.detail())
+    }
+
+    #[tool("List who can use, change or own a bot, by email, and who gave each of them access.")]
+    async fn list_access(
+        &self,
+        context: &ToolContext,
+        target: BotBuilderAccess,
+    ) -> Result<Vec<BotGrantListItem>> {
+        let bot = self.require(context, &target.bot, BotAccessLevel::Use).await?;
+        self.access.list_grants(&bot).await
+    }
+
+    #[tool(
+        "Give someone access to a bot, by their work email. Only an owner of that bot can, and the \
+        email doesn't have to belong to anyone who has signed in to Tanuki yet."
+    )]
+    async fn grant_access(
+        &self,
+        context: &ToolContext,
+        request: BotBuilderGrant,
+    ) -> Result<Vec<BotGrantListItem>> {
+        let bot = self.require(context, &request.bot, BotAccessLevel::Owner).await?;
+        self.access.grant(&bot, &request.email, request.level, context.initiator_user_id).await?;
+        self.access.list_grants(&bot).await
+    }
+
+    #[tool("Take someone's access to a bot away. Only an owner of that bot can.")]
+    async fn revoke_access(
+        &self,
+        context: &ToolContext,
+        request: BotBuilderRevoke,
+    ) -> Result<Vec<BotGrantListItem>> {
+        let bot = self.require(context, &request.bot, BotAccessLevel::Owner).await?;
+        self.access.revoke(&bot, &request.email, context.initiator_user_id).await?;
+        self.access.list_grants(&bot).await
+    }
+
+    async fn require(&self, context: &ToolContext, name: &str, level: BotAccessLevel) -> Result<Bot> {
+        require_bot(&*self.bots, &*self.access, context, name, level).await
+    }
+
+    fn model_id(&self, name: &str) -> Result<BotModelId> {
+        let model_id = self.context.models.named(name)?;
+        Ok(model_id.parse().map_err(Unexpected::new)?)
+    }
+}

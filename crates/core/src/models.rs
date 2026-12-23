@@ -1,0 +1,73 @@
+use chrono::{DateTime, Utc};
+use serde::Deserialize;
+use sqlx::types::Json;
+use tanuki::schema::control::ApprovalDetail;
+use tanuki::schema::skill::{BotSkillDetail, BotSkillFileListItem};
+use uuid::Uuid;
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct SkillFile {
+    pub path: String,
+    pub size: i32,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Skill {
+    pub id: Uuid,
+    pub name: String,
+    pub description: String,
+    pub updated_at: DateTime<Utc>,
+    pub files: Json<Vec<SkillFile>>,
+}
+
+impl Skill {
+    pub fn file(&self, path: &str) -> Option<&SkillFile> {
+        self.files.iter().find(|file| file.path == path)
+    }
+
+    pub fn detail(self) -> BotSkillDetail {
+        let files = self.files.0.into_iter();
+
+        BotSkillDetail {
+            name: self.name,
+            description: self.description,
+            files: files.map(|file| BotSkillFileListItem { path: file.path, size: file.size }).collect(),
+            updated_at: self.updated_at,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct SkillContent {
+    pub content: Vec<u8>,
+    pub size: i32,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Approval {
+    pub id: Uuid,
+    pub bot_id: Uuid,
+    pub request_id: Uuid,
+    pub workflow_id: String,
+    pub step: String,
+    pub tool: String,
+    pub arguments: String,
+    pub expires_at: DateTime<Utc>,
+    pub approved: Option<bool>,
+    pub reviewer_id: Option<Uuid>,
+}
+
+impl Approval {
+    pub fn detail(self) -> ApprovalDetail {
+        ApprovalDetail {
+            id: self.id,
+            request_id: self.request_id,
+            tool: self.tool,
+            arguments: self.arguments,
+            expires_at: self.expires_at,
+            approved: self.approved,
+        }
+    }
+}
