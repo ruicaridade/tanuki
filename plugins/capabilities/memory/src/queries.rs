@@ -13,20 +13,45 @@ pub struct MessageCreate<'a> {
     pub reply_to_request_id: Option<Uuid>,
 }
 
-pub async fn create_message(db: &Db, context: &ToolContext, message: MessageCreate<'_>) -> Result {
+pub struct Transcript<'a> {
+    pub bot_id: Uuid,
+    pub session_id: &'a str,
+    pub memory_actor_id: &'a str,
+    pub conversation_key: Option<&'a str>,
+}
+
+pub struct Recorded {
+    pub count: i64,
+    pub private_actor_id: Option<String>,
+}
+
+pub async fn create_message(db: &Db, transcript: &Transcript<'_>, message: MessageCreate<'_>) -> Result {
     let query = query!(
         "INSERT INTO memory_messages
-            (id, session_id, bot_id, memory_actor_id, position, role, text, message, reply_to_request_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+            (id, session_id, bot_id, memory_actor_id, conversation_key, position, role, text, message,
+            reply_to_request_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
         Uuid::now_v7(),
-        context.session_id,
-        context.bot.id,
-        context.memory_actor_id,
+        transcript.session_id,
+        transcript.bot_id,
+        transcript.memory_actor_id,
+        transcript.conversation_key,
         message.position,
         message.role as _,
         message.text,
         message.message,
         message.reply_to_request_id
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_public_conversations(db: &Db, prefix: &str, memory_actor_id: &str) -> Result {
+    let query = query!(
+        "UPDATE memory_messages SET memory_actor_id = $2
+        WHERE memory_actor_id = 'public' AND starts_with(conversation_key, $1)",
+        prefix,
+        memory_actor_id
     );
     query.execute(db).await?;
     Ok(())
@@ -53,6 +78,17 @@ pub async fn create_reaction(db: &Db, reaction: &On<dyn ReplyReaction>) -> Resul
     );
     query.execute(db).await?;
     Ok(())
+}
+
+pub async fn get_recorded(db: &Db, session_id: &str) -> Result<Recorded> {
+    let query = query_as!(
+        Recorded,
+        r#"SELECT count(*) AS "count!",
+            max(memory_actor_id) FILTER (WHERE memory_actor_id <> 'public') AS private_actor_id
+        FROM memory_messages WHERE session_id = $1"#,
+        session_id
+    );
+    Ok(query.fetch_one(db).await?)
 }
 
 pub async fn count_messages(db: &Db, bot_id: Uuid, actors: &[String], session_id: &str) -> Result<i64> {

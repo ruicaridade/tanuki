@@ -6354,6 +6354,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tanuki",
+ "tanuki-testing",
  "thiserror",
  "tokio",
  "utoipa",

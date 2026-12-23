@@ -80,6 +80,12 @@ impl Memory {
     }
 
     #[hook]
+    async fn restrict_conversations(&self, narrowed: On<dyn VisibilityNarrowed>, db: Db) -> Result {
+        let (prefix, actor) = (narrowed.conversation_prefix(), narrowed.memory_actor_id());
+        queries::update_public_conversations(&db, &prefix, &actor).await
+    }
+
+    #[hook]
     async fn forget_bot(&self, bot: On<BotDeleted>, db: Db) -> Result {
         queries::delete_messages(&db, bot.bot_id).await
     }

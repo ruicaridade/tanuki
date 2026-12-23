@@ -7,7 +7,7 @@ use tanuki::axum::body::Body;
 use tanuki::axum::extract::Request;
 use tanuki::axum::http::StatusCode;
 use tanuki::prelude::*;
-use tanuki::protocol::{HarnessResult, TurnUsage};
+use tanuki::protocol::{HarnessMessage, HarnessResult, MessageRole, TurnUsage};
 use tanuki::schema::bot::{BotConfig, BotCreate};
 use tanuki::schema::subscription::{SubscriptionCreate, SubscriptionFilter};
 use tanuki::services::{Access, Author, Bots, Identities, Subscriptions};
@@ -60,7 +60,11 @@ impl Runtime for ScriptedRuntime {
     async fn dispatch(&self, turn: &HarnessTurn) -> Result<HarnessResult> {
         let output = (self.answer)(turn).ok_or(ScriptedFailure)?;
         let usage = TurnUsage { requests: 1, ..TurnUsage::default() };
-        Ok(HarnessResult { output, usage, messages: Vec::new(), state: Value::Null })
+        let messages = vec![
+            HarnessMessage::text(MessageRole::Request, &turn.text),
+            HarnessMessage::text(MessageRole::Response, &output),
+        ];
+        Ok(HarnessResult { output, usage, messages, state: Value::Null })
     }
 }
 

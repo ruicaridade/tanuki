@@ -6,7 +6,7 @@ use tanuki::protocol::HarnessMessage;
 
 use crate::errors::MemoryError;
 use crate::models::{Message, Reaction};
-use crate::queries::{self, MessageCreate};
+use crate::queries::{self, MessageCreate, Transcript};
 use crate::schema::{
     MemoryQuery, ReactionDetail, TranscriptExcerpt, TranscriptMatch, TranscriptRead, TranscriptSearch,
 };
@@ -24,20 +24,25 @@ pub struct MemoryService {
 
 impl MemoryService {
     pub async fn record(&self, context: &ToolContext, messages: &[HarnessMessage]) -> Result {
-        let actors = [context.memory_actor_id.clone()];
-        let start = queries::count_messages(&self.db, context.bot.id, &actors, &context.session_id).await?;
+        let recorded = queries::get_recorded(&self.db, &context.session_id).await?;
         let request = context.events.cause().and_then(|cause| cause.on::<BotTurnRequested>());
+        let transcript = Transcript {
+            bot_id: context.bot.id,
+            session_id: &context.session_id,
+            memory_actor_id: recorded.private_actor_id.as_ref().unwrap_or(&context.memory_actor_id),
+            conversation_key: request.as_ref().map(|request| &*request.turn.conversation_key),
+        };
         let last = messages.len().saturating_sub(1);
 
         for (offset, message) in messages.iter().enumerate() {
-            let recorded = MessageCreate {
-                position: i32::try_from(start).unwrap_or(i32::MAX).saturating_add(offset as i32),
+            let draft = MessageCreate {
+                position: i32::try_from(recorded.count).unwrap_or(i32::MAX).saturating_add(offset as i32),
                 role: message.role.into(),
                 text: render(message),
                 message: &message.raw,
                 reply_to_request_id: request.as_ref().filter(|_| offset == last).map(On::id),
             };
-            queries::create_message(&self.db, context, recorded).await?;
+            queries::create_message(&self.db, &transcript, draft).await?;
         }
 
         Ok(())

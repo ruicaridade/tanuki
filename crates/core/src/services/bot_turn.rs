@@ -8,6 +8,7 @@ use tanuki::checkpoints::Journal;
 use tanuki::context::Context;
 use tanuki::db::Db;
 use tanuki::error::Failure;
+use tanuki::memory::PUBLIC_MEMORY_ACTOR;
 use tanuki::models::Bot;
 use tanuki::plugin::CatalogEntry;
 use tanuki::protocol::TurnUsage;
@@ -183,8 +184,15 @@ impl BotTurnService {
             return Ok(None);
         };
 
-        if session.bot_id != context.bot.id || session.memory_actor_id != context.memory_actor_id {
+        let same_actor = session.memory_actor_id == context.memory_actor_id;
+
+        if session.bot_id != context.bot.id || !(same_actor || session.memory_actor_id == PUBLIC_MEMORY_ACTOR)
+        {
             return Err(SessionError::Conflict { session_id: context.session_id.clone() }.into());
+        }
+
+        if !same_actor {
+            sessions::update_session_actor(&self.db, context).await?;
         }
 
         let saved = session.context.map(|saved| saved.0);
