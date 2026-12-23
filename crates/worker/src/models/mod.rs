@@ -54,15 +54,26 @@ pub struct ChatModel {
     connection: DynModel<Completion>,
     cache: CacheRetention,
     fields: Option<Value>,
+    priced_like: Option<String>,
 }
 
 impl ChatModel {
     pub fn new(id: impl Into<String>, connection: impl Into<DynModel<Completion>>) -> Self {
-        Self { id: id.into(), connection: connection.into(), cache: CacheRetention::Short, fields: None }
+        Self {
+            id: id.into(),
+            connection: connection.into(),
+            cache: CacheRetention::Short,
+            fields: None,
+            priced_like: None,
+        }
     }
 
     pub fn with_cache(self, cache: CacheRetention) -> Self {
         Self { cache, ..self }
+    }
+
+    pub fn priced_like(self, model: impl Into<String>) -> Self {
+        Self { priced_like: Some(model.into()), ..self }
     }
 
     pub fn with_fields(mut self, fields: Value) -> Self {
@@ -81,7 +92,7 @@ impl ChatModel {
     pub fn spec(&self) -> Option<ModelSpec> {
         self.connection.spec().cloned().or_else(|| {
             let mut spec = ModelSpec::new(ProviderId::catalog(PROVIDER_NAME)?, &self.id);
-            spec.context_window = Some(UNKNOWN_CONTEXT_WINDOW);
+            spec.context_window = Some(pricing::context_window(&self.id).unwrap_or(UNKNOWN_CONTEXT_WINDOW));
             Some(spec)
         })
     }

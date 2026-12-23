@@ -14,11 +14,26 @@ pub struct BedrockChoice {
     pub reasoning: ReasoningStyle,
     pub fast: String,
     pub deep: String,
+    pub like: Option<String>,
 }
 
 impl BedrockChoice {
     pub fn new(model_id: impl Into<String>, reasoning: ReasoningStyle) -> Self {
-        Self { model_id: model_id.into(), reasoning, fast: "medium".to_owned(), deep: "xhigh".to_owned() }
+        Self {
+            model_id: model_id.into(),
+            reasoning,
+            fast: "medium".to_owned(),
+            deep: "xhigh".to_owned(),
+            like: None,
+        }
+    }
+
+    pub fn with_efforts(self, fast: impl Into<String>, deep: impl Into<String>) -> Self {
+        Self { fast: fast.into(), deep: deep.into(), ..self }
+    }
+
+    pub fn like(self, model_id: impl Into<String>) -> Self {
+        Self { like: Some(model_id.into()), ..self }
     }
 
     pub fn request_fields(&self, thinking: BotThinking) -> Value {

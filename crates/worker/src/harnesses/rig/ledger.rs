@@ -5,17 +5,18 @@ use tokio::sync::Mutex;
 
 use super::error::AgentError;
 use crate::channel::Channel;
-use crate::models::Pricing;
+use crate::models::{ChatModel, Pricing};
 
 pub struct Ledger {
     channel: Channel,
+    model: ChatModel,
     pricing: Pricing,
     spent: Mutex<TurnUsage>,
 }
 
 impl Ledger {
-    pub fn new(channel: Channel, pricing: Pricing, spent: TurnUsage) -> Self {
-        Self { channel, pricing, spent: Mutex::new(spent) }
+    pub fn new(channel: Channel, model: ChatModel, pricing: Pricing, spent: TurnUsage) -> Self {
+        Self { channel, model, pricing, spent: Mutex::new(spent) }
     }
 
     pub async fn spent(&self) -> TurnUsage {
@@ -46,7 +47,7 @@ impl Ledger {
         drop(spent);
 
         usage.tool_calls = reply.choice.iter().filter_map(AssistantContent::as_tool_call).count() as u64;
-        usage.cost_usd = self.pricing.cost(&self.channel.assignment().model, &usage);
+        usage.cost_usd = self.pricing.cost(&self.model, &usage);
         self.channel.send(Progress::UsageUpdated(usage)).await?;
         Ok(())
     }

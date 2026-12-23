@@ -13,8 +13,7 @@ mod settings;
 mod skills;
 mod turn;
 
-use std::collections::HashSet;
-
+use indexmap::IndexSet;
 use secrecy::SecretString;
 use tanuki::hooks::Owner;
 use tanuki::http::OpenApiRouter;
@@ -37,6 +36,7 @@ pub use crate::settings::{RuntimePool, RuntimeSettings};
 #[plugin(roles(Runtime))]
 pub struct RemoteHarness {
     dispatcher: Arc<Dispatcher>,
+    described: Vec<ModelChoice>,
 }
 
 impl RemoteHarness {
@@ -46,7 +46,7 @@ impl RemoteHarness {
 
     pub fn with_budget(settings: RuntimeSettings, budget: TransferBudget) -> Result<Self> {
         settings.check()?;
-        Ok(Self { dispatcher: Arc::new(Dispatcher::new(settings, budget)) })
+        Ok(Self { dispatcher: Arc::new(Dispatcher::new(settings, budget)), described: Vec::new() })
     }
 
     pub fn from_env() -> Result<Vec<Self>> {
@@ -56,8 +56,37 @@ impl RemoteHarness {
         deployed.runtimes.into_iter().map(|settings| Self::with_budget(settings, budget.clone())).collect()
     }
 
+    pub fn describe(mut self, models: impl IntoIterator<Item = ModelChoice>) -> Result<Self> {
+        for model in models {
+            if !self.offered().contains(&&model.model_id) {
+                let reason = format!("{} describes {:?}, which no pool offers", self.name(), model.model_id);
+                return Err(PluginError::registration(reason).into());
+            }
+            self.described.push(model);
+        }
+
+        Ok(self)
+    }
+
     fn settings(&self) -> &RuntimeSettings {
         &self.dispatcher.settings
+    }
+
+    fn offered(&self) -> IndexSet<&String> {
+        self.settings().pools.iter().flat_map(|pool| &pool.models).collect()
+    }
+
+    fn choice(&self, model: &str) -> ModelChoice {
+        let described = self.described.iter().find(|choice| choice.model_id == model);
+
+        described.cloned().unwrap_or_else(|| ModelChoice {
+            model_id: model.to_owned(),
+            name: model.to_owned(),
+            summary: format!("Hosted by {}", self.name()),
+            best_for: "Remote turns".to_owned(),
+            alternatives: Vec::new(),
+            deprecated: false,
+        })
     }
 }
 
@@ -84,20 +113,7 @@ impl Runtime for RemoteHarness {
     }
 
     fn models(&self) -> Vec<ModelChoice> {
-        let mut offered = HashSet::new();
-        let models = self.settings().pools.iter().flat_map(|pool| &pool.models);
-
-        models
-            .filter(|model| offered.insert(*model))
-            .map(|model| ModelChoice {
-                model_id: model.clone(),
-                name: model.clone(),
-                summary: format!("Hosted by {}", self.name()),
-                best_for: "Remote turns".to_owned(),
-                alternatives: Vec::new(),
-                deprecated: false,
-            })
-            .collect()
+        self.offered().into_iter().map(|model| self.choice(model)).collect()
     }
 
     async fn dispatch(&self, turn: &HarnessTurn) -> Result<HarnessResult> {
