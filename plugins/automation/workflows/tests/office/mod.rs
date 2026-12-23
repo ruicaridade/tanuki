@@ -41,6 +41,7 @@ pub struct Office {
     client: Client,
     address: String,
     servers: [JoinHandle<()>; 2],
+    _database: Database,
 }
 
 impl Office {
@@ -75,6 +76,7 @@ impl Office {
             client: Client::new(),
             address,
             servers: [services, tanuki],
+            _database: database,
         };
         office.connect().await;
         office

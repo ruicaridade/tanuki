@@ -71,6 +71,7 @@ pub fn echo(text: &str) -> Option<String> {
 pub struct Rehearsal {
     pub running: Running,
     started: Uuid,
+    _database: Database,
 }
 
 impl Rehearsal {
@@ -94,7 +95,7 @@ impl Rehearsal {
 
         tanuki().migrate().await.unwrap();
         let running = tanuki().start().await.unwrap();
-        Self { running, started: Uuid::now_v7() }
+        Self { running, started: Uuid::now_v7(), _database: database }
     }
 
     pub async fn add_bot(&self, name: &str) -> Bot {

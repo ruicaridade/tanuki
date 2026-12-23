@@ -39,7 +39,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_browser_belongs_to_one_bot() {
-        let pool = PgPool::connect(&Database::create().await.url).await.unwrap();
+        let database = Database::create().await;
+        let pool = PgPool::connect(&database.url).await.unwrap();
         MIGRATIONS.run(&pool).await.unwrap();
         let (db, owner, other) = (Db::new(pool), Uuid::now_v7(), Uuid::now_v7());
 

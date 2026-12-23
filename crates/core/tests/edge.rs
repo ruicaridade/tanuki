@@ -65,6 +65,7 @@ impl Runtime for Door {
 
 struct Site {
     running: Running,
+    _database: Database,
 }
 
 struct Answer {
@@ -94,7 +95,8 @@ impl Site {
             Tanuki::new(settings).unwrap().plugin(Door)
         };
         tanuki().migrate().await.unwrap();
-        Self { running: tanuki().start().await.unwrap() }
+        let running = tanuki().start().await.unwrap();
+        Self { running, _database: database }
     }
 
     async fn send(&self, request: Request<Body>) -> Answer {
