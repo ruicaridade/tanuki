@@ -5,15 +5,15 @@ use tanuki::prelude::*;
 use crate::models::{Message, Reaction};
 use crate::schema::{MemoryFilter, MemoryQuery, TranscriptRead, TranscriptRole};
 
-pub struct MessageCreate<'a> {
+pub struct MessageCreate {
     pub position: i32,
     pub role: TranscriptRole,
     pub text: String,
-    pub message: &'a Value,
+    pub message: Value,
     pub reply_to_request_id: Option<Uuid>,
 }
 
-pub async fn create_message(db: &Db, context: &ToolContext, message: MessageCreate<'_>) -> Result {
+pub async fn create_message(db: &Db, context: &ToolContext, message: MessageCreate) -> Result {
     let query = query!(
         "INSERT INTO memory_messages
             (id, session_id, bot_id, memory_actor_id, position, role, text, message, reply_to_request_id)
