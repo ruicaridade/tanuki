@@ -12,8 +12,8 @@ use std::sync::LazyLock;
 use std::time::Duration;
 
 use include_dir::{Dir, include_dir};
-use reqwest::Client;
 use reqwest::redirect::Policy;
+use reqwest::{Client, ClientBuilder};
 use serde_json::json;
 use tanuki::prelude::*;
 use tanuki::prompts::Prompts;
@@ -34,14 +34,14 @@ pub struct Datadog {
 }
 
 impl Datadog {
-    pub fn new(http: Client) -> Self {
-        Self { http }
+    pub fn new(http: ClientBuilder) -> Result<Self> {
+        Ok(Self { http: http.redirect(Policy::none()).build()? })
     }
 }
 
 impl Load for Datadog {
     fn load() -> Result<Self> {
-        Ok(Self::new(Client::builder().timeout(TIMEOUT).redirect(Policy::none()).build()?))
+        Self::new(Client::builder().timeout(TIMEOUT))
     }
 }
 

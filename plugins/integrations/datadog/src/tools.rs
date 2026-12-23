@@ -31,7 +31,7 @@ impl DatadogTool {
         truncated is true when more logs matched."
     )]
     async fn datadog_search_logs(&self, search: LogSearch) -> Result<LogMatches> {
-        let query = self.defaults.scope(&search.query);
+        let query = self.defaults.scope(&search.query)?;
         let window = Window::between(search.start, search.end);
         let found = self.api.search_logs(&query, window, search.limit).await?;
         let more = found.meta.page.after.is_some();
@@ -42,7 +42,7 @@ impl DatadogTool {
 
     #[tool("Count Datadog logs matching a query, grouped by a facet, largest groups first.")]
     async fn datadog_count_logs(&self, count: LogCount) -> Result<LogCounts> {
-        let query = self.defaults.scope(&count.query);
+        let query = self.defaults.scope(&count.query)?;
         let window = Window::between(count.start, count.end);
         let found = self.api.count_logs(&query, window, &count.facet, count.limit).await?;
         let buckets = found.data.buckets.iter().map(|bucket| LogBucket::new(bucket, &count.facet)).collect();
@@ -55,7 +55,7 @@ impl DatadogTool {
         attributes; truncated is true when more spans matched."
     )]
     async fn datadog_search_spans(&self, search: SpanSearch) -> Result<SpanMatches> {
-        let query = self.defaults.scope(&search.query);
+        let query = self.defaults.scope(&search.query)?;
         let window = Window::between(search.start, search.end);
         let found = self.api.search_spans(&query, window, search.limit).await?;
         let more = found.meta.page.after.is_some();
@@ -115,7 +115,7 @@ impl DatadogTool {
         "Search Datadog Error Tracking issues, most frequent first, with their counts and where they occur."
     )]
     async fn datadog_search_errors(&self, search: IssueSearch) -> Result<IssueMatches> {
-        let query = self.defaults.scope(&search.query);
+        let query = self.defaults.scope(&search.query)?;
         let window = Window::between(search.start, search.end);
         let found = self.api.search_issues(&query, window).await?;
         let mut issues: HashMap<String, _> = found

@@ -10,8 +10,10 @@ use tanuki::prelude::*;
 use tanuki::schema::text::text;
 use tanuki::secrets::Password;
 
+use crate::errors::DatadogError;
+
 static QUOTED: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r#"\\.|"(?:[^"\\]|\\.)*"?"#).expect("a valid pattern"));
+    LazyLock::new(|| Regex::new(r#"\\.|"(?:[^"\\]|\\.)*""#).expect("a valid pattern"));
 static NAMED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:^|[^\w@./])(service|env):").expect("a valid pattern"));
 
@@ -100,7 +102,7 @@ pub struct DatadogBotSettings {
 }
 
 impl DatadogBotSettings {
-    pub fn scope(&self, query: &str) -> String {
+    pub fn scope(&self, query: &str) -> Result<String, DatadogError> {
         let query = query.trim();
         let unquoted = QUOTED.replace_all(query, " ");
         let named: Vec<&str> =
@@ -112,11 +114,43 @@ impl DatadogBotSettings {
             .collect();
         let added = added.join(" ");
 
-        match (query, added.as_str()) {
+        Ok(match (query, added.as_str()) {
             ("" | "*", "") => "*".to_owned(),
             ("" | "*", _) => added,
             (_, "") => query.to_owned(),
+            _ if !balanced(&unquoted) => return Err(DatadogError::Unbalanced),
             _ => format!("{added} ({query})"),
+        })
+    }
+}
+
+fn balanced(unquoted: &str) -> bool {
+    let depth = unquoted.chars().try_fold(0_usize, |depth, character| match character {
+        '(' => Some(depth + 1),
+        ')' => depth.checked_sub(1),
+        '"' | '\\' => None,
+        _ => Some(depth),
+    });
+
+    depth == Some(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scoped(query: &str) -> Option<String> {
+        let defaults = DatadogBotSettings { service: "shop".parse().ok(), env: None };
+        defaults.scope(query).ok()
+    }
+
+    #[test]
+    fn a_query_stays_inside_the_default_scope() {
+        assert_eq!(scoped("(a OR b) c").unwrap(), r#"service:"shop" ((a OR b) c)"#);
+        assert_eq!(scoped(r#"")" \("#).unwrap(), r#"service:"shop" (")" \()"#);
+
+        for escaping in ["a) OR (b", "a)", "(a", r#"a ""#, r"a \"] {
+            assert_eq!(scoped(escaping), None, "{escaping}");
         }
     }
 }
