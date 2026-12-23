@@ -1,0 +1,60 @@
+mod errors;
+mod schema;
+mod verifier;
+
+use tanuki::axum::http::request::Parts;
+use tanuki::hooks::Owner;
+use tanuki::http::LogoutPath;
+use tanuki::prelude::*;
+use tanuki::schema::identity::VerifiedIdentity;
+
+use crate::verifier::AccessVerifier;
+
+pub use crate::schema::AccessApplication;
+
+const NAME: &str = "cloudflare_access";
+const LOGOUT: &str = "/cdn-cgi/access/logout";
+
+#[plugin(roles(IdentitySource))]
+pub struct CloudflareAccess {
+    application: AccessApplication,
+}
+
+impl CloudflareAccess {
+    pub fn new(application: AccessApplication) -> Self {
+        Self { application }
+    }
+}
+
+impl Owner for CloudflareAccess {
+    fn name(&self) -> &str {
+        NAME
+    }
+}
+
+#[async_trait]
+impl Plugin for CloudflareAccess {
+    async fn start(&self, starting: &mut Starting) -> Result {
+        starting.supply(Arc::new(AccessVerifier::new(self.application.clone())?));
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl IdentitySource for CloudflareAccess {
+    async fn identify(&self, scope: &Scope, request: &Parts) -> Result<Option<VerifiedIdentity>> {
+        let verifier = scope.get::<AccessVerifier>().await?;
+
+        let Some(assertion) = verifier.assertion(request)? else {
+            return Ok(None);
+        };
+        let claims = verifier.verify(assertion).await?;
+        let _ = scope.clone().supply(Arc::new(LogoutPath(LOGOUT)));
+
+        Ok(Some(VerifiedIdentity {
+            plugin: NAME.parse().expect("the plugin's name is a valid identity plugin"),
+            external_id: claims.sub,
+            email: claims.email,
+        }))
+    }
+}

@@ -22,6 +22,7 @@ pub mod secrets;
 pub mod services;
 pub mod settings;
 pub mod skills;
+pub mod tokens;
 pub mod tool;
 pub mod tracing;
 pub mod turn;

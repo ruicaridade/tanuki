@@ -121,6 +121,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47a64a0fd06e123e9e3cf3ad01432af17dcab8185e8023edcf184fe696f9675d"
 
 [[package]]
+name = "async-lock"
+version = "3.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0876700b0d007ad25d5508865a4259c3af9af6d296bf663a0d586d0bc3369f6f"
+dependencies = [
+ "event-listener",
+ "event-listener-strategy",
+ "pin-project-lite",
+]
+
+[[package]]
 name = "async-recursion"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1141,6 +1152,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "crossbeam-channel"
+version = "0.5.17"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "98b0cc327b5bc766e7fda9c9260cc0fa81b43a8e240440422dff70788e3f9ef1"
+dependencies = [
+ "crossbeam-utils",
+]
+
+[[package]]
 name = "crossbeam-deque"
 version = "0.8.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1502,6 +1522,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5a23add41df1562121a9393cb065eab5146a1242410f23a644851e90cfd669d2"
 dependencies = [
  "parking",
+ "pin-project-lite",
+]
+
+[[package]]
+name = "event-listener-strategy"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8be9f3dfaaffdae2972880079a491a1a8bb7cbed0b8dd7a347f668b4150a3b93"
+dependencies = [
+ "event-listener",
  "pin-project-lite",
 ]
 
@@ -2595,10 +2625,28 @@ dependencies = [
  "base64 0.22.1",
  "getrandom 0.2.17",
  "js-sys",
- "pem",
+ "pem 3.0.6",
  "serde",
  "serde_json",
- "signature",
+ "signature 2.2.0",
+ "simple_asn1",
+ "zeroize",
+]
+
+[[package]]
+name = "jsonwebtoken"
+version = "12.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f347a975eb5fa8f5c4eadce6c1152c11c326cf32cf839fb64ff12d5cb8f4ce8b"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.23.1",
+ "getrandom 0.4.4",
+ "js-sys",
+ "pem 4.0.1",
+ "serde",
+ "serde_json",
+ "signature 3.0.0",
  "simple_asn1",
  "zeroize",
 ]
@@ -2800,6 +2848,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "moka"
+version = "0.12.16"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4293f18e7567a1caf3c584855554377025c65e0aa445344d04171f5ad63d19b9"
+dependencies = [
+ "async-lock",
+ "crossbeam-channel",
+ "crossbeam-epoch",
+ "crossbeam-utils",
+ "equivalent",
+ "event-listener",
+ "futures-util",
+ "parking_lot",
+ "portable-atomic",
+ "smallvec",
+ "tagptr",
+ "uuid",
+]
+
+[[package]]
 name = "multer"
 version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2961,7 +3029,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "jiff 1.1.1",
- "jsonwebtoken",
+ "jsonwebtoken 10.4.0",
  "percent-encoding",
  "pin-project",
  "reqwest",
@@ -3135,6 +3203,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1d30c53c26bc5b31a98cd02d20f25a7c8567146caf63ed593a9d87b2775291be"
 dependencies = [
  "base64 0.22.1",
+ "serde_core",
+]
+
+[[package]]
+name = "pem"
+version = "4.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2562f7914a879222f3cd7641f89ed8f7f0d9784cd17252fb6ca092e7eab03560"
+dependencies = [
+ "base64 0.23.1",
  "serde_core",
 ]
 
@@ -4097,6 +4175,7 @@ checksum = "ab508826f74a77ca9d5aba6ff19b522583ee3eaf28a19384ff3d0e5835fadf6e"
 dependencies = [
  "chrono",
  "dyn-clone",
+ "indexmap 2.15.0",
  "ref-cast",
  "rust_decimal",
  "schemars_derive",
@@ -4395,6 +4474,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77549399552de45a898a580c1b41d445bf730df867cc44e6c0233bbc4b8329de"
 dependencies = [
  "rand_core 0.6.4",
+]
+
+[[package]]
+name = "signature"
+version = "3.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "28d567dcbaf0049cb8ac2608a76cd95ff9e4412e1899d389ee400918ca7537f5"
+dependencies = [
+ "rand_core 0.10.1",
 ]
 
 [[package]]
@@ -4922,6 +5010,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "tagptr"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b2093cf4c8eb1e67749a6762251bc9cd836b6fc171623bd0a9d324d37af2417"
+
+[[package]]
 name = "tanuki"
 version = "0.1.0"
 dependencies = [
@@ -4939,6 +5033,7 @@ dependencies = [
  "http-body-util",
  "include_dir",
  "inventory",
+ "jsonwebtoken 12.0.0",
  "minijinja",
  "opentelemetry",
  "opentelemetry_sdk",
@@ -4967,6 +5062,30 @@ dependencies = [
  "utoipa",
  "utoipa-axum",
  "uuid",
+]
+
+[[package]]
+name = "tanuki-activity"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "garde",
+ "rust_decimal",
+ "sqlx",
+ "tanuki",
+ "utoipa",
+]
+
+[[package]]
+name = "tanuki-cloudflare-access"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tanuki",
+ "thiserror",
 ]
 
 [[package]]
@@ -5014,6 +5133,27 @@ dependencies = [
  "utoipa-swagger-ui",
  "uuid",
  "zip",
+]
+
+[[package]]
+name = "tanuki-dashboard"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "garde",
+ "hex",
+ "indexmap 2.15.0",
+ "mime_guess",
+ "rand 0.10.5",
+ "rust-embed",
+ "serde_json",
+ "sha2 0.11.3",
+ "sqlx",
+ "tanuki",
+ "thiserror",
+ "tower",
+ "utoipa",
 ]
 
 [[package]]
@@ -5090,6 +5230,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-oidc"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "garde",
+ "moka",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tanuki",
+ "thiserror",
+ "utoipa",
+]
+
+[[package]]
 name = "tanuki-protocol"
 version = "0.1.0"
 dependencies = [
@@ -5136,13 +5291,38 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "tanuki",
+ "tanuki-activity",
  "tanuki-core",
+ "tanuki-dashboard",
  "tanuki-github",
  "tanuki-linear",
  "tanuki-memory",
+ "tanuki-oidc",
  "tanuki-sentry",
+ "tanuki-skill-packages",
  "tanuki-slack",
  "tokio",
+]
+
+[[package]]
+name = "tanuki-skill-packages"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "bytes",
+ "chrono",
+ "garde",
+ "reqwest",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tanuki",
+ "thiserror",
+ "tokio",
+ "url",
+ "utoipa",
+ "zip",
 ]
 
 [[package]]

@@ -29,9 +29,16 @@ const names: Record<string, string> = {
 }
 
 const resolve = (schema: FieldSchema, definitions: FieldSchema['$defs']) => {
-  const field = schema.anyOf?.find((part) => part.type !== 'null') ?? schema
-  const key = field.$ref?.split('/').pop()
-  return key ? (definitions?.[key] ?? field) : field
+  const part = schema.anyOf?.find(({ type }) => type !== 'null') ?? schema
+  const key = part.$ref?.split('/').pop()
+  const field = key ? (definitions?.[key] ?? part) : part
+  const types = [field.type ?? []].flat()
+  return {
+    ...field,
+    type: types.find((type) => type !== 'null'),
+    enum: field.enum?.filter((item) => item !== null),
+    nullable: types.includes('null') || schema.anyOf?.some(({ type }) => type === 'null'),
+  }
 }
 export const objectValue = (value: unknown): value is Values =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -50,8 +57,7 @@ export const Fields = ({ schema, definitions = schema.$defs, bots, value, onChan
         const hint = property.description ?? field.description
         const optional = !required && (property.default === null || property.default === undefined)
         const text = typeof current === 'string' || typeof current === 'number' ? String(current) : ''
-        const nullableList =
-          field.type === 'array' && property.anyOf?.some((part) => part.type === 'null')
+        const nullableList = field.type === 'array' && field.nullable
         const toggle = field.type === 'boolean' || field.type === 'object'
         const enabled = field.type === 'object' ? objectValue(current) || required : current === true
         const choices =

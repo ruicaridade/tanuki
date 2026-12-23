@@ -9,7 +9,7 @@ const manager = (o: Options) =>
   new UserManager({
     authority: o.issuer,
     client_id: o.client_id,
-    redirect_uri: location.origin + location.pathname,
+    redirect_uri: location.origin + import.meta.env.BASE_URL,
     response_type: 'code',
     scope: 'openid email profile',
     extraQueryParams: { audience: o.audience },
@@ -17,7 +17,7 @@ const manager = (o: Options) =>
     monitorSession: false,
     userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
   })
-export const login = (o: Options) => manager(o).signinRedirect()
+export const login = (o: Options) => manager(o).signinRedirect({ nonce: crypto.randomUUID() })
 export const complete = async () => {
   const options = await settings()
   if (!options) {

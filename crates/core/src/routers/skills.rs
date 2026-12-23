@@ -7,13 +7,13 @@ use tanuki::prelude::*;
 use tanuki::schema::skill::{
     BotSkillDetail, SkillFileDetail, SkillFileUpdate, SkillGroup, SkillName, SkillPath,
 };
-use tanuki::skills::SKILL_FILE;
+use tanuki::skills::{FILE_LIMIT, SKILL_FILE, SkillError};
 use utoipa::IntoParams;
 
 use crate::models::Skill;
 use crate::services::bot::require_custom;
 use crate::services::bot_skill::{BotSkillService, read_text, require_text};
-use crate::skill_files::{ARCHIVE_LIMIT, FILE_LIMIT, SkillFileError};
+use crate::skill_files::ARCHIVE_LIMIT;
 
 #[schema]
 #[derive(IntoParams)]
@@ -208,7 +208,7 @@ async fn update_skill_file(
     let content = changes.text.as_bytes();
 
     if content.len() > FILE_LIMIT {
-        return Err(SkillFileError::too_large("Skill files must be 5 MB or smaller.").into());
+        return Err(SkillError::too_large("Skill files must be 5 MB or smaller.").into());
     }
 
     require_text(&skill, &path, &changes.text)?;

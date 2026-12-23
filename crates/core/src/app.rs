@@ -16,6 +16,7 @@ use tanuki::context::Context;
 use tanuki::event::{Event, EventLog};
 use tanuki::events::TanukiStarted;
 use tanuki::hooks::Schedule;
+use tanuki::http::CoreRoutes;
 use tanuki::plugin::{ModelCatalog, Plugin, PluginRegistry, Starting, load};
 use tanuki::scope::{Container, Scope};
 use tanuki::settings::Settings;
@@ -23,6 +24,7 @@ use tanuki::skills::{GlobalSkills, SkillDirectory};
 use tanuki::tracing::info;
 use tokio::net::TcpListener;
 use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::normalize_path::NormalizePath;
 use utoipa::openapi::Info;
 use utoipa_redoc::{Redoc, Servable};
 use utoipa_swagger_ui::SwaggerUi;
@@ -205,7 +207,9 @@ async fn schedules(context: &Context) -> Result<Vec<Schedule>> {
 }
 
 fn router(context: &Arc<Context>) -> Router {
-    let mut routes = routers::router();
+    let core = routers::router();
+    context.container.supply(Arc::new(CoreRoutes(core.clone().into())));
+    let mut routes = core;
 
     for plugin in context.registry.plugins() {
         let hosted = plugin.router_host().map(|host| host.collect_routes(context.registry.plugins()));
@@ -215,12 +219,14 @@ fn router(context: &Arc<Context>) -> Router {
 
     let (router, mut api) = routes.split_for_parts();
     api.info = Info::new(TITLE, context.version.as_str());
+    let router = router
+        .layer(from_fn_with_state(context.container.clone(), open_scope))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT));
 
-    router
+    Router::new()
         .merge(Redoc::with_url("/redoc", api.clone()))
         .merge(SwaggerUi::new("/docs").url("/openapi.json", api))
-        .layer(from_fn_with_state(context.container.clone(), open_scope))
-        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .fallback_service(NormalizePath::trim_trailing_slash(router))
         .layer(CatchPanicLayer::custom(answer_panic))
         .layer(from_fn(log_access))
 }
