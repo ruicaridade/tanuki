@@ -18,6 +18,7 @@ module_inception = "allow"
 [workspace.dependencies]
 tanuki = { path = "crates/tanuki" }
 tanuki-core = { path = "crates/core" }
+tanuki-github = { path = "plugins/integrations/github" }
 tanuki-macros = { path = "crates/macros" }
 tanuki-memory = { path = "plugins/capabilities/memory" }
 tanuki-protocol = { path = "crates/protocol" }
@@ -54,7 +55,7 @@ inventory = "0.3"
 jsonwebtoken = "12"
 minijinja = { version = "3", features = ["json", "serde"] }
 moka = { version = "0.12", features = ["future"] }
-octocrab = "0.55"
+octocrab = { version = "0.55", default-features = false, features = ["jwt-aws-lc-rs", "reqwest"] }
 openidconnect = "4"
 opentelemetry = "0.33"
 opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
