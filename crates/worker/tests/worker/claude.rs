@@ -1,4 +1,5 @@
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use base64::prelude::{BASE64_STANDARD, Engine};
@@ -10,14 +11,14 @@ use tanuki_worker::harnesses::claude::Claude;
 use tempfile::TempDir;
 
 use crate::fake_core::FakeCore;
-use crate::fakes::{LEASE, assignment, script};
+use crate::fakes::{LEASE, TOOLS_TOKEN, assignment, script};
 
 const FAKE: &str = r#"
 here=$(dirname "$0")
 printf '%s\n' "$@" > "$here/arguments"
 env > "$here/environment"
 for argument in "$@"; do
-  case $argument in --mcp-config=*) cp "${argument#--mcp-config=}" "$here/connections";; esac
+  case $argument in --mcp-config=*) cp -p "${argument#--mcp-config=}" "$here/connections"; echo "$argument" > "$here/connections-path";; esac
 done
 read -r initialize; printf '%s' "$initialize" > "$here/initialize"
 echo '{"type":"control_response","response":{"subtype":"success","request_id":"initialize","response":{}}}'
@@ -106,10 +107,15 @@ async fn claude_gets_only_what_the_bot_may_use() {
     ] {
         assert!(arguments.lines().any(|line| line == expected), "{expected}\n{arguments}");
     }
-    assert!(!arguments.contains(LEASE));
+    assert!(!arguments.contains(LEASE) && !arguments.contains(TOOLS_TOKEN));
 
     let server = &run.json("connections")["mcpServers"]["tanuki"];
-    assert_eq!(server["headers"]["Authorization"], format!("Bearer {LEASE}"));
+    assert_eq!(server["headers"]["Authorization"], format!("Bearer {TOOLS_TOKEN}"));
+    assert!(!run.file("connections").contains(LEASE));
+    let permissions = fs::metadata(run.folder.path().join("connections")).unwrap().permissions();
+    assert_eq!(permissions.mode() & 0o777, 0o600);
+    let written = run.file("connections-path");
+    assert!(!Path::new(written.trim().trim_start_matches("--mcp-config=")).exists());
     assert!(!run.file("environment").contains("TANUKI_"));
 }
 

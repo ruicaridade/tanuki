@@ -9,7 +9,8 @@ use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
-use crate::credential::issue_token;
+use crate::budget::TransferBudget;
+use crate::credential::{Credential, issue_token};
 use crate::errors::WorkerError;
 use crate::files::WorkerFiles;
 
@@ -56,17 +57,25 @@ struct Approval {
     settled: oneshot::Sender<()>,
 }
 
+#[derive(Clone, Copy)]
+pub enum Access {
+    Worker,
+    Tools,
+}
+
 pub struct Lease {
     pub requirements: Requirements,
     pub holder: Holder,
-    pub token: SecretString,
     pub line: Line,
     pub revoked: CancellationToken,
+    token: SecretString,
+    tools_token: SecretString,
     approval: Option<Approval>,
 }
 
 pub struct Leased {
     pub token: SecretString,
+    pub tools_token: SecretString,
     pub files: Arc<WorkerFiles>,
     pub revoked: CancellationToken,
     pub claimed: oneshot::Receiver<Claim>,
@@ -74,22 +83,32 @@ pub struct Leased {
 }
 
 impl Lease {
-    pub fn open(requirements: Requirements) -> (Self, Leased) {
-        let token = issue_token();
+    pub fn open(requirements: Requirements, budget: TransferBudget) -> (Self, Leased) {
+        let (token, tools_token) = (issue_token(), issue_token());
         let revoked = CancellationToken::new();
-        let files = Arc::new(WorkerFiles::new(revoked.clone()));
+        let files = Arc::new(WorkerFiles::new(budget, revoked.clone()));
         let (claim, claimed) = oneshot::channel();
         let (sender, inbox) = mpsc::channel(INBOX_LIMIT);
         let lease = Self {
             requirements,
             holder: Holder::Awaited(claim),
-            token: token.clone(),
             line: Line { inbox: sender, files: files.clone() },
             revoked: revoked.clone(),
+            token: token.clone(),
+            tools_token: tools_token.clone(),
             approval: None,
         };
 
-        (lease, Leased { token, files, revoked, claimed, inbox })
+        (lease, Leased { token, tools_token, files, revoked, claimed, inbox })
+    }
+
+    pub fn admits(&self, credential: &Credential, access: Access) -> bool {
+        let token = match access {
+            Access::Worker => &self.token,
+            Access::Tools => &self.tools_token,
+        };
+
+        !self.revoked.is_cancelled() && credential.matches(token)
     }
 
     pub fn is_held_by(&self, identifier: Uuid) -> bool {

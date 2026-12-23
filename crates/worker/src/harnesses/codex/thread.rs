@@ -86,7 +86,7 @@ fn config(channel: &Channel) -> Map<String, Value> {
             "mcp_servers.tanuki".to_owned(),
             json!({
                 "url": channel.mcp_url(),
-                "http_headers": {"Authorization": format!("Bearer {}", job.lease)},
+                "http_headers": {"Authorization": format!("Bearer {}", job.tools_token)},
                 "default_tools_approval_mode": "approve",
                 "required": true,
             }),

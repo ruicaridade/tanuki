@@ -10,7 +10,7 @@ use tempfile::TempDir;
 use tokio::time::{sleep, timeout};
 
 use crate::fake_core::FakeCore;
-use crate::fakes::{LEASE, assignment, script};
+use crate::fakes::{TOOLS_TOKEN, assignment, script};
 
 const FAKE: &str = r#"
 here=$(dirname "$0")
@@ -100,7 +100,7 @@ async fn a_turn_runs_steers_and_reports_usage() {
     assert_eq!(thread["config"]["features.shell_tool"], false);
     assert_eq!(
         thread["config"]["mcp_servers.tanuki"]["http_headers"]["Authorization"],
-        format!("Bearer {LEASE}")
+        format!("Bearer {TOOLS_TOKEN}")
     );
     assert_eq!(run.request("turn/steer").unwrap()["input"][0]["text"], "And tomorrow?");
     assert!(run.received().iter().any(|message| message["error"]["message"] == "Request denied"));

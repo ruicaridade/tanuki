@@ -10,28 +10,32 @@ use crate::credential::Credential;
 use crate::errors::WorkerError;
 
 const FINAL_LIMIT: usize = 256;
+const RECENT_LIMIT: usize = 64;
 
 type Fingerprint = [u8; 32];
 
 #[derive(Default)]
-pub struct Receipts(Vec<(Fingerprint, Receipt)>);
+pub struct Receipts {
+    recent: VecDeque<(Fingerprint, Receipt)>,
+    last: u64,
+}
 
 impl Receipts {
     pub fn find(&self, event: &RuntimeEvent) -> Result<Option<&Receipt>> {
-        let position = usize::try_from(event.sequence - 1).unwrap_or(usize::MAX);
-
-        if position == self.0.len() {
+        if event.sequence == self.last + 1 {
             return Ok(None);
         }
 
-        match self.0.get(position) {
+        match self.recent.iter().find(|(_, receipt)| receipt.sequence == event.sequence) {
             Some((known, receipt)) if *known == fingerprint(event)? => Ok(Some(receipt)),
             _ => Err(WorkerError::MessageConflict.into()),
         }
     }
 
     pub fn add(&mut self, event: &RuntimeEvent, receipt: Receipt) -> Result {
-        self.0.push((fingerprint(event)?, receipt));
+        self.recent.push_front((fingerprint(event)?, receipt));
+        self.recent.truncate(RECENT_LIMIT);
+        self.last = event.sequence;
         Ok(())
     }
 }
@@ -47,6 +51,11 @@ struct FinalReceipt {
 pub struct FinalReceipts(Mutex<VecDeque<FinalReceipt>>);
 
 impl FinalReceipts {
+    pub fn admits(&self, execution: Uuid, credential: &Credential) -> bool {
+        let recent = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        recent.iter().any(|known| known.execution == execution && credential.matches(&known.token))
+    }
+
     pub fn find(
         &self,
         execution: Uuid,
@@ -83,4 +92,30 @@ impl FinalReceipts {
 
 fn fingerprint(event: &RuntimeEvent) -> Result<Fingerprint> {
     Ok(Sha256::digest(serde_json::to_vec(event)?).into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn event(sequence: u64) -> RuntimeEvent {
+        RuntimeEvent { sequence, progress: Progress::Heartbeat }
+    }
+
+    #[test]
+    fn events_arrive_in_order_and_recent_ones_can_repeat() {
+        let mut receipts = Receipts::default();
+        assert!(receipts.find(&event(0)).is_err());
+
+        for sequence in 1..=RECENT_LIMIT as u64 + 1 {
+            assert!(receipts.find(&event(sequence)).unwrap().is_none());
+            receipts.add(&event(sequence), Receipt::new(sequence)).unwrap();
+        }
+
+        assert_eq!(receipts.recent.len(), RECENT_LIMIT);
+        assert!(receipts.find(&event(0)).is_err());
+        assert!(receipts.find(&event(1)).is_err());
+        assert_eq!(receipts.find(&event(2)).unwrap().unwrap().sequence, 2);
+        assert!(receipts.find(&event(RECENT_LIMIT as u64 + 3)).is_err());
+    }
 }

@@ -18,7 +18,7 @@ pub async fn core_tools(channel: &Channel) -> Result<ToolSet, AgentError> {
         .build()
         .map_err(ChannelError::Client)?;
     let address = StreamableHttpClientTransportConfig::with_uri(channel.mcp_url())
-        .auth_header(&channel.assignment().lease);
+        .auth_header(&channel.assignment().tools_token);
 
     let service = client_config(CLIENT, env!("CARGO_PKG_VERSION"))
         .serve(StreamableHttpClientTransport::with_client(client, address))

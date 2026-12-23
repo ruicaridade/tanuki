@@ -9,11 +9,12 @@ use tokio::sync::{Mutex, oneshot, watch};
 use tokio::time::timeout;
 use tokio_util::sync::CancellationToken;
 
+use crate::budget::{Reservation, TransferBudget};
 use crate::errors::WorkerError;
 
 pub const FILE_LIMIT: usize = 100_000_000;
 pub const POLL_TIMEOUT: Duration = Duration::from_secs(15);
-const ANSWER_TIMEOUT: Duration = Duration::from_secs(120);
+pub const TRANSFER_TIMEOUT: Duration = Duration::from_secs(120);
 
 type Answer = std::result::Result<Bytes, String>;
 
@@ -21,6 +22,7 @@ struct Transfer {
     request: FileRequest,
     content: Bytes,
     answer: Option<oneshot::Sender<Answer>>,
+    _reservation: Reservation,
 }
 
 impl Transfer {
@@ -42,12 +44,13 @@ impl Transfer {
 pub struct WorkerFiles {
     transfer: watch::Sender<Option<Transfer>>,
     queue: Mutex<()>,
+    budget: TransferBudget,
     revoked: CancellationToken,
 }
 
 impl WorkerFiles {
-    pub fn new(revoked: CancellationToken) -> Self {
-        Self { transfer: watch::Sender::new(None), queue: Mutex::default(), revoked }
+    pub fn new(budget: TransferBudget, revoked: CancellationToken) -> Self {
+        Self { transfer: watch::Sender::new(None), queue: Mutex::default(), budget, revoked }
     }
 
     pub async fn next_request(&self, outcome: Option<FileOutcome>) -> Option<FileRequest> {
@@ -67,10 +70,10 @@ impl WorkerFiles {
         Ok(written.ok_or(WorkerError::TransferNotFound)?.content.clone())
     }
 
-    pub fn expects(&self, identifier: Uuid) -> Result {
+    pub fn size_limit(&self, identifier: Uuid) -> Result<usize> {
         let transfer = self.transfer.borrow();
-        let expected = transfer.as_ref().is_some_and(|transfer| transfer.is(identifier, FileOperation::Read));
-        if expected { Ok(()) } else { Err(WorkerError::TransferNotFound.into()) }
+        let expected = transfer.as_ref().filter(|transfer| transfer.is(identifier, FileOperation::Read));
+        Ok(expected.ok_or(WorkerError::TransferNotFound)?.request.limit.get())
     }
 
     pub fn receive(&self, identifier: Uuid, content: Bytes) {
@@ -87,7 +90,7 @@ impl WorkerFiles {
         }
 
         let request = FileRequest { replace, ..request(FileOperation::Write, path, FILE_LIMIT) };
-        self.ask(request, Bytes::copy_from_slice(data)).await?;
+        self.ask(request, data).await?;
         Ok(())
     }
 
@@ -108,23 +111,31 @@ impl WorkerFiles {
         });
     }
 
-    async fn ask(&self, request: FileRequest, content: Bytes) -> Result<Bytes> {
+    async fn ask(&self, request: FileRequest, data: &[u8]) -> Result<Bytes> {
         let _turn = self.queue.lock().await;
         let path = request.path.clone();
-        let (answer, answered) = oneshot::channel();
-        self.transfer.send_replace(Some(Transfer { request, content, answer: Some(answer) }));
 
         let answer = tokio::select! {
             biased;
             () = self.revoked.cancelled() => Err("the worker stopped".to_owned()),
-            answer = timeout(ANSWER_TIMEOUT, answered) => match answer {
-                Ok(Ok(answer)) => answer,
-                _ => Err("the worker didn't answer in time".to_owned()),
+            answer = timeout(TRANSFER_TIMEOUT, self.exchange(request, data)) => match answer {
+                Ok(answer) => answer?,
+                Err(_) => Err("the worker didn't answer in time".to_owned()),
             },
         };
 
         self.transfer.send_replace(None);
         answer.map_err(|reason| unusable(&path, reason))
+    }
+
+    async fn exchange(&self, request: FileRequest, data: &[u8]) -> Result<Answer> {
+        let reservation = self.budget.reserve(data.len()).await?;
+        let content = Bytes::copy_from_slice(data);
+        let (answer, answered) = oneshot::channel();
+        let transfer = Transfer { request, content, answer: Some(answer), _reservation: reservation };
+        self.transfer.send_replace(Some(transfer));
+
+        Ok(answered.await.map_err(|_| WorkerError::LeaseClosed)?)
     }
 }
 
@@ -132,12 +143,7 @@ impl WorkerFiles {
 impl WorkspaceFiles for WorkerFiles {
     async fn read(&self, path: &str, limit: usize) -> Result<Vec<u8>> {
         let limit = limit.min(FILE_LIMIT);
-        let content = self.ask(request(FileOperation::Read, path, limit), Bytes::new()).await?;
-
-        if content.len() > limit {
-            return Err(unusable(path, oversized(limit)));
-        }
-
+        let content = self.ask(request(FileOperation::Read, path, limit), &[]).await?;
         Ok(content.into())
     }
 
