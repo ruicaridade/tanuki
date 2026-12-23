@@ -32,7 +32,7 @@ aws-config = { version = "1", default-features = false, features = ["behavior-ve
 aws-sdk-bedrockagentcore = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-bedrockagentcorecontrol = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-bedrockruntime = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
-aws-sdk-s3 = "1"
+aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-sts = "1"
 aws-sigv4 = "1"
 aws-smithy-eventstream = "0.61"
@@ -50,6 +50,7 @@ docx-rs = "0.4"
 dotenvy = "0.15"
 envy = "0.4"
 fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
+flate2 = "1"
 futures = "0.3"
 garde = { version = "0.23", features = ["derive", "email", "regex", "url"] }
 genai-prices = "0.4"
