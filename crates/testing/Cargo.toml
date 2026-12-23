@@ -14,6 +14,12 @@ serde_json.workspace = true
 sqlx.workspace = true
 tanuki-core.workspace = true
 tanuki.workspace = true
+thiserror.workspace = true
 tokio.workspace = true
+tower.workspace = true
 url.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+garde.workspace = true
+utoipa.workspace = true

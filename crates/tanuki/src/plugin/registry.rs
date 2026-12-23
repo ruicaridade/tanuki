@@ -14,7 +14,7 @@ use crate::schema::permission::ToolPermission;
 use crate::schema::skill::SkillScope;
 use crate::schema::subscription::SubscriptionTypeListItem;
 
-const CORE_PACKAGE: &str = env!("CARGO_PKG_NAME");
+const CORE: &str = env!("CARGO_CRATE_NAME");
 
 #[derive(Default)]
 pub struct PluginRegistry {
@@ -29,7 +29,7 @@ pub struct PluginRegistry {
 impl PluginRegistry {
     pub fn new(plugins: Vec<Arc<dyn Plugin>>) -> Result<Self> {
         let mut registry = Self::default();
-        registry.add_events(CORE_PACKAGE, None)?;
+        registry.add_events(CORE, None)?;
 
         for plugin in plugins {
             registry.register(plugin)?;
@@ -72,7 +72,7 @@ impl PluginRegistry {
             return refuse(format!("only an integration offers skills to connected bots, not {name:?}"));
         }
 
-        self.add_events(plugin.package(), Some(&name))?;
+        self.add_events(plugin.crate_name(), Some(&name))?;
         self.add_handled(&plugin)?;
         self.check_receipts(&plugin)?;
 
@@ -94,9 +94,9 @@ impl PluginRegistry {
         Ok(())
     }
 
-    fn add_events(&mut self, package: &str, owner: Option<&str>) -> Result {
+    fn add_events(&mut self, crate_name: &str, owner: Option<&str>) -> Result {
         let kinds =
-            inventory::iter::<Registered>().map(|found| found.0).filter(|kind| kind.package == package);
+            inventory::iter::<Registered>().map(|found| found.0).filter(|kind| kind.crate_name == crate_name);
 
         for kind in kinds {
             if let Some(known) = self.kinds.insert(kind.name, kind)

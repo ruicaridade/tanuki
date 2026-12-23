@@ -94,7 +94,7 @@ pub fn expand(arguments: Arguments, item: ItemStruct) -> syn::Result<TokenStream
         const _: () = {
             static KIND: ::tanuki::event::Kind = ::tanuki::event::Kind {
                 name: #name,
-                package: env!("CARGO_PKG_NAME"),
+                crate_name: env!("CARGO_CRATE_NAME"),
                 type_id: || ::std::any::TypeId::of::<#ident>(),
                 trigger_fields: &[#(#trigger_fields),*],
                 activity: #activity,

@@ -1,3 +1,5 @@
+pub mod rehearsal;
+
 use std::time::Duration;
 
 use serde_json::json;

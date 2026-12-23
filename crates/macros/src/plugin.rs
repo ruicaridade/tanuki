@@ -114,8 +114,8 @@ pub fn expand(arguments: Arguments, item: ItemStruct) -> syn::Result<TokenStream
         #item
 
         impl ::tanuki::plugin::Roles for #ident {
-            fn package(&self) -> &'static str {
-                env!("CARGO_PKG_NAME")
+            fn crate_name(&self) -> &'static str {
+                env!("CARGO_CRATE_NAME")
             }
 
             #(#accessors)*

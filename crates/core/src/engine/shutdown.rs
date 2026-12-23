@@ -8,6 +8,7 @@ use tokio::time::timeout;
 
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(8 * 60 + 30);
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(30);
+const INTERRUPT_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub enum Shutdown {
     Drained,
@@ -34,7 +35,7 @@ impl Shutdown {
     pub fn patience(&self) -> Duration {
         match self {
             Self::Drained => SETTLE_TIMEOUT,
-            Self::Interrupted => DRAIN_TIMEOUT,
+            Self::Interrupted => INTERRUPT_TIMEOUT,
         }
     }
 }

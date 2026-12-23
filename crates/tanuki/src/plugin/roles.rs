@@ -28,7 +28,7 @@ use crate::turn::HarnessTurn;
 macro_rules! roles {
     ($($method:ident -> $role:ident),* $(,)?) => {
         pub trait Roles {
-            fn package(&self) -> &'static str;
+            fn crate_name(&self) -> &'static str;
 
             $(
                 fn $method(&self) -> Option<&dyn $role> {
