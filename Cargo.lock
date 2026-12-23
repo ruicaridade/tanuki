@@ -3406,6 +3406,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-activity"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "garde",
+ "rust_decimal",
+ "sqlx",
+ "tanuki",
+ "utoipa",
+]
+
+[[package]]
 name = "tanuki-cloudflare-access"
 version = "0.1.0"
 dependencies = [

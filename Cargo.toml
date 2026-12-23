@@ -18,6 +18,7 @@ module_inception = "allow"
 [workspace.dependencies]
 tanuki = { path = "crates/tanuki" }
 tanuki-core = { path = "crates/core" }
+tanuki-activity = { path = "plugins/interfaces/activity" }
 tanuki-cloudflare-access = { path = "plugins/identity/cloudflare_access" }
 tanuki-dashboard = { path = "plugins/interfaces/dashboard" }
 tanuki-macros = { path = "crates/macros" }
