@@ -25,6 +25,7 @@ tanuki-macros = { path = "crates/macros" }
 tanuki-memory = { path = "plugins/capabilities/memory" }
 tanuki-oidc = { path = "plugins/identity/oidc" }
 tanuki-protocol = { path = "crates/protocol" }
+tanuki-skill-packages = { path = "plugins/capabilities/skill_packages" }
 tanuki-testing = { path = "crates/testing" }
 
 async-trait = "0.1"
