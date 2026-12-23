@@ -51,6 +51,7 @@ http = "1"
 http-body-util = "0.1"
 include_dir = "0.7"
 inventory = "0.3"
+jiff = "0.2"
 jsonwebtoken = "12"
 minijinja = { version = "3", features = ["json", "serde"] }
 moka = { version = "0.12", features = ["future"] }

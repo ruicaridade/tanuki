@@ -3308,6 +3308,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-datadog"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "garde",
+ "include_dir",
+ "jiff",
+ "regex",
+ "reqwest",
+ "schemars",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "strum 0.28.0",
+ "tanuki",
+ "thiserror",
+ "utoipa",
+]
+
+[[package]]
 name = "tanuki-macros"
 version = "0.1.0"
 dependencies = [
