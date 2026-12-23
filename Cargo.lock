@@ -3406,6 +3406,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-cloudflare-access"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tanuki",
+ "thiserror",
+]
+
+[[package]]
 name = "tanuki-core"
 version = "0.1.0"
 dependencies = [
