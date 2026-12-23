@@ -1,9 +1,46 @@
+mod bot_builder;
+mod connection;
+mod profile;
+mod skill;
+mod subscription;
+
 use std::sync::Arc;
 
 use tanuki::Result;
+use tanuki::models::Bot;
+use tanuki::schema::access::BotAccessLevel;
 use tanuki::scope::Scope;
-use tanuki::tool::Toolset;
+use tanuki::services::{Access, Bots};
+use tanuki::tool::{ToolContext, Toolset};
 
-pub async fn core(_scope: &Scope) -> Result<Vec<Arc<dyn Toolset>>> {
-    Ok(Vec::new())
+pub use bot_builder::BotBuilderTool;
+pub use connection::ConnectionTool;
+use profile::ProfileTool;
+use skill::SkillTool;
+use subscription::SubscriptionTool;
+
+pub async fn core(scope: &Scope) -> Result<Vec<Arc<dyn Toolset>>> {
+    Ok(vec![
+        scope.get::<BotBuilderTool>().await?.into_inner(),
+        scope.get::<ConnectionTool>().await?.into_inner(),
+        scope.get::<ProfileTool>().await?.into_inner(),
+        scope.get::<SkillTool>().await?.into_inner(),
+        scope.get::<SubscriptionTool>().await?.into_inner(),
+    ])
+}
+
+async fn require_bot(
+    bots: &dyn Bots,
+    access: &dyn Access,
+    context: &ToolContext,
+    name: &str,
+    level: BotAccessLevel,
+) -> Result<Bot> {
+    let bot = bots.get(name).await?;
+
+    for user_id in context.participants.all() {
+        access.require(&bot, user_id, level).await?;
+    }
+
+    Ok(bot)
 }

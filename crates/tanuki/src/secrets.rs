@@ -1,11 +1,17 @@
+use std::borrow::Cow;
+use std::sync::Arc;
+
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE;
 use chrono::Duration;
 use fernet::Fernet;
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use secrecy::{ExposeSecret, SecretString};
 use sha2::{Digest, Sha256};
 
+use crate::context::Context;
 use crate::error::{Failure, Result};
+use crate::scope::{Dep, provider};
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum SecretError {
@@ -17,9 +23,30 @@ pub enum SecretError {
     Unreadable,
 }
 
+pub struct Password;
+
+impl JsonSchema for Password {
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn schema_name() -> Cow<'static, str> {
+        "Password".into()
+    }
+
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({ "type": "string", "format": "password", "writeOnly": true })
+    }
+}
+
 #[derive(Clone)]
 pub struct SecretSeal {
     fernet: Option<Fernet>,
+}
+
+#[provider]
+fn provide_seal(context: Dep<Context>) -> Result<Arc<SecretSeal>> {
+    Ok(Arc::new(SecretSeal::new(context.settings.secret_key.as_ref())))
 }
 
 impl SecretSeal {

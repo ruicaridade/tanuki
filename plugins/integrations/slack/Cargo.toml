@@ -1,0 +1,35 @@
+[package]
+name = "tanuki-slack"
+description = "Gives each bot its own Slack app to read and answer messages with"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+backon.workspace = true
+chrono.workspace = true
+garde.workspace = true
+hex.workspace = true
+hyper-rustls.workspace = true
+hyper-util.workspace = true
+include_dir.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+slack-morphism.workspace = true
+sqlx.workspace = true
+tanuki.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+unicode-normalization.workspace = true
+url.workspace = true
+utoipa.workspace = true

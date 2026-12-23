@@ -1,0 +1,69 @@
+[
+  {
+    "parts": [
+      {
+        "content": "They asked about Porto.",
+        "id": null,
+        "provider_name": null,
+        "provider_details": null,
+        "metadata": {
+          "pydantic-ai-harness.compaction.summary.v1": true
+        },
+        "part_kind": "compaction"
+      }
+    ],
+    "timestamp": null,
+    "instructions": null,
+    "kind": "request",
+    "run_id": null,
+    "conversation_id": null,
+    "metadata": null,
+    "state": "complete"
+  },
+  {
+    "parts": [
+      {
+        "content": "Rain, então pack a coat ☔.",
+        "id": null,
+        "provider_name": null,
+        "provider_details": null,
+        "citations": null,
+        "part_kind": "text"
+      }
+    ],
+    "usage": {
+      "input_tokens": 100,
+      "cache_write_tokens": 10,
+      "cache_write_1h_tokens": 0,
+      "cache_read_tokens": 60,
+      "output_tokens": 20,
+      "output_reasoning_tokens": 0,
+      "input_audio_tokens": 0,
+      "cache_audio_read_tokens": 0,
+      "output_audio_tokens": 0,
+      "audio_seconds": 0.0,
+      "details": {},
+      "cost": null
+    },
+    "model_name": "eu.anthropic.claude-sonnet-5-v1:0",
+    "model_id": "function:function:model:",
+    "timestamp": "2026-12-23T00:05:50.175824Z",
+    "request_timestamp": "2026-12-23T00:05:50.175702Z",
+    "duration": "PT0.000139S",
+    "kind": "response",
+    "provider_name": "bedrock",
+    "provider_url": null,
+    "pricing_provider": null,
+    "canonical_system": null,
+    "provider_details": null,
+    "provider_response_id": null,
+    "finish_reason": "stop",
+    "run_id": "01a2a037-efc7-7164-a90e-8b2785a3ebff",
+    "conversation_id": "01a2a037-efc7-7164-a90e-8b28d6180663",
+    "metadata": null,
+    "workspace_ref": null,
+    "history_digest": null,
+    "failed_attempts": null,
+    "state": "complete"
+  }
+]

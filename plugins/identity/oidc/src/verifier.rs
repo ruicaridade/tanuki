@@ -108,7 +108,7 @@ impl OidcVerifier {
         }
 
         let Some(endpoint) = &discovery.userinfo_endpoint else {
-            return Err(refusal(format!("the token carries no {claim:?} claim")));
+            return Err(refusal(format!("the token carries no '{claim}' claim")));
         };
         let info = self.user_info(endpoint, token).await?;
 
@@ -118,7 +118,7 @@ impl OidcVerifier {
 
         let found = info.text(claim);
         let found = found
-            .ok_or_else(|| refusal(format!("the identity provider knows no {claim:?} for this token")))?;
+            .ok_or_else(|| refusal(format!("the identity provider knows no '{claim}' for this token")))?;
         let email = verified(&info, found)?;
         self.emails.insert(subject.to_owned(), email.clone()).await;
         Ok(email)
@@ -147,7 +147,7 @@ impl OidcVerifier {
             .map_err(|_| "the discovery document couldn't be read".to_owned())?;
 
         if found.issuer.trim_end_matches('/') != issuer {
-            return Err(format!("the discovery document names issuer {:?}", found.issuer));
+            return Err(format!("the discovery document names issuer '{}'", found.issuer.escape_debug()));
         }
 
         Ok(Arc::new(found))

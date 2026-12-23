@@ -8,6 +8,7 @@ use axum::http::Request;
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::Response;
 use dbos::{Client, ClientConfig};
+use include_dir::{Dir, include_dir};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tanuki::Result;
@@ -15,18 +16,22 @@ use tanuki::context::Context;
 use tanuki::event::{Event, EventLog};
 use tanuki::events::TanukiStarted;
 use tanuki::hooks::Schedule;
+use tanuki::http::CoreRoutes;
 use tanuki::plugin::{ModelCatalog, Plugin, PluginRegistry, Starting, load};
 use tanuki::scope::{Container, Scope};
 use tanuki::settings::Settings;
 use tanuki::skills::{GlobalSkills, SkillDirectory};
 use tanuki::tracing::info;
 use tokio::net::TcpListener;
+use tower_http::normalize_path::NormalizePath;
 use uuid::Uuid;
 
 use crate::engine::store::unexpected;
 use crate::engine::{APPLICATION, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
+use crate::mcp::McpIntegration;
 use crate::{hooks, migrations, routers};
 
+static SKILLS: Dir = include_dir!("$CARGO_MANIFEST_DIR/skills");
 const BODY_LIMIT: usize = 1024 * 1024;
 const QUEUES: u32 = 3;
 const SPARE_CONNECTIONS: u32 = 10;
@@ -39,8 +44,13 @@ pub struct Tanuki {
 
 impl Tanuki {
     pub fn new(settings: Settings) -> Result<Self> {
-        let plugins = load(&settings.plugins)?;
-        Ok(Self { settings, plugins, skills: Vec::new() })
+        let mut plugins = load(&settings.plugins)?;
+
+        for deployment in &settings.mcp_servers {
+            plugins.push(Arc::new(McpIntegration::new(deployment.clone())));
+        }
+
+        Ok(Self { settings, plugins, skills: vec![SkillDirectory::embedded(&SKILLS)] })
     }
 
     pub fn from_env() -> Result<Self> {
@@ -179,7 +189,9 @@ async fn schedules(context: &Context) -> Result<Vec<Schedule>> {
 }
 
 fn router(context: &Arc<Context>) -> Router {
-    let mut routes = routers::router();
+    let core = routers::router();
+    context.container.supply(Arc::new(CoreRoutes(core.clone().into())));
+    let mut routes = core;
 
     for plugin in context.registry.plugins() {
         let hosted = plugin.router_host().map(|host| host.collect_routes(context.registry.plugins()));
@@ -188,10 +200,11 @@ fn router(context: &Arc<Context>) -> Router {
     }
 
     let (router, _) = routes.split_for_parts();
-
-    router
+    let router = router
         .layer(from_fn_with_state(context.container.clone(), open_scope))
-        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT));
+
+    Router::new().fallback_service(NormalizePath::trim_trailing_slash(router))
 }
 
 async fn open_scope(

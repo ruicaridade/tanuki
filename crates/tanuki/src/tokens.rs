@@ -17,11 +17,11 @@ pub use jsonwebtoken::Algorithm;
 pub enum TokenError {
     #[error("the token isn't a readable JWT")]
     Unreadable,
-    #[error("{0:?} isn't an accepted signing algorithm")]
+    #[error("'{0:?}' isn't an accepted signing algorithm")]
     Algorithm(Algorithm),
     #[error("the token names no signing key")]
     NoKey,
-    #[error("no signing key matches {0:?}")]
+    #[error("no signing key matches '{}'", .0.escape_debug())]
     UnknownKey(String),
     #[error("{0}")]
     Refused(String),

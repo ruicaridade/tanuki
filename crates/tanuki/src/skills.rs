@@ -14,8 +14,8 @@ use crate::schema::skill::{SkillGroup, SkillScope, SkillSummary};
 
 pub const SKILL_FILE: &str = "SKILL.md";
 pub const FILE_LIMIT: usize = 5 * MEBIBYTE;
-const SKILL_LIMIT: usize = 10 * MEBIBYTE;
-const FILE_COUNT: usize = 100;
+pub const SKILL_LIMIT: usize = 10 * MEBIBYTE;
+pub const FILE_COUNT: usize = 100;
 const NAME_LENGTH: usize = 64;
 const PATH_LENGTH: usize = 255;
 const MEBIBYTE: usize = 1024 * 1024;
@@ -34,12 +34,18 @@ pub enum SkillError {
     #[error("SKILL.md isn't valid: {reason}")]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "SkillManifestError")]
     Manifest { reason: String },
-    #[error("{path:?} isn't a valid skill file path; use a relative path such as references/guide.md")]
+    #[error("'{path}' isn't a valid skill file path; use a relative path such as references/guide.md")]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "SkillPathError")]
     Path { path: String },
     #[error("{reason}")]
     #[failure(status = PAYLOAD_TOO_LARGE, name = "SkillTooLargeError")]
     TooLarge { reason: String },
+}
+
+impl SkillError {
+    pub fn too_large(reason: impl Into<String>) -> Self {
+        Self::TooLarge { reason: reason.into() }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -216,8 +222,6 @@ pub fn check_path(path: &str) -> Result<(), SkillError> {
 }
 
 pub fn check_sizes(files: &BTreeMap<&str, usize>) -> Result<(), SkillError> {
-    let too_large = |reason: String| Err(SkillError::TooLarge { reason });
-
     for path in files.keys() {
         let mut folders = path.match_indices('/').map(|(end, _)| &path[..end]);
 
@@ -227,15 +231,15 @@ pub fn check_sizes(files: &BTreeMap<&str, usize>) -> Result<(), SkillError> {
     }
 
     if files.len() > FILE_COUNT {
-        return too_large(format!("a skill holds at most {FILE_COUNT} files"));
+        return Err(SkillError::too_large(format!("a skill holds at most {FILE_COUNT} files")));
     }
 
     if let Some((path, _)) = files.iter().find(|(_, size)| **size > FILE_LIMIT) {
-        return too_large(format!("{path:?} is larger than {FILE_LIMIT} bytes"));
+        return Err(SkillError::too_large(format!("'{path}' is larger than {FILE_LIMIT} bytes")));
     }
 
     if files.values().sum::<usize>() > SKILL_LIMIT {
-        return too_large(format!("a skill holds at most {SKILL_LIMIT} bytes"));
+        return Err(SkillError::too_large(format!("a skill holds at most {SKILL_LIMIT} bytes")));
     }
 
     Ok(())

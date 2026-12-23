@@ -9,7 +9,7 @@ use crate::syntax::path_name;
 pub struct Arguments {
     name: LitStr,
     facets: Vec<Path>,
-    trigger_fields: Vec<Ident>,
+    trigger_fields: Vec<String>,
     upgrade: Option<Path>,
     flags: Vec<(Ident, bool)>,
 }
@@ -36,7 +36,7 @@ impl Parse for Arguments {
             } else if key == "trigger_fields" {
                 let content;
                 parenthesized!(content in input);
-                found.trigger_fields.extend(Punctuated::<Ident, Token![,]>::parse_terminated(&content)?);
+                found.trigger_fields.extend(content.parse_terminated(parse_field_path, Token![,])?);
             } else if key == "upgrade" {
                 input.parse::<Token![=]>()?;
                 found.upgrade = Some(input.parse()?);
@@ -55,6 +55,11 @@ impl Parse for Arguments {
     }
 }
 
+fn parse_field_path(input: ParseStream) -> syn::Result<String> {
+    let path = Punctuated::<Ident, Token![.]>::parse_separated_nonempty(input)?;
+    Ok(path.iter().map(Ident::to_string).collect::<Vec<_>>().join("."))
+}
+
 pub fn expand(arguments: Arguments, item: ItemStruct) -> syn::Result<TokenStream> {
     let Arguments { name, facets, trigger_fields, upgrade, flags } = arguments;
     let ident = &item.ident;
@@ -71,7 +76,6 @@ pub fn expand(arguments: Arguments, item: ItemStruct) -> syn::Result<TokenStream
 
     let derived = facets.iter().filter_map(|facet| derive_facet(facet, &item));
     let upgrade = upgrade.map_or_else(|| quote!(None), |path| quote!(Some(#path)));
-    let trigger_fields = trigger_fields.iter().map(Ident::to_string);
 
     Ok(quote! {
         #[derive(

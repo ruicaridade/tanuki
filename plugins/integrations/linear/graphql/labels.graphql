@@ -1,0 +1,17 @@
+query Labels($names: [String!]!, $teams: [ID!]!) {
+  issueLabels(
+    first: 250
+    filter: { name: { in: $names }, or: [{ team: { null: true } }, { team: { id: { in: $teams } } }] }
+  ) {
+    nodes {
+      id
+      name
+      team {
+        id
+      }
+      parent {
+        name
+      }
+    }
+  }
+}

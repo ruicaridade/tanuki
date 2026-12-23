@@ -1,2 +1,9 @@
+pub mod access;
+pub mod bot;
 pub mod checkpoint;
+pub mod connection;
+pub mod control;
 pub mod event;
+pub mod skill;
+pub mod subscription;
+pub mod user;

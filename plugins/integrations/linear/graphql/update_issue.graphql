@@ -1,0 +1,31 @@
+mutation IssueUpdate($id: String!, $input: IssueUpdateInput!) {
+  issueUpdate(id: $id, input: $input) {
+    success
+    issue {
+      ...IssueFields
+    }
+  }
+}
+
+fragment IssueFields on Issue {
+  id
+  identifier
+  title
+  url
+  team {
+    id
+    key
+    parent {
+      id
+      parent {
+        id
+        parent {
+          id
+          parent {
+            id
+          }
+        }
+      }
+    }
+  }
+}
