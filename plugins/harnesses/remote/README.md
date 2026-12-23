@@ -2,11 +2,20 @@
 
 Register a pool with the models it serves and a dedicated secret of at least 32 characters. Configured models remain in the catalogue while workers are offline.
 
-See [runtime setup](../../../../../runtime/README.md) for PydanticAI, Claude Code and Codex registration and worker commands.
+```rust
+let workers = RuntimePool::new(token, ["anthropic.claude-sonnet"]);
+
+Tanuki::from_env()?
+    .plugin(RemoteHarness::new(RuntimeSettings::new(HarnessKind::PydanticAi, workers))?)
+    .run()
+    .await
+```
+
+The harness is `PydanticAi`, `Claude` or `Codex`. See the [worker](../../../crates/worker/README.md) for the matching worker commands.
 
 ## Runtime names
 
-Register one plugin per independently selectable runtime. The plugin name is the prefix of the bot's model ID and the route for worker claims, events, MCP and admin controls. Set `name=` to override the default. Each pool needs a distinct token. Additional pools on one plugin share the same model prefix and compete for eligible turns. Core waits for a worker on the selected runtime even if another runtime advertises the same model.
+Register one plugin per independently selectable runtime. The plugin name is the prefix of the bot's model ID and the route for worker claims, events, MCP and admin controls. Its default name comes from the harness: `bedrock`, `claude` or `codex`. Set `name` on `RuntimeSettings` to override it. Each pool needs a distinct token. Additional `pools` on one plugin share the same model prefix and compete for eligible turns. Core waits for a worker on the selected runtime even if another runtime advertises the same model.
 
 Core and workers must use the same protocol version. When upgrading to version 4, let running turns finish, then update Core, workers and Protocol together. Core refuses claims from workers on another version. When upgrading from version 1, also replace `remote:` in bot and default model IDs with `bedrock:` or your configured runtime name. Set the worker harness to `pydantic-ai` and start new sessions. A saved session belongs to both the selected runtime and its harness.
 
@@ -14,7 +23,7 @@ Core and workers must use the same protocol version. When upgrading to version 4
 
 A worker posts its registration to `/plugins/{runtime}/claim` and long polls for one assignment. Core issues a bearer credential scoped to that execution's `/plugins/{runtime}/{execution}/events` and `/plugins/{runtime}/{execution}/mcp` routes. Use TLS outside loopback. The assignment excludes database credentials and plugin secrets.
 
-For a client acting directly as a user, see [external tool access](../../../tools/README.md).
+For a client acting directly as a user, see [external tool access](../../../packages/core/tanuki/tools/README.md).
 
 ## Workspace files
 
@@ -31,14 +40,18 @@ A file can be up to 100 MB. Allow bodies of that size on the worker routes in yo
 
 | Module | Responsibility |
 | --- | --- |
-| `plugin.py` | Configures the runtime and follows one turn from dispatch to result. |
-| `router.py` | Checks worker credentials and turns HTTP requests into calls on the classes below. |
-| `dispatcher.py` | Knows the workers and matches them to waiting turns. Handles draining and revoking. |
-| `lease.py` | Joins one turn to one worker: its credential, assignment, inbox, files and approval wait. |
-| `turn.py` | Assigns the turn and answers the worker's events until it finishes. |
-| `calls.py` | Answers the worker's MCP requests, waiting for approvals. |
-| `record.py` | Saves the turn's progress and restores it after an interruption. |
-| `receipts.py` | Recognizes repeated events, so each one takes effect once. |
+| [`lib.rs`](src/lib.rs) | Declares the plugin and follows one turn from dispatch to result. |
+| [`settings.rs`](src/settings.rs) | Describes a runtime and its pools, and refuses a combination that can't work. |
+| [`routes.rs`](src/routes.rs) | Turns HTTP requests into calls on the types below. |
+| [`credential.rs`](src/credential.rs) | Reads and compares bearer tokens. |
+| [`dispatcher.rs`](src/dispatcher.rs) | Knows the workers and matches them to waiting turns. Handles draining and revoking. |
+| [`lease.rs`](src/lease.rs) | Joins one turn to one worker: its credential, assignment, inbox, files and approval wait. |
+| [`turn.rs`](src/turn.rs) | Assigns the turn and answers the worker's events until it finishes. |
+| [`calls.rs`](src/calls.rs) | Answers the worker's MCP requests, waiting for approvals. |
+| [`files.rs`](src/files.rs) | Passes workspace files between Core and the worker. |
+| [`record.rs`](src/record.rs) | Saves the turn's progress and restores it after an interruption. |
+| [`receipts.rs`](src/receipts.rs) | Recognizes repeated events, so each one takes effect once. |
+| [`skills.rs`](src/skills.rs) | Bundles the turn's skills for the worker. |
 
 ## Recovery
 
@@ -64,10 +77,10 @@ The provider's client owns the loop, so these workers send no checkpoints. Core 
 
 ### Shutdown
 
-On SIGTERM Core stops assigning turns and keeps serving workers until the claimed turns finish, for up to 8.5 minutes. PydanticAI turns waiting for an approval don't hold it back. Core then closes its connections. Unfinished PydanticAI turns resume at the next start. A second SIGTERM skips the wait. The server must install its SIGTERM handler before the application starts, as Uvicorn does.
+On SIGTERM Core stops assigning turns and keeps serving workers until the claimed turns finish, for up to 8.5 minutes. PydanticAI turns waiting for an approval don't hold it back. Core then closes its connections. Unfinished PydanticAI turns resume at the next start. A second SIGTERM skips the wait.
 
 ## Controls
 
-Managed MCP calls can wait for approval within the turn deadline. A native client's own deadline can end the wait sooner. The PydanticAI worker reserves requests through core. It also reports what each request cost, so core stops a bot that reached its spending limit. The request that crosses the limit still finishes. A model without a [known price](../../../../../runtime/README.md#prices) can't be limited in dollars, and its turn stops after the first request. Native workers can't report requests as they happen, so a bot on one refuses every turn while any limit is set.
+Managed MCP calls can wait for approval within the turn deadline. A native client's own deadline can end the wait sooner. The PydanticAI worker reserves requests through core. It also reports what each request cost, so core stops a bot that reached its spending limit. The request that crosses the limit still finishes. A model without a [known price](../../../crates/worker/README.md#prices) can't be limited in dollars, and its turn stops after the first request. Native workers can't report requests as they happen, so a bot on one refuses every turn while any limit is set.
 
-See [worker deployment](../../../../../../charts/tanuki/README.md) for draining and revoking a worker.
+See [worker deployment](../../../charts/tanuki/README.md) for draining and revoking a worker.

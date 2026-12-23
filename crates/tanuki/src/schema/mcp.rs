@@ -103,7 +103,7 @@ impl McpContent {
 #[serde(rename_all = "camelCase")]
 pub struct McpResult {
     pub content: Vec<McpContent>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Value::is_null")]
     pub structured_content: Value,
     #[serde(default)]
     pub is_error: bool,
