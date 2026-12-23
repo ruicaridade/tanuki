@@ -1,7 +1,8 @@
+use std::mem;
+
 use rig_core::catalog::ModelSpec;
 use rig_core::completion::{CompletionRequest, UnsupportedOption};
 use rig_core::conversation::{Conversation, Entry};
-use rig_core::message::Message;
 use rig_memory::{
     CompactionPreparation, SummaryFailure, SummaryState, merge_split_turn, no_history, prepare_compaction,
     request_tokens, summary_author, summary_request, summary_text, turn_prefix_request,
@@ -10,10 +11,8 @@ use thiserror::Error;
 use tracing::warn;
 
 use super::error::AgentError;
-use super::history::History;
 use super::ledger::Ledger;
-use super::messages::{ModelMessage, RequestPart};
-use super::wire;
+use super::turn::Turn;
 use crate::models::{ChatModel, ModelError, UNKNOWN_CONTEXT_WINDOW};
 
 const FULL_PERCENT: u64 = 70;
@@ -37,17 +36,12 @@ pub struct Compactor<'a> {
 }
 
 impl Compactor<'_> {
-    pub async fn compact(
-        &self,
-        history: &mut History,
-        instructions: &str,
-        tools: &str,
-    ) -> Result<(), AgentError> {
+    pub async fn compact(&self, turn: &mut Turn, instructions: &str, tools: &str) -> Result<(), AgentError> {
         let Some(spec) = self.model.spec() else {
             return Ok(());
         };
         let window = u64::from(spec.input_limit().unwrap_or(UNKNOWN_CONTEXT_WINDOW));
-        let conversation = conversation(history.messages());
+        let conversation = conversation(turn);
         let tokens = request_tokens((Some(instructions), Some(tools)), conversation.messages(), None);
         if tokens <= window * FULL_PERCENT / 100 {
             return Ok(());
@@ -59,10 +53,7 @@ impl Compactor<'_> {
         };
 
         match self.summarize(&work, &spec).await {
-            Ok(summary) => {
-                history.summarize(work.replaces.len(), summary);
-                Ok(())
-            }
+            Ok(summary) => turn.summarize(work.replaces.len(), summary),
             Err(CompactionError::Agent(error)) => Err(error),
             Err(error) => {
                 warn!(%error, "the conversation couldn't be compacted");
@@ -101,30 +92,20 @@ impl Compactor<'_> {
     async fn ask(&self, request: CompletionRequest, label: &'static str) -> Result<String, CompactionError> {
         self.ledger.request().await?;
         let reply = self.model.ask(request).await?;
-        self.ledger.record(&wire::response(&reply, self.model.id(), None)).await?;
+        self.ledger.record(&reply).await?;
 
         Ok(summary_text(&reply, label)?)
     }
 }
 
-fn conversation(messages: &[ModelMessage]) -> Conversation {
+fn conversation(turn: &Turn) -> Conversation {
     let mut conversation = Conversation::new();
-    for message in messages {
-        conversation.push(match summary(message) {
-            Some(text) => Entry::new(Message::user(text)).by(summary_author()),
-            None => Entry::new(wire::message(message)),
-        });
+    let mut summarized = turn.is_summarized();
+
+    for message in turn.messages() {
+        let entry = Entry::new(message);
+        conversation.push(if mem::take(&mut summarized) { entry.by(summary_author()) } else { entry });
     }
 
     conversation
-}
-
-fn summary(message: &ModelMessage) -> Option<&str> {
-    match message {
-        ModelMessage::Request(request) => match request.parts.as_slice() {
-            [RequestPart::Compaction(summary)] => summary.content.as_deref(),
-            _ => None,
-        },
-        ModelMessage::Response(_) => None,
-    }
 }

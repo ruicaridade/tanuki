@@ -1,21 +1,22 @@
 mod agent;
 mod compaction;
 mod error;
-mod history;
 mod journal;
 mod ledger;
-pub mod messages;
+mod python_sessions;
+mod session;
 mod tools;
-mod wire;
+mod transcript;
+mod turn;
 
 pub use error::AgentError;
-pub use history::Snapshot;
-pub use tools::dynamic;
+pub use session::{Checkpoint, Session};
+pub use transcript::transcript;
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use serde::Deserialize;
+use rig_agent::tool::ToolSet;
 use tanuki_protocol::{HarnessKind, HarnessResult, Placement, Progress, TurnUsage};
 
 use crate::channel::Channel;
@@ -25,22 +26,21 @@ use crate::harnesses::{Harness, PortableHarness};
 use crate::models::{Models, Pricing};
 use crate::workspaces::{Workspace, WorkspaceProvider};
 
-use history::History;
 use journal::Journal;
 use ledger::Ledger;
-use messages::{ModelMessage, RequestPart};
-use tools::{Kit, Managed, SkillLibrary};
+use tools::{Kit, SkillLibrary, core_tools};
+use turn::Turn;
 
 const RESUMED: &str = "\nThis turn resumed after an interruption. Files and processes from earlier in the turn \
                        may be missing. Check that they still exist before you rely on them.";
 
-pub struct PydanticHarness {
+pub struct RigHarness {
     models: Box<dyn Models>,
     workspaces: Box<dyn WorkspaceProvider>,
     pricing: Pricing,
 }
 
-impl PydanticHarness {
+impl RigHarness {
     pub fn new(models: impl Models + 'static, workspaces: impl WorkspaceProvider + 'static) -> Self {
         Self { models: Box::new(models), workspaces: Box::new(workspaces), pricing: Pricing::default() }
     }
@@ -77,11 +77,11 @@ impl PydanticHarness {
         let job = channel.assignment();
         let skills = SkillLibrary::open(&job.skills)?;
         let managed = match job.isolated {
-            true => None,
-            false => Some(Arc::new(Managed::connect(channel).await?)),
+            true => ToolSet::default(),
+            false => core_tools(channel).await?,
         };
 
-        let (mut history, spent) = history(channel)?;
+        let (mut turn, spent) = open(channel)?;
         let kit = Arc::new(Kit {
             job: job.clone(),
             model: self.models.select(&job.model, job.thinking),
@@ -93,21 +93,21 @@ impl PydanticHarness {
         });
 
         let agent = kit.agent(0, Some(Journal::new(channel.clone())))?;
-        let output = agent.run(&mut history).await?;
+        let output = agent.run(&mut turn).await?;
 
         Ok(HarnessResult {
             output,
             usage: kit.ledger.spent().await,
-            messages: history.transcript()?,
-            state: history.state()?,
+            messages: transcript(&turn.own_messages())?,
+            state: serde_json::to_value(turn.session())?,
         })
     }
 }
 
 #[async_trait]
-impl Harness for PydanticHarness {
+impl Harness for RigHarness {
     fn kind(&self) -> HarnessKind {
-        HarnessKind::PydanticAi
+        HarnessKind::Rig
     }
 
     fn supports(&self, placement: Placement) -> bool {
@@ -127,21 +127,20 @@ impl Harness for PydanticHarness {
     }
 }
 
-impl PortableHarness for PydanticHarness {}
+impl PortableHarness for RigHarness {}
 
-fn history(channel: &Channel) -> Result<(History, TurnUsage), AgentError> {
+fn open(channel: &Channel) -> Result<(Turn, TurnUsage), AgentError> {
     let job = channel.assignment();
-    if !job.resume.is_null() {
-        let snapshot = Snapshot::deserialize(&job.resume)?;
-        let spent = snapshot.usage.clone().into();
-        return Ok((History::new(snapshot), spent));
+    if job.resume.is_null() {
+        return Ok((
+            Turn::start(Session::open(&job.state)?, &job.text)?,
+            TurnUsage { cost_usd: None, ..TurnUsage::ZERO },
+        ));
     }
 
-    let messages = Option::<Vec<ModelMessage>>::deserialize(&job.state)?.unwrap_or_default();
-    let mut history = History::new(Snapshot { messages, ..Snapshot::default() });
-    history.request(vec![RequestPart::user(&job.text)]);
-
-    Ok((history, TurnUsage { cost_usd: None, ..TurnUsage::ZERO }))
+    let checkpoint = Checkpoint::open(&job.resume)?;
+    let spent = checkpoint.usage;
+    Ok((Turn::resume(checkpoint)?, spent))
 }
 
 fn complete(instructions: &str, channel: &Channel, skills: &SkillLibrary) -> String {
