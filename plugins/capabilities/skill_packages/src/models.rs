@@ -14,6 +14,8 @@ pub struct SkillPackage {
     pub name: Option<String>,
     pub version: Option<String>,
     pub revision: Option<String>,
+    pub available_revision: Option<String>,
+    pub available_version: Option<String>,
     pub request_id: Option<Uuid>,
     pub checked_at: Option<DateTime<Utc>>,
     pub error: Option<String>,
@@ -21,10 +23,14 @@ pub struct SkillPackage {
 }
 
 impl SkillPackage {
+    pub fn installs_for(&self, user_id: Option<Uuid>) -> bool {
+        user_id.is_some() || self.revision.is_none()
+    }
+
     pub fn has_seen(&self, head: &Head) -> bool {
         let revision = Some(head.revision.as_str());
         let seen = [&self.revision, &self.checked_revision].iter().any(|known| known.as_deref() == revision);
-        seen && (head.tag.is_none() || head.tag == self.version)
+        seen && (head.tag.is_none() || [&self.version, &self.available_version].contains(&&head.tag))
     }
 
     pub fn detail(self, skills: Vec<SkillListItem>) -> PackageDetail {
@@ -37,6 +43,8 @@ impl SkillPackage {
             name: self.name,
             version: self.version,
             revision: self.revision,
+            available_revision: self.available_revision,
+            available_version: self.available_version,
             refreshing: self.request_id.is_some(),
             checked_at: self.checked_at,
             error: self.error,

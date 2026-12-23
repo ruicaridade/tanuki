@@ -118,7 +118,7 @@ export const PackageDialog = ({ existing, remove, close }: Props) => {
               />
               <span className="font-normal leading-relaxed text-muted-foreground">
                 Use a fine-grained token with read-only Contents access to this repository. Tanuki stores
-                it encrypted for hourly checks.
+                it encrypted for hourly checks.{existing && ' Saving installs the newest version.'}
               </span>
             </label>
           </>
@@ -129,7 +129,7 @@ export const PackageDialog = ({ existing, remove, close }: Props) => {
             Cancel
           </Button>
           <Button variant={remove ? 'destructive' : 'default'} type="submit" disabled={submit.isPending}>
-            {remove ? 'Remove package' : existing ? 'Save and check' : 'Install package'}
+            {remove ? 'Remove package' : existing ? 'Save and update' : 'Install package'}
           </Button>
         </div>
       </form>

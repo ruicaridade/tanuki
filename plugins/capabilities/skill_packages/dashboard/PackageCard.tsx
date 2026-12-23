@@ -43,6 +43,7 @@ export const PackageCard = ({ source }: { source: SkillPackage }) => {
     onSettled: reload,
   })
   const checking = source.refreshing || refresh.isPending
+  const action = source.available_revision ? 'Install update' : 'Check and update'
   const enabled = source.skills.filter((skill) => skill.enabled).length
   const visible = source.skills.filter(
     (skill) =>
@@ -61,6 +62,11 @@ export const PackageCard = ({ source }: { source: SkillPackage }) => {
             {source.revision && (
               <Badge variant="secondary" title={source.revision}>
                 {source.version ?? source.revision.slice(0, 7)}
+              </Badge>
+            )}
+            {source.available_revision && (
+              <Badge title={source.available_revision}>
+                {source.available_version ?? source.available_revision.slice(0, 7)} available
               </Badge>
             )}
           </div>
@@ -83,13 +89,13 @@ export const PackageCard = ({ source }: { source: SkillPackage }) => {
         </div>
         <Button
           size="sm"
-          variant="outline"
+          variant={source.available_revision ? 'default' : 'outline'}
           disabled={checking}
-          aria-label="Check for updates"
+          aria-label={action}
           onClick={() => refresh.mutate()}
         >
           {checking ? <LoaderCircle className="animate-spin" /> : <RefreshCw />}
-          <span className="hidden sm:inline">{checking ? 'Checking…' : 'Check now'}</span>
+          <span className="hidden sm:inline">{checking ? 'Checking…' : action}</span>
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -116,7 +122,7 @@ export const PackageCard = ({ source }: { source: SkillPackage }) => {
             : source.checked_at
               ? 'Last checked ' + dateTime(source.checked_at)
               : 'Waiting for GitHub'}{' '}
-          · Hourly updates · {source.releases_only ? 'GitHub Releases' : 'Default branch'}
+          · Checked hourly · {source.releases_only ? 'GitHub Releases' : 'Default branch'}
         </p>
         {source.skipped > 0 && (
           <p>Skipped {source.skipped} linked folders. Only files inside this package can be imported.</p>

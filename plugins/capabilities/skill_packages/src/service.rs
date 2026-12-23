@@ -10,6 +10,7 @@ use crate::archive::{ImportedPackage, read_package};
 use crate::errors::{ImportError, PackageError};
 use crate::events::{
     PackageRefreshFailed, PackageRefreshRequested, PackageRefreshed, PackageRemoved, PackageSkillUpdated,
+    PackageUpdateFound,
 };
 use crate::github::GithubSource;
 use crate::models::SkillPackage;
@@ -65,8 +66,13 @@ impl PackageService {
     }
 
     pub async fn refresh_all(&self) -> Result {
-        for package_id in queries::list_package_ids_for_update(&self.db).await? {
-            self.request(package_id, None, None).await?;
+        for package in queries::list_packages_for_update(&self.db).await? {
+            let waiting = match package.request_id {
+                Some(request_id) => self.events.get_as::<PackageRefreshRequested>(request_id).await?,
+                None => None,
+            };
+            let user_id = waiting.and_then(|request| request.user_id);
+            self.request(package.id, user_id, None).await?;
         }
 
         Ok(())
@@ -78,7 +84,7 @@ impl PackageService {
         let package = queries::find_package(&self.db, package_id).await?;
         let Some(package) = package.filter(is_awaited) else { return Ok(()) };
 
-        let checked = match self.check(&package).await {
+        let checked = match self.check(&package, request.user_id).await {
             Err(error @ ImportError::Unavailable(_)) if !final_attempt => return Err(error.into()),
             checked => checked,
         };
@@ -87,7 +93,7 @@ impl PackageService {
         let Some(package) = package.filter(is_awaited) else { return Ok(()) };
 
         match checked {
-            Ok(checked) => self.record(package, checked).await,
+            Ok(checked) => self.record(package, checked, request.user_id).await,
             Err(error) => {
                 let reason = error.to_string();
                 queries::update_check(&self.db, package_id, utc_now(), None, Some(&reason)).await?;
@@ -149,15 +155,16 @@ impl PackageService {
         queries::update_request(&self.db, package_id, request.id, credential.as_deref()).await
     }
 
-    async fn check(&self, package: &SkillPackage) -> Result<Checked, ImportError> {
+    async fn check(&self, package: &SkillPackage, user_id: Option<Uuid>) -> Result<Checked, ImportError> {
         let token = package.credential.as_ref().map(|credential| self.secrets.open(credential)).transpose();
         let token = token.map_err(|_| {
             ImportError::Refused("The stored GitHub token could not be opened. Replace it and try again.")
         })?;
+        let waiting = package.installs_for(user_id) && package.available_revision.is_some();
 
         let head = self.source.head(&package.repository, token.as_deref(), package.releases_only).await?;
 
-        if package.has_seen(&head) {
+        if !waiting && package.has_seen(&head) {
             return Ok(Checked { revision: head.revision, update: None });
         }
 
@@ -178,19 +185,34 @@ impl PackageService {
         Ok(Checked { revision: head.revision, update: (!is_installed).then_some(imported) })
     }
 
-    async fn record(&self, package: SkillPackage, checked: Checked) -> Result {
+    async fn record(&self, package: SkillPackage, checked: Checked, user_id: Option<Uuid>) -> Result {
         let Checked { revision, update } = checked;
         queries::update_check(&self.db, package.id, utc_now(), Some(&revision), None).await?;
 
         let (revision, version) = match update {
-            Some(imported) => {
+            Some(imported) if package.installs_for(user_id) => {
                 self.replace(package.id, &revision, &imported).await?;
                 (revision, imported.version)
             }
-            None => (package.revision.unwrap_or(revision), package.version),
+            Some(imported) => return self.offer(package.id, revision, imported.version).await,
+            None => {
+                if package.available_revision.as_ref() != Some(&revision) {
+                    queries::update_available(&self.db, package.id, None, None).await?;
+                }
+
+                (package.revision.unwrap_or(revision), package.version)
+            }
         };
 
         self.events.emit(PackageRefreshed { package_id: package.id, revision, version }).await?;
+        Ok(())
+    }
+
+    async fn offer(&self, package_id: Uuid, revision: String, version: Option<String>) -> Result {
+        queries::update_available(&self.db, package_id, Some(&revision), version.as_deref()).await?;
+
+        let key = format!("{}:{package_id}:{revision}", PackageUpdateFound::NAME);
+        self.events.emit(PackageUpdateFound { package_id, revision, version }.keyed(key)).await?;
         Ok(())
     }
 
@@ -211,4 +233,64 @@ impl PackageService {
 fn is_taken(error: &Error) -> bool {
     let database = error.find::<sqlx::Error>().and_then(sqlx::Error::as_database_error);
     database.is_some_and(|error| error.is_unique_violation())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use serde_json::json;
+    use tanuki_testing::{Database, Shutdown, scope, start};
+
+    use super::*;
+    use crate::SkillPackages;
+    use crate::archive::ImportedSkill;
+
+    fn check(revision: &str, content: &str) -> Checked {
+        let skill = ImportedSkill {
+            name: "greet".parse().unwrap(),
+            description: "Greets people".to_owned(),
+            files: BTreeMap::from([("SKILL.md".to_owned(), content.into())]),
+        };
+        let update = ImportedPackage {
+            name: "manners".to_owned(),
+            version: Some(revision.to_owned()),
+            skills: vec![skill],
+            skipped: 0,
+        };
+        Checked { revision: revision.to_owned(), update: Some(update) }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_newer_revision_waits_for_an_admin() {
+        let database = Database::create().await;
+        let running = start(&database.url, |tanuki| tanuki.plugin(SkillPackages)).await;
+        let scope = scope(&running);
+        let packages = scope.get::<PackageService>().await.unwrap();
+        let db = scope.db();
+        let draft = serde_json::from_value(json!({ "repository": "acme/skills" })).unwrap();
+        let id = queries::create_package(db, &draft, None).await.unwrap().unwrap();
+        let admin = Some(Uuid::now_v7());
+
+        for (user_id, revision, installed, available) in [
+            (admin, "1", "1", None),
+            (None, "2", "1", Some("2")),
+            (None, "3", "1", Some("3")),
+            (admin, "3", "3", None),
+        ] {
+            let package = queries::find_package(db, id).await.unwrap().unwrap();
+            packages.record(package, check(revision, revision), user_id).await.unwrap();
+
+            let package = queries::find_package(db, id).await.unwrap().unwrap();
+            assert_eq!(package.revision.as_deref(), Some(installed));
+            assert_eq!(package.available_revision.as_deref(), available);
+
+            let key = format!("{}:{id}:{revision}", PackageUpdateFound::NAME);
+            let found = running.log().find(db, &key).await.unwrap();
+            assert_eq!(found.is_some(), revision != "1");
+        }
+
+        drop((packages, scope));
+        running.stop(Shutdown::Drained).await;
+    }
 }

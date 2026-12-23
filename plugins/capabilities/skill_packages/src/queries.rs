@@ -11,8 +11,8 @@ pub async fn list_packages(db: &Db) -> Result<Vec<SkillPackage>> {
     Ok(query.fetch_all(db).await?)
 }
 
-pub async fn list_package_ids_for_update(db: &Db) -> Result<Vec<Uuid>> {
-    let query = query_scalar!("SELECT id FROM skill_packages ORDER BY id FOR UPDATE");
+pub async fn list_packages_for_update(db: &Db) -> Result<Vec<SkillPackage>> {
+    let query = query_as!(SkillPackage, "SELECT * FROM skill_packages ORDER BY id FOR UPDATE");
     Ok(query.fetch_all(db).await?)
 }
 
@@ -80,12 +80,31 @@ pub async fn update_check(
 
 pub async fn update_package(db: &Db, package_id: Uuid, revision: &str, imported: &ImportedPackage) -> Result {
     let query = query!(
-        "UPDATE skill_packages SET revision = $2, name = $3, version = $4, skipped = $5 WHERE id = $1",
+        "UPDATE skill_packages
+        SET revision = $2, name = $3, version = $4, skipped = $5,
+            available_revision = NULL, available_version = NULL
+        WHERE id = $1",
         package_id,
         revision,
         imported.name,
         imported.version,
         i32::try_from(imported.skipped).unwrap_or(i32::MAX)
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_available(
+    db: &Db,
+    package_id: Uuid,
+    revision: Option<&str>,
+    version: Option<&str>,
+) -> Result {
+    let query = query!(
+        "UPDATE skill_packages SET available_revision = $2, available_version = $3 WHERE id = $1",
+        package_id,
+        revision,
+        version
     );
     query.execute(db).await?;
     Ok(())

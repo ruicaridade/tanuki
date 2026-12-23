@@ -13,6 +13,13 @@ pub struct PackageRefreshed {
     pub version: Option<String>,
 }
 
+#[event("skill_packages.update.found")]
+pub struct PackageUpdateFound {
+    pub package_id: Uuid,
+    pub revision: String,
+    pub version: Option<String>,
+}
+
 #[event("skill_packages.refresh.failed")]
 pub struct PackageRefreshFailed {
     pub package_id: Uuid,

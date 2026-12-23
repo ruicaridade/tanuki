@@ -145,6 +145,28 @@
             "name": "skipped"
           }
         }
+      },
+      {
+        "ordinal": 13,
+        "name": "available_revision",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "available_revision"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "available_version",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "available_version"
+          }
+        }
       }
     ],
     "parameters": {
@@ -165,7 +187,9 @@
       true,
       true,
       true,
-      false
+      false,
+      true,
+      true
     ]
   },
   "hash": "34d37f8cf5fc83cfd3927dc527f65b47c1dbf405d81ddb927f85ed617098b85e"

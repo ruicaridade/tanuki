@@ -17,6 +17,8 @@ export type SkillPackage = {
   name: string | null
   version: string | null
   revision: string | null
+  available_revision: string | null
+  available_version: string | null
   checked_at: string | null
   refreshing: boolean
   error: string | null

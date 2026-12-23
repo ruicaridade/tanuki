@@ -59,6 +59,8 @@ pub struct PackageDetail {
     pub name: Option<String>,
     pub version: Option<String>,
     pub revision: Option<String>,
+    pub available_revision: Option<String>,
+    pub available_version: Option<String>,
     pub refreshing: bool,
     pub checked_at: Option<DateTime<Utc>>,
     pub error: Option<String>,
