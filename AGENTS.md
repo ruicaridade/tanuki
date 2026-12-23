@@ -92,6 +92,18 @@ Skill paths are relative to the repository root.
 - Tools default to `external_write = true`. Use `context.operation_id` where a provider accepts a client ID. Mark a read or a purely transactional tool with `external_write = false` on the block or the method. Its database changes and result then commit together.
 - `crates/core/src/mcp/toolbox.rs` binds tools and checks participant access. Workers reach bound tools through an execution-scoped MCP endpoint. Core checks access on every invocation. Mark a tool that hands out power `confirm`, so each call waits until someone who took part in the turn, or an owner, confirms it. A tool with a `grant` reaches only the built-in bots that `crates/core/src/builtins.rs` gives it, as bot building reaches only `geppetto`.
 
+## Security
+
+Core faces the internet, and bots read text that anyone may have written.
+
+- Every route takes the caller as a parameter (`CurrentUser`, `AdminUser`, `UsableBot`, `OwnedBot`, a worker's credential or a verified signature). One that is open to everyone returns nothing worth reading. Answer the same for a thing that is hidden and one that doesn't exist.
+- Bound whatever a caller controls: body size, time, rows, connections, memory and money. Hold no database connection while a caller sends its body; `Json<T>` in `tanuki::http` sees to that.
+- A model's request carries no authority of its own. Check the people behind the turn, and fail closed when there are none.
+- Decide who sees a conversation when it is read. A channel can turn private after a message was stored.
+- Send credentials only to the address they belong to, and only over HTTPS or loopback. Check an address that someone else chose with `protocol::is_public_page`, or `is_public_address` once it is resolved, and check redirects too.
+- A bot's commands and files stay behind `within` in `crates/worker/src/boundary.rs`. Checking a path and then opening it isn't enough.
+- `make audit` checks dependencies. Pin actions to a commit and downloads to a checksum.
+
 ## Health probes
 
 - `/livez` checks nothing but the process. `/readyz` checks only infrastructure the service owns, never AgentCore or model providers. `/startupz` also checks that the database has every migration.
