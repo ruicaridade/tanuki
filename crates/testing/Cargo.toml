@@ -18,7 +18,6 @@ thiserror.workspace = true
 tokio.workspace = true
 tower.workspace = true
 url.workspace = true
-uuid.workspace = true
 
 [dev-dependencies]
 garde.workspace = true

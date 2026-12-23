@@ -26,7 +26,6 @@ use tokio::net::TcpListener;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::normalize_path::NormalizePath;
 use utoipa::openapi::Info;
-use utoipa_redoc::{Redoc, Servable};
 use utoipa_swagger_ui::SwaggerUi;
 use uuid::Uuid;
 
@@ -225,7 +224,6 @@ fn router(context: &Arc<Context>) -> Router {
         .layer(DefaultBodyLimit::max(BODY_LIMIT));
 
     Router::new()
-        .merge(Redoc::with_url("/redoc", api.clone()))
         .merge(SwaggerUi::new("/docs").url("/openapi.json", api))
         .fallback_service(NormalizePath::trim_trailing_slash(router))
         .layer(CatchPanicLayer::custom(answer_panic))

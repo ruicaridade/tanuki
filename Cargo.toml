@@ -49,11 +49,10 @@ aws-sdk-bedrockagentcore = { version = "1", default-features = false, features =
 aws-sdk-bedrockagentcorecontrol = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-bedrockruntime = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
-aws-sdk-sts = "1"
 aws-sigv4 = "1"
 aws-smithy-eventstream = "0.61"
 aws-smithy-types = "1"
-axum = { version = "0.8", features = ["macros", "multipart"] }
+axum = { version = "0.8", features = ["macros"] }
 backon = "1"
 base64 = "0.22"
 bytes = "1"
@@ -68,12 +67,11 @@ envy = "0.4"
 fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
 flate2 = "1"
 futures = "0.3"
-garde = { version = "0.23", features = ["derive", "email", "regex", "url"] }
+garde = { version = "0.23", features = ["derive", "regex"] }
 genai-prices = "0.4"
 hex = "0.4"
 hmac = "0.13"
 htmd = "0.8"
-http = "1"
 http-body-util = "0.1"
 hyper-rustls = { version = "0.27", default-features = false, features = ["aws-lc-rs", "http1", "http2", "rustls-native-certs", "tls12"] }
 hyper-util = { version = "0.1", features = ["client-legacy", "http1", "http2", "tokio"] }
@@ -87,7 +85,7 @@ jsonschema = { version = "0.63", default-features = false }
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 memchr = "2"
 mime_guess = "2"
-minijinja = { version = "3", features = ["json", "serde"] }
+minijinja = { version = "3", features = ["serde"] }
 moka = { version = "0.12", features = ["future"] }
 octocrab = { version = "0.55", default-features = false, features = ["jwt-aws-lc-rs", "reqwest"] }
 opentelemetry = "0.33"
@@ -100,7 +98,7 @@ quick-xml = "0.43"
 rand = "0.10"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 regex = "1"
-reqwest = { version = "0.13", default-features = false, features = ["http2", "json", "multipart", "query", "form", "rustls", "stream"] }
+reqwest = { version = "0.13", default-features = false, features = ["http2", "json", "query", "form", "rustls", "stream"] }
 resvg = { version = "0.51", default-features = false }
 rig-agent = { version = "0.47", default-features = false }
 rig-bedrock = "0.47"
@@ -110,7 +108,7 @@ rig-rmcp = "0.47"
 rig-tools = "0.47"
 rmcp = { version = "3.9", default-features = false }
 roxmltree = "0.21"
-rusqlite = { version = "0.39", features = ["bundled", "chrono", "functions", "hooks", "limits", "uuid"] }
+rusqlite = { version = "0.39", features = ["bundled", "functions", "hooks", "limits"] }
 rust-embed = "8"
 rust_decimal = { version = "1", features = ["serde-with-str"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
@@ -130,7 +128,7 @@ subtle = "2"
 tempfile = "3"
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
-tokio-util = { version = "0.7", features = ["full"] }
+tokio-util = { version = "0.7", features = ["codec", "rt"] }
 tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["catch-panic", "normalize-path", "trace"] }
 tracing = "0.1"
@@ -140,7 +138,6 @@ unicode-normalization = "0.1"
 url = { version = "2", features = ["serde"] }
 utoipa = { version = "6", features = ["axum_extras", "chrono", "decimal", "indexmap", "uuid"] }
 utoipa-axum = "0.3"
-utoipa-redoc = { version = "7", features = ["axum"] }
 utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 uuid = { version = "1", features = ["serde", "v4", "v7"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }

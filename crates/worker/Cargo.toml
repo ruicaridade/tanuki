@@ -45,7 +45,6 @@ futures.workspace = true
 genai-prices = { workspace = true, optional = true }
 hex.workspace = true
 htmd = { workspace = true, optional = true }
-http.workspace = true
 ignore = { workspace = true, optional = true }
 ip_network = { workspace = true, optional = true }
 regex = { workspace = true, optional = true }

@@ -16,7 +16,6 @@ aws-sigv4.workspace = true
 garde.workspace = true
 include_dir.workspace = true
 playwright-rs.workspace = true
-schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

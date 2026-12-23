@@ -839,7 +839,6 @@ dependencies = [
  "matchit",
  "memchr",
  "mime",
- "multer",
  "percent-encoding",
  "pin-project-lite",
  "serde_core",
@@ -2274,7 +2273,6 @@ dependencies = [
  "once_cell",
  "regex",
  "smallvec",
- "url",
 ]
 
 [[package]]
@@ -2418,12 +2416,6 @@ name = "hashbrown"
 version = "0.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8a9ee70c43aaf417c914396645a0fa852624801b24ebb7ae78fe8272889ac888"
-
-[[package]]
-name = "hashbrown"
-version = "0.15.5"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9229cfe53dfd69f0609a49f65461bd93001ea1ef889cd5529dd176593f5338a1"
 
 [[package]]
 name = "hashbrown"
@@ -3467,23 +3459,6 @@ checksum = "c43bc72de2af4ccf9054523f29f90a5d5358c7fa55b10cbed92de2208ba71191"
 dependencies = [
  "num-traits",
  "pxfm",
-]
-
-[[package]]
-name = "multer"
-version = "3.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "83e87776546dc87511aa5ee218730c92b666d7264ab6ed41f9d215af9cd5224b"
-dependencies = [
- "bytes",
- "encoding_rs",
- "futures-util",
- "http",
- "httparse",
- "memchr",
- "mime",
- "spin 0.9.9",
- "version_check",
 ]
 
 [[package]]
@@ -4598,7 +4573,6 @@ dependencies = [
  "hyper-util",
  "js-sys",
  "log",
- "mime_guess",
  "percent-encoding",
  "pin-project-lite",
  "quinn",
@@ -4886,14 +4860,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a0d2b0146dd9661bf67bb107c0bb2a55064d556eeb3fc314151b957f313bcd4e"
 dependencies = [
  "bitflags",
- "chrono",
  "fallible-iterator",
  "fallible-streaming-iterator",
  "hashlink",
  "libsqlite3-sys",
  "smallvec",
  "sqlite-wasm-rs",
- "uuid",
 ]
 
 [[package]]
@@ -6069,7 +6041,6 @@ dependencies = [
  "tanuki-protocol",
  "thiserror",
  "tokio",
- "tokio-util",
  "tracing",
  "tracing-opentelemetry",
  "url",
@@ -6119,7 +6090,6 @@ dependencies = [
  "garde",
  "include_dir",
  "playwright-rs",
- "schemars 1.2.3",
  "serde",
  "serde_json",
  "sqlx",
@@ -6202,18 +6172,14 @@ dependencies = [
  "strum 0.28.0",
  "subtle",
  "tanuki",
- "tanuki-protocol",
  "tanuki-testing",
  "thiserror",
  "tokio",
- "tokio-util",
  "tower-http 0.7.1",
  "tracing-opentelemetry",
  "tracing-subscriber",
  "url",
  "utoipa",
- "utoipa-axum",
- "utoipa-redoc",
  "utoipa-swagger-ui",
  "uuid",
  "zip",
@@ -6354,7 +6320,6 @@ dependencies = [
  "jsonschema",
  "regex",
  "rust_decimal",
- "schemars 1.2.3",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -6588,7 +6553,6 @@ dependencies = [
  "tower",
  "url",
  "utoipa",
- "uuid",
 ]
 
 [[package]]
@@ -6609,7 +6573,6 @@ dependencies = [
  "genai-prices",
  "hex",
  "htmd",
- "http",
  "ignore",
  "ip_network",
  "regex",
@@ -6645,7 +6608,6 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "chrono",
- "futures",
  "garde",
  "hex",
  "hmac 0.13.0",
@@ -6886,13 +6848,10 @@ checksum = "e464cf451ba96ebfc6f9b6542f17ee8b8956e33f1e40d9690624e59d7a7f8a4b"
 dependencies = [
  "bytes",
  "futures-core",
- "futures-io",
  "futures-sink",
  "futures-util",
- "hashbrown 0.15.5",
  "libc",
  "pin-project-lite",
- "slab",
  "tokio",
 ]
 
@@ -7334,18 +7293,6 @@ dependencies = [
  "regex",
  "syn 3.0.10",
  "uuid",
-]
-
-[[package]]
-name = "utoipa-redoc"
-version = "7.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "eab923f05c427c0d0729f292d84a74e1c7b34bb97463448fec1492cc4a9e7262"
-dependencies = [
- "axum",
- "serde",
- "serde_json",
- "utoipa",
 ]
 
 [[package]]

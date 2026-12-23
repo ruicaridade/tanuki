@@ -45,7 +45,6 @@ strum.workspace = true
 tanuki-macros.workspace = true
 tanuki-protocol.workspace = true
 thiserror.workspace = true
-tokio-util.workspace = true
 tokio.workspace = true
 tracing-opentelemetry.workspace = true
 tracing.workspace = true
