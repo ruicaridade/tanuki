@@ -1,10 +1,10 @@
 # Dashboard
 
-Register `DashboardPlugin` in your application and open `/plugins/dashboard/` on your Tanuki server. The dashboard runs in the API process. Bots and Connections come with the shell. Register `ChatPlugin`, `ActivityPlugin` and `WorkflowsPlugin` separately to keep those features when upgrading. Each also works without the dashboard. Existing threads, workflow definitions and event identifiers are preserved.
+Add `dashboard` to `TANUKI_PLUGINS` and open `/plugins/dashboard/` on your Tanuki server. The dashboard runs in the API process. Bots and Connections come with the shell. Enable `chat`, `activity` and `workflows` separately. Each also works without the dashboard.
 
 ## Extend the dashboard
 
-Put a default export in `packages/core/tanuki/plugins/<category>/<plugin_name>/dashboard/index.tsx`. The directory name must match the Python plugin’s `name`. For example, a plugin named `reports` could add an admin page.
+Put a default export in `plugins/<category>/<name>/dashboard/index.tsx`. The directory name must match the plugin’s name. For example, a plugin named `reports` could add an admin page.
 
 ```tsx
 import { lazy } from 'react'
@@ -27,9 +27,9 @@ Export a React component from `Reports.tsx` as the default. It receives the work
 
 See [DashboardExtension](web/src/extensions/types.ts) for bot tabs, actions, header controls, commands and connection forms. [Workflows](../../automation/workflows/dashboard/extensions.ts) demonstrates how a feature can define its own extension points. [Google Drive](../../integrations/google_drive/dashboard/index.tsx) contributes a trigger editor and connection controls.
 
-Run `make dashboard` after adding frontend code and `make build` to distribute a wheel. For plugins maintained separately, include their dashboard directories in the source checkout at build time. The wheel ships the compiled UI. Only bundle trusted code. The shell filters contributions using the registered plugins and current user. Enforce permissions on every API route.
+Run `make dashboard` after adding frontend code, or `make build` for a release binary with the compiled UI inside. A plugin maintained separately builds its pages with [the SDK](web/sdk/README.md) and embeds them in its own crate. Only bundle trusted code. The shell filters contributions using the registered plugins and current user. Enforce permissions on every API route.
 
-Keep feature APIs on the owning Python plugin. If the private dashboard needs an alias, implement `DashboardRoutes` from `tanuki.plugin`, with a `dashboard_router()` returning an `APIRouter` with just those authenticated routes. Dashboard mounts it under `/plugins/dashboard` automatically. Existing applications can remove manual management router wiring for Slack, Google Drive and skill packages.
+Keep feature APIs on the owning plugin. If the private dashboard needs an alias, take the role `DashboardRoutes` and return just those authenticated routes from `dashboard_routes()`. The dashboard mounts them under `/plugins/dashboard`. It also forwards Core’s connection and skill file routes, so a proxy only has to expose that one path.
 
 ## Sign in
 
@@ -72,7 +72,7 @@ Uploading the same name updates only `SKILL.md`. For a skill with reference file
 
 ## Workflows
 
-Register `WorkflowsPlugin` to enable the editor and inbox. When upgrading an app that used dashboard workflows, add this plugin before starting the new version. It reuses saved graphs, subscriptions and event history. For headless use, register it on its own and see `/plugins/workflows` and `/plugins/workflows/capabilities` in the FastAPI reference.
+Enable `workflows` for the editor and inbox. For headless use, enable it on its own and see `/plugins/workflows` and `/plugins/workflows/capabilities` in the API reference.
 
 Code steps require a sandbox that enables workflow code. The editor shows its isolation, network policy and timeout. Only admins who own all participating bots can activate a workflow with code.
 
@@ -92,8 +92,8 @@ Schedules use local time in the selected time zone or a five-field cron expressi
 
 ## Development
 
-Wheels built with `make build` include the dashboard. From a source checkout, run `make setup` and `make dashboard` before starting your application. For hot reload, run `npm run --prefix packages/core/tanuki/plugins/interfaces/dashboard/web dev` alongside the API. Register the development server’s callback URL too if using single sign-on.
+The server compiles without the dashboard and answers `/plugins/dashboard/` with a 503 until it is built. Run `make setup` once and `make dashboard` before starting the server. A debug build reads the built files from disk, and a release build embeds them. For hot reload, run `npm run --prefix plugins/interfaces/dashboard/web dev` alongside the API. Register the development server’s callback URL too if using single sign-on.
 
 The UI uses React, TypeScript, Tailwind, shadcn/ui and React Flow. Open **Appearance** to switch palettes and choose light, dark or system mode. Preferences stay in this browser. To experiment with a theme, edit the shadcn variables in [theme.css](web/src/theme.css). Use [shared components](web/src/components/ui) and semantic Tailwind utilities such as `bg-card` and `text-foreground` so pages and plugins follow the active palette.
 
-The server reports registered observers, trigger fields, reply support and active bot connections. New observers get a generic filter editor. Registered non-conversation events appear automatically, except internal steps and scheduler ticks. An event class can list safe scalar fields in `trigger_fields`, including nested paths such as `issue.project`. These fields are available both as filters and as agent input. A UUID `bot_id` automatically scopes events to editors of the source bot. Events without one are admin-only. Register a dedicated trigger editor or bot tab by plugin name in [the extension registry](web/src/extensions/registry.ts). Keep data access and authorization in the owning plugin’s API. The browser loads only bundled extension code.
+The server reports registered observers, trigger fields, reply support and active bot connections. New observers get a generic filter editor. Registered non-conversation events appear automatically, except internal steps and scheduler ticks. An event can list safe scalar fields in `trigger_fields`, including nested paths such as `issue.project`. These fields are available both as filters and as agent input. A UUID `bot_id` automatically scopes events to editors of the source bot. Events without one are admin-only. Register a dedicated trigger editor or bot tab by plugin name in [the extension registry](web/src/extensions/registry.ts). Keep data access and authorization in the owning plugin’s API. The browser loads only bundled extension code.

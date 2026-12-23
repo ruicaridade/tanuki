@@ -11,6 +11,15 @@ const sdkEntries = Object.fromEntries(
   Object.values(shared).map((name) => ['sdk-' + name, 'src/sdk/' + name + '.ts']),
 )
 
+const plugins = new URL('../../../', import.meta.url)
+const pageFolders = readdirSync(plugins, { withFileTypes: true })
+  .filter((category) => category.isDirectory())
+  .flatMap((category) =>
+    readdirSync(new URL(category.name, plugins)).map((name) =>
+      fileURLToPath(new URL(category.name + '/' + name + '/dashboard/', plugins)),
+    ),
+  )
+
 export default defineConfig({
   base: '/plugins/dashboard/',
   resolve: {
@@ -18,7 +27,7 @@ export default defineConfig({
       JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')).dependencies,
     ),
     alias: [
-      { find: '@plugins', replacement: fileURLToPath(new URL('../../../', import.meta.url)) },
+      { find: '@plugins', replacement: fileURLToPath(plugins) },
       { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
     ],
   },
@@ -82,14 +91,7 @@ export default defineConfig({
   },
   server: {
     fs: {
-      allow: [
-        fileURLToPath(new URL('.', import.meta.url)),
-        ...readdirSync(new URL('../../../', import.meta.url), { withFileTypes: true })
-          .filter((entry) => entry.isDirectory())
-          .map((entry) =>
-            fileURLToPath(new URL('../../' + entry.name + '/dashboard/', import.meta.url)),
-          ),
-      ],
+      allow: [fileURLToPath(new URL('.', import.meta.url)), ...pageFolders],
     },
     proxy: {
       '^/(bots|users|plugins/(?!dashboard/)|plugins/dashboard/(?!assets/|@|src/|node_modules/|$))':

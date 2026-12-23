@@ -93,6 +93,12 @@ impl ModelCatalog {
         &self.entries
     }
 
+    pub fn listed(&self) -> impl Iterator<Item = &CatalogEntry> {
+        self.entries
+            .iter()
+            .filter(|entry| !entry.choice.deprecated || entry.model_id == self.default_model_id)
+    }
+
     pub fn find(&self, model_id: &str) -> Option<&CatalogEntry> {
         self.entries.iter().find(|entry| entry.model_id == model_id)
     }

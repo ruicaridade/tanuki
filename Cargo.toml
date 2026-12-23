@@ -18,6 +18,7 @@ module_inception = "allow"
 [workspace.dependencies]
 tanuki = { path = "crates/tanuki" }
 tanuki-core = { path = "crates/core" }
+tanuki-dashboard = { path = "plugins/interfaces/dashboard" }
 tanuki-macros = { path = "crates/macros" }
 tanuki-memory = { path = "plugins/capabilities/memory" }
 tanuki-protocol = { path = "crates/protocol" }
@@ -50,8 +51,10 @@ htmd = "0.8"
 http = "1"
 http-body-util = "0.1"
 include_dir = "0.7"
+indexmap = { version = "2", features = ["serde"] }
 inventory = "0.3"
 jsonwebtoken = "12"
+mime_guess = "2"
 minijinja = { version = "3", features = ["json", "serde"] }
 moka = { version = "0.12", features = ["future"] }
 octocrab = "0.55"
@@ -67,7 +70,7 @@ rmcp = { version = "3", default-features = false }
 rusqlite = { version = "0.39", features = ["bundled", "chrono", "hooks", "limits", "uuid"] }
 rust-embed = "8"
 rust_decimal = { version = "1", features = ["serde-with-str"] }
-schemars = { version = "1.2", features = ["chrono04", "uuid1", "rust_decimal1"] }
+schemars = { version = "1.2", features = ["chrono04", "indexmap2", "uuid1", "rust_decimal1"] }
 secrecy = { version = "0.10", features = ["serde"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
@@ -81,11 +84,12 @@ subtle = "2"
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["full"] }
+tower = { version = "0.5", features = ["util"] }
 tower-http = { version = "0.7", features = ["catch-panic", "trace"] }
 tracing = "0.1"
 tracing-opentelemetry = "0.34"
 url = { version = "2", features = ["serde"] }
-utoipa = { version = "6", features = ["axum_extras", "chrono", "decimal", "uuid"] }
+utoipa = { version = "6", features = ["axum_extras", "chrono", "decimal", "indexmap", "uuid"] }
 utoipa-axum = "0.3"
 uuid = { version = "1", features = ["serde", "v4", "v7"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
