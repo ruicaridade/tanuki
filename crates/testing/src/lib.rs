@@ -6,7 +6,9 @@ use tanuki::clock::utc_now;
 use tanuki::prelude::*;
 use tanuki::settings::Settings;
 use tanuki::tool::Participants;
-use tanuki_core::{Running, Tanuki};
+
+pub use tanuki_core::engine::Shutdown;
+pub use tanuki_core::{Running, Tanuki};
 
 pub struct Database {
     pub url: String,

@@ -34,6 +34,7 @@ pub use roles::{
 pub use tanuki_macros::plugin;
 pub use workflow::{ActionInfo, WorkflowAction, WorkflowDestination};
 
+pub use crate::hooks::HookSource;
 pub use crate::skills::SkillDirectory;
 pub use crate::turn::PluginTurn;
 

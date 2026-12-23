@@ -1,10 +1,12 @@
 use chrono::{DateTime, Utc};
-use sqlx::query_as;
+use sqlx::types::Json;
+use sqlx::{query, query_as};
 use uuid::Uuid;
 
 use crate::db::Db;
 use crate::error::Result;
 use crate::models::Subscription;
+use crate::schema::conversation::Conversation;
 
 pub async fn find_subscription(db: &Db, subscription_id: Uuid) -> Result<Option<Subscription>> {
     let query = query_as!(
@@ -49,4 +51,10 @@ pub async fn list_active_subscriptions(
         bot_id
     );
     Ok(query.fetch_all(db).await?)
+}
+
+pub async fn update_subscription_home(db: &Db, subscription_id: Uuid, home: &Conversation) -> Result {
+    let query = query!("UPDATE subscriptions SET home = $2 WHERE id = $1", subscription_id, Json(home) as _);
+    query.execute(db).await?;
+    Ok(())
 }

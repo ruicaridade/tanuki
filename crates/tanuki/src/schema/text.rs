@@ -100,6 +100,12 @@ macro_rules! text {
             }
         }
 
+        impl $crate::garde::error::PathComponentKind for $name {
+            fn component_kind() -> $crate::garde::error::Kind {
+                $crate::garde::error::Kind::Key
+            }
+        }
+
         impl $crate::schemars::JsonSchema for $name {
             fn inline_schema() -> bool {
                 true

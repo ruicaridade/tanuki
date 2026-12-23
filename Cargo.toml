@@ -34,6 +34,7 @@ tanuki-sentry = { path = "plugins/integrations/sentry" }
 tanuki-skill-packages = { path = "plugins/capabilities/skill_packages" }
 tanuki-slack = { path = "plugins/integrations/slack" }
 tanuki-testing = { path = "crates/testing" }
+tanuki-workflows = { path = "plugins/automation/workflows" }
 
 async-trait = "0.1"
 aws-config = { version = "1", default-features = false, features = ["behavior-version-latest", "credentials-process", "default-https-client", "rt-tokio", "sso"] }
@@ -84,6 +85,7 @@ parse_link_header = "0.4"
 pdf_oxide = { version = "0.3", default-features = false }
 quick-xml = "0.43"
 rand = "0.10"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 regex = "1"
 reqwest = { version = "0.13", default-features = false, features = ["http2", "json", "multipart", "query", "form", "rustls", "stream"] }
 resvg = { version = "0.51", default-features = false }

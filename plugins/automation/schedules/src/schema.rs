@@ -1,8 +1,8 @@
-use chrono::{DateTime, FixedOffset, NaiveDateTime, Utc};
+use chrono::{DateTime, FixedOffset, Utc};
 use chrono_tz::Tz;
 use serde::{Deserialize, Deserializer, Serializer, de};
 use serde_json::{Map, Value};
-use tanuki::clock::iso_format;
+use tanuki::clock::{iso_format, read_moment};
 use tanuki::prelude::*;
 use tanuki::schema::parse;
 use tanuki::schema::subscription::{
@@ -139,20 +139,6 @@ fn replaces(
 
         Ok(())
     }
-}
-
-fn read_moment<'de, D: Deserializer<'de>>(source: D) -> Result<Option<DateTime<FixedOffset>>, D::Error> {
-    let Some(text) = Option::<String>::deserialize(source)? else {
-        return Ok(None);
-    };
-    let to_the_minute = || DateTime::parse_from_str(&text, "%Y-%m-%dT%H:%M%#z");
-
-    text.parse().or_else(|_| to_the_minute()).map(Some).map_err(|_| {
-        de::Error::custom(match text.parse::<NaiveDateTime>() {
-            Ok(_) => "Input should have timezone info",
-            Err(_) => "Input should be a valid datetime",
-        })
-    })
 }
 
 fn read_timezone<'de, D: Deserializer<'de>>(source: D) -> Result<Tz, D::Error> {
