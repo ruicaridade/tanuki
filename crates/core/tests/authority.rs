@@ -455,6 +455,13 @@ async fn an_owner_sees_and_denies_the_tools_tanuki_brings() {
     );
     assert_eq!(find("list_connections")["confirm"], false);
 
+    for tool in ["update_bot", "update_config"] {
+        assert_eq!(find(tool)["confirm"], true, "{tool}");
+    }
+
+    let widened = call("update_profile", json!({ "config": { "builtin_tools": ["shell"] } }), "call-1");
+    assert!(office.outcome("clerk", ADMIN, &widened).await.contains(r#""isError":true"#));
+
     let list = call("list_connections", json!({}), "call-1");
     assert!(office.outcome("geppetto", ADMIN, &list).await.contains(r#""isError":false"#));
     assert!(office.outcome("geppetto", GUEST, &list).await.contains(r#""isError":true"#));

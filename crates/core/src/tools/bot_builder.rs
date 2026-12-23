@@ -97,7 +97,8 @@ impl BotBuilderTool {
 
     #[tool(
         "Change an existing bot, named in 'bot'. Omit fields that stay the same; a config you send \
-        replaces the whole config."
+        replaces the whole config. A person confirms each call in Tanuki before it happens.",
+        confirm
     )]
     async fn update_bot(&self, context: &ToolContext, update: BotBuilderUpdate) -> Result<BotDetail> {
         let bot = self.require(context, &update.bot, BotAccessLevel::Edit).await?;

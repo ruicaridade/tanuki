@@ -135,8 +135,6 @@ pub struct BotProfilePatch {
     #[serde(default)]
     pub description: Option<BotDescription>,
     #[serde(default)]
-    pub config: Option<BotConfig>,
-    #[serde(default)]
     pub avatar: Option<BotAvatar>,
 }
 
@@ -167,7 +165,6 @@ impl From<BotProfilePatch> for BotPatch {
             name: profile.name,
             display_name: profile.display_name,
             description: profile.description,
-            config: profile.config,
             avatar: profile.avatar,
             ..Self::default()
         }

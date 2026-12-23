@@ -140,6 +140,11 @@ async fn list(
                 continue;
             }
 
+            if definitions.iter().any(|known: &McpDefinition| known.name == name) {
+                warn!(tool = name, "skipped an MCP tool because its server lists it twice");
+                continue;
+            }
+
             let description = [Some(permission.description.as_str()), tool.description.as_deref()]
                 .into_iter()
                 .flatten()
@@ -248,4 +253,44 @@ fn client(server: &McpServer, token: Option<&SecretString>) -> Result<Client> {
 
 async fn limited<T>(limit: Duration, work: impl Future<Output = Result<T>>) -> Result<T> {
     timeout(limit, work).await.unwrap_or_else(|_| Err(UpstreamError::Timeout.into()))
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::Json;
+    use axum::Router;
+    use axum::http::StatusCode;
+    use axum::response::{IntoResponse, Response};
+    use axum::routing::post;
+    use serde_json::json;
+    use tokio::net::TcpListener;
+
+    use super::*;
+
+    async fn answer(Json(request): Json<Value>) -> Response {
+        let tool = json!({ "name": "search", "inputSchema": { "type": "object" } });
+        let result = match request["method"].as_str() {
+            Some("initialize") => json!({
+                "protocolVersion": request["params"]["protocolVersion"],
+                "capabilities": { "tools": {} },
+                "serverInfo": { "name": "library", "version": "1" },
+            }),
+            Some("tools/list") => json!({ "tools": [tool, tool] }),
+            _ => return StatusCode::ACCEPTED.into_response(),
+        };
+        Json(json!({ "jsonrpc": "2.0", "id": request["id"], "result": result })).into_response()
+    }
+
+    #[tokio::test]
+    async fn a_tool_that_a_server_lists_twice_is_offered_once() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/mcp", listener.local_addr().unwrap());
+        let served = axum::serve(listener, Router::new().route("/mcp", post(answer)));
+        let _serving = tokio::spawn(served.into_future());
+        let permission = ToolPermission::upstream("library", "search", "Search");
+
+        let found = discover(&McpServer::new(url, "library"), &[&permission]).await;
+
+        assert_eq!(found.iter().map(|tool| &*tool.name).collect::<Vec<_>>(), ["library_search"]);
+    }
 }
