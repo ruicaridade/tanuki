@@ -1,0 +1,36 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT bot_id, array_agg(plugin ORDER BY plugin) AS \"plugins!\" FROM bot_connections\n        WHERE bot_id = ANY($1) AND plugin = ANY($2)\n        GROUP BY bot_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_connections",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "plugins!",
+        "type_info": "VarcharArray",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "ee97a84ca462ee4b64269db5eea157187a2c3e180ef882caff4f506a061f9544"
+}

@@ -1,0 +1,18 @@
+mod comments;
+mod connection;
+mod files;
+mod word;
+
+use tanuki::schema::text::text;
+
+pub use comments::*;
+pub use connection::*;
+pub use files::*;
+pub use word::*;
+
+const ID: &str = "A Google Drive file, folder or shared drive id, as in its URL";
+
+text!(pub GoogleId(1..=200) matching r"^[A-Za-z0-9_-]{1,200}$");
+text!(pub GoogleEmail(3..=320) matching r"^[^@\s]{1,64}@[^@\s]{1,255}$");
+text!(pub FileName(1..=200));
+text!(pub WorkspacePath(1..=500));

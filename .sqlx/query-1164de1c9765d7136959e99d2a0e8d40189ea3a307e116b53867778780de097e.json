@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE slack_apps SET install_id = gen_random_uuid()\n        WHERE id = $1 AND install_id = $2 AND status <> 'AWAITING_DELETION'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1164de1c9765d7136959e99d2a0e8d40189ea3a307e116b53867778780de097e"
+}

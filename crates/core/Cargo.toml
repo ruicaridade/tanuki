@@ -1,0 +1,54 @@
+[package]
+name = "tanuki-core"
+description = "The Tanuki application: events, turns, access and delivery"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+dbos.workspace = true
+futures.workspace = true
+garde.workspace = true
+hex.workspace = true
+hyper-util.workspace = true
+hyper.workspace = true
+include_dir.workspace = true
+opentelemetry-otlp.workspace = true
+opentelemetry.workspace = true
+opentelemetry_sdk.workspace = true
+reqwest.workspace = true
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
+rust_decimal.workspace = true
+schemars.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+strum.workspace = true
+subtle.workspace = true
+tanuki.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tracing-opentelemetry.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+utoipa-swagger-ui.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+zip.workspace = true
+
+[dev-dependencies]
+tanuki-testing.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+tower.workspace = true

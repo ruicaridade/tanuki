@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO slack_turn_messages\n            (id, team_id, channel_id, ts, bot_id, initiator_user_id, reply_to_request_id, created_at)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, now())\n        ON CONFLICT (team_id, channel_id, ts) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a02f575ef78b7c8098523413aad87b6a31c1f856edaff4d1dc72c61dde46e790"
+}

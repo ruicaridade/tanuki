@@ -1,0 +1,18 @@
+[package]
+name = "tanuki-cloudflare-access"
+description = "Signs people in through Cloudflare Access"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+garde.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tanuki.workspace = true
+thiserror.workspace = true

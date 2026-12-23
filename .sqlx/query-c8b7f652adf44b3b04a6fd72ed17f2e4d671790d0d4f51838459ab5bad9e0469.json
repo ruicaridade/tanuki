@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT level AS \"level: BotAccessLevel\" FROM bot_grants WHERE bot_id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "level: BotAccessLevel",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bot_grants",
+            "name": "level"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c8b7f652adf44b3b04a6fd72ed17f2e4d671790d0d4f51838459ab5bad9e0469"
+}

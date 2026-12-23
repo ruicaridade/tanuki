@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT event_id, hook, correlation_id, queue, partition, operation_id, failure_id\n        FROM event_reactions WHERE failure_id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "event_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "event_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "hook",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "hook"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "correlation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "correlation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "queue",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "queue"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "partition",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "partition"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "operation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "operation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "failure_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "failure_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "7540028347d7439d04e5c4bcfb563a8c127eca9b511f4d10a73f79b36fae72c8"
+}

@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT skills.name AS skill, files.path, files.content\n        FROM bot_skills AS skills JOIN bot_skill_files AS files ON files.skill_id = skills.id\n        WHERE skills.bot_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "skill",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bot_skills",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "path",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bot_skill_files",
+            "name": "path"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "content",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "bot_skill_files",
+            "name": "content"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a266d4da287f5414baa9bea3dcf8e57a9e9f5ca947f0b69f04b287352f07b3e3"
+}

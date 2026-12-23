@@ -1,0 +1,80 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT reaction.message_id, reaction.actor_id, reaction.emoji, reaction.added,\n            reaction.occurred_at\n        FROM memory_reactions AS reaction\n        JOIN memory_messages AS message ON message.id = reaction.message_id\n        WHERE message.bot_id = $1 AND message.memory_actor_id = ANY($2)\n            AND ($3::text IS NULL OR message.session_id = $3)\n            AND ($4::timestamptz IS NULL OR message.created_at >= $4)\n            AND ($5::timestamptz IS NULL OR message.created_at < $5)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "memory_reactions",
+            "name": "message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "actor_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "memory_reactions",
+            "name": "actor_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "emoji",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "memory_reactions",
+            "name": "emoji"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "added",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "memory_reactions",
+            "name": "added"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "occurred_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "memory_reactions",
+            "name": "occurred_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Text",
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "d0b72fe8cad6b02cf8fd3fe997a91df9ec179f7bf462ffb0202aa55dc92c3699"
+}

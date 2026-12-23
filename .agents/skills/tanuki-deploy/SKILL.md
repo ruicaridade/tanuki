@@ -9,18 +9,18 @@ Identify the host, target revision and requested outcome. For a plan, describe h
 
 ## Derive the runtime requirements
 
-- Follow the consuming application’s launch command to its `Tanuki` instance and plugin registrations. Verify the installed Tanuki revision and plugin extras against the framework’s `packages/core/pyproject.toml`. For source builds, check the framework’s `Makefile` for required assets.
-- Read `packages/core/tanuki/lib/settings.py` and the settings loaded by each registered plugin. Separate startup requirements from credentials needed only for specific features. Trace `SecretSeal` construction in `packages/core/tanuki/lib/dependencies.py` to identify the key that must survive replacement.
-- Trace Core startup and shutdown through the application lifespan and `packages/core/tanuki/lib/engine/execution.py`. Check how many processes the host starts and whether old and new workers overlap during a rollout.
+- Follow the consuming application's launch command to its binary. Check which plugins it links, which of them `TANUKI_PLUGINS` enables and which revision of the `tanuki-core` crate it builds. The default binary is `crates/server`, with one Cargo feature per plugin. For source builds, check the `Makefile` for the dashboard assets the binary embeds.
+- Read `crates/tanuki/src/settings.rs` and the settings each enabled plugin reads in `load` and `start`. Separate startup requirements from credentials needed only for specific features. `TANUKI_SECRET_KEY` seals stored credentials, as `crates/tanuki/src/secrets.rs` shows, and must survive replacement.
+- Trace Core's startup and shutdown through `crates/core/src/app.rs` and `crates/core/src/engine/execution.rs`. Check how many processes the host starts and whether old and new workers overlap during a rollout.
 
 ## Map requirements to the host
 
-Identify what provides persistent storage, secrets, process supervision, migrations and traffic routing. For a VM, check the service manager's restart behaviour. For a managed container, check scaling and replacement settings. For Kubernetes, compare `charts/tanuki/templates` with the target values.
+Identify what provides persistent storage, secrets, process supervision, migrations and traffic routing. `tanuki migrate` applies Core's migrations and every enabled plugin's. For a VM, check the service manager's restart behaviour. For a managed container, check scaling and replacement settings. For Kubernetes, compare `charts/tanuki/templates` with the target values.
 
-Derive required external routes from enabled integrations and their callback or ingress handlers. Keep other routes private unless explicitly requested.
+Derive required external routes from enabled integrations and their callback or ingress handlers. Keep other routes private unless explicitly requested. For a host on the internet, work through the [checklist](../../../charts/tanuki/README.md#exposing-tanuki-to-the-internet).
 
 ## Upgrade and verify
 
-For upgrades, inspect intervening revisions in `packages/core/tanuki/migrations/versions`. Drain pending work before removing its queue or changing how in-flight writes are tracked. Stop the old Core replica before migrating. Compare the previous release's expected migration heads with the upgraded schema before planning an image rollback.
+For upgrades, inspect new files in `crates/core/migrations` and in the `migrations` folder of each enabled plugin. Drain pending work before removing its queue or changing how in-flight writes are tracked. Stop the old Core replica before migrating. The startup probe fails only when a migration is missing, so before planning an image rollback, check that the previous release can work with the upgraded schema.
 
-For a live release, compare the running revision with the intended artifact. Run the probes defined in `packages/core/tanuki/routers/health.py` and interpret them using `packages/core/tanuki/services/health.py`. Report failures and unverified checks. Distinguish application health from any integration behaviour verified separately.
+For a live release, compare the running revision with the intended artifact. Run the probes defined in `crates/core/src/routers/health.rs` and interpret them using `crates/core/src/services/health.rs`. Report failures and unverified checks. Distinguish application health from any integration behaviour verified separately.

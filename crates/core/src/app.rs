@@ -1,0 +1,273 @@
+use std::num::NonZeroU32;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use axum::body::Body;
+use axum::extract::{DefaultBodyLimit, State};
+use axum::http::{HeaderValue, Request};
+use axum::middleware::{Next, from_fn, from_fn_with_state, map_response};
+use axum::response::Response;
+use dbos::{Client, ClientConfig};
+use include_dir::{Dir, include_dir};
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
+use tanuki::Result;
+use tanuki::context::Context;
+use tanuki::event::{Event, EventLog};
+use tanuki::events::TanukiStarted;
+use tanuki::hooks::Schedule;
+use tanuki::http::{CoreRoutes, header};
+use tanuki::plugin::{ModelCatalog, Plugin, PluginRegistry, Starting, load};
+use tanuki::quota::PersonQuota;
+use tanuki::scope::{Container, Scope};
+use tanuki::settings::Settings;
+use tanuki::skills::{GlobalSkills, SkillDirectory};
+use tanuki::tracing::info;
+use tokio::net::TcpListener;
+use tokio::sync::watch;
+use tokio::task::JoinSet;
+use tower_http::catch_panic::CatchPanicLayer;
+use tower_http::normalize_path::NormalizePath;
+use tower_http::timeout::RequestBodyTimeoutLayer;
+use utoipa::openapi::{Info, OpenApi};
+use utoipa_swagger_ui::SwaggerUi;
+use uuid::Uuid;
+
+use crate::engine::store::unexpected;
+use crate::engine::{APPLICATION, Capacity, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
+use crate::mcp::McpIntegration;
+use crate::telemetry::{Telemetry, answer_panic, log_access};
+use crate::{edge, hooks, migrations, routers, server};
+
+const TITLE: &str = "Tanuki";
+const BODY_LIMIT: usize = 1024 * 1024;
+const BODY_TIMEOUT: Duration = Duration::from_secs(30);
+const DOCS_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+    img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const PROBE_CONNECTIONS: NonZeroU32 = NonZeroU32::new(64).expect("64 is not zero");
+const SPARE_CONNECTIONS: u32 = 10;
+
+static SKILLS: Dir = include_dir!("$CARGO_MANIFEST_DIR/skills");
+
+pub struct Tanuki {
+    settings: Settings,
+    plugins: Vec<Arc<dyn Plugin>>,
+    skills: Vec<SkillDirectory>,
+}
+
+impl Tanuki {
+    pub fn new(settings: Settings) -> Result<Self> {
+        let mut plugins = load(&settings.plugins)?;
+
+        for deployment in &settings.mcp_servers {
+            plugins.push(Arc::new(McpIntegration::new(deployment.clone())));
+        }
+
+        Ok(Self { settings, plugins, skills: vec![SkillDirectory::embedded(&SKILLS)] })
+    }
+
+    pub fn from_env() -> Result<Self> {
+        Self::new(Settings::load()?)
+    }
+
+    pub fn plugin(mut self, plugin: impl Plugin) -> Self {
+        self.plugins.push(Arc::new(plugin));
+        self
+    }
+
+    pub fn skills(mut self, folder: impl Into<PathBuf>) -> Self {
+        self.skills.push(SkillDirectory::folder(folder));
+        self
+    }
+
+    pub async fn migrate(self) -> Result {
+        let pool = connect(&self.settings).await?;
+        migrations::migrate(&pool, &PluginRegistry::new(self.plugins)?).await
+    }
+
+    pub async fn run(mut self) -> Result {
+        let version = self.settings.version.get_or_insert_with(development_version).clone();
+        let telemetry = Telemetry::start(&version)?;
+        let served = self.serve().await;
+        telemetry.stop().await;
+        served
+    }
+
+    async fn serve(self) -> Result {
+        let running = self.start().await?;
+        let settings = &running.context.settings;
+        let listener = TcpListener::bind((settings.host.as_str(), settings.port)).await?;
+        info!(address = %listener.local_addr()?, version = running.context.version, "tanuki listening");
+
+        let (stop, stopped) = watch::channel(false);
+        let mut serving = JoinSet::new();
+        let stopping = |mut stopped: watch::Receiver<bool>| async move {
+            let _ = stopped.wait_for(|stopped| *stopped).await;
+        };
+
+        if let Some(port) = settings.health_port {
+            let listener = TcpListener::bind((settings.host.as_str(), port)).await?;
+            let probes = probes(&running.context);
+            serving.spawn(server::serve(listener, probes, PROBE_CONNECTIONS, stopping(stopped.clone())));
+        }
+
+        let router = running.router.clone();
+        serving.spawn(server::serve(listener, router, settings.connection_limit, stopping(stopped)));
+
+        let shutdown = Shutdown::requested(&running.context.registry).await?;
+        let _ = stop.send(true);
+        running.stop(shutdown).await;
+        serving.abort_all();
+        Ok(())
+    }
+
+    pub async fn start(self) -> Result<Running> {
+        let pool = connect(&self.settings).await?;
+        migrations::migrate_engine(&pool).await?;
+
+        let client = Client::connect(ClientConfig {
+            app_name: Some(APPLICATION.to_owned()),
+            ..ClientConfig::new(&self.settings.database_url)
+        })
+        .await
+        .map_err(unexpected)?;
+        let registry = Arc::new(PluginRegistry::new(self.plugins)?);
+        let hooks =
+            Arc::new(HookRegistry::new(hooks::owners(), hooks::sources(&registry), registry.clone())?);
+        let store = Arc::new(EventStore::new(registry.clone(), hooks.clone(), client.clone()));
+        let container = Arc::new(Container::new(pool, store.clone())?);
+        migrations::check_applied(Scope::open(container.clone(), None).db(), &registry).await?;
+
+        let context = Arc::new(Context {
+            version: self.settings.version.clone().unwrap_or_else(development_version),
+            models: ModelCatalog::new(registry.plugins(), self.settings.default_model_id.as_deref())?,
+            skills: GlobalSkills::load(&self.skills, registry.plugins()).await?,
+            scheduler: Arc::new(CronScheduler::new(client.clone())),
+            settings: self.settings,
+            registry,
+            container: container.clone(),
+        });
+        container.supply(context.clone());
+        container.supply(Arc::new(PersonQuota::new(&context.settings)));
+        container.supply(hooks.clone());
+        container.supply(store.clone());
+        container.supply(Arc::new(client.clone()));
+
+        let mut starting = Starting::new(context.clone());
+
+        for plugin in context.registry.plugins() {
+            plugin.start(&mut starting).await?;
+        }
+
+        hooks.check(&container)?;
+        context.scheduler.reconcile(&schedules(&context).await?, None).await?;
+
+        let execution = Execution::start(context.clone(), hooks).await?;
+        let started = Scope::open(container.clone(), None);
+        let announcement = TanukiStarted { version: context.version.clone() }.keyed(format!(
+            "{}:{}",
+            TanukiStarted::NAME,
+            context.version
+        ));
+        started.events().emit(announcement).await?;
+        started.db().commit().await?;
+
+        Ok(Running { router: router(&context), context, store, client, execution, starting })
+    }
+}
+
+pub struct Running {
+    pub context: Arc<Context>,
+    pub router: Router,
+    pub store: Arc<EventStore>,
+    client: Client,
+    execution: Arc<Execution>,
+    starting: Starting,
+}
+
+impl Running {
+    pub fn log(&self) -> &Arc<dyn EventLog> {
+        self.context.container.log()
+    }
+
+    pub async fn stop(self, shutdown: Shutdown) {
+        self.execution.stop(shutdown.patience()).await;
+        self.starting.stop().await;
+        self.client.close().await;
+        self.context.pool().close().await;
+        info!(version = self.context.version, "tanuki stopped");
+    }
+}
+
+fn development_version() -> String {
+    format!("dev-{}", Uuid::now_v7().simple())
+}
+
+async fn connect(settings: &Settings) -> Result<PgPool> {
+    let queues = u32::try_from(Capacity::QUEUES.len()).expect("there are three queues");
+    let connections = queues * settings.execution_concurrency + SPARE_CONNECTIONS;
+    Ok(PgPoolOptions::new().max_connections(connections).connect(&settings.database_url).await?)
+}
+
+async fn schedules(context: &Context) -> Result<Vec<Schedule>> {
+    let scope = Scope::open(context.container.clone(), None);
+    let mut found = hooks::schedules();
+
+    for plugin in context.registry.plugins() {
+        found.extend(plugin.schedules());
+        found.extend(plugin.load_schedules(scope.db()).await?);
+    }
+
+    Ok(found)
+}
+
+fn router(context: &Arc<Context>) -> Router {
+    let core = routers::router();
+    context.container.supply(Arc::new(CoreRoutes(core.clone().into())));
+    let mut routes = core;
+
+    for plugin in context.registry.plugins() {
+        let hosted = plugin.router_host().map(|host| host.collect_routes(context.registry.plugins()));
+        let offered = plugin.routes().merge(hosted.unwrap_or_default());
+        routes = routes.nest(&format!("/plugins/{}", plugin.name()), offered);
+    }
+
+    let (router, mut api) = routes.split_for_parts();
+    api.info = Info::new(TITLE, context.version.as_str());
+    let router = router.layer(from_fn_with_state(context.container.clone(), open_scope));
+    let docs = if context.settings.api_docs { docs(api) } else { Router::new() };
+    let router = docs
+        .fallback_service(NormalizePath::trim_trailing_slash(router))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(RequestBodyTimeoutLayer::new(BODY_TIMEOUT));
+
+    edge::limit_addresses(router, &context.settings)
+        .layer(CatchPanicLayer::custom(answer_panic))
+        .layer(map_response(edge::protect))
+        .layer(from_fn(log_access))
+}
+
+fn probes(context: &Arc<Context>) -> Router {
+    let router: Router = routers::probes().into();
+    router.layer(from_fn_with_state(context.container.clone(), open_scope))
+}
+
+fn docs(api: OpenApi) -> Router {
+    let allow_scripts = async |mut response: Response| {
+        let policy = HeaderValue::from_static(DOCS_POLICY);
+        response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, policy);
+        response
+    };
+    Router::from(SwaggerUi::new("/docs").url("/openapi.json", api)).layer(map_response(allow_scripts))
+}
+
+async fn open_scope(
+    State(container): State<Arc<Container>>,
+    mut request: Request<Body>,
+    next: Next,
+) -> Response {
+    request.extensions_mut().insert(Scope::open(container, None));
+    next.run(request).await
+}

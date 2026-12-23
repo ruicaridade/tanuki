@@ -1,0 +1,22 @@
+[package]
+name = "tanuki-protocol"
+description = "The messages Tanuki and its workers exchange"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ip_network.workspace = true
+rust_decimal.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+strum.workspace = true
+thiserror.workspace = true
+url.workspace = true
+utoipa.workspace = true
+uuid.workspace = true

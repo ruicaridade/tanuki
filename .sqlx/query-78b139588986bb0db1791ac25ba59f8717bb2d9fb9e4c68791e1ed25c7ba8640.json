@@ -1,0 +1,140 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT request.id,\n            (request.payload ->> 'bot_id')::uuid AS \"bot_id!\",\n            coalesce(request.payload ->> 'origin_plugin', 'api') AS \"source!\",\n            request.occurred_at,\n            outcome.occurred_at AS \"completed_at?\",\n            outcome.type AS \"outcome?\",\n            CASE\n                WHEN shown.automation THEN request.payload ->> 'instruction'\n                WHEN shown.public THEN origin.payload ->> 'text'\n            END AS prompt,\n            coalesce(origin.payload ->> 'trigger_type', origin.type, 'event') AS \"trigger!\",\n            NOT (shown.public OR shown.automation) AS \"private!\",\n            nullif(outcome.payload -> 'usage', 'null') AS \"usage?: Json<TurnUsage>\",\n            request.correlation_id,\n            (request.payload ->> 'origin_event_id')::uuid AS \"origin_id!\",\n            (request.payload ->> 'subscription_id')::uuid AS subscription_id\n        FROM events AS request\n        LEFT JOIN events AS outcome ON outcome.causation_id = request.id AND outcome.type = ANY($1)\n        LEFT JOIN events AS origin ON origin.id = request.causation_id\n        CROSS JOIN LATERAL (\n            SELECT request.payload ->> 'memory_actor_id' = $2 AND NOT EXISTS (\n                    SELECT FROM narrowed_conversations\n                    WHERE starts_with(request.payload ->> 'conversation_key', prefix)\n                ) AS public,\n                coalesce(\n                    request.payload ->> 'origin_plugin' = ANY($3)\n                    AND request.payload ->> 'bot_id' = ANY($4),\n                    false\n                ) AS automation\n        ) AS shown\n        WHERE request.type = $5\n            AND request.payload ->> 'bot_id' = ANY($6)\n            AND (shown.public OR request.payload ->> 'bot_id' = ANY($4))\n            AND ($7::timestamptz IS NULL OR request.occurred_at >= $7)\n            AND ($8::uuid IS NULL OR request.id < $8)\n        ORDER BY request.id DESC LIMIT $9",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bot_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "source!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "occurred_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "occurred_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "completed_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "occurred_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "outcome?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "prompt",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "trigger!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "private!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "usage?: Json<TurnUsage>",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "correlation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "correlation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "origin_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 12,
+        "name": "subscription_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text",
+        "TextArray",
+        "TextArray",
+        "Text",
+        "TextArray",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "78b139588986bb0db1791ac25ba59f8717bb2d9fb9e4c68791e1ed25c7ba8640"
+}

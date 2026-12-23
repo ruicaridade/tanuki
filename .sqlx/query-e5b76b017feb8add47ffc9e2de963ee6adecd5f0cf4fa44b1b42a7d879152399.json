@@ -1,0 +1,122 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, user_id, bot_id, title, archived, status AS \"status: _\", last_message_id, updated_at,\n            status = 'WORKING' AND EXISTS (\n                SELECT 1 FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id\n                WHERE events.type = $4 AND events.causation_id = chat_threads.last_message_id\n                    AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > now()\n            ) AS \"awaiting_approval!\"\n        FROM chat_threads WHERE user_id = $1 AND bot_id = $2 AND id = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "chat_threads",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "chat_threads",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "chat_threads",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "title",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "chat_threads",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "archived",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "chat_threads",
+            "name": "archived"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "status: _",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "chat_threads",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "last_message_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "chat_threads",
+            "name": "last_message_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "chat_threads",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "awaiting_approval!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "e5b76b017feb8add47ffc9e2de963ee6adecd5f0cf4fa44b1b42a7d879152399"
+}

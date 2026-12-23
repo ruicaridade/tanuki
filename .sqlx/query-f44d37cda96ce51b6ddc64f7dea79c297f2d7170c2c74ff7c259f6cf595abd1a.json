@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO skill_packages (id, repository, directory, credential, releases_only, skipped)\n        VALUES ($1, $2, $3, $4, $5, 0)\n        ON CONFLICT (repository, directory) DO NOTHING\n        RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f44d37cda96ce51b6ddc64f7dea79c297f2d7170c2c74ff7c259f6cf595abd1a"
+}

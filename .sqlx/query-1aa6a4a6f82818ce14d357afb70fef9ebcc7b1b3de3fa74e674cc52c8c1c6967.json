@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT users.email FROM bot_grants JOIN users ON users.id = bot_grants.user_id\n        WHERE bot_grants.bot_id = $1 AND bot_grants.level = $2 ORDER BY users.email",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1aa6a4a6f82818ce14d357afb70fef9ebcc7b1b3de3fa74e674cc52c8c1c6967"
+}

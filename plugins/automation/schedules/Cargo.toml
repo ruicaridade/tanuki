@@ -1,0 +1,22 @@
+[package]
+name = "tanuki-schedules"
+description = "Wakes bots and workflows at a set time or on a recurring cron schedule"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+chrono-tz.workspace = true
+croner.workspace = true
+garde.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tanuki.workspace = true
+thiserror.workspace = true
+utoipa.workspace = true

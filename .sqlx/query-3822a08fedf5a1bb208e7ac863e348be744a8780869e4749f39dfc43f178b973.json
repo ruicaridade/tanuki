@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO bot_skill_files AS files (id, skill_id, path, size, content)\n        VALUES ($1, $2, $3, octet_length($4::bytea), $4)\n        ON CONFLICT (skill_id, path) DO UPDATE\n        SET size = excluded.size, content = excluded.content, updated_at = now()\n        WHERE files.content <> excluded.content",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Varchar",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3822a08fedf5a1bb208e7ac863e348be744a8780869e4749f39dfc43f178b973"
+}

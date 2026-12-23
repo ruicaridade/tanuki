@@ -1,0 +1,258 @@
+use chrono::{DateTime, Utc};
+use uuid::Uuid;
+
+use crate::protocol::{BotThinking, IsolationPolicy};
+use crate::schema::avatar::BotAvatar;
+use crate::schema::schema;
+use crate::text;
+
+text!(pub BotSessionId(1..=100) matching r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$");
+text!(pub BotName(1..=32) matching r"^[a-z][a-z0-9_]{0,31}$");
+text!(pub BotDisplayName(1..=35, trim));
+text!(pub BotDescription(1..=500, trim));
+text!(pub BotSoul(1..=20000, trim));
+text!(pub BotModelId(1..=200, trim));
+text!(pub BotToolName(1..=50) matching r"^[a-z][a-z0-9_]{0,49}$");
+text!(pub BuilderModel(1..=266));
+text!(pub BotMessageText(1..=50000));
+
+const HANDLE: &str = "Internal handle for tools, derived from display_name, as venue_scout from Venue Scout";
+const DISPLAY_NAME: &str = "The name people see and call the bot by, as Venue Scout or Marlowe";
+const DESCRIPTION: &str =
+    "One or two sentences on what the bot does; people and bots read it to decide when to involve it";
+const SOUL: &str = "Who the bot is, in the second person (You are ...): role, personality, voice, what it should \
+    and shouldn't do, how it works with people. Only the lasting core; the bot remembers \
+    conversations itself";
+const MODEL: &str = "A model name from list_models";
+const TOOLS: &str = "Tool names from list_tools. Leave empty unless the bot needs them";
+const BUILTIN_TOOLS: &str = "Leave empty unless the bot needs them. \
+    shell: run commands in its workspace, to run code; \
+    read: read, list and search files in its workspace; \
+    write: create files and directories in its workspace; \
+    edit: edit files in its workspace; \
+    todo_write: keep a plan for long tasks; \
+    subagent: hand a task to a copy of itself; \
+    web_fetch: read web pages";
+const THINKING: &str = "fast: quick answers, for most chat; \
+    deep: thinks longer first, for research, analysis, planning and tricky problems, but slower";
+
+#[schema]
+pub enum BotBuiltinTool {
+    Shell,
+    Read,
+    Write,
+    Edit,
+    TodoWrite,
+    Subagent,
+    WebFetch,
+}
+
+#[schema]
+#[derive(Default)]
+pub struct BotConfig {
+    #[serde(default)]
+    pub isolation: IsolationPolicy,
+    #[serde(default)]
+    #[schemars(description = BUILTIN_TOOLS)]
+    pub builtin_tools: Vec<BotBuiltinTool>,
+    #[serde(default)]
+    #[schemars(description = THINKING)]
+    pub thinking: BotThinking,
+}
+
+#[schema]
+pub struct BotCreate {
+    pub name: BotName,
+    #[serde(default)]
+    pub display_name: Option<BotDisplayName>,
+    pub description: BotDescription,
+    pub soul: BotSoul,
+    #[serde(default)]
+    pub model_id: Option<BotModelId>,
+    #[serde(default)]
+    pub tools: Vec<BotToolName>,
+    #[serde(default)]
+    pub config: BotConfig,
+    #[serde(default)]
+    pub avatar: Option<BotAvatar>,
+}
+
+#[schema]
+pub struct BotBuilderCreate {
+    #[schemars(description = HANDLE)]
+    pub name: BotName,
+    #[schemars(description = DISPLAY_NAME)]
+    pub display_name: BotDisplayName,
+    #[schemars(description = DESCRIPTION)]
+    pub description: BotDescription,
+    #[schemars(description = SOUL)]
+    pub soul: BotSoul,
+    #[schemars(description = MODEL)]
+    pub model: BuilderModel,
+    #[serde(default)]
+    #[schemars(description = TOOLS)]
+    pub tools: Vec<BotToolName>,
+    #[serde(default)]
+    pub config: BotConfig,
+    pub avatar: BotAvatar,
+}
+
+#[schema]
+pub struct BotBuilderUpdate {
+    #[schemars(description = "Handle of the bot to change")]
+    pub bot: BotName,
+    #[serde(default)]
+    #[schemars(description = HANDLE)]
+    pub name: Option<BotName>,
+    #[serde(default)]
+    #[schemars(description = DISPLAY_NAME)]
+    pub display_name: Option<BotDisplayName>,
+    #[serde(default)]
+    #[schemars(description = DESCRIPTION)]
+    pub description: Option<BotDescription>,
+    #[serde(default)]
+    #[schemars(description = SOUL)]
+    pub soul: Option<BotSoul>,
+    #[serde(default)]
+    #[schemars(description = MODEL)]
+    pub model: Option<BuilderModel>,
+    #[serde(default)]
+    #[schemars(description = TOOLS)]
+    pub tools: Option<Vec<BotToolName>>,
+    #[serde(default)]
+    pub config: Option<BotConfig>,
+    #[serde(default)]
+    pub avatar: Option<BotAvatar>,
+}
+
+#[schema]
+#[derive(Default)]
+pub struct BotProfilePatch {
+    #[serde(default)]
+    pub name: Option<BotName>,
+    #[serde(default)]
+    pub display_name: Option<BotDisplayName>,
+    #[serde(default)]
+    pub description: Option<BotDescription>,
+    #[serde(default)]
+    pub avatar: Option<BotAvatar>,
+}
+
+#[schema]
+#[derive(Default)]
+pub struct BotPatch {
+    #[serde(default)]
+    pub name: Option<BotName>,
+    #[serde(default)]
+    pub display_name: Option<BotDisplayName>,
+    #[serde(default)]
+    pub description: Option<BotDescription>,
+    #[serde(default)]
+    pub config: Option<BotConfig>,
+    #[serde(default)]
+    pub avatar: Option<BotAvatar>,
+    #[serde(default)]
+    pub soul: Option<BotSoul>,
+    #[serde(default)]
+    pub model_id: Option<BotModelId>,
+    #[serde(default)]
+    pub tools: Option<Vec<BotToolName>>,
+}
+
+impl From<BotProfilePatch> for BotPatch {
+    fn from(profile: BotProfilePatch) -> Self {
+        Self {
+            name: profile.name,
+            display_name: profile.display_name,
+            description: profile.description,
+            avatar: profile.avatar,
+            ..Self::default()
+        }
+    }
+}
+
+#[schema]
+pub struct BotDetail {
+    pub name: String,
+    pub display_name: String,
+    pub description: String,
+    pub soul: String,
+    pub model_id: String,
+    pub tools: Vec<String>,
+    pub config: BotConfig,
+    pub avatar: BotAvatar,
+    pub builtin: bool,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+}
+
+#[schema]
+pub struct BotListItem {
+    pub name: String,
+    pub display_name: String,
+    pub description: String,
+    pub model_id: String,
+    pub tools: Vec<String>,
+    pub config: BotConfig,
+    pub avatar: BotAvatar,
+}
+
+#[schema]
+pub struct BotBuilderListItem {
+    pub name: String,
+    pub display_name: String,
+    pub description: String,
+    pub model: String,
+    pub tools: Vec<String>,
+    pub config: BotConfig,
+    pub avatar: BotAvatar,
+}
+
+#[schema]
+pub struct BotModelAlternative {
+    pub name: String,
+    pub difference: String,
+}
+
+#[schema]
+pub struct BotToolListItem {
+    pub name: String,
+    pub description: String,
+}
+
+#[schema]
+pub struct BotModelListItem {
+    pub name: String,
+    pub summary: String,
+    pub best_for: String,
+    pub alternatives: Vec<BotModelAlternative>,
+    pub default: bool,
+}
+
+#[schema]
+pub struct BotMessageCreate {
+    #[serde(default)]
+    pub session_id: Option<BotSessionId>,
+    pub text: BotMessageText,
+}
+
+#[schema]
+pub enum BotMessageStatus {
+    Pending,
+    Completed,
+    Skipped,
+    Failed,
+}
+
+#[schema]
+pub struct BotMessageDetail {
+    pub message_id: Uuid,
+    pub session_id: String,
+    pub status: BotMessageStatus,
+    #[serde(default)]
+    pub text: Option<String>,
+    #[serde(default)]
+    pub reason: Option<String>,
+    #[serde(default)]
+    pub answered_by: Option<Uuid>,
+}

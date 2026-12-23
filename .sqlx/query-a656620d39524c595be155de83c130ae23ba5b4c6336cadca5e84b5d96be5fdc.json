@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE bot_controls\n        SET paused = $2, hourly_usd = $3, daily_usd = $4, hourly_requests = $5, daily_requests = $6,\n            approval_tools = $7, denied_tools = $8, tool_grants = $9\n        WHERE bot_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool",
+        "Numeric",
+        "Numeric",
+        "Int4",
+        "Int4",
+        "TextArray",
+        "TextArray",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a656620d39524c595be155de83c130ae23ba5b4c6336cadca5e84b5d96be5fdc"
+}

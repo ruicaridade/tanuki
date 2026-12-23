@@ -1,0 +1,110 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH records AS (\n            SELECT id, type, occurred_at, correlation_id, payload -> 'incident' AS incident,\n                COALESCE(\n                    payload -> 'incident' ->> 'family_id',\n                    payload -> 'incident' ->> 'workflow_id',\n                    payload ->> 'family_id'\n                ) AS family,\n                COALESCE(payload -> 'incident' ->> 'user_id', payload ->> 'user_id') AS owner,\n                COALESCE(payload -> 'incident' ->> 'workflow_id', payload ->> 'workflow_id') AS workflow,\n                COALESCE(payload -> 'incident' ->> 'occurrence', payload ->> 'occurrence') AS occurrence\n            FROM events\n            WHERE type = ANY($4) AND occurred_at >= $3\n        )\n        SELECT record.family AS \"family!\",\n            MAX(record.occurred_at) AS \"last_activity!\",\n            COUNT(DISTINCT (record.workflow, record.occurrence)) FILTER (WHERE record.type IN ($5, $6))\n                AS \"runs!\",\n            COUNT(*) FILTER (WHERE record.type = $6) AS \"failures!\",\n            COUNT(*) FILTER (WHERE record.type = $7) AS \"attempts!\",\n            COUNT(*) FILTER (WHERE record.type = $8) AS \"applied!\",\n            COUNT(*) FILTER (WHERE record.type = $8 AND record.incident ->> 'approval' IS NOT NULL)\n                AS \"approved!\",\n            COUNT(*) FILTER (WHERE record.type = $8 AND confirmed.id IS NOT NULL) AS \"verified!\",\n            COUNT(*) FILTER (WHERE report.type = $10) AS \"notices!\",\n            COUNT(*) FILTER (WHERE report.type = $9) AS \"audits!\",\n            COUNT(*) FILTER (WHERE report.type = $9 AND report.payload ->> 'outcome' = 'matched')\n                AS \"matches!\",\n            COUNT(*) FILTER (WHERE report.type = $9 AND report.payload ->> 'outcome' = 'mismatch')\n                AS \"mismatches!\"\n        FROM records AS record\n        LEFT JOIN events AS report ON report.causation_id = record.id\n            AND (report.type = $9 OR (report.type = $10 AND report.payload ->> 'watchdog' = 'true'))\n        LEFT JOIN events AS confirmed ON record.type = $8 AND confirmed.type = $11\n            AND confirmed.correlation_id = record.correlation_id\n            AND confirmed.payload -> 'incident' ->> 'revision_id' = record.incident ->> 'revision_id'\n        WHERE record.owner = $1::uuid::text AND record.family = ANY($2)\n        GROUP BY record.family\n        ORDER BY MAX(record.occurred_at) DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "family!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "last_activity!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "runs!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "failures!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "attempts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "applied!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "approved!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "verified!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "notices!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "audits!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 10,
+        "name": "matches!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "mismatches!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Timestamptz",
+        "TextArray",
+        "Varchar",
+        "Varchar",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "af054d7de5d142da7fd388522000bf9b122f33e2302d3ac23e7011c0256d2792"
+}

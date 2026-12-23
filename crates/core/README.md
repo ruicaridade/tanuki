@@ -1,0 +1,135 @@
+# Tanuki Core
+
+Core runs the API, event processing and workflow engine in one process. A binary links the plugins it needs, declares its worker pools and starts Core. A [worker](../worker/README.md) claims each model turn. You can also [connect an MCP client](#direct-mcp-clients) directly to Core.
+
+## Run
+
+The [server](../server) crate builds `tanuki`, the default binary, with every bundled plugin. Set `TANUKI_PLUGINS` to the ones you want, as in `TANUKI_PLUGINS=memory,slack`. To add your own plugins or configure one in code, write your own `main`:
+
+```rust
+use tanuki_core::Tanuki;
+
+#[tokio::main]
+async fn main() -> tanuki::Result {
+    Tanuki::from_env()?.plugin(Tally::default()).skills("skills").run().await
+}
+```
+
+`plugin` registers a plugin, `skills` adds a folder of skills for every bot and `migrate` brings the database up to date instead of starting the server. The [plugin guide](../../plugins/README.md) shows how to write a plugin and set up its crate. Register [third-party MCP integrations](../../plugins/README.md#third-party-mcp-integrations) through `TANUKI_MCP_SERVERS` and grant each bot the tools it needs.
+
+Each [release](https://github.com/ruicaridade/tanuki/releases) has the `tanuki` and `tanuki-worker` binaries for Linux x64. Check a download against its checksum and the record of the workflow that built it:
+
+```sh
+sha256sum --check SHA256SUMS
+gh attestation verify tanuki-*-linux-x86_64.tar.gz --repo ruicaridade/tanuki
+```
+
+Run one Core replica. Stop it before applying migrations. Deploy workers separately and keep model credentials on the workers. See the [Helm chart](../../charts/tanuki) for Kubernetes.
+
+## Settings
+
+Core reads these environment variables, and a `.env` file in the working directory.
+
+| Variable | Value |
+| --- | --- |
+| `TANUKI_DATABASE_URL` | The PostgreSQL URL. Required. |
+| `TANUKI_SECRET_KEY` | A persistent random key of at least 32 characters that seals connection credentials. Losing it makes them unreadable. |
+| `TANUKI_PUBLIC_URL` | The address people and services use to reach Core. |
+| `TANUKI_ADMIN_EMAILS` | The admins' email addresses, separated by commas. |
+| `TANUKI_PLUGINS` | The linked plugins to enable, separated by commas. |
+| `TANUKI_DEFAULT_MODEL_ID` | The model for built-in bots and new bots that name none, as `<runtime>:<model>`. The first registered model by default. |
+| `TANUKI_HOST`, `TANUKI_PORT` | Where Core listens, `127.0.0.1` and `7434` by default. |
+| `TANUKI_HEALTH_PORT` | A second port that serves only the health probes, so a full connection limit can't make a healthy Core look dead. Unset by default. |
+| `TANUKI_TURN_TIMEOUT` | The longest a turn may run, in seconds. 900 by default. |
+| `TANUKI_TURN_REQUEST_LIMIT` | The most model requests in one turn. 50 by default. |
+| `TANUKI_HOP_LIMIT` | How many times bots may trigger one another in a row. 4 by default. |
+| `TANUKI_BOTS_PER_PERSON` | How many bots made by someone who isn't an admin may exist at once, whoever owns them now. 20 by default. |
+| `TANUKI_DEFAULT_HOURLY_REQUESTS` | The model requests an hour for a bot whose owner set no such limit. 1000 by default. |
+| `TANUKI_DEFAULT_DAILY_USD` | The dollars a day for a bot whose owner set no such limit. 50 by default. |
+| `TANUKI_DAILY_USD` | The dollars a day all bots may spend together. Unset by default. |
+| `TANUKI_EXECUTION_CONCURRENCY` | How many hooks run at once in each queue. 10 by default. A hook that waits, as for an approval, takes no place, and neither does a turn that a worker runs: your workers limit those. A person can have 100 requests waiting. Tanuki declines more and tells them. |
+| `TANUKI_REQUESTS_PER_MINUTE`, `TANUKI_REQUESTS_PER_HOUR` | The HTTP requests one signed-in person may send, 600 and 12000 by default. |
+| `TANUKI_CLIENT_ADDRESS_HEADER` | The header in which your proxy writes the client's address. See [client addresses](#client-addresses). |
+| `TANUKI_ADDRESS_REQUESTS_PER_MINUTE` | The requests one client address may send in a minute. 1200 by default. |
+| `TANUKI_CONNECTION_LIMIT` | How many connections may be open at once. 2048 by default. |
+| `TANUKI_API_DOCS` | `true` serves the API reference at `/docs` and `/openapi.json` to anyone who can reach Core. Off by default. |
+| `TANUKI_RUNTIMES` | A JSON array of the [runtimes and worker pools](../../plugins/harnesses/remote/README.md) that run bots. |
+| `TANUKI_RUNTIME_TRANSFER_BYTES` | The memory that workspace files may use at once. Defaults to 256 MiB. |
+| `TANUKI_MCP_SERVERS` | A JSON array of [third-party MCP servers](../../plugins/README.md#third-party-mcp-integrations). |
+| `TANUKI_MCP_GRANTS` | A JSON array of [direct client grants](#direct-mcp-clients). |
+
+Each plugin's README lists its own.
+
+### Client addresses
+
+Core limits requests by client address only when `TANUKI_CLIENT_ADDRESS_HEADER` names a header, such as `X-Forwarded-For` or `CF-Connecting-IP`. Name one that your proxy always sets or appends to, and let nobody reach Core around the proxy. Otherwise a client can write any address it likes. When the header holds a list, Core uses the last entry, which is the one the nearest proxy wrote.
+
+Everyone behind one address shares its limit, so raise it for a large office. Core only limits what the header says and can't tell who wrote it: a worker that can reach Core directly could write another address and use up its limit. IPv6 addresses count by their /64 network. The health probes are never limited. Every limit answers 429 with `Retry-After`.
+
+Core closes a connection that takes over 100 seconds to send a request's headers, or that stays idle that long between requests. A request body must arrive within 30 seconds, and Core holds no database connection while it waits.
+
+### Spending
+
+An owner's own limits always win over the defaults. A model without a known price counts towards the request limit, and stops the bot only when its owner set a limit in dollars. Workers that don't report each model request aren't covered by the defaults.
+
+### Retention
+
+Every hour Core deletes the execution records of hooks that finished more than 7 days ago. It also drops hook failures that nobody retried or resolved for 90 days, and the deduplication keys of events that were [archived](../../plugins/infrastructure/archive/README.md) and are older than 90 days. The events themselves stay until they are archived.
+
+## Move from the Python release
+
+The Rust release uses the same database, events and worker protocol. Bots, conversations, connections and schedules carry over.
+
+1. Upgrade to the last Python release and run its migrations. `tanuki migrate` refuses an older database.
+2. Back up the database. The Python release can't read conversations that a Rust worker has saved, so going back means restoring the backup.
+3. Stop Core and every worker.
+4. Keep `TANUKI_SECRET_KEY` and `TANUKI_PLUGINS`, and describe your worker pools in `TANUKI_RUNTIMES`.
+5. Run `tanuki migrate`. It takes over the tables and puts work that was waiting or running, such as an open approval, back in the queue.
+6. Start Core and the Rust workers. Don't let Python and Rust workers share a pool.
+
+A plugin written in Python has to be ported. The [plugin guide](../../plugins/README.md) shows the Rust API.
+
+This release is also stricter. Check these before you upgrade:
+
+- `TANUKI_SECRET_KEY` needs at least 32 characters. Connections have to be entered again after a new key.
+- Your sign-in provider must use HTTPS and send `email_verified`. If it can't send that, see [OIDC](../../plugins/identity/oidc/README.md).
+- A bot that needs more than 1000 model requests an hour or 50 dollars a day needs its own limits or higher defaults.
+- A bot that posts through a subscription needs one that names the channel.
+- Creating or sharing a bot, connecting it to a service and changing its settings in chat wait until a person confirms. An unanswered request expires after an hour.
+- An admin has to install each update of a skill package.
+- In Slack, guests and people from other workspaces can no longer use bots. Install links issued before the upgrade stop working.
+
+## Direct MCP clients
+
+An MCP client can list and call Tanuki tools through `POST /mcp` without running a model in Tanuki. The endpoint uses stateless Streamable HTTP.
+
+### Grant access
+
+Supply a JSON array in `TANUKI_MCP_GRANTS`. Each grant needs four fields.
+
+| Field | Value |
+| --- | --- |
+| `token` | A unique random bearer token of at least 32 characters |
+| `user_id` | An existing Tanuki user's UUID |
+| `bot` | The bot's name |
+| `tools` | An explicit list of allowed tool names |
+
+Keep tokens in deployment secrets. Send the token in the `Authorization` header as `Bearer <token>`. Use HTTPS outside loopback. Tanuki rejects requests with an `Origin` header.
+
+### Check the grant
+
+Start with `geppetto` and `["list_bots", "list_models"]`. Call `tools/list` to see which tools the user can access. Tanuki checks permissions on every request and runs integrations under the bot's assigned accounts. Plugin tools also require an explicit [bot permission](../../plugins/README.md#tool-permissions). A paused bot is unavailable, and so is a tool that an owner has to approve. A tool that a person confirms answers that it can only be used in a conversation with the bot.
+
+A deployment without a model provider can serve tools. Its new built-in bot needs a provider before it can run a turn.
+
+## Development
+
+Install Rust, Node.js 24, Docker, [Helm](https://helm.sh), the PostgreSQL client `psql`, [prek](https://prek.j178.dev) and the sqlx command line:
+
+```sh
+cargo install sqlx-cli --no-default-features --features postgres,rustls
+```
+
+From the repository root, run `make setup`, then `make database` and `make migrate` for local PostgreSQL. Run `make check` for verification and `make build` to build the server and the dashboard. `make audit` checks dependencies for known vulnerabilities, licenses and sources, and needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny). To accept an advisory, add it to `deny.toml` with the reason.
+
+The [contributor guide](../../AGENTS.md) and [repository skills](../../.agents/skills) describe the architecture and extension points.

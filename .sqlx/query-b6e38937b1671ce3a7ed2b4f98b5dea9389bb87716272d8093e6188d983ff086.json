@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM workflow_state WHERE bot_id = $1 OR workflow_id IN (\n            SELECT subscription_id FROM workflow_definitions WHERE bot_id = $1\n        )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b6e38937b1671ce3a7ed2b4f98b5dea9389bb87716272d8093e6188d983ff086"
+}

@@ -1,0 +1,124 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT * FROM slack_workspaces WHERE team_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "team_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "refresh_token_sealed",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "refresh_token_sealed"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "access_token_sealed",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "access_token_sealed"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "access_expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "access_expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "removing",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "removing"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "afeb72adff57023c002506d680fdfad885f0804e207a5650e681c2d5a068532f"
+}

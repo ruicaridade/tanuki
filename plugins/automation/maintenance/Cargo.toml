@@ -1,0 +1,32 @@
+[package]
+name = "tanuki-maintenance"
+description = "Verifies, watches, repairs and audits the workflows bots run"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+garde.workspace = true
+jsonschema.workspace = true
+regex.workspace = true
+rust_decimal.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+tanuki.workspace = true
+tanuki-schedules.workspace = true
+tanuki-workflows.workspace = true
+thiserror.workspace = true
+utoipa.workspace = true
+
+[dev-dependencies]
+tanuki-testing.workspace = true
+tokio.workspace = true
+tower.workspace = true

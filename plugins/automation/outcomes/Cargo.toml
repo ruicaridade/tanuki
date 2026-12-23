@@ -1,0 +1,23 @@
+[package]
+name = "tanuki-outcomes"
+description = "Lets bots record what they expected to happen and compare it with the evidence"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+garde.workspace = true
+sqlx.workspace = true
+tanuki.workspace = true
+thiserror.workspace = true
+utoipa.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tanuki-testing.workspace = true
+tokio.workspace = true

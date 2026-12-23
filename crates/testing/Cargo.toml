@@ -1,0 +1,24 @@
+[package]
+name = "tanuki-testing"
+description = "Runs Tanuki against a throwaway database"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde_json.workspace = true
+sqlx.workspace = true
+tanuki-core.workspace = true
+tanuki.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tower.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+garde.workspace = true
+utoipa.workspace = true

@@ -1,39 +1,45 @@
-.PHONY: setup db dashboard build migrate migration lint format typecheck check
+.PHONY: setup database dashboard build migrate prepare format lint test audit check
 
-DASHBOARD := packages/core/tanuki/plugins/interfaces/dashboard/web
+DASHBOARD := plugins/interfaces/dashboard/web
+SERVER := postgres://tanuki:tanuki@127.0.0.1:5432
+
+export TANUKI_TEST_DATABASE_URL ?= $(SERVER)/postgres
 
 setup:
-	uv sync --all-packages --all-extras
-	npm ci --prefix $(DASHBOARD)
-	uv run prek install
+	npm ci --ignore-scripts --prefix $(DASHBOARD)
+	prek install
 	test -f .env || cp .env.example .env
 
-db:
+database:
 	docker compose up --detach --wait postgres
+	DATABASE_URL=$(SERVER)/tanuki scripts/prepare-database
 
 dashboard:
 	npm run --prefix $(DASHBOARD) build
 
 build: dashboard
-	uv build --all-packages
+	cargo build --release --locked
 
 migrate:
-	uv run --package tanuki tanuki-migrate
+	cargo run --release --locked --bin tanuki -- migrate
 
-migration:
-	uv run --package tanuki alembic -c packages/core/tanuki/alembic.ini revision --autogenerate -m "$(message)"
-
-lint:
-	uv run ruff check .
+prepare:
+	DATABASE_URL=$(SERVER)/tanuki scripts/prepare-database
+	DATABASE_URL=$(SERVER)/tanuki cargo sqlx prepare --workspace -- --locked --all-targets --all-features
 
 format:
-	uv run ruff check --fix .
-	uv run ruff format .
+	cargo fmt --all
 
-typecheck:
-	uv run ty check
+lint:
+	cargo clippy --workspace --all-targets --all-features --locked -- --deny warnings
 
-check:
+test:
+	cargo test --workspace --all-features --locked
+
+audit:
+	cargo deny --locked check advisories licenses sources
+	npm audit --prefix $(DASHBOARD) --audit-level=high --omit=dev
+
+check: lint test
 	npm run --prefix $(DASHBOARD) check
-	uv run prek run --all-files
-	scripts/check-migrations --workflows
+	prek run --all-files

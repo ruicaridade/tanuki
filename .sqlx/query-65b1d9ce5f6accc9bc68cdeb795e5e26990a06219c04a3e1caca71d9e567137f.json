@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT users.email, grants.level AS \"level: _\", granters.email AS \"granted_by?\", grants.created_at\n        FROM bot_grants AS grants\n            JOIN users ON users.id = grants.user_id\n            LEFT JOIN users AS granters ON granters.id = grants.granted_by\n        WHERE grants.bot_id = $1 ORDER BY grants.created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "level: _",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bot_grants",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "granted_by?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "bot_grants",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "65b1d9ce5f6accc9bc68cdeb795e5e26990a06219c04a3e1caca71d9e567137f"
+}

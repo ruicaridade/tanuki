@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO memory_reactions (id, message_id, actor_id, emoji, added, occurred_at)\n        SELECT $1, id, $2, $3, $4, $5 FROM memory_messages\n        WHERE bot_id = $6 AND reply_to_request_id = $7\n        ON CONFLICT (id) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Bool",
+        "Timestamptz",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "009815a18c7a351478cdd097c20b20e1ad49d68fb0330c60570ca0bf0db9a2da"
+}

@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT event_id, hook, correlation_id, queue, partition, operation_id, failure_id\n        FROM event_reactions WHERE event_id = $1 AND hook = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "event_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "event_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "hook",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "hook"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "correlation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "correlation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "queue",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "queue"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "partition",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "partition"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "operation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "operation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "failure_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "event_reactions",
+            "name": "failure_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "90307d4f220b522bc255371e48ccaea3dcc5a9e9e1366055b1339813f2af7920"
+}

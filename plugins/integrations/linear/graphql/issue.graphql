@@ -1,0 +1,28 @@
+query Issue($id: String!) {
+  issue(id: $id) {
+    ...IssueFields
+  }
+}
+
+fragment IssueFields on Issue {
+  id
+  identifier
+  title
+  url
+  team {
+    id
+    key
+    parent {
+      id
+      parent {
+        id
+        parent {
+          id
+          parent {
+            id
+          }
+        }
+      }
+    }
+  }
+}

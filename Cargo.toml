@@ -1,0 +1,157 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "plugins/*/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+module_inception = "allow"
+
+[workspace.dependencies]
+tanuki = { path = "crates/tanuki" }
+tanuki-activity = { path = "plugins/interfaces/activity" }
+tanuki-archive = { path = "plugins/infrastructure/archive" }
+tanuki-browser = { path = "plugins/capabilities/browser" }
+tanuki-chat = { path = "plugins/interfaces/chat" }
+tanuki-cloudflare-access = { path = "plugins/identity/cloudflare_access" }
+tanuki-code-interpreter = { path = "plugins/infrastructure/code_interpreter" }
+tanuki-core = { path = "crates/core" }
+tanuki-dashboard = { path = "plugins/interfaces/dashboard" }
+tanuki-datadog = { path = "plugins/integrations/datadog" }
+tanuki-github = { path = "plugins/integrations/github" }
+tanuki-google-drive = { path = "plugins/integrations/google_drive" }
+tanuki-linear = { path = "plugins/integrations/linear" }
+tanuki-macros = { path = "crates/macros" }
+tanuki-maintenance = { path = "plugins/automation/maintenance" }
+tanuki-memory = { path = "plugins/capabilities/memory" }
+tanuki-oidc = { path = "plugins/identity/oidc" }
+tanuki-outcomes = { path = "plugins/automation/outcomes" }
+tanuki-protocol = { path = "crates/protocol" }
+tanuki-remote = { path = "plugins/harnesses/remote" }
+tanuki-schedules = { path = "plugins/automation/schedules" }
+tanuki-sentry = { path = "plugins/integrations/sentry" }
+tanuki-skill-packages = { path = "plugins/capabilities/skill_packages" }
+tanuki-slack = { path = "plugins/integrations/slack" }
+tanuki-testing = { path = "crates/testing" }
+tanuki-workflows = { path = "plugins/automation/workflows" }
+
+async-trait = "0.1"
+aws-config = { version = "1", default-features = false, features = ["behavior-version-latest", "credentials-process", "default-https-client", "rt-tokio", "sso"] }
+aws-sdk-bedrockagentcore = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
+aws-sdk-bedrockagentcorecontrol = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
+aws-sdk-bedrockruntime = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
+aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
+aws-sigv4 = "1"
+aws-smithy-eventstream = "0.61"
+aws-smithy-types = "1"
+axum = { version = "0.8", features = ["macros"] }
+backon = "1"
+base64 = "0.22"
+bytes = "1"
+chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+clap = { version = "4", features = ["derive"] }
+croner = "4"
+csv = "1"
+dbos = "0.7"
+dotenvy = "0.15"
+envy = "0.4"
+fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
+flate2 = "1"
+futures = "0.3"
+garde = { version = "0.23", features = ["derive", "regex"] }
+genai-prices = "0.4"
+hex = "0.4"
+hmac = "0.13"
+htmd = "0.8"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["aws-lc-rs", "http1", "http2", "rustls-native-certs", "tls12"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "http1", "http2", "server-graceful", "service", "tokio"] }
+ignore = "0.4"
+include_dir = "0.7"
+indexmap = { version = "2", features = ["serde"] }
+inventory = "0.3"
+ip_network = "0.4"
+jiff = "0.2"
+jsonschema = { version = "0.63", default-features = false }
+jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+landlock = "0.4"
+memchr = "2"
+mime_guess = "2"
+minijinja = { version = "3", features = ["serde"] }
+moka = { version = "0.12", features = ["future"] }
+octocrab = { version = "0.55", default-features = false, features = ["jwt-aws-lc-rs", "reqwest"] }
+opentelemetry = "0.33"
+opentelemetry-otlp = "0.33"
+opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
+parse_link_header = "0.4"
+pdf_oxide = { version = "0.3", default-features = false }
+playwright-rs = { version = "0.22", default-features = false, features = ["aws-lc"] }
+quick-xml = "0.43"
+rand = "0.10"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
+regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["http2", "json", "query", "form", "rustls", "stream"] }
+resvg = { version = "0.51", default-features = false }
+rig-agent = { version = "0.47", default-features = false }
+rig-bedrock = "0.47"
+rig-core = { version = "0.47", default-features = false }
+rig-memory = "0.47"
+rig-rmcp = "0.47"
+rig-tools = "0.47"
+rmcp = { version = "3.9", default-features = false }
+roxmltree = "0.21"
+rusqlite = { version = "0.39", features = ["bundled", "functions", "hooks", "limits"] }
+rust-embed = "8"
+rust_decimal = { version = "1", features = ["serde-with-str"] }
+rustix = { version = "1", features = ["process"] }
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+schemars = { version = "1.2", features = ["chrono04", "indexmap2", "uuid1", "rust_decimal1"] }
+secrecy = { version = "0.10", features = ["serde"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = "1"
+serde_norway = "0.9"
+serde_path_to_error = "0.1"
+serde_with = { version = "3", default-features = false, features = ["macros", "std"] }
+sha2 = "0.11"
+shlex = "2"
+slack-morphism = { version = "2", features = ["hyper-base"] }
+sqlx = { version = "0.9", default-features = false, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "rust_decimal", "tls-rustls", "uuid"] }
+strum = { version = "0.28", features = ["derive"] }
+subtle = "2"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tokio-util = { version = "0.7", features = ["codec", "rt"] }
+tower = { version = "0.5", features = ["util"] }
+tower-http = { version = "0.7", features = ["catch-panic", "normalize-path", "timeout", "trace"] }
+tracing = "0.1"
+tracing-opentelemetry = "0.34"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicode-normalization = "0.1"
+url = { version = "2", features = ["serde"] }
+utoipa = { version = "6", features = ["axum_extras", "chrono", "decimal", "indexmap", "uuid"] }
+utoipa-axum = "0.3"
+utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
+uuid = { version = "1", features = ["serde", "v4", "v7"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+[profile.release]
+lto = "thin"
+strip = true

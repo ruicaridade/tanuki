@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+chart=charts/tanuki
+digest=sha256:$(printf '0%.0s' {1..64})
+peers='networkPolicy.from=[{"podSelector":{"matchLabels":{"app":"ingress"}}}]'
+worker='workers=[{"name":"one","image":"worker:1","harness":"pydantic-ai","url":"https://core.example","secretName":"one","models":["model"]}]'
+
+fail() {
+  echo "$1" >&2
+  exit 1
+}
+
+render() {
+  helm template release "$chart" "$@"
+}
+
+refuses() {
+  local reason=$1
+  shift
+
+  if output=$(render "$@" 2>&1); then
+    fail "the chart should refuse: $reason"
+  fi
+  grep --quiet --fixed-strings "$reason" <<< "$output" || fail "$output"
+}
+
+contains() {
+  local expected=$1
+  shift
+  output=$(render "$@")
+  grep --quiet --fixed-strings -- "$expected" <<< "$output" || fail "the chart should render: $expected"
+}
+
+lacks() {
+  local unexpected=$1
+  shift
+  output=$(render "$@")
+  ! grep --quiet --fixed-strings -- "$unexpected" <<< "$output" || fail "the chart shouldn't render: $unexpected"
+}
+
+helm lint --strict --quiet "$chart"
+
+refuses "needs networkPolicy.from" --set networkPolicy.enabled=true
+refuses "needs ingress.host or publicUrl" --set ingress.enabled=true
+refuses "an image digest must look like" --set image.digest=latest
+
+contains 'host: "bots.example"' --set ingress.enabled=true,publicUrl=https://bots.example:8443/path
+contains "tanuki:0.1.0@$digest" --set "image.digest=$digest"
+
+policies=(--set networkPolicy.enabled=true --set-json "$peers" --set-json "$worker" --show-only templates/networkpolicy.yaml)
+contains "policyTypes: [Ingress, Egress]" "${policies[@]}"
+contains "- 169.254.0.0/16" "${policies[@]}"
+contains "cidr: 10.1.2.3/32" "${policies[@]}" --set-json 'networkPolicy.workerEgress=[{"to":[{"ipBlock":{"cidr":"10.1.2.3/32"}}]}]'
+
+contains '- "2001:db8::/32"' "${policies[@]}" --set-json 'networkPolicy.workerEgressExcept=["203.0.113.0/24","2001:db8::/32"]'
+
+lacks "kind: Secret" --set existingSecret=mine,postgresql.existingSecret=theirs
+contains "name: mine" --set existingSecret=mine,postgresql.existingSecret=theirs
+contains "name: theirs" --set existingSecret=mine,postgresql.existingSecret=theirs
+
+lacks "port: 7435" --show-only templates/service.yaml
+contains "containerPort: 7435" --show-only templates/deployment.yaml

@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH costs AS (\n            SELECT request.type,\n                COALESCE(\n                    request.payload -> 'incident' ->> 'family_id',\n                    request.payload -> 'incident' ->> 'workflow_id'\n                ) AS family,\n                request.payload -> 'incident' ->> 'initial' = 'true'\n                    AND request.payload -> 'incident' ->> 'attempt' = '0' AS verification,\n                (finished.payload -> 'usage' ->> 'cost_usd')::numeric AS cost\n            FROM events AS request\n            JOIN events AS finished ON finished.type = ANY($6)\n                AND finished.payload ->> 'origin_event_id' = request.id::text\n                AND finished.occurred_at >= $3\n            WHERE request.type = ANY($5) AND request.occurred_at >= $3\n                AND request.payload -> 'incident' ->> 'user_id' = $1::uuid::text\n        )\n        SELECT family AS \"family!\",\n            COALESCE(SUM(cost) FILTER (WHERE type = $4), 0) AS \"audit!\",\n            COALESCE(SUM(cost) FILTER (WHERE type <> $4 AND verification), 0) AS \"verification!\",\n            COALESCE(SUM(cost) FILTER (WHERE type <> $4 AND NOT verification), 0) AS \"repair!\",\n            COUNT(*) FILTER (WHERE cost IS NULL) AS \"unpriced!\"\n        FROM costs\n        WHERE family = ANY($2)\n        GROUP BY family",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "family!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "audit!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "verification!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "repair!",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "unpriced!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Timestamptz",
+        "Text",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "bcaece2c29e72bca8c3979c045b253c3f016c184b49b9791f80f39f4586fd1ca"
+}

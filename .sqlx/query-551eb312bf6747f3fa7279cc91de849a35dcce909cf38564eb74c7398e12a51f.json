@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT connections.id AS \"id!\" FROM connections\n        JOIN bot_connections ON bot_connections.connection_id = connections.id\n        JOIN subscriptions ON subscriptions.bot_id = bot_connections.bot_id\n        WHERE connections.plugin = $1\n            AND connections.settings #>> '{notifications,topic}' IS NULL\n            AND subscriptions.event_type = ANY($2)\n            AND (subscriptions.expires_at IS NULL OR subscriptions.expires_at > $3)\n        UNION\n        SELECT connection_id FROM google_drive_snapshots",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "551eb312bf6747f3fa7279cc91de849a35dcce909cf38564eb74c7398e12a51f"
+}

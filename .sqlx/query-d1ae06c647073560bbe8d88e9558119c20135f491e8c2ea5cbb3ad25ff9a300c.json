@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT step, result, operation_id FROM turn_checkpoints\n        WHERE request_id = $1 AND result IS NULL LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "step",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "turn_checkpoints",
+            "name": "step"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "result",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "turn_checkpoints",
+            "name": "result"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "operation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "turn_checkpoints",
+            "name": "operation_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "d1ae06c647073560bbe8d88e9558119c20135f491e8c2ea5cbb3ad25ff9a300c"
+}

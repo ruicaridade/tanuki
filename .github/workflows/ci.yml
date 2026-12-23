@@ -12,12 +12,15 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+  PLAYWRIGHT_SKIP_DRIVER_DOWNLOAD: 1
+  SERVER: postgres://tanuki:tanuki@127.0.0.1:5432
+
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    outputs:
-      version: ${{ steps.version.outputs.version }}
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:19-alpine
@@ -35,80 +38,96 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          persist-credentials: false
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
+        with:
+          tool: prek@0.6.2,sqlx-cli@0.9.1
+
+      - run: npm ci --ignore-scripts --prefix plugins/interfaces/dashboard/web
+
+      - run: npm run --prefix plugins/interfaces/dashboard/web check
+
+      - run: prek run --all-files --show-diff-on-failure
+
+      - run: make lint
+
+      - run: make test
+        env:
+          TANUKI_TEST_DATABASE_URL: ${{ env.SERVER }}/postgres
+
+      - name: Check the saved query results
+        run: |
+          scripts/prepare-database
+          cargo sqlx prepare --check --workspace -- --locked --all-targets --all-features
+        env:
+          DATABASE_URL: ${{ env.SERVER }}/tanuki
+
+  audit:
+    uses: $/.github/workflows/audit.yml
+
+  build:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [check, audit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      version: ${{ steps.package.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
           fetch-depth: 0
           persist-credentials: false
 
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
-        with:
-          enable-cache: true
-
-      - run: uv sync --locked --all-packages --all-extras
-
-      - run: npm ci --prefix packages/core/tanuki/plugins/interfaces/dashboard/web
-
-      - run: npm run --prefix packages/core/tanuki/plugins/interfaces/dashboard/web check
-
-      - run: uv run --frozen ruff check --output-format=github .
-
-      - run: uv run --frozen ruff format --check .
-
-      - run: uv run --frozen ty check --output-format=github
-
-      - run: uv run --frozen prek run --all-files --show-diff-on-failure --skip ruff-check --skip ruff-format --skip ty
-
-      - run: scripts/check-migrations --workflows
-        env:
-          TANUKI_CHECK_DATABASE_URL: postgresql+asyncpg://tanuki:tanuki@127.0.0.1:5432/tanuki
-
-      - run: helm lint --strict charts/tanuki
-
-      - name: Set the package version
-        id: version
-        run: |
-          base=$(uv version --package tanuki --short)
-          git merge-base --is-ancestor "v$base" HEAD
-          patch=$(git rev-list --first-parent --count "v$base..HEAD")
-          version="${base%.*}.$patch"
-          uv version --frozen --package tanuki "$version"
-          uv version --frozen --package tanuki-runtime "$version"
-          uv version --frozen --package tanuki-protocol "$version"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: npm ci --ignore-scripts --prefix plugins/interfaces/dashboard/web
 
       - run: make build
 
+      - name: Package the binaries
+        id: package
+        run: |
+          base=$(cargo metadata --locked --no-deps --format-version 1 | jq --raw-output '.packages[] | select(.name == "tanuki") | .version')
+          version="${base%.*}.$(git rev-list --first-parent --count "v$base..HEAD")"
+          mkdir release
+          tar --create --gzip --file "release/tanuki-$version-linux-x86_64.tar.gz" --directory target/release tanuki tanuki-worker
+          (cd release && sha256sum -- *.tar.gz > SHA256SUMS)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: github.event_name == 'push'
         with:
-          name: distributions
-          path: |
-            dist/*.whl
-            dist/*.tar.gz
+          name: release
+          path: release/
           if-no-files-found: error
-          overwrite: true
+          retention-days: 1
 
   release:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: check
+    needs: build
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
+      attestations: write
       contents: write
+      id-token: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
-          name: distributions
-          path: dist
+          name: release
+          path: release
 
-      - name: Publish the wheel and source distribution
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-checksums: release/SHA256SUMS
+
+      - name: Publish the binaries
         env:
-          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.check.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          tag="v$VERSION"
-          if target=$(gh release view "$tag" --json targetCommitish,isDraft --jq 'select(.isDraft == false) | .targetCommitish'); then
+          if target=$(gh release view "v$VERSION" --json targetCommitish,isDraft --jq 'select(.isDraft == false) | .targetCommitish'); then
             test "$target" = "$GITHUB_SHA"
             exit 0
           fi
-          gh release create "$tag" --target "$GITHUB_SHA" --title "Tanuki $VERSION" --generate-notes \
-            dist/*.whl dist/*.tar.gz
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "Tanuki $VERSION" --generate-notes release/*

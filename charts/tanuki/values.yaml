@@ -1,13 +1,21 @@
 image:
   repository: tanuki
   tag: ""
+  digest: ""
   pullPolicy: IfNotPresent
 
 imagePullSecrets: []
 
 port: 7434
+healthPort: 7435
+
+existingSecret: ""
 
 publicUrl: ""
+
+clientAddressHeader: ""
+
+apiDocs: false
 
 adminEmails: []
 
@@ -36,28 +44,50 @@ extraManifests: []
 networkPolicy:
   enabled: false
   from: []
+  workerEgress: []
+  workerEgressExcept: []
 
 replicaCount: 1
 
 updateStrategy:
   type: Recreate
 
-resources: {}
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 1Gi
+
+workerResources:
+  requests:
+    cpu: 25m
+    memory: 64Mi
+  limits:
+    memory: 1Gi
+
 env: []
 envFrom: []
 
 postgresql:
   enabled: true
+  existingSecret: ""
   image:
     repository: postgres
     tag: 19-alpine
+    digest: ""
     pullPolicy: IfNotPresent
   username: tanuki
   database: tanuki
   persistence:
     size: 8Gi
     storageClassName: ""
-  resources: {}
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 1Gi
   podSecurityContext:
     runAsNonRoot: true
     runAsUser: 70
@@ -69,7 +99,7 @@ postgresql:
 
 migrations:
   enabled: true
-  command: [tanuki-migrate]
+  command: [tanuki, migrate]
 
 archiveBucket: ""
 

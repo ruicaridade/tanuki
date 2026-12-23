@@ -1,0 +1,87 @@
+use std::collections::HashSet;
+use std::sync::Arc;
+
+use tanuki::Result;
+use tanuki::event::{Event, EventSink, Occurrence, On};
+use tanuki::events::{BotTurnRequested, BotTurnSkipped, TurnSkipReason};
+use tanuki::models::Bot;
+use tanuki::scope::{Dep, Service};
+use tanuki::tool::Participants;
+use tanuki::turn::Steer;
+use tokio::sync::Mutex;
+use uuid::Uuid;
+
+use crate::services::{TurnHistoryService, TurnInputService};
+
+#[derive(Clone, Service)]
+pub struct TurnSteeringService {
+    events: EventSink,
+    history: Dep<TurnHistoryService>,
+    inputs: Dep<TurnInputService>,
+}
+
+pub struct RunningTurn {
+    pub request: On<BotTurnRequested>,
+    pub origin: Occurrence,
+    pub bot: Arc<Bot>,
+    pub participants: Participants,
+}
+
+impl TurnSteeringService {
+    pub fn follow(&self, running: RunningTurn) -> Steer {
+        let service = self.clone();
+        let running = Arc::new(running);
+        let declined = Arc::new(Mutex::new(HashSet::new()));
+
+        Arc::new(move || {
+            let (service, running, declined) = (service.clone(), running.clone(), declined.clone());
+            Box::pin(async move { service.steer(&running, &mut *declined.lock().await).await })
+        })
+    }
+
+    async fn steer(&self, running: &RunningTurn, declined: &mut HashSet<Uuid>) -> Result<Vec<String>> {
+        let mut texts = Vec::new();
+
+        for request in self.history.list_pending_turns(&running.request).await? {
+            if declined.contains(&request.id()) {
+                break;
+            }
+
+            let Some(follow_up) = self.events.get(request.turn.origin_event_id).await? else {
+                continue;
+            };
+
+            let Some(text) = self.read(running, &request, &follow_up).await? else {
+                declined.insert(request.id());
+                break;
+            };
+
+            texts.push(text);
+            running.participants.join([request.turn.initiator_user_id]);
+
+            let answered = BotTurnSkipped {
+                answered_by: Some(running.request.turn.origin_event_id),
+                ..request.skipped(TurnSkipReason::Answered)
+            };
+            self.events.emit(answered.caused_by(request.envelope())).await?;
+        }
+
+        Ok(texts)
+    }
+
+    async fn read(
+        &self,
+        running: &RunningTurn,
+        request: &BotTurnRequested,
+        follow_up: &Occurrence,
+    ) -> Result<Option<String>> {
+        let hops = running.origin.envelope.hops;
+
+        if follow_up.envelope.hops > hops || !request.continues(&running.request) {
+            return Ok(None);
+        }
+
+        let turn = self.inputs.compose(request, follow_up, &running.bot).await?;
+        Ok(turn.filter(|turn| turn.steerable).map(|turn| turn.text))
+    }
+}

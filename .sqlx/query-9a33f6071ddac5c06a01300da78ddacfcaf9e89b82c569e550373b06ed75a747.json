@@ -1,0 +1,156 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO tool_approvals\n            (id, bot_id, request_id, workflow_id, step, tool, arguments, expires_at, confirmers)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "request_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "workflow_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "workflow_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "step",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "step"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "tool",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "tool"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "arguments",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "arguments"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "expires_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "expires_at"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "approved",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "approved"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "reviewer_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "reviewer_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "confirmers",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "confirmers"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Timestamptz",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "9a33f6071ddac5c06a01300da78ddacfcaf9e89b82c569e550373b06ed75a747"
+}

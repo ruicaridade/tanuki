@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO workflow_recovery (workflow_id, event_id) VALUES ($1, $2)\n        ON CONFLICT (workflow_id) DO UPDATE SET event_id = excluded.event_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3b19e60bb1bd72e6794da2c1de22071e20fa94686cd4d65e9137e5394e7c80e0"
+}

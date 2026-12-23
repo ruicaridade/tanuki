@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (finished.payload -> 'usage' ->> 'cost_usd')::numeric FROM events AS audit\n        LEFT JOIN events AS finished ON finished.type = ANY($4)\n            AND finished.payload ->> 'origin_event_id' = audit.id::text\n            AND finished.occurred_at >= $2\n        WHERE audit.type = $3 AND audit.occurred_at >= $2\n            AND audit.payload -> 'incident' ->> 'bot_id' = $1::uuid::text",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "numeric",
+        "type_info": "Numeric",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6d2cb09d45b4e729c76945a5311bb8dbb7cd01f0c7c0d070f49a8308cbc87c83"
+}

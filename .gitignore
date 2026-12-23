@@ -1,8 +1,5 @@
-.venv/
-__pycache__/
-*.pyc
-.ruff_cache/
 .env
 /data/
 dist/
 node_modules/
+/target/

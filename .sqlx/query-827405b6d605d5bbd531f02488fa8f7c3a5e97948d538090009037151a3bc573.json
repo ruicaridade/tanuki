@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE event_reactions SET operation_id = NULL WHERE event_id = $1 AND hook = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "827405b6d605d5bbd531f02488fa8f7c3a5e97948d538090009037151a3bc573"
+}

@@ -28,14 +28,12 @@ spec:
     type: {{ if eq $harness "pydantic-ai" }}RollingUpdate{{ else }}Recreate{{ end }}
   selector:
     matchLabels:
-      app.kubernetes.io/name: tanuki-worker
-      app.kubernetes.io/instance: {{ $.Release.Name }}
+      {{- include "tanuki.workerSelectorLabels" $ | nindent 6 }}
       tanuki.worker: {{ $name | quote }}
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: tanuki-worker
-        app.kubernetes.io/instance: {{ $.Release.Name }}
+        {{- include "tanuki.workerSelectorLabels" $ | nindent 8 }}
         tanuki.worker: {{ $name | quote }}
     spec:
       automountServiceAccountToken: false
@@ -51,7 +49,7 @@ spec:
       containers:
         - name: worker
           image: {{ required "worker image is required" $worker.image | quote }}
-          command: ["python", "-m", "tanuki_runtime"]
+          command: [tanuki-worker]
           securityContext:
             {{- toYaml $.Values.securityContext | nindent 12 }}
           env:
@@ -82,7 +80,7 @@ spec:
             {{- with $worker.env }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          resources: {{ default dict $worker.resources | toYaml | nindent 12 }}
+          resources: {{ $worker.resources | default $.Values.workerResources | toYaml | nindent 12 }}
           volumeMounts:
             - name: temporary
               mountPath: /tmp

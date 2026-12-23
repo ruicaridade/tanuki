@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n            SELECT FROM slack_apps\n            WHERE signing_secret_sealed IS NULL AND status = 'PENDING'\n                AND updated_at > now() - interval '10 minutes'\n        ) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a26a8590661819ee8eb91974e688c995be467b05c275424448390153727e241a"
+}

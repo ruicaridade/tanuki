@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO memory_messages\n            (id, session_id, bot_id, memory_actor_id, conversation_key, position, role, said_by, text, message,\n            reply_to_request_id)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Uuid",
+        "Varchar",
+        "Text",
+        "Int4",
+        "Varchar",
+        "Varchar",
+        "Text",
+        "Jsonb",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "07a9a9cf5e9bb4a10e1e4644d514172c02f05e9b3d0dc8e990c93f3b64ffa7f1"
+}

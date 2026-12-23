@@ -1,0 +1,37 @@
+[package]
+name = "tanuki-workflows"
+description = "Connects a trigger to agents, code and deliveries"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+garde.workspace = true
+include_dir.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tanuki.workspace = true
+thiserror.workspace = true
+utoipa.workspace = true
+
+[dev-dependencies]
+hex.workspace = true
+hmac.workspace = true
+rcgen.workspace = true
+reqwest.workspace = true
+sha2.workspace = true
+tanuki-github.workspace = true
+tanuki-google-drive.workspace = true
+tanuki-linear.workspace = true
+tanuki-schedules.workspace = true
+tanuki-sentry.workspace = true
+tanuki-testing.workspace = true
+tempfile.workspace = true
+tokio.workspace = true

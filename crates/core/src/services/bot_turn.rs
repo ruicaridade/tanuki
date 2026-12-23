@@ -1,0 +1,220 @@
+use std::num::NonZeroU32;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tanuki::Result;
+use tanuki::checkpoints::Journal;
+use tanuki::context::Context;
+use tanuki::db::Db;
+use tanuki::error::Failure;
+use tanuki::memory::PUBLIC_MEMORY_ACTOR;
+use tanuki::models::Bot;
+use tanuki::plugin::CatalogEntry;
+use tanuki::protocol::TurnUsage;
+use tanuki::schema::turn::{TurnInput, TurnReply};
+use tanuki::scope::{Dep, Service};
+use tanuki::services::ConnectionResolver;
+use tanuki::tool::ToolContext;
+use tanuki::turn::{HarnessTurn, Steer, UsageLedger};
+use uuid::Uuid;
+
+use crate::mcp::{Toolbox, TurnToolServer};
+use crate::policy::TurnControl;
+use crate::prompts::PROMPTS;
+use crate::queries::session as sessions;
+use crate::queries::session::SessionContext;
+use crate::services::bot_skill::BotSkillService;
+use crate::tools::TurnTools;
+use crate::turns;
+
+const HUMANIZER: &str = "humanizer";
+const ISOLATED_REQUESTS: NonZeroU32 = NonZeroU32::MIN;
+
+#[derive(Debug, thiserror::Error, Failure)]
+pub enum TurnError {
+    #[error("the bot couldn't finish its turn: {reason}")]
+    #[failure(name = "BotTurnError")]
+    Incomplete { reason: &'static str },
+    #[error("the bot couldn't finish its turn: The model did not return valid structured output.")]
+    #[failure(name = "StructuredOutputError")]
+    StructuredOutput { usage: TurnUsage },
+}
+
+#[derive(Debug, thiserror::Error, Failure)]
+pub enum SessionError {
+    #[error("session '{session_id}' belongs to another bot or person")]
+    #[failure(status = CONFLICT, name = "SessionConflictError")]
+    Conflict { session_id: String },
+    #[error("This session uses another runtime. Start a new session to change runtimes.")]
+    #[failure(status = CONFLICT, name = "SessionHarnessConflictError")]
+    Runtime,
+    #[error("no message {message_id} was sent to this bot by you")]
+    #[failure(status = NOT_FOUND, name = "BotMessageNotFoundError")]
+    MessageNotFound { message_id: Uuid },
+}
+
+pub struct TurnRequest {
+    pub context: ToolContext,
+    pub input: TurnInput,
+    pub journal: Arc<Journal>,
+    pub control: Arc<TurnControl>,
+}
+
+#[derive(Service)]
+pub struct BotTurnService {
+    db: Db,
+    context: Dep<Context>,
+    tools: Dep<TurnTools>,
+    connections: Dep<dyn ConnectionResolver>,
+    skills: Dep<BotSkillService>,
+}
+
+impl BotTurnService {
+    pub async fn take_isolated_turn(&self, request: TurnRequest) -> Result<TurnReply> {
+        let model_id = request.input.model_id.as_ref().unwrap_or(&request.context.bot.model_id);
+        let model = self.context.models.get(model_id)?.clone();
+        let toolbox = self.tools.empty(request.context.clone());
+        let turn = HarnessTurn {
+            instructions: request.input.context.clone(),
+            request_limit: ISOLATED_REQUESTS,
+            isolated: true,
+            output: request.input.output.clone(),
+            ..self.prepare(&request, model, toolbox)
+        };
+
+        let result = turns::dispatch(&turn).await?;
+        Ok(TurnReply::parse(&result.output, result.usage))
+    }
+
+    pub async fn take_turn(&self, request: TurnRequest, steer: Steer) -> Result<TurnReply> {
+        let context = &request.context;
+        let model = self.context.models.get(&context.bot.model_id)?.clone();
+        let session = self.open_session(context, &model).await?;
+        let connected = self.connections.unsealed(&context.bot).await?;
+        let library = self.skills.library(&context.bot).await?;
+        let (toolbox, mut opened) = self.tools.open(context.clone(), connected, None).await?;
+
+        let answered = async {
+            let turn = HarnessTurn {
+                instructions: self.instruct(&context.bot, &request.input, &opened.instructions)?,
+                steer: Some(turns::checkpointed(
+                    steer,
+                    request.journal.clone(),
+                    context.participants.clone(),
+                )),
+                state: session.map(|session| session.payload).unwrap_or_default(),
+                skills: [&self.context.skills.shared, &opened.skills]
+                    .into_iter()
+                    .flatten()
+                    .cloned()
+                    .chain(library)
+                    .collect(),
+                prepare: opened.prepare.clone(),
+                ..self.prepare(&request, model, toolbox)
+            };
+
+            self.db.commit().await?;
+            let result = turns::dispatch(&turn).await?;
+            self.save_session(&turn, result.state).await?;
+            opened.finish(result.messages.into()).await?;
+
+            Ok(TurnReply::parse(&result.output, result.usage))
+        };
+
+        let answered = answered.await;
+        opened.release().await;
+        answered
+    }
+
+    fn prepare(&self, request: &TurnRequest, model: CatalogEntry, toolbox: Toolbox) -> HarnessTurn {
+        let settings = &self.context.settings;
+        let server = TurnToolServer {
+            toolbox,
+            journal: request.journal.clone(),
+            control: Some(request.control.clone()),
+        };
+
+        HarnessTurn {
+            context: request.context.clone(),
+            model,
+            instructions: String::new(),
+            text: request.input.text.clone(),
+            journal: request.journal.clone(),
+            budget: request.control.clone(),
+            tools: Arc::new(server),
+            timeout: Duration::from_secs(settings.turn_timeout),
+            request_limit: settings.turn_request_limit,
+            isolated: false,
+            output: None,
+            steer: None,
+            state: Value::Null,
+            skills: Vec::new(),
+            prepare: Vec::new(),
+            usage: UsageLedger::default(),
+        }
+    }
+
+    fn instruct(&self, bot: &Bot, input: &TurnInput, sections: &[String]) -> Result<String> {
+        let humanizer = self.context.skills.names.contains(HUMANIZER).then_some(HUMANIZER);
+
+        PROMPTS.render(
+            "bot.md.j2",
+            json!({
+                "bot": {
+                    "name": bot.name,
+                    "display_name": bot.display_name,
+                    "description": bot.description,
+                    "soul": bot.soul,
+                },
+                "context": input.context,
+                "humanizer": humanizer,
+                "plugins": sections,
+            }),
+        )
+    }
+
+    async fn open_session(
+        &self,
+        context: &ToolContext,
+        model: &CatalogEntry,
+    ) -> Result<Option<SessionContext>> {
+        let Some(session) = sessions::find_session(&self.db, &context.session_id).await? else {
+            sessions::create_session(&self.db, context).await?;
+            return Ok(None);
+        };
+
+        let same_actor = session.memory_actor_id == context.memory_actor_id;
+
+        if session.bot_id != context.bot.id || !(same_actor || session.memory_actor_id == PUBLIC_MEMORY_ACTOR)
+        {
+            return Err(SessionError::Conflict { session_id: context.session_id.clone() }.into());
+        }
+
+        if !same_actor {
+            sessions::update_session_actor(&self.db, context).await?;
+        }
+
+        let saved = session.context.map(|saved| saved.0);
+        let runtime = model.runtime();
+        let continues = |saved: &SessionContext| {
+            saved.runtime.as_deref() == Some(runtime.name()) && saved.harness == runtime.worker_harness()
+        };
+
+        if !saved.as_ref().is_none_or(continues) {
+            return Err(SessionError::Runtime.into());
+        }
+
+        Ok(saved)
+    }
+
+    async fn save_session(&self, turn: &HarnessTurn, payload: Value) -> Result {
+        let runtime = turn.model.runtime();
+        let state = SessionContext {
+            runtime: Some(runtime.name().to_owned()),
+            harness: runtime.worker_harness(),
+            payload,
+        };
+        sessions::update_session(&self.db, &turn.context.session_id, &state).await
+    }
+}

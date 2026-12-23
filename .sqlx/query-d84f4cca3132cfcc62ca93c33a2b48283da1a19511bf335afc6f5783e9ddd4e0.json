@@ -1,0 +1,194 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT * FROM skill_packages ORDER BY repository, directory",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "repository",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "repository"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "directory",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "directory"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "releases_only",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "releases_only"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "checked_revision",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "checked_revision"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "credential",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "credential"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "version",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "revision",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "request_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "checked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "checked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "error"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "skipped",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "skipped"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "available_revision",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "available_revision"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "available_version",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "skill_packages",
+            "name": "available_version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "d84f4cca3132cfcc62ca93c33a2b48283da1a19511bf335afc6f5783e9ddd4e0"
+}

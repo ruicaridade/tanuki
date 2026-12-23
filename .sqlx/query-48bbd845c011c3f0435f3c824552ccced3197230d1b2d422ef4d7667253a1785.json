@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT subscriptions.id, subscriptions.bot_id FROM subscriptions\n        JOIN workflow_definitions AS definitions ON definitions.subscription_id = subscriptions.id\n        WHERE definitions.bot_id <> $1 AND definitions.graph @> jsonb_build_object(\n            'steps', jsonb_build_array(jsonb_build_object('bot_id', $1::uuid))\n        )",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "subscriptions",
+            "name": "bot_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "48bbd845c011c3f0435f3c824552ccced3197230d1b2d422ef4d7667253a1785"
+}
