@@ -6,7 +6,9 @@ use sha2::{Digest, Sha256};
 use strum::IntoEnumIterator;
 
 use crate::error::{Failure, Result, Unexpected};
-use crate::schema::avatar::{AvatarAnimal, AvatarColor, AvatarEyes, AvatarHat, AvatarMouth, BotAvatar};
+use crate::schema::avatar::{
+    AvatarAnimal, AvatarColor, AvatarExtra, AvatarEyes, AvatarGlasses, AvatarHat, AvatarMouth, BotAvatar,
+};
 
 static ASSETS: Dir<'static> = include_dir!("$CARGO_MANIFEST_DIR/avatars");
 
@@ -25,6 +27,33 @@ static PARTS: LazyLock<HashMap<String, &'static str>> = LazyLock::new(|| {
 #[failure(name = "AvatarRenderError")]
 pub struct AvatarRenderError {
     pub reason: String,
+}
+
+pub struct AvatarLayer {
+    pub name: &'static str,
+    pub options: Vec<(String, &'static str)>,
+}
+
+impl AvatarLayer {
+    fn of<T: IntoEnumIterator + ToString>(name: &'static str, folder: &str) -> Self {
+        let options = T::iter()
+            .map(|part| part.to_string())
+            .filter_map(|part| Some((part.clone(), *PARTS.get(&format!("{folder}/{part}"))?)))
+            .collect();
+        Self { name, options }
+    }
+}
+
+pub fn layers() -> [AvatarLayer; 7] {
+    [
+        AvatarLayer::of::<AvatarColor>("color", "backgrounds"),
+        AvatarLayer::of::<AvatarAnimal>("animal", "animals"),
+        AvatarLayer::of::<AvatarEyes>("eyes", "eyes"),
+        AvatarLayer::of::<AvatarMouth>("mouth", "mouths"),
+        AvatarLayer::of::<AvatarGlasses>("glasses", "glasses"),
+        AvatarLayer::of::<AvatarHat>("hat", "hats"),
+        AvatarLayer::of::<AvatarExtra>("extra", "extras"),
+    ]
 }
 
 pub fn compose(avatar: &BotAvatar) -> String {

@@ -1,0 +1,51 @@
+mod errors;
+mod routes;
+mod schema;
+mod settings;
+mod verifier;
+
+use tanuki::axum::http::request::Parts;
+use tanuki::http::{OpenApiRouter, header};
+use tanuki::prelude::*;
+use tanuki::schema::identity::VerifiedIdentity;
+use tanuki::settings::from_env;
+
+use crate::verifier::OidcVerifier;
+
+#[plugin("oidc", roles(IdentitySource))]
+#[derive(Default)]
+pub struct Oidc;
+
+#[async_trait]
+impl Plugin for Oidc {
+    fn routes(&self) -> OpenApiRouter {
+        routes::router()
+    }
+
+    async fn start(&self, starting: &mut Starting) -> Result {
+        starting.supply(Arc::new(OidcVerifier::new(from_env("TANUKI_OIDC_")?)?));
+        Ok(())
+    }
+}
+
+#[async_trait]
+impl IdentitySource for Oidc {
+    fn browser_sign_in(&self) -> Option<&'static str> {
+        Some(routes::BROWSER)
+    }
+
+    async fn identify(&self, scope: &Scope, request: &Parts) -> Result<Option<VerifiedIdentity>> {
+        let authorization = request.headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
+
+        match authorization.and_then(bearer_token) {
+            Some(token) => Ok(Some(scope.get::<OidcVerifier>().await?.identify(token).await?)),
+            None => Ok(None),
+        }
+    }
+}
+
+fn bearer_token(authorization: &str) -> Option<&str> {
+    let (scheme, token) = authorization.split_once(' ')?;
+    let token = token.trim();
+    (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then_some(token)
+}

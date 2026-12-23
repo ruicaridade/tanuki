@@ -16,12 +16,14 @@ use tanuki::context::Context;
 use tanuki::event::{Event, EventLog};
 use tanuki::events::TanukiStarted;
 use tanuki::hooks::Schedule;
+use tanuki::http::CoreRoutes;
 use tanuki::plugin::{ModelCatalog, Plugin, PluginRegistry, Starting, load};
 use tanuki::scope::{Container, Scope};
 use tanuki::settings::Settings;
 use tanuki::skills::{GlobalSkills, SkillDirectory};
 use tanuki::tracing::info;
 use tokio::net::TcpListener;
+use tower_http::normalize_path::NormalizePath;
 use uuid::Uuid;
 
 use crate::engine::store::unexpected;
@@ -187,7 +189,9 @@ async fn schedules(context: &Context) -> Result<Vec<Schedule>> {
 }
 
 fn router(context: &Arc<Context>) -> Router {
-    let mut routes = routers::router();
+    let core = routers::router();
+    context.container.supply(Arc::new(CoreRoutes(core.clone().into())));
+    let mut routes = core;
 
     for plugin in context.registry.plugins() {
         let hosted = plugin.router_host().map(|host| host.collect_routes(context.registry.plugins()));
@@ -196,10 +200,11 @@ fn router(context: &Arc<Context>) -> Router {
     }
 
     let (router, _) = routes.split_for_parts();
-
-    router
+    let router = router
         .layer(from_fn_with_state(context.container.clone(), open_scope))
-        .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(DefaultBodyLimit::max(BODY_LIMIT));
+
+    Router::new().fallback_service(NormalizePath::trim_trailing_slash(router))
 }
 
 async fn open_scope(

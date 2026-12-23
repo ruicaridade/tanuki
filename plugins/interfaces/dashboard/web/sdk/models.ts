@@ -46,11 +46,11 @@ export type Workspace = {
 }
 export type FieldSchema = {
   title?: string
-  type?: string
+  type?: string | string[]
   format?: string
   description?: string
   default?: unknown
-  enum?: string[]
+  enum?: (string | null)[]
   anyOf?: FieldSchema[]
   $ref?: string
   $defs?: Record<string, FieldSchema>

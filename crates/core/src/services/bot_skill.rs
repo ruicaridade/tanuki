@@ -4,12 +4,12 @@ use bytes::Bytes;
 use tanuki::prelude::*;
 use tanuki::schema::skill::{BotSkillFileExportDetail, NewFile, SkillFileVersion, SkillGroup};
 use tanuki::services::WorkspaceFiles;
-use tanuki::skills::{SKILL_FILE, SkillLibrary, describe};
+use tanuki::skills::{FILE_LIMIT, SKILL_FILE, SkillLibrary, check_path, check_sizes, describe};
 
 use crate::models::{Skill, SkillContent};
 use crate::queries::{bot as bots, connection as connections, skill as queries};
 use crate::services::bot::{BotError, require_custom};
-use crate::skill_files::{FILE_LIMIT, check_path, check_sizes, read_archive};
+use crate::skill_files::read_archive;
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum BotSkillError {
