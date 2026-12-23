@@ -22,6 +22,7 @@ tanuki-macros = { path = "crates/macros" }
 tanuki-memory = { path = "plugins/capabilities/memory" }
 tanuki-outcomes = { path = "plugins/automation/outcomes" }
 tanuki-protocol = { path = "crates/protocol" }
+tanuki-schedules = { path = "plugins/automation/schedules" }
 tanuki-testing = { path = "crates/testing" }
 
 async-trait = "0.1"
@@ -37,6 +38,7 @@ chromiumoxide = "0.9"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 clap = { version = "4", features = ["derive"] }
+croner = "4"
 dbos = "0.7"
 docx-rs = "0.4"
 dotenvy = "0.15"
