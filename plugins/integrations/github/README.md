@@ -1,6 +1,6 @@
 # GitHub
 
-Build the server with the `github` feature and list `github` in `TANUKI_PLUGINS`. Install a GitHub App on the repositories the bot needs. Create a connection with the app ID, private key, owner and bot UUID. Each connection belongs to one bot. Assign the connection and grant individual tools in the bot's **Permissions** tab.
+List `github` in `TANUKI_PLUGINS`. Install a GitHub App on the repositories the bot needs. Create a connection with the app ID, private key, owner and bot UUID. Each connection belongs to one bot. Assign the connection and grant individual tools in the bot's **Permissions** tab.
 
 Set `TANUKI_GITHUB_MCP_URL` to a trusted [GitHub MCP server](https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md) that accepts your app installation tokens. The default is `https://api.githubcopilot.com/mcp/`. Verify the server and organization support the selected authentication method before rollout. Core sends a read-only token for reads and uses a separate installation token for allowed writes. Workers receive neither token.
 

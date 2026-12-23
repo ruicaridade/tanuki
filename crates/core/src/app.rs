@@ -125,6 +125,7 @@ impl Tanuki {
             Arc::new(HookRegistry::new(hooks::owners(), hooks::sources(&registry), registry.clone())?);
         let store = Arc::new(EventStore::new(registry.clone(), hooks.clone(), client.clone()));
         let container = Arc::new(Container::new(pool, store.clone())?);
+        migrations::check_applied(Scope::open(container.clone(), None).db(), &registry).await?;
 
         let context = Arc::new(Context {
             version: self.settings.version.clone().unwrap_or_else(development_version),

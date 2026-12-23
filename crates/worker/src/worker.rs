@@ -55,8 +55,8 @@ impl RuntimeWorker {
     }
 
     pub async fn once(&self, stopping: &CancellationToken) -> Result<bool> {
-        let claim = stopping.run_until_cancelled(self.claim()).await;
-        let Some(assignment) = claim.ok_or(WorkerError::Stopped)?? else {
+        let claim = stopping.run_until_cancelled(self.claim()).await.transpose()?;
+        let Some(assignment) = claim.flatten() else {
             return Ok(false);
         };
         self.accept(&assignment)?;

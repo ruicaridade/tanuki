@@ -5,11 +5,13 @@ use dbos::sysdb::migrations::runner;
 use sqlx::migrate::Migrator;
 use sqlx::{AssertSqlSafe, PgPool, query_scalar};
 use tanuki::Result;
+use tanuki::db::Db;
 use tanuki::error::{Failure, Unexpected};
 use tanuki::plugin::PluginRegistry;
 use tanuki::tracing::info;
 
 use crate::engine::DURABLE_SCHEMA;
+use crate::queries::health as queries;
 
 pub static CORE: Migrator = sqlx::migrate!();
 
@@ -24,6 +26,9 @@ pub enum MigrationError {
     )]
     #[failure(permanent)]
     TooOld { found: String },
+    #[error("the database is missing migrations from {table}; run `tanuki migrate` before you start Tanuki")]
+    #[failure(permanent)]
+    Missing { table: String },
 }
 
 pub async fn migrate(pool: &PgPool, plugins: &PluginRegistry) -> Result {
@@ -35,6 +40,18 @@ pub async fn migrate(pool: &PgPool, plugins: &PluginRegistry) -> Result {
     }
 
     migrate_engine(pool).await
+}
+
+pub async fn check_applied(db: &Db, plugins: &PluginRegistry) -> Result {
+    for (table, migrator) in owned(plugins) {
+        let applied = queries::list_applied_migrations(db, &table).await?;
+
+        if !expected(&migrator).is_subset(&applied) {
+            return Err(MigrationError::Missing { table }.into());
+        }
+    }
+
+    Ok(())
 }
 
 pub async fn migrate_engine(pool: &PgPool) -> Result {
