@@ -16,7 +16,7 @@ pub struct ModelChoice {
 }
 
 #[derive(Debug, thiserror::Error, Failure)]
-#[error("{model_id:?} isn't one of the models bots can use; list the models first")]
+#[error("'{model_id}' isn't one of the models bots can use; list the models first")]
 #[failure(status = UNPROCESSABLE_ENTITY, name = "BotModelError")]
 pub struct BotModelError {
     pub model_id: String,

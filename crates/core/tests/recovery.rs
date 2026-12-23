@@ -1,7 +1,3 @@
-mod support {
-    pub mod stand_ins;
-}
-
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -11,8 +7,7 @@ use sqlx::query;
 use tanuki::error::Unexpected;
 use tanuki::prelude::*;
 use tanuki::protocol::{CALL_ID_META, HarnessResult, TurnUsage};
-use tanuki::queries::bot::get_bot_by_id;
-use tanuki::queries::user::get_user;
+use tanuki::queries::{bot as bots, user as users};
 use tanuki::schema::bot::{BotMessageCreate, BotMessageDetail, BotMessageStatus};
 use tanuki::schema::mcp::McpRequest;
 use tanuki::services::BotConversation;
@@ -262,7 +257,7 @@ async fn submit(running: &Running, folder: &Path) {
     .await
     .unwrap();
 
-    let user = get_user(db, user_id).await.unwrap();
+    let user = users::get_user(db, user_id).await.unwrap();
     let conversation = scope.get::<dyn BotConversation>().await.unwrap();
     let message = BotMessageCreate { text: "write".parse().unwrap(), session_id: None };
     let message = conversation.send_message(&bot, message, &user).await.unwrap();
@@ -279,8 +274,8 @@ async fn read_settled(running: &Running, bot_id: Uuid, user_id: Uuid, message_id
     let settled = tokio::time::timeout(Duration::from_secs(40), async {
         loop {
             let scope = scope(running);
-            let bot = get_bot_by_id(scope.db(), bot_id).await.unwrap();
-            let user = get_user(scope.db(), user_id).await.unwrap();
+            let bot = bots::get_bot_by_id(scope.db(), bot_id).await.unwrap();
+            let user = users::get_user(scope.db(), user_id).await.unwrap();
             let conversation = scope.get::<dyn BotConversation>().await.unwrap();
             let found = conversation.read_message(&bot, message_id, &user).await.unwrap();
 

@@ -51,7 +51,7 @@ spec:
       containers:
         - name: worker
           image: {{ required "worker image is required" $worker.image | quote }}
-          command: ["python", "-m", "tanuki_runtime"]
+          command: [tanuki-worker]
           securityContext:
             {{- toYaml $.Values.securityContext | nindent 12 }}
           env:

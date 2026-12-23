@@ -5,6 +5,7 @@ use regex::Regex;
 pub struct Rules {
     pub trim: bool,
     pub lowercase: bool,
+    pub uppercase: bool,
     pub min: usize,
     pub max: usize,
     pub pattern: Option<LazyLock<Regex>>,
@@ -14,6 +15,7 @@ impl Rules {
     pub fn apply(&self, text: String) -> Result<String, String> {
         let text = if self.trim { text.trim().to_owned() } else { text };
         let text = if self.lowercase { text.to_lowercase() } else { text };
+        let text = if self.uppercase { text.to_uppercase() } else { text };
         let length = text.chars().count();
 
         if length < self.min || length > self.max {
@@ -45,6 +47,7 @@ macro_rules! text {
                 static RULES: $crate::schema::text::Rules = $crate::schema::text::Rules {
                     trim: $crate::text!(@has trim $($flag)*),
                     lowercase: $crate::text!(@has lowercase $($flag)*),
+                    uppercase: $crate::text!(@has uppercase $($flag)*),
                     min: $min,
                     max: $max,
                     pattern: $crate::text!(@pattern $($pattern)?),
@@ -136,6 +139,7 @@ macro_rules! text {
     };
     (@has trim trim $($rest:ident)*) => { true };
     (@has lowercase lowercase $($rest:ident)*) => { true };
+    (@has uppercase uppercase $($rest:ident)*) => { true };
     (@has $wanted:ident $other:ident $($rest:ident)*) => { $crate::text!(@has $wanted $($rest)*) };
     (@has $wanted:ident) => { false };
 }

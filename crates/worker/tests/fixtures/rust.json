@@ -1,0 +1,399 @@
+{
+  "checkpoint": {
+    "messages": [
+      {
+        "kind": "request",
+        "parts": [
+          {
+            "content": "What's the weather?",
+            "part_kind": "user-prompt",
+            "timestamp": "2026-01-01T00:00:00.000000Z"
+          }
+        ],
+        "run_id": "run-1",
+        "timestamp": "2026-01-01T00:00:00.000000Z"
+      },
+      {
+        "finish_reason": "tool_call",
+        "kind": "response",
+        "model_name": "eu.anthropic.claude-sonnet-5-v1:0",
+        "parts": [
+          {
+            "content": "Look first.",
+            "id": null,
+            "part_kind": "thinking",
+            "provider_name": "bedrock",
+            "signature": "c2lnbmF0dXJl"
+          },
+          {
+            "content": "",
+            "id": "redacted_content",
+            "part_kind": "thinking",
+            "provider_name": "bedrock",
+            "signature": "redacted"
+          },
+          {
+            "content": "Checking.",
+            "part_kind": "text"
+          },
+          {
+            "args": {
+              "city": "Porto"
+            },
+            "part_kind": "tool-call",
+            "tool_call_id": "tooluse_1",
+            "tool_name": "forecast"
+          },
+          {
+            "args": {},
+            "part_kind": "tool-call",
+            "tool_call_id": "tooluse_2",
+            "tool_name": "broken"
+          },
+          {
+            "args": {},
+            "part_kind": "tool-call",
+            "tool_call_id": "tooluse_3",
+            "tool_name": "photo"
+          }
+        ],
+        "provider_details": null,
+        "provider_name": "bedrock",
+        "provider_response_id": null,
+        "run_id": "run-1",
+        "timestamp": "2026-01-01T00:00:00.000000Z",
+        "usage": {
+          "cache_read_tokens": 60,
+          "cache_write_tokens": 10,
+          "input_tokens": 100,
+          "output_tokens": 20
+        }
+      }
+    ],
+    "runs": [
+      "run-1"
+    ],
+    "usage": {
+      "cache_read_tokens": 60,
+      "cache_write_tokens": 10,
+      "input_tokens": 100,
+      "output_tokens": 20,
+      "requests": 1,
+      "tool_calls": 0
+    }
+  },
+  "messages": [
+    {
+      "parts": [
+        {
+          "text": "What's the weather?",
+          "tool": null
+        }
+      ],
+      "raw": {
+        "kind": "request",
+        "parts": [
+          {
+            "content": "What's the weather?",
+            "part_kind": "user-prompt",
+            "timestamp": "2026-01-01T00:00:00.000000Z"
+          }
+        ],
+        "run_id": "run-1",
+        "timestamp": "2026-01-01T00:00:00.000000Z"
+      },
+      "role": "request"
+    },
+    {
+      "parts": [
+        {
+          "text": "Checking.",
+          "tool": null
+        },
+        {
+          "text": "[called forecast] {\"city\":\"Porto\"}",
+          "tool": "forecast"
+        },
+        {
+          "text": "[called broken] {}",
+          "tool": "broken"
+        },
+        {
+          "text": "[called photo] {}",
+          "tool": "photo"
+        }
+      ],
+      "raw": {
+        "finish_reason": "tool_call",
+        "kind": "response",
+        "model_name": "eu.anthropic.claude-sonnet-5-v1:0",
+        "parts": [
+          {
+            "content": "Look first.",
+            "id": null,
+            "part_kind": "thinking",
+            "provider_name": "bedrock",
+            "signature": "c2lnbmF0dXJl"
+          },
+          {
+            "content": "",
+            "id": "redacted_content",
+            "part_kind": "thinking",
+            "provider_name": "bedrock",
+            "signature": "redacted"
+          },
+          {
+            "content": "Checking.",
+            "part_kind": "text"
+          },
+          {
+            "args": {
+              "city": "Porto"
+            },
+            "part_kind": "tool-call",
+            "tool_call_id": "tooluse_1",
+            "tool_name": "forecast"
+          },
+          {
+            "args": {},
+            "part_kind": "tool-call",
+            "tool_call_id": "tooluse_2",
+            "tool_name": "broken"
+          },
+          {
+            "args": {},
+            "part_kind": "tool-call",
+            "tool_call_id": "tooluse_3",
+            "tool_name": "photo"
+          }
+        ],
+        "provider_details": null,
+        "provider_name": "bedrock",
+        "provider_response_id": null,
+        "run_id": "run-1",
+        "timestamp": "2026-01-01T00:00:00.000000Z",
+        "usage": {
+          "cache_read_tokens": 60,
+          "cache_write_tokens": 10,
+          "input_tokens": 100,
+          "output_tokens": 20
+        }
+      },
+      "role": "response"
+    },
+    {
+      "parts": [
+        {
+          "text": "[forecast returned] {\"rain\":0.5}",
+          "tool": "forecast"
+        },
+        {
+          "text": "[broken returned] {\"error\":\"no such sensor\"}",
+          "tool": "broken"
+        },
+        {
+          "text": "[photo returned] [image]",
+          "tool": "photo"
+        }
+      ],
+      "raw": {
+        "kind": "request",
+        "parts": [
+          {
+            "content": {
+              "rain": 0.5
+            },
+            "outcome": "success",
+            "part_kind": "tool-return",
+            "timestamp": "2026-01-01T00:00:00.000000Z",
+            "tool_call_id": "tooluse_1",
+            "tool_name": "forecast"
+          },
+          {
+            "content": "no such sensor",
+            "outcome": "failed",
+            "part_kind": "tool-return",
+            "timestamp": "2026-01-01T00:00:00.000000Z",
+            "tool_call_id": "tooluse_2",
+            "tool_name": "broken"
+          },
+          {
+            "content": {
+              "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk-A8AAQUBAScY42YAAAAASUVORK5CYII=",
+              "kind": "binary",
+              "media_type": "image/png"
+            },
+            "outcome": "success",
+            "part_kind": "tool-return",
+            "timestamp": "2026-01-01T00:00:00.000000Z",
+            "tool_call_id": "tooluse_3",
+            "tool_name": "photo"
+          }
+        ],
+        "run_id": "run-1",
+        "timestamp": "2026-01-01T00:00:00.000000Z"
+      },
+      "role": "request"
+    },
+    {
+      "parts": [
+        {
+          "text": "Rain, então pack a coat ☔.",
+          "tool": null
+        }
+      ],
+      "raw": {
+        "finish_reason": "stop",
+        "kind": "response",
+        "model_name": "eu.anthropic.claude-sonnet-5-v1:0",
+        "parts": [
+          {
+            "content": "Rain, então pack a coat ☔.",
+            "part_kind": "text"
+          }
+        ],
+        "provider_details": null,
+        "provider_name": "bedrock",
+        "provider_response_id": null,
+        "run_id": "run-1",
+        "timestamp": "2026-01-01T00:00:00.000000Z",
+        "usage": {
+          "cache_read_tokens": 60,
+          "cache_write_tokens": 10,
+          "input_tokens": 100,
+          "output_tokens": 20
+        }
+      },
+      "role": "response"
+    }
+  ],
+  "state": [
+    {
+      "kind": "request",
+      "parts": [
+        {
+          "content": "What's the weather?",
+          "part_kind": "user-prompt",
+          "timestamp": "2026-01-01T00:00:00.000000Z"
+        }
+      ],
+      "run_id": "run-1",
+      "timestamp": "2026-01-01T00:00:00.000000Z"
+    },
+    {
+      "finish_reason": "tool_call",
+      "kind": "response",
+      "model_name": "eu.anthropic.claude-sonnet-5-v1:0",
+      "parts": [
+        {
+          "content": "Look first.",
+          "id": null,
+          "part_kind": "thinking",
+          "provider_name": "bedrock",
+          "signature": "c2lnbmF0dXJl"
+        },
+        {
+          "content": "",
+          "id": "redacted_content",
+          "part_kind": "thinking",
+          "provider_name": "bedrock",
+          "signature": "redacted"
+        },
+        {
+          "content": "Checking.",
+          "part_kind": "text"
+        },
+        {
+          "args": {
+            "city": "Porto"
+          },
+          "part_kind": "tool-call",
+          "tool_call_id": "tooluse_1",
+          "tool_name": "forecast"
+        },
+        {
+          "args": {},
+          "part_kind": "tool-call",
+          "tool_call_id": "tooluse_2",
+          "tool_name": "broken"
+        },
+        {
+          "args": {},
+          "part_kind": "tool-call",
+          "tool_call_id": "tooluse_3",
+          "tool_name": "photo"
+        }
+      ],
+      "provider_details": null,
+      "provider_name": "bedrock",
+      "provider_response_id": null,
+      "run_id": "run-1",
+      "timestamp": "2026-01-01T00:00:00.000000Z",
+      "usage": {
+        "cache_read_tokens": 60,
+        "cache_write_tokens": 10,
+        "input_tokens": 100,
+        "output_tokens": 20
+      }
+    },
+    {
+      "kind": "request",
+      "parts": [
+        {
+          "content": {
+            "rain": 0.5
+          },
+          "outcome": "success",
+          "part_kind": "tool-return",
+          "timestamp": "2026-01-01T00:00:00.000000Z",
+          "tool_call_id": "tooluse_1",
+          "tool_name": "forecast"
+        },
+        {
+          "content": "no such sensor",
+          "outcome": "failed",
+          "part_kind": "tool-return",
+          "timestamp": "2026-01-01T00:00:00.000000Z",
+          "tool_call_id": "tooluse_2",
+          "tool_name": "broken"
+        },
+        {
+          "content": {
+            "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk-A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            "kind": "binary",
+            "media_type": "image/png"
+          },
+          "outcome": "success",
+          "part_kind": "tool-return",
+          "timestamp": "2026-01-01T00:00:00.000000Z",
+          "tool_call_id": "tooluse_3",
+          "tool_name": "photo"
+        }
+      ],
+      "run_id": "run-1",
+      "timestamp": "2026-01-01T00:00:00.000000Z"
+    },
+    {
+      "finish_reason": "stop",
+      "kind": "response",
+      "model_name": "eu.anthropic.claude-sonnet-5-v1:0",
+      "parts": [
+        {
+          "content": "Rain, então pack a coat ☔.",
+          "part_kind": "text"
+        }
+      ],
+      "provider_details": null,
+      "provider_name": "bedrock",
+      "provider_response_id": null,
+      "run_id": "run-1",
+      "timestamp": "2026-01-01T00:00:00.000000Z",
+      "usage": {
+        "cache_read_tokens": 60,
+        "cache_write_tokens": 10,
+        "input_tokens": 100,
+        "output_tokens": 20
+      }
+    }
+  ]
+}

@@ -30,7 +30,7 @@ use uuid::Uuid;
 
 use crate::engine::store::unexpected;
 use crate::engine::{APPLICATION, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
-use crate::mcp::DeployedServer;
+use crate::mcp::McpIntegration;
 use crate::telemetry::{Telemetry, answer_panic, log_access};
 use crate::{hooks, migrations, routers};
 
@@ -51,8 +51,8 @@ impl Tanuki {
     pub fn new(settings: Settings) -> Result<Self> {
         let mut plugins = load(&settings.plugins)?;
 
-        for deployment in settings.mcp_servers.clone() {
-            plugins.push(Arc::new(DeployedServer { deployment }));
+        for deployment in &settings.mcp_servers {
+            plugins.push(Arc::new(McpIntegration::new(deployment.clone())));
         }
 
         Ok(Self { settings, plugins, skills: vec![SkillDirectory::embedded(&SKILLS)] })

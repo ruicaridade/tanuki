@@ -7,7 +7,7 @@ use tanuki::models::Bot;
 use tanuki::schema::turn::{SILENT_REPLY, TurnInput};
 use tanuki::scope::{Dep, Scope, Service};
 
-use crate::prompts::{PROMPTS, TURN_CONTEXT};
+use crate::prompts::PROMPTS;
 use crate::services::TurnError;
 
 const PLUGIN_MISSING: &str = "the plugin that started this turn is gone";
@@ -59,7 +59,7 @@ impl TurnInputService {
         }
 
         PROMPTS.render(
-            TURN_CONTEXT,
+            "turn_context.md.j2",
             json!({
                 "source_context": turn.context,
                 "deliver_reply": request.turn.delivery == TurnDelivery::Origin,

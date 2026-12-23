@@ -6,7 +6,7 @@ use tanuki::Result;
 use tanuki::context::Context;
 use tanuki::plugin::{Plugin, PluginTurn};
 use tanuki::protocol::HarnessMessage;
-use tanuki::queries::control::find_control;
+use tanuki::queries::control as controls;
 use tanuki::schema::connection::UnsealedConnection;
 use tanuki::schema::control::ControlUpdate;
 use tanuki::scope::{Dep, Scope, Service};
@@ -49,7 +49,7 @@ impl TurnTools {
         connected: HashMap<String, UnsealedConnection>,
         limit: Option<ToolLimit>,
     ) -> Result<(Toolbox, OpenedPlugins)> {
-        let control = find_control(self.scope.db(), context.bot.id).await?;
+        let control = controls::find_control(self.scope.db(), context.bot.id).await?;
         let policy = control.map(|control| control.policy()).unwrap_or_default();
         let mut toolbox = Toolbox::new(context, self.access.clone(), policy, limit);
         let mut opened = OpenedPlugins::default();

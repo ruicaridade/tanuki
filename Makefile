@@ -3,8 +3,6 @@
 DASHBOARD := plugins/interfaces/dashboard/web
 SERVER := postgres://tanuki:tanuki@127.0.0.1:5432
 
-export DATABASE_URL ?= $(SERVER)/tanuki
-export TANUKI_DATABASE_URL ?= $(DATABASE_URL)
 export TANUKI_TEST_DATABASE_URL ?= $(SERVER)/postgres
 
 setup:
@@ -14,7 +12,7 @@ setup:
 
 database:
 	docker compose up --detach --wait postgres
-	scripts/prepare-database
+	DATABASE_URL=$(SERVER)/tanuki scripts/prepare-database
 
 dashboard:
 	npm run --prefix $(DASHBOARD) build
@@ -26,8 +24,8 @@ migrate:
 	cargo run --release --bin tanuki -- migrate
 
 prepare:
-	scripts/prepare-database
-	cargo sqlx prepare --workspace -- --all-targets --all-features
+	DATABASE_URL=$(SERVER)/tanuki scripts/prepare-database
+	DATABASE_URL=$(SERVER)/tanuki cargo sqlx prepare --workspace -- --all-targets --all-features
 
 format:
 	cargo fmt --all

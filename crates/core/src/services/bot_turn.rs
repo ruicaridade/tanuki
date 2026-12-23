@@ -1,8 +1,6 @@
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use bytes::Bytes;
 use serde_json::{Value, json};
 use tanuki::Result;
 use tanuki::checkpoints::Journal;
@@ -15,16 +13,16 @@ use tanuki::protocol::TurnUsage;
 use tanuki::schema::turn::{TurnInput, TurnReply};
 use tanuki::scope::{Dep, Service};
 use tanuki::services::ConnectionResolver;
-use tanuki::skills::SkillLibrary;
 use tanuki::tool::ToolContext;
 use tanuki::turn::{HarnessTurn, Steer, UsageLedger};
 use uuid::Uuid;
 
 use crate::mcp::{Toolbox, TurnToolServer};
 use crate::policy::TurnControl;
-use crate::prompts::{BOT, PROMPTS};
+use crate::prompts::PROMPTS;
+use crate::queries::session as sessions;
 use crate::queries::session::SessionContext;
-use crate::queries::{session as sessions, skill as skills};
+use crate::services::bot_skill::BotSkillService;
 use crate::tools::TurnTools;
 use crate::turns;
 
@@ -67,6 +65,7 @@ pub struct BotTurnService {
     context: Dep<Context>,
     tools: Dep<TurnTools>,
     connections: Dep<dyn ConnectionResolver>,
+    skills: Dep<BotSkillService>,
 }
 
 impl BotTurnService {
@@ -91,7 +90,7 @@ impl BotTurnService {
         let model = self.context.models.get(&context.bot.model_id)?.clone();
         let session = self.open_session(context, &model).await?;
         let connected = self.connections.unsealed(&context.bot).await?;
-        let library = self.find_skill_library(&context.bot).await?;
+        let library = self.skills.library(&context.bot).await?;
         let (toolbox, mut opened) = self.tools.open(context.clone(), connected, None).await?;
 
         let answered = async {
@@ -158,7 +157,7 @@ impl BotTurnService {
         let humanizer = self.context.skills.names.contains(HUMANIZER).then_some(HUMANIZER);
 
         PROMPTS.render(
-            BOT,
+            "bot.md.j2",
             json!({
                 "bot": {
                     "name": bot.name,
@@ -208,16 +207,5 @@ impl BotTurnService {
             payload,
         };
         sessions::update_session(&self.db, &turn.context.session_id, &state).await
-    }
-
-    async fn find_skill_library(&self, bot: &Bot) -> Result<Option<SkillLibrary>> {
-        let stored = skills::list_skill_contents(&self.db, bot.id).await?;
-        let files: BTreeMap<_, _> = stored
-            .into_iter()
-            .filter(|file| !self.context.skills.names.contains(&file.skill))
-            .map(|file| (format!("{}/{}", file.skill, file.path), Bytes::from(file.content)))
-            .collect();
-
-        Ok((!files.is_empty()).then(|| SkillLibrary::new(files)))
     }
 }

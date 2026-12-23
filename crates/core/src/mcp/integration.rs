@@ -1,64 +1,62 @@
-use async_trait::async_trait;
 use garde::Validate;
 use schemars::JsonSchema;
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
-use tanuki::Result;
 use tanuki::hooks::Owner;
-use tanuki::plugin::{ActiveConnection, Integration, NoSettings, Plugin, plugin};
+use tanuki::prelude::*;
 use tanuki::schema::mcp::McpDeployment;
-use tanuki::schema::permission::ToolPermission;
-use tanuki::scope::Scope;
-use tanuki::tool::ToolContext;
-use tanuki::turn::{McpServer, PluginTurn, ServerToken};
+use tanuki::turn::{McpServer, ServerToken};
 use url::Url;
+
+#[plugin(roles(Integration))]
+pub struct McpIntegration {
+    deployment: McpDeployment,
+}
 
 #[derive(Deserialize, JsonSchema, Validate)]
 #[serde(deny_unknown_fields)]
 pub struct McpCredential {
     #[garde(custom(present))]
     #[schemars(with = "String", length(min = 1), extend("format" = "password", "writeOnly" = true))]
-    token: SecretString,
+    pub token: SecretString,
     #[garde(skip)]
-    #[schemars(with = "String", length(min = 1), extend("format" = "uri"))]
-    audience: Url,
+    #[schemars(with = "String", extend("format" = "uri"))]
+    pub audience: Url,
 }
 
 fn present(token: &SecretString, (): &()) -> garde::Result {
-    if token.expose_secret().is_empty() { Err(garde::Error::new("can't be empty")) } else { Ok(()) }
+    if token.expose_secret().is_empty() { Err(garde::Error::new("must not be empty")) } else { Ok(()) }
 }
 
-#[plugin(roles(Integration))]
-pub struct DeployedServer {
-    pub deployment: McpDeployment,
+impl McpIntegration {
+    pub fn new(deployment: McpDeployment) -> Self {
+        Self { deployment }
+    }
 }
 
-impl Owner for DeployedServer {
+impl Owner for McpIntegration {
     fn name(&self) -> &str {
         &self.deployment.name
     }
 }
 
 #[async_trait]
-impl Plugin for DeployedServer {
+impl Plugin for McpIntegration {
     fn permissions(&self) -> Vec<ToolPermission> {
-        let declared = self.deployment.tools.iter();
-
-        declared
-            .map(|tool| ToolPermission {
-                level: tool.level,
-                default: tool.default,
-                constraints: tool.constraints.clone(),
-                enforced: tool.enforced.clone(),
-                arguments: tool.arguments.clone(),
-                ..ToolPermission::upstream(self.name(), &tool.name, tool.description.clone())
-            })
-            .collect()
+        let declared = self.deployment.tools.iter().map(|tool| ToolPermission {
+            level: tool.level,
+            default: tool.default,
+            constraints: tool.constraints.clone(),
+            enforced: tool.enforced.clone(),
+            arguments: tool.arguments.clone(),
+            ..ToolPermission::upstream(self.name(), &tool.name, tool.description.clone())
+        });
+        declared.collect()
     }
 }
 
 #[async_trait]
-impl Integration for DeployedServer {
+impl Integration for McpIntegration {
     type Credential = McpCredential;
     type Settings = NoSettings;
     type BotSettings = NoSettings;
@@ -73,12 +71,13 @@ impl Integration for DeployedServer {
         _context: &ToolContext,
         connection: ActiveConnection<Self>,
     ) -> Result<PluginTurn> {
-        if connection.credential.audience != self.deployment.url {
+        let McpCredential { token, audience } = connection.credential;
+
+        if audience != self.deployment.url {
             return Ok(PluginTurn::default());
         }
 
-        let server = McpServer::new(self.deployment.url.clone(), self.name());
-        Ok(PluginTurn::default()
-            .server(McpServer { token: ServerToken::Fixed(connection.credential.token), ..server }))
+        let server = McpServer::new(self.deployment.url.as_str(), self.name());
+        Ok(PluginTurn::default().server(McpServer { token: ServerToken::Fixed(token), ..server }))
     }
 }

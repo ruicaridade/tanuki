@@ -1,0 +1,20 @@
+query Team($key: String!) {
+  teams(filter: { key: { eq: $key } }) {
+    nodes {
+      id
+      key
+      parent {
+        id
+        parent {
+          id
+          parent {
+            id
+            parent {
+              id
+            }
+          }
+        }
+      }
+    }
+  }
+}

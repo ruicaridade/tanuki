@@ -1,7 +1,6 @@
 use async_trait::async_trait;
 use chrono::TimeDelta;
 use rust_decimal::Decimal;
-use serde_json::Value;
 use tanuki::Result;
 use tanuki::clock::utc_now;
 use tanuki::db::Db;
@@ -9,13 +8,13 @@ use tanuki::event::{Event, EventSink, On};
 use tanuki::events::{ApprovalRequested, BotTurnRequested};
 use tanuki::hooks::HookWaiting;
 use tanuki::models::BotControl;
-use tanuki::queries::control::find_control;
 use tanuki::schema::JsonObject;
 use tanuki::turn::{Budget, ControlStopped};
 use uuid::Uuid;
 
+use crate::models::Approval;
 use crate::queries::control as queries;
-use crate::queries::control::ToolApproval;
+use crate::queries::control::ApprovalCreate;
 
 const HOUR: TimeDelta = TimeDelta::hours(1);
 const DAY: TimeDelta = TimeDelta::days(1);
@@ -38,7 +37,7 @@ impl TurnControl {
         arguments: &JsonObject,
         require_approval: bool,
     ) -> Result {
-        let control = running(find_control(self.db(), self.bot_id).await?)?;
+        let control = running(queries::find_control(self.db(), self.bot_id).await?)?;
         let lists = |tools: fn(&BotControl) -> &[String]| {
             control.as_ref().is_some_and(|control| tools(control).iter().any(|listed| listed == tool))
         };
@@ -64,22 +63,20 @@ impl TurnControl {
         }
     }
 
-    async fn request_approval(&self, step: &str, tool: &str, arguments: &JsonObject) -> Result<ToolApproval> {
+    async fn request_approval(&self, step: &str, tool: &str, arguments: &JsonObject) -> Result<Approval> {
         let workflow_id =
             dbos::workflow_id().ok_or_else(|| ControlStopped::new("Approval requires a durable workflow"))?;
-        let approval = ToolApproval {
-            id: Uuid::now_v7(),
+        let approval = ApprovalCreate {
             bot_id: self.bot_id,
             request_id: self.request_id,
-            workflow_id,
-            step: step.to_owned(),
-            tool: tool.to_owned(),
-            arguments: serde_json::to_string(arguments)?,
+            workflow_id: &workflow_id,
+            step,
+            tool,
+            arguments: &serde_json::to_string(arguments)?,
             expires_at: utc_now() + DAY,
-            approved: None,
         };
 
-        queries::create_approval(self.db(), &approval).await?;
+        let approval = queries::create_approval(self.db(), approval).await?;
         let requested =
             ApprovalRequested { bot_id: self.bot_id, approval_id: approval.id, tool: tool.to_owned() };
         self.events.emit(requested.keyed(ApprovalRequested::key_for(approval.id))).await?;
@@ -95,7 +92,7 @@ impl TurnControl {
 #[async_trait]
 impl Budget for TurnControl {
     async fn check(&self) -> Result {
-        running(find_control(self.db(), self.bot_id).await?).map(drop)
+        running(queries::find_control(self.db(), self.bot_id).await?).map(drop)
     }
 
     async fn reserve(&self) -> Result<Option<Uuid>> {
@@ -130,7 +127,7 @@ impl Budget for TurnControl {
         queries::update_charge_cost(self.db(), charge_id, cost).await?;
         self.db().commit().await?;
 
-        let control = running(find_control(self.db(), self.bot_id).await?)?;
+        let control = running(queries::find_control(self.db(), self.bot_id).await?)?;
 
         if cost.is_none() && control.is_some_and(|control| control.spending_limited()) {
             let reason = "The model has no known price, so the spending limit can't be applied";
@@ -138,15 +135,6 @@ impl Budget for TurnControl {
         }
 
         Ok(())
-    }
-}
-
-impl ToolApproval {
-    fn covers(&self, tool: &str, arguments: &JsonObject) -> bool {
-        self.tool == tool
-            && self.expires_at > utc_now()
-            && serde_json::from_str::<Value>(&self.arguments)
-                .is_ok_and(|approved| approved.as_object() == Some(arguments))
     }
 }
 

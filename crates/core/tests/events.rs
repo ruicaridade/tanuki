@@ -1,20 +1,21 @@
-mod support {
-    pub mod stand_ins;
-}
-
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
-use sqlx::{query, query_scalar};
+use sqlx::query_scalar;
 use tanuki::axum::http::request::Parts;
 use tanuki::clock::utc_now;
 use tanuki::hooks::Owner;
 use tanuki::prelude::*;
 use tanuki::schema::identity::VerifiedIdentity;
+use tanuki::schema::subscription::{
+    SubscriptionCondition, SubscriptionCreate, SubscriptionFilter, SubscriptionOrigin,
+};
+use tanuki::services::Author;
 use tanuki_core::engine::{HookRegistry, Shutdown};
+use tanuki_core::queries::{bot as bots, subscription as subscriptions};
 use tanuki_core::{Running, Tanuki};
 use tanuki_testing::{Database, emit, scope, settings, wait_for};
 use tokio::net::TcpListener;
@@ -31,6 +32,26 @@ struct Written {
 struct DeliveryRequested {
     #[serde(default)]
     external: bool,
+}
+
+#[event("delivery.message.received", store_unmatched = false, is(Conversational))]
+struct MessageReceived {
+    thread: String,
+    mentioned: bool,
+}
+
+impl Conversational for MessageReceived {
+    fn conversation_key(&self) -> String {
+        self.thread.clone()
+    }
+
+    fn actor_id(&self) -> String {
+        "actor".to_owned()
+    }
+
+    fn memory_actor_id(&self) -> String {
+        "public".to_owned()
+    }
 }
 
 #[derive(Debug, thiserror::Error, Failure)]
@@ -123,13 +144,7 @@ async fn start(database: &Database, delivery: &Delivery) -> Running {
         Tanuki::new(settings).unwrap().plugin(delivery.clone())
     };
     tanuki().migrate().await.unwrap();
-    let running = tanuki().start().await.unwrap();
-
-    let scope = scope(&running);
-    let insert = query("INSERT INTO users (id, email) VALUES ($1, $2)");
-    insert.bind(Uuid::now_v7()).bind(ADMIN).execute(scope.db()).await.unwrap();
-    scope.db().commit().await.unwrap();
-    running
+    tanuki().start().await.unwrap()
 }
 
 async fn settle(running: &Running, workflow_id: &str) {
@@ -270,5 +285,42 @@ async fn a_failed_hook_waits_for_an_admin() {
     forgetting.db().commit().await.unwrap();
     emit(&running, request.clone()).await;
     assert!(running.log().get(scope(&running).db(), request.id()).await.unwrap().is_none());
+    running.stop(Shutdown::Drained).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_rapid_follow_up_joins_the_conversation() {
+    let database = Database::create().await;
+    let running = start(&database, &Delivery::default()).await;
+    let started = wait_for(&running, &format!("tanuki.started:{}", running.context.version)).await;
+    settle(&running, &format!("{}:bots.sync_builtins", started.id())).await;
+
+    let scope = scope(&running);
+    let bot = bots::find_bot(scope.db(), "geppetto").await.unwrap().unwrap();
+    let author = Author { name: "test".to_owned(), user_id: None, origin: SubscriptionOrigin::System };
+    let mentioned = vec![SubscriptionCondition::equals("mentioned", true)];
+
+    for filter in [
+        SubscriptionFilter { conditions: mentioned, in_conversation: false },
+        SubscriptionFilter { conditions: Vec::new(), in_conversation: true },
+    ] {
+        let draft = SubscriptionCreate {
+            event_type: "delivery.message.received".parse().unwrap(),
+            filter,
+            instruction: None,
+            delivery: TurnDelivery::Origin,
+            expires_at: None,
+        };
+        subscriptions::create_subscription(scope.db(), bot.id, &draft, &author).await.unwrap();
+    }
+
+    let message = |thread: &str, mentioned| MessageReceived { thread: thread.to_owned(), mentioned };
+    scope.events().emit(message("thread", true)).await.unwrap();
+    let reply = scope.events().emit(message("thread", false)).await.unwrap();
+    let unrelated = scope.events().emit(message("elsewhere", false)).await.unwrap();
+
+    assert!(running.log().get(scope.db(), reply.id).await.unwrap().is_some());
+    assert!(running.log().get(scope.db(), unrelated.id).await.unwrap().is_none());
+    drop(scope);
     running.stop(Shutdown::Drained).await;
 }

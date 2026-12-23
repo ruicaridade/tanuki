@@ -5,7 +5,6 @@ use tanuki::context::Context;
 use tanuki::event::{Event, EventSink, Occurrence};
 use tanuki::events::{BotNoticeRequested, BotTurnRequested, TurnDelivery, TurnEvent};
 use tanuki::models::Subscription;
-use tanuki::queries::subscription::find_subscription;
 use tanuki::schema::conversation::Conversation;
 use tanuki::schema::subscription::SubscriptionOrigin;
 use tanuki::scope::{Dep, Service};
@@ -38,7 +37,8 @@ impl NoticeService {
         text: &str,
         topic: &str,
     ) -> Result {
-        let Some(subscription) = find_subscription(self.events.db(), subscription_id).await? else {
+        let Some(subscription) = subscriptions::find_subscription(self.events.db(), subscription_id).await?
+        else {
             return Ok(());
         };
 
@@ -50,7 +50,7 @@ impl NoticeService {
     }
 
     pub async fn remember_home(&self, subscription_id: Uuid, created: &Occurrence) -> Result {
-        let subscription = find_subscription(self.events.db(), subscription_id).await?;
+        let subscription = subscriptions::find_subscription(self.events.db(), subscription_id).await?;
 
         if subscription.is_none_or(|subscription| subscription.origin == SubscriptionOrigin::System) {
             return Ok(());
@@ -93,7 +93,7 @@ impl NoticeService {
             if let Some(subscription_id) =
                 event.on::<BotTurnRequested>().and_then(|request| request.subscription_id)
             {
-                match find_subscription(self.events.db(), subscription_id).await? {
+                match subscriptions::find_subscription(self.events.db(), subscription_id).await? {
                     None => return Ok(None),
                     Some(subscription) if subscription.origin != SubscriptionOrigin::System => {
                         return Ok(Audience::home(subscription));
@@ -147,7 +147,7 @@ impl Notices for NoticeService {
     }
 
     async fn tell_home(&self, subscription_id: Uuid, about: &Occurrence, text: &str, topic: &str) -> Result {
-        let audience = match find_subscription(self.events.db(), subscription_id).await? {
+        let audience = match subscriptions::find_subscription(self.events.db(), subscription_id).await? {
             Some(subscription) => Audience::home(subscription),
             None => self.find_requester(about).await?,
         };

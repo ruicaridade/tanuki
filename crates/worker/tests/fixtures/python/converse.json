@@ -1,0 +1,116 @@
+[
+  {
+    "role": "user",
+    "content": [
+      {
+        "text": "What's the weather?"
+      },
+      {
+        "image": {
+          "format": "png",
+          "source": {
+            "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+          }
+        }
+      }
+    ]
+  },
+  {
+    "role": "assistant",
+    "content": [
+      {
+        "reasoningContent": {
+          "reasoningText": {
+            "text": "The user wants a forecast.",
+            "signature": "c2lnbmF0dXJl"
+          }
+        }
+      },
+      {
+        "reasoningContent": {
+          "redactedContent": "Y21Wa1lXTjBaV1E9"
+        }
+      },
+      {
+        "text": "Checking."
+      },
+      {
+        "toolUse": {
+          "toolUseId": "tooluse_1",
+          "name": "forecast",
+          "input": {
+            "city": "Porto",
+            "days": 2
+          }
+        }
+      },
+      {
+        "toolUse": {
+          "toolUseId": "tooluse_2",
+          "name": "chart",
+          "input": {
+            "city": "Porto"
+          }
+        }
+      },
+      {
+        "toolUse": {
+          "toolUseId": "tooluse_3",
+          "name": "broken",
+          "input": {}
+        }
+      }
+    ]
+  },
+  {
+    "role": "user",
+    "content": [
+      {
+        "toolResult": {
+          "toolUseId": "tooluse_1",
+          "content": [
+            {
+              "text": "{\"city\":\"Porto\",\"rain\":[0.5,1]}"
+            }
+          ],
+          "status": "success"
+        }
+      },
+      {
+        "toolResult": {
+          "toolUseId": "tooluse_2",
+          "content": [
+            {
+              "image": {
+                "format": "png",
+                "source": {
+                  "bytes": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+                }
+              }
+            }
+          ],
+          "status": "success"
+        }
+      },
+      {
+        "toolResult": {
+          "toolUseId": "tooluse_3",
+          "content": [
+            {
+              "text": "no such sensor"
+            }
+          ],
+          "status": "error"
+        }
+      }
+    ]
+  },
+  {
+    "role": "assistant",
+    "content": [
+      {
+        "text": "Rain, então pack a coat ☔."
+      }
+    ]
+  }
+]

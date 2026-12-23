@@ -4,7 +4,6 @@ use std::sync::{Arc, LazyLock};
 use opentelemetry::metrics::Counter;
 use opentelemetry::{KeyValue, global};
 use tanuki::Result;
-use tanuki::models::Bot;
 use tanuki::plugin::Plugin;
 use tanuki::schema::JsonObject;
 use tanuki::schema::access::BotAccessLevel;
@@ -14,18 +13,17 @@ use tanuki::schema::mcp::{McpDefinition, McpResult};
 use tanuki::schema::permission::{Decision, ToolPermission};
 use tanuki::scope::Dep;
 use tanuki::services::Access;
-use tanuki::tool::{ToolContext, ToolGrant, ToolOutput, Toolset};
+use tanuki::tool::{ToolContext, ToolOutput, Toolset};
 use tanuki::tracing::field::Empty;
 use tanuki::tracing::{Instrument, info_span};
 use tanuki::turn::{ControlStopped, McpServer, ToolRequirements};
 use uuid::Uuid;
 
+use crate::builtins::grants;
 use crate::mcp::McpToolError;
 use crate::mcp::gateway::{discover, forward};
 use crate::policy::ToolUse;
 use crate::telemetry::{API, METER};
-
-const BUILDER: &str = "geppetto";
 
 static CALLS: LazyLock<Counter<u64>> = LazyLock::new(|| {
     global::meter(METER)
@@ -166,7 +164,7 @@ impl Toolbox {
         source: &Source,
         requirements: &HashMap<String, ToolRequirements>,
     ) -> Result {
-        if toolset.grant().is_some_and(|grant| !holds(&self.context.bot, grant)) {
+        if toolset.grant().is_some_and(|grant| !grants(&self.context.bot).contains(&grant)) {
             return Ok(());
         }
 
@@ -333,7 +331,7 @@ impl BoundTool {
                 Ok(ToolAnswer::Local(output))
             }
             Target::Upstream(server) => {
-                Ok(ToolAnswer::Upstream(forward(server, &self.definition.name, arguments).await?))
+                Ok(ToolAnswer::Upstream(forward(server, &self.permission, arguments).await?))
             }
         }
     }
@@ -342,11 +340,5 @@ impl BoundTool {
 impl ToolLimit {
     fn allows(&self, permission: &ToolPermission) -> bool {
         self.tools.contains(&*permission.name) && permission.level <= self.level
-    }
-}
-
-fn holds(bot: &Bot, grant: ToolGrant) -> bool {
-    match grant {
-        ToolGrant::BotBuilder => bot.builtin && bot.name == BUILDER,
     }
 }

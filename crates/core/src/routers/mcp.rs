@@ -14,8 +14,6 @@ use tanuki::events::{McpCallCompleted, McpCallReceived};
 use tanuki::http::{ErrorDetail, HeaderMap, Json, OpenApiRouter, RequestError, StatusCode, header, routes};
 use tanuki::memory::private_memory_actor;
 use tanuki::models::{Bot, User};
-use tanuki::queries::control::find_control;
-use tanuki::queries::user::find_user;
 use tanuki::schema::mcp::{McpGrant, McpRequest, McpResponse};
 use tanuki::scope::Scope;
 use tanuki::services::{Access, Bots, ConnectionResolver};
@@ -23,7 +21,7 @@ use tanuki::tool::{Participants, ToolContext};
 use tanuki::{Error, Result};
 
 use crate::mcp::{ToolLimit, Toolbox, TurnToolServer, handshake, unknown_tool};
-use crate::queries::checkpoint as checkpoints;
+use crate::queries::{checkpoint as checkpoints, control as controls, user as users};
 use crate::telemetry::API;
 use crate::tools::{OpenedPlugins, TurnTools};
 
@@ -105,10 +103,10 @@ impl<S: Send + Sync> FromRequestParts<S> for McpCaller {
         let context = scope.get::<Context>().await?;
         let grant = recognise(&parts.headers, &context.settings.mcp_grants)?;
 
-        let user = find_user(scope.db(), grant.user_id).await?.ok_or(RequestError::Unauthenticated)?;
+        let user = users::find_user(scope.db(), grant.user_id).await?.ok_or(RequestError::Unauthenticated)?;
         let bot = scope.get::<dyn Bots>().await?.get(&grant.bot).await?;
         let level = scope.get::<dyn Access>().await?.level(&bot, Some(user.id)).await?;
-        let paused = find_control(scope.db(), bot.id).await?.is_some_and(|control| control.paused);
+        let paused = controls::find_control(scope.db(), bot.id).await?.is_some_and(|control| control.paused);
 
         match level {
             Some(level) if !paused => {

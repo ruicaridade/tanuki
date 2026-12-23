@@ -4,7 +4,7 @@ mod integration;
 mod server;
 mod toolbox;
 
-pub use integration::DeployedServer;
+pub use integration::McpIntegration;
 pub use server::{TurnToolServer, handshake, unknown_tool};
 pub use toolbox::{BoundTool, ToolLimit, ToolOffer, Toolbox};
 

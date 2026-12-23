@@ -1,11 +1,8 @@
 use async_trait::async_trait;
 use serde_json::Value;
 use tanuki::Result;
-use tanuki::clock::utc_now;
 use tanuki::db::Db;
 use tanuki::event::Occurrence;
-use tanuki::queries::connection::find_bot_connection;
-use tanuki::queries::control::find_control;
 use tanuki::schema::JsonObject;
 use tanuki::schema::connection::BotConnectionVersion;
 use tanuki::schema::control::ControlUpdate;
@@ -16,7 +13,7 @@ use tanuki::services::{Deliveries, DeliveryCheck};
 use tanuki::turn::{ControlStopped, ResourceRule, SubscriptionRule, ToolRequirements};
 use uuid::Uuid;
 
-use crate::queries::subscription::list_active_subscriptions;
+use crate::queries::{connection, control, subscription};
 
 pub struct ToolUse<'a> {
     pub bot_id: Uuid,
@@ -50,7 +47,8 @@ pub fn enforced(permission: &ToolPermission, requirements: &ToolRequirements) ->
 
 impl ToolUse<'_> {
     pub async fn judge(&self, db: &Db, arguments: JsonObject) -> Result<Verdict> {
-        let policy = find_control(db, self.bot_id).await?.map(|control| control.policy()).unwrap_or_default();
+        let policy =
+            control::find_control(db, self.bot_id).await?.map(|control| control.policy()).unwrap_or_default();
         let decision = policy.decision(self.plugin, &self.permission.name, self.binding);
 
         if policy.paused || decision == Decision::Deny || !self.accepts(&policy, &arguments) {
@@ -110,7 +108,7 @@ impl ToolUse<'_> {
             return Ok(false);
         };
 
-        let current = find_bot_connection(db, self.bot_id, plugin).await?;
+        let current = connection::find_bot_connection(db, self.bot_id, plugin).await?;
         Ok(current.is_some_and(|current| current.version() == *binding))
     }
 
@@ -129,9 +127,11 @@ impl ToolUse<'_> {
             }
         }
 
-        let active = list_active_subscriptions(db, self.bot_id, &rule.event_type, utc_now()).await?;
+        let active = subscription::list_active_subscriptions(db, &rule.event_type, None).await?;
 
-        Ok(active.iter().any(|subscription| {
+        let mut owned = active.iter().filter(|subscription| subscription.bot_id == self.bot_id);
+
+        Ok(owned.any(|subscription| {
             let mut conditions = subscription.filter.conditions.iter();
             let in_group = conditions.clone().any(|condition| *condition.field == *rule.group);
 
