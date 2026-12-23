@@ -1,7 +1,7 @@
 use std::str::FromStr;
 
 use moka::future::Cache;
-use reqwest::{Client, StatusCode};
+use reqwest::{Client, StatusCode, Url};
 use tanuki::http::RequestError;
 use tanuki::prelude::*;
 use tanuki::schema::identity::VerifiedIdentity;
@@ -64,12 +64,19 @@ impl OidcVerifier {
         })
     }
 
+    pub async fn browser_addresses(&self) -> Vec<Url> {
+        if self.settings.browser_client_id.is_none() {
+            return Vec::new();
+        }
+
+        let discovered = self.discovery().await.ok();
+        let token_endpoint = discovered.as_ref().and_then(|found| found.token_endpoint.as_deref());
+        let addresses = [Some(self.settings.issuer.as_str()), token_endpoint];
+        addresses.into_iter().flatten().filter_map(|address| Url::parse(address).ok()).collect()
+    }
+
     pub async fn identify(&self, token: &str) -> Result<VerifiedIdentity> {
-        let discovery = self
-            .discovery
-            .get(self.settings.discovery_cache_ttl, self.discover())
-            .await
-            .map_err(unavailable)?;
+        let discovery = self.discovery().await?;
         let rules = TokenRules {
             issuers: &[&discovery.issuer],
             audience: self.settings.audience.as_str(),
@@ -138,6 +145,11 @@ impl OidcVerifier {
             }
             status => Err(unavailable(format!("{endpoint} answered {}", status.as_u16()))),
         }
+    }
+
+    async fn discovery(&self) -> Result<Arc<Discovery>> {
+        let found = self.discovery.get(self.settings.discovery_cache_ttl, self.discover()).await;
+        found.map_err(unavailable)
     }
 
     async fn discover(&self) -> Result<Arc<Discovery>, String> {

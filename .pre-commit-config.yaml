@@ -41,9 +41,9 @@ repos:
         language: pygrep
         files: ^plugins/.*/Cargo\.toml$
 
-      - id: helm-lint
-        name: helm lint
-        entry: helm lint --strict charts/tanuki
+      - id: chart
+        name: helm chart
+        entry: scripts/check-chart
         language: system
-        files: ^charts/
+        files: ^(charts/|scripts/check-chart$)
         pass_filenames: false

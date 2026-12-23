@@ -17,7 +17,7 @@ Identify the host, target revision and requested outcome. For a plan, describe h
 
 Identify what provides persistent storage, secrets, process supervision, migrations and traffic routing. `tanuki migrate` applies Core's migrations and every enabled plugin's. For a VM, check the service manager's restart behaviour. For a managed container, check scaling and replacement settings. For Kubernetes, compare `charts/tanuki/templates` with the target values.
 
-Derive required external routes from enabled integrations and their callback or ingress handlers. Keep other routes private unless explicitly requested.
+Derive required external routes from enabled integrations and their callback or ingress handlers. Keep other routes private unless explicitly requested. For a host on the internet, work through the [checklist](../../../charts/tanuki/README.md#exposing-tanuki-to-the-internet).
 
 ## Upgrade and verify
 

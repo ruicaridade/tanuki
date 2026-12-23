@@ -168,6 +168,10 @@ struct Dashboard;
 
 Either way, the plugin works without a dashboard. Keep authorization on the plugin's own routes.
 
+## Signing people in
+
+A plugin that recognises people takes the role `IdentitySource` and returns a `VerifiedIdentity` from `identify`. For sign-in in the browser, name the route that describes it in `browser_sign_in`. If the browser has to call your provider, return those addresses from `browser_addresses`. The dashboard's page can connect only to Tanuki and to the origins of those addresses. [OpenID Connect](identity/oidc) does both.
+
 ## Dispatching turns
 
 A `Runtime` lists model choices and dispatches turns. The model catalog resolves each bot's `<runtime>:<model>` to a registered runtime. Workers in that runtime claim compatible turns. Override `drain` to finish running turns before Core shuts down. The [worker](../crates/worker/README.md) owns harness implementations and model clients.

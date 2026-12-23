@@ -28,14 +28,12 @@ spec:
     type: {{ if eq $harness "pydantic-ai" }}RollingUpdate{{ else }}Recreate{{ end }}
   selector:
     matchLabels:
-      app.kubernetes.io/name: tanuki-worker
-      app.kubernetes.io/instance: {{ $.Release.Name }}
+      {{- include "tanuki.workerSelectorLabels" $ | nindent 6 }}
       tanuki.worker: {{ $name | quote }}
   template:
     metadata:
       labels:
-        app.kubernetes.io/name: tanuki-worker
-        app.kubernetes.io/instance: {{ $.Release.Name }}
+        {{- include "tanuki.workerSelectorLabels" $ | nindent 8 }}
         tanuki.worker: {{ $name | quote }}
     spec:
       automountServiceAccountToken: false

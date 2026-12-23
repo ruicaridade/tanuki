@@ -29,7 +29,9 @@ impl DashboardFrontend for MyPlugin {
 
 Enable the plugin and restart Tanuki. The host dashboard build stays unchanged.
 
-Only enable trusted packages. Extensions run with the dashboard's privileges. Compiled assets are static and must contain no secrets. Return `DashboardAssets::of::<Dashboard>().admin_only()` to limit discovery to admins. Always authorize operations in the owning API.
+Only enable trusted packages. Extensions run with the dashboard's privileges. Compiled assets are static and must contain no secrets. Return `DashboardAssets::of::<Dashboard>().admin_only()` to show the extension only to admins. Its files stay readable to anyone who knows their address, because a browser sends no token when it imports a script. Always authorize operations in the owning API.
+
+The page can connect only to Tanuki. Reach other services through your plugin’s own routes.
 
 ## Slots
 

@@ -1,4 +1,4 @@
-.PHONY: setup database dashboard build migrate prepare format lint test check
+.PHONY: setup database dashboard build migrate prepare format lint test audit check
 
 DASHBOARD := plugins/interfaces/dashboard/web
 SERVER := postgres://tanuki:tanuki@127.0.0.1:5432
@@ -6,7 +6,7 @@ SERVER := postgres://tanuki:tanuki@127.0.0.1:5432
 export TANUKI_TEST_DATABASE_URL ?= $(SERVER)/postgres
 
 setup:
-	npm ci --prefix $(DASHBOARD)
+	npm ci --ignore-scripts --prefix $(DASHBOARD)
 	prek install
 	test -f .env || cp .env.example .env
 
@@ -18,23 +18,27 @@ dashboard:
 	npm run --prefix $(DASHBOARD) build
 
 build: dashboard
-	cargo build --release
+	cargo build --release --locked
 
 migrate:
-	cargo run --release --bin tanuki -- migrate
+	cargo run --release --locked --bin tanuki -- migrate
 
 prepare:
 	DATABASE_URL=$(SERVER)/tanuki scripts/prepare-database
-	DATABASE_URL=$(SERVER)/tanuki cargo sqlx prepare --workspace -- --all-targets --all-features
+	DATABASE_URL=$(SERVER)/tanuki cargo sqlx prepare --workspace -- --locked --all-targets --all-features
 
 format:
 	cargo fmt --all
 
 lint:
-	cargo clippy --workspace --all-targets --all-features -- --deny warnings
+	cargo clippy --workspace --all-targets --all-features --locked -- --deny warnings
 
 test:
-	cargo test --workspace --all-features
+	cargo test --workspace --all-features --locked
+
+audit:
+	cargo deny --locked check advisories licenses sources
+	npm audit --prefix $(DASHBOARD) --audit-level=high --omit=dev
 
 check: lint test
 	npm run --prefix $(DASHBOARD) check

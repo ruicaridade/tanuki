@@ -1,5 +1,8 @@
 import { InMemoryWebStorage, UserManager, WebStorageStateStore } from 'oidc-client-ts'
 import { base, request, setToken } from './api'
+
+let session: UserManager | undefined
+
 type Options = { issuer: string; client_id: string; audience: string }
 export const settings = async () => {
   const { sign_in_path: path } = await request<{ sign_in_path: string | null }>(base + '/sign-in')
@@ -15,6 +18,7 @@ const manager = (o: Options) =>
     extraQueryParams: { audience: o.audience },
     automaticSilentRenew: false,
     monitorSession: false,
+    stateStore: new WebStorageStateStore({ store: sessionStorage }),
     userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
   })
 export const login = (o: Options) => manager(o).signinRedirect({ nonce: crypto.randomUUID() })
@@ -23,7 +27,16 @@ export const complete = async () => {
   if (!options) {
     throw new Error('Single sign-on is unavailable.')
   }
-  const user = await manager(options).signinRedirectCallback()
+  const provider = manager(options)
+  const user = await provider.signinRedirectCallback()
+  session = provider
   setToken(user.access_token)
   history.replaceState(null, '', location.pathname)
+}
+export const endProviderSession = async () => {
+  if (!session || !(await session.metadataService.getEndSessionEndpoint())) {
+    return false
+  }
+  await session.signoutRedirect({ redirectMethod: 'replace' })
+  return true
 }

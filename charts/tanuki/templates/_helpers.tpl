@@ -26,12 +26,37 @@ app.kubernetes.io/name: tanuki
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
+{{- define "tanuki.workerSelectorLabels" -}}
+app.kubernetes.io/name: tanuki-worker
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
+{{- define "tanuki.imageReference" -}}
+{{- if .digest -}}
+{{- if not (regexMatch "^sha256:[a-f0-9]{64}$" .digest) -}}
+{{- fail "an image digest must look like sha256:<64 hexadecimal digits>" -}}
+{{- end -}}
+{{- printf "%s:%s@%s" .repository .tag .digest -}}
+{{- else -}}
+{{- printf "%s:%s" .repository .tag -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "tanuki.image" -}}
-{{- printf "%s:%s" .Values.image.repository (default .Chart.AppVersion .Values.image.tag) -}}
+{{- $tag := default .Chart.AppVersion .Values.image.tag -}}
+{{- include "tanuki.imageReference" (dict "repository" .Values.image.repository "tag" $tag "digest" .Values.image.digest) -}}
+{{- end -}}
+
+{{- define "tanuki.secretName" -}}
+{{- default (include "tanuki.fullname" .) .Values.existingSecret -}}
 {{- end -}}
 
 {{- define "tanuki.postgresql.fullname" -}}
 {{- printf "%s-postgresql" (include "tanuki.fullname" .) | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+
+{{- define "tanuki.postgresql.secretName" -}}
+{{- default (include "tanuki.postgresql.fullname" .) .Values.postgresql.existingSecret -}}
 {{- end -}}
 
 {{- define "tanuki.postgresql.selectorLabels" -}}
@@ -53,11 +78,19 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 - name: TANUKI_SECRET_KEY
   valueFrom:
     secretKeyRef:
-      name: {{ include "tanuki.fullname" . }}
+      name: {{ include "tanuki.secretName" . }}
       key: secret-key
 {{- with .Values.publicUrl }}
 - name: TANUKI_PUBLIC_URL
   value: {{ . | quote }}
+{{- end }}
+{{- with .Values.clientAddressHeader }}
+- name: TANUKI_CLIENT_ADDRESS_HEADER
+  value: {{ . | quote }}
+{{- end }}
+{{- if .Values.apiDocs }}
+- name: TANUKI_API_DOCS
+  value: "true"
 {{- end }}
 {{- with .Values.adminEmails }}
 - name: TANUKI_ADMIN_EMAILS
@@ -79,7 +112,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 - name: TANUKI_DATABASE_URL
   valueFrom:
     secretKeyRef:
-      name: {{ include "tanuki.postgresql.fullname" . }}
+      name: {{ include "tanuki.postgresql.secretName" . }}
       key: database-url
 {{- end }}
 {{- with .Values.env }}
