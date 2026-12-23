@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT memory_actor_id FROM narrowed_conversations WHERE starts_with($1, prefix)\n        ORDER BY length(prefix) DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "memory_actor_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "narrowed_conversations",
+            "name": "memory_actor_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2112c03ca1363c42ef1b0d1e9c940437c5614f9ac8673c64daa56aabd726bb48"
+}

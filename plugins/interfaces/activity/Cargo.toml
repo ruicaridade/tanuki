@@ -17,3 +17,7 @@ rust_decimal.workspace = true
 sqlx.workspace = true
 tanuki.workspace = true
 utoipa.workspace = true
+
+[dev-dependencies]
+tanuki-testing.workspace = true
+tokio.workspace = true

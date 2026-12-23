@@ -17,6 +17,7 @@ use tanuki::http::OpenApiRouter;
 use tanuki::memory::PUBLIC_MEMORY_ACTOR;
 use tanuki::prelude::*;
 use tanuki::prompts::Prompts;
+use tanuki::services::Visibility;
 
 use crate::service::MemoryService;
 use crate::snapshot::SnapshotReader;
@@ -80,7 +81,14 @@ impl Memory {
     }
 
     #[hook]
-    async fn restrict_conversations(&self, narrowed: On<dyn VisibilityNarrowed>, db: Db) -> Result {
+    async fn restrict_conversations(
+        &self,
+        narrowed: On<dyn VisibilityNarrowed>,
+        db: Db,
+        visibility: Dep<dyn Visibility>,
+    ) -> Result {
+        visibility.narrow(&narrowed).await?;
+
         let (prefix, actor) = (narrowed.conversation_prefix(), narrowed.memory_actor_id());
         queries::update_public_conversations(&db, &prefix, &actor).await
     }

@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use crate::error::{Failure, Result};
 use crate::event::{Occurrence, On};
-use crate::events::{BotTurnCompleted, TurnOutcome};
+use crate::events::{BotTurnCompleted, TurnOutcome, VisibilityNarrowed};
 use crate::hooks::Schedule;
 use crate::models::{Bot, Subscription, User};
 use crate::schema::JsonObject;
@@ -217,6 +217,13 @@ pub trait TurnHistory: Send + Sync {
         bot_id: Uuid,
         conversation_key: &str,
     ) -> Result<Option<On<BotTurnCompleted>>>;
+}
+
+#[async_trait]
+pub trait Visibility: Send + Sync {
+    async fn narrow(&self, narrowed: &On<dyn VisibilityNarrowed>) -> Result;
+
+    async fn settle_actor(&self, conversation_key: &str, memory_actor_id: &str) -> Result<String>;
 }
 
 #[async_trait]

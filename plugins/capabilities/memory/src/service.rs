@@ -4,6 +4,7 @@ use tanuki::db::storable_json;
 use tanuki::memory::PUBLIC_MEMORY_ACTOR;
 use tanuki::prelude::*;
 use tanuki::protocol::HarnessMessage;
+use tanuki::services::Visibility;
 
 use crate::errors::MemoryError;
 use crate::models::{Message, Reaction};
@@ -21,17 +22,23 @@ const REACTIONS: i64 = 5;
 pub struct MemoryService {
     db: Db,
     reader: Dep<SnapshotReader>,
+    visibility: Dep<dyn Visibility>,
 }
 
 impl MemoryService {
     pub async fn record(&self, context: &ToolContext, messages: &[HarnessMessage]) -> Result {
-        let recorded = queries::get_recorded(&self.db, &context.session_id).await?;
         let request = context.events.cause().and_then(|cause| cause.on::<BotTurnRequested>());
+        let conversation_key = request.as_ref().map(|request| &*request.turn.conversation_key);
+        let actor = match conversation_key {
+            Some(key) => self.visibility.settle_actor(key, &context.memory_actor_id).await?,
+            None => context.memory_actor_id.clone(),
+        };
+        let recorded = queries::get_recorded(&self.db, &context.session_id).await?;
         let transcript = Transcript {
             bot_id: context.bot.id,
             session_id: &context.session_id,
-            memory_actor_id: recorded.private_actor_id.as_ref().unwrap_or(&context.memory_actor_id),
-            conversation_key: request.as_ref().map(|request| &*request.turn.conversation_key),
+            memory_actor_id: recorded.private_actor_id.as_ref().unwrap_or(&actor),
+            conversation_key,
         };
         let last = messages.len().saturating_sub(1);
 

@@ -68,3 +68,51 @@ impl ActivityService {
             .collect()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use tanuki::services::Identities;
+    use tanuki_testing::rehearsal::{ADMIN, Rehearsal, echo};
+    use tanuki_testing::rooms::RoomClosed;
+    use tanuki_testing::{emit, request_turn, scope};
+
+    use super::*;
+    use crate::Activity;
+
+    #[tokio::test]
+    async fn only_editors_see_turns_of_a_conversation_that_turned_private() {
+        let rehearsal = Rehearsal::start(echo, |tanuki| tanuki.plugin(Activity)).await;
+        let bot = rehearsal.add_bot("scout").await;
+        let opened = scope(&rehearsal.running);
+        let identities = opened.get::<dyn Identities>().await.unwrap();
+        let owner = identities.ensure_user(ADMIN).await.unwrap();
+        let reader = identities.ensure_user("reader@example.org").await.unwrap();
+        let access = opened.get::<dyn Access>().await.unwrap();
+        access.grant(&bot, &reader.email, BotAccessLevel::Use, Some(owner.id)).await.unwrap();
+        opened.db().commit().await.unwrap();
+
+        request_turn(&rehearsal.running, &bot, "lobby", false).await;
+        request_turn(&rehearsal.running, &bot, "hall", false).await;
+        rehearsal.settle().await;
+
+        let activity = opened.get::<ActivityService>().await.unwrap();
+        let shown = async |user: &User| {
+            let filter = TurnFilter { bot_id: None, before: None, days: None };
+            let turns = activity.turns(user, &filter).await.unwrap();
+            let usage = activity.usage(user, &UsageFilter { bot_id: None, days: 7 }).await.unwrap();
+            opened.db().commit().await.unwrap();
+            (turns.iter().map(|turn| turn.private).collect::<Vec<_>>(), usage.total.turns)
+        };
+        assert_eq!(shown(&reader).await, (vec![false, false], 2));
+
+        emit(&rehearsal.running, RoomClosed { room: "lobby".to_owned() }).await;
+        rehearsal.settle().await;
+        request_turn(&rehearsal.running, &bot, "lobby", false).await;
+        rehearsal.settle().await;
+
+        assert_eq!(shown(&reader).await, (vec![false], 1));
+        assert_eq!(shown(&owner).await, (vec![true, false, true], 3));
+
+        rehearsal.stop().await;
+    }
+}

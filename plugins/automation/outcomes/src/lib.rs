@@ -7,6 +7,7 @@ mod service;
 mod tools;
 
 use tanuki::prelude::*;
+use tanuki::services::Visibility;
 
 use crate::schema::ObservationSource;
 use crate::service::OutcomeService;
@@ -63,6 +64,19 @@ impl Outcomes {
         let text = format!("Integration reported {}", receipt.occurrence().name());
         let source = ObservationSource::Integration;
         outcomes.observe(source, receipt.id(), receipt.bot_id(), request.id(), text).await
+    }
+
+    #[hook]
+    async fn restrict_expectations(
+        &self,
+        narrowed: On<dyn VisibilityNarrowed>,
+        db: Db,
+        visibility: Dep<dyn Visibility>,
+    ) -> Result {
+        visibility.narrow(&narrowed).await?;
+
+        let (prefix, actor) = (narrowed.conversation_prefix(), narrowed.memory_actor_id());
+        queries::update_public_expectations(&db, &prefix, &actor).await
     }
 
     #[hook]

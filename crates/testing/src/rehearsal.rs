@@ -8,9 +8,12 @@ use tanuki::axum::extract::Request;
 use tanuki::axum::http::StatusCode;
 use tanuki::prelude::*;
 use tanuki::protocol::{HarnessMessage, HarnessResult, MessageRole, TurnUsage};
+use tanuki::schema::access::TurnInitiator;
 use tanuki::schema::bot::{BotConfig, BotCreate};
 use tanuki::schema::subscription::{SubscriptionCreate, SubscriptionFilter};
+use tanuki::schema::turn::TurnInput;
 use tanuki::services::{Author, Bots, Identities, Subscriptions};
+use tanuki::settings::Settings;
 use tanuki::turn::HarnessTurn;
 use tanuki_core::engine::Shutdown;
 use tanuki_core::{Running, Tanuki};
@@ -19,6 +22,7 @@ use tower::ServiceExt;
 use crate::{Database, scope, settings};
 
 pub const SECRET_KEY: &str = "a rehearsal key that is long enough";
+pub const SCRIPTED: &str = "scripted";
 pub const ADMIN: &str = "admin@example.org";
 
 const MODEL: &str = "scripted:model";
@@ -31,7 +35,7 @@ type Script = dyn Fn(&HarnessTurn) -> Option<String> + Send + Sync;
 #[failure(permanent)]
 struct ScriptedFailure;
 
-#[plugin("scripted", roles(Runtime))]
+#[plugin("scripted", roles(Runtime, TurnSource))]
 #[derive(Clone)]
 struct ScriptedRuntime {
     answer: Arc<Script>,
@@ -69,6 +73,17 @@ impl Runtime for ScriptedRuntime {
     }
 }
 
+#[async_trait]
+impl TurnSource for ScriptedRuntime {
+    async fn compose_turn(&self, _: &Scope, _: &Occurrence, _: &Bot) -> Result<Option<TurnInput>> {
+        Ok(Some(TurnInput::new("", "Hello")))
+    }
+
+    async fn initiator(&self, _: &Scope, _: &Occurrence) -> Result<Option<TurnInitiator>> {
+        Ok(None)
+    }
+}
+
 pub fn echo(text: &str) -> Option<String> {
     Some(format!("You said: {text}"))
 }
@@ -88,6 +103,14 @@ impl Rehearsal {
         answer: impl Fn(&HarnessTurn) -> Option<String> + Send + Sync + 'static,
         assemble: impl Fn(Tanuki) -> Tanuki,
     ) -> Self {
+        Self::configured(|_| (), answer, assemble).await
+    }
+
+    pub async fn configured(
+        configure: impl Fn(&mut Settings),
+        answer: impl Fn(&HarnessTurn) -> Option<String> + Send + Sync + 'static,
+        assemble: impl Fn(Tanuki) -> Tanuki,
+    ) -> Self {
         let database = Database::create().await;
         let runtime = ScriptedRuntime { answer: Arc::new(answer) };
         let tanuki = || {
@@ -95,6 +118,7 @@ impl Rehearsal {
             settings.admin_emails = vec![ADMIN.to_owned()];
             settings.default_model_id = Some(MODEL.to_owned());
             settings.secret_key = Some(SECRET_KEY.into());
+            configure(&mut settings);
             assemble(Tanuki::new(settings).unwrap().plugin(runtime.clone()))
         };
 

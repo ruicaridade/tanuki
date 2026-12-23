@@ -6,4 +6,6 @@ Add `activity` to `TANUKI_PLUGINS` to inspect bot turns, events and estimated mo
 - `GET /plugins/activity/turns` lists turns and their results.
 - `GET /plugins/activity/events` lists events. Both lists accept `before` for pagination.
 
+People who can only use a bot see the turns of its public conversations. When a conversation becomes private, its earlier turns and their usage disappear for them too.
+
 Use [outcomes](../../automation/outcomes/README.md) to track what happened after a turn, or [bot controls](../../automation/workflows/README.md#bot-controls) to limit spending.

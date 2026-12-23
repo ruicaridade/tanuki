@@ -1,4 +1,5 @@
 pub mod rehearsal;
+pub mod rooms;
 
 use std::time::Duration;
 
@@ -8,6 +9,8 @@ use tanuki::clock::utc_now;
 use tanuki::prelude::*;
 use tanuki::settings::Settings;
 use tanuki::tool::Participants;
+
+use crate::rooms::RoomMessageReceived;
 
 pub use tanuki_core::engine::Shutdown;
 pub use tanuki_core::{Running, Tanuki};
@@ -84,6 +87,16 @@ pub async fn wait_for(running: &Running, key: &str) -> Occurrence {
         }
     });
     waited.await.unwrap_or_else(|_| panic!("{key} never arrived"))
+}
+
+pub async fn request_turn(running: &Running, bot: &Bot, room: &str, private: bool) -> Occurrence {
+    let message = RoomMessageReceived { room: room.to_owned(), private };
+    let requested = message.request(bot.id, Uuid::nil());
+    let origin_event_id = emit(running, message).await;
+    let requested = BotTurnRequested { turn: Turn { origin_event_id, ..requested.turn }, ..requested };
+
+    let id = emit(running, requested).await;
+    scope(running).events().get(id).await.unwrap().unwrap()
 }
 
 pub fn bot(name: &str) -> Bot {

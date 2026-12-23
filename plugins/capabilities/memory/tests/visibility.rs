@@ -1,114 +1,112 @@
-use sqlx::query_as;
-use tanuki::memory::{PUBLIC_MEMORY_ACTOR, private_memory_actor};
+use std::sync::{Mutex, mpsc};
+use std::time::Duration;
+
+use sqlx::{query_as, query_scalar};
+use tanuki::memory::PUBLIC_MEMORY_ACTOR;
 use tanuki::prelude::*;
-use tanuki::schema::access::TurnInitiator;
-use tanuki::schema::turn::TurnInput;
+use tanuki::turn::HarnessTurn;
 use tanuki_memory::Memory;
 use tanuki_testing::rehearsal::{Rehearsal, echo};
-use tanuki_testing::{emit, scope};
+use tanuki_testing::rooms::{RoomClosed, room_actor};
+use tanuki_testing::{emit, request_turn, scope};
+use tokio::sync::Semaphore;
+use tokio::task::block_in_place;
+use tokio::time::{sleep, timeout};
 
-#[event("rooms.message.received", is(Conversational))]
-struct MessageReceived {
-    room: String,
-    private: bool,
-}
-
-impl Conversational for MessageReceived {
-    fn conversation_key(&self) -> String {
-        format!("rooms:{}:thread", self.room)
-    }
-
-    fn actor_id(&self) -> String {
-        "ada".to_owned()
-    }
-
-    fn memory_actor_id(&self) -> String {
-        if self.private { room_actor(&self.room) } else { PUBLIC_MEMORY_ACTOR.to_owned() }
-    }
-}
-
-#[event("rooms.room.closed", is(VisibilityNarrowed))]
-struct RoomClosed {
-    room: String,
-}
-
-impl VisibilityNarrowed for RoomClosed {
-    fn conversation_prefix(&self) -> String {
-        format!("rooms:{}:", self.room)
-    }
-
-    fn memory_actor_id(&self) -> String {
-        room_actor(&self.room)
-    }
-}
-
-#[plugin("rooms", roles(TurnSource))]
-#[derive(Clone, Default)]
-struct Rooms;
-
-impl Plugin for Rooms {}
-
-#[async_trait]
-impl TurnSource for Rooms {
-    async fn compose_turn(&self, _: &Scope, _: &Occurrence, _: &Bot) -> Result<Option<TurnInput>> {
-        Ok(Some(TurnInput::new("", "Hello")))
-    }
-
-    async fn initiator(&self, _: &Scope, _: &Occurrence) -> Result<Option<TurnInitiator>> {
-        Ok(None)
-    }
-}
-
-fn room_actor(room: &str) -> String {
-    private_memory_actor(&["rooms", room])
-}
+const PATIENCE: Duration = Duration::from_secs(20);
 
 async fn say(rehearsal: &Rehearsal, bot: &Bot, room: &str, private: bool) {
-    let message = MessageReceived { room: room.to_owned(), private };
-    let (conversation_key, memory_actor_id) = (message.conversation_key(), message.memory_actor_id());
-    let requested = BotTurnRequested {
-        turn: Turn {
-            bot_id: bot.id,
-            origin_event_id: emit(&rehearsal.running, message).await,
-            origin_plugin: Some("rooms".to_owned()),
-            conversation_key,
-            delivery: TurnDelivery::None,
-            initiator_user_id: None,
-        },
-        background: false,
-        isolated: false,
-        subscription_id: None,
-        actor_id: "ada".to_owned(),
-        memory_actor_id,
-        instruction: None,
-    };
+    request_turn(&rehearsal.running, bot, room, private).await;
+    settle(rehearsal).await;
+}
 
-    emit(&rehearsal.running, requested).await;
+async fn settle(rehearsal: &Rehearsal) {
     let events = rehearsal.settle().await;
     assert!(!events.iter().any(|event| event.is::<BotTurnFailed>() || event.is::<HookFailed>()));
 }
 
+async fn close(rehearsal: &Rehearsal, room: &str) -> Uuid {
+    emit(&rehearsal.running, RoomClosed { room: room.to_owned() }).await
+}
+
+async fn recorded(rehearsal: &Rehearsal) -> Vec<(String, String, i32)> {
+    let find = "SELECT conversation_key, memory_actor_id, position FROM memory_messages ORDER BY 1, 3";
+    query_as(find).fetch_all(scope(&rehearsal.running).db()).await.unwrap()
+}
+
+fn messages(room: &str, actor: &str, count: i32) -> Vec<(String, String, i32)> {
+    (0..count).map(|position| (format!("rooms:{room}:thread"), actor.to_owned(), position)).collect()
+}
+
 #[tokio::test]
 async fn a_conversation_that_turns_private_leaves_public_memory() {
-    let rehearsal = Rehearsal::start(echo, |tanuki| tanuki.plugin(Rooms).plugin(Memory)).await;
+    let rehearsal = Rehearsal::start(echo, |tanuki| tanuki.plugin(Memory)).await;
     let bot = rehearsal.add_bot("scout").await;
 
     say(&rehearsal, &bot, "lobby", false).await;
     say(&rehearsal, &bot, "hall", false).await;
-    emit(&rehearsal.running, RoomClosed { room: "lobby".to_owned() }).await;
+    close(&rehearsal, "lobby").await;
     rehearsal.settle().await;
     say(&rehearsal, &bot, "lobby", true).await;
 
-    let find = "SELECT conversation_key, memory_actor_id, position FROM memory_messages ORDER BY 1, 3";
-    let found: Vec<(String, String, i32)> =
-        query_as(find).fetch_all(scope(&rehearsal.running).db()).await.unwrap();
-    let hall = (0..2).map(|position| ("hall", PUBLIC_MEMORY_ACTOR.to_owned(), position));
-    let lobby = (0..4).map(|position| ("lobby", room_actor("lobby"), position));
-    let expected: Vec<_> = hall
-        .chain(lobby)
-        .map(|(room, actor, position)| (format!("rooms:{room}:thread"), actor, position))
-        .collect();
-    assert_eq!(found, expected);
+    let expected =
+        [messages("hall", PUBLIC_MEMORY_ACTOR, 2), messages("lobby", &room_actor("lobby"), 4)].concat();
+    assert_eq!(recorded(&rehearsal).await, expected);
+
+    rehearsal.stop().await;
+}
+
+#[tokio::test]
+async fn a_message_still_marked_public_is_recorded_as_private() {
+    let rehearsal = Rehearsal::start(echo, |tanuki| tanuki.plugin(Memory)).await;
+    let bot = rehearsal.add_bot("scout").await;
+
+    close(&rehearsal, "lobby").await;
+    rehearsal.settle().await;
+    say(&rehearsal, &bot, "lobby", true).await;
+    say(&rehearsal, &bot, "lobby", false).await;
+    say(&rehearsal, &bot, "vault", false).await;
+
+    let expected =
+        [messages("lobby", &room_actor("lobby"), 4), messages("vault", PUBLIC_MEMORY_ACTOR, 2)].concat();
+    assert_eq!(recorded(&rehearsal).await, expected);
+
+    rehearsal.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_turn_that_ends_after_its_conversation_turned_private_is_recorded_as_private() {
+    let started = Arc::new(Semaphore::new(0));
+    let (release, released) = mpsc::channel::<()>();
+    let (starting, released) = (started.clone(), Mutex::new(released));
+    let answer = move |turn: &HarnessTurn| {
+        starting.add_permits(1);
+        block_in_place(|| released.lock().unwrap().recv_timeout(PATIENCE)).unwrap();
+        echo(&turn.text)
+    };
+    let rehearsal = Rehearsal::perform(answer, |tanuki| tanuki.plugin(Memory)).await;
+    let bot = rehearsal.add_bot("scout").await;
+
+    request_turn(&rehearsal.running, &bot, "lobby", false).await;
+    timeout(PATIENCE, started.acquire()).await.expect("the turn never started").unwrap().forget();
+    let closed = close(&rehearsal, "lobby").await;
+
+    let find = "SELECT EXISTS (SELECT FROM event_reactions WHERE event_id = $1)";
+    let waited = timeout(PATIENCE, async {
+        while query_scalar::<_, bool>(find)
+            .bind(closed)
+            .fetch_one(scope(&rehearsal.running).db())
+            .await
+            .unwrap()
+        {
+            sleep(Duration::from_millis(50)).await;
+        }
+    });
+    waited.await.expect("the room was never closed");
+
+    release.send(()).unwrap();
+    settle(&rehearsal).await;
+    assert_eq!(recorded(&rehearsal).await, messages("lobby", &room_actor("lobby"), 2));
 
     rehearsal.stop().await;
 }
