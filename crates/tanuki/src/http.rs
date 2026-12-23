@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Json as JsonBody, Router};
 use bytes::Bytes;
 use garde::Validate;
-use http_body_util::{BodyExt, Limited};
+use http_body_util::{BodyExt, LengthLimitError, Limited};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use utoipa::ToSchema;
@@ -19,6 +19,7 @@ use crate::db::Db;
 use crate::error::{Error, Failure, Result};
 use crate::event::EventSink;
 use crate::models::{Bot, User};
+use crate::quota::PersonQuota;
 use crate::schema::access::BotAccessLevel;
 use crate::schema::{Problem, parse, validate};
 use crate::scope::{Dep, Key, Scope, ScopeError};
@@ -65,6 +66,9 @@ pub enum RequestError {
     #[error("the request body is too large")]
     #[failure(status = PAYLOAD_TOO_LARGE, name = "PayloadTooLargeError")]
     BodyTooLarge,
+    #[error("the request body stopped arriving")]
+    #[failure(status = REQUEST_TIMEOUT, name = "BodyInterruptedError")]
+    BodyInterrupted,
     #[error("{0}")]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "ValidationError")]
     Malformed(String),
@@ -88,7 +92,7 @@ impl From<BytesRejection> for Error {
             return RequestError::BodyTooLarge.into();
         }
 
-        RequestError::Malformed(rejection.body_text()).into()
+        RequestError::BodyInterrupted.into()
     }
 }
 
@@ -136,8 +140,11 @@ where
 }
 
 pub async fn read_body(body: Body, limit: usize) -> Result<Bytes> {
-    let read = Limited::new(body, limit).collect().await;
-    Ok(read.map_err(|_| RequestError::TooLarge { limit })?.to_bytes())
+    match Limited::new(body, limit).collect().await {
+        Ok(read) => Ok(read.to_bytes()),
+        Err(error) if error.is::<LengthLimitError>() => Err(RequestError::TooLarge { limit }.into()),
+        Err(_) => Err(RequestError::BodyInterrupted.into()),
+    }
 }
 
 fn scope_of(parts: &Parts) -> Result<Scope> {
@@ -211,6 +218,7 @@ impl<S: Send + Sync> FromRequestParts<S> for OptionalUser {
         for source in context.registry.identity_sources() {
             if let Some(verified) = source.identify(&scope, parts).await? {
                 let user = scope.get::<dyn Identities>().await?.resolve(&verified).await?;
+                scope.get::<PersonQuota>().await?.spend(user.id).await?;
                 let user = Arc::new(user);
                 let _ = scope.supply(user.clone());
                 return Ok(Self(Some(user)));

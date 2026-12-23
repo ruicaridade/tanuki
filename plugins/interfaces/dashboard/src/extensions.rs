@@ -19,11 +19,8 @@ async fn extension_asset(
     extensions: Dep<Extensions>,
 ) -> Result<Response> {
     let content = extensions.find(&name, &version, &asset).ok_or(DashboardError::AssetNotFound)?;
-    let headers = [
-        (header::CONTENT_TYPE, content_type(&asset)),
-        (header::CACHE_CONTROL, IMMUTABLE.to_owned()),
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_owned()),
-    ];
+    let headers =
+        [(header::CONTENT_TYPE, content_type(&asset)), (header::CACHE_CONTROL, IMMUTABLE.to_owned())];
     Ok((headers, content).into_response())
 }
 

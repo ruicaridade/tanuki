@@ -1,5 +1,5 @@
-use axum::response::{Html, Redirect};
-use tanuki::http::{AdminUser, ErrorDetail, OpenApiRouter, Path, Query, routes};
+use axum::response::{Html, IntoResponse, Redirect};
+use tanuki::http::{AdminUser, ErrorDetail, OpenApiRouter, Path, Query, header, routes};
 use tanuki::prelude::*;
 use tanuki::schema::bot::BotName;
 use tanuki::services::Bots;
@@ -34,13 +34,17 @@ async fn start_setup(
     settings: Dep<GithubSettings>,
     Path(name): Path<BotName>,
     Query(request): Query<SetupStart>,
-) -> Result<Html<String>> {
+) -> Result<impl IntoResponse> {
     let owner = request.owner.or_else(|| settings.owner.clone()).ok_or(SetupError::OwnerMissing)?;
     let bot = bots.get(&name).await?;
     let page = setups.start(&bot, owner, request.personal, user.id).await?;
 
     db.commit().await?;
-    Ok(Html(page))
+    let policy = format!(
+        "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action {}",
+        settings.web()
+    );
+    Ok(([(header::CONTENT_SECURITY_POLICY, policy)], Html(page)))
 }
 
 #[utoipa::path(

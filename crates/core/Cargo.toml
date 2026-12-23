@@ -19,11 +19,12 @@ dbos.workspace = true
 futures.workspace = true
 garde.workspace = true
 hex.workspace = true
+hyper-util.workspace = true
+hyper.workspace = true
 include_dir.workspace = true
 opentelemetry-otlp.workspace = true
 opentelemetry.workspace = true
 opentelemetry_sdk.workspace = true
-regex.workspace = true
 reqwest.workspace = true
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 rust_decimal.workspace = true
@@ -49,3 +50,5 @@ zip.workspace = true
 
 [dev-dependencies]
 tanuki-testing.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+tower.workspace = true

@@ -29,12 +29,7 @@ async fn index() -> Result<Response> {
         img-src 'self' data:; connect-src 'self' https:; object-src 'none'; \
         frame-ancestors 'none'; base-uri 'none'"
     );
-    let headers = [
-        (header::CACHE_CONTROL, "no-cache"),
-        (header::X_FRAME_OPTIONS, "DENY"),
-        (header::REFERRER_POLICY, "no-referrer"),
-        (header::CONTENT_SECURITY_POLICY, &policy),
-    ];
+    let headers = [(header::CACHE_CONTROL, "no-cache"), (header::CONTENT_SECURITY_POLICY, &policy)];
 
     let html = String::from_utf8_lossy(&page.data).replace(NONCE, &nonce);
     Ok((headers, Html(html)).into_response())

@@ -13,6 +13,8 @@ use crate::context::Context;
 use crate::error::{Failure, Result};
 use crate::scope::{Dep, provider};
 
+const SHORTEST_SECRET: usize = 32;
+
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum SecretError {
     #[error("TANUKI_SECRET_KEY is not set")]
@@ -75,6 +77,16 @@ impl SecretSeal {
     fn require(&self) -> Result<&Fernet> {
         self.fernet.as_ref().ok_or_else(|| SecretError::KeyMissing.into())
     }
+}
+
+pub fn hard_to_guess(secret: &SecretString, (): &()) -> garde::Result {
+    let secret = secret.expose_secret();
+
+    if secret.trim().is_empty() || secret.chars().count() < SHORTEST_SECRET {
+        return Err(garde::Error::new(format!("a secret needs at least {SHORTEST_SECRET} characters")));
+    }
+
+    Ok(())
 }
 
 fn read(opened: std::result::Result<Vec<u8>, fernet::DecryptionError>) -> Result<String> {

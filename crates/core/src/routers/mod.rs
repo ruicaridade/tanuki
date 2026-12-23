@@ -11,6 +11,8 @@ mod users;
 
 use tanuki::http::OpenApiRouter;
 
+pub use health::PROBES;
+
 pub fn router() -> OpenApiRouter {
     OpenApiRouter::new()
         .merge(bots::router())

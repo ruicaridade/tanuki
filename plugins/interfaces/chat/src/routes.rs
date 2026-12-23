@@ -1,7 +1,4 @@
-use axum::response::IntoResponse;
-use tanuki::http::{
-    CurrentUser, HeaderName, Json, OpenApiRouter, Path, Query, StatusCode, UsableBot, header, routes,
-};
+use tanuki::http::{CurrentUser, Json, OpenApiRouter, Path, Query, StatusCode, UsableBot, routes};
 use tanuki::prelude::*;
 
 use crate::models::ChatThread;
@@ -9,8 +6,6 @@ use crate::schema::{
     ChatMessageCreate, MessageFilter, ThreadDetail, ThreadFilter, ThreadListItem, ThreadPatch,
 };
 use crate::service::ChatService;
-
-const UNCACHED: [(HeaderName, &str); 1] = [(header::CACHE_CONTROL, "private, no-store")];
 
 pub fn router() -> OpenApiRouter {
     OpenApiRouter::new()
@@ -21,8 +16,8 @@ pub fn router() -> OpenApiRouter {
 }
 
 #[utoipa::path(get, path = "/threads/settled-count", tag = "chat", responses((status = OK, body = i64)))]
-async fn count_settled(user: CurrentUser, chat: Dep<ChatService>) -> Result<impl IntoResponse> {
-    Ok((UNCACHED, Json(chat.count_settled(&user).await?)))
+async fn count_settled(user: CurrentUser, chat: Dep<ChatService>) -> Result<Json<i64>> {
+    Ok(Json(chat.count_settled(&user).await?))
 }
 
 #[utoipa::path(
@@ -36,9 +31,9 @@ async fn list_threads(
     user: CurrentUser,
     chat: Dep<ChatService>,
     Query(filter): Query<ThreadFilter>,
-) -> Result<impl IntoResponse> {
+) -> Result<Json<Vec<ThreadListItem>>> {
     let threads = chat.list(&user, &filter).await?;
-    Ok((UNCACHED, Json(threads.into_iter().map(ChatThread::list_item).collect::<Vec<_>>())))
+    Ok(Json(threads.into_iter().map(ChatThread::list_item).collect()))
 }
 
 #[utoipa::path(
@@ -54,8 +49,8 @@ async fn read_thread(
     chat: Dep<ChatService>,
     Path((_name, thread_id)): Path<(String, Uuid)>,
     Query(filter): Query<MessageFilter>,
-) -> Result<impl IntoResponse> {
-    Ok((UNCACHED, Json(chat.read(&user, &bot, thread_id, filter.before).await?)))
+) -> Result<Json<ThreadDetail>> {
+    Ok(Json(chat.read(&user, &bot, thread_id, filter.before).await?))
 }
 
 #[utoipa::path(

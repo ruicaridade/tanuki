@@ -16,6 +16,7 @@ pub mod models;
 pub mod plugin;
 pub mod prompts;
 pub mod queries;
+pub mod quota;
 pub mod schema;
 pub mod scope;
 pub mod secrets;
