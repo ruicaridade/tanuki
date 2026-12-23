@@ -1,3 +1,4 @@
+use std::num::NonZeroUsize;
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -159,6 +160,8 @@ impl WorkspaceFiles for KeepingExisting<'_> {
 }
 
 fn request(operation: FileOperation, path: &str, limit: usize) -> FileRequest {
+    let limit = NonZeroUsize::new(limit).unwrap_or(NonZeroUsize::MIN);
+
     FileRequest { identifier: Uuid::now_v7(), operation, path: path.to_owned(), limit, replace: true }
 }
 

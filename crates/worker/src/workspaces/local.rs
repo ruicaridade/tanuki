@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use rig_core::tool::DynamicTool;
+use rig_agent::tool::RegisteredTool;
 use rig_tools::Shell;
 use rig_tools::process::Launcher;
 use rig_tools::workspace::{Local, Root};
@@ -12,7 +12,6 @@ use tanuki_protocol::WorkspaceKind;
 use super::{Workspace, WorkspaceError, WorkspaceProvider};
 use crate::directory::directory;
 use crate::files::{LocalFiles, WorkspaceFiles};
-use crate::harnesses::pydantic_ai::dynamic;
 
 pub struct LocalWorkspace {
     root: PathBuf,
@@ -47,11 +46,11 @@ impl Workspace for Folder {
         Root { workspace: Arc::new(Local), base: Some(self.0.clone()), confine: true }
     }
 
-    fn shell(&self) -> DynamicTool {
+    fn shell(&self) -> RegisteredTool {
         let secrets =
             env::vars_os().map(|(name, _)| name).filter(|name| name.to_string_lossy().starts_with("TANUKI_"));
 
-        dynamic(Shell {
+        RegisteredTool::from_tool(Shell {
             launcher: Launcher::default().in_dir(&self.0).without_env(secrets),
             confine: true,
             ..Shell::default()

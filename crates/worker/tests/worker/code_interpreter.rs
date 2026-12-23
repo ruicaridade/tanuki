@@ -4,7 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
-use rig_core::tool::DynamicTool;
+use rig_agent::tool::ToolSet;
+use rig_core::tool::ToolContext;
 use serde_json::{Value, json};
 use tanuki_protocol::{EnvironmentKind, Placement, WorkspaceKind};
 use tanuki_worker::files::FileError;
@@ -17,16 +18,16 @@ async fn open(aws: &FakeAws) -> Arc<dyn Workspace> {
     CodeInterpreter::new(&aws.configuration()).open("conversation-1").await.unwrap()
 }
 
-fn tools(workspace: &dyn Workspace) -> Vec<DynamicTool> {
+fn tools(workspace: &dyn Workspace) -> ToolSet {
     let every: BTreeSet<String> = ["read", "write", "edit", "shell"].map(str::to_owned).into();
     workspace_tools(workspace, &every)
 }
 
-async fn call(tools: &[DynamicTool], name: &str, arguments: Value) -> Result<String, String> {
-    let tool = tools.iter().find(|tool| tool.name().as_str() == name).unwrap();
-    let answer = tool.run(arguments).await;
+async fn call(tools: &ToolSet, name: &str, arguments: Value) -> Result<String, String> {
+    let answer = tools.execute(name, arguments.to_string(), &mut ToolContext::new()).await;
+    let text = answer.output().render();
 
-    answer.map(|output| output.render()).map_err(|error| error.model_output().render())
+    if answer.is_success() { Ok(text) } else { Err(text) }
 }
 
 #[test]

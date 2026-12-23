@@ -1,9 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use bytes::Bytes;
 use include_dir::Dir;
+use regex::Regex;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
@@ -12,7 +13,15 @@ use crate::plugin::Plugin;
 use crate::schema::skill::{SkillGroup, SkillScope, SkillSummary};
 
 pub const SKILL_FILE: &str = "SKILL.md";
+pub const FILE_LIMIT: usize = 5 * MEBIBYTE;
+pub const SKILL_LIMIT: usize = 10 * MEBIBYTE;
+pub const FILE_COUNT: usize = 100;
 const NAME_LENGTH: usize = 64;
+const PATH_LENGTH: usize = 255;
+const MEBIBYTE: usize = 1024 * 1024;
+
+static PATH: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"^[^\x00-\x1f\x7f\\:*?"<>|]+$"#).expect("a valid pattern"));
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum SkillError {
@@ -25,6 +34,18 @@ pub enum SkillError {
     #[error("SKILL.md isn't valid: {reason}")]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "SkillManifestError")]
     Manifest { reason: String },
+    #[error("'{path}' isn't a valid skill file path; use a relative path such as references/guide.md")]
+    #[failure(status = UNPROCESSABLE_ENTITY, name = "SkillPathError")]
+    Path { path: String },
+    #[error("{reason}")]
+    #[failure(status = PAYLOAD_TOO_LARGE, name = "SkillTooLargeError")]
+    TooLarge { reason: String },
+}
+
+impl SkillError {
+    pub fn too_large(reason: impl Into<String>) -> Self {
+        Self::TooLarge { reason: reason.into() }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -190,6 +211,38 @@ pub fn describe(name: &str, manifest: &[u8]) -> Result<String> {
         Some(when) => format!("{description} {when}"),
         None => description.to_owned(),
     })
+}
+
+pub fn check_path(path: &str) -> Result<(), SkillError> {
+    let valid = path.chars().count() <= PATH_LENGTH
+        && PATH.is_match(path)
+        && path.split('/').all(|part| !matches!(part, "" | "." | "..") && part == part.trim());
+
+    if valid { Ok(()) } else { Err(SkillError::Path { path: path.to_owned() }) }
+}
+
+pub fn check_sizes(files: &BTreeMap<&str, usize>) -> Result<(), SkillError> {
+    for path in files.keys() {
+        let mut folders = path.match_indices('/').map(|(end, _)| &path[..end]);
+
+        if folders.any(|folder| files.contains_key(folder)) {
+            return Err(SkillError::Path { path: (*path).to_owned() });
+        }
+    }
+
+    if files.len() > FILE_COUNT {
+        return Err(SkillError::too_large(format!("a skill holds at most {FILE_COUNT} files")));
+    }
+
+    if let Some((path, _)) = files.iter().find(|(_, size)| **size > FILE_LIMIT) {
+        return Err(SkillError::too_large(format!("'{path}' is larger than {FILE_LIMIT} bytes")));
+    }
+
+    if files.values().sum::<usize>() > SKILL_LIMIT {
+        return Err(SkillError::too_large(format!("a skill holds at most {SKILL_LIMIT} bytes")));
+    }
+
+    Ok(())
 }
 
 #[derive(Clone, Debug, Default)]

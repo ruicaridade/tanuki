@@ -116,7 +116,7 @@ async fn transfer(
 
     match request.operation {
         FileOperation::Read => {
-            let content = files.read(&request.path, request.limit).await?;
+            let content = files.read(&request.path, request.limit.get()).await?;
             exchange(channel.request(Method::PUT, &link).body(content)).await?;
         }
         FileOperation::Write => {

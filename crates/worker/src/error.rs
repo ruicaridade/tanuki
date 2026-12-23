@@ -22,7 +22,7 @@ pub enum WorkerError {
     Native(#[from] NativeError),
     #[cfg(feature = "bedrock")]
     #[error(transparent)]
-    Agent(#[from] crate::harnesses::pydantic_ai::AgentError),
+    Agent(#[from] crate::harnesses::rig::AgentError),
     #[cfg(feature = "bedrock")]
     #[error(transparent)]
     Workspace(#[from] crate::workspaces::WorkspaceError),

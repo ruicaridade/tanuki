@@ -20,6 +20,7 @@ bedrock = [
     "dep:ignore",
     "dep:ip_network",
     "dep:regex",
+    "dep:rig-agent",
     "dep:rig-bedrock",
     "dep:rig-core",
     "dep:rig-memory",
@@ -39,7 +40,6 @@ aws-sdk-bedrockruntime = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }
 base64.workspace = true
 bytes.workspace = true
-chrono.workspace = true
 envy.workspace = true
 futures.workspace = true
 genai-prices = { workspace = true, optional = true }
@@ -50,6 +50,7 @@ ignore = { workspace = true, optional = true }
 ip_network = { workspace = true, optional = true }
 regex = { workspace = true, optional = true }
 reqwest.workspace = true
+rig-agent = { workspace = true, optional = true }
 rig-bedrock = { workspace = true, optional = true }
 rig-core = { workspace = true, optional = true }
 rig-memory = { workspace = true, optional = true }

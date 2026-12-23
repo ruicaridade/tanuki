@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -276,7 +277,7 @@ pub struct HarnessTurn {
     pub budget: Arc<dyn Budget>,
     pub tools: Arc<dyn ToolServer>,
     pub timeout: Duration,
-    pub request_limit: u32,
+    pub request_limit: NonZeroU32,
     pub isolated: bool,
     pub output: Option<Arc<OutputType>>,
     pub steer: Option<Steer>,

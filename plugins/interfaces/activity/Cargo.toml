@@ -1,0 +1,19 @@
+[package]
+name = "tanuki-activity"
+description = "Shows what bots did and what it cost"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+garde.workspace = true
+rust_decimal.workspace = true
+sqlx.workspace = true
+tanuki.workspace = true
+utoipa.workspace = true

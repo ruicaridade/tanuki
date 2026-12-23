@@ -17,7 +17,7 @@ pub async fn select(settings: &WorkerSettings) -> Result<Arc<dyn Environment>> {
     match settings.harness {
         HarnessKind::Claude => Ok(Arc::new(LocalRuntime::new(Claude::new(&settings.workspace_dir)))),
         HarnessKind::Codex => Ok(Arc::new(LocalRuntime::new(Codex::new(&settings.workspace_dir)))),
-        HarnessKind::PydanticAi => bedrock(settings).await,
+        HarnessKind::Rig => bedrock(settings).await,
     }
 }
 
@@ -25,15 +25,15 @@ pub async fn select(settings: &WorkerSettings) -> Result<Arc<dyn Environment>> {
 async fn bedrock(settings: &WorkerSettings) -> Result<Arc<dyn Environment>> {
     use tanuki_protocol::WorkspaceKind;
 
-    use crate::harnesses::pydantic_ai::PydanticHarness;
+    use crate::harnesses::rig::RigHarness;
     use crate::models::{BedrockModels, BedrockSettings, aws_configuration};
     use crate::workspaces::{CodeInterpreter, LocalWorkspace};
 
     let configuration = aws_configuration(BedrockSettings::from_environment()?.read_timeout()).await;
     let models = BedrockModels::new(&configuration);
     let harness = match settings.placement.workspace {
-        WorkspaceKind::Local => PydanticHarness::new(models, LocalWorkspace::new(&settings.workspace_dir)),
-        WorkspaceKind::CodeInterpreter => PydanticHarness::new(models, CodeInterpreter::new(&configuration)),
+        WorkspaceKind::Local => RigHarness::new(models, LocalWorkspace::new(&settings.workspace_dir)),
+        WorkspaceKind::CodeInterpreter => RigHarness::new(models, CodeInterpreter::new(&configuration)),
     };
 
     Ok(Arc::new(LocalRuntime::new(harness)))

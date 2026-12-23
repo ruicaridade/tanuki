@@ -6,12 +6,12 @@ Register a pool with the models it serves and a dedicated secret of at least 32 
 let workers = RuntimePool::new(token, ["anthropic.claude-sonnet"]);
 
 Tanuki::from_env()?
-    .plugin(RemoteHarness::new(RuntimeSettings::new(HarnessKind::PydanticAi, workers))?)
+    .plugin(RemoteHarness::new(RuntimeSettings::new(HarnessKind::Rig, workers))?)
     .run()
     .await
 ```
 
-The harness is `PydanticAi`, `Claude` or `Codex`. See the [worker](../../../crates/worker/README.md) for the matching worker commands.
+The harness is `Rig`, `Claude` or `Codex`. See the [worker](../../../crates/worker/README.md) for the matching worker commands.
 
 ## Runtime names
 
@@ -59,7 +59,7 @@ Core serializes callbacks in the original turn workflow. Retry interrupted event
 
 A single core replica owns live leases. A completed checkpoint can restore the transcript and participants after a restart.
 
-### PydanticAI turns
+### Rig turns
 
 The worker sends a `checkpoint` event before each model request and after each response that calls tools. It waits for the acknowledgement before continuing. Core stores the state with the turn and never reads it. If Core restarts, the worker reports `interrupted` or 45 seconds pass without a message, Core offers the turn again with the latest checkpoint in `resume`. Any compatible worker can claim it. The turn uses the ordinary hook retry delays and each attempt gets the full time limit.
 
@@ -77,10 +77,10 @@ The provider's client owns the loop, so these workers send no checkpoints. Core 
 
 ### Shutdown
 
-On SIGTERM Core stops assigning turns and keeps serving workers until the claimed turns finish, for up to 8.5 minutes. PydanticAI turns waiting for an approval don't hold it back. Core then closes its connections. Unfinished PydanticAI turns resume at the next start. A second SIGTERM skips the wait.
+On SIGTERM Core stops assigning turns and keeps serving workers until the claimed turns finish, for up to 8.5 minutes. Rig turns waiting for an approval don't hold it back. Core then closes its connections. Unfinished Rig turns resume at the next start. A second SIGTERM skips the wait.
 
 ## Controls
 
-Managed MCP calls can wait for approval within the turn deadline. A native client's own deadline can end the wait sooner. The PydanticAI worker reserves requests through core. It also reports what each request cost, so core stops a bot that reached its spending limit. The request that crosses the limit still finishes. A model without a [known price](../../../crates/worker/README.md#prices) can't be limited in dollars, and its turn stops after the first request. Native workers can't report requests as they happen, so a bot on one refuses every turn while any limit is set.
+Managed MCP calls can wait for approval within the turn deadline. A native client's own deadline can end the wait sooner. The Rig worker reserves requests through core. It also reports what each request cost, so core stops a bot that reached its spending limit. The request that crosses the limit still finishes. A model without a [known price](../../../crates/worker/README.md#prices) can't be limited in dollars, and its turn stops after the first request. Native workers can't report requests as they happen, so a bot on one refuses every turn while any limit is set.
 
 See [worker deployment](../../../charts/tanuki/README.md) for draining and revoking a worker.

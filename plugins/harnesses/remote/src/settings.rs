@@ -43,7 +43,7 @@ impl RuntimeSettings {
     }
 
     pub fn resumable(&self) -> bool {
-        self.harness == HarnessKind::PydanticAi
+        self.harness == HarnessKind::Rig
     }
 
     pub fn check(&self) -> Result {
