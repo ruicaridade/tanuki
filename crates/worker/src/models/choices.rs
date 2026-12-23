@@ -1,9 +1,6 @@
 use serde_json::{Value, json};
 use tanuki_protocol::BotThinking;
 
-const BINDING_MODELS: [&str; 2] = ["anthropic.claude-haiku-5-5", "anthropic.claude-opus-5-5"];
-const BINDING_BETA: &str = "thinking-binding-controls-2026-08-01";
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReasoningStyle {
     OutputConfig,
@@ -33,19 +30,7 @@ impl BedrockChoice {
         match self.reasoning {
             ReasoningStyle::Reasoning => json!({"reasoning": {"effort": effort}}),
             ReasoningStyle::ReasoningEffort => json!({"reasoning_effort": effort}),
-            ReasoningStyle::OutputConfig if self.binds_thinking() => json!({
-                "output_config": {"effort": effort},
-                "anthropic_beta": [BINDING_BETA],
-                "thinking": {
-                    "type": "adaptive",
-                    "block_binding": {"prefix_mismatch_behavior": "drop_block"},
-                },
-            }),
             ReasoningStyle::OutputConfig => json!({"output_config": {"effort": effort}}),
         }
-    }
-
-    fn binds_thinking(&self) -> bool {
-        BINDING_MODELS.iter().any(|model| self.model_id.ends_with(model))
     }
 }

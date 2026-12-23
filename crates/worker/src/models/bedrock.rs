@@ -5,6 +5,7 @@ use rig_bedrock::client::BedrockRuntime;
 use rig_core::completion::CacheRetention;
 use tanuki_protocol::BotThinking;
 
+use super::thinking::drop_outdated_thinking;
 use super::{BedrockChoice, ChatModel, Models};
 
 const UNCACHED: &str = "amazon.nova-micro-v1:0";
@@ -32,6 +33,9 @@ impl Models for BedrockModels {
 
         if model.ends_with(UNCACHED) {
             chosen = chosen.with_cache(CacheRetention::None);
+        }
+        if let Some(fields) = drop_outdated_thinking(model) {
+            chosen = chosen.with_fields(fields);
         }
         if let Some(choice) = self.choices.get(model) {
             chosen = chosen.with_fields(choice.request_fields(thinking));

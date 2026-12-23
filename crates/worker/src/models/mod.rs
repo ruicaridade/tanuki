@@ -2,6 +2,7 @@ mod bedrock;
 mod choices;
 mod pricing;
 mod settings;
+mod thinking;
 
 pub use bedrock::BedrockModels;
 pub use choices::{BedrockChoice, ReasoningStyle};
@@ -64,8 +65,13 @@ impl ChatModel {
         Self { cache, ..self }
     }
 
-    pub fn with_fields(self, fields: Value) -> Self {
-        Self { fields: Some(fields), ..self }
+    pub fn with_fields(mut self, fields: Value) -> Self {
+        match (&mut self.fields, fields) {
+            (Some(Value::Object(known)), Value::Object(added)) => known.extend(added),
+            (known, fields) => *known = Some(fields),
+        }
+
+        self
     }
 
     pub fn id(&self) -> &str {
