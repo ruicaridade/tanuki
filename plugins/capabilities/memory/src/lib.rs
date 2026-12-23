@@ -1,0 +1,85 @@
+mod errors;
+mod models;
+mod queries;
+mod routes;
+mod schema;
+mod service;
+mod snapshot;
+mod tools;
+
+use std::sync::LazyLock;
+
+use include_dir::{Dir, include_dir};
+use rust_embed::Embed;
+use serde_json::json;
+use tanuki::http::OpenApiRouter;
+use tanuki::memory::PUBLIC_MEMORY_ACTOR;
+use tanuki::prelude::*;
+use tanuki::prompts::Prompts;
+
+use crate::service::MemoryService;
+use crate::snapshot::SnapshotReader;
+use crate::tools::MemoryTool;
+
+static MIGRATIONS: Migrator = sqlx::migrate!();
+static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
+static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATES));
+
+#[derive(Embed)]
+#[folder = "dist"]
+#[allow_missing = true]
+struct Dashboard;
+
+#[plugin("memory", roles(DashboardFrontend))]
+#[derive(Default)]
+pub struct Memory;
+
+#[async_trait]
+impl Plugin for Memory {
+    fn permissions(&self) -> Vec<ToolPermission> {
+        MemoryTool::permissions()
+    }
+
+    fn migrations(&self) -> Option<&'static Migrator> {
+        Some(&MIGRATIONS)
+    }
+
+    fn routes(&self) -> OpenApiRouter {
+        routes::router()
+    }
+
+    async fn start(&self, starting: &mut Starting) -> Result {
+        starting.supply(Arc::new(SnapshotReader::default()));
+        Ok(())
+    }
+
+    async fn turn(&self, scope: &Scope, context: &ToolContext) -> Result<PluginTurn> {
+        let memory = scope.get::<MemoryService>().await?;
+        let public = context.memory_actor_id == PUBLIC_MEMORY_ACTOR;
+        let context = context.clone();
+
+        Ok(PluginTurn::default()
+            .tool(Arc::new(MemoryTool::new(memory.clone())))
+            .instructions(PROMPTS.render("memory.md.j2", json!({ "public": public }))?)
+            .on_finish(async move |messages| memory.record(&context, &messages).await))
+    }
+}
+
+impl DashboardFrontend for Memory {
+    fn dashboard_assets(&self) -> DashboardAssets {
+        DashboardAssets::of::<Dashboard>()
+    }
+}
+
+#[hooks]
+impl Memory {
+    #[hook(silent_failure)]
+    async fn remember_reaction(&self, reaction: On<dyn ReplyReaction>, db: Db) -> Result {
+        queries::create_reaction(&db, &reaction).await
+    }
+
+    #[hook]
+    async fn forget_bot(&self, bot: On<BotDeleted>, db: Db) -> Result {
+        queries::delete_messages(&db, bot.bot_id).await
+    }
+}

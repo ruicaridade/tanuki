@@ -1,39 +1,43 @@
-.PHONY: setup db dashboard build migrate migration lint format typecheck check
+.PHONY: setup database dashboard build migrate prepare format lint test check
 
-DASHBOARD := packages/core/tanuki/plugins/interfaces/dashboard/web
+DASHBOARD := plugins/interfaces/dashboard/web
+SERVER := postgres://tanuki:tanuki@127.0.0.1:5432
+
+export DATABASE_URL ?= $(SERVER)/tanuki
+export TANUKI_DATABASE_URL ?= $(DATABASE_URL)
+export TANUKI_TEST_DATABASE_URL ?= $(SERVER)/postgres
 
 setup:
-	uv sync --all-packages --all-extras
 	npm ci --prefix $(DASHBOARD)
-	uv run prek install
+	prek install
 	test -f .env || cp .env.example .env
 
-db:
+database:
 	docker compose up --detach --wait postgres
+	scripts/prepare-database
 
 dashboard:
 	npm run --prefix $(DASHBOARD) build
 
 build: dashboard
-	uv build --all-packages
+	cargo build --release
 
 migrate:
-	uv run --package tanuki tanuki-migrate
+	cargo run --release --bin tanuki -- migrate
 
-migration:
-	uv run --package tanuki alembic -c packages/core/tanuki/alembic.ini revision --autogenerate -m "$(message)"
-
-lint:
-	uv run ruff check .
+prepare:
+	scripts/prepare-database
+	cargo sqlx prepare --workspace -- --all-targets --all-features
 
 format:
-	uv run ruff check --fix .
-	uv run ruff format .
+	cargo fmt --all
 
-typecheck:
-	uv run ty check
+lint:
+	cargo clippy --workspace --all-targets --all-features -- --deny warnings
 
-check:
+test:
+	cargo test --workspace --all-features
+
+check: lint test
 	npm run --prefix $(DASHBOARD) check
-	uv run prek run --all-files
-	scripts/check-migrations --workflows
+	prek run --all-files

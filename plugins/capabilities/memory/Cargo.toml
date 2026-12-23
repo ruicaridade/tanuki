@@ -1,0 +1,24 @@
+[package]
+name = "tanuki-memory"
+description = "Keeps every conversation word for word and lets bots search it"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+garde.workspace = true
+include_dir.workspace = true
+rusqlite.workspace = true
+rust-embed.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tanuki.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+utoipa.workspace = true

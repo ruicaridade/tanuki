@@ -35,18 +35,20 @@ pub mod prelude {
     pub use std::sync::Arc;
 
     pub use async_trait::async_trait;
+    pub use sqlx::migrate::Migrator;
     pub use uuid::Uuid;
 
     pub use crate::context::Context;
     pub use crate::db::Db;
     pub use crate::error::{Error, Failure, Result};
-    pub use crate::event::{Emit, Event, EventSink, Occurrence, On, event};
+    pub use crate::event::{Emit, Event, EventSink, Kind, Occurrence, On, event};
     pub use crate::events::*;
     pub use crate::hooks::{HookContext, Schedule, hooks};
     pub use crate::models::{Bot, User};
     pub use crate::plugin::*;
     pub use crate::schema::access::BotAccessLevel;
+    pub use crate::schema::permission::ToolPermission;
     pub use crate::schema::schema;
     pub use crate::scope::{Dep, Scope, Service, provider};
-    pub use crate::tool::{ToolContext, tools};
+    pub use crate::tool::{DeclaredTools, ToolContext, tools};
 }

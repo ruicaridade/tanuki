@@ -1,0 +1,317 @@
+# Plugins
+
+Each plugin is a crate in `plugins/<category>/<name>`. Enable the ones you want by name, as in `TANUKI_PLUGINS=chat,memory`.
+
+| Category | Plugins |
+| --- | --- |
+| `harnesses` | [Worker pools](harnesses/remote/README.md) |
+| `interfaces` | [Activity](interfaces/activity/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
+| `automation` | [Maintenance](automation/maintenance/README.md), [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
+| `capabilities` | [Browser](capabilities/browser/README.md), [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
+| `integrations` | [Datadog](integrations/datadog/README.md), [GitHub](integrations/github/README.md), [Google Drive](integrations/google_drive/README.md), [Linear](integrations/linear/README.md), [Sentry](integrations/sentry/README.md), [Slack](integrations/slack/README.md) |
+| `identity` | [Cloudflare Access](identity/cloudflare_access/README.md), [OpenID Connect](identity/oidc/README.md) |
+| `infrastructure` | [Archive](infrastructure/archive/README.md), [Code Interpreter](infrastructure/code_interpreter/README.md) |
+
+## A plugin in one file
+
+This one counts the turns each bot finished and lets a bot ask for its number.
+
+```rust
+use tanuki::prelude::*;
+
+mod queries;
+
+#[plugin("tally")]
+#[derive(Default)]
+pub struct Tally;
+
+#[async_trait]
+impl Plugin for Tally {
+    fn permissions(&self) -> Vec<ToolPermission> {
+        TallyTool::permissions()
+    }
+
+    fn migrations(&self) -> Option<&'static Migrator> {
+        Some(&MIGRATIONS)
+    }
+
+    async fn turn(&self, scope: &Scope, _context: &ToolContext) -> Result<PluginTurn> {
+        let tally = scope.get::<TallyService>().await?;
+        Ok(PluginTurn::default().tool(Arc::new(TallyTool { tally })))
+    }
+}
+
+#[hooks]
+impl Tally {
+    #[hook]
+    async fn count_turn(&self, turn: On<BotTurnCompleted>, db: Db) -> Result {
+        queries::create_count(&db, turn.turn.bot_id).await
+    }
+}
+
+#[derive(Service)]
+pub struct TallyService {
+    db: Db,
+}
+
+impl TallyService {
+    async fn count(&self, bot: &Bot) -> Result<TallyDetail> {
+        Ok(TallyDetail { turns: queries::count_turns(&self.db, bot.id).await? })
+    }
+}
+
+#[schema]
+pub struct TallyDetail {
+    pub turns: i64,
+}
+
+pub struct TallyTool {
+    tally: Dep<TallyService>,
+}
+
+#[tools("tally", external_write = false)]
+impl TallyTool {
+    #[tool("Say how many turns you have finished.")]
+    async fn count_turns(&self, context: &ToolContext) -> Result<TallyDetail> {
+        self.tally.count(&context.bot).await
+    }
+}
+```
+
+Nothing registers these parts by hand. `#[plugin]` makes the plugin loadable by name, `#[hooks]` declares its hooks, and Core builds `TallyService` for each hook, request or turn that asks for it.
+
+Copy the bundled plugin closest to yours.
+
+| To build | Copy |
+| --- | --- |
+| Tools, storage and a dashboard page | [Memory](capabilities/memory) |
+| A connected service | [Datadog](integrations/datadog) |
+| A chat service or anything that replies | [Slack](integrations/slack) |
+
+## Setting up the crate
+
+1. Create `plugins/<category>/<name>` with a `Cargo.toml` like [Memory's](capabilities/memory/Cargo.toml). The crate is named `tanuki-<name>`. The workspace picks it up.
+2. Add it to `crates/server/Cargo.toml` as a feature and to its `main.rs`, so the default binary links it.
+3. Keep one file per concern: `schema.rs`, `events.rs`, `errors.rs`, `models.rs`, `queries.rs`, `service.rs`, `tools.rs`, `routes.rs`. Leave out what you don't need. `lib.rs` holds the plugin itself and reads as its summary.
+4. Put templates in `prompts/`, skills in `skills/<name>/`, dashboard pages in `dashboard/` and SQL in `migrations/`.
+
+A plugin outside this repository does the same in its own crate and depends on `tanuki`. Its application writes a `main` that links it:
+
+```rust
+use tanuki_core::Tanuki;
+use {tanuki_forecast as _, tanuki_memory as _};
+
+#[tokio::main]
+async fn main() -> tanuki::Result {
+    Tanuki::from_env()?.run().await
+}
+```
+
+Plugins listed in `TANUKI_PLUGINS` load by name. Pass one that needs configuration in code to `Tanuki::plugin`. Plugin crates run with Core's privileges, including its database and secrets, so link only code you trust.
+
+## Dependencies
+
+Hooks, routes and services ask for what they need by type.
+
+| Take | To get |
+| --- | --- |
+| `Db` | The transaction of this hook, request or turn |
+| `EventSink` | A way to emit events in that transaction |
+| `Dep<ForecastService>` | A service that derives `Service`. Its fields are its own dependencies |
+| `Dep<ForecastApi>` | Something `start` supplied for as long as Core runs |
+| `Dep<dyn Bots>` | One of [Core's services](../crates/tanuki/src/services.rs) |
+| `Dep<Context>` | Settings, the plugin registry and the model catalog |
+| `HookContext` | In a hook: whether this is the final attempt, the operation ID and checkpoints |
+| `CurrentUser`, `AdminUser`, `UsableBot`, `EditableBot`, `OwnedBot` | In a route: who is asking, and the bot in the path if they may use it |
+
+Mark a function `#[provider]` when building something takes more than filling its fields. Core checks all of this at startup and names what is missing.
+
+Open clients and caches in `start`:
+
+```rust
+async fn start(&self, starting: &mut Starting) -> Result {
+    let settings: ForecastSettings = from_env("TANUKI_FORECAST_")?;
+    starting.supply(Arc::new(ForecastApi::new(settings)?));
+    Ok(())
+}
+```
+
+`starting.on_stop(...)` closes them again.
+
+## Storing data
+
+Write numbered SQL files in `migrations/` and return `sqlx::migrate!()` from `migrations`. Table names start with the plugin's name. Each plugin keeps its own history in `tanuki_migrations_<plugin>`, `tanuki migrate` applies Core's and then every enabled plugin's, and the startup probe fails while one is missing.
+
+`query!` and `query_as!` check each statement against the database in `DATABASE_URL` when the crate compiles, or against the saved results in `.sqlx`. Run `make database` once, and `make prepare` after changing a query.
+
+## Adding dashboard pages
+
+Take the role `DashboardFrontend`, put the pages in `dashboard/` and return the built files:
+
+```rust
+#[derive(Embed)]
+#[folder = "dist"]
+#[allow_missing = true]
+struct Dashboard;
+```
+
+They are written in React with the [dashboard SDK](interfaces/dashboard/web/sdk/README.md). They work without this plugin importing the dashboard, and the plugin works without a dashboard. Keep authorization on the plugin's own routes.
+
+## Dispatching turns
+
+A `Runtime` lists model choices and dispatches turns. The model catalog resolves each bot's `<runtime>:<model>` to a registered runtime. Workers in that runtime claim compatible turns. Override `drain` to finish running turns before Core shuts down. The [worker](../crates/worker/README.md) owns harness implementations and model clients.
+
+Core gathers instructions, skills and authorized tools. Workers receive skills with the assignment and reach tools over MCP. Isolated turns omit conversation history, steering and tools. They can request structured output.
+
+Core stores the returned state with its runtime name and harness type. Start a new session to switch runtimes.
+
+## Replying to events
+
+A plugin whose events can carry a reply takes the roles `Observer` and `ReplyChannel`. Set `Origin` to the event that starts a conversation and return your `Replies` from `replies`. The role's own hooks decide when to post an answer or a notice, refuse access or mark a hop limit, load the origin event and call the matching method. Return `true` from `refuse_access` when it told the person, so the event log says so. Set `reply_receipt` only when workflows should wait until a message was posted. A subscription to any other event must use `delivery: none`, so an answer can never disappear.
+
+Use the role to send an answer somewhere else. A plugin that shows answers from Tanuki's own events doesn't need it. [Chat](interfaces/chat) reads each answer from the event log and only tracks the status of its threads.
+
+## Writing to an outside service
+
+Declare a hook that posts, comments or creates something outside Tanuki with `#[hook(external_write)]`. Core then runs it once. If it fails, Core assumes that the write may have happened and never repeats it, so nobody sees the same comment twice.
+
+Tell Core when you know better. An error marked `#[failure(unwritten)]` promises that the service did nothing, and Core tries again with growing delays. Add `permanent` when trying again can't help. For an HTTP client, `WriteError` makes that choice:
+
+```rust
+let response = WriteError::check("Forecast", self.client.post(url).json(&body).send().await).await?;
+```
+
+It treats a failed connection and a rate limit as unavailable, an invalid request as refused, and a timeout or a server error as uncertain. Make only one write per hook, or an error in the second would repeat the first.
+
+## Telling people about failures
+
+Core writes every failure message and hands it to `Replies::post_notice`, which posts the text as it is. A plugin never writes its own apology. These cases produce a notice:
+
+- a turn, a reply or a hook behind the request finally failed
+- the bot is paused or reached a limit
+- a tool waits for approval
+- an automation created in the conversation failed or needs attention
+
+`post_notice` may run twice, and it also runs while the bot is paused. When it raises, Core tries again after 10 minutes, one hour, six hours and a day, then emits `bot.notice.failed`.
+
+Every hook that gives up leads to a notice. Declare a hook `silent_failure` when nobody would miss its work, such as a typing indicator, or when another event already reports the failure. To tell someone about something that isn't a failure, take `Dep<dyn Notices>` and call `tell_requester` with the event it concerns, or `tell_home` with that event and the automation's subscription ID.
+
+## Following a request
+
+Everything `EventSink::emit` records carries the event it follows from in `causation_id`, so one query on that column rebuilds what a message led to. Never write to a table without an event, or the chain breaks. Core already records these for every plugin:
+
+| Event | Says |
+| --- | --- |
+| `bot.turn.requested`, then `.completed`, `.failed` or `.skipped` | Whether the bot answered, and why not |
+| `bot.turn.resumed` | That an interrupted or waiting turn continued from its last checkpoint |
+| `bot.tool.called` | Which tool ran, whether it writes outside Tanuki, and whether it completed, failed or was refused |
+| `bot.approval.requested`, `bot.approval.decided` | Who had to approve a tool |
+| `bot.reply.posted`, `bot.reply.failed` | Whether the answer arrived |
+| `bot.notice.requested`, then `.posted` or `.failed` | What a person was told when something went wrong |
+| `bot.operation.blocked`, `tanuki.hook.failed` | Which hook stopped, and why |
+| `tanuki.hook.recovered` | Which hook failed first and then succeeded, after how many attempts and which error |
+
+A hook that runs without emitting anything leaves no event. While a hook is still retrying, only logs and traces show it.
+
+## Receiving messages from a chat service
+
+- **Credentials.** Make the service an `Integration` when an admin pastes a token for each bot. Core then stores, seals and checks it. Keep your own tables only when the service creates its credentials itself, as Slack does when it installs an app.
+- **Webhook.** A plugin has one address, `POST /events/<plugin>`. Put the bot's ID in the query string when each bot needs its own. In `receive`, find the bot with `scope.get::<dyn Bots>()`, call `unsealed` on `dyn ConnectionResolver` and read your plugin's entry with `ActiveConnection::read`.
+- **One bot per account.** A connection can be assigned to several bots. When the service allows one receiver per token, refuse the second in a hook on `BotConnectionAssigned`.
+- **People.** Return a `VerifiedIdentity` from `initiator` only when the service vouches for the email address. Otherwise let people link their account from the dashboard. `SecretSeal::seal` makes the link's code, and `open` with a maximum age refuses an old one.
+- **Repeats.** Give each event a key built from the service's message ID.
+- **Exposure.** Add the plugin to `ingress.eventPlugins` in the Helm chart. Other public addresses go in `ingress.publicPaths`.
+
+## Doing work for another plugin
+
+A plugin that needs optional work done emits a request event and never learns who does it. The plugin that does the work lists the event in `handles` and declares a hook for it.
+
+```rust
+#[async_trait]
+impl Plugin for Review {
+    fn handles(&self) -> Vec<&'static Kind> {
+        vec![WorkflowReviewRequested::kind()]
+    }
+}
+
+#[hooks]
+impl Review {
+    #[hook]
+    async fn review(&self, request: On<WorkflowReviewRequested>, reviews: Dep<ReviewService>) -> Result {
+        reviews.review(&request).await
+    }
+}
+```
+
+The plugin that asks checks `registry.handled(WorkflowReviewRequested::NAME)` when the answer changes what it does, as Workflows does to decide whether a draft has to wait. Registration fails if two plugins handle the same request or if one lists a request without a hook for it.
+
+## Extending workflows
+
+- An event can start a workflow unless it sets `starts_workflows = false`. Turn it off for bookkeeping events.
+- A `TurnSource` whose turns are Tanuki's own work, such as workflow steps, returns `true` from `internal`. Their outcomes start nothing and their subscriptions stay out of the workflow list.
+- An event that fires on a timer implements `TimedTrigger`. Workflows offers timers when a registered plugin declares one.
+- Take the role `WorkflowDestination` to let a workflow deliver its result to your service, or `IntegrationAction` when the bot's own connection makes the delivery.
+- Workflows and Schedules emit `WorkflowReviewRequested` and `TimerReviewRequested` before something a bot wrote goes live. A plugin that lists them in `handles` and hooks them becomes the reviewer, and drafts then wait for it. [Maintenance](automation/maintenance/README.md) is the bundled one.
+- When a hook moves to another plugin, list the old owner in `previous_names` so queued work still finds it.
+
+## Using the workspace
+
+The workspace belongs to the worker. A tool marked `requires_workspace` calls `context.files()?.read(path, limit)` and `.write(path, data)`. Core asks the worker that holds the turn. The worker keeps every path inside the bot's workspace. A failure is a `WorkspaceError`. Bots without a file or shell tool have no workspace, and Core omits these tools for them.
+
+To put files in place before the model starts, set `PluginTurn::prepare` to a function that receives the workspace. It can return instructions, such as which files could not be saved. When a turn resumes, `prepare` runs again and keeps files that already exist. The [Slack plugin](integrations/slack) saves message attachments this way.
+
+## Tool permissions
+
+Plugin tools start **denied**. A plugin can request access and suggest a default. Only a bot owner can grant access in **Permissions**. The tab reads the same catalog as Core and shows connected integrations. Replacing a connection, changing its credentials or updating the assignment invalidates its grants. Review and grant the tools again after a change.
+
+Core checks the registered plugin and tool, bot grant, current connection version, participant role, argument limits and any resource scope before dispatch. A managed turn can wait for approval. Core repeats the checks and compares the final arguments with the approved request before execution. [Direct MCP clients](../crates/core/README.md#direct-mcp-clients) need an additional explicit client grant. Direct clients and automatic workflow deliveries cannot use tools that require interactive approval.
+
+Owners can require exact string values or a prefix on any top-level text argument under **Bot limits**. All limits must match. The API exposes the catalog at `GET /bots/{name}/permissions`. For example, send this body to `PUT /bots/{name}/permissions/example_list_issues` to allow the tool for one repository.
+
+```json
+{"decision":"allow","constraints":[{"argument":"repo","values":["frontend"]}]}
+```
+
+Omitting `constraints` preserves existing limits. An empty list clears the owner's limits. Deployment and connection restrictions still apply.
+
+## Third-party MCP integrations
+
+Run code you don't trust outside Core. Set `TANUKI_MCP_SERVERS` in the deployment to a JSON array of approved HTTPS endpoints and their tool declarations. Use a unique plugin name and upstream tool names without the server prefix.
+
+```json
+[
+  {
+    "name": "example",
+    "url": "https://tools.example.org/mcp",
+    "tools": [
+      {"name": "list_issues", "description": "List repository issues", "default": "approval"}
+    ]
+  }
+]
+```
+
+An admin creates a named connection with a scoped bearer `token` and an `audience` equal to the configured endpoint URL, then assigns it to a bot. Core exposes `example_list_issues` only after the owner grants it and upstream discovery confirms it exists. Core treats every third-party tool as an external write for recovery. Tool descriptions and suggested defaults confer no authority.
+
+The server receives its own connection token and forwarded arguments. It controls what happens downstream. Restrict its credential at the provider and isolate its network and filesystem. Only trust an endpoint with data and credentials intended for it. Native worker tools and independently configured MCP clients operate outside this gateway.
+
+## Declaring upstream tools
+
+A local tool publishes its own declaration through `permissions()`. Use `ToolPermission` for upstream names and add the matching servers with `PluginTurn::server`. The gateway discovers their schemas over Streamable HTTP. Duplicate tool names are rejected.
+
+Use `PluginTurn::require` to supply schemas, fixed arguments, allowed values, resource lookups, subscription requirements and event receipts. The plugin supplies provider facts such as an issue's immutable ID and project. Core evaluates the requirements against the owner's grant and the current request. A receipt converts a successful result into a domain event in the tool transaction.
+
+## Integration audit
+
+Prefer the official MCP tool when the upstream identity, scope and result fit. Use the provider API when Tanuki needs additional checks, delivery guarantees or events.
+
+| Integration | What the gateway handles or could replace | What stays in Tanuki |
+| --- | --- | --- |
+| [GitHub](https://github.com/github/github-mcp-server) | Reads, comments, branches, pull requests and reviews use the official server. | App authentication, event receipts and an [atomic GraphQL commit](integrations/github/README.md) with expected head and deletions. |
+| [Linear](https://linear.app/docs/mcp) | Declared reads use the read-only server. | Write checks for teams and shared connections, bot attribution and delivery receipts. |
+| [Datadog](https://docs.datadoghq.com/mcp_server/) | Log and trace searches overlap. Verify [authentication](https://docs.datadoghq.com/mcp_server/setup/) and service filtering before switching. | Bounded summaries scoped to configured services and workflow simulation. |
+| [Sentry](https://github.com/getsentry/toolkit/blob/main/plugins/sentry-mcp/agents/sentry-mcp.md) | Issue queries and notes overlap. An issue ID alone does not prove project access. | Resolve project membership, receive webhooks and emit write events. |
+| [Slack](https://docs.slack.dev/ai/slack-mcp-server/) | Posting messages and sharing files overlap. | Per-bot app identity, signed ingress, thread routing and durable delivery. |
+| [Google Drive](https://developers.google.com/workspace/guides/mcp-server-tools) | File operations overlap. Check service-account support and shared drive scope before switching. | Drive restrictions, watches, change events and document processing. |
+| [AWS](https://docs.aws.amazon.com/agent-toolkit/latest/userguide/mcp-server.html) | An IAM-authenticated server could provide API operations. The existing plugin only assumes roles. | Role selection and credential lifetime. Remote shells receive no STS credentials from Core. |
+
+The browser plugin manages a browser session. Automation, memory and skills operate on Tanuki state. None of these plugins supplies an upstream MCP server.

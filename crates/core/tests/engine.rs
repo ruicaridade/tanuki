@@ -1,14 +1,12 @@
-mod common;
-
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;
 use std::process::Command;
 
-use common::{Database, emit, lines, start, wait_for};
 use tanuki::hooks::HookWaiting;
 use tanuki::prelude::*;
 use tanuki_core::engine::Shutdown;
+use tanuki_testing::{Database, emit, start, wait_for};
 
 const CRASH: i32 = 80;
 
@@ -96,6 +94,10 @@ impl Probe {
     }
 }
 
+fn lines(path: &PathBuf) -> usize {
+    std::fs::read_to_string(path).unwrap_or_default().lines().count()
+}
+
 fn folder() -> PathBuf {
     let folder = std::env::temp_dir().join(format!("tanuki-engine-{}", Uuid::now_v7().simple()));
     std::fs::create_dir_all(&folder).unwrap();
@@ -118,8 +120,10 @@ fn crash(scenario: &str, url: &str, folder: &PathBuf) -> Uuid {
 #[ignore = "started by the other tests, in its own process"]
 async fn crashing_process() {
     let folder = PathBuf::from(std::env::var("SCENARIO_FOLDER").unwrap());
-    let running =
-        start(&std::env::var("SCENARIO_URL").unwrap(), Probe { folder: folder.clone(), crash: true }).await;
+    let running = start(&std::env::var("SCENARIO_URL").unwrap(), |tanuki| {
+        tanuki.plugin(Probe { folder: folder.clone(), crash: true })
+    })
+    .await;
     let id = Uuid::now_v7();
     std::fs::write(folder.join("event"), id.to_string()).unwrap();
 
@@ -136,7 +140,8 @@ async fn crashing_process() {
 async fn a_crash_inside_a_hook_runs_it_again_and_commits_once() {
     let (database, folder) = (Database::create().await, folder());
     let id = crash("copy", &database.url, &folder);
-    let running = start(&database.url, Probe { folder: folder.clone(), crash: false }).await;
+    let running =
+        start(&database.url, |tanuki| tanuki.plugin(Probe { folder: folder.clone(), crash: false })).await;
 
     let copied = wait_for(&running, &format!("copied:{id}")).await;
     assert_eq!(copied.on::<NoteCopied>().unwrap().text, "hello");
@@ -149,7 +154,8 @@ async fn a_crash_inside_a_hook_runs_it_again_and_commits_once() {
 async fn a_crash_inside_an_external_write_needs_reconciliation() {
     let (database, folder) = (Database::create().await, folder());
     let id = crash("post", &database.url, &folder);
-    let running = start(&database.url, Probe { folder: folder.clone(), crash: false }).await;
+    let running =
+        start(&database.url, |tanuki| tanuki.plugin(Probe { folder: folder.clone(), crash: false })).await;
 
     let failure = wait_for(&running, &format!("tanuki.hook.failed:{id}:probe.post")).await;
     let failure = failure.on::<HookFailed>().unwrap();
@@ -163,7 +169,8 @@ async fn a_crash_inside_an_external_write_needs_reconciliation() {
 async fn a_checkpointed_hook_resumes_after_a_crash_and_a_wait() {
     let (database, folder) = (Database::create().await, folder());
     let id = crash("pause", &database.url, &folder);
-    let running = start(&database.url, Probe { folder: folder.clone(), crash: false }).await;
+    let running =
+        start(&database.url, |tanuki| tanuki.plugin(Probe { folder: folder.clone(), crash: false })).await;
 
     let answer = format!("answer:{id}");
     emit(&running, AnswerReceived {}.keyed(&answer)).await;

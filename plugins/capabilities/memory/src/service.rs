@@ -1,0 +1,134 @@
+use std::collections::HashMap;
+
+use tanuki::memory::PUBLIC_MEMORY_ACTOR;
+use tanuki::prelude::*;
+use tanuki::protocol::HarnessMessage;
+
+use crate::errors::MemoryError;
+use crate::models::{Message, Reaction};
+use crate::queries::{self, MessageCreate};
+use crate::schema::{
+    MemoryQuery, ReactionDetail, TranscriptExcerpt, TranscriptMatch, TranscriptRead, TranscriptSearch,
+};
+use crate::snapshot::{MemoryResult, SNAPSHOT_BYTES, Snapshot, SnapshotReader};
+use crate::tools::MemoryTool;
+
+const MAX_TEXT: usize = 200_000;
+const REACTIONS: i64 = 5;
+
+#[derive(Service)]
+pub struct MemoryService {
+    db: Db,
+    reader: Dep<SnapshotReader>,
+}
+
+impl MemoryService {
+    pub async fn record(&self, context: &ToolContext, messages: &[HarnessMessage]) -> Result {
+        let actors = [context.memory_actor_id.clone()];
+        let start = queries::count_messages(&self.db, context.bot.id, &actors, &context.session_id).await?;
+        let request = context.events.cause().and_then(|cause| cause.on::<BotTurnRequested>());
+        let last = messages.len().saturating_sub(1);
+
+        for (offset, message) in messages.iter().enumerate() {
+            let recorded = MessageCreate {
+                position: i32::try_from(start).unwrap_or(i32::MAX).saturating_add(offset as i32),
+                role: message.role.into(),
+                text: render(message),
+                message: &message.raw,
+                reply_to_request_id: request.as_ref().filter(|_| offset == last).map(On::id),
+            };
+            queries::create_message(&self.db, context, recorded).await?;
+        }
+
+        Ok(())
+    }
+
+    pub async fn query(&self, context: &ToolContext, query: MemoryQuery) -> Result<MemoryResult> {
+        let (bot_id, actors) = (context.bot.id, visible_actors(context));
+
+        if queries::get_snapshot_size(&self.db, bot_id, &actors, &query).await? > SNAPSHOT_BYTES {
+            return Ok(MemoryResult::refused("History too large. Set conversation_id, since or before."));
+        }
+
+        let snapshot = Snapshot {
+            messages: queries::list_snapshot_messages(&self.db, bot_id, &actors, &query).await?,
+            reactions: queries::list_snapshot_reactions(&self.db, bot_id, &actors, &query).await?,
+        };
+        self.reader.read(snapshot, query.sql).await
+    }
+
+    pub async fn search(
+        &self,
+        context: &ToolContext,
+        search: TranscriptSearch,
+    ) -> Result<Vec<TranscriptMatch>> {
+        let (bot_id, actors) = (context.bot.id, visible_actors(context));
+        let found = queries::list_matches(&self.db, bot_id, &actors, &search.query, search.limit).await?;
+        let mut reactions = self.reactions(&found).await?;
+
+        Ok(found
+            .into_iter()
+            .map(|message| {
+                let reactions = reactions.remove(&message.id).unwrap_or_default();
+                message.matched(reactions)
+            })
+            .collect())
+    }
+
+    pub async fn read(&self, context: &ToolContext, target: TranscriptRead) -> Result<TranscriptExcerpt> {
+        let (bot_id, actors) = (context.bot.id, visible_actors(context));
+        let conversation_id = target.conversation_id.clone().into_inner();
+        let total = queries::count_messages(&self.db, bot_id, &actors, &conversation_id).await?;
+
+        if total == 0 {
+            return Err(MemoryError::ConversationNotFound { id: conversation_id }.into());
+        }
+
+        let found = queries::list_messages(&self.db, bot_id, &actors, &target).await?;
+        let mut reactions = self.reactions(&found).await?;
+        let lines = found
+            .into_iter()
+            .map(|message| {
+                let reactions = reactions.remove(&message.id).unwrap_or_default();
+                message.transcribed(reactions)
+            })
+            .collect();
+
+        Ok(TranscriptExcerpt { conversation_id, total, lines })
+    }
+
+    async fn reactions(&self, messages: &[Message]) -> Result<HashMap<Uuid, Vec<ReactionDetail>>> {
+        let ids: Vec<Uuid> = messages.iter().map(|message| message.id).collect();
+        let mut grouped: HashMap<Uuid, Vec<ReactionDetail>> = HashMap::new();
+
+        for reaction in queries::list_reactions(&self.db, &ids, REACTIONS).await? {
+            grouped.entry(reaction.message_id).or_default().push(Reaction::detail(reaction));
+        }
+
+        Ok(grouped)
+    }
+}
+
+fn visible_actors(context: &ToolContext) -> Vec<String> {
+    let mut actors = vec![PUBLIC_MEMORY_ACTOR.to_owned()];
+
+    if context.memory_actor_id != PUBLIC_MEMORY_ACTOR {
+        actors.push(context.memory_actor_id.clone());
+    }
+
+    actors
+}
+
+fn render(message: &HarnessMessage) -> String {
+    let recalled = |tool: &Option<String>| {
+        tool.as_ref().is_some_and(|tool| MemoryTool::declared().iter().any(|spec| spec.name == tool))
+    };
+    let said: Vec<&str> = message
+        .parts
+        .iter()
+        .filter(|part| !part.text.is_empty() && !recalled(&part.tool))
+        .map(|part| part.text.as_str())
+        .collect();
+
+    said.join("\n").chars().filter(|letter| *letter != '\0').take(MAX_TEXT).collect()
+}

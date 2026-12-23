@@ -1,0 +1,25 @@
+[package]
+name = "tanuki-server"
+description = "Tanuki with every bundled plugin"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "tanuki"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[features]
+default = ["memory"]
+memory = ["dep:tanuki-memory"]
+
+[dependencies]
+clap.workspace = true
+tanuki-core.workspace = true
+tanuki-memory = { workspace = true, optional = true }
+tanuki.workspace = true
+tokio.workspace = true

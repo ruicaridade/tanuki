@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*"]
+members = ["crates/*", "plugins/*/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -19,31 +19,53 @@ module_inception = "allow"
 tanuki = { path = "crates/tanuki" }
 tanuki-core = { path = "crates/core" }
 tanuki-macros = { path = "crates/macros" }
+tanuki-memory = { path = "plugins/capabilities/memory" }
 tanuki-protocol = { path = "crates/protocol" }
+tanuki-testing = { path = "crates/testing" }
 
 async-trait = "0.1"
+aws-config = "1"
+aws-sdk-bedrockagentcore = "1"
+aws-sdk-s3 = "1"
+aws-sdk-sts = "1"
 axum = { version = "0.8", features = ["macros", "multipart"] }
 base64 = "0.22"
 bytes = "1"
+calamine = "0.40"
+chromiumoxide = "0.9"
 chrono = { version = "0.4", features = ["serde"] }
+chrono-tz = "0.10"
+clap = { version = "4", features = ["derive"] }
 dbos = "0.7"
+docx-rs = "0.4"
 dotenvy = "0.15"
 envy = "0.4"
 fernet = { version = "0.2", default-features = false, features = ["rustcrypto"] }
 futures = "0.3"
 garde = { version = "0.23", features = ["derive", "email", "regex", "url"] }
+google-drive3 = "7"
 hex = "0.4"
+hmac = "0.13"
+htmd = "0.8"
 http = "1"
 http-body-util = "0.1"
 include_dir = "0.7"
 inventory = "0.3"
+jsonwebtoken = "12"
 minijinja = { version = "3", features = ["json", "serde"] }
+moka = { version = "0.12", features = ["future"] }
+octocrab = "0.55"
+openidconnect = "4"
 opentelemetry = "0.33"
 opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
+quick-xml = "0.43"
 rand = "0.10"
 regex = "1"
 reqwest = { version = "0.13", default-features = false, features = ["http2", "json", "multipart", "query", "form", "rustls", "stream"] }
 resvg = { version = "0.51", default-features = false }
+rmcp = { version = "3", default-features = false }
+rusqlite = { version = "0.39", features = ["bundled", "chrono", "hooks", "limits", "uuid"] }
+rust-embed = "8"
 rust_decimal = { version = "1", features = ["serde-with-str"] }
 schemars = { version = "1.2", features = ["chrono04", "uuid1", "rust_decimal1"] }
 secrecy = { version = "0.10", features = ["serde"] }
@@ -52,8 +74,10 @@ serde_json = "1"
 serde_norway = "0.9"
 serde_path_to_error = "0.1"
 sha2 = "0.11"
+slack-morphism = "2"
 sqlx = { version = "0.9", default-features = false, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "rust_decimal", "tls-rustls", "uuid"] }
 strum = { version = "0.28", features = ["derive"] }
+subtle = "2"
 thiserror = "2"
 tokio = { version = "1", features = ["full"] }
 tokio-util = { version = "0.7", features = ["full"] }
@@ -64,6 +88,7 @@ url = { version = "2", features = ["serde"] }
 utoipa = { version = "6", features = ["axum_extras", "chrono", "decimal", "uuid"] }
 utoipa-axum = "0.3"
 uuid = { version = "1", features = ["serde", "v4", "v7"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [profile.dev]
 debug = "line-tables-only"

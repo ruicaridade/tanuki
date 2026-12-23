@@ -1,20 +1,26 @@
-use include_dir::Dir;
+use std::borrow::Cow;
+
+use rust_embed::RustEmbed;
 
 use crate::http::OpenApiRouter;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct DashboardAssets {
-    pub directory: &'static Dir<'static>,
     pub admin_only: bool,
+    find: fn(&str) -> Option<Cow<'static, [u8]>>,
 }
 
 impl DashboardAssets {
-    pub fn new(directory: &'static Dir<'static>) -> Self {
-        Self { directory, admin_only: false }
+    pub fn of<T: RustEmbed>() -> Self {
+        Self { admin_only: false, find: |path| T::get(path).map(|file| file.data) }
     }
 
     pub fn admin_only(self) -> Self {
         Self { admin_only: true, ..self }
+    }
+
+    pub fn find(&self, path: &str) -> Option<Cow<'static, [u8]>> {
+        (self.find)(path)
     }
 }
 

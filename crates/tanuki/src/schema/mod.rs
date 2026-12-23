@@ -75,14 +75,19 @@ where
         problems: vec![Problem::new(&error.path().to_string(), error.inner().to_string(), "invalid")],
     })?;
 
-    parsed.validate().map_err(|report| Invalid {
+    validate(&parsed)?;
+    Ok(parsed)
+}
+
+pub fn validate(value: &impl Validate<Context = ()>) -> Result {
+    value.validate().map_err(|report| Invalid {
         problems: report
             .iter()
             .map(|(path, error)| Problem::new(&path.to_string(), error.to_string(), "value_error"))
             .collect(),
     })?;
 
-    Ok(parsed)
+    Ok(())
 }
 
 #[macro_export]

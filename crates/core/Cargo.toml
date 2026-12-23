@@ -29,4 +29,4 @@ utoipa.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-url.workspace = true
+tanuki-testing.workspace = true

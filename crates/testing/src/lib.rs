@@ -1,0 +1,95 @@
+use std::time::Duration;
+
+use serde_json::json;
+use sqlx::{AssertSqlSafe, Connection, PgConnection};
+use tanuki::clock::utc_now;
+use tanuki::prelude::*;
+use tanuki::settings::Settings;
+use tanuki::tool::Participants;
+use tanuki_core::{Running, Tanuki};
+
+pub struct Database {
+    pub url: String,
+}
+
+impl Database {
+    pub async fn create() -> Self {
+        let server =
+            std::env::var("TANUKI_TEST_DATABASE_URL").expect("TANUKI_TEST_DATABASE_URL names a server");
+        let name = format!("tanuki_test_{}", Uuid::now_v7().simple());
+        let mut connection = PgConnection::connect(&server).await.unwrap();
+        sqlx::query(AssertSqlSafe(format!("CREATE DATABASE {name}"))).execute(&mut connection).await.unwrap();
+
+        let mut url = url::Url::parse(&server).unwrap();
+        url.set_path(&name);
+        Self { url: url.into() }
+    }
+}
+
+pub fn settings(url: &str) -> Settings {
+    serde_json::from_value(json!({ "database_url": url, "execution_concurrency": 4 })).unwrap()
+}
+
+pub async fn start(url: &str, assemble: impl Fn(Tanuki) -> Tanuki) -> Running {
+    let tanuki = || assemble(Tanuki::new(settings(url)).unwrap());
+    tanuki().migrate().await.unwrap();
+    tanuki().start().await.unwrap()
+}
+
+pub fn scope(running: &Running) -> Scope {
+    Scope::open(running.context.container.clone(), None)
+}
+
+pub async fn emit(running: &Running, event: impl Emit) -> Uuid {
+    let scope = scope(running);
+    let envelope = scope.events().emit(event).await.unwrap();
+    scope.db().commit().await.unwrap();
+    envelope.id
+}
+
+pub async fn wait_for(running: &Running, key: &str) -> Occurrence {
+    let waited = tokio::time::timeout(Duration::from_secs(40), async {
+        loop {
+            if let Some(event) = running.log().find(scope(running).db(), key).await.unwrap() {
+                return event;
+            }
+
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    });
+    waited.await.unwrap_or_else(|_| panic!("{key} never arrived"))
+}
+
+pub fn bot(name: &str) -> Bot {
+    Bot {
+        id: Uuid::now_v7(),
+        name: name.to_owned(),
+        display_name: name.to_owned(),
+        description: "A bot made for a test".to_owned(),
+        soul: "You are a test bot.".to_owned(),
+        model_id: "test:model".to_owned(),
+        tools: Vec::new().into(),
+        config: serde_json::from_value(json!({})).unwrap(),
+        avatar: tanuki::avatars::default_for(name).into(),
+        builtin: false,
+        created_at: utc_now(),
+        updated_at: utc_now(),
+    }
+}
+
+pub fn tool_context(scope: &Scope, bot: &Bot, memory_actor_id: &str) -> ToolContext {
+    ToolContext {
+        bot: Arc::new(bot.clone()),
+        session_id: Uuid::now_v7().simple().to_string(),
+        actor_id: "tester".to_owned(),
+        memory_actor_id: memory_actor_id.to_owned(),
+        initiator_user_id: None,
+        participants: Participants::default(),
+        origin: None,
+        origin_plugin: None,
+        connected: Arc::default(),
+        events: scope.events().clone(),
+        workspace: None,
+        operation_id: None,
+    }
+}

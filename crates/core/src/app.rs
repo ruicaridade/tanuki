@@ -14,8 +14,7 @@ use tanuki::Result;
 use tanuki::context::Context;
 use tanuki::event::{Event, EventLog};
 use tanuki::events::TanukiStarted;
-use tanuki::hooks::{HookSource, Owner, Schedule};
-use tanuki::http::OpenApiRouter;
+use tanuki::hooks::Schedule;
 use tanuki::plugin::{ModelCatalog, Plugin, PluginRegistry, Starting, load};
 use tanuki::scope::{Container, Scope};
 use tanuki::settings::Settings;
@@ -26,7 +25,7 @@ use uuid::Uuid;
 
 use crate::engine::store::unexpected;
 use crate::engine::{APPLICATION, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
-use crate::migrations;
+use crate::{hooks, migrations, routers};
 
 const BODY_LIMIT: usize = 1024 * 1024;
 const QUEUES: u32 = 3;
@@ -97,9 +96,8 @@ impl Tanuki {
         .await
         .map_err(unexpected)?;
         let registry = Arc::new(PluginRegistry::new(self.plugins)?);
-        let owners: Vec<Arc<dyn Owner>> = Vec::new();
-        let sources: Vec<Arc<dyn HookSource>> = Vec::new();
-        let hooks = Arc::new(HookRegistry::new(owners, sources, registry.clone())?);
+        let hooks =
+            Arc::new(HookRegistry::new(hooks::owners(), hooks::sources(&registry), registry.clone())?);
         let store = Arc::new(EventStore::new(registry.clone(), hooks.clone(), client.clone()));
         let container = Arc::new(Container::new(pool, store.clone())?);
         let version = self.settings.version.clone();
@@ -181,7 +179,7 @@ async fn schedules(context: &Context) -> Result<Vec<Schedule>> {
 }
 
 fn router(context: &Arc<Context>) -> Router {
-    let mut routes = OpenApiRouter::new();
+    let mut routes = routers::router();
 
     for plugin in context.registry.plugins() {
         let hosted = plugin.router_host().map(|host| host.collect_routes(context.registry.plugins()));

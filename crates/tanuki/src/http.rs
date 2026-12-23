@@ -20,7 +20,7 @@ use crate::error::{Error, Failure, Result};
 use crate::event::EventSink;
 use crate::models::{Bot, User};
 use crate::schema::access::BotAccessLevel;
-use crate::schema::{Problem, parse};
+use crate::schema::{Problem, parse, validate};
 use crate::scope::{Dep, Key, Scope, ScopeError};
 use crate::services::{Access, Bots, Identities};
 
@@ -85,9 +85,21 @@ impl From<BytesRejection> for Error {
 #[from_request(via(axum::extract::Path), rejection(Error))]
 pub struct Path<T>(pub T);
 
-#[derive(FromRequestParts)]
-#[from_request(via(axum::extract::Query), rejection(Error))]
 pub struct Query<T>(pub T);
+
+impl<S, T> FromRequestParts<S> for Query<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned + Validate<Context = ()>,
+{
+    type Rejection = Error;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self> {
+        let axum::extract::Query(value) = axum::extract::Query::<T>::from_request_parts(parts, state).await?;
+        validate(&value)?;
+        Ok(Self(value))
+    }
+}
 
 pub struct Json<T>(pub T);
 

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+for folder in crates/core/migrations plugins/*/*/migrations; do
+  for file in "$folder"/*.sql; do
+    psql "$DATABASE_URL" --quiet --set ON_ERROR_STOP=1 --file "$file" > /dev/null
+  done
+done

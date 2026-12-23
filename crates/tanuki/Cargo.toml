@@ -30,6 +30,7 @@ opentelemetry_sdk.workspace = true
 regex.workspace = true
 reqwest.workspace = true
 resvg.workspace = true
+rust-embed.workspace = true
 rust_decimal.workspace = true
 schemars.workspace = true
 secrecy.workspace = true
