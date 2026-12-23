@@ -173,6 +173,8 @@ impl AccessService {
     }
 
     async fn require_other_owner(&self, bot: &Bot, email: &str) -> Result {
+        queries::lock_bot_owners(&self.db, bot.id).await?;
+
         if self.owner_emails(bot).await?.iter().any(|owner| owner != email) {
             return Ok(());
         }

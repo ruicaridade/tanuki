@@ -14,6 +14,8 @@ pub use tanuki_core::{Running, Tanuki};
 
 pub struct Database {
     pub url: String,
+    server: String,
+    name: String,
 }
 
 impl Database {
@@ -21,13 +23,33 @@ impl Database {
         let server =
             std::env::var("TANUKI_TEST_DATABASE_URL").expect("TANUKI_TEST_DATABASE_URL names a server");
         let name = format!("tanuki_test_{}", Uuid::now_v7().simple());
-        let mut connection = PgConnection::connect(&server).await.unwrap();
-        sqlx::query(AssertSqlSafe(format!("CREATE DATABASE {name}"))).execute(&mut connection).await.unwrap();
+        administer(&server, format!("CREATE DATABASE {name}")).await.unwrap();
 
         let mut url = url::Url::parse(&server).unwrap();
         url.set_path(&name);
-        Self { url: url.into() }
+        Self { url: url.into(), server, name }
     }
+}
+
+impl Drop for Database {
+    fn drop(&mut self) {
+        let server = std::mem::take(&mut self.server);
+        let statement = format!("DROP DATABASE {} WITH (FORCE)", self.name);
+        let dropping = std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+            runtime.block_on(administer(&server, statement)).map_err(std::io::Error::other)
+        });
+
+        if !matches!(dropping.join(), Ok(Ok(()))) {
+            eprintln!("{} could not be dropped", self.name);
+        }
+    }
+}
+
+async fn administer(server: &str, statement: String) -> sqlx::Result<()> {
+    let mut connection = PgConnection::connect(server).await?;
+    sqlx::query(AssertSqlSafe(statement)).execute(&mut connection).await?;
+    connection.close().await
 }
 
 pub fn settings(url: &str) -> Settings {

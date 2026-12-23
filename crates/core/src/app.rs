@@ -138,6 +138,7 @@ impl Tanuki {
         container.supply(context.clone());
         container.supply(hooks.clone());
         container.supply(store.clone());
+        container.supply(Arc::new(client.clone()));
 
         let mut starting = Starting::new(context.clone());
 
@@ -196,7 +197,7 @@ async fn connect(settings: &Settings) -> Result<PgPool> {
 
 async fn schedules(context: &Context) -> Result<Vec<Schedule>> {
     let scope = Scope::open(context.container.clone(), None);
-    let mut found = Vec::new();
+    let mut found = hooks::schedules();
 
     for plugin in context.registry.plugins() {
         found.extend(plugin.schedules());

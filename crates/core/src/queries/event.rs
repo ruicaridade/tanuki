@@ -312,3 +312,25 @@ pub async fn delete_pending_hook(db: &Db, event_id: Uuid, hook: &str) -> Result 
         .await?;
     Ok(())
 }
+
+pub async fn delete_abandoned_failures(db: &Db, before: DateTime<Utc>) -> Result {
+    query!(
+        "DELETE FROM event_reactions USING events
+        WHERE events.id = event_reactions.failure_id AND events.occurred_at < $1",
+        before
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub async fn delete_spent_event_keys(db: &Db, before: DateTime<Utc>) -> Result {
+    query!(
+        "DELETE FROM event_keys
+        WHERE created_at < $1 AND NOT EXISTS (SELECT 1 FROM events WHERE events.key = event_keys.key)",
+        before
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}

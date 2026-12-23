@@ -50,6 +50,16 @@ pub async fn list_bot_owner_emails(db: &Db, bot_id: Uuid) -> Result<Vec<String>>
     Ok(query.fetch_all(db).await?)
 }
 
+pub async fn lock_bot_owners(db: &Db, bot_id: Uuid) -> Result {
+    let query = query_scalar!(
+        "SELECT id FROM bot_grants WHERE bot_id = $1 AND level = $2 ORDER BY id FOR UPDATE",
+        bot_id,
+        BotAccessLevel::Owner as _
+    );
+    query.fetch_all(db).await?;
+    Ok(())
+}
+
 pub async fn create_bot_grant(
     db: &Db,
     bot_id: Uuid,

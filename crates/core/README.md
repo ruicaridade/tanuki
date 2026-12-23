@@ -42,6 +42,8 @@ Core reads these environment variables, and a `.env` file in the working directo
 
 Each plugin's README lists its own.
 
+Every hour Core deletes the execution records of hooks that finished more than 7 days ago. It also drops hook failures that nobody retried or resolved for 90 days, and the deduplication keys of events that were [archived](../../plugins/infrastructure/archive/README.md) and are older than 90 days. The events themselves stay until they are archived.
+
 ## Move from the Python release
 
 The Rust release uses the same database, events and worker protocol. Bots, conversations, connections and schedules carry over.

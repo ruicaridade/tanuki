@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM event_reactions USING events\n        WHERE events.id = event_reactions.failure_id AND events.occurred_at < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "08fe1ae726262adb13131719d4c597ad35fecbed0cdabc375460dbdb9ebd77bc"
+}

@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use reqwest::{Client, StatusCode};
 use serde_json::{Value, json};
-use sqlx::query_scalar;
+use sqlx::{query, query_scalar};
 use tanuki::axum::http::request::Parts;
 use tanuki::clock::utc_now;
 use tanuki::hooks::Owner;
@@ -13,7 +13,7 @@ use tanuki::schema::identity::VerifiedIdentity;
 use tanuki::schema::subscription::{
     SubscriptionCondition, SubscriptionCreate, SubscriptionFilter, SubscriptionOrigin,
 };
-use tanuki::services::Author;
+use tanuki::services::{Access, Author};
 use tanuki_core::engine::{HookRegistry, Shutdown};
 use tanuki_core::queries::{bot as bots, subscription as subscriptions};
 use tanuki_core::{Running, Tanuki};
@@ -322,5 +322,105 @@ async fn a_rapid_follow_up_joins_the_conversation() {
     assert!(running.log().get(scope.db(), reply.id).await.unwrap().is_some());
     assert!(running.log().get(scope.db(), unrelated.id).await.unwrap().is_none());
     drop(scope);
+    running.stop(Shutdown::Drained).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn old_records_are_pruned() {
+    let database = Database::create().await;
+    let running = start(&database, &Delivery::default()).await;
+    let fresh = emit(&running, DeliveryRequested { external: false }).await;
+    let stale = emit(&running, DeliveryRequested { external: false }).await;
+    let workflow = |id: Uuid| format!("{id}:delivery.send");
+    settle(&running, &workflow(fresh)).await;
+    settle(&running, &workflow(stale)).await;
+
+    let ageing = scope(&running);
+    let old = utc_now() - 91 * DAY;
+    query("UPDATE dbos.workflow_status SET completed_at = $1 WHERE workflow_uuid = $2")
+        .bind(old.timestamp_millis())
+        .bind(workflow(stale))
+        .execute(ageing.db())
+        .await
+        .unwrap();
+    query(
+        "UPDATE events SET occurred_at = $1
+        WHERE id = (SELECT failure_id FROM event_reactions WHERE event_id = $2)",
+    )
+    .bind(old)
+    .bind(stale)
+    .execute(ageing.db())
+    .await
+    .unwrap();
+    query("INSERT INTO event_keys (key, created_at) VALUES ('spent', $1), ('recent', now())")
+        .bind(old)
+        .execute(ageing.db())
+        .await
+        .unwrap();
+    query("UPDATE event_keys SET created_at = $1 WHERE key <> 'recent'")
+        .bind(old)
+        .execute(ageing.db())
+        .await
+        .unwrap();
+    ageing.db().commit().await.unwrap();
+
+    let fired = emit(&running, ScheduleFired { name: "tanuki.retention".to_owned(), at: utc_now() }).await;
+    settle(&running, &format!("{fired}:retention.prune_workflows")).await;
+    settle(&running, &format!("{fired}:retention.prune_records")).await;
+
+    let checking = scope(&running);
+    let workflows: Vec<String> =
+        query_scalar("SELECT workflow_uuid FROM dbos.workflow_status WHERE workflow_uuid = ANY($1)")
+            .bind([workflow(fresh), workflow(stale)])
+            .fetch_all(checking.db())
+            .await
+            .unwrap();
+    assert_eq!(workflows, [workflow(fresh)]);
+    let failed: Vec<Uuid> = query_scalar("SELECT event_id FROM event_reactions WHERE failure_id IS NOT NULL")
+        .fetch_all(checking.db())
+        .await
+        .unwrap();
+    assert_eq!(failed, [fresh]);
+    let keys: Vec<String> = query_scalar(
+        "SELECT key FROM event_keys WHERE NOT EXISTS (SELECT 1 FROM events WHERE events.key = event_keys.key)",
+    )
+    .fetch_all(checking.db())
+    .await
+    .unwrap();
+    assert_eq!(keys, ["recent"]);
+    assert!(running.log().get(checking.db(), stale).await.unwrap().is_some());
+    drop(checking);
+    running.stop(Shutdown::Drained).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_owners_cannot_remove_each_other() {
+    let database = Database::create().await;
+    let running = start(&database, &Delivery::default()).await;
+    let started = wait_for(&running, &format!("tanuki.started:{}", running.context.version)).await;
+    settle(&running, &format!("{}:bots.sync_builtins", started.id())).await;
+
+    let granting = scope(&running);
+    let bot = bots::find_bot(granting.db(), "geppetto").await.unwrap().unwrap();
+    let access = granting.get::<dyn Access>().await.unwrap();
+
+    for email in ["one@example.org", "two@example.org"] {
+        access.grant(&bot, email, BotAccessLevel::Owner, None).await.unwrap();
+    }
+
+    granting.db().commit().await.unwrap();
+    let revoke = async |email: &str| {
+        let revoking = scope(&running);
+        let access = revoking.get::<dyn Access>().await.unwrap();
+        let revoked = access.revoke(&bot, email, None).await;
+        tokio::time::sleep(Duration::from_millis(300)).await;
+
+        match revoked {
+            Ok(()) => revoking.db().commit().await.is_ok(),
+            Err(_) => false,
+        }
+    };
+    let (first, second) = tokio::join!(revoke("one@example.org"), revoke("two@example.org"));
+    assert_ne!(first, second);
     running.stop(Shutdown::Drained).await;
 }
