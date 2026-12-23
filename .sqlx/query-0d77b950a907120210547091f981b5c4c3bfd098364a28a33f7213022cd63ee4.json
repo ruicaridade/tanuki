@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO imessage_accounts (handle, user_id, linked_at) VALUES ($1, $2, $3)\n        ON CONFLICT (handle) DO UPDATE SET user_id = $2, linked_at = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0d77b950a907120210547091f981b5c4c3bfd098364a28a33f7213022cd63ee4"
+}

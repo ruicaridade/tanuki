@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT bot_id, connection_id, project_id, destination_id, secret_sealed, problem FROM imessage_bots WHERE bot_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "imessage_bots",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "connection_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "imessage_bots",
+            "name": "connection_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "imessage_bots",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "destination_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "imessage_bots",
+            "name": "destination_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "secret_sealed",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "imessage_bots",
+            "name": "secret_sealed"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "problem",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "imessage_bots",
+            "name": "problem"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "37a5ec1b3499e588138a9aec42b357afb46c8f79b436f1f9b528793e74c295c6"
+}

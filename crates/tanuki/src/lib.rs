@@ -1,6 +1,7 @@
 extern crate self as tanuki;
 
 pub mod avatars;
+pub mod chat;
 pub mod checkpoints;
 pub mod clock;
 pub mod context;

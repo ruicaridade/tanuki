@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO imessage_bots (bot_id, connection_id, project_id, destination_id, secret_sealed,\n            problem, updated_at)\n        VALUES ($1, $2, $3, $4, $5, $6, $7)\n        ON CONFLICT (bot_id) DO UPDATE SET connection_id = $2, project_id = $3, destination_id = $4,\n            secret_sealed = $5, problem = $6, updated_at = $7",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "06b322f6b30dda74ca074638930cdf293937fb1a95bfe2b409530add9bb11cea"
+}

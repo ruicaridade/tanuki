@@ -1,0 +1,12 @@
+{% macro quote(text) %}
+{% for line in text | lines %}
+> {{ line }}
+{% endfor %}
+{% endmacro %}
+New message from {{ handle }}:
+
+{{ quote(text) }}
+{%- if attachments %}
+
+Attached, but not readable for you: {{ attachments | join(", ") }}
+{% endif %}
