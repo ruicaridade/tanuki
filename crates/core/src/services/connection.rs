@@ -44,11 +44,6 @@ pub enum ConnectionError {
     BotNotConnected { bot: String, plugin: String },
 }
 
-#[provider]
-fn secret_seal(context: Dep<Context>) -> Result<Arc<SecretSeal>> {
-    Ok(Arc::new(SecretSeal::new(context.settings.secret_key.as_ref())))
-}
-
 #[derive(Service)]
 #[service(dyn ConnectionResolver, dyn Connections)]
 pub struct ConnectionService {

@@ -8,7 +8,7 @@ use crate::error::Result;
 use crate::event::{Kind, On};
 use crate::events::{
     BotNoticeFailed, BotNoticePosted, BotNoticeRequested, BotReplyFailed, BotReplyPosted, BotTurnCompleted,
-    BotTurnSkipped, HookFailed, Turn, TurnDelivery, TurnEvent, TurnSkipReason,
+    BotTurnSkipped, HookFailed, Turn, TurnEvent, TurnSkipReason,
 };
 use crate::hooks::{Hook, HookError};
 use crate::plugin::Plugin;
@@ -74,7 +74,7 @@ pub fn hooks<T: ReplyChannel>(owner: Arc<T>) -> Vec<Hook> {
     let channel = Channel(owner);
     let answered = |channel: &Channel<T>| {
         let channel = channel.clone();
-        move |turn: &Turn| channel.answers(turn)
+        move |turn: &Turn| turn.answered_by(channel.0.name())
     };
 
     let completed = answered(&channel);
@@ -138,10 +138,6 @@ pub fn hooks<T: ReplyChannel>(owner: Arc<T>) -> Vec<Hook> {
 }
 
 impl<T: ReplyChannel> Channel<T> {
-    fn answers(&self, turn: &Turn) -> bool {
-        turn.origin_plugin.as_deref() == Some(self.0.name()) && turn.delivery == TurnDelivery::Origin
-    }
-
     async fn origin(&self, event_id: Uuid, scope: &Scope) -> Result<On<T::Origin>> {
         let found = scope.events().get_as::<T::Origin>(event_id).await?;
         found.ok_or_else(|| HookError::ReplyOrigin(event_id).into())

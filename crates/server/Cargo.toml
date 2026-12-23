@@ -14,12 +14,17 @@ path = "src/main.rs"
 workspace = true
 
 [features]
-default = ["memory"]
+default = [
+    "memory",
+    "slack",
+]
 memory = ["dep:tanuki-memory"]
+slack = ["dep:tanuki-slack"]
 
 [dependencies]
 clap.workspace = true
 tanuki-core.workspace = true
 tanuki-memory = { workspace = true, optional = true }
+tanuki-slack = { workspace = true, optional = true }
 tanuki.workspace = true
 tokio.workspace = true
