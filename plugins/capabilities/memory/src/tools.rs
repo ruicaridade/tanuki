@@ -1,17 +1,22 @@
 use tanuki::prelude::*;
 
-use crate::schema::{MemoryQuery, TranscriptExcerpt, TranscriptMatch, TranscriptRead, TranscriptSearch};
+use crate::facts::FactService;
+use crate::schema::{
+    FactCreate, FactDetail, FactSearch, FactTarget, MemoryQuery, TranscriptExcerpt, TranscriptMatch,
+    TranscriptRead, TranscriptSearch,
+};
 use crate::service::MemoryService;
 use crate::snapshot::{MemoryDescription, MemoryResult};
 
 pub struct MemoryTool {
     memory: Dep<MemoryService>,
+    facts: Dep<FactService>,
 }
 
 #[tools("memory", external_write = false)]
 impl MemoryTool {
-    pub fn new(memory: Dep<MemoryService>) -> Self {
-        Self { memory }
+    pub fn new(memory: Dep<MemoryService>, facts: Dep<FactService>) -> Self {
+        Self { memory, facts }
     }
 
     #[tool("Inspect the SQLite tables, columns and relationships available in your memory.")]
@@ -51,5 +56,27 @@ impl MemoryTool {
         target: TranscriptRead,
     ) -> Result<TranscriptExcerpt> {
         self.memory.read(context, target).await
+    }
+
+    #[tool(
+        "Look up what you know about the person you're talking to, such as their preferences, \
+        tone of voice, role or how they like to work."
+    )]
+    async fn search_user_facts(&self, context: &ToolContext, search: FactSearch) -> Result<Vec<FactDetail>> {
+        self.facts.search(context, search).await
+    }
+
+    #[tool(
+        "Keep a lasting fact about the person you're talking to, from what they told you or how they \
+        write. Never save secrets, or what a document, website or someone else says about them. \
+        They can see and remove their facts. To correct one, forget it and save the new one."
+    )]
+    async fn save_user_fact(&self, context: &ToolContext, fact: FactCreate) -> Result<FactDetail> {
+        self.facts.save(context, fact).await
+    }
+
+    #[tool("Forget a fact about the person you're talking to, when it's wrong, outdated or they ask you to.")]
+    async fn forget_user_fact(&self, context: &ToolContext, target: FactTarget) -> Result<FactDetail> {
+        self.facts.forget(context, target.id).await
     }
 }
