@@ -6,14 +6,13 @@ use tanuki::Result;
 use tanuki::clock::utc_now;
 use tanuki::db::Db;
 use tanuki::models::Subscription;
-use tanuki::schema::conversation::Conversation;
 use tanuki::schema::subscription::{SubscriptionCreate, SubscriptionFilter};
 use tanuki::services::Author;
 use uuid::Uuid;
 
 pub use tanuki::queries::subscription::*;
 
-pub async fn list_active_subscriptions(
+pub async fn list_candidate_subscriptions(
     db: &Db,
     event_type: &str,
     only: Option<&BTreeSet<Uuid>>,
@@ -83,13 +82,6 @@ pub async fn create_subscription(
         utc_now()
     );
     Ok(query.fetch_one(db).await?)
-}
-
-pub async fn update_subscription_home(db: &Db, subscription_id: Uuid, home: &Conversation) -> Result {
-    query!("UPDATE subscriptions SET home = $2 WHERE id = $1", subscription_id, Json(home) as _)
-        .execute(db)
-        .await?;
-    Ok(())
 }
 
 pub async fn delete_subscription(db: &Db, subscription_id: Uuid) -> Result {

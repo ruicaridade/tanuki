@@ -127,7 +127,7 @@ impl ToolUse<'_> {
             }
         }
 
-        let active = subscription::list_active_subscriptions(db, &rule.event_type, None).await?;
+        let active = subscription::list_candidate_subscriptions(db, &rule.event_type, None).await?;
 
         let mut owned = active.iter().filter(|subscription| subscription.bot_id == self.bot_id);
 

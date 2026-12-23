@@ -15,12 +15,18 @@ use tanuki_linear as _;
 use tanuki_memory as _;
 #[cfg(feature = "oidc")]
 use tanuki_oidc as _;
+#[cfg(feature = "outcomes")]
+use tanuki_outcomes as _;
+#[cfg(feature = "schedules")]
+use tanuki_schedules as _;
 #[cfg(feature = "sentry")]
 use tanuki_sentry as _;
 #[cfg(feature = "skill-packages")]
 use tanuki_skill_packages as _;
 #[cfg(feature = "slack")]
 use tanuki_slack as _;
+#[cfg(feature = "workflows")]
+use tanuki_workflows as _;
 
 #[derive(Parser)]
 #[command(name = "tanuki", version, about = "Runs Tanuki")]

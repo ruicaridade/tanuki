@@ -41,9 +41,9 @@ The response includes the `subscription_id` and the next expected run in UTC (`n
 
 ## Timing
 
-Recurring schedules follow local time. A time skipped when clocks advance runs at the first valid minute. A repeated time runs only once.
+Recurring schedules follow local time. A time skipped when clocks advance runs at the first valid minute. A repeated time runs only once. An expression that restricts both the day of the month and the weekday runs when either matches, so `0 8 1 * mon` runs on the first of the month and on every Monday.
 
-DBOS owns one recurring cron per active subscription. Each occurrence emits a `schedule.fired` event. A failed run leaves the next occurrence intact. Turns for the same schedule run in order. Separate schedules can run at the same time.
+DBOS owns the recurring cron of each active subscription, split in two when it restricts both the day of the month and the weekday. Each occurrence emits a `schedule.fired` event. A failed run leaves the next occurrence intact. Turns for the same schedule run in order. Separate schedules can run at the same time.
 
 Tanuki reconciles registrations on startup and when subscriptions or bots are removed. DBOS resumes queued work after a restart. Automatic backfill is off, so occurrences missed during downtime can be skipped. Use the runs endpoint for a catch-up run.
 

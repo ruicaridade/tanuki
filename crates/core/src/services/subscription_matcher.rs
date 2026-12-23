@@ -17,7 +17,7 @@ pub fn partition(bot_id: Uuid, conversation_key: &str) -> String {
 pub async fn list_matching(db: &Db, event: &On<dyn Conversational>) -> Result<Vec<Subscription>> {
     let occurrence = event.occurrence();
     let only = event.envelope().subscriptions.as_ref();
-    let mut candidates = queries::list_active_subscriptions(db, occurrence.name(), only).await?;
+    let mut candidates = queries::list_candidate_subscriptions(db, occurrence.name(), only).await?;
 
     if candidates.is_empty() {
         return Ok(candidates);

@@ -27,11 +27,14 @@ tanuki-linear = { path = "plugins/integrations/linear" }
 tanuki-macros = { path = "crates/macros" }
 tanuki-memory = { path = "plugins/capabilities/memory" }
 tanuki-oidc = { path = "plugins/identity/oidc" }
+tanuki-outcomes = { path = "plugins/automation/outcomes" }
 tanuki-protocol = { path = "crates/protocol" }
+tanuki-schedules = { path = "plugins/automation/schedules" }
 tanuki-sentry = { path = "plugins/integrations/sentry" }
 tanuki-skill-packages = { path = "plugins/capabilities/skill_packages" }
 tanuki-slack = { path = "plugins/integrations/slack" }
 tanuki-testing = { path = "crates/testing" }
+tanuki-workflows = { path = "plugins/automation/workflows" }
 
 async-trait = "0.1"
 aws-config = { version = "1", default-features = false, features = ["behavior-version-latest", "credentials-process", "default-https-client", "rt-tokio", "sso"] }
@@ -49,6 +52,7 @@ chromiumoxide = "0.9"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 clap = { version = "4", features = ["derive"] }
+croner = "4"
 csv = "1"
 dbos = "0.7"
 dotenvy = "0.15"
@@ -81,6 +85,7 @@ parse_link_header = "0.4"
 pdf_oxide = { version = "0.3", default-features = false }
 quick-xml = "0.43"
 rand = "0.10"
+rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 regex = "1"
 reqwest = { version = "0.13", default-features = false, features = ["http2", "json", "multipart", "query", "form", "rustls", "stream"] }
 resvg = { version = "0.51", default-features = false }

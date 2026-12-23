@@ -150,11 +150,26 @@ impl WorkflowInvocation {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[schema]
+pub enum CodeIsolation {
+    Isolated,
+    Local,
+}
+
+#[schema]
+#[derive(Copy, Eq)]
 pub struct WorkflowCodePolicy {
-    pub isolated: bool,
+    pub isolation: CodeIsolation,
     pub network: bool,
+    #[serde(default = "default_timeout")]
+    #[garde(range(min = 1, max = 600))]
+    #[schemars(range(min = 1, max = 600))]
+    #[schema(minimum = 1, maximum = 600)]
     pub timeout_seconds: u32,
+}
+
+fn default_timeout() -> u32 {
+    30
 }
 
 #[derive(Clone, Debug, PartialEq)]

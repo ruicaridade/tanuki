@@ -22,9 +22,12 @@ default = [
     "linear",
     "memory",
     "oidc",
+    "outcomes",
+    "schedules",
     "sentry",
     "skill-packages",
     "slack",
+    "workflows",
 ]
 activity = ["dep:tanuki-activity"]
 dashboard = ["dep:tanuki-dashboard"]
@@ -33,9 +36,12 @@ google-drive = ["dep:tanuki-google-drive"]
 linear = ["dep:tanuki-linear"]
 memory = ["dep:tanuki-memory"]
 oidc = ["dep:tanuki-oidc"]
+outcomes = ["dep:tanuki-outcomes"]
+schedules = ["dep:tanuki-schedules"]
 sentry = ["dep:tanuki-sentry"]
 skill-packages = ["dep:tanuki-skill-packages"]
 slack = ["dep:tanuki-slack"]
+workflows = ["dep:tanuki-workflows"]
 
 [dependencies]
 clap.workspace = true
@@ -47,8 +53,11 @@ tanuki-google-drive = { workspace = true, optional = true }
 tanuki-linear = { workspace = true, optional = true }
 tanuki-memory = { workspace = true, optional = true }
 tanuki-oidc = { workspace = true, optional = true }
+tanuki-outcomes = { workspace = true, optional = true }
+tanuki-schedules = { workspace = true, optional = true }
 tanuki-sentry = { workspace = true, optional = true }
 tanuki-skill-packages = { workspace = true, optional = true }
 tanuki-slack = { workspace = true, optional = true }
+tanuki-workflows = { workspace = true, optional = true }
 tanuki.workspace = true
 tokio.workspace = true

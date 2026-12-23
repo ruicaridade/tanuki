@@ -148,23 +148,40 @@ pub struct Hook {
 }
 
 impl Hook {
+    fn named(name: String) -> Self {
+        Self {
+            name,
+            event: None,
+            needs: Vec::new(),
+            queue: None,
+            external_write: false,
+            checkpointed: false,
+            silent_failure: false,
+            subscription_id: None,
+            tests: Vec::new(),
+            partition: None,
+            priority: None,
+            run: Arc::new(|_, _| Box::pin(async { Ok(()) })),
+        }
+    }
+
     pub fn on<T: ?Sized + Send + Sync + 'static>(owner: &str, name: &str) -> HookBuilder<T> {
-        HookBuilder {
-            hook: Self {
-                name: format!("{owner}.{name}"),
-                event: Some(TypeId::of::<T>()),
-                needs: Vec::new(),
-                queue: None,
-                external_write: false,
-                checkpointed: false,
-                silent_failure: false,
-                subscription_id: None,
-                tests: Vec::new(),
-                partition: None,
-                priority: None,
-                run: Arc::new(|_, _| Box::pin(async { Ok(()) })),
-            },
-            event: PhantomData,
+        let hook = Self { event: Some(TypeId::of::<T>()), ..Self::named(format!("{owner}.{name}")) };
+        HookBuilder { hook, event: PhantomData }
+    }
+
+    pub fn for_subscription<F>(
+        name: impl Into<String>,
+        subscription_id: Uuid,
+        run: impl Fn(Occurrence, Scope) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = Result> + Send + 'static,
+    {
+        Self {
+            subscription_id: Some(subscription_id),
+            run: Arc::new(move |event, scope| Box::pin(run(event, scope))),
+            ..Self::named(name.into())
         }
     }
 
