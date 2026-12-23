@@ -1,0 +1,352 @@
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, LazyLock};
+
+use opentelemetry::metrics::Counter;
+use opentelemetry::{KeyValue, global};
+use tanuki::Result;
+use tanuki::models::Bot;
+use tanuki::plugin::Plugin;
+use tanuki::schema::JsonObject;
+use tanuki::schema::access::BotAccessLevel;
+use tanuki::schema::connection::BotConnectionVersion;
+use tanuki::schema::control::ControlUpdate;
+use tanuki::schema::mcp::{McpDefinition, McpResult};
+use tanuki::schema::permission::{Decision, ToolPermission};
+use tanuki::scope::Dep;
+use tanuki::services::Access;
+use tanuki::tool::{ToolContext, ToolGrant, ToolOutput, Toolset};
+use tanuki::tracing::field::Empty;
+use tanuki::tracing::{Instrument, info_span};
+use tanuki::turn::{ControlStopped, McpServer, ToolRequirements};
+use uuid::Uuid;
+
+use crate::mcp::McpToolError;
+use crate::mcp::gateway::{discover, forward};
+use crate::policy::ToolUse;
+use crate::telemetry::{API, METER};
+
+const BUILDER: &str = "geppetto";
+
+static CALLS: LazyLock<Counter<u64>> = LazyLock::new(|| {
+    global::meter(METER)
+        .u64_counter("tanuki.tool.calls")
+        .with_unit("{call}")
+        .with_description("Authorized Tanuki tool invocations")
+        .build()
+});
+
+pub struct ToolLimit {
+    pub tools: BTreeSet<String>,
+    pub level: BotAccessLevel,
+}
+
+pub struct ToolOffer {
+    pub tools: Vec<Arc<dyn Toolset>>,
+    pub servers: Vec<McpServer>,
+    pub requirements: HashMap<String, ToolRequirements>,
+}
+
+pub enum ToolAnswer {
+    Local(ToolOutput),
+    Upstream(McpResult),
+}
+
+enum Target {
+    Local(Arc<dyn Toolset>),
+    Upstream(Arc<McpServer>),
+}
+
+pub struct BoundTool {
+    pub plugin: Option<String>,
+    pub permission: ToolPermission,
+    pub requirements: ToolRequirements,
+    pub definition: McpDefinition,
+    binding: Option<BotConnectionVersion>,
+    target: Target,
+}
+
+pub struct Toolbox {
+    context: ToolContext,
+    access: Dep<dyn Access>,
+    policy: ControlUpdate,
+    limit: Option<ToolLimit>,
+    tools: Vec<BoundTool>,
+}
+
+impl Toolbox {
+    pub fn new(
+        context: ToolContext,
+        access: Dep<dyn Access>,
+        policy: ControlUpdate,
+        limit: Option<ToolLimit>,
+    ) -> Self {
+        Self { context, access, policy, limit, tools: Vec::new() }
+    }
+
+    pub fn context(&self) -> &ToolContext {
+        &self.context
+    }
+
+    pub fn find(&self, name: &str) -> Option<&BoundTool> {
+        self.tools.iter().find(|tool| tool.definition.name == name)
+    }
+
+    pub fn definitions(&self) -> Vec<&McpDefinition> {
+        self.tools.iter().map(|tool| &tool.definition).collect()
+    }
+
+    pub fn add_core(&mut self, toolsets: Vec<Arc<dyn Toolset>>) -> Result {
+        for toolset in toolsets {
+            let declared = toolset.specs().iter().map(|spec| spec.permission()).collect();
+            let permissions = self.permitted(declared, None, None);
+            self.add_local(&toolset, &Source { plugin: None, binding: None, permissions }, &HashMap::new())?;
+        }
+
+        Ok(())
+    }
+
+    pub async fn add_plugin(
+        &mut self,
+        plugin: &dyn Plugin,
+        offer: ToolOffer,
+        binding: Option<BotConnectionVersion>,
+    ) -> Result {
+        let permissions = self.permitted(plugin.permissions(), Some(plugin.name()), binding.as_ref());
+        let source = Source { plugin: Some(plugin.name().to_owned()), binding, permissions };
+
+        for toolset in &offer.tools {
+            self.add_local(toolset, &source, &offer.requirements)?;
+        }
+
+        for server in offer.servers {
+            self.add_upstream(server, &source, &offer.requirements).await?;
+        }
+
+        Ok(())
+    }
+
+    pub async fn require_access(&self, level: BotAccessLevel) -> Result {
+        if level == BotAccessLevel::Use {
+            return Ok(());
+        }
+
+        let participants = self.context.participants.all();
+
+        if participants.is_empty() {
+            return Err(ControlStopped::new("A participant is required").into());
+        }
+
+        for user_id in participants {
+            self.access.require(&self.context.bot, user_id, level).await?;
+        }
+
+        Ok(())
+    }
+
+    fn permitted(
+        &self,
+        declared: Vec<ToolPermission>,
+        plugin: Option<&str>,
+        binding: Option<&BotConnectionVersion>,
+    ) -> Vec<ToolPermission> {
+        let permitted = |permission: &ToolPermission| {
+            let decision = self.policy.decision(plugin, &permission.name, binding);
+
+            match &self.limit {
+                Some(limit) => decision == Decision::Allow && limit.allows(permission),
+                None => decision != Decision::Deny,
+            }
+        };
+        declared.into_iter().filter(permitted).collect()
+    }
+
+    fn add_local(
+        &mut self,
+        toolset: &Arc<dyn Toolset>,
+        source: &Source,
+        requirements: &HashMap<String, ToolRequirements>,
+    ) -> Result {
+        if toolset.grant().is_some_and(|grant| !holds(&self.context.bot, grant)) {
+            return Ok(());
+        }
+
+        for spec in toolset.specs() {
+            let Some(permission) = source.permission(spec.name).filter(|found| found.server.is_none()) else {
+                continue;
+            };
+
+            if !spec.offered(toolset.plugin(), &self.context) {
+                continue;
+            }
+
+            if permission.level < spec.level || (spec.external_write && !permission.external_write) {
+                let reason = format!("Permission weakens tool declaration for {}", spec.name);
+                return Err(McpToolError::Definition { reason }.into());
+            }
+
+            let definition = McpDefinition {
+                name: spec.name.to_owned(),
+                description: spec.description.clone(),
+                input_schema: spec.input_schema.clone(),
+            };
+            let target = Target::Local(toolset.clone());
+            self.add(source.bind(definition, permission.clone(), requirements, target))?;
+        }
+
+        Ok(())
+    }
+
+    async fn add_upstream(
+        &mut self,
+        server: McpServer,
+        source: &Source,
+        requirements: &HashMap<String, ToolRequirements>,
+    ) -> Result {
+        let offered = |permission: &&ToolPermission| {
+            permission.server.as_ref() == Some(&server.prefix)
+                && server
+                    .tools
+                    .as_ref()
+                    .is_none_or(|tools| tools.iter().any(|tool| *tool == *permission.name))
+        };
+        let permissions: Vec<_> = source.permissions.iter().filter(offered).collect();
+        let discovered = discover(&server, &permissions).await;
+        let server = Arc::new(server);
+
+        for definition in discovered {
+            let Some(permission) = source.permission(&definition.name) else {
+                continue;
+            };
+
+            let mut permission = permission.clone();
+            permission.constraints.extend(server.constraints.iter().cloned());
+            let target = Target::Upstream(server.clone());
+            self.add(source.bind(definition, permission, requirements, target))?;
+        }
+
+        Ok(())
+    }
+
+    fn add(&mut self, tool: BoundTool) -> Result {
+        let name = &tool.definition.name;
+
+        if self.find(name).is_some() {
+            let reason = format!("bot {:?} has duplicate tool {name:?}", self.context.bot.name);
+            return Err(McpToolError::Definition { reason }.into());
+        }
+
+        self.tools.push(tool);
+        Ok(())
+    }
+}
+
+struct Source {
+    plugin: Option<String>,
+    binding: Option<BotConnectionVersion>,
+    permissions: Vec<ToolPermission>,
+}
+
+impl Source {
+    fn permission(&self, name: &str) -> Option<&ToolPermission> {
+        self.permissions.iter().find(|permission| *permission.name == *name)
+    }
+
+    fn bind(
+        &self,
+        mut definition: McpDefinition,
+        permission: ToolPermission,
+        requirements: &HashMap<String, ToolRequirements>,
+        target: Target,
+    ) -> BoundTool {
+        let requirements = requirements.get(&definition.name).cloned().unwrap_or_default();
+
+        if let Some(input) = &requirements.input {
+            definition.input_schema = (input.schema)();
+        }
+
+        BoundTool {
+            plugin: self.plugin.clone(),
+            binding: self.binding.clone(),
+            permission,
+            requirements,
+            definition,
+            target,
+        }
+    }
+}
+
+impl BoundTool {
+    pub fn used_in<'a>(&'a self, context: &'a ToolContext) -> ToolUse<'a> {
+        ToolUse {
+            bot_id: context.bot.id,
+            plugin: self.plugin.as_deref(),
+            binding: self.binding.as_ref(),
+            permission: &self.permission,
+            requirements: &self.requirements,
+            origin: context.origin.as_ref(),
+        }
+    }
+
+    pub async fn run(
+        &self,
+        context: &ToolContext,
+        arguments: JsonObject,
+        operation_id: Option<Uuid>,
+    ) -> Result<ToolAnswer> {
+        let name = self.definition.name.as_str();
+        let source = context.origin_plugin.as_deref().unwrap_or(API);
+        let labels = [
+            KeyValue::new("tanuki.bot.id", context.bot.id.to_string()),
+            KeyValue::new("tanuki.bot.name", context.bot.name.clone()),
+            KeyValue::new("tanuki.plugin", source.to_owned()),
+            KeyValue::new("gen_ai.tool.name", name.to_owned()),
+        ];
+        let span = info_span!(
+            "tanuki.tool.run",
+            tanuki.bot.id = %context.bot.id,
+            tanuki.bot.name = context.bot.name,
+            tanuki.plugin = source,
+            gen_ai.tool.name = name,
+            otel.status_code = Empty,
+        );
+
+        CALLS.add(1, &labels);
+        let answered = self.answer(context, arguments, operation_id).instrument(span.clone()).await;
+
+        if answered.is_err() {
+            span.record("otel.status_code", "ERROR");
+        }
+
+        answered
+    }
+
+    async fn answer(
+        &self,
+        context: &ToolContext,
+        arguments: JsonObject,
+        operation_id: Option<Uuid>,
+    ) -> Result<ToolAnswer> {
+        match &self.target {
+            Target::Local(toolset) => {
+                let context = ToolContext { operation_id, ..context.clone() };
+                let output = toolset.call(&context, &self.definition.name, arguments.into()).await?;
+                Ok(ToolAnswer::Local(output))
+            }
+            Target::Upstream(server) => {
+                Ok(ToolAnswer::Upstream(forward(server, &self.definition.name, arguments).await?))
+            }
+        }
+    }
+}
+
+impl ToolLimit {
+    fn allows(&self, permission: &ToolPermission) -> bool {
+        self.tools.contains(&*permission.name) && permission.level <= self.level
+    }
+}
+
+fn holds(bot: &Bot, grant: ToolGrant) -> bool {
+    match grant {
+        ToolGrant::BotBuilder => bot.builtin && bot.name == BUILDER,
+    }
+}

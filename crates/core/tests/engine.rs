@@ -1,3 +1,7 @@
+mod support {
+    pub mod stand_ins;
+}
+
 use std::fs::OpenOptions;
 use std::io::Write;
 use std::path::PathBuf;

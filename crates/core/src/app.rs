@@ -5,9 +5,10 @@ use axum::Router;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::Request;
-use axum::middleware::{Next, from_fn_with_state};
+use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::Response;
 use dbos::{Client, ClientConfig};
+use include_dir::{Dir, include_dir};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tanuki::Result;
@@ -21,15 +22,24 @@ use tanuki::settings::Settings;
 use tanuki::skills::{GlobalSkills, SkillDirectory};
 use tanuki::tracing::info;
 use tokio::net::TcpListener;
+use tower_http::catch_panic::CatchPanicLayer;
+use utoipa::openapi::Info;
+use utoipa_redoc::{Redoc, Servable};
+use utoipa_swagger_ui::SwaggerUi;
 use uuid::Uuid;
 
 use crate::engine::store::unexpected;
 use crate::engine::{APPLICATION, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
+use crate::mcp::DeployedServer;
+use crate::telemetry::{Telemetry, answer_panic, log_access};
 use crate::{hooks, migrations, routers};
 
+const TITLE: &str = "Tanuki";
 const BODY_LIMIT: usize = 1024 * 1024;
 const QUEUES: u32 = 3;
 const SPARE_CONNECTIONS: u32 = 10;
+
+static SKILLS: Dir = include_dir!("$CARGO_MANIFEST_DIR/skills");
 
 pub struct Tanuki {
     settings: Settings,
@@ -39,8 +49,13 @@ pub struct Tanuki {
 
 impl Tanuki {
     pub fn new(settings: Settings) -> Result<Self> {
-        let plugins = load(&settings.plugins)?;
-        Ok(Self { settings, plugins, skills: Vec::new() })
+        let mut plugins = load(&settings.plugins)?;
+
+        for deployment in settings.mcp_servers.clone() {
+            plugins.push(Arc::new(DeployedServer { deployment }));
+        }
+
+        Ok(Self { settings, plugins, skills: vec![SkillDirectory::embedded(&SKILLS)] })
     }
 
     pub fn from_env() -> Result<Self> {
@@ -62,7 +77,15 @@ impl Tanuki {
         migrations::migrate(&pool, &PluginRegistry::new(self.plugins)?).await
     }
 
-    pub async fn run(self) -> Result {
+    pub async fn run(mut self) -> Result {
+        let version = self.settings.version.get_or_insert_with(development_version).clone();
+        let telemetry = Telemetry::start(&version)?;
+        let served = self.serve().await;
+        telemetry.stop().await;
+        served
+    }
+
+    async fn serve(self) -> Result {
         let running = self.start().await?;
         let settings = &running.context.settings;
         let listener = TcpListener::bind((settings.host.as_str(), settings.port)).await?;
@@ -100,10 +123,9 @@ impl Tanuki {
             Arc::new(HookRegistry::new(hooks::owners(), hooks::sources(&registry), registry.clone())?);
         let store = Arc::new(EventStore::new(registry.clone(), hooks.clone(), client.clone()));
         let container = Arc::new(Container::new(pool, store.clone())?);
-        let version = self.settings.version.clone();
 
         let context = Arc::new(Context {
-            version: version.unwrap_or_else(|| format!("dev-{}", Uuid::now_v7().simple())),
+            version: self.settings.version.clone().unwrap_or_else(development_version),
             models: ModelCatalog::new(registry.plugins(), self.settings.default_model_id.as_deref())?,
             skills: GlobalSkills::load(&self.skills, registry.plugins()).await?,
             scheduler: Arc::new(CronScheduler::new(client.clone())),
@@ -161,6 +183,10 @@ impl Running {
     }
 }
 
+fn development_version() -> String {
+    format!("dev-{}", Uuid::now_v7().simple())
+}
+
 async fn connect(settings: &Settings) -> Result<PgPool> {
     let connections = QUEUES * settings.execution_concurrency + SPARE_CONNECTIONS;
     Ok(PgPoolOptions::new().max_connections(connections).connect(&settings.database_url).await?)
@@ -187,11 +213,16 @@ fn router(context: &Arc<Context>) -> Router {
         routes = routes.nest(&format!("/plugins/{}", plugin.name()), offered);
     }
 
-    let (router, _) = routes.split_for_parts();
+    let (router, mut api) = routes.split_for_parts();
+    api.info = Info::new(TITLE, context.version.as_str());
 
     router
+        .merge(Redoc::with_url("/redoc", api.clone()))
+        .merge(SwaggerUi::new("/docs").url("/openapi.json", api))
         .layer(from_fn_with_state(context.container.clone(), open_scope))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
+        .layer(CatchPanicLayer::custom(answer_panic))
+        .layer(from_fn(log_access))
 }
 
 async fn open_scope(

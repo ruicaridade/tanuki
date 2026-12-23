@@ -12,7 +12,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::checkpoints::Journal;
-use crate::error::Result;
+use crate::error::{Failure, Result};
 use crate::event::Occurrence;
 use crate::plugin::CatalogEntry;
 use crate::protocol::{HarnessMessage, TurnUsage};
@@ -206,6 +206,19 @@ impl WorkspaceFiles for TurnWorkspace {
 
     async fn write(&self, path: &str, data: &[u8]) -> Result {
         self.attached(path)?.write(path, data).await
+    }
+}
+
+#[derive(Debug, thiserror::Error, Failure)]
+#[error("{reason}")]
+#[failure(name = "ControlStoppedError")]
+pub struct ControlStopped {
+    pub reason: String,
+}
+
+impl ControlStopped {
+    pub fn new(reason: impl Into<String>) -> Self {
+        Self { reason: reason.into() }
     }
 }
 
