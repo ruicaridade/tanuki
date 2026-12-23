@@ -1,6 +1,6 @@
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
-use tanuki::schema::bot::BotMessageCreate;
+use tanuki::schema::bot::{BotMessageCreate, BotMessageStatus};
 use tanuki::services::{Access, BotConversation, Bots};
 
 use crate::errors::ThreadError;
@@ -63,6 +63,29 @@ impl ChatService {
 
         queries::update_thread(&self.db, &thread).await?;
         self.events.emit(thread.updated()).await?;
+        Ok(thread)
+    }
+
+    pub async fn stop(&self, user: &User, bot: &Bot, thread_id: Uuid) -> Result<ChatThread> {
+        let known = self.locked(user, bot, thread_id).await?;
+
+        if known.status != ThreadStatus::Working {
+            return Ok(known);
+        }
+
+        let message = self.conversation.stop_message(bot, known.last_message_id, user).await?;
+        if message.status != BotMessageStatus::Skipped {
+            return Ok(known);
+        }
+
+        let thread = ChatThread {
+            status: ThreadStatus::Idle,
+            awaiting_approval: false,
+            updated_at: utc_now(),
+            ..known
+        };
+        queries::update_thread(&self.db, &thread).await?;
+        self.events.emit(thread.status_changed()).await?;
         Ok(thread)
     }
 

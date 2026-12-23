@@ -286,6 +286,7 @@ pub struct HarnessTurn {
     pub timeout: Duration,
     pub request_limit: NonZeroU32,
     pub isolated: bool,
+    pub live: bool,
     pub output: Option<Arc<OutputType>>,
     pub steer: Option<Steer>,
     pub state: Value,

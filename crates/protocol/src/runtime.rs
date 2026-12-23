@@ -8,10 +8,11 @@ use serde_json::Value;
 use strum::{Display, EnumString, IntoStaticStr};
 use uuid::Uuid;
 
+use crate::activity::TurnActivity;
 use crate::isolation::Placement;
 use crate::turns::{HarnessResult, TurnUsage};
 
-pub const VERSION: u8 = 5;
+pub const VERSION: u8 = 6;
 pub const CALL_ID_META: &str = "tanuki/callId";
 pub const FILE_TOOLS: [&str; 4] = ["read", "write", "edit", "shell"];
 
@@ -100,6 +101,8 @@ pub struct Assignment {
     pub builtin_tools: BTreeSet<String>,
     pub isolated: bool,
     #[serde(default)]
+    pub live: bool,
+    #[serde(default)]
     pub workspace: bool,
     pub output_schema: Option<Value>,
     pub timeout: f64,
@@ -126,6 +129,7 @@ pub enum Progress {
     Request,
     UsageUpdated(TurnUsage),
     Checkpoint(Value),
+    Activity(TurnActivity),
     Heartbeat,
     Failed,
     Interrupted,
@@ -149,6 +153,8 @@ struct RawRuntimeEvent {
     #[serde(default)]
     checkpoint: Value,
     #[serde(default)]
+    activity: Option<TurnActivity>,
+    #[serde(default)]
     result: Option<HarnessResult>,
 }
 
@@ -162,6 +168,7 @@ enum RawKind {
     #[serde(rename = "usage.updated")]
     UsageUpdated,
     Checkpoint,
+    Activity,
     Heartbeat,
     Failed,
     Interrupted,
@@ -178,17 +185,18 @@ impl TryFrom<RawRuntimeEvent> for RuntimeEvent {
     fn try_from(raw: RawRuntimeEvent) -> Result<Self, Self::Error> {
         let checkpoint = (!raw.checkpoint.is_null()).then_some(raw.checkpoint);
 
-        let progress = match (raw.kind, raw.usage, checkpoint, raw.result) {
-            (RawKind::UsageUpdated, Some(usage), None, None) => Progress::UsageUpdated(usage),
-            (RawKind::Checkpoint, None, Some(state), None) => Progress::Checkpoint(state),
-            (RawKind::Completed, None, None, Some(result)) => Progress::Completed(result),
-            (RawKind::Started, None, None, None) => Progress::Started,
-            (RawKind::Ready, None, None, None) => Progress::Ready,
-            (RawKind::Steer, None, None, None) => Progress::Steer,
-            (RawKind::Request, None, None, None) => Progress::Request,
-            (RawKind::Heartbeat, None, None, None) => Progress::Heartbeat,
-            (RawKind::Failed, None, None, None) => Progress::Failed,
-            (RawKind::Interrupted, None, None, None) => Progress::Interrupted,
+        let progress = match (raw.kind, raw.usage, checkpoint, raw.activity, raw.result) {
+            (RawKind::UsageUpdated, Some(usage), None, None, None) => Progress::UsageUpdated(usage),
+            (RawKind::Checkpoint, None, Some(state), None, None) => Progress::Checkpoint(state),
+            (RawKind::Activity, None, None, Some(activity), None) => Progress::Activity(activity),
+            (RawKind::Completed, None, None, None, Some(result)) => Progress::Completed(result),
+            (RawKind::Started, None, None, None, None) => Progress::Started,
+            (RawKind::Ready, None, None, None, None) => Progress::Ready,
+            (RawKind::Steer, None, None, None, None) => Progress::Steer,
+            (RawKind::Request, None, None, None, None) => Progress::Request,
+            (RawKind::Heartbeat, None, None, None, None) => Progress::Heartbeat,
+            (RawKind::Failed, None, None, None, None) => Progress::Failed,
+            (RawKind::Interrupted, None, None, None, None) => Progress::Interrupted,
             _ => return Err(RuntimeEventError),
         };
 
@@ -202,9 +210,17 @@ impl TryFrom<RawRuntimeEvent> for RuntimeEvent {
 
 impl From<RuntimeEvent> for RawRuntimeEvent {
     fn from(event: RuntimeEvent) -> Self {
-        let bare = |kind| (kind, None, Value::Null, None);
+        let sequence = event.sequence;
+        let bare = |kind| Self {
+            sequence,
+            kind,
+            usage: None,
+            checkpoint: Value::Null,
+            activity: None,
+            result: None,
+        };
 
-        let (kind, usage, checkpoint, result) = match event.progress {
+        match event.progress {
             Progress::Started => bare(RawKind::Started),
             Progress::Ready => bare(RawKind::Ready),
             Progress::Steer => bare(RawKind::Steer),
@@ -212,12 +228,11 @@ impl From<RuntimeEvent> for RawRuntimeEvent {
             Progress::Heartbeat => bare(RawKind::Heartbeat),
             Progress::Failed => bare(RawKind::Failed),
             Progress::Interrupted => bare(RawKind::Interrupted),
-            Progress::UsageUpdated(usage) => (RawKind::UsageUpdated, Some(usage), Value::Null, None),
-            Progress::Checkpoint(state) => (RawKind::Checkpoint, None, state, None),
-            Progress::Completed(result) => (RawKind::Completed, None, Value::Null, Some(result)),
-        };
-
-        Self { sequence: event.sequence, kind, usage, checkpoint, result }
+            Progress::UsageUpdated(usage) => Self { usage: Some(usage), ..bare(RawKind::UsageUpdated) },
+            Progress::Checkpoint(checkpoint) => Self { checkpoint, ..bare(RawKind::Checkpoint) },
+            Progress::Activity(activity) => Self { activity: Some(activity), ..bare(RawKind::Activity) },
+            Progress::Completed(result) => Self { result: Some(result), ..bare(RawKind::Completed) },
+        }
     }
 }
 

@@ -63,6 +63,11 @@ pub async fn find_event(db: &Db, event_id: Uuid) -> Result<Option<EventRecord>> 
     Ok(query.fetch_optional(db).await?)
 }
 
+pub async fn find_event_for_update(db: &Db, event_id: Uuid) -> Result<Option<Uuid>> {
+    let query = query_scalar!("SELECT id FROM events WHERE id = $1 FOR NO KEY UPDATE", event_id);
+    Ok(query.fetch_optional(db).await?)
+}
+
 pub async fn find_event_for_key(db: &Db, key: &str) -> Result<Option<EventRecord>> {
     let query = query_as!(
         EventRecord,
@@ -138,7 +143,7 @@ pub struct PendingTurns<'a> {
     pub outcome_types: &'a [&'a str],
     pub bot_id: Uuid,
     pub conversation_key: &'a str,
-    pub after: (DateTime<Utc>, Uuid),
+    pub after: Option<(DateTime<Utc>, Uuid)>,
 }
 
 pub async fn list_pending_bot_turns(db: &Db, pending: PendingTurns<'_>) -> Result<Vec<EventRecord>> {
@@ -146,7 +151,7 @@ pub async fn list_pending_bot_turns(db: &Db, pending: PendingTurns<'_>) -> Resul
         EventRecord,
         r#"SELECT type AS kind, payload AS "payload: _" FROM events
         WHERE type = $1 AND payload ->> 'bot_id' = $2 AND payload ->> 'conversation_key' = $3
-            AND (occurred_at, id) > ($4, $5)
+            AND ($4::timestamptz IS NULL OR (occurred_at, id) > ($4, $5::uuid))
             AND NOT EXISTS (
                 SELECT 1 FROM events AS outcome
                 WHERE outcome.causation_id = events.id AND outcome.type = ANY($6)
@@ -155,8 +160,8 @@ pub async fn list_pending_bot_turns(db: &Db, pending: PendingTurns<'_>) -> Resul
         pending.event_type,
         pending.bot_id.to_string(),
         pending.conversation_key,
-        pending.after.0,
-        pending.after.1,
+        pending.after.map(|(at, _)| at),
+        pending.after.map(|(_, id)| id),
         pending.outcome_types as &[&str]
     );
     Ok(query.fetch_all(db).await?)

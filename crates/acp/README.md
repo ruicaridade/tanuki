@@ -24,8 +24,9 @@ When a bot needs an approval, the app shows its own permission prompt with the t
 ## Limits
 
 - Bots work in their own workspace. They don't see the project folder, and they don't get the MCP servers set up in the app.
-- An answer appears when it is finished, without the steps that led to it.
-- Stopping a thread stops waiting for the answer. The bot may still finish its work.
+- You see what a bot writes and the tools it uses as it works. Bots that run on Bedrock show each message once it is complete.
+- Stopping a thread stops the bot, along with anything else waiting in that conversation. What it already did stays done.
+- Use the adapter with a Tanuki server of the same version or newer.
 - Bots take text, files the app adds as text, and links. They don't take images.
 - Each bot keeps its own conversation. Switching bots in a thread doesn't carry over what was said.
 

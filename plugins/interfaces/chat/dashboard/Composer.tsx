@@ -1,5 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUp, ArrowUpRight, Brain, ChevronDown, Maximize2, Minimize2, Zap } from 'lucide-react'
+import {
+  ArrowUp,
+  ArrowUpRight,
+  Brain,
+  ChevronDown,
+  Maximize2,
+  Minimize2,
+  Square,
+  Zap,
+} from 'lucide-react'
 import { editable, modelName, type Bot, type Workspace } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -13,6 +22,8 @@ type Props = {
   draft: string
   onDraft: (text: string) => void
   onSend: () => void
+  onStop: () => void
+  stopping: boolean
   loading: boolean
   sending: boolean
   waiting: boolean
@@ -52,6 +63,8 @@ export const Composer = ({
   draft,
   onDraft,
   onSend,
+  onStop,
+  stopping,
   loading,
   sending,
   waiting,
@@ -171,15 +184,31 @@ export const Composer = ({
             </Button>
           </PopoverContent>
         </Popover>
-        <Button
-          className="rounded-full disabled:bg-secondary disabled:text-muted-foreground"
-          size="icon"
-          aria-label="Send message"
-          title="Send message (Enter)"
-          disabled={disabled}
-        >
-          <ArrowUp className="size-5" />
-        </Button>
+        {waiting ? (
+          <Button
+            key="stop"
+            type="button"
+            className="rounded-full"
+            size="icon"
+            aria-label={'Stop ' + bot.display_name}
+            title={'Stop ' + bot.display_name}
+            disabled={stopping}
+            onClick={onStop}
+          >
+            <Square className="size-3.5 fill-current" />
+          </Button>
+        ) : (
+          <Button
+            key="send"
+            className="rounded-full disabled:bg-secondary disabled:text-muted-foreground"
+            size="icon"
+            aria-label="Send message"
+            title="Send message (Enter)"
+            disabled={disabled}
+          >
+            <ArrowUp className="size-5" />
+          </Button>
+        )}
       </div>
     </form>
   )

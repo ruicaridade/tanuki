@@ -13,6 +13,7 @@ pub fn router() -> OpenApiRouter {
         .routes(routes!(list_threads))
         .routes(routes!(send_message))
         .routes(routes!(read_thread, update_thread))
+        .routes(routes!(stop_thread))
 }
 
 #[utoipa::path(get, path = "/threads/settled-count", tag = "chat", responses((status = OK, body = i64)))]
@@ -90,6 +91,25 @@ async fn update_thread(
     Json(changes): Json<ThreadPatch>,
 ) -> Result<Json<ThreadListItem>> {
     let thread = chat.patch(&user, &bot, thread_id, changes).await?;
+    db.commit().await?;
+    Ok(Json(thread.list_item()))
+}
+
+#[utoipa::path(
+    post,
+    path = "/bots/{name}/threads/{thread_id}/stop",
+    tag = "chat",
+    params(("name" = String, Path), ("thread_id" = Uuid, Path)),
+    responses((status = OK, body = ThreadListItem))
+)]
+async fn stop_thread(
+    user: CurrentUser,
+    bot: UsableBot,
+    db: Db,
+    chat: Dep<ChatService>,
+    Path((_name, thread_id)): Path<(String, Uuid)>,
+) -> Result<Json<ThreadListItem>> {
+    let thread = chat.stop(&user, &bot, thread_id).await?;
     db.commit().await?;
     Ok(Json(thread.list_item()))
 }

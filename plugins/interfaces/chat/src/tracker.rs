@@ -74,6 +74,7 @@ fn status_after(outcome: &TurnOutcome) -> Option<ThreadStatus> {
         TurnOutcome::Completed(turn) if needs_input(&turn.text) => Some(ThreadStatus::NeedsInput),
         TurnOutcome::Completed(_) => Some(ThreadStatus::Done),
         TurnOutcome::Skipped(turn) if turn.answered_by.is_some() => None,
+        TurnOutcome::Skipped(turn) if turn.reason == TurnSkipReason::Stopped => Some(ThreadStatus::Idle),
         TurnOutcome::Skipped(_) | TurnOutcome::Failed(_) => Some(ThreadStatus::Failed),
     }
 }

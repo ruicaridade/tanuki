@@ -1,5 +1,6 @@
 use chrono::{DateTime, Utc};
 use tanuki::prelude::*;
+use tanuki::protocol::ActivityEntry;
 use tanuki::schema::text::text;
 use tanuki::stored_by_name;
 use utoipa::IntoParams;
@@ -75,4 +76,6 @@ pub struct ChatMessageListItem {
     pub text: String,
     pub outcome: Option<String>,
     pub reply: Option<String>,
+    pub stopped: bool,
+    pub activity: Option<Vec<ActivityEntry>>,
 }

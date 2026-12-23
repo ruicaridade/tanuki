@@ -29,6 +29,7 @@ pub enum TurnSkipReason {
     AccessDenied,
     Answered,
     TooManyWaiting,
+    Stopped,
 }
 
 #[schema]

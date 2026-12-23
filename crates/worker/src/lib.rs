@@ -1,3 +1,4 @@
+mod activity;
 mod boundary;
 pub mod channel;
 pub mod directory;

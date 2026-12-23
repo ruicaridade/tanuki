@@ -62,6 +62,23 @@ pub struct Reply {
     pub awaiting_approval: bool,
     pub approval_page: Option<String>,
     pub approvals: Vec<PendingApproval>,
+    #[serde(default)]
+    pub progress: Option<Vec<Entry>>,
+}
+
+#[derive(Clone, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Entry {
+    Text { id: u32, text: String },
+    Tool { id: u32, tool: String, detail: Option<String>, status: ToolStatus },
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolStatus {
+    Running,
+    Done,
+    Failed,
 }
 
 #[derive(Clone, Deserialize)]
@@ -111,8 +128,17 @@ impl TanukiClient {
         let arguments = JsonObject::from_iter([
             ("bot".to_owned(), json!(bot)),
             ("message_id".to_owned(), json!(message_id)),
+            ("wait".to_owned(), json!(false)),
         ]);
         self.call("read_reply", arguments).await
+    }
+
+    pub async fn stop(&self, bot: &str, message_id: Uuid) -> Result<Reply> {
+        let arguments = JsonObject::from_iter([
+            ("bot".to_owned(), json!(bot)),
+            ("message_id".to_owned(), json!(message_id)),
+        ]);
+        self.call("stop_bot", arguments).await
     }
 
     pub async fn decide(

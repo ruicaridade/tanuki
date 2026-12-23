@@ -208,6 +208,8 @@ pub trait BotConversation: Send + Sync {
     ) -> Result<BotMessageDetail>;
 
     async fn read_message(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<BotMessageDetail>;
+
+    async fn stop_message(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<BotMessageDetail>;
 }
 
 #[async_trait]

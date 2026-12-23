@@ -143,6 +143,12 @@ impl Dispatcher {
         });
     }
 
+    pub fn stop(&self, execution: Uuid) {
+        if let Some(lease) = self.board().leases.get(&execution) {
+            lease.revoked.cancel();
+        }
+    }
+
     pub fn settle_approval(&self, topic: &str) {
         self.change(|board| board.leases.values_mut().for_each(|lease| lease.settle_approval(topic)));
     }
@@ -264,7 +270,13 @@ impl Board {
 
 impl Offer<'_> {
     pub async fn claimed(&mut self) -> Result<Claim> {
-        let claimed = (&mut self.lease.claimed).await;
+        let claimed = tokio::select! {
+            biased;
+            () = self.lease.revoked.cancelled() => {
+                return Err(DispatchError::Refused("Assignment revoked").into());
+            }
+            claimed = &mut self.lease.claimed => claimed,
+        };
         Ok(claimed.map_err(|_| DispatchError::Interrupted("Worker stopped responding"))?)
     }
 

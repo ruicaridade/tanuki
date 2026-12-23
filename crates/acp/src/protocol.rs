@@ -162,13 +162,18 @@ pub enum StopReason {
 #[serde(rename_all = "camelCase")]
 pub struct SessionUpdate<'a> {
     pub session_id: &'a str,
-    pub update: MessageChunk,
+    pub update: Update,
 }
 
 #[derive(Serialize)]
-#[serde(tag = "sessionUpdate", rename = "agent_message_chunk")]
-pub struct MessageChunk {
-    pub content: Text,
+#[serde(tag = "sessionUpdate", rename_all_fields = "camelCase")]
+pub enum Update {
+    #[serde(rename = "agent_message_chunk")]
+    Text { content: Text },
+    #[serde(rename = "tool_call")]
+    Tool { tool_call_id: String, title: String, kind: &'static str, status: &'static str },
+    #[serde(rename = "tool_call_update")]
+    ToolProgress { tool_call_id: String, status: &'static str },
 }
 
 #[derive(Serialize)]

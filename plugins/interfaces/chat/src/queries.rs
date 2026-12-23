@@ -1,6 +1,8 @@
 use chrono::{DateTime, Utc};
+use sqlx::types::Json;
 use sqlx::{query, query_as, query_scalar};
 use tanuki::prelude::*;
+use tanuki::protocol::TurnActivity;
 
 use crate::models::{ChatThread, ThreadMessage};
 use crate::schema::ThreadFilter;
@@ -150,10 +152,14 @@ pub async fn list_thread_messages(
     let query = query_as!(
         ThreadMessage,
         r#"SELECT message.id, message.occurred_at, message.payload ->> 'text' AS "text!",
-            outcome.type AS "outcome?", outcome.payload ->> 'text' AS reply
+            outcome.type AS "outcome?", outcome.payload ->> 'text' AS reply,
+            coalesce(outcome.payload ->> 'reason' = $9 AND outcome.type = $10, false) AS "stopped!",
+            CASE WHEN outcome.payload ->> 'text' IS NULL THEN progress.activity END
+                AS "activity: Json<TurnActivity>"
         FROM events message
         JOIN events request ON request.type = $1 AND request.causation_id = message.id
         LEFT JOIN events outcome ON outcome.causation_id = request.id AND outcome.type = ANY($2)
+        LEFT JOIN turn_activities progress ON progress.request_id = request.id
         WHERE message.type = $3
             AND message.payload ->> 'user_id' = $4
             AND message.payload ->> 'bot_id' = $5
@@ -167,7 +173,9 @@ pub async fn list_thread_messages(
         thread.bot_id.to_string(),
         thread.id.simple().to_string(),
         before,
-        limit
+        limit,
+        TurnSkipReason::Stopped.to_string(),
+        BotTurnSkipped::NAME
     );
     Ok(query.fetch_all(db).await?)
 }

@@ -2,6 +2,7 @@ mod agent;
 mod client;
 mod editor;
 mod errors;
+mod narration;
 mod prompt;
 mod protocol;
 mod sessions;
