@@ -8,12 +8,12 @@ use tanuki::quota::PersonQuota;
 use crate::models::AgentToken;
 use crate::schema::{AgentTokenCreate, AgentTokenListItem, AgentTokenSecret};
 use crate::server::AgentEndpoint;
-use crate::tokens::AgentTokens;
+use crate::tokens::{AgentIdentity, AgentTokens};
 
 #[derive(Clone)]
 pub struct AgentCaller {
     pub scope: Scope,
-    pub user: User,
+    pub identity: AgentIdentity,
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for AgentCaller {
@@ -23,10 +23,10 @@ impl<S: Send + Sync> FromRequestParts<S> for AgentCaller {
         let scope = Scope::from_request_parts(parts, state).await?;
         let authorization = parts.headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
         let secret = authorization.and_then(bearer_token).ok_or(RequestError::Unauthenticated)?;
-        let user = scope.get::<AgentTokens>().await?.identify(secret).await?;
+        let identity = scope.get::<AgentTokens>().await?.identify(secret).await?;
 
-        scope.get::<PersonQuota>().await?.spend(user.id).await?;
-        Ok(Self { scope, user })
+        scope.get::<PersonQuota>().await?.spend(identity.user.id).await?;
+        Ok(Self { scope, identity })
     }
 }
 

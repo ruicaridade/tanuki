@@ -6,6 +6,7 @@ pub struct AgentTokenCreated {
     pub user_id: Uuid,
     pub token_id: Uuid,
     pub name: String,
+    pub can_approve: bool,
     pub expires_at: DateTime<Utc>,
 }
 

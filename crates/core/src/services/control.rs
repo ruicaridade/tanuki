@@ -2,10 +2,10 @@ use std::collections::HashMap;
 
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
-use tanuki::schema::control::ControlUpdate;
+use tanuki::schema::control::{ApprovalDetail, ControlUpdate};
 use tanuki::schema::permission::{Decision, PermissionDetail, PermissionUpdate, PluginGrant};
 use tanuki::schema::validate;
-use tanuki::services::Access;
+use tanuki::services::{Access, Approvals};
 use tanuki::tool::CORE;
 
 use crate::models::Approval;
@@ -28,12 +28,30 @@ const GRANTS_ELSEWHERE: ControlError =
 const TOO_MANY: ControlError = ControlError::Permission("Too many tool overrides");
 
 #[derive(Service)]
+#[service(dyn Approvals)]
 pub struct ControlService {
     db: Db,
     scope: Scope,
     events: EventSink,
     access: Dep<dyn Access>,
     context: Dep<Context>,
+}
+
+#[async_trait]
+impl Approvals for ControlService {
+    async fn list_pending(&self, bot: &Bot, user: &User) -> Result<Vec<ApprovalDetail>> {
+        Ok(self.list_approvals(bot, user).await?.into_iter().map(Approval::detail).collect())
+    }
+
+    async fn decide(
+        &self,
+        bot: &Bot,
+        user: &User,
+        approval_id: Uuid,
+        approved: bool,
+    ) -> Result<ApprovalDetail> {
+        Ok(self.decide_pending(bot, user, approval_id, approved).await?.detail())
+    }
 }
 
 impl ControlService {
@@ -140,7 +158,7 @@ impl ControlService {
         Ok(pending)
     }
 
-    pub async fn decide(
+    pub async fn decide_pending(
         &self,
         bot: &Bot,
         user: &User,

@@ -1,6 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { SelectItem } from '@/components/ui/select'
 import { Dialog } from '@/ui/Dialog'
@@ -33,8 +34,9 @@ const Secret = ({ secret, close }: { secret: AgentTokenSecret; close: () => void
 export const TokenDialog = ({ close }: { close: () => void }) => {
   const [name, setName] = useState('')
   const [days, setDays] = useState('90')
+  const [canApprove, setCanApprove] = useState(false)
   const create = useMutation({
-    mutationFn: () => createToken(name.trim(), Number(days)),
+    mutationFn: () => createToken(name.trim(), Number(days), canApprove),
     onSuccess: reload,
   })
   if (create.data) {
@@ -71,6 +73,20 @@ export const TokenDialog = ({ close }: { close: () => void }) => {
             ))}
           </SelectField>
         </div>
+        <label className="flex items-start gap-3">
+          <Checkbox
+            className="mt-0.5"
+            checked={canApprove}
+            onCheckedChange={(checked) => setCanApprove(checked === true)}
+          />
+          <span className="grid gap-1">
+            <span className="font-medium">Can answer approvals</span>
+            <span className="leading-relaxed text-muted-foreground">
+              Approve or refuse a bot’s actions from this app. If the app runs tools without asking you,
+              its agent can approve them on its own.
+            </span>
+          </span>
+        </label>
         {create.error && <Notice error={create.error} />}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={close}>

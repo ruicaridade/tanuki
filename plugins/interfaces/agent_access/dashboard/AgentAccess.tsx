@@ -32,8 +32,8 @@ export const AgentAccess = () => {
       </header>
       <p className="text-muted-foreground">
         Let Claude Code or another MCP client send messages to your bots and read their replies. It can
-        ask a bot for anything you could ask in chat. When a bot needs your approval, you still give it
-        in Tanuki.
+        ask a bot for anything you could ask in chat. You choose whether a token can also answer
+        approvals.
       </p>
       {query.error && <Notice error={query.error} retry={() => void query.refetch()} />}
       {!tokens.length && (
@@ -52,7 +52,7 @@ export const AgentAccess = () => {
               <div className="grid min-w-0 flex-1 gap-1">
                 <h2 className="text-sm font-medium wrap-anywhere">{token.name}</h2>
                 <p className="text-xs text-muted-foreground">
-                  Created {dateTime(token.created_at)} ·{' '}
+                  Created {dateTime(token.created_at)} · {token.can_approve && 'Can answer approvals · '}
                   {new Date(token.expires_at) < new Date() ? 'Expired' : 'Expires'} {expiry(token)}
                 </p>
               </div>

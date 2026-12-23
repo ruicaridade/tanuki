@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use sqlx::{query, query_as, query_scalar};
 use tanuki::prelude::*;
 
-use crate::models::AgentToken;
+use crate::models::{AgentToken, TokenOwner};
 
 pub async fn count_tokens(db: &Db, user_id: Uuid) -> Result<i64> {
     let query =
@@ -13,16 +13,17 @@ pub async fn count_tokens(db: &Db, user_id: Uuid) -> Result<i64> {
 pub async fn list_tokens(db: &Db, user_id: Uuid) -> Result<Vec<AgentToken>> {
     let query = query_as!(
         AgentToken,
-        "SELECT id, user_id, name, created_at, expires_at FROM agent_access_tokens
+        "SELECT id, user_id, name, can_approve, created_at, expires_at FROM agent_access_tokens
         WHERE user_id = $1 ORDER BY id DESC",
         user_id
     );
     Ok(query.fetch_all(db).await?)
 }
 
-pub async fn find_token_user(db: &Db, digest: &str, now: DateTime<Utc>) -> Result<Option<Uuid>> {
-    let query = query_scalar!(
-        "SELECT user_id FROM agent_access_tokens WHERE digest = $1 AND expires_at > $2",
+pub async fn find_token_owner(db: &Db, digest: &str, now: DateTime<Utc>) -> Result<Option<TokenOwner>> {
+    let query = query_as!(
+        TokenOwner,
+        "SELECT user_id, can_approve FROM agent_access_tokens WHERE digest = $1 AND expires_at > $2",
         digest,
         now
     );
@@ -31,12 +32,13 @@ pub async fn find_token_user(db: &Db, digest: &str, now: DateTime<Utc>) -> Resul
 
 pub async fn create_token(db: &Db, token: &AgentToken, digest: &str) -> Result {
     let query = query!(
-        "INSERT INTO agent_access_tokens (id, user_id, name, digest, created_at, expires_at)
-        VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO agent_access_tokens (id, user_id, name, digest, can_approve, created_at, expires_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)",
         token.id,
         token.user_id,
         token.name,
         digest,
+        token.can_approve,
         token.created_at,
         token.expires_at
     );
@@ -49,16 +51,15 @@ pub async fn delete_token(db: &Db, user_id: Uuid, token_id: Uuid) -> Result<bool
     Ok(query.execute(db).await?.rows_affected() > 0)
 }
 
-pub async fn exists_pending_approval(db: &Db, message_id: Uuid, now: DateTime<Utc>) -> Result<bool> {
+pub async fn find_waiting_request(db: &Db, message_id: Uuid, now: DateTime<Utc>) -> Result<Option<Uuid>> {
     let query = query_scalar!(
-        r#"SELECT EXISTS (
-            SELECT FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id
-            WHERE events.type = $2 AND events.causation_id = $1
-                AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > $3
-        ) AS "exists!""#,
+        "SELECT events.id FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id
+        WHERE events.type = $2 AND events.causation_id = $1
+            AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > $3
+        LIMIT 1",
         message_id,
         BotTurnRequested::NAME,
         now
     );
-    Ok(query.fetch_one(db).await?)
+    Ok(query.fetch_optional(db).await?)
 }

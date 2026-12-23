@@ -10,12 +10,15 @@ pub struct AgentTokenCreate {
     pub name: AgentTokenName,
     #[garde(range(min = 1, max = 365))]
     pub days: u16,
+    #[serde(default)]
+    pub can_approve: bool,
 }
 
 #[schema]
 pub struct AgentTokenListItem {
     pub id: Uuid,
     pub name: String,
+    pub can_approve: bool,
     pub created_at: DateTime<Utc>,
     pub expires_at: DateTime<Utc>,
 }
@@ -68,4 +71,25 @@ pub struct AgentReply {
     pub reason: Option<String>,
     pub awaiting_approval: bool,
     pub approval_page: Option<String>,
+    #[schemars(description = "What decide_approval can answer")]
+    pub approvals: Vec<AgentApproval>,
+}
+
+#[schema]
+pub struct AgentApproval {
+    pub approval_id: Uuid,
+    pub tool: String,
+    pub arguments: String,
+}
+
+#[schema]
+pub struct AgentDecision {
+    #[schemars(description = "The bot that is waiting")]
+    pub bot: String,
+    #[schemars(description = "The message_id that led to the approval")]
+    pub message_id: Uuid,
+    #[schemars(description = "An approval_id from read_reply")]
+    pub approval_id: Uuid,
+    #[schemars(description = "What the person decided")]
+    pub approved: bool,
 }

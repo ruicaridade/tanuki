@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, name, created_at, expires_at FROM agent_access_tokens\n        WHERE user_id = $1 ORDER BY id DESC",
+  "query": "SELECT id, user_id, name, can_approve, created_at, expires_at FROM agent_access_tokens\n        WHERE user_id = $1 ORDER BY id DESC",
   "describe": {
     "columns": [
       {
@@ -38,6 +38,17 @@
       },
       {
         "ordinal": 3,
+        "name": "can_approve",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "agent_access_tokens",
+            "name": "can_approve"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -48,7 +59,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 5,
         "name": "expires_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -69,8 +80,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "0983de6a8e485a9eb646881cda9c1a6dcde3a3dd174bed881f23f56e2c5dd830"
+  "hash": "589ee58595702c618b2e003a805c501f6949ddd77616ffdf903dbe7c936cad48"
 }

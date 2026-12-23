@@ -15,6 +15,12 @@ use crate::schema::{AgentTokenCreate, AgentTokenSecret};
 const PREFIX: &str = "tanuki_";
 const LIMIT: i64 = 20;
 
+#[derive(Clone)]
+pub struct AgentIdentity {
+    pub user: User,
+    pub can_approve: bool,
+}
+
 #[derive(Service)]
 pub struct AgentTokens {
     db: Db,
@@ -37,13 +43,15 @@ impl AgentTokens {
             id: Uuid::now_v7(),
             user_id: user.id,
             name: draft.name.to_string(),
+            can_approve: draft.can_approve,
             created_at,
             expires_at: created_at + TimeDelta::days(draft.days.into()),
         };
         queries::create_token(&self.db, &token, &digest(&secret)).await?;
 
-        let AgentToken { id, name, expires_at, .. } = token;
-        self.events.emit(AgentTokenCreated { user_id: user.id, token_id: id, name, expires_at }).await?;
+        let AgentToken { id, name, can_approve, expires_at, .. } = token;
+        let created = AgentTokenCreated { user_id: user.id, token_id: id, name, can_approve, expires_at };
+        self.events.emit(created).await?;
         Ok(AgentTokenSecret { id, token: secret, expires_at })
     }
 
@@ -56,10 +64,11 @@ impl AgentTokens {
         Ok(())
     }
 
-    pub async fn identify(&self, secret: &str) -> Result<User> {
-        let user_id = queries::find_token_user(&self.db, &digest(secret), utc_now()).await?;
-        let user_id = user_id.ok_or(TokenError::Refused)?;
-        Ok(users::find_user(&self.db, user_id).await?.ok_or(TokenError::Refused)?)
+    pub async fn identify(&self, secret: &str) -> Result<AgentIdentity> {
+        let owner = queries::find_token_owner(&self.db, &digest(secret), utc_now()).await?;
+        let owner = owner.ok_or(TokenError::Refused)?;
+        let user = users::find_user(&self.db, owner.user_id).await?.ok_or(TokenError::Refused)?;
+        Ok(AgentIdentity { user, can_approve: owner.can_approve })
     }
 }
 
