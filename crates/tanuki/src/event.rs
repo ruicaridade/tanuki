@@ -49,7 +49,7 @@ pub struct Facet {
 
 pub struct Kind {
     pub name: &'static str,
-    pub package: &'static str,
+    pub crate_name: &'static str,
     pub type_id: fn() -> TypeId,
     pub trigger_fields: &'static [&'static str],
     pub activity: bool,
