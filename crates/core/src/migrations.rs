@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 
 use dbos::sysdb::migrations::runner;
 use sqlx::migrate::Migrator;
-use sqlx::{AssertSqlSafe, PgPool, query_scalar};
+use sqlx::{AssertSqlSafe, PgPool, query_scalar, raw_sql};
 use tanuki::Result;
 use tanuki::db::Db;
 use tanuki::error::{Failure, Unexpected};
@@ -16,6 +16,7 @@ use crate::queries::health as queries;
 pub static CORE: Migrator = sqlx::migrate!();
 
 const TABLE: &str = "tanuki_migrations";
+const REQUEUE_PYTHON_RUNS: &str = include_str!("engine/requeue_python_runs.sql");
 const LAST_ALEMBIC_REVISION: &str = "4c1d7be2a9f3";
 
 #[derive(Debug, thiserror::Error, Failure)]
@@ -39,7 +40,9 @@ pub async fn migrate(pool: &PgPool, plugins: &PluginRegistry) -> Result {
         info!(table, "migrations applied");
     }
 
-    migrate_engine(pool).await
+    migrate_engine(pool).await?;
+    raw_sql(REQUEUE_PYTHON_RUNS).execute(pool).await?;
+    Ok(())
 }
 
 pub async fn check_applied(db: &Db, plugins: &PluginRegistry) -> Result {

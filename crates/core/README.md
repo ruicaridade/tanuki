@@ -42,6 +42,19 @@ Core reads these environment variables, and a `.env` file in the working directo
 
 Each plugin's README lists its own.
 
+## Move from the Python release
+
+The Rust release uses the same database, events and worker protocol. Bots, conversations, connections and schedules carry over.
+
+1. Upgrade to the last Python release and run its migrations. `tanuki migrate` refuses an older database.
+2. Back up the database. The Python release can't read conversations that a Rust worker has saved, so going back means restoring the backup.
+3. Stop Core and every worker.
+4. Keep `TANUKI_SECRET_KEY` and `TANUKI_PLUGINS`, and describe your worker pools in `TANUKI_RUNTIMES`.
+5. Run `tanuki migrate`. It takes over the tables and puts work that was waiting or running, such as an open approval, back in the queue.
+6. Start Core and the Rust workers. Don't let Python and Rust workers share a pool.
+
+A plugin written in Python has to be ported. The [plugin guide](../../plugins/README.md) shows the Rust API.
+
 ## Direct MCP clients
 
 An MCP client can list and call Tanuki tools through `POST /mcp` without running a model in Tanuki. The endpoint uses stateless Streamable HTTP.
