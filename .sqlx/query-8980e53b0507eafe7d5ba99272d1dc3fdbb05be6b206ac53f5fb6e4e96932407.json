@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, session_id, position, role AS \"role: _\", text, created_at\n        FROM memory_messages\n        WHERE bot_id = $1 AND memory_actor_id = ANY($2)\n            AND ($3::text IS NULL OR session_id = $3)\n            AND ($4::timestamptz IS NULL OR created_at >= $4)\n            AND ($5::timestamptz IS NULL OR created_at < $5)",
+  "query": "SELECT id, session_id, position, role AS \"role: _\", said_by AS \"said_by: _\", text, created_at\n        FROM memory_messages\n        WHERE bot_id = $1 AND memory_actor_id = ANY($2) AND session_id = $3 AND position >= $4\n        ORDER BY position LIMIT $5",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,17 @@
       },
       {
         "ordinal": 4,
+        "name": "said_by: _",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "said_by"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "text",
         "type_info": "Text",
         "origin": {
@@ -59,7 +70,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -75,8 +86,8 @@
         "Uuid",
         "TextArray",
         "Text",
-        "Timestamptz",
-        "Timestamptz"
+        "Int4",
+        "Int8"
       ]
     },
     "nullable": [
@@ -84,9 +95,10 @@
       false,
       false,
       false,
+      true,
       false,
       false
     ]
   },
-  "hash": "f07b6cfb08936e891dfeb31f0655e3ae341f97eea6e06efdf0eaacb6a92a7d65"
+  "hash": "8980e53b0507eafe7d5ba99272d1dc3fdbb05be6b206ac53f5fb6e4e96932407"
 }

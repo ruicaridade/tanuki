@@ -3,7 +3,7 @@ use base64::prelude::BASE64_STANDARD;
 use tanuki::events::{BotToolCalled, ToolOutcome};
 use tanuki::hooks::{HookError, HookWaiting};
 use tanuki::schema::JsonObject;
-use tanuki::schema::mcp::{McpContent, McpResult};
+use tanuki::schema::mcp::{CallId, McpContent, McpResult};
 use tanuki::tool::ToolOutput;
 use tanuki::turn::ControlStopped;
 use tanuki::{Error, Result};
@@ -11,12 +11,16 @@ use uuid::Uuid;
 
 use crate::mcp::toolbox::ToolAnswer;
 use crate::mcp::{BoundTool, McpToolError, TurnToolServer};
-use crate::policy::{Verdict, enforced};
+use crate::policy::{Approver, Verdict, enforced};
+
+const DENIED: &str = "Arguments denied by tool policy";
+const UNCONFIRMABLE: &str =
+    "A person has to confirm this tool in a conversation with the bot, so it can't be called here";
 
 pub struct ToolRun<'a> {
     pub tool: &'a BoundTool,
     pub server: &'a TurnToolServer,
-    pub call_id: String,
+    pub call_id: CallId,
 }
 
 impl ToolRun<'_> {
@@ -51,13 +55,20 @@ impl ToolRun<'_> {
         let verdict = self.tool.used_in(toolbox.context()).judge(self.server.journal.db(), arguments).await?;
 
         match (verdict, &self.server.control) {
-            (Verdict::Allowed(arguments), _) => self.execute(arguments, false).await,
-            (Verdict::NeedsApproval(arguments), Some(_)) => self.execute(arguments, true).await,
-            (Verdict::NeedsApproval(_), None) | (Verdict::Denied, _) => {
-                self.report(ToolOutcome::Refused, None).await?;
-                Ok(McpResult::failure("Arguments denied by tool policy"))
+            (Verdict::Allowed(arguments), _) => self.execute(arguments, None).await,
+            (Verdict::NeedsApproval(arguments, approver), Some(_)) => {
+                self.execute(arguments, Some(approver)).await
+            }
+            (Verdict::NeedsApproval(_, Approver::Participant), None) => self.refuse(UNCONFIRMABLE).await,
+            (Verdict::NeedsApproval(_, Approver::Owner), None) | (Verdict::Denied, _) => {
+                self.refuse(DENIED).await
             }
         }
+    }
+
+    async fn refuse(&self, reason: &str) -> Result<McpResult> {
+        self.report(ToolOutcome::Refused, None).await?;
+        Ok(McpResult::failure(reason))
     }
 
     fn normalize(&self, mut arguments: JsonObject) -> Result<JsonObject> {
@@ -69,17 +80,18 @@ impl ToolRun<'_> {
         }
     }
 
-    async fn execute(&self, arguments: JsonObject, require_approval: bool) -> Result<McpResult> {
+    async fn execute(&self, arguments: JsonObject, approver: Option<Approver>) -> Result<McpResult> {
         let journal = &self.server.journal;
         let permission = &self.tool.permission;
-        let step = journal.next_step(&format!("tool:{}:{}", &*permission.name, self.call_id))?;
+        let step = journal.next_step(&format!("tool:{}:{}", &*permission.name, &*self.call_id))?;
 
         if let Some(saved) = journal.recorded(&step) {
             return Ok(serde_json::from_str(&saved)?);
         }
 
         if let Some(control) = &self.server.control {
-            control.authorize(&step, &permission.name, &arguments, require_approval).await?;
+            let participants = &self.server.toolbox.context().participants;
+            control.authorize(&step, &permission.name, &arguments, approver, participants).await?;
         }
 
         let operation_id = if permission.external_write { Some(journal.reserve(&step).await?) } else { None };

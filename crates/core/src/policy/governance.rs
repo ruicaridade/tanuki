@@ -7,9 +7,10 @@ use tanuki::schema::JsonObject;
 use tanuki::schema::connection::BotConnectionVersion;
 use tanuki::schema::control::ControlUpdate;
 use tanuki::schema::permission::{Decision, EnforcedValue, ToolPermission};
-use tanuki::schema::subscription::{ConditionValue, SubscriptionOperator};
+use tanuki::schema::subscription::{ConditionValue, SubscriptionCondition, SubscriptionOperator};
 use tanuki::scope::Service;
 use tanuki::services::{Deliveries, DeliveryCheck};
+use tanuki::tool::CORE;
 use tanuki::turn::{ControlStopped, ResourceRule, SubscriptionRule, ToolRequirements};
 use uuid::Uuid;
 
@@ -24,10 +25,16 @@ pub struct ToolUse<'a> {
     pub origin: Option<&'a Occurrence>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Approver {
+    Owner,
+    Participant,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Verdict {
     Allowed(JsonObject),
-    NeedsApproval(JsonObject),
+    NeedsApproval(JsonObject, Approver),
     Denied,
 }
 
@@ -74,8 +81,11 @@ impl ToolUse<'_> {
         };
 
         Ok(match decision {
+            Decision::Allow if self.permission.confirm => {
+                Verdict::NeedsApproval(arguments, Approver::Participant)
+            }
             Decision::Allow => Verdict::Allowed(arguments),
-            Decision::Approval => Verdict::NeedsApproval(arguments),
+            Decision::Approval => Verdict::NeedsApproval(arguments, Approver::Owner),
             Decision::Deny => Verdict::Denied,
         })
     }
@@ -89,7 +99,7 @@ impl ToolUse<'_> {
         let kept = enforced(self.permission, self.requirements)
             .iter()
             .all(|(argument, value)| arguments.get(argument) == Some(value));
-        let granted = self.plugin.and_then(|plugin| policy.grant(plugin, &self.permission.name));
+        let granted = policy.grant(self.plugin.unwrap_or(CORE), &self.permission.name);
         let mut rules = self
             .permission
             .constraints
@@ -132,21 +142,19 @@ impl ToolUse<'_> {
         let mut owned = active.iter().filter(|subscription| subscription.bot_id == self.bot_id);
 
         Ok(owned.any(|subscription| {
-            let mut conditions = subscription.filter.conditions.iter();
-            let in_group = conditions.clone().any(|condition| *condition.field == *rule.group);
-
-            in_group
-                && conditions.all(|condition| {
-                    let wanted = match &*condition.field {
-                        field if field == rule.group => group,
-                        field if field == rule.target => target,
-                        _ => return true,
-                    };
-                    let value = Some(ConditionValue::from(wanted));
-                    condition.operator == SubscriptionOperator::Equals && condition.value == value
-                })
+            let conditions = &subscription.filter.conditions;
+            names(conditions, &rule.group, group) && names(conditions, &rule.target, target)
         }))
     }
+}
+
+fn names(conditions: &[SubscriptionCondition], field: &str, wanted: &str) -> bool {
+    let value = Some(ConditionValue::from(wanted));
+    let mut about = conditions.iter().filter(|condition| *condition.field == *field).peekable();
+
+    about.peek().is_some()
+        && about
+            .all(|condition| condition.operator == SubscriptionOperator::Equals && condition.value == value)
 }
 
 async fn resolve(rule: &ResourceRule, mut arguments: JsonObject) -> Result<Option<JsonObject>> {
@@ -187,7 +195,7 @@ impl Deliveries for DeliveryPolicy {
 
         match delivery.judge(&self.db, check.arguments).await? {
             Verdict::Allowed(arguments) => Ok(arguments),
-            Verdict::NeedsApproval(_) | Verdict::Denied => {
+            Verdict::NeedsApproval(..) | Verdict::Denied => {
                 let reason = "Workflow delivery requires an explicit grant without interactive approval";
                 Err(ControlStopped::new(reason).into())
             }

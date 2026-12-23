@@ -47,7 +47,7 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_DEFAULT_HOURLY_REQUESTS` | The model requests an hour for a bot whose owner set no such limit. 1000 by default. |
 | `TANUKI_DEFAULT_DAILY_USD` | The dollars a day for a bot whose owner set no such limit. 50 by default. |
 | `TANUKI_DAILY_USD` | The dollars a day all bots may spend together. Unset by default. |
-| `TANUKI_EXECUTION_CONCURRENCY` | How many hooks run at once in each queue. 10 by default. |
+| `TANUKI_EXECUTION_CONCURRENCY` | How many hooks run at once in each queue. 10 by default. A hook that waits, as for an approval, takes no place. |
 | `TANUKI_REQUESTS_PER_MINUTE`, `TANUKI_REQUESTS_PER_HOUR` | The HTTP requests one signed-in person may send, 600 and 12000 by default. |
 | `TANUKI_CLIENT_ADDRESS_HEADER` | The header in which your proxy writes the client's address. See [client addresses](#client-addresses). |
 | `TANUKI_ADDRESS_REQUESTS_PER_MINUTE` | The requests one client address may send in a minute. 1200 by default. |
@@ -108,7 +108,7 @@ Keep tokens in deployment secrets. Send the token in the `Authorization` header 
 
 ### Check the grant
 
-Start with `geppetto` and `["list_bots", "list_models"]`. Call `tools/list` to see which tools the user can access. Tanuki checks permissions on every request and runs integrations under the bot's assigned accounts. Plugin tools also require an explicit [bot permission](../../plugins/README.md#tool-permissions). Paused bots and tools requiring turn approval are unavailable.
+Start with `geppetto` and `["list_bots", "list_models"]`. Call `tools/list` to see which tools the user can access. Tanuki checks permissions on every request and runs integrations under the bot's assigned accounts. Plugin tools also require an explicit [bot permission](../../plugins/README.md#tool-permissions). A paused bot is unavailable, and so is a tool that an owner has to approve. A tool that a person confirms answers that it can only be used in a conversation with the bot.
 
 A deployment without a model provider can serve tools. Its new built-in bot needs a provider before it can run a turn.
 

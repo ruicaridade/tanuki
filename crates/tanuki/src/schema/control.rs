@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::schema::connection::BotConnectionVersion;
 use crate::schema::permission::{Decision, PluginGrant, ToolName};
 use crate::schema::schema;
+use crate::tool::CORE;
 
 #[schema]
 #[derive(Default)]
@@ -65,12 +66,10 @@ impl ControlUpdate {
             return Decision::Deny;
         }
 
-        let granted = match plugin {
-            None => Decision::Allow,
-            Some(plugin) => match self.grant(plugin, tool) {
-                Some(grant) if grant.binding.as_ref() == binding => grant.decision,
-                _ => Decision::Deny,
-            },
+        let granted = match self.grant(plugin.unwrap_or(CORE), tool) {
+            Some(grant) if grant.binding.as_ref() == binding => grant.decision,
+            _ if plugin.is_none() => Decision::Allow,
+            _ => Decision::Deny,
         };
 
         match granted {

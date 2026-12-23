@@ -214,7 +214,7 @@ Core writes every failure message and hands it to `Replies::post_notice`, which 
 
 - a turn, a reply or a hook behind the request finally failed
 - the bot is paused or reached a limit
-- a tool waits for approval
+- a tool waits for approval or for someone to confirm it
 - an automation created in the conversation failed or needs attention
 
 `post_notice` may run twice, and it also runs while the bot is paused. When it raises, Core tries again after 10 minutes, one hour, six hours and a day, then emits `bot.notice.failed`.
@@ -230,7 +230,7 @@ Everything `EventSink::emit` records carries the event it follows from in `causa
 | `bot.turn.requested`, then `.completed`, `.failed` or `.skipped` | Whether the bot answered, and why not |
 | `bot.turn.resumed` | That an interrupted or waiting turn continued from its last checkpoint |
 | `bot.tool.called` | Which tool ran, whether it writes outside Tanuki, and whether it completed, failed or was refused |
-| `bot.approval.requested`, `bot.approval.decided` | Who had to approve a tool |
+| `bot.approval.requested`, `bot.approval.decided` | Who had to approve or confirm a tool |
 | `bot.reply.posted`, `bot.reply.failed` | Whether the answer arrived |
 | `bot.notice.requested`, then `.posted` or `.failed` | What a person was told when something went wrong |
 | `bot.operation.blocked`, `tanuki.hook.failed` | Which hook stopped, and why |
@@ -290,7 +290,19 @@ To put files in place before the model starts, set `PluginTurn::prepare` to a fu
 
 Plugin tools start **denied**. A plugin can request access and suggest a default. Only a bot owner can grant access in **Permissions**. The tab reads the same catalog as Core and shows connected integrations. Replacing a connection, changing its credentials or updating the assignment invalidates its grants. Review and grant the tools again after a change.
 
-Core checks the registered plugin and tool, bot grant, current connection version, participant role, argument limits and any resource scope before dispatch. A managed turn can wait for approval. Core repeats the checks and compares the final arguments with the approved request before execution. [Direct MCP clients](../crates/core/README.md#direct-mcp-clients) need an additional explicit client grant. Direct clients and automatic workflow deliveries cannot use tools that require interactive approval.
+Tanuki's own tools, such as the ones `geppetto` builds bots with, are listed under `tanuki` and start **allowed**. An owner can deny them or require approval in the same way. No plugin can be named `tanuki`.
+
+### Confirming a tool
+
+Add `confirm` to a tool that hands out power, such as one that shares access or connects a service.
+
+```rust
+#[tool("Give someone access to a folder.", confirm)]
+```
+
+Each call then waits until a person confirms that tool with those exact arguments, once and within an hour. Anyone who took part in the turn may confirm it, and so may an owner of the bot. An owner who allows the tool doesn't remove this step. An owner who chooses **Ask for approval** takes the decision for themselves, and then only an owner can approve. The notice in the conversation says who can decide and links to the bot's page when `TANUKI_PUBLIC_URL` is set. A dashboard tells Core where that page is with `RouterHost::approvals_path`. `GET /bots/{name}/approvals` lists for each person only what they may decide.
+
+Core checks the registered plugin and tool, bot grant, current connection version, participant role, argument limits and any resource scope before dispatch. A managed turn can wait for approval. Core repeats the checks and compares the final arguments with the approved request before execution. [Direct MCP clients](../crates/core/README.md#direct-mcp-clients) need an additional explicit client grant. Direct clients and automatic workflow deliveries cannot use tools that someone has to approve or confirm.
 
 Owners can require exact string values or a prefix on any top-level text argument under **Bot limits**. All limits must match. The API exposes the catalog at `GET /bots/{name}/permissions`. For example, send this body to `PUT /bots/{name}/permissions/example_list_issues` to allow the tool for one repository.
 
@@ -322,9 +334,9 @@ The server receives its own connection token and forwarded arguments. It control
 
 ## Declaring upstream tools
 
-A local tool publishes its own declaration through `permissions()`. Use `ToolPermission` for upstream names and add the matching servers with `PluginTurn::server`. The gateway discovers their schemas over Streamable HTTP. Duplicate tool names are rejected.
+A local tool publishes its own declaration through `permissions()`. Use `ToolPermission` for upstream names and add the matching servers with `PluginTurn::server`. The gateway discovers their schemas over Streamable HTTP. It cuts a description after 4,000 characters and leaves out a tool whose schema is larger than 64 KiB. Duplicate tool names are rejected.
 
-Use `PluginTurn::require` to supply schemas, fixed arguments, allowed values, resource lookups, subscription requirements and event receipts. The plugin supplies provider facts such as an issue's immutable ID and project. Core evaluates the requirements against the owner's grant and the current request. A receipt converts a successful result into a domain event in the tool transaction.
+Use `PluginTurn::require` to supply schemas, fixed arguments, allowed values, resource lookups, subscription requirements and event receipts. A subscription requirement is met in the conversation the turn came from, or by a subscription whose filter names the exact group and target. A subscription without a channel doesn't cover any other channel. The plugin supplies provider facts such as an issue's immutable ID and project. Core evaluates the requirements against the owner's grant and the current request. A receipt converts a successful result into a domain event in the tool transaction.
 
 ## Integration audit
 

@@ -31,8 +31,15 @@ const LIMITS: [(Limit, i32); 6] = [
     (Limit::SQLITE_LIMIT_VDBE_OP, 25_000),
 ];
 const TABLES: [&str; 2] = ["messages", "reactions"];
-const MESSAGES: [&str; 6] =
-    ["id TEXT", "conversation_id TEXT", "position INTEGER", "role TEXT", "text TEXT", "occurred_at TEXT"];
+const MESSAGES: [&str; 7] = [
+    "id TEXT",
+    "conversation_id TEXT",
+    "position INTEGER",
+    "role TEXT",
+    "said_by TEXT",
+    "text TEXT",
+    "occurred_at TEXT",
+];
 const REACTIONS: [&str; 5] =
     ["message_id TEXT", "actor_id TEXT", "emoji TEXT", "added INTEGER", "occurred_at TEXT"];
 const FUNCTIONS: &[&str] = &[
@@ -98,7 +105,8 @@ impl Default for MemoryDescription {
             row_limit: ROW_LIMIT,
             dialect: "SQLite, UTC ISO timestamps".to_owned(),
             relationship: "reactions.message_id = messages.id. \
-                Each change is a row (added 1, removed 0)."
+                Each change is a row (added 1, removed 0). \
+                messages.said_by is PERSON, BOT or null when neither is certain."
                 .to_owned(),
         }
     }
@@ -213,7 +221,7 @@ impl Snapshot {
 
         let loading = connection.transaction()?;
         {
-            let mut insert = loading.prepare("INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?)")?;
+            let mut insert = loading.prepare("INSERT INTO messages VALUES (?, ?, ?, ?, ?, ?, ?)")?;
 
             for message in self.messages {
                 insert.execute(params![
@@ -221,6 +229,7 @@ impl Snapshot {
                     message.session_id,
                     message.position,
                     message.role.to_string(),
+                    message.said_by.map(|speaker| speaker.to_string()),
                     message.text,
                     moment(message.created_at),
                 ])?;

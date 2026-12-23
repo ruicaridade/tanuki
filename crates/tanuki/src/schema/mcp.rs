@@ -15,6 +15,9 @@ use crate::schema::connection::PluginName;
 use crate::schema::permission::{ArgumentRule, Decision, EnforcedValue, ToolName, usable};
 use crate::schema::{JsonObject, schema};
 use crate::secrets::hard_to_guess;
+use crate::text;
+
+text!(pub CallId(1..=200) matching r"^[A-Za-z0-9_.:|=-]{1,200}$");
 
 #[derive(Clone, Debug, Deserialize, Validate)]
 #[serde(deny_unknown_fields)]

@@ -112,6 +112,17 @@
             "name": "reviewer_id"
           }
         }
+      },
+      {
+        "ordinal": 10,
+        "name": "confirmers",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "tool_approvals",
+            "name": "confirmers"
+          }
+        }
       }
     ],
     "parameters": {
@@ -133,7 +144,8 @@
       false,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
   "hash": "d925c17d043afdf5da656bb88269266fa52a96472d819a0210bf6b6cb42c8757"

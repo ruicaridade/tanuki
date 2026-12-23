@@ -1,13 +1,16 @@
 use chrono::{DateTime, Utc};
 use tanuki::prelude::*;
 
-use crate::schema::{MemoryListItem, ReactionDetail, TranscriptMatch, TranscriptMessage, TranscriptRole};
+use crate::schema::{
+    MemoryListItem, ReactionDetail, Speaker, TranscriptMatch, TranscriptMessage, TranscriptRole,
+};
 
 pub struct Message {
     pub id: Uuid,
     pub session_id: String,
     pub position: i32,
     pub role: TranscriptRole,
+    pub said_by: Option<Speaker>,
     pub text: String,
     pub created_at: DateTime<Utc>,
 }
@@ -28,6 +31,7 @@ impl Message {
         TranscriptMessage {
             position: self.position,
             role: self.role,
+            said_by: self.said_by,
             occurred_at: self.created_at,
             text: self.text,
             reactions,
@@ -39,6 +43,7 @@ impl Message {
             conversation_id: self.session_id,
             position: self.position,
             role: self.role,
+            said_by: self.said_by,
             occurred_at: self.created_at,
             excerpt: self.text,
             reactions,

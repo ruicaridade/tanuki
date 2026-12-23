@@ -195,7 +195,7 @@ impl Office {
         let scope = scope(&self.running);
         let context = ToolContext {
             initiator_user_id: Some(self.admin.id),
-            participants: Participants::new([Some(self.admin.id)]),
+            participants: Participants::new(Some(self.admin.id)),
             origin: asking.origin.cloned(),
             ..tool_context(&scope, asking.bot, "private")
         };

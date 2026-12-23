@@ -45,6 +45,7 @@ struct Declaration {
     scope: Option<Ident>,
     level: Option<Ident>,
     external_write: Option<bool>,
+    confirm: bool,
     requires_workspace: bool,
 }
 
@@ -55,6 +56,7 @@ impl Parse for Declaration {
             scope: None,
             level: None,
             external_write: None,
+            confirm: false,
             requires_workspace: false,
         };
 
@@ -63,6 +65,11 @@ impl Parse for Declaration {
 
             if key == "requires_workspace" {
                 found.requires_workspace = true;
+                continue;
+            }
+
+            if key == "confirm" {
+                found.confirm = true;
                 continue;
             }
 
@@ -77,7 +84,7 @@ impl Parse for Declaration {
             } else {
                 return Err(syn::Error::new(
                     key.span(),
-                    "expected scope, level, external_write or requires_workspace",
+                    "expected scope, level, external_write, confirm or requires_workspace",
                 ));
             }
         }
@@ -123,6 +130,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
         let scope = declared.scope.unwrap_or_else(|| Ident::new("Always", ident.span()));
         let level = declared.level.unwrap_or_else(|| Ident::new("Use", ident.span()));
         let external_write = declared.external_write.or(arguments.external_write).unwrap_or(true);
+        let confirm = declared.confirm;
         let requires_workspace = declared.requires_workspace;
         let values = types
             .iter()
@@ -135,6 +143,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
                 scope: ::tanuki::tool::ToolScope::#scope,
                 level: ::tanuki::schema::access::BotAccessLevel::#level,
                 external_write: #external_write,
+                confirm: #confirm,
                 requires_workspace: #requires_workspace,
                 input_schema: ::tanuki::schema::json_schema::<#input>(),
                 output_schema: <#output as ::tanuki::tool::IntoOutput>::schema,

@@ -3,13 +3,14 @@ use std::collections::HashMap;
 use tanuki::db::storable_json;
 use tanuki::memory::PUBLIC_MEMORY_ACTOR;
 use tanuki::prelude::*;
-use tanuki::protocol::HarnessMessage;
+use tanuki::protocol::{HarnessMessage, MessageRole};
 
 use crate::errors::MemoryError;
 use crate::models::{Message, Reaction};
 use crate::queries::{self, MessageCreate, Transcript};
 use crate::schema::{
-    MemoryQuery, ReactionDetail, TranscriptExcerpt, TranscriptMatch, TranscriptRead, TranscriptSearch,
+    MemoryQuery, ReactionDetail, Speaker, TranscriptExcerpt, TranscriptMatch, TranscriptRead,
+    TranscriptSearch,
 };
 use crate::snapshot::{MemoryResult, SNAPSHOT_BYTES, Snapshot, SnapshotReader};
 use crate::tools::MemoryTool;
@@ -33,13 +34,18 @@ impl MemoryService {
             memory_actor_id: recorded.private_actor_id.as_ref().unwrap_or(&context.memory_actor_id),
             conversation_key: request.as_ref().map(|request| &*request.turn.conversation_key),
         };
+        let public = transcript.memory_actor_id == PUBLIC_MEMORY_ACTOR;
         let last = messages.len().saturating_sub(1);
 
         for (offset, message) in messages.iter().enumerate() {
             let draft = MessageCreate {
                 position: i32::try_from(recorded.count).unwrap_or(i32::MAX).saturating_add(offset as i32),
                 role: message.role.into(),
-                text: render(message),
+                said_by: match message.role {
+                    MessageRole::Request => find_asker(context),
+                    MessageRole::Response => Some(Speaker::Bot),
+                },
+                text: render(message, public),
                 message: storable_json(message.raw.clone()),
                 reply_to_request_id: request.as_ref().filter(|_| offset == last).map(On::id),
             };
@@ -126,14 +132,25 @@ fn visible_actors(context: &ToolContext) -> Vec<String> {
     actors
 }
 
-fn render(message: &HarnessMessage) -> String {
-    let recalled = |tool: &Option<String>| {
-        tool.as_ref().is_some_and(|tool| MemoryTool::declared().iter().any(|spec| spec.name == tool))
+fn find_asker(context: &ToolContext) -> Option<Speaker> {
+    let origin = context.origin.as_ref().and_then(|origin| origin.on::<dyn Conversational>());
+
+    if origin.is_some_and(|origin| origin.author_bot_id().is_some()) {
+        return Some(Speaker::Bot);
+    }
+
+    context.participants.all().iter().all(Option::is_some).then_some(Speaker::Person)
+}
+
+fn render(message: &HarnessMessage, public: bool) -> String {
+    let omitted = |tool: &Option<String>| {
+        tool.as_ref()
+            .is_some_and(|tool| public || MemoryTool::declared().iter().any(|spec| spec.name == tool))
     };
     let said: Vec<&str> = message
         .parts
         .iter()
-        .filter(|part| !part.text.is_empty() && !recalled(&part.tool))
+        .filter(|part| !part.text.is_empty() && !omitted(&part.tool))
         .map(|part| part.text.as_str())
         .collect();
 

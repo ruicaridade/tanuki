@@ -111,6 +111,10 @@ pub trait SkillProvider: Send + Sync {
 
 pub trait RouterHost: Send + Sync {
     fn collect_routes(&self, plugins: &[Arc<dyn Plugin>]) -> OpenApiRouter;
+
+    fn approvals_path(&self, _bot: &str) -> Option<String> {
+        None
+    }
 }
 
 #[async_trait]

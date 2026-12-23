@@ -198,6 +198,10 @@ impl Hook {
         self.priority.as_ref().and_then(|priority| priority(event))
     }
 
+    pub fn is_prioritized(&self) -> bool {
+        self.priority.is_some()
+    }
+
     pub fn is_partitioned(&self) -> bool {
         self.partition.is_some()
     }

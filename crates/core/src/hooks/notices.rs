@@ -1,4 +1,6 @@
 use tanuki::Result;
+use tanuki::context::Context;
+use tanuki::db::Db;
 use tanuki::event::{EventSink, On};
 use tanuki::events::{
     ApprovalRequested, BotReplyFailed, BotSubscriptionCreated, BotTurnCompleted, BotTurnFailed,
@@ -9,6 +11,7 @@ use tanuki::scope::Dep;
 use tanuki::services::{Access, Bots, Notices};
 
 use crate::engine::HookRegistry;
+use crate::queries::user as users;
 use crate::services::NoticeService;
 
 const FAILED: &str = "failed";
@@ -19,6 +22,7 @@ const REPLY_UNCONFIRMED: &str =
     "I sent a reply, but nothing confirmed that it arrived. If you can't see it, please ask me again.";
 const CREATOR_REFUSED: &str = "A run didn't start, because the person who set it up can no longer edit me.";
 const PAUSED: &str = "I'm paused, so I couldn't finish this.";
+const APPROVAL_TIME: &str = "an hour";
 const ADMINS: &str = "a Tanuki admin";
 
 pub struct NoticeHooks;
@@ -123,19 +127,40 @@ impl NoticeHooks {
     async fn ask_for_approval(
         &self,
         asked: On<ApprovalRequested>,
+        db: Db,
+        context: Dep<Context>,
         notices: Dep<dyn Notices>,
         bots: Dep<dyn Bots>,
         access: Dep<dyn Access>,
     ) -> Result {
-        let owners = match bots.find(asked.bot_id).await? {
-            Some(bot) => access.owner_emails(&bot).await?,
-            None => Vec::new(),
+        let Some(bot) = bots.find(asked.bot_id).await? else {
+            return Ok(());
         };
+
+        let owners = access.owner_emails(&bot).await?;
         let owners = if owners.is_empty() { ADMINS.to_owned() } else { owners.join(" or ") };
-        let text = format!(
-            "I need approval to use {} before I can go on. Ask {owners} to approve it in Tanuki.",
-            asked.tool
-        );
+        let mut confirmers = Vec::new();
+
+        for user_id in &asked.confirmers {
+            confirmers.extend(users::find_user(&db, *user_id).await?.map(|user| user.email));
+        }
+
+        let tool = &asked.tool;
+        let request = if confirmers.is_empty() {
+            format!("I need approval to use {tool} before I can go on. Ask {owners} to approve it")
+        } else {
+            let confirmers = confirmers.join(" or ");
+            format!(
+                "Please check what I'm about to do with {tool} before I go on. {confirmers} can confirm it, \
+                and so can {owners},"
+            )
+        };
+        let public = context.settings.public_url.as_ref().map(|url| url.as_str().trim_end_matches('/'));
+        let place = match (public, context.registry.approvals_path(&bot.name)) {
+            (Some(public), Some(path)) => format!("in Tanuki within {APPROVAL_TIME}: {public}{path}"),
+            _ => format!("in Tanuki within {APPROVAL_TIME}, on {}'s page.", bot.display_name),
+        };
+        let text = format!("{request} {place}");
         notices.tell_requester(asked.occurrence(), &text, &format!("approval:{}", asked.approval_id)).await
     }
 }

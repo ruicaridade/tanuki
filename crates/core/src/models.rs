@@ -7,6 +7,8 @@ use tanuki::schema::control::ApprovalDetail;
 use tanuki::schema::skill::{BotSkillDetail, BotSkillFileListItem};
 use uuid::Uuid;
 
+const SHOWN_ARGUMENTS: usize = 10_000;
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct SkillFile {
     pub path: String,
@@ -59,9 +61,14 @@ pub struct Approval {
     pub expires_at: DateTime<Utc>,
     pub approved: Option<bool>,
     pub reviewer_id: Option<Uuid>,
+    pub confirmers: Vec<Uuid>,
 }
 
 impl Approval {
+    pub fn may_be_confirmed_by(&self, user_id: Uuid) -> bool {
+        self.confirmers.contains(&user_id)
+    }
+
     pub fn covers(&self, tool: &str, arguments: &JsonObject) -> bool {
         self.tool == tool
             && self.expires_at > utc_now()
@@ -74,9 +81,19 @@ impl Approval {
             id: self.id,
             request_id: self.request_id,
             tool: self.tool,
-            arguments: self.arguments,
+            arguments: shorten(self.arguments),
             expires_at: self.expires_at,
             approved: self.approved,
         }
+    }
+}
+
+fn shorten(arguments: String) -> String {
+    match arguments.char_indices().nth(SHOWN_ARGUMENTS) {
+        Some((end, _)) => {
+            let hidden = arguments[end..].chars().count();
+            format!("{}… {hidden} more characters aren't shown", &arguments[..end])
+        }
+        None => arguments,
     }
 }

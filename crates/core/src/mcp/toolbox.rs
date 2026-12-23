@@ -16,7 +16,7 @@ use tanuki::services::Access;
 use tanuki::tool::{ToolContext, ToolOutput, Toolset};
 use tanuki::tracing::field::Empty;
 use tanuki::tracing::{Instrument, info_span};
-use tanuki::turn::{ControlStopped, McpServer, ToolRequirements};
+use tanuki::turn::{McpServer, ToolRequirements};
 use uuid::Uuid;
 
 use crate::builtins::grants;
@@ -128,13 +128,7 @@ impl Toolbox {
             return Ok(());
         }
 
-        let participants = self.context.participants.all();
-
-        if participants.is_empty() {
-            return Err(ControlStopped::new("A participant is required").into());
-        }
-
-        for user_id in participants {
+        for user_id in self.context.participants.all() {
             self.access.require(&self.context.bot, user_id, level).await?;
         }
 
@@ -177,7 +171,11 @@ impl Toolbox {
                 continue;
             }
 
-            if permission.level < spec.level || (spec.external_write && !permission.external_write) {
+            let weakened = permission.level < spec.level
+                || (spec.external_write && !permission.external_write)
+                || (spec.confirm && !permission.confirm);
+
+            if weakened {
                 let reason = format!("Permission weakens tool declaration for {}", spec.name);
                 return Err(McpToolError::Definition { reason }.into());
             }

@@ -17,9 +17,17 @@ impl WorkflowSafeguard {
         self.context.registry.handled(WorkflowReviewRequested::NAME)
     }
 
-    pub fn requires_review(&self, graph: &WorkflowGraph) -> bool {
+    pub fn requires_review(&self, graph: &WorkflowGraph) -> Result<bool> {
         let requested = self.events.cause().is_some_and(|cause| cause.is::<BotTurnRequested>());
-        self.is_available() && (requested || graph.decisions().next().is_some())
+        let available = self.is_available();
+
+        if graph.runs_code() && !(available && requested) {
+            let reason = "A person has to review code before it runs. Save this workflow as a draft and \
+                ask an admin to activate it in the dashboard.";
+            return Err(WorkflowError::because(reason).into());
+        }
+
+        Ok(available && (requested || graph.decisions().next().is_some()))
     }
 
     pub fn maintenance(&self, delegated: bool) -> Maintenance {

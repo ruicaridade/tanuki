@@ -3,11 +3,12 @@ use sqlx::{query, query_as, query_scalar};
 use tanuki::prelude::*;
 
 use crate::models::{Message, Reaction};
-use crate::schema::{MemoryFilter, MemoryQuery, TranscriptRead, TranscriptRole};
+use crate::schema::{MemoryFilter, MemoryQuery, Speaker, TranscriptRead, TranscriptRole};
 
 pub struct MessageCreate {
     pub position: i32,
     pub role: TranscriptRole,
+    pub said_by: Option<Speaker>,
     pub text: String,
     pub message: Value,
     pub reply_to_request_id: Option<Uuid>,
@@ -28,9 +29,9 @@ pub struct Recorded {
 pub async fn create_message(db: &Db, transcript: &Transcript<'_>, message: MessageCreate) -> Result {
     let query = query!(
         "INSERT INTO memory_messages
-            (id, session_id, bot_id, memory_actor_id, conversation_key, position, role, text, message,
+            (id, session_id, bot_id, memory_actor_id, conversation_key, position, role, said_by, text, message,
             reply_to_request_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
         Uuid::now_v7(),
         transcript.session_id,
         transcript.bot_id,
@@ -38,6 +39,7 @@ pub async fn create_message(db: &Db, transcript: &Transcript<'_>, message: Messa
         transcript.conversation_key,
         message.position,
         message.role as _,
+        message.said_by as _,
         message.text,
         message.message,
         message.reply_to_request_id
@@ -110,7 +112,7 @@ pub async fn list_messages(
 ) -> Result<Vec<Message>> {
     let query = query_as!(
         Message,
-        r#"SELECT id, session_id, position, role AS "role: _", text, created_at
+        r#"SELECT id, session_id, position, role AS "role: _", said_by AS "said_by: _", text, created_at
         FROM memory_messages
         WHERE bot_id = $1 AND memory_actor_id = ANY($2) AND session_id = $3 AND position >= $4
         ORDER BY position LIMIT $5"#,
@@ -132,7 +134,7 @@ pub async fn list_recent_messages(
 ) -> Result<Vec<Message>> {
     let query = query_as!(
         Message,
-        r#"SELECT id, session_id, position, role AS "role: _", text, created_at
+        r#"SELECT id, session_id, position, role AS "role: _", said_by AS "said_by: _", text, created_at
         FROM memory_messages
         WHERE bot_id = $1 AND memory_actor_id = ANY($2) AND text <> ''
             AND ($3 = '' OR search @@ websearch_to_tsquery('english', $3))
@@ -158,7 +160,7 @@ pub async fn list_matches(
 ) -> Result<Vec<Message>> {
     let query = query_as!(
         Message,
-        r#"SELECT id, session_id, position, role AS "role: _", created_at,
+        r#"SELECT id, session_id, position, role AS "role: _", said_by AS "said_by: _", created_at,
             ts_headline(
                 'english', text, terms,
                 'MaxFragments=2, MaxWords=30, MinWords=12, FragmentDelimiter='' … '', StartSel=**, StopSel=**'
@@ -227,7 +229,7 @@ pub async fn list_snapshot_messages(
 ) -> Result<Vec<Message>> {
     let query = query_as!(
         Message,
-        r#"SELECT id, session_id, position, role AS "role: _", text, created_at
+        r#"SELECT id, session_id, position, role AS "role: _", said_by AS "said_by: _", text, created_at
         FROM memory_messages
         WHERE bot_id = $1 AND memory_actor_id = ANY($2)
             AND ($3::text IS NULL OR session_id = $3)

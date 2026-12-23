@@ -13,8 +13,7 @@ use crate::plugin::{
 use crate::schema::permission::ToolPermission;
 use crate::schema::skill::SkillScope;
 use crate::schema::subscription::SubscriptionTypeListItem;
-
-const CORE: &str = env!("CARGO_CRATE_NAME");
+use crate::tool::CORE;
 
 #[derive(Default)]
 pub struct PluginRegistry {
@@ -41,6 +40,10 @@ impl PluginRegistry {
     fn register(&mut self, plugin: Arc<dyn Plugin>) -> Result {
         let name = plugin.name().to_owned();
         let refuse = |reason: String| Err(PluginError::registration(reason).into());
+
+        if name == CORE {
+            return refuse(format!("the name {name:?} belongs to Core"));
+        }
 
         if self.find(&name).is_some() {
             return refuse(format!("a plugin named {name:?} is already registered"));
@@ -178,6 +181,13 @@ impl PluginRegistry {
 
     pub fn permissions(&self) -> impl Iterator<Item = &(String, ToolPermission)> {
         self.permissions.values()
+    }
+
+    pub fn approvals_path(&self, bot: &str) -> Option<String> {
+        self.plugins.iter().find_map(|plugin| {
+            let page = plugin.router_host()?.approvals_path(bot)?;
+            Some(format!("/plugins/{}/{page}", plugin.name()))
+        })
     }
 
     pub fn bot_tools(&self) -> &BTreeMap<&'static str, &'static str> {

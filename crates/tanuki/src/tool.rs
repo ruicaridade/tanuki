@@ -49,6 +49,7 @@ pub struct ToolSpec {
     pub scope: ToolScope,
     pub level: BotAccessLevel,
     pub external_write: bool,
+    pub confirm: bool,
     pub requires_workspace: bool,
     pub input_schema: Value,
     pub output_schema: fn() -> Value,
@@ -58,6 +59,7 @@ impl ToolSpec {
     pub fn permission(&self) -> ToolPermission {
         ToolPermission {
             external_write: self.external_write,
+            confirm: self.confirm,
             ..ToolPermission::new(self.name, self.description.clone()).level(self.level)
         }
     }
@@ -131,14 +133,12 @@ impl IntoOutput for ToolImage {
     }
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone)]
 pub struct Participants(Arc<Mutex<Vec<Option<Uuid>>>>);
 
 impl Participants {
-    pub fn new(user_ids: impl IntoIterator<Item = Option<Uuid>>) -> Self {
-        let participants = Self::default();
-        participants.join(user_ids);
-        participants
+    pub fn new(initiator: Option<Uuid>) -> Self {
+        Self(Arc::new(Mutex::new(vec![initiator])))
     }
 
     pub fn join(&self, user_ids: impl IntoIterator<Item = Option<Uuid>>) {

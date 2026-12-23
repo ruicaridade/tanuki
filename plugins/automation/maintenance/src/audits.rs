@@ -223,7 +223,7 @@ fn is_auditable(review: &On<dyn RecoveryEvent>, run: &RunInspected) -> bool {
 
     let judged = incident.original.as_ref().is_some_and(|graph| {
         let isolated = graph.agents().all(|agent| !agent.examples.is_empty());
-        graph.code_steps().next().is_none() && (run.comparison.is_some() || isolated)
+        !graph.runs_code() && (run.comparison.is_some() || isolated)
     });
 
     judged

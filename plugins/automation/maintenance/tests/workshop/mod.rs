@@ -8,8 +8,8 @@ use tanuki::axum::http::{Method, StatusCode};
 use tanuki::hooks::Owner;
 use tanuki::prelude::*;
 use tanuki::schema::identity::VerifiedIdentity;
-use tanuki::schema::workflow::WorkflowStepRun;
-use tanuki::services::Identities;
+use tanuki::schema::workflow::{CodeIsolation, WorkflowCodePolicy, WorkflowStepRun};
+use tanuki::services::{Commands, Identities};
 use tanuki::tool::{Participants, ToolOutput};
 use tanuki::turn::HarnessTurn;
 use tanuki_maintenance::Maintenance;
@@ -22,6 +22,8 @@ use tower::ServiceExt;
 const EMAIL_HEADER: &str = "x-email";
 const PATIENCE: Duration = Duration::from_secs(40);
 const PAUSE: Duration = Duration::from_millis(100);
+pub const CODE: WorkflowCodePolicy =
+    WorkflowCodePolicy { isolation: CodeIsolation::Local, network: true, timeout_seconds: 30 };
 
 #[event("bikes.capacity.measured", is(PersonalEvent), trigger_fields(free))]
 pub struct CapacityMeasured {
@@ -29,7 +31,7 @@ pub struct CapacityMeasured {
     pub free: u32,
 }
 
-#[plugin("bikes", roles(IdentitySource))]
+#[plugin("bikes", roles(IdentitySource, Sandbox))]
 #[derive(Default)]
 struct Bikes;
 
@@ -45,6 +47,17 @@ impl IdentitySource for Bikes {
             external_id: email.parse().unwrap(),
             email: email.parse().unwrap(),
         }))
+    }
+}
+
+#[async_trait]
+impl Sandbox for Bikes {
+    fn workflow_code(&self) -> Option<WorkflowCodePolicy> {
+        Some(CODE)
+    }
+
+    async fn workflow_workspace(&self, _: &Scope) -> Result<Box<dyn Commands>> {
+        panic!("these tests run no code")
     }
 }
 
@@ -132,7 +145,7 @@ impl Workshop {
         let scope = Scope::open(running.context.container.clone(), Some(turn.into_occurrence()));
         let context = ToolContext {
             initiator_user_id: Some(self.admin.id),
-            participants: Participants::new([Some(self.admin.id)]),
+            participants: Participants::new(Some(self.admin.id)),
             ..tool_context(&scope, &self.bot, "private")
         };
 

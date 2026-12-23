@@ -29,7 +29,8 @@ impl MemoryTool {
 
     #[tool(
         "Search transcripts by keyword or exact emoji name. Returns up to five recent reaction changes \
-        per message. Use read_conversation for surrounding context. Try fewer words if nothing matches."
+        per message, and said_by tells a person's words from a bot's. Use read_conversation for \
+        surrounding context. Try fewer words if nothing matches."
     )]
     async fn search_memory(
         &self,
@@ -41,6 +42,7 @@ impl MemoryTool {
 
     #[tool(
         "Read a stretch of one of your past conversations word for word, from a position onwards. \
+        Public conversations leave out what tools returned. \
         Positions start at 0; total says how many messages the conversation has."
     )]
     async fn read_conversation(

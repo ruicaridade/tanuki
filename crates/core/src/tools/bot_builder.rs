@@ -126,7 +126,9 @@ impl BotBuilderTool {
 
     #[tool(
         "Give someone access to a bot, by their work email. Only an owner of that bot can, and the \
-        email doesn't have to belong to anyone who has signed in to Tanuki yet."
+        email doesn't have to belong to anyone who has signed in to Tanuki yet. A person confirms each \
+        call in Tanuki before it happens.",
+        confirm
     )]
     async fn grant_access(
         &self,

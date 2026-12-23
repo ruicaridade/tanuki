@@ -4,16 +4,18 @@ use std::fmt::Display;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tanuki::axum::http::{Method, StatusCode};
 use tanuki::clock::{iso_format, utc_now};
 use tanuki::prelude::*;
 use tanuki::turn::HarnessTurn;
 use tanuki_maintenance::events::{
-    FailureDetected, RepairApplied, RepairVerified, RunCheckRequested, RunInspected, ScheduleCheckRequested,
+    ApprovalRequired, FailureDetected, RepairApplied, RepairVerified, RunCheckRequested, RunInspected,
+    ScheduleCheckRequested, WorkflowActivated,
 };
 use tanuki_schedules::events::{ScheduleTriggered, trigger_key};
 use tanuki_workflows::events::{NotificationDelivered, StepCompleted};
 
-use workshop::{CapacityMeasured, Workshop, read_id};
+use workshop::{CODE, CapacityMeasured, Workshop, read_id};
 
 const REQUEST: &str = "Notify LOW when fewer than three docks are free.";
 const FIXED: &str = "Only labels";
@@ -118,6 +120,44 @@ async fn a_broken_draft_is_repaired_before_it_goes_live_and_confirmed_by_its_nex
     let health = workshop.get("/plugins/maintenance/health").await;
     assert_eq!(read_id(&health[0]["workflow_id"]), workflow_id);
     assert_eq!((&health[0]["applied"], &health[0]["verified"]), (&json!(1), &json!(1)));
+    workshop.rehearsal.stop().await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn code_a_bot_wrote_runs_only_after_a_person_approves_it() {
+    let workshop = Workshop::open(work).await;
+    let plan = json!({
+        "title": "Bike report",
+        "event_type": ScheduleTriggered::NAME,
+        "activate": true,
+        "filter": { "conditions": [{ "field": "cron", "operator": "equals", "value": "0 8 * * *" }] },
+        "graph": { "steps": [
+            { "id": "trigger", "kind": "trigger", "text": "Morning" },
+            {
+                "id": "format",
+                "kind": "code",
+                "inputs": ["trigger"],
+                "source": "def main(inputs):\n    return inputs[0]",
+                "policy": CODE,
+            },
+            { "id": "notice", "kind": "output", "delivery": "notification", "inputs": ["format"] },
+        ] },
+    });
+    let draft = workshop.ask("Report every morning at 8.", "create_workflow", plan).await;
+    let draft_id = read_id(&draft["subscription"]["id"]);
+
+    let review = workshop.recovery(draft_id, |found| found["status"] == ApprovalRequired::NAME).await;
+    assert_eq!(review["proposal"]["graph"]["steps"][1]["kind"], "code");
+    let found = workshop.get("/plugins/workflows").await;
+    assert_eq!((&found[0]["draft"], found.as_array().unwrap().len()), (&json!(true), 1));
+
+    let approval = review["approval_id"].as_str().unwrap();
+    let path = format!("/plugins/maintenance/{draft_id}/recovery/{approval}/approve");
+    let (status, _) = workshop.send(Method::POST, &path, Value::Null).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    workshop.recovery(draft_id, |found| found["status"] == WorkflowActivated::NAME).await;
+    assert_eq!(workshop.get("/plugins/workflows").await[0]["draft"], false);
     workshop.rehearsal.stop().await;
 }
 

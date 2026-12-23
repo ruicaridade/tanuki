@@ -51,8 +51,8 @@ export const SystemSkills = () => {
         <div>
           <h2>Installed skills</h2>
           <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-            Enabled skills apply to all bots on their next turn. GitHub updates keep your choices and
-            leave new skills off.
+            Enabled skills apply to all bots on their next turn. Tanuki looks for updates every hour and
+            installs one only when you choose to. An update keeps your choices and leaves new skills off.
           </p>
         </div>
         {!library.packages.length && (

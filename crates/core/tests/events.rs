@@ -277,8 +277,18 @@ async fn a_failed_hook_waits_for_an_admin() {
 
     let accepted = if first.0 == StatusCode::ACCEPTED { first.1 } else { second.1 };
     settle(&running, &format!("{}:delivery.send", accepted["id"].as_str().unwrap())).await;
-    let released = archivable(&running).await;
-    assert!([root_id, request.id()].iter().all(|id| released.contains(id)));
+    let released = tokio::time::timeout(Duration::from_secs(20), async {
+        loop {
+            let released = archivable(&running).await;
+
+            if [root_id, request.id()].iter().all(|id| released.contains(id)) {
+                return;
+            }
+
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    });
+    released.await.expect("a hook still holds the settled events");
 
     let forgetting = scope(&running);
     running.log().forget(forgetting.db(), &[root_id, request.id()]).await.unwrap();
