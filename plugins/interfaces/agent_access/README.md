@@ -28,7 +28,8 @@ When a bot needs an approval, `read_reply` returns `awaiting_approval` and, if `
 
 ## What a token can do
 
-- It works only at this MCP address. It can't change bots, create tokens or approve a bot's actions.
+- It works only at this MCP address. An agent can't use it to call Tanuki's API, create tokens or approve a bot's actions.
+- An agent can ask a bot for anything you could ask in chat. If you can edit a bot, that includes changes the bot makes without an approval, such as to its own profile and skills.
 - A message counts as yours. The bot checks your access, and each request spends your quota.
 - Conversations are private to you.
 - It lasts from 1 to 365 days, and each person can have 20. Tanuki stores only a hash.

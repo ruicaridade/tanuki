@@ -31,8 +31,9 @@ export const AgentAccess = () => {
         </Button>
       </header>
       <p className="text-muted-foreground">
-        Let Claude Code or another MCP client send messages to your bots and read their replies. It can’t
-        edit a bot, and when a bot needs permission to do something, you still decide in Tanuki.
+        Let Claude Code or another MCP client send messages to your bots and read their replies. It can
+        ask a bot for anything you could ask in chat. When a bot needs your approval, you still give it
+        in Tanuki.
       </p>
       {query.error && <Notice error={query.error} retry={() => void query.refetch()} />}
       {!tokens.length && (
