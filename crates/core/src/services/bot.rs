@@ -1,0 +1,209 @@
+use tanuki::avatars;
+use tanuki::prelude::*;
+use tanuki::schema::bot::{BotCreate, BotPatch, BotProfilePatch, BotToolName};
+use tanuki::services::Bots;
+
+use crate::builtins::{BUILTIN_BOTS, BuiltinBot};
+use crate::queries::bot::{self as queries, BotDefinition};
+
+#[derive(Debug, thiserror::Error, Failure)]
+pub enum BotError {
+    #[error("no bot is named '{name}'")]
+    #[failure(status = NOT_FOUND, name = "BotNotFoundError")]
+    NotFound { name: String },
+    #[error("a bot named '{name}' already exists")]
+    #[failure(status = CONFLICT, name = "BotExistsError")]
+    Exists { name: String },
+    #[error("bot '{name}' is built in and can't be changed or deleted")]
+    #[failure(status = FORBIDDEN, name = "BuiltinBotError")]
+    Builtin { name: String },
+    #[error("'{name}' isn't one of the tools bots can use; list the tools first")]
+    #[failure(status = UNPROCESSABLE_ENTITY, name = "BotToolError")]
+    Tool { name: String },
+}
+
+pub fn require_custom(bot: &Bot) -> Result {
+    if bot.builtin {
+        return Err(BotError::Builtin { name: bot.name.clone() }.into());
+    }
+
+    Ok(())
+}
+
+#[derive(Service)]
+#[service(dyn Bots)]
+pub struct BotService {
+    db: Db,
+    events: EventSink,
+    context: Dep<Context>,
+}
+
+#[async_trait]
+impl Bots for BotService {
+    async fn sync_builtins(&self) -> Result {
+        for builtin in &BUILTIN_BOTS {
+            self.sync_builtin(builtin).await?;
+        }
+
+        Ok(())
+    }
+
+    async fn list(&self) -> Result<Vec<Bot>> {
+        queries::list_bots(&self.db).await
+    }
+
+    async fn get(&self, name: &str) -> Result<Bot> {
+        let found = queries::find_bot(&self.db, name).await?;
+        Ok(found.ok_or_else(|| BotError::NotFound { name: name.to_owned() })?)
+    }
+
+    async fn find(&self, bot_id: Uuid) -> Result<Option<Bot>> {
+        queries::find_bot_by_id(&self.db, bot_id).await
+    }
+
+    async fn create(&self, draft: BotCreate) -> Result<Bot> {
+        self.require_free_name(&draft.name).await?;
+
+        let models = &self.context.models;
+        let model_id = draft.model_id.map_or_else(|| models.default_model_id.clone(), String::from);
+        models.get(&model_id)?;
+        self.require_tools(&draft.tools)?;
+
+        let name = draft.name.into_inner();
+        let definition = BotDefinition {
+            display_name: draft.display_name.map_or_else(|| default_display_name(&name), String::from),
+            description: draft.description.into_inner(),
+            soul: draft.soul.into_inner(),
+            model_id,
+            tools: draft.tools.into_iter().map(String::from).collect(),
+            config: draft.config,
+            avatar: draft.avatar.unwrap_or_else(|| avatars::default_for(&name)),
+            name,
+        };
+        self.save_new(&definition, false).await
+    }
+
+    async fn update(&self, bot: &Bot, changes: BotPatch) -> Result<Bot> {
+        require_custom(bot)?;
+
+        if let Some(name) = changes.name.as_deref().filter(|name| *name != bot.name) {
+            self.require_free_name(name).await?;
+        }
+
+        if let Some(model_id) = changes.model_id.as_deref().filter(|model_id| *model_id != bot.model_id) {
+            self.context.models.get(model_id)?;
+        }
+
+        if let Some(tools) = &changes.tools {
+            self.require_tools(tools)?;
+        }
+
+        let held = definition(bot);
+        let definition = BotDefinition {
+            name: changes.name.map_or(held.name, String::from),
+            display_name: changes.display_name.map_or(held.display_name, String::from),
+            description: changes.description.map_or(held.description, String::from),
+            soul: changes.soul.map_or(held.soul, String::from),
+            model_id: changes.model_id.map_or(held.model_id, String::from),
+            tools: changes.tools.map_or(held.tools, |tools| tools.into_iter().map(String::from).collect()),
+            config: changes.config.unwrap_or(held.config),
+            avatar: changes.avatar.unwrap_or(held.avatar),
+        };
+        self.save(bot, &definition).await
+    }
+
+    async fn update_profile(&self, bot: &Bot, profile: BotProfilePatch) -> Result<Bot> {
+        self.update(bot, profile.into()).await
+    }
+
+    async fn delete(&self, bot: &Bot) -> Result {
+        require_custom(bot)?;
+        queries::delete_bot(&self.db, bot.id).await?;
+        self.events.emit(BotDeleted { bot_id: bot.id, name: bot.name.clone() }).await?;
+        Ok(())
+    }
+}
+
+impl BotService {
+    async fn sync_builtin(&self, builtin: &BuiltinBot) -> Result {
+        let models = &self.context.models;
+        let definition = builtin.definition(&models.default_model_id);
+
+        match queries::find_bot(&self.db, builtin.name).await? {
+            None => self.save_new(&definition, true).await.map(drop),
+            Some(bot) if models.entries().is_empty() || self::definition(&bot) == definition => Ok(()),
+            Some(bot) => self.save(&bot, &definition).await.map(drop),
+        }
+    }
+
+    async fn save_new(&self, definition: &BotDefinition, builtin: bool) -> Result<Bot> {
+        let bot = queries::create_bot(&self.db, definition, builtin).await?;
+        self.events.emit(BotCreated { bot_id: bot.id, name: bot.name.clone() }).await?;
+        self.announce_avatar(&bot).await?;
+        Ok(bot)
+    }
+
+    async fn save(&self, bot: &Bot, definition: &BotDefinition) -> Result<Bot> {
+        let updated = queries::update_bot(&self.db, bot.id, definition).await?;
+        self.events.emit(BotUpdated { bot_id: updated.id, name: updated.name.clone() }).await?;
+
+        if updated.avatar != bot.avatar {
+            self.announce_avatar(&updated).await?;
+        }
+
+        Ok(updated)
+    }
+
+    async fn announce_avatar(&self, bot: &Bot) -> Result {
+        let changed =
+            BotAvatarChanged { bot_id: bot.id, name: bot.name.clone(), avatar: bot.avatar.0.clone() };
+        self.events.emit(changed).await?;
+        Ok(())
+    }
+
+    async fn require_free_name(&self, name: &str) -> Result {
+        if BuiltinBot::named(name).is_some() || queries::exists_bot(&self.db, name).await? {
+            return Err(BotError::Exists { name: name.to_owned() }.into());
+        }
+
+        Ok(())
+    }
+
+    fn require_tools(&self, tools: &[BotToolName]) -> Result {
+        let offered = self.context.registry.bot_tools();
+
+        match tools.iter().find(|tool| !offered.contains_key(tool.as_str())) {
+            Some(unknown) => Err(BotError::Tool { name: unknown.to_string() }.into()),
+            None => Ok(()),
+        }
+    }
+}
+
+fn definition(bot: &Bot) -> BotDefinition {
+    BotDefinition {
+        name: bot.name.clone(),
+        display_name: bot.display_name.clone(),
+        description: bot.description.clone(),
+        soul: bot.soul.clone(),
+        model_id: bot.model_id.clone(),
+        tools: bot.tools.0.clone(),
+        config: bot.config.0.clone(),
+        avatar: bot.avatar.0.clone(),
+    }
+}
+
+fn default_display_name(name: &str) -> String {
+    let mut starts_word = true;
+
+    name.chars()
+        .map(|letter| {
+            let shown = match letter {
+                '_' => ' ',
+                _ if starts_word => letter.to_ascii_uppercase(),
+                _ => letter,
+            };
+            starts_word = !letter.is_ascii_lowercase();
+            shown
+        })
+        .collect()
+}

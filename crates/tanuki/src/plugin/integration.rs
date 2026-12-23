@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use garde::Validate;
 use schemars::JsonSchema;
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
@@ -62,8 +63,8 @@ impl<T: Integration + ?Sized> ActiveConnection<T> {
 #[async_trait]
 pub trait Integration: Plugin {
     type Credential: Fields;
-    type Settings: Fields;
-    type BotSettings: Fields;
+    type Settings: Fields + Serialize;
+    type BotSettings: Fields + Serialize;
 
     const CHECKABLE: bool = false;
 
@@ -95,9 +96,9 @@ pub trait ConnectedPlugin: Send + Sync {
 
     fn validate_credential(&self, credential: &JsonObject) -> Result;
 
-    fn validate_settings(&self, settings: &JsonObject) -> Result;
+    fn read_settings(&self, settings: &JsonObject) -> Result<JsonObject>;
 
-    fn validate_bot_settings(&self, settings: &JsonObject) -> Result;
+    fn read_bot_settings(&self, settings: &JsonObject) -> Result<JsonObject>;
 
     async fn check(&self, credential: JsonObject, settings: JsonObject) -> Result;
 
@@ -134,12 +135,12 @@ impl<T: Integration> ConnectedPlugin for T {
         parse::<T::Credential>(credential.clone().into()).map(drop)
     }
 
-    fn validate_settings(&self, settings: &JsonObject) -> Result {
-        parse::<T::Settings>(settings.clone().into()).map(drop)
+    fn read_settings(&self, settings: &JsonObject) -> Result<JsonObject> {
+        complete::<T::Settings>(settings)
     }
 
-    fn validate_bot_settings(&self, settings: &JsonObject) -> Result {
-        parse::<T::BotSettings>(settings.clone().into()).map(drop)
+    fn read_bot_settings(&self, settings: &JsonObject) -> Result<JsonObject> {
+        complete::<T::BotSettings>(settings)
     }
 
     async fn check(&self, credential: JsonObject, settings: JsonObject) -> Result {
@@ -154,6 +155,11 @@ impl<T: Integration> ConnectedPlugin for T {
     ) -> Result<PluginTurn> {
         self.integrate(scope, context, ActiveConnection::read(connection)?).await
     }
+}
+
+fn complete<T: Fields + Serialize>(settings: &JsonObject) -> Result<JsonObject> {
+    let parsed: T = parse(settings.clone().into())?;
+    Ok(serde_json::from_value(serde_json::to_value(parsed)?)?)
 }
 
 #[async_trait]
