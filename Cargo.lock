@@ -6087,6 +6087,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-acp"
+version = "0.1.0"
+dependencies = [
+ "envy",
+ "reqwest",
+ "rmcp",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "tanuki-activity"
 version = "0.1.0"
 dependencies = [

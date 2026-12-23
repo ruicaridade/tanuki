@@ -19,7 +19,7 @@ The dashboard's pages are built with Node.js before Cargo embeds them, so a Git 
 
 `plugin` registers a plugin, `skills` adds a folder of skills for every bot and `migrate` brings the database up to date instead of starting the server. The [plugin guide](../../plugins/README.md) shows how to write a plugin and set up its crate. Register [third-party MCP integrations](../../plugins/README.md#third-party-mcp-integrations) through `TANUKI_MCP_SERVERS` and grant each bot the tools it needs.
 
-Each [release](https://github.com/ruicaridade/tanuki/releases) has the `tanuki` and `tanuki-worker` binaries for Linux x64. Check a download against its checksum and the record of the workflow that built it:
+Each [release](https://github.com/ruicaridade/tanuki/releases) has the `tanuki`, `tanuki-worker` and [`tanuki-acp`](../acp/README.md) binaries for Linux x64. Check a download against its checksum and the record of the workflow that built it:
 
 ```sh
 sha256sum --check SHA256SUMS

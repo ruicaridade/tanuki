@@ -14,6 +14,8 @@ Add `agent_access` to `TANUKI_PLUGINS` to let Claude Code, T3 Code or another MC
 
 3. Ask the agent to message a bot, as in "ask geppetto which bots I have".
 
+To chat with your bots as threads in T3 Code or another editor, use [`tanuki-acp`](../../../crates/acp/README.md).
+
 For any other client, add a Streamable HTTP server with that address and `Authorization` header. A proxy in front of Tanuki has to let `/plugins/agent_access/mcp` through without its own sign-in. Use HTTPS outside loopback.
 
 ## Tools
