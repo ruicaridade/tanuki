@@ -25,6 +25,8 @@ export default {
 
 Export a React component from `Reports.tsx` as the default. It receives the workspace and the optional `item` and `action` segments of `#/reports/<item>/<action>`. Use a unique page key. The shell supplies navigation, quick search and layout.
 
+A plugin that connects bots to a chat service exports a `channel` with a title, description, icon and component instead of a page. The **Channels** page shows one section for each, as [Telegram](../../integrations/telegram/dashboard/index.tsx) does.
+
 See [DashboardExtension](web/src/extensions/types.ts) for bot tabs, actions, header controls, commands and connection forms. [Workflows](../../automation/workflows/dashboard/extensions.ts) demonstrates how a feature can define its own extension points. [Google Drive](../../integrations/google_drive/dashboard/index.tsx) contributes a trigger editor and connection controls.
 
 Run `make dashboard` after adding frontend code, or `make build` for a release binary with the compiled UI inside. A plugin maintained separately builds its pages with [the SDK](web/sdk/README.md) and embeds them in its own crate. Only bundle trusted code. The shell filters contributions using the registered plugins and current user. Enforce permissions on every API route.

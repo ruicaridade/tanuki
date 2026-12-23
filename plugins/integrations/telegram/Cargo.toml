@@ -1,0 +1,32 @@
+[package]
+name = "tanuki-telegram"
+description = "Lets people talk to a bot in Telegram"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+base64.workspace = true
+chrono.workspace = true
+garde.workspace = true
+hex.workspace = true
+include_dir.workspace = true
+rand.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+schemars.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sqlx.workspace = true
+subtle.workspace = true
+tanuki.workspace = true
+thiserror.workspace = true
+url.workspace = true
+utoipa.workspace = true

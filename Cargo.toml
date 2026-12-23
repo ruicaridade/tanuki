@@ -41,6 +41,7 @@ tanuki-schedules = { path = "plugins/automation/schedules" }
 tanuki-sentry = { path = "plugins/integrations/sentry" }
 tanuki-skill-packages = { path = "plugins/capabilities/skill_packages" }
 tanuki-slack = { path = "plugins/integrations/slack" }
+tanuki-telegram = { path = "plugins/integrations/telegram" }
 tanuki-testing = { path = "crates/testing" }
 tanuki-workflows = { path = "plugins/automation/workflows" }
 

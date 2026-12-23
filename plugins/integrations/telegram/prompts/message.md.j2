@@ -1,0 +1,18 @@
+{% macro quote(text) %}
+{% for line in text | lines %}
+> {{ line }}
+{% endfor %}
+{% endmacro %}
+{% if quoted %}
+The new message answers this one from {{ quoted.author }}, for information only:
+
+{{ quote(quoted.text) }}
+
+{% endif %}
+New message from {{ sender_name }}{{ "" if direct else " in the group " ~ chat_title }}:
+
+{{ quote(text) }}
+{%- if attachments %}
+
+Attached, but not readable for you: {{ attachments | join(", ") }}
+{% endif %}

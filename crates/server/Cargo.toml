@@ -36,6 +36,7 @@ default = [
     "sentry",
     "skill-packages",
     "slack",
+    "telegram",
     "workflows",
 ]
 activity = ["dep:tanuki-activity"]
@@ -59,6 +60,7 @@ schedules = ["dep:tanuki-schedules"]
 sentry = ["dep:tanuki-sentry"]
 skill-packages = ["dep:tanuki-skill-packages"]
 slack = ["dep:tanuki-slack"]
+telegram = ["dep:tanuki-telegram"]
 workflows = ["dep:tanuki-workflows"]
 
 [dependencies]
@@ -85,6 +87,7 @@ tanuki-schedules = { workspace = true, optional = true }
 tanuki-sentry = { workspace = true, optional = true }
 tanuki-skill-packages = { workspace = true, optional = true }
 tanuki-slack = { workspace = true, optional = true }
+tanuki-telegram = { workspace = true, optional = true }
 tanuki-workflows = { workspace = true, optional = true }
 tanuki.workspace = true
 tokio.workspace = true

@@ -26,6 +26,12 @@ export type SettingsProps = {
   saving: boolean
   updateSettings: (next: Values) => void
 }
+export type Channel = {
+  title: string
+  description: string
+  icon: LucideIcon
+  component: ComponentType
+}
 export type ConnectionProps = { workspace: Workspace; connection: Connection }
 type BotProps = { bot: Bot; workspace: Workspace }
 export interface SlotMap {
@@ -56,6 +62,7 @@ export interface DashboardExtension {
   }
   visible?: (workspace: Workspace) => boolean
   pages?: Page[]
+  channel?: Channel
   commands?: (workspace: Workspace) => { group: string; items: Command[] }[]
   botTab?: { title: string; component: ComponentType<BotProps>; visible?: (bot: Bot) => boolean }
   connection?: {

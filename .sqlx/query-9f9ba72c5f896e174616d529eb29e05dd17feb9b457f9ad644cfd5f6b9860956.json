@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO telegram_links (user_id, digest, expires_at) VALUES ($1, $2, $3)\n        ON CONFLICT (user_id) DO UPDATE SET digest = $2, expires_at = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9f9ba72c5f896e174616d529eb29e05dd17feb9b457f9ad644cfd5f6b9860956"
+}

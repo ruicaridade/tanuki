@@ -56,7 +56,8 @@ const load = async (item: Extension) => {
               typeof page.key !== 'string' ||
               !/^[\w-]+$/.test(page.key) ||
               typeof page.title !== 'string',
-          )))
+          ))) ||
+      (extension.channel && (!extension.channel.component || !extension.channel.icon))
     ) {
       throw new Error('Invalid dashboard extension')
     }

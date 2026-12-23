@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO telegram_accounts (telegram_id, user_id, name, linked_at) VALUES ($1, $2, $3, $4)\n        ON CONFLICT (telegram_id) DO UPDATE SET user_id = $2, name = $3, linked_at = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a98b75d865cb01e8a8516222e3e3fee3f4d59c798f44e60ab0a295e20bd12345"
+}
