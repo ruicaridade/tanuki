@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use tanuki::avatars;
@@ -26,6 +28,17 @@ impl DashboardService {
             Some(format!("/plugins/{}{path}", plugin.name()))
         });
         SignInDetail { sign_in_path }
+    }
+
+    pub async fn sign_in_origins(&self, scope: &Scope) -> Result<BTreeSet<String>> {
+        let mut origins = BTreeSet::new();
+
+        for source in self.context.registry.identity_sources() {
+            let addresses = source.browser_addresses(scope).await?;
+            origins.extend(addresses.iter().map(|address| address.origin().ascii_serialization()));
+        }
+
+        Ok(origins)
     }
 
     pub async fn workspace(&self, user: &User, logout_path: Option<String>) -> Result<WorkspaceDetail> {

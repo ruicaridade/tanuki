@@ -4,6 +4,7 @@ mod schema;
 mod settings;
 mod verifier;
 
+use reqwest::Url;
 use tanuki::axum::http::request::Parts;
 use tanuki::http::{OpenApiRouter, header};
 use tanuki::prelude::*;
@@ -32,6 +33,10 @@ impl Plugin for Oidc {
 impl IdentitySource for Oidc {
     fn browser_sign_in(&self) -> Option<&'static str> {
         Some(routes::BROWSER)
+    }
+
+    async fn browser_addresses(&self, scope: &Scope) -> Result<Vec<Url>> {
+        Ok(scope.get::<OidcVerifier>().await?.browser_addresses().await)
     }
 
     async fn identify(&self, scope: &Scope, request: &Parts) -> Result<Option<VerifiedIdentity>> {

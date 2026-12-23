@@ -8,6 +8,8 @@ pub struct Discovery {
     pub issuer: String,
     pub jwks_uri: String,
     #[serde(default)]
+    pub token_endpoint: Option<String>,
+    #[serde(default)]
     pub userinfo_endpoint: Option<String>,
 }
 

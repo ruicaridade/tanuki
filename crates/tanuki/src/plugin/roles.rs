@@ -5,6 +5,7 @@ use axum::extract::Request;
 use axum::http::request::Parts;
 use axum::response::Response;
 use secrecy::SecretString;
+use url::Url;
 
 use crate::error::Result;
 use crate::event::Occurrence;
@@ -116,6 +117,10 @@ pub trait RouterHost: Send + Sync {
 pub trait IdentitySource: Send + Sync {
     fn browser_sign_in(&self) -> Option<&'static str> {
         None
+    }
+
+    async fn browser_addresses(&self, _scope: &Scope) -> Result<Vec<Url>> {
+        Ok(Vec::new())
     }
 
     async fn identify(&self, scope: &Scope, request: &Parts) -> Result<Option<VerifiedIdentity>>;
