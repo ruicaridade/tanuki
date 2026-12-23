@@ -75,7 +75,13 @@ pub async fn find_thread_for_update(
     bot_id: Uuid,
     thread_id: Uuid,
 ) -> Result<Option<ChatThread>> {
-    query!("SELECT id FROM chat_threads WHERE id = $1 FOR UPDATE", thread_id).fetch_optional(db).await?;
+    let own = query!(
+        "SELECT id FROM chat_threads WHERE user_id = $1 AND bot_id = $2 AND id = $3 FOR UPDATE",
+        user_id,
+        bot_id,
+        thread_id
+    );
+    own.fetch_optional(db).await?;
     find_thread(db, user_id, bot_id, thread_id).await
 }
 

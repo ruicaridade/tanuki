@@ -221,7 +221,7 @@ impl Board {
 
         self.workers.retain(|identifier, worker| {
             now - worker.seen <= FORGET_AFTER
-                || worker.state != WorkerState::Ready
+                || worker.state == WorkerState::Revoked
                 || leases.values().any(|lease| lease.is_held_by(*identifier))
         });
     }
