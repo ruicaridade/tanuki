@@ -1,0 +1,31 @@
+[graph]
+all-features = true
+
+[advisories]
+ignore = [
+  { id = "RUSTSEC-2026-0459", reason = "Memory opens SQLite databases only in memory, so there is no file to craft. sqlx-sqlite still holds libsqlite3-sys below 0.38." },
+  { id = "RUSTSEC-2026-0543", reason = "chrono has no known vulnerability. sqlx, rmcp and other dependencies need it." },
+  { id = "RUSTSEC-2026-0555", reason = "chrono-tz has no known vulnerability. Schedules use it with croner, which needs chrono." },
+]
+
+[licenses]
+private = { ignore = true }
+allow = [
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-2-Clause",
+  "BSD-3-Clause",
+  "BSL-1.0",
+  "CC0-1.0",
+  "CDLA-Permissive-2.0",
+  "ISC",
+  "MIT",
+  "MIT-0",
+  "MPL-2.0",
+  "Unicode-3.0",
+  "Zlib",
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
