@@ -10,6 +10,7 @@ use crate::schema::mcp::{McpDeployment, McpGrant};
 #[derive(Clone, Deserialize, Validate)]
 #[garde(allow_unvalidated)]
 pub struct Settings {
+    #[serde(deserialize_with = "postgres_url")]
     pub database_url: String,
     #[serde(default, deserialize_with = "json")]
     #[garde(dive)]
@@ -85,23 +86,20 @@ where
     T: DeserializeOwned + Validate<Context = ()>,
 {
     let _ = dotenvy::dotenv();
-    let settings: T = envy::prefixed(prefix)
-        .from_env()
-        .map_err(|error| Error::from(Unexpected::new(error)))?;
-    settings
-        .validate()
-        .map_err(|report| Error::from(Unexpected::new(report)))?;
+    let settings: T =
+        envy::prefixed(prefix).from_env().map_err(|error| Error::from(Unexpected::new(error)))?;
+    settings.validate().map_err(|report| Error::from(Unexpected::new(report)))?;
     Ok(settings)
+}
+
+fn postgres_url<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<String, D::Error> {
+    let url = String::deserialize(deserializer)?;
+    Ok(url.replacen("postgresql+asyncpg://", "postgresql://", 1))
 }
 
 pub fn names<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<String>, D::Error> {
     let text = String::deserialize(deserializer)?;
-    Ok(text
-        .split(',')
-        .map(str::trim)
-        .filter(|name| !name.is_empty())
-        .map(str::to_owned)
-        .collect())
+    Ok(text.split(',').map(str::trim).filter(|name| !name.is_empty()).map(str::to_owned).collect())
 }
 
 pub fn json<'de, D, T>(deserializer: D) -> std::result::Result<T, D::Error>

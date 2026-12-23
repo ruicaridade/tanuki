@@ -61,10 +61,7 @@ macro_rules! __deliver_through_destination {
                 _title: &str,
             ) -> $crate::Result<bool> {
                 use $crate::plugin::WorkflowDestination;
-                Ok(self
-                    .plan_delivery(scope, bot, target, "Validate destination", None)
-                    .await?
-                    .is_some())
+                Ok(self.plan_delivery(scope, bot, target, "Validate destination", None).await?.is_some())
             }
 
             async fn plan_action(
@@ -76,8 +73,7 @@ macro_rules! __deliver_through_destination {
                 source: Option<&$crate::event::Occurrence>,
             ) -> $crate::Result<Option<$crate::event::Occurrence>> {
                 use $crate::plugin::WorkflowDestination;
-                self.plan_delivery(scope, bot, target, &invocation.text(false)?, source)
-                    .await
+                self.plan_delivery(scope, bot, target, &invocation.text(false)?, source).await
             }
         }
     };
@@ -101,11 +97,7 @@ macro_rules! __deliver_through_integration {
                     title: title.to_owned(),
                     source_id: None,
                 };
-                Ok(
-                    $crate::plugin::integration::plan(self, scope, bot, delivery)
-                        .await?
-                        .is_some(),
-                )
+                Ok($crate::plugin::integration::plan(self, scope, bot, delivery).await?.is_some())
             }
 
             async fn plan_action(

@@ -33,22 +33,14 @@ impl Journal {
         let mut state = State::default();
 
         for saved in checkpoint::list_checkpoints(&db, request_id).await? {
-            let result = saved
-                .result
-                .ok_or_else(|| HookError::Uncertain(saved.step.clone()))?;
+            let result = saved.result.ok_or_else(|| HookError::Uncertain(saved.step.clone()))?;
             state.recorded.insert(saved.step, result);
         }
 
         state.steps.extend(state.recorded.keys().cloned());
-        state
-            .steps
-            .extend(checkpoint::list_approval_steps(&db, request_id).await?);
+        state.steps.extend(checkpoint::list_approval_steps(&db, request_id).await?);
 
-        Ok(Self {
-            db,
-            request_id,
-            state: Mutex::new(state),
-        })
+        Ok(Self { db, request_id, state: Mutex::new(state) })
     }
 
     pub fn db(&self) -> &Db {
@@ -69,27 +61,17 @@ impl Journal {
 
     pub fn resume(&self, position: usize) {
         let mut state = self.state();
-        let mut ordered: Vec<_> = state
-            .steps
-            .iter()
-            .map(|step| (index_of(step), step.clone()))
-            .collect();
+        let mut ordered: Vec<_> = state.steps.iter().map(|step| (index_of(step), step.clone())).collect();
         ordered.sort();
 
         state.position = ordered.last().map_or(position, |(last, _)| position.max(*last));
-        state.pending = ordered
-            .into_iter()
-            .filter(|(index, _)| *index > position)
-            .map(|(_, step)| step)
-            .collect();
+        state.pending =
+            ordered.into_iter().filter(|(index, _)| *index > position).map(|(_, step)| step).collect();
     }
 
     pub fn mark(&self) -> JournalMark {
         let state = self.state();
-        JournalMark {
-            position: state.position,
-            pending: state.pending.clone(),
-        }
+        JournalMark { position: state.position, pending: state.pending.clone() }
     }
 
     pub fn rewind(&self, mark: JournalMark) {
@@ -163,7 +145,5 @@ impl State {
 }
 
 fn index_of(step: &str) -> usize {
-    step.split_once(':')
-        .and_then(|(index, _)| index.parse().ok())
-        .unwrap_or_default()
+    step.split_once(':').and_then(|(index, _)| index.parse().ok()).unwrap_or_default()
 }

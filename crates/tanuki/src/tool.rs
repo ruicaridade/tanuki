@@ -169,8 +169,6 @@ impl ToolContext {
     }
 
     pub fn speaker_user_id(&self) -> Option<Uuid> {
-        (self.participants.all() == [self.initiator_user_id])
-            .then_some(self.initiator_user_id)
-            .flatten()
+        (self.participants.all() == [self.initiator_user_id]).then_some(self.initiator_user_id).flatten()
     }
 }

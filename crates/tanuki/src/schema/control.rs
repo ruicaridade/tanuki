@@ -47,18 +47,12 @@ fn positive(limit: &Option<Decimal>, (): &()) -> garde::Result {
 fn unique(grants: &[PluginGrant], (): &()) -> garde::Result {
     let tools: BTreeSet<_> = grants.iter().map(|grant| (&grant.plugin, &grant.tool)).collect();
 
-    if tools.len() == grants.len() {
-        Ok(())
-    } else {
-        Err(garde::Error::new("Duplicate plugin tool grant"))
-    }
+    if tools.len() == grants.len() { Ok(()) } else { Err(garde::Error::new("Duplicate plugin tool grant")) }
 }
 
 impl ControlUpdate {
     pub fn grant(&self, plugin: &str, tool: &str) -> Option<&PluginGrant> {
-        self.tool_grants
-            .iter()
-            .find(|grant| &*grant.plugin == plugin && &*grant.tool == tool)
+        self.tool_grants.iter().find(|grant| &*grant.plugin == plugin && &*grant.tool == tool)
     }
 
     pub fn decision(

@@ -56,11 +56,7 @@ pub struct Schedule {
 
 impl Schedule {
     pub fn new(name: impl Into<String>, cron: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            cron: cron.into(),
-            timezone: None,
-        }
+        Self { name: name.into(), cron: cron.into(), timezone: None }
     }
 
     pub fn in_timezone(mut self, timezone: impl Into<String>) -> Self {
@@ -84,9 +80,7 @@ impl HookContext {
     }
 
     pub fn checkpoints(&self) -> Result<&Arc<Journal>> {
-        self.journal
-            .as_ref()
-            .ok_or_else(|| HookError::NotCheckpointed.into())
+        self.journal.as_ref().ok_or_else(|| HookError::NotCheckpointed.into())
     }
 }
 
@@ -175,8 +169,7 @@ impl Hook {
     }
 
     pub fn matches(&self, event: &Occurrence) -> bool {
-        self.event
-            .is_some_and(|wanted| event.kind().facets.iter().any(|facet| (facet.id)() == wanted))
+        self.event.is_some_and(|wanted| event.kind().facets.iter().any(|facet| (facet.id)() == wanted))
             && self.tests.iter().all(|test| test(event))
     }
 
@@ -209,9 +202,7 @@ pub struct HookBuilder<T: ?Sized> {
 
 impl<T: ?Sized + Send + Sync + 'static> HookBuilder<T> {
     pub fn when(mut self, test: impl Fn(&On<T>) -> bool + Send + Sync + 'static) -> Self {
-        self.hook.tests.push(Arc::new(move |event| {
-            event.on::<T>().is_some_and(|event| test(&event))
-        }));
+        self.hook.tests.push(Arc::new(move |event| event.on::<T>().is_some_and(|event| test(&event))));
         self
     }
 
@@ -221,9 +212,7 @@ impl<T: ?Sized + Send + Sync + 'static> HookBuilder<T> {
     }
 
     pub fn priority(mut self, rank: impl Fn(&On<T>) -> Option<u32> + Send + Sync + 'static) -> Self {
-        self.hook.priority = Some(Arc::new(move |event| {
-            event.on::<T>().and_then(|event| rank(&event))
-        }));
+        self.hook.priority = Some(Arc::new(move |event| event.on::<T>().and_then(|event| rank(&event))));
         self
     }
 
@@ -259,10 +248,8 @@ impl<T: ?Sized + Send + Sync + 'static> HookBuilder<T> {
         self.hook.run = Arc::new(move |event, scope| match event.on::<T>() {
             Some(event) => Box::pin(run(event, scope)),
             None => Box::pin(async move {
-                Err(
-                    HookError::Registration(format!("{} isn't the event this hook takes", event.name()))
-                        .into(),
-                )
+                Err(HookError::Registration(format!("{} isn't the event this hook takes", event.name()))
+                    .into())
             }),
         });
         self.hook

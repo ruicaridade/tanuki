@@ -25,9 +25,7 @@ pub struct SecretSeal {
 impl SecretSeal {
     pub fn new(key: Option<&SecretString>) -> Self {
         let derive = |key: &SecretString| BASE64_URL_SAFE.encode(Sha256::digest(key.expose_secret()));
-        Self {
-            fernet: key.and_then(|key| Fernet::new(&derive(key))),
-        }
+        Self { fernet: key.and_then(|key| Fernet::new(&derive(key))) }
     }
 
     pub fn available(&self) -> bool {

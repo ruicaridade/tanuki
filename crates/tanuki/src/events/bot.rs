@@ -70,12 +70,7 @@ pub struct BotDeleted {
     pub name: String,
 }
 
-#[event(
-    "bot.access.granted",
-    is(BotEvent),
-    trigger_fields(level, previous_level),
-    activity
-)]
+#[event("bot.access.granted", is(BotEvent), trigger_fields(level, previous_level), activity)]
 pub struct BotAccessGranted {
     pub bot_id: Uuid,
     pub user_id: Uuid,
@@ -94,12 +89,7 @@ pub struct BotAccessRevoked {
     pub revoked_by: Option<Uuid>,
 }
 
-#[event(
-    "bot.subscription.created",
-    is(BotEvent),
-    trigger_fields(event_type),
-    activity
-)]
+#[event("bot.subscription.created", is(BotEvent), trigger_fields(event_type), activity)]
 pub struct BotSubscriptionCreated {
     pub bot_id: Uuid,
     pub subscription_id: Uuid,
@@ -108,12 +98,7 @@ pub struct BotSubscriptionCreated {
     pub created_by_user_id: Option<Uuid>,
 }
 
-#[event(
-    "bot.subscription.deleted",
-    is(BotEvent),
-    trigger_fields(event_type),
-    activity
-)]
+#[event("bot.subscription.deleted", is(BotEvent), trigger_fields(event_type), activity)]
 pub struct BotSubscriptionDeleted {
     pub bot_id: Uuid,
     pub subscription_id: Uuid,
@@ -170,10 +155,7 @@ pub struct Turn {
 
 impl Turn {
     fn spoken_by(&self, user_id: Option<Uuid>) -> Self {
-        Self {
-            initiator_user_id: user_id,
-            ..self.clone()
-        }
+        Self { initiator_user_id: user_id, ..self.clone() }
     }
 }
 
@@ -195,13 +177,7 @@ macro_rules! turn_events {
     };
 }
 
-turn_events!(
-    BotTurnRequested,
-    BotTurnCompleted,
-    BotTurnSkipped,
-    BotTurnFailed,
-    BotReplyFailed
-);
+turn_events!(BotTurnRequested, BotTurnCompleted, BotTurnSkipped, BotTurnFailed, BotReplyFailed);
 
 #[event(
     "bot.turn.requested",
@@ -274,13 +250,9 @@ impl On<BotTurnRequested> {
         speaker: Option<Uuid>,
         usage: Option<TurnUsage>,
     ) -> Draft<BotTurnFailed> {
-        BotTurnFailed {
-            turn: self.turn.spoken_by(speaker),
-            usage,
-            reason: reason.into(),
-        }
-        .keyed(format!("{}:{}", BotTurnFailed::NAME, self.id()))
-        .caused_by(self.envelope())
+        BotTurnFailed { turn: self.turn.spoken_by(speaker), usage, reason: reason.into() }
+            .keyed(format!("{}:{}", BotTurnFailed::NAME, self.id()))
+            .caused_by(self.envelope())
     }
 }
 
@@ -317,12 +289,7 @@ pub struct BotTurnSkipped {
     pub owner_emails: Vec<String>,
 }
 
-#[event(
-    "bot.turn.failed",
-    is(BotEvent, TurnEvent),
-    trigger_fields(origin_plugin, delivery),
-    activity
-)]
+#[event("bot.turn.failed", is(BotEvent, TurnEvent), trigger_fields(origin_plugin, delivery), activity)]
 pub struct BotTurnFailed {
     #[serde(flatten)]
     pub turn: Turn,
@@ -331,12 +298,7 @@ pub struct BotTurnFailed {
     pub reason: String,
 }
 
-#[event(
-    "bot.reply.failed",
-    is(BotEvent, TurnEvent),
-    trigger_fields(origin_plugin, uncertain),
-    activity
-)]
+#[event("bot.reply.failed", is(BotEvent, TurnEvent), trigger_fields(origin_plugin, uncertain), activity)]
 pub struct BotReplyFailed {
     #[serde(flatten)]
     pub turn: Turn,

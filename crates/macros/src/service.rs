@@ -8,10 +8,7 @@ use crate::syntax::{find_wrapped, parameters};
 pub fn expand_provider(item: ItemFn) -> syn::Result<TokenStream> {
     let ident = &item.sig.ident;
     let ReturnType::Type(_, returned) = &item.sig.output else {
-        return Err(syn::Error::new_spanned(
-            &item.sig,
-            "a provider returns Result<Arc<T>>",
-        ));
+        return Err(syn::Error::new_spanned(&item.sig, "a provider returns Result<Arc<T>>"));
     };
     let output = find_wrapped(returned, "Arc")
         .ok_or_else(|| syn::Error::new_spanned(returned, "a provider returns Result<Arc<T>>"))?;
@@ -40,11 +37,7 @@ pub fn expand_service(item: DeriveInput) -> syn::Result<TokenStream> {
     let ident = &item.ident;
     let mut capabilities: Vec<Type> = Vec::new();
 
-    for attribute in item
-        .attrs
-        .iter()
-        .filter(|attribute| attribute.path().is_ident("service"))
-    {
+    for attribute in item.attrs.iter().filter(|attribute| attribute.path().is_ident("service")) {
         capabilities.extend(attribute.parse_args_with(Punctuated::<Type, Token![,]>::parse_terminated)?);
     }
 
@@ -52,17 +45,12 @@ pub fn expand_service(item: DeriveInput) -> syn::Result<TokenStream> {
         return Err(syn::Error::new_spanned(ident, "a service is a struct"));
     };
     let (names, types): (Vec<_>, Vec<_>) = match &data.fields {
-        Fields::Named(fields) => fields
-            .named
-            .iter()
-            .map(|field| (field.ident.clone(), field.ty.clone()))
-            .unzip(),
+        Fields::Named(fields) => {
+            fields.named.iter().map(|field| (field.ident.clone(), field.ty.clone())).unzip()
+        }
         Fields::Unit => (Vec::new(), Vec::new()),
         Fields::Unnamed(fields) => {
-            return Err(syn::Error::new_spanned(
-                fields,
-                "a service names its dependencies",
-            ));
+            return Err(syn::Error::new_spanned(fields, "a service names its dependencies"));
         }
     };
 

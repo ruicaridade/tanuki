@@ -94,13 +94,9 @@ impl IntoResponse for Error {
         };
 
         let mut response = match self.find::<Invalid>() {
-            Some(invalid) => (
-                status,
-                Json(InvalidDetail {
-                    detail: invalid.problems.clone(),
-                }),
-            )
-                .into_response(),
+            Some(invalid) => {
+                (status, Json(InvalidDetail { detail: invalid.problems.clone() })).into_response()
+            }
             None => ErrorDetail::response(status, self.to_string()),
         };
 

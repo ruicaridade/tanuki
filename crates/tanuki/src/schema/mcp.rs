@@ -66,10 +66,7 @@ pub struct McpCall {
 
 impl McpCall {
     pub fn call_id(&self) -> Option<&str> {
-        self.meta
-            .get(CALL_ID_META)
-            .and_then(Value::as_str)
-            .filter(|id| !id.is_empty())
+        self.meta.get(CALL_ID_META).and_then(Value::as_str).filter(|id| !id.is_empty())
     }
 }
 
@@ -114,17 +111,11 @@ pub struct McpResult {
 
 impl McpResult {
     pub fn text(text: impl Into<String>) -> Self {
-        Self {
-            content: vec![McpContent::text(text)],
-            ..Self::default()
-        }
+        Self { content: vec![McpContent::text(text)], ..Self::default() }
     }
 
     pub fn failure(message: impl Into<String>) -> Self {
-        Self {
-            is_error: true,
-            ..Self::text(message)
-        }
+        Self { is_error: true, ..Self::text(message) }
     }
 }
 
@@ -146,25 +137,12 @@ pub struct McpResponse {
 
 impl McpResponse {
     pub fn success(id: Option<RequestId>, result: impl Serialize) -> serde_json::Result<Self> {
-        Ok(Self {
-            jsonrpc: JsonRpc::V2,
-            id,
-            result: Some(serde_json::to_value(result)?),
-            error: None,
-        })
+        Ok(Self { jsonrpc: JsonRpc::V2, id, result: Some(serde_json::to_value(result)?), error: None })
     }
 
     pub fn failure(id: Option<RequestId>, code: i32, message: &str) -> Self {
-        let error = McpError {
-            code,
-            message: message.to_owned(),
-        };
-        Self {
-            jsonrpc: JsonRpc::V2,
-            id,
-            result: None,
-            error: Some(error),
-        }
+        let error = McpError { code, message: message.to_owned() };
+        Self { jsonrpc: JsonRpc::V2, id, result: None, error: Some(error) }
     }
 }
 
@@ -207,8 +185,6 @@ fn plain_https(url: &Url, (): &()) -> garde::Result {
     if plain {
         Ok(())
     } else {
-        Err(garde::Error::new(
-            "MCP endpoints must be HTTPS URLs without credentials, query or fragment",
-        ))
+        Err(garde::Error::new("MCP endpoints must be HTTPS URLs without credentials, query or fragment"))
     }
 }

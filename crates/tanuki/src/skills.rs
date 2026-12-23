@@ -41,17 +41,15 @@ pub struct SkillDirectory {
 
 impl SkillDirectory {
     pub fn embedded(directory: &'static Dir<'static>) -> Self {
-        Self {
-            source: SkillSource::Embedded(directory),
-            scope: SkillScope::All,
-        }
+        Self { source: SkillSource::Embedded(directory), scope: SkillScope::All }
+    }
+
+    pub fn folder(path: impl Into<PathBuf>) -> Self {
+        Self { source: SkillSource::Folder(path.into()), scope: SkillScope::All }
     }
 
     pub fn connected(self) -> Self {
-        Self {
-            scope: SkillScope::Connected,
-            ..self
-        }
+        Self { scope: SkillScope::Connected, ..self }
     }
 
     pub async fn load(&self) -> Result<SkillLibrary> {
@@ -86,10 +84,7 @@ impl SkillLibrary {
             digest.update(content);
         }
 
-        Self {
-            identity: hex::encode(digest.finalize()),
-            files: Arc::new(files),
-        }
+        Self { identity: hex::encode(digest.finalize()), files: Arc::new(files) }
     }
 
     pub fn summaries(&self) -> Result<Vec<SkillSummary>> {
@@ -100,13 +95,9 @@ impl SkillLibrary {
 
         manifests
             .map(|(name, content)| {
-                let description = describe(name, content).map_err(|error| SkillError::Library {
-                    reason: format!("{name}: {error}"),
-                })?;
-                Ok(SkillSummary {
-                    name: name.to_owned(),
-                    description,
-                })
+                let description = describe(name, content)
+                    .map_err(|error| SkillError::Library { reason: format!("{name}: {error}") })?;
+                Ok(SkillSummary { name: name.to_owned(), description })
             })
             .collect()
     }
@@ -137,9 +128,7 @@ async fn read_folder(root: PathBuf) -> Result<BTreeMap<String, Bytes>> {
     let mut folders = vec![root.clone()];
 
     while let Some(folder) = folders.pop() {
-        let mut entries = tokio::fs::read_dir(&folder)
-            .await
-            .map_err(|_| unusable(&folder))?;
+        let mut entries = tokio::fs::read_dir(&folder).await.map_err(|_| unusable(&folder))?;
 
         while let Some(entry) = entries.next_entry().await? {
             let path = entry.path();
@@ -163,36 +152,24 @@ struct Manifest {
 }
 
 pub fn describe(name: &str, manifest: &[u8]) -> Result<String> {
-    let invalid = |reason: &str| SkillError::Manifest {
-        reason: reason.to_owned(),
-    };
+    let invalid = |reason: &str| SkillError::Manifest { reason: reason.to_owned() };
     let text = std::str::from_utf8(manifest).map_err(|_| invalid("expected UTF-8 text"))?;
     let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
-    let front = text
-        .strip_prefix("---\n")
-        .ok_or_else(|| invalid("missing YAML front matter"))?;
+    let front = text.strip_prefix("---\n").ok_or_else(|| invalid("missing YAML front matter"))?;
     let (front, _) = front
         .split_once("\n---\n")
         .or_else(|| front.strip_suffix("\n---").map(|front| (front, "")))
         .ok_or_else(|| invalid("missing YAML front matter"))?;
-    let read: Manifest = serde_norway::from_str(front).map_err(|error| SkillError::Manifest {
-        reason: error.to_string(),
-    })?;
+    let read: Manifest =
+        serde_norway::from_str(front).map_err(|error| SkillError::Manifest { reason: error.to_string() })?;
 
-    if read
-        .name
-        .as_deref()
-        .is_some_and(|declared| declared.trim() != name)
-    {
+    if read.name.as_deref().is_some_and(|declared| declared.trim() != name) {
         return Err(invalid("the name must match the skill directory").into());
     }
 
     let valid = name.len() <= NAME_LENGTH
         && name.split('-').all(|part| {
-            !part.is_empty()
-                && part
-                    .chars()
-                    .all(|letter| letter.is_alphanumeric() && !letter.is_uppercase())
+            !part.is_empty() && part.chars().all(|letter| letter.is_alphanumeric() && !letter.is_uppercase())
         });
 
     if !valid {
@@ -209,17 +186,10 @@ pub fn describe(name: &str, manifest: &[u8]) -> Result<String> {
         return Err(invalid("its description contains a NUL character").into());
     }
 
-    Ok(
-        match read
-            .when_to_use
-            .as_deref()
-            .map(str::trim)
-            .filter(|when| !when.is_empty())
-        {
-            Some(when) => format!("{description} {when}"),
-            None => description.to_owned(),
-        },
-    )
+    Ok(match read.when_to_use.as_deref().map(str::trim).filter(|when| !when.is_empty()) {
+        Some(when) => format!("{description} {when}"),
+        None => description.to_owned(),
+    })
 }
 
 #[derive(Clone, Debug, Default)]
@@ -235,27 +205,16 @@ impl GlobalSkills {
         let mut loaded = Self::default();
         let mut taken = HashSet::new();
         let offered = plugins.iter().flat_map(|plugin| {
-            plugin
-                .skills()
-                .into_iter()
-                .map(|directory| (Some(plugin.name().to_owned()), directory))
+            plugin.skills().into_iter().map(|directory| (Some(plugin.name().to_owned()), directory))
         });
 
-        for (plugin, directory) in directories
-            .iter()
-            .cloned()
-            .map(|found| (None, found))
-            .chain(offered)
-        {
+        for (plugin, directory) in directories.iter().cloned().map(|found| (None, found)).chain(offered) {
             let library = directory.load().await?;
             let summaries = library.summaries()?;
 
             for skill in &summaries {
                 if !taken.insert(skill.name.clone()) {
-                    return Err(SkillError::Duplicate {
-                        name: skill.name.clone(),
-                    }
-                    .into());
+                    return Err(SkillError::Duplicate { name: skill.name.clone() }.into());
                 }
             }
 
@@ -264,9 +223,7 @@ impl GlobalSkills {
                     loaded.connected.entry(plugin.clone()).or_default().push(library);
                 }
                 _ => {
-                    loaded
-                        .names
-                        .extend(summaries.iter().map(|skill| skill.name.clone()));
+                    loaded.names.extend(summaries.iter().map(|skill| skill.name.clone()));
                     loaded.shared.push(library);
                 }
             }
@@ -282,27 +239,15 @@ impl GlobalSkills {
     pub fn available(&self, connected: &HashSet<String>) -> Vec<SkillGroup> {
         let offered = |group: &&SkillGroup| {
             group.scope == SkillScope::All
-                || group
-                    .plugin
-                    .as_ref()
-                    .is_some_and(|plugin| connected.contains(plugin))
+                || group.plugin.as_ref().is_some_and(|plugin| connected.contains(plugin))
         };
         self.groups.iter().filter(offered).cloned().collect()
     }
 
     fn group(&mut self, plugin: Option<String>, scope: SkillScope, skills: Vec<SkillSummary>) {
-        match self
-            .groups
-            .iter_mut()
-            .find(|group| group.plugin == plugin && group.scope == scope)
-        {
+        match self.groups.iter_mut().find(|group| group.plugin == plugin && group.scope == scope) {
             Some(group) => group.skills.extend(skills),
-            None => self.groups.push(SkillGroup {
-                plugin,
-                title: None,
-                scope,
-                skills,
-            }),
+            None => self.groups.push(SkillGroup { plugin, title: None, scope, skills }),
         }
     }
 }

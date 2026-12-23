@@ -42,10 +42,7 @@ impl Add for TurnUsage {
             cache_read_tokens: self.cache_read_tokens + other.cache_read_tokens,
             cache_write_tokens: self.cache_write_tokens + other.cache_write_tokens,
             output_tokens: self.output_tokens + other.output_tokens,
-            cost_usd: self
-                .cost_usd
-                .zip(other.cost_usd)
-                .map(|(left, right)| left + right),
+            cost_usd: self.cost_usd.zip(other.cost_usd).map(|(left, right)| left + right),
             tool_calls: self.tool_calls + other.tool_calls,
         }
     }
@@ -74,17 +71,11 @@ pub struct MessagePart {
 
 impl MessagePart {
     pub fn text(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            tool: None,
-        }
+        Self { text: text.into(), tool: None }
     }
 
     pub fn tool(tool: impl Into<String>, text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            tool: Some(tool.into()),
-        }
+        Self { text: text.into(), tool: Some(tool.into()) }
     }
 }
 
@@ -99,11 +90,7 @@ pub struct HarnessMessage {
 impl HarnessMessage {
     pub fn text(role: MessageRole, text: impl Into<String>) -> Self {
         let text = text.into();
-        Self {
-            role,
-            raw: Value::String(text.clone()),
-            parts: vec![MessagePart::text(text)],
-        }
+        Self { role, raw: Value::String(text.clone()), parts: vec![MessagePart::text(text)] }
     }
 }
 

@@ -122,18 +122,18 @@ pub fn hooks<T: ReplyChannel>(owner: Arc<T>) -> Vec<Hook> {
                 let channel = limiting.clone();
                 async move { channel.mark_hop_limit(event, scope).await }
             }),
-        Hook::on::<HookFailed>(&name, "record_lost_reply")
-            .when(move |event| event.hook == reply_hook)
-            .run(move |event, scope| {
+        Hook::on::<HookFailed>(&name, "record_lost_reply").when(move |event| event.hook == reply_hook).run(
+            move |event, scope| {
                 let channel = losing.clone();
                 async move { channel.record_lost_reply(event, scope).await }
-            }),
-        Hook::on::<HookFailed>(&name, "repeat_notice")
-            .when(move |event| event.hook == notice_hook)
-            .run(move |event, scope| {
+            },
+        ),
+        Hook::on::<HookFailed>(&name, "repeat_notice").when(move |event| event.hook == notice_hook).run(
+            move |event, scope| {
                 let channel = repeating.clone();
                 async move { channel.repeat_notice(event, scope).await }
-            }),
+            },
+        ),
     ]
 }
 
@@ -152,10 +152,7 @@ impl<T: ReplyChannel> Channel<T> {
         self.0.replies(&scope).await?.post_reply(&event, &origin).await?;
 
         if !event.silent {
-            let posted = BotReplyPosted {
-                bot_id: event.turn.bot_id,
-                plugin: self.0.name().to_owned(),
-            };
+            let posted = BotReplyPosted { bot_id: event.turn.bot_id, plugin: self.0.name().to_owned() };
             scope.events().emit(posted).await?;
         }
 
@@ -164,13 +161,8 @@ impl<T: ReplyChannel> Channel<T> {
 
     async fn post_notice(&self, event: On<BotNoticeRequested>, scope: Scope) -> Result {
         let told = &event.conversation;
-        let origin = scope
-            .events()
-            .log()
-            .parse(&told.event_type, told.payload.clone())?;
-        let origin = origin
-            .on::<T::Origin>()
-            .ok_or_else(|| HookError::ReplyOrigin(origin.id()))?;
+        let origin = scope.events().log().parse(&told.event_type, told.payload.clone())?;
+        let origin = origin.on::<T::Origin>().ok_or_else(|| HookError::ReplyOrigin(origin.id()))?;
 
         self.0.replies(&scope).await?.post_notice(&event, &origin).await?;
         self.posted(event.bot_id, &scope).await
@@ -179,13 +171,7 @@ impl<T: ReplyChannel> Channel<T> {
     async fn refuse_access(&self, event: On<BotTurnSkipped>, scope: Scope) -> Result {
         let origin = self.origin(event.turn.origin_event_id, &scope).await?;
 
-        if self
-            .0
-            .replies(&scope)
-            .await?
-            .refuse_access(&event, &origin)
-            .await?
-        {
+        if self.0.replies(&scope).await?.refuse_access(&event, &origin).await? {
             self.posted(event.turn.bot_id, &scope).await?;
         }
 
@@ -194,11 +180,7 @@ impl<T: ReplyChannel> Channel<T> {
 
     async fn mark_hop_limit(&self, event: On<BotTurnSkipped>, scope: Scope) -> Result {
         let origin = self.origin(event.turn.origin_event_id, &scope).await?;
-        self.0
-            .replies(&scope)
-            .await?
-            .mark_hop_limit(&event, &origin)
-            .await
+        self.0.replies(&scope).await?.mark_hop_limit(&event, &origin).await
     }
 
     async fn record_lost_reply(&self, event: On<HookFailed>, scope: Scope) -> Result {
@@ -209,52 +191,33 @@ impl<T: ReplyChannel> Channel<T> {
             return Ok(());
         };
 
-        if lost
-            .on::<BotTurnCompleted>()
-            .is_some_and(|completed| completed.silent)
-        {
+        if lost.on::<BotTurnCompleted>().is_some_and(|completed| completed.silent) {
             return Ok(());
         }
 
-        let failed = BotReplyFailed {
-            turn: turn.turn().clone(),
-            uncertain: event.operation_id.is_some(),
-        };
+        let failed = BotReplyFailed { turn: turn.turn().clone(), uncertain: event.operation_id.is_some() };
         scope.events().emit_after(REPORT_DELAY, failed).await?;
         Ok(())
     }
 
     async fn repeat_notice(&self, event: On<HookFailed>, scope: Scope) -> Result {
-        let Some(notice) = scope
-            .events()
-            .get_as::<BotNoticeRequested>(event.event_id)
-            .await?
-        else {
+        let Some(notice) = scope.events().get_as::<BotNoticeRequested>(event.event_id).await? else {
             return Ok(());
         };
 
         let Some(delay) = NOTICE_DELAYS.get(notice.repeats) else {
-            let failed = BotNoticeFailed {
-                bot_id: notice.bot_id,
-                text: notice.text.clone(),
-            };
+            let failed = BotNoticeFailed { bot_id: notice.bot_id, text: notice.text.clone() };
             scope.events().emit(failed).await?;
             return Ok(());
         };
 
-        let repeated = BotNoticeRequested {
-            repeats: notice.repeats + 1,
-            ..notice.body().as_ref().clone()
-        };
+        let repeated = BotNoticeRequested { repeats: notice.repeats + 1, ..notice.body().as_ref().clone() };
         scope.events().emit_after(*delay, repeated).await?;
         Ok(())
     }
 
     async fn posted(&self, bot_id: Uuid, scope: &Scope) -> Result {
-        let posted = BotNoticePosted {
-            bot_id,
-            plugin: self.0.name().to_owned(),
-        };
+        let posted = BotNoticePosted { bot_id, plugin: self.0.name().to_owned() };
         scope.events().emit(posted).await?;
         Ok(())
     }

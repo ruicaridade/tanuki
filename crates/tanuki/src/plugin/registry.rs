@@ -46,10 +46,9 @@ impl PluginRegistry {
             return refuse(format!("a plugin named {name:?} is already registered"));
         }
 
-        if let (Some(_), Some(other)) = (
-            plugin.sandbox(),
-            self.plugins.iter().find(|one| one.sandbox().is_some()),
-        ) {
+        if let (Some(_), Some(other)) =
+            (plugin.sandbox(), self.plugins.iter().find(|one| one.sandbox().is_some()))
+        {
             return refuse(format!(
                 "plugin {name:?} provides a sandbox, but {:?} already does",
                 other.name()
@@ -67,15 +66,10 @@ impl PluginRegistry {
             return refuse("Each worker pool needs its own credential".to_owned());
         }
 
-        if plugin
-            .skills()
-            .iter()
-            .any(|skills| skills.scope == SkillScope::Connected)
+        if plugin.skills().iter().any(|skills| skills.scope == SkillScope::Connected)
             && plugin.integration().is_none()
         {
-            return refuse(format!(
-                "only an integration offers skills to connected bots, not {name:?}"
-            ));
+            return refuse(format!("only an integration offers skills to connected bots, not {name:?}"));
         }
 
         self.add_events(plugin.package(), Some(&name))?;
@@ -85,11 +79,7 @@ impl PluginRegistry {
         for permission in plugin.permissions() {
             let tool = permission.name.to_string();
 
-            if self
-                .permissions
-                .insert(tool.clone(), (name.clone(), permission))
-                .is_some()
-            {
+            if self.permissions.insert(tool.clone(), (name.clone(), permission)).is_some() {
                 return refuse(format!("two plugins declare the tool {tool:?}"));
             }
         }
@@ -105,17 +95,14 @@ impl PluginRegistry {
     }
 
     fn add_events(&mut self, package: &str, owner: Option<&str>) -> Result {
-        let kinds = inventory::iter::<Registered>()
-            .map(|found| found.0)
-            .filter(|kind| kind.package == package);
+        let kinds =
+            inventory::iter::<Registered>().map(|found| found.0).filter(|kind| kind.package == package);
 
         for kind in kinds {
             if let Some(known) = self.kinds.insert(kind.name, kind)
                 && (known.type_id)() != (kind.type_id)()
             {
-                return Err(
-                    PluginError::registration(format!("duplicate event type {:?}", kind.name)).into(),
-                );
+                return Err(PluginError::registration(format!("duplicate event type {:?}", kind.name)).into());
             }
 
             if let Some(owner) = owner {
@@ -128,10 +115,7 @@ impl PluginRegistry {
 
     fn add_handled(&mut self, plugin: &Arc<dyn Plugin>) -> Result {
         let name = plugin.name();
-        let hooked: HashSet<_> = declared_by(plugin.clone())
-            .iter()
-            .filter_map(|hook| hook.event)
-            .collect();
+        let hooked: HashSet<_> = declared_by(plugin.clone()).iter().filter_map(|hook| hook.event).collect();
 
         for kind in plugin.handles() {
             if let Some(other) = self.handled.insert(kind.name, name.to_owned()) {
@@ -233,9 +217,7 @@ impl PluginRegistry {
     }
 
     pub fn is_internal(&self, source: Option<&str>) -> bool {
-        source
-            .and_then(|name| self.turn_source(name))
-            .is_some_and(TurnSource::internal)
+        source.and_then(|name| self.turn_source(name)).is_some_and(TurnSource::internal)
     }
 
     pub fn internal_types(&self) -> Vec<&'static str> {

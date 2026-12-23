@@ -82,11 +82,7 @@ impl TryFrom<RawPlacement> for Placement {
             return Err(OfflinePlacementError);
         }
 
-        Ok(Self {
-            environment: raw.environment,
-            workspace: raw.workspace,
-            offline: raw.offline,
-        })
+        Ok(Self { environment: raw.environment, workspace: raw.workspace, offline: raw.offline })
     }
 }
 

@@ -23,10 +23,7 @@ impl OutputType {
     where
         T: schemars::JsonSchema + serde::de::DeserializeOwned + garde::Validate<Context = ()>,
     {
-        Self {
-            schema: json_schema::<T>,
-            check: |value| parse::<T>(value).map(drop),
-        }
+        Self { schema: json_schema::<T>, check: |value| parse::<T>(value).map(drop) }
     }
 }
 
@@ -41,13 +38,7 @@ pub struct TurnInput {
 
 impl TurnInput {
     pub fn new(context: impl Into<String>, text: impl Into<String>) -> Self {
-        Self {
-            context: context.into(),
-            text: text.into(),
-            steerable: true,
-            model_id: None,
-            output: None,
-        }
+        Self { context: context.into(), text: text.into(), steerable: true, model_id: None, output: None }
     }
 }
 
@@ -61,11 +52,7 @@ pub struct TurnReply {
 impl TurnReply {
     pub fn parse(text: &str, usage: TurnUsage) -> Self {
         if is_silent_reply(text) {
-            return Self {
-                text: String::new(),
-                silent: true,
-                usage,
-            };
+            return Self { text: String::new(), silent: true, usage };
         }
 
         let text = match text.trim_end().rsplit_once('\n') {
@@ -73,11 +60,7 @@ impl TurnReply {
             _ => text,
         };
 
-        Self {
-            text: text.to_owned(),
-            silent: false,
-            usage,
-        }
+        Self { text: text.to_owned(), silent: false, usage }
     }
 }
 
@@ -105,8 +88,5 @@ fn trim_punctuation(text: &str) -> &str {
     static EDGES: LazyLock<Regex> =
         LazyLock::new(|| Regex::new(r"^[\p{P}--\[\]]*(.*?)[\p{P}--\[\]]*$").expect("a valid pattern"));
 
-    EDGES
-        .captures(text)
-        .and_then(|found| found.get(1))
-        .map_or(text, |found| found.as_str().trim())
+    EDGES.captures(text).and_then(|found| found.get(1)).map_or(text, |found| found.as_str().trim())
 }

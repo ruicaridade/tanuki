@@ -59,9 +59,7 @@ pub enum BotThinking {
 pub fn is_runtime_name(name: &str) -> bool {
     name.len() <= 63
         && name.starts_with(|first: char| first.is_ascii_lowercase())
-        && name
-            .chars()
-            .all(|next| next.is_ascii_lowercase() || next.is_ascii_digit() || "_-".contains(next))
+        && name.chars().all(|next| next.is_ascii_lowercase() || next.is_ascii_digit() || "_-".contains(next))
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -194,10 +192,7 @@ impl TryFrom<RawRuntimeEvent> for RuntimeEvent {
             return Err(RuntimeEventError);
         }
 
-        Ok(Self {
-            sequence: raw.sequence,
-            progress,
-        })
+        Ok(Self { sequence: raw.sequence, progress })
     }
 }
 
@@ -218,13 +213,7 @@ impl From<RuntimeEvent> for RawRuntimeEvent {
             Progress::Completed(result) => (RawKind::Completed, None, Value::Null, Some(result)),
         };
 
-        Self {
-            sequence: event.sequence,
-            kind,
-            usage,
-            checkpoint,
-            result,
-        }
+        Self { sequence: event.sequence, kind, usage, checkpoint, result }
     }
 }
 
@@ -240,11 +229,7 @@ pub struct Receipt {
 
 impl Receipt {
     pub fn new(sequence: u64) -> Self {
-        Self {
-            sequence,
-            steering: Vec::new(),
-            instructions: None,
-        }
+        Self { sequence, steering: Vec::new(), instructions: None }
     }
 }
 

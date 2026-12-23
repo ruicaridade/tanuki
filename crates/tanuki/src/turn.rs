@@ -188,10 +188,7 @@ impl TurnWorkspace {
 
     fn attached(&self, path: &str) -> Result<Arc<dyn WorkspaceFiles>> {
         let reason = "no worker has opened it".to_owned();
-        Ok(self.slot().clone().ok_or_else(|| WorkspaceError::File {
-            path: path.to_owned(),
-            reason,
-        })?)
+        Ok(self.slot().clone().ok_or_else(|| WorkspaceError::File { path: path.to_owned(), reason })?)
     }
 }
 
@@ -242,11 +239,7 @@ impl UsageLedger {
 
     fn report(&self, usage: TurnUsage, restored: bool) {
         let mut ledger = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if restored {
-            ledger.restored.push(usage)
-        } else {
-            ledger.fresh.push(usage)
-        }
+        if restored { ledger.restored.push(usage) } else { ledger.fresh.push(usage) }
     }
 }
 

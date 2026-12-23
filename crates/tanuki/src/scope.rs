@@ -37,10 +37,7 @@ pub struct Key {
 
 impl Key {
     pub fn of<T: ?Sized + 'static>() -> Self {
-        Self {
-            id: TypeId::of::<T>(),
-            name: type_name::<T>(),
-        }
+        Self { id: TypeId::of::<T>(), name: type_name::<T>() }
     }
 }
 
@@ -186,12 +183,7 @@ impl Container {
             }
         }
 
-        Ok(Self {
-            pool,
-            log,
-            supplied: RwLock::default(),
-            providers,
-        })
+        Ok(Self { pool, log, supplied: RwLock::default(), providers })
     }
 
     pub fn pool(&self) -> &PgPool {
@@ -207,10 +199,7 @@ impl Container {
     }
 
     pub fn supply_as(&self, key: Key, value: Stored) {
-        self.supplied
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(key, value);
+        self.supplied.write().unwrap_or_else(PoisonError::into_inner).insert(key, value);
     }
 
     pub fn find<T: ?Sized + Send + Sync + 'static>(&self) -> Option<Dep<T>> {
@@ -218,9 +207,7 @@ impl Container {
     }
 
     pub fn check(&self, needs: &[Key]) -> Result {
-        needs
-            .iter()
-            .try_for_each(|need| self.check_path(*need, &mut Vec::new()))
+        needs.iter().try_for_each(|need| self.check_path(*need, &mut Vec::new()))
     }
 
     fn check_path(&self, need: Key, path: &mut Vec<Key>) -> Result {
@@ -235,20 +222,14 @@ impl Container {
         let provider = self.providers.get(&need).ok_or(ScopeError::Missing(need))?;
 
         path.push(need);
-        (provider.needs)()
-            .into_iter()
-            .try_for_each(|next| self.check_path(next, path))?;
+        (provider.needs)().into_iter().try_for_each(|next| self.check_path(next, path))?;
         path.pop();
 
         Ok(())
     }
 
     fn stored(&self, key: Key) -> Option<Stored> {
-        self.supplied
-            .read()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&key)
-            .cloned()
+        self.supplied.read().unwrap_or_else(PoisonError::into_inner).get(&key).cloned()
     }
 }
 
@@ -273,19 +254,11 @@ impl Scope {
 
     pub fn with(container: Arc<Container>, db: Db, cause: Option<Occurrence>) -> Self {
         let events = EventSink::new(db, container.log.clone(), cause);
-        Self(Arc::new(Opened {
-            container,
-            events,
-            values: Mutex::default(),
-        }))
+        Self(Arc::new(Opened { container, events, values: Mutex::default() }))
     }
 
     pub fn fresh(&self) -> Self {
-        Self::with(
-            self.0.container.clone(),
-            self.db().clone(),
-            self.events().cause().cloned(),
-        )
+        Self::with(self.0.container.clone(), self.db().clone(), self.events().cause().cloned())
     }
 
     pub fn supply<T: ?Sized + Send + Sync + 'static>(self, value: Arc<T>) -> Self {
@@ -312,12 +285,7 @@ impl Scope {
         let stored = match known {
             Some(stored) => stored,
             None => {
-                let provider = self
-                    .0
-                    .container
-                    .providers
-                    .get(&key)
-                    .ok_or(ScopeError::Missing(key))?;
+                let provider = self.0.container.providers.get(&key).ok_or(ScopeError::Missing(key))?;
                 let built = (provider.build)(self.clone()).await?;
                 self.remember(key, built.clone());
                 built
@@ -336,19 +304,10 @@ impl Scope {
     }
 
     fn known(&self, key: Key) -> Option<Stored> {
-        self.0
-            .values
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&key)
-            .cloned()
+        self.0.values.lock().unwrap_or_else(PoisonError::into_inner).get(&key).cloned()
     }
 
     fn remember(&self, key: Key, value: Stored) {
-        self.0
-            .values
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(key, value);
+        self.0.values.lock().unwrap_or_else(PoisonError::into_inner).insert(key, value);
     }
 }

@@ -30,9 +30,7 @@ pub async fn find_bot_by_id(db: &Db, bot_id: Uuid) -> Result<Option<Bot>> {
 }
 
 pub async fn get_bot_by_id(db: &Db, bot_id: Uuid) -> Result<Bot> {
-    find_bot_by_id(db, bot_id)
-        .await?
-        .ok_or_else(|| sqlx::Error::RowNotFound.into())
+    find_bot_by_id(db, bot_id).await?.ok_or_else(|| sqlx::Error::RowNotFound.into())
 }
 
 pub async fn list_bots(db: &Db) -> Result<Vec<Bot>> {

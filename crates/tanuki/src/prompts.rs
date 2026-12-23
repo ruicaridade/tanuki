@@ -9,11 +9,7 @@ use crate::error::Result;
 
 static SYNTAX: LazyLock<SyntaxConfig> = LazyLock::new(|| {
     let mut syntax = SyntaxConfig::builder();
-    syntax
-        .trim_blocks(true)
-        .lstrip_blocks(true)
-        .build()
-        .expect("a valid syntax")
+    syntax.trim_blocks(true).lstrip_blocks(true).build().expect("a valid syntax")
 });
 
 pub struct Prompts(Environment<'static>);
@@ -25,20 +21,12 @@ impl Prompts {
         environment.set_auto_escape_callback(|_| AutoEscape::None);
         environment.set_syntax(SYNTAX.clone());
         environment.set_loader(move |name| {
-            Ok(directory
-                .get_file(name)
-                .and_then(|file| file.contents_utf8())
-                .map(str::to_owned))
+            Ok(directory.get_file(name).and_then(|file| file.contents_utf8()).map(str::to_owned))
         });
         Self(environment)
     }
 
     pub fn render(&self, name: &str, values: impl Serialize) -> Result<String> {
-        Ok(self
-            .0
-            .get_template(name)?
-            .render(Value::from(minijinja::value::Serde(values)))?
-            .trim()
-            .to_owned())
+        Ok(self.0.get_template(name)?.render(Value::from(minijinja::value::Serde(values)))?.trim().to_owned())
     }
 }

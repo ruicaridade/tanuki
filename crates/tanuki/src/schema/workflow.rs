@@ -23,10 +23,7 @@ pub struct WorkflowStepRun {
 
 impl WorkflowStepRun {
     pub fn key(&self, event_type: &str) -> String {
-        format!(
-            "{event_type}:{}:{}:{}",
-            self.workflow_id, self.run_id, self.step_id
-        )
+        format!("{event_type}:{}:{}:{}", self.workflow_id, self.run_id, self.step_id)
     }
 }
 
@@ -52,10 +49,7 @@ pub struct WorkflowResult {
 
 impl WorkflowResult {
     pub fn text(text: impl Into<String>) -> Self {
-        Self {
-            text: text.into(),
-            ..Self::default()
-        }
+        Self { text: text.into(), ..Self::default() }
     }
 
     pub fn with(mut self, field: &str, value: impl Serialize) -> Result<Self> {
@@ -152,10 +146,7 @@ impl WorkflowInvocation {
             data.push(Value::Object(fields));
         }
 
-        Ok(WorkflowResult {
-            data: data.into(),
-            ..WorkflowResult::default()
-        })
+        Ok(WorkflowResult { data: data.into(), ..WorkflowResult::default() })
     }
 }
 

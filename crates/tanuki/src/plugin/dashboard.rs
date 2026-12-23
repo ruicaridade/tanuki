@@ -10,17 +10,11 @@ pub struct DashboardAssets {
 
 impl DashboardAssets {
     pub fn new(directory: &'static Dir<'static>) -> Self {
-        Self {
-            directory,
-            admin_only: false,
-        }
+        Self { directory, admin_only: false }
     }
 
     pub fn admin_only(self) -> Self {
-        Self {
-            admin_only: true,
-            ..self
-        }
+        Self { admin_only: true, ..self }
     }
 }
 

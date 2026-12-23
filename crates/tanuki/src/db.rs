@@ -19,10 +19,7 @@ pub struct Db {
 
 impl Db {
     pub fn new(pool: PgPool) -> Self {
-        Self {
-            pool,
-            transaction: Arc::default(),
-        }
+        Self { pool, transaction: Arc::default() }
     }
 
     pub fn separate(&self) -> Self {

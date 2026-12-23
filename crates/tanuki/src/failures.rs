@@ -11,11 +11,7 @@ pub enum WriteOutcome {
 
 impl WriteOutcome {
     pub fn unanswered(error: &reqwest::Error) -> Self {
-        if error.is_connect() || error.is_builder() {
-            Self::Unavailable
-        } else {
-            Self::Uncertain
-        }
+        if error.is_connect() || error.is_builder() { Self::Unavailable } else { Self::Uncertain }
     }
 
     pub fn answered(status: StatusCode) -> Self {
@@ -56,11 +52,7 @@ impl WriteError {
         sent: std::result::Result<Response, reqwest::Error>,
     ) -> Result<Response, Error> {
         let response = sent.map_err(|error| {
-            Self::new(
-                service,
-                WriteOutcome::unanswered(&error),
-                error.without_url().to_string(),
-            )
+            Self::new(service, WriteOutcome::unanswered(&error), error.without_url().to_string())
         })?;
         let status = response.status();
 

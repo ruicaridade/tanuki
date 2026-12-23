@@ -43,24 +43,14 @@ pub struct Invalid {
 
 impl Invalid {
     pub fn new(field: &str, message: impl Into<String>) -> Self {
-        Self {
-            problems: vec![Problem::new(field, message.into(), "value_error")],
-        }
+        Self { problems: vec![Problem::new(field, message.into(), "value_error")] }
     }
 }
 
 impl Problem {
     fn new(path: &str, msg: String, kind: &str) -> Self {
-        let loc = path
-            .split(['.', '[', ']'])
-            .filter(|part| !part.is_empty())
-            .map(str::to_owned)
-            .collect();
-        Self {
-            loc,
-            msg,
-            kind: kind.to_owned(),
-        }
+        let loc = path.split(['.', '[', ']']).filter(|part| !part.is_empty()).map(str::to_owned).collect();
+        Self { loc, msg, kind: kind.to_owned() }
     }
 }
 
@@ -74,9 +64,7 @@ fn describe(problems: &[Problem]) -> String {
 
 pub fn json_schema<T: JsonSchema>() -> Value {
     let settings = SchemaSettings::draft2020_12().with(|settings| settings.meta_schema = None);
-    SchemaGenerator::new(settings)
-        .into_root_schema_for::<T>()
-        .to_value()
+    SchemaGenerator::new(settings).into_root_schema_for::<T>().to_value()
 }
 
 pub fn parse<T>(value: Value) -> Result<T>
@@ -84,11 +72,7 @@ where
     T: DeserializeOwned + Validate<Context = ()>,
 {
     let parsed: T = serde_path_to_error::deserialize(value).map_err(|error| Invalid {
-        problems: vec![Problem::new(
-            &error.path().to_string(),
-            error.inner().to_string(),
-            "invalid",
-        )],
+        problems: vec![Problem::new(&error.path().to_string(), error.inner().to_string(), "invalid")],
     })?;
 
     parsed.validate().map_err(|report| Invalid {

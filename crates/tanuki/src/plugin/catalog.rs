@@ -31,9 +31,7 @@ pub struct CatalogEntry {
 
 impl CatalogEntry {
     pub fn runtime(&self) -> &dyn Runtime {
-        self.plugin
-            .runtime()
-            .unwrap_or_else(|| unreachable!("a catalog entry comes from a runtime"))
+        self.plugin.runtime().unwrap_or_else(|| unreachable!("a catalog entry comes from a runtime"))
     }
 }
 
@@ -52,10 +50,7 @@ impl ModelCatalog {
         let mut labels: HashMap<&str, Vec<String>> = HashMap::new();
 
         for (plugin, choice) in &offered {
-            labels
-                .entry(&choice.name)
-                .or_default()
-                .push(format!("{} / {}", plugin.name(), choice.name));
+            labels.entry(&choice.name).or_default().push(format!("{} / {}", plugin.name(), choice.name));
         }
 
         let mut entries: Vec<CatalogEntry> = Vec::new();
@@ -66,9 +61,7 @@ impl ModelCatalog {
             let name = format!("{runtime} / {}", choice.name);
 
             if entries.iter().any(|entry| entry.model_id == model_id) {
-                return Err(
-                    PluginError::registration(format!("model {model_id:?} is provided twice")).into(),
-                );
+                return Err(PluginError::registration(format!("model {model_id:?} is provided twice")).into());
             }
 
             if entries.iter().any(|entry| entry.choice.name == name) {
@@ -80,16 +73,8 @@ impl ModelCatalog {
                 .iter()
                 .map(|alternative| qualify(alternative, runtime, &labels))
                 .collect::<Result<_>>()?;
-            let choice = ModelChoice {
-                name,
-                alternatives,
-                ..choice.clone()
-            };
-            entries.push(CatalogEntry {
-                model_id,
-                plugin: Arc::clone(plugin),
-                choice,
-            });
+            let choice = ModelChoice { name, alternatives, ..choice.clone() };
+            entries.push(CatalogEntry { model_id, plugin: Arc::clone(plugin), choice });
         }
 
         let first = entries.first().map_or("unassigned", |entry| &entry.model_id);
@@ -101,10 +86,7 @@ impl ModelCatalog {
             return Err(PluginError::registration(reason).into());
         }
 
-        Ok(Self {
-            entries,
-            default_model_id: default,
-        })
+        Ok(Self { entries, default_model_id: default })
     }
 
     pub fn entries(&self) -> &[CatalogEntry] {
@@ -116,12 +98,7 @@ impl ModelCatalog {
     }
 
     pub fn get(&self, model_id: &str) -> Result<&CatalogEntry> {
-        self.find(model_id).ok_or_else(|| {
-            BotModelError {
-                model_id: model_id.to_owned(),
-            }
-            .into()
-        })
+        self.find(model_id).ok_or_else(|| BotModelError { model_id: model_id.to_owned() }.into())
     }
 
     pub fn name<'a>(&'a self, model_id: &'a str) -> &'a str {
@@ -130,11 +107,7 @@ impl ModelCatalog {
 
     pub fn named(&self, name: &str) -> Result<&str> {
         let found = self.entries.iter().find(|entry| entry.choice.name == name);
-        Ok(&found
-            .ok_or_else(|| BotModelError {
-                model_id: name.to_owned(),
-            })?
-            .model_id)
+        Ok(&found.ok_or_else(|| BotModelError { model_id: name.to_owned() })?.model_id)
     }
 }
 
@@ -143,26 +116,18 @@ fn qualify(
     runtime: &str,
     labels: &HashMap<&str, Vec<String>>,
 ) -> Result<BotModelAlternative> {
-    let candidates = labels
-        .get(alternative.name.as_str())
-        .map(Vec::as_slice)
-        .unwrap_or_default();
+    let candidates = labels.get(alternative.name.as_str()).map(Vec::as_slice).unwrap_or_default();
     let own = format!("{runtime} / {}", alternative.name);
 
     let name = match candidates {
         _ if candidates.contains(&own) => own,
         [only] => only.clone(),
         _ => {
-            let reason = format!(
-                "runtime {runtime:?} suggests an unknown or ambiguous model {:?}",
-                alternative.name
-            );
+            let reason =
+                format!("runtime {runtime:?} suggests an unknown or ambiguous model {:?}", alternative.name);
             return Err(PluginError::registration(reason).into());
         }
     };
 
-    Ok(BotModelAlternative {
-        name,
-        difference: alternative.difference.clone(),
-    })
+    Ok(BotModelAlternative { name, difference: alternative.difference.clone() })
 }

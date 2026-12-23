@@ -26,11 +26,7 @@ pub trait Identities: Send + Sync {
     fn is_admin(&self, user: &User) -> bool;
 
     fn detail(&self, user: &User) -> UserDetail {
-        UserDetail {
-            id: user.id,
-            email: user.email.clone(),
-            admin: self.is_admin(user),
-        }
+        UserDetail { id: user.id, email: user.email.clone(), admin: self.is_admin(user) }
     }
 }
 
@@ -85,19 +81,11 @@ pub struct Author {
 
 impl Author {
     pub fn user(user: &User) -> Self {
-        Self {
-            name: user.actor_id(),
-            user_id: Some(user.id),
-            origin: SubscriptionOrigin::User,
-        }
+        Self { name: user.actor_id(), user_id: Some(user.id), origin: SubscriptionOrigin::User }
     }
 
     pub fn system(name: impl Into<String>) -> Self {
-        Self {
-            name: name.into(),
-            user_id: None,
-            origin: SubscriptionOrigin::System,
-        }
+        Self { name: name.into(), user_id: None, origin: SubscriptionOrigin::System }
     }
 }
 
@@ -238,11 +226,7 @@ pub enum WorkspaceError {
     Unavailable { reason: String },
     #[error("{message}")]
     #[failure(name = "WorkspaceTimeoutError")]
-    Timeout {
-        message: String,
-        stdout: String,
-        stderr: String,
-    },
+    Timeout { message: String, stdout: String, stderr: String },
     #[error("{path:?} in the workspace can't be used: {reason}")]
     #[failure(name = "WorkspaceFileError")]
     File { path: String, reason: String },

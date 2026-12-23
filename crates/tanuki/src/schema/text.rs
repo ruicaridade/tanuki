@@ -17,10 +17,7 @@ impl Rules {
         let length = text.chars().count();
 
         if length < self.min || length > self.max {
-            return Err(format!(
-                "expected {} to {} characters, found {length}",
-                self.min, self.max
-            ));
+            return Err(format!("expected {} to {} characters, found {length}", self.min, self.max));
         }
 
         match &self.pattern {

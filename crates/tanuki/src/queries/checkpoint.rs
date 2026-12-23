@@ -20,10 +20,7 @@ pub async fn list_checkpoints(db: &Db, request_id: Uuid) -> Result<Vec<Checkpoin
 }
 
 pub async fn list_approval_steps(db: &Db, request_id: Uuid) -> Result<Vec<String>> {
-    let query = query_scalar!(
-        "SELECT step FROM tool_approvals WHERE request_id = $1",
-        request_id
-    );
+    let query = query_scalar!("SELECT step FROM tool_approvals WHERE request_id = $1", request_id);
     Ok(query.fetch_all(db).await?)
 }
 

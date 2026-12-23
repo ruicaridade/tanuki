@@ -12,7 +12,7 @@ pub struct Context {
     pub version: String,
     pub settings: Settings,
     pub models: ModelCatalog,
-    pub registry: PluginRegistry,
+    pub registry: Arc<PluginRegistry>,
     pub skills: GlobalSkills,
     pub scheduler: Arc<dyn Scheduler>,
     pub container: Arc<Container>,

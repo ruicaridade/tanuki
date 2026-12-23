@@ -35,13 +35,7 @@ pub struct ErrorDetail {
 
 impl ErrorDetail {
     pub fn response(status: StatusCode, detail: impl Into<String>) -> Response {
-        (
-            status,
-            JsonBody(Self {
-                detail: detail.into(),
-            }),
-        )
-            .into_response()
+        (status, JsonBody(Self { detail: detail.into() })).into_response()
     }
 }
 
@@ -124,11 +118,7 @@ pub async fn read_body(body: Body, limit: usize) -> Result<Bytes> {
 }
 
 fn scope_of(parts: &Parts) -> Result<Scope> {
-    parts
-        .extensions
-        .get::<Scope>()
-        .cloned()
-        .ok_or_else(|| ScopeError::Missing(Key::of::<Scope>()).into())
+    parts.extensions.get::<Scope>().cloned().ok_or_else(|| ScopeError::Missing(Key::of::<Scope>()).into())
 }
 
 impl<S: Send + Sync> FromRequestParts<S> for Scope {
@@ -236,20 +226,13 @@ async fn bot_in_path<S: Send + Sync>(parts: &mut Parts, state: &S, level: BotAcc
     let params = RawPathParams::from_request_parts(parts, state)
         .await
         .map_err(|rejection| RequestError::Malformed(rejection.body_text()))?;
-    let name = params
-        .iter()
-        .find(|(key, _)| *key == "name")
-        .map(|(_, name)| name.to_owned());
+    let name = params.iter().find(|(key, _)| *key == "name").map(|(_, name)| name.to_owned());
     let name = name.ok_or_else(|| RequestError::Malformed("the path names no bot".to_owned()))?;
     let user = CurrentUser::from_request_parts(parts, state).await?;
     let scope = scope_of(parts)?;
     let bot = scope.get::<dyn Bots>().await?.get(&name).await?;
 
-    scope
-        .get::<dyn Access>()
-        .await?
-        .require(&bot, Some(user.id), level)
-        .await?;
+    scope.get::<dyn Access>().await?.require(&bot, Some(user.id), level).await?;
     Ok(bot)
 }
 
@@ -269,9 +252,7 @@ macro_rules! bot {
             type Rejection = Error;
 
             async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self> {
-                bot_in_path(parts, state, BotAccessLevel::$level)
-                    .await
-                    .map(Self)
+                bot_in_path(parts, state, BotAccessLevel::$level).await.map(Self)
             }
         }
     };

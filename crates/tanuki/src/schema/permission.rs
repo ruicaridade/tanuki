@@ -36,9 +36,7 @@ pub struct ArgumentRule {
 
 fn constrains(values: &Option<BTreeSet<String>>) -> impl FnOnce(&Option<String>, &()) -> garde::Result + '_ {
     move |prefix, ()| match (values, prefix.as_deref()) {
-        (None, None) => Err(garde::Error::new(
-            "A constraint requires allowed values or a prefix",
-        )),
+        (None, None) => Err(garde::Error::new("A constraint requires allowed values or a prefix")),
         (_, Some("")) => Err(garde::Error::new("A prefix can't be empty")),
         _ => Ok(()),
     }
@@ -51,10 +49,7 @@ impl ArgumentRule {
         };
 
         self.values.as_ref().is_none_or(|values| values.contains(value))
-            && self
-                .prefix
-                .as_ref()
-                .is_none_or(|prefix| value.starts_with(prefix))
+            && self.prefix.as_ref().is_none_or(|prefix| value.starts_with(prefix))
     }
 }
 
@@ -91,9 +86,7 @@ fn yes() -> bool {
 impl ToolPermission {
     pub fn new(name: &str, description: impl Into<String>) -> Self {
         Self {
-            name: name
-                .parse()
-                .unwrap_or_else(|reason| panic!("invalid tool name {name:?}: {reason}")),
+            name: name.parse().unwrap_or_else(|reason| panic!("invalid tool name {name:?}: {reason}")),
             description: description.into(),
             server: None,
             level: BotAccessLevel::Use,
@@ -106,10 +99,7 @@ impl ToolPermission {
     }
 
     pub fn upstream(server: &str, tool: &str, description: impl Into<String>) -> Self {
-        Self {
-            server: Some(server.to_owned()),
-            ..Self::new(&format!("{server}_{tool}"), description)
-        }
+        Self { server: Some(server.to_owned()), ..Self::new(&format!("{server}_{tool}"), description) }
     }
 
     pub fn read_only(mut self) -> Self {

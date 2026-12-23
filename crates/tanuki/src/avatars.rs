@@ -15,10 +15,7 @@ static PARTS: LazyLock<HashMap<String, &'static str>> = LazyLock::new(|| {
         .dirs()
         .flat_map(Dir::files)
         .filter_map(|file| {
-            Some((
-                file.path().with_extension("").to_str()?.to_owned(),
-                file.contents_utf8()?.trim(),
-            ))
+            Some((file.path().with_extension("").to_str()?.to_owned(), file.contents_utf8()?.trim()))
         })
         .collect()
 });
@@ -59,12 +56,7 @@ pub fn default_for(name: &str) -> BotAvatar {
     let seed = Sha256::digest(name);
     let animals: Vec<_> = AvatarAnimal::iter().collect();
     let colors: Vec<_> = AvatarColor::iter().collect();
-    let eyes = [
-        AvatarEyes::Open,
-        AvatarEyes::Sparkle,
-        AvatarEyes::Happy,
-        AvatarEyes::Wink,
-    ];
+    let eyes = [AvatarEyes::Open, AvatarEyes::Sparkle, AvatarEyes::Happy, AvatarEyes::Wink];
     let mouths = [AvatarMouth::Cat, AvatarMouth::Grin, AvatarMouth::Smile];
     let hats = [
         Some(AvatarHat::Leaf),
@@ -98,18 +90,11 @@ fn rasterize(svg: &str, size: u32) -> Result<Vec<u8>> {
         &resvg::usvg::Options::default(),
         &resvg::usvg::Resolvers::default(),
     )
-    .map_err(|error| AvatarRenderError {
-        reason: error.to_string(),
-    })?;
-    let mut canvas = resvg::tiny_skia::Pixmap::new(size, size).ok_or_else(|| AvatarRenderError {
-        reason: format!("{size} isn't a valid size"),
-    })?;
+    .map_err(|error| AvatarRenderError { reason: error.to_string() })?;
+    let mut canvas = resvg::tiny_skia::Pixmap::new(size, size)
+        .ok_or_else(|| AvatarRenderError { reason: format!("{size} isn't a valid size") })?;
     let scale = size as f32 / tree.size().width();
 
-    resvg::render(
-        &tree,
-        resvg::tiny_skia::Transform::from_scale(scale, scale),
-        &mut canvas.as_mut(),
-    );
+    resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut canvas.as_mut());
     Ok(canvas.encode_png().map_err(Unexpected::new)?)
 }

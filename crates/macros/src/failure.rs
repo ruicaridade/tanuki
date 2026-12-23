@@ -13,10 +13,7 @@ struct Traits {
 
 impl Traits {
     fn read(mut self, attributes: &[Attribute]) -> syn::Result<Self> {
-        for attribute in attributes
-            .iter()
-            .filter(|attribute| attribute.path().is_ident("failure"))
-        {
+        for attribute in attributes.iter().filter(|attribute| attribute.path().is_ident("failure")) {
             attribute.parse_nested_meta(|meta| {
                 if meta.path.is_ident("name") {
                     self.name = Some(meta.value()?.parse()?);
@@ -40,26 +37,18 @@ impl Traits {
     }
 
     fn name_for(&self, ident: &Ident) -> TokenStream {
-        self.name.as_ref().map_or_else(
-            || ident.to_string().into_token_stream(),
-            ToTokens::into_token_stream,
-        )
+        self.name.as_ref().map_or_else(|| ident.to_string().into_token_stream(), ToTokens::into_token_stream)
     }
 
     fn status_or_none(&self) -> TokenStream {
-        self.status
-            .as_ref()
-            .map_or_else(|| quote!(None), |status| quote!(Some(#status)))
+        self.status.as_ref().map_or_else(|| quote!(None), |status| quote!(Some(#status)))
     }
 }
 
 fn status(value: &Expr) -> syn::Result<TokenStream> {
     match value {
         Expr::Path(path) if path.path.get_ident().is_some() => Ok(quote!(::tanuki::http::StatusCode::#path)),
-        other => Err(syn::Error::new_spanned(
-            other,
-            "expected a status such as NOT_FOUND",
-        )),
+        other => Err(syn::Error::new_spanned(other, "expected a status such as NOT_FOUND")),
     }
 }
 
@@ -97,16 +86,11 @@ pub fn expand(item: DeriveInput) -> syn::Result<TokenStream> {
                         ));
                     }
 
-                    arms.0
-                        .push(quote!(Self::#name(inner) => ::tanuki::error::Failure::name(inner)));
-                    arms.1
-                        .push(quote!(Self::#name(inner) => ::tanuki::error::Failure::status(inner)));
-                    arms.2
-                        .push(quote!(Self::#name(inner) => ::tanuki::error::Failure::permanent(inner)));
-                    arms.3
-                        .push(quote!(Self::#name(inner) => ::tanuki::error::Failure::unwritten(inner)));
-                    arms.4
-                        .push(quote!(Self::#name(inner) => ::tanuki::error::Failure::headers(inner)));
+                    arms.0.push(quote!(Self::#name(inner) => ::tanuki::error::Failure::name(inner)));
+                    arms.1.push(quote!(Self::#name(inner) => ::tanuki::error::Failure::status(inner)));
+                    arms.2.push(quote!(Self::#name(inner) => ::tanuki::error::Failure::permanent(inner)));
+                    arms.3.push(quote!(Self::#name(inner) => ::tanuki::error::Failure::unwritten(inner)));
+                    arms.4.push(quote!(Self::#name(inner) => ::tanuki::error::Failure::headers(inner)));
                     continue;
                 }
 

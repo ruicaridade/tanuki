@@ -143,8 +143,7 @@ impl<T: Integration> ConnectedPlugin for T {
     }
 
     async fn check(&self, credential: JsonObject, settings: JsonObject) -> Result {
-        self.check_connection(parse(credential.into())?, parse(settings.into())?)
-            .await
+        self.check_connection(parse(credential.into())?, parse(settings.into())?).await
     }
 
     async fn connect(
@@ -153,8 +152,7 @@ impl<T: Integration> ConnectedPlugin for T {
         context: &ToolContext,
         connection: UnsealedConnection,
     ) -> Result<PluginTurn> {
-        self.integrate(scope, context, ActiveConnection::read(connection)?)
-            .await
+        self.integrate(scope, context, ActiveConnection::read(connection)?).await
     }
 }
 
@@ -181,34 +179,23 @@ pub async fn plan<T: IntegrationAction>(
     let Some(assigned) = find_bot_connection(scope.db(), bot.id, plugin.name()).await? else {
         return Ok(None);
     };
-    let Some(control) = find_control(scope.db(), bot.id)
-        .await?
-        .filter(|control| !control.paused)
-    else {
+    let Some(control) = find_control(scope.db(), bot.id).await?.filter(|control| !control.paused) else {
         return Ok(None);
     };
     let binding = assigned.version();
     let permission = plugin.delivery_permission();
 
-    if control
-        .policy()
-        .decision(Some(plugin.name()), &permission.name, Some(&binding))
-        != Decision::Allow
-    {
+    if control.policy().decision(Some(plugin.name()), &permission.name, Some(&binding)) != Decision::Allow {
         return Ok(None);
     }
 
-    let (Ok(settings), Ok(bot_settings)) = (
-        parse(assigned.connection_settings.0.into()),
-        parse(assigned.settings.0.into()),
-    ) else {
+    let (Ok(settings), Ok(bot_settings)) =
+        (parse(assigned.connection_settings.0.into()), parse(assigned.settings.0.into()))
+    else {
         return Ok(None);
     };
 
-    match plugin
-        .prepare(scope, binding, settings, bot_settings, delivery)
-        .await
-    {
+    match plugin.prepare(scope, binding, settings, bot_settings, delivery).await {
         Err(error) if error.is::<Invalid>() => Ok(None),
         planned => planned,
     }
@@ -218,10 +205,7 @@ pub async fn delivery_target<T: Integration>(
     plugin: &str,
     scope: &Scope,
 ) -> Result<(Bot, ActiveConnection<T>)> {
-    let requested = scope
-        .events()
-        .cause()
-        .and_then(Occurrence::on::<dyn WriteRequested>);
+    let requested = scope.events().cause().and_then(Occurrence::on::<dyn WriteRequested>);
     let binding = requested.as_ref().ok_or(IntegrationError::Changed)?.binding();
     let connections = scope.get::<dyn ConnectionResolver>().await?;
     let connection = connections.resolve_assignment(plugin, binding).await?;

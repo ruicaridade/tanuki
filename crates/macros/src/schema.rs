@@ -5,11 +5,7 @@ use syn::{Attribute, Item, ItemEnum};
 pub fn expand(item: Item) -> syn::Result<TokenStream> {
     match item {
         Item::Struct(item) => {
-            let strict = if flattens(&item.fields) {
-                None
-            } else {
-                Some(quote!(deny_unknown_fields,))
-            };
+            let strict = if flattens(&item.fields) { None } else { Some(quote!(deny_unknown_fields,)) };
 
             Ok(quote! {
                 #[derive(
@@ -81,9 +77,7 @@ fn is_plain(item: &ItemEnum) -> bool {
 }
 
 fn sets_serde(attributes: &[Attribute]) -> bool {
-    attributes
-        .iter()
-        .any(|attribute| attribute.path().is_ident("serde"))
+    attributes.iter().any(|attribute| attribute.path().is_ident("serde"))
 }
 
 fn flattens(fields: &syn::Fields) -> bool {

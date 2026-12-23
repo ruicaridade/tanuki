@@ -1,5 +1,6 @@
 [package]
 name = "tanuki-core"
+description = "The Tanuki application: events, turns, access and delivery"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,3 +8,25 @@ publish.workspace = true
 
 [lints]
 workspace = true
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+dbos.workspace = true
+futures.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tanuki.workspace = true
+tanuki-protocol.workspace = true
+thiserror.workspace = true
+tokio-util.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tracing-opentelemetry.workspace = true
+utoipa-axum.workspace = true
+utoipa.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+url.workspace = true

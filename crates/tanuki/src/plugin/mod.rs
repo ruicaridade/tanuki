@@ -60,10 +60,7 @@ pub struct Starting {
 
 impl Starting {
     pub fn new(context: Arc<Context>) -> Self {
-        Self {
-            context,
-            stopping: Vec::new(),
-        }
+        Self { context, stopping: Vec::new() }
     }
 
     pub fn supply<T: ?Sized + Send + Sync + 'static>(&self, value: Arc<T>) {

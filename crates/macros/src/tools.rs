@@ -88,22 +88,15 @@ impl Parse for Declaration {
 
 pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStream> {
     let toolset = item.self_ty.clone();
-    let plugin = arguments
-        .plugin
-        .map_or_else(|| quote!(::tanuki::tool::CORE), |name| quote!(#name));
-    let grant = arguments.grant.map_or_else(
-        || quote!(None),
-        |grant| quote!(Some(::tanuki::tool::ToolGrant::#grant)),
-    );
+    let plugin = arguments.plugin.map_or_else(|| quote!(::tanuki::tool::CORE), |name| quote!(#name));
+    let grant =
+        arguments.grant.map_or_else(|| quote!(None), |grant| quote!(Some(::tanuki::tool::ToolGrant::#grant)));
     let mut specs = Vec::new();
     let mut calls = Vec::new();
 
     for entry in &mut item.items {
         let ImplItem::Fn(method) = entry else { continue };
-        let Some(position) = method
-            .attrs
-            .iter()
-            .position(|attribute| attribute.path().is_ident("tool"))
+        let Some(position) = method.attrs.iter().position(|attribute| attribute.path().is_ident("tool"))
         else {
             continue;
         };
@@ -112,10 +105,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
         let ident = &method.sig.ident;
         let name = ident.to_string();
         let types = parameters(method.sig.inputs.iter());
-        let inputs: Vec<&Type> = types
-            .iter()
-            .filter(|kind| !is_named(kind, "ToolContext"))
-            .collect();
+        let inputs: Vec<&Type> = types.iter().filter(|kind| !is_named(kind, "ToolContext")).collect();
 
         if inputs.len() > 1 {
             return Err(syn::Error::new_spanned(
@@ -124,26 +114,15 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
             ));
         }
 
-        let input = inputs
-            .first()
-            .map_or_else(|| quote!(::tanuki::tool::NoInput), |kind| quote!(#kind));
+        let input = inputs.first().map_or_else(|| quote!(::tanuki::tool::NoInput), |kind| quote!(#kind));
         let description = declared.description;
-        let scope = declared
-            .scope
-            .unwrap_or_else(|| Ident::new("Always", ident.span()));
+        let scope = declared.scope.unwrap_or_else(|| Ident::new("Always", ident.span()));
         let level = declared.level.unwrap_or_else(|| Ident::new("Use", ident.span()));
-        let external_write = declared
-            .external_write
-            .or(arguments.external_write)
-            .unwrap_or(true);
+        let external_write = declared.external_write.or(arguments.external_write).unwrap_or(true);
         let requires_workspace = declared.requires_workspace;
-        let values = types.iter().map(|kind| {
-            if is_named(kind, "ToolContext") {
-                quote!(context)
-            } else {
-                quote!(input)
-            }
-        });
+        let values = types
+            .iter()
+            .map(|kind| if is_named(kind, "ToolContext") { quote!(context) } else { quote!(input) });
 
         specs.push(quote! {
             ::tanuki::tool::ToolSpec {

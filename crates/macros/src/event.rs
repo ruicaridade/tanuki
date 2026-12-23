@@ -14,13 +14,7 @@ pub struct Arguments {
     flags: Vec<(Ident, bool)>,
 }
 
-const FLAGS: [&str; 5] = [
-    "activity",
-    "background",
-    "store_unmatched",
-    "counts_as_hop",
-    "starts_workflows",
-];
+const FLAGS: [&str; 5] = ["activity", "background", "store_unmatched", "counts_as_hop", "starts_workflows"];
 
 impl Parse for Arguments {
     fn parse(input: ParseStream) -> syn::Result<Self> {
@@ -38,15 +32,11 @@ impl Parse for Arguments {
             if key == "is" {
                 let content;
                 parenthesized!(content in input);
-                found
-                    .facets
-                    .extend(Punctuated::<Path, Token![,]>::parse_terminated(&content)?);
+                found.facets.extend(Punctuated::<Path, Token![,]>::parse_terminated(&content)?);
             } else if key == "trigger_fields" {
                 let content;
                 parenthesized!(content in input);
-                found
-                    .trigger_fields
-                    .extend(Punctuated::<Ident, Token![,]>::parse_terminated(&content)?);
+                found.trigger_fields.extend(Punctuated::<Ident, Token![,]>::parse_terminated(&content)?);
             } else if key == "upgrade" {
                 input.parse::<Token![=]>()?;
                 found.upgrade = Some(input.parse()?);
@@ -66,20 +56,11 @@ impl Parse for Arguments {
 }
 
 pub fn expand(arguments: Arguments, item: ItemStruct) -> syn::Result<TokenStream> {
-    let Arguments {
-        name,
-        facets,
-        trigger_fields,
-        upgrade,
-        flags,
-    } = arguments;
+    let Arguments { name, facets, trigger_fields, upgrade, flags } = arguments;
     let ident = &item.ident;
 
     let flag = |wanted: &str, default: bool| {
-        flags
-            .iter()
-            .find(|(key, _)| key == wanted)
-            .map_or(default, |(_, value)| *value)
+        flags.iter().find(|(key, _)| key == wanted).map_or(default, |(_, value)| *value)
     };
     let conversational = facets.iter().any(|facet| path_name(facet) == "Conversational");
     let activity = flag("activity", false);
@@ -157,11 +138,9 @@ fn derive_facet(facet: &Path, item: &ItemStruct) -> Option<TokenStream> {
     let (method, field, kind) = match path_name(facet).as_str() {
         "BotEvent" => (quote!(bot_id), "bot_id", quote!(::tanuki::uuid::Uuid)),
         "PersonalEvent" => (quote!(user_id), "user_id", quote!(::tanuki::uuid::Uuid)),
-        "WriteRequested" => (
-            quote!(binding),
-            "binding",
-            quote!(&::tanuki::schema::connection::BotConnectionVersion),
-        ),
+        "WriteRequested" => {
+            (quote!(binding), "binding", quote!(&::tanuki::schema::connection::BotConnectionVersion))
+        }
         _ => return None,
     };
 
@@ -169,20 +148,12 @@ fn derive_facet(facet: &Path, item: &ItemStruct) -> Option<TokenStream> {
         return None;
     };
 
-    if !fields
-        .named
-        .iter()
-        .any(|named| named.ident.as_ref().is_some_and(|name| name == field))
-    {
+    if !fields.named.iter().any(|named| named.ident.as_ref().is_some_and(|name| name == field)) {
         return None;
     }
 
     let ident = &item.ident;
-    let value = if field == "binding" {
-        quote!(&self.binding)
-    } else {
-        quote!(self.#method)
-    };
+    let value = if field == "binding" { quote!(&self.binding) } else { quote!(self.#method) };
 
     Some(quote! {
         impl #facet for #ident {

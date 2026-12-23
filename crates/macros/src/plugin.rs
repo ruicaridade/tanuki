@@ -12,16 +12,8 @@ pub struct Arguments {
 
 impl Parse for Arguments {
     fn parse(input: ParseStream) -> syn::Result<Self> {
-        let name = if input.peek(LitStr) {
-            Some(input.parse()?)
-        } else {
-            None
-        };
-        let mut found = Self {
-            name,
-            previous_names: Vec::new(),
-            roles: Vec::new(),
-        };
+        let name = if input.peek(LitStr) { Some(input.parse()?) } else { None };
+        let mut found = Self { name, previous_names: Vec::new(), roles: Vec::new() };
         input.parse::<Option<Token![,]>>()?;
 
         while !input.is_empty() {
@@ -30,13 +22,9 @@ impl Parse for Arguments {
             parenthesized!(content in input);
 
             if key == "roles" {
-                found
-                    .roles
-                    .extend(Punctuated::<Ident, Token![,]>::parse_terminated(&content)?);
+                found.roles.extend(Punctuated::<Ident, Token![,]>::parse_terminated(&content)?);
             } else if key == "previous_names" {
-                found
-                    .previous_names
-                    .extend(Punctuated::<LitStr, Token![,]>::parse_terminated(&content)?);
+                found.previous_names.extend(Punctuated::<LitStr, Token![,]>::parse_terminated(&content)?);
             } else {
                 return Err(syn::Error::new(key.span(), "expected roles or previous_names"));
             }
@@ -49,11 +37,7 @@ impl Parse for Arguments {
 }
 
 pub fn expand(arguments: Arguments, item: ItemStruct) -> syn::Result<TokenStream> {
-    let Arguments {
-        name,
-        previous_names,
-        roles,
-    } = arguments;
+    let Arguments { name, previous_names, roles } = arguments;
     let ident = &item.ident;
     let mut accessors = Vec::new();
     let mut additions = Vec::new();

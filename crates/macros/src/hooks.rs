@@ -1,6 +1,6 @@
 use proc_macro2::TokenStream;
 use quote::quote;
-use syn::{Attribute, Expr, ImplItem, ItemImpl, LitStr, Path};
+use syn::{Attribute, Expr, ImplItem, ItemImpl, LitStr, Meta, Path};
 
 use crate::syntax::{parameters, wrapped};
 
@@ -19,6 +19,10 @@ struct Options {
 impl Options {
     fn read(attribute: &Attribute) -> syn::Result<Self> {
         let mut found = Self::default();
+
+        if matches!(attribute.meta, Meta::Path(_)) {
+            return Ok(found);
+        }
 
         attribute.parse_nested_meta(|meta| {
             if meta.path.is_ident("name") {
@@ -54,10 +58,7 @@ pub fn expand(mut item: ItemImpl) -> syn::Result<TokenStream> {
 
     for entry in &mut item.items {
         let ImplItem::Fn(method) = entry else { continue };
-        let Some(position) = method
-            .attrs
-            .iter()
-            .position(|attribute| attribute.path().is_ident("hook"))
+        let Some(position) = method.attrs.iter().position(|attribute| attribute.path().is_ident("hook"))
         else {
             continue;
         };
@@ -66,15 +67,10 @@ pub fn expand(mut item: ItemImpl) -> syn::Result<TokenStream> {
         let ident = &method.sig.ident;
         let types = parameters(method.sig.inputs.iter());
         let event = types.first().and_then(wrapped).ok_or_else(|| {
-            syn::Error::new_spanned(
-                &method.sig,
-                "a hook takes On<Event> first, then what it depends on",
-            )
+            syn::Error::new_spanned(&method.sig, "a hook takes On<Event> first, then what it depends on")
         })?;
         let dependencies = &types[1..];
-        let name = options
-            .name
-            .map_or_else(|| ident.to_string(), |name| name.value());
+        let name = options.name.map_or_else(|| ident.to_string(), |name| name.value());
 
         let when = options.when.map(|test| quote!(.when(#test)));
         let accepts = options

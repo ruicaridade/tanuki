@@ -46,9 +46,7 @@ pub struct SubscriptionCondition {
 impl SubscriptionCondition {
     pub fn equals(field: &str, value: impl Into<ConditionValue>) -> Self {
         Self {
-            field: field
-                .parse()
-                .unwrap_or_else(|reason| panic!("invalid field {field:?}: {reason}")),
+            field: field.parse().unwrap_or_else(|reason| panic!("invalid field {field:?}: {reason}")),
             operator: SubscriptionOperator::Equals,
             value: Some(value.into()),
         }

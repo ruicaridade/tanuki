@@ -30,10 +30,7 @@ pub trait Event: Serialize + DeserializeOwned + JsonSchema + Clone + Send + Sync
     fn kind() -> &'static Kind;
 
     fn draft(self) -> Draft<Self> {
-        Draft {
-            envelope: Envelope::default(),
-            body: self,
-        }
+        Draft { envelope: Envelope::default(), body: self }
     }
 
     fn keyed(self, key: impl Into<String>) -> Draft<Self> {
@@ -75,9 +72,7 @@ impl Kind {
     pub fn fields(&self) -> Vec<String> {
         let schema = (self.schema)();
         let properties = schema.get("properties").and_then(Value::as_object);
-        properties
-            .map(|fields| fields.keys().cloned().collect())
-            .unwrap_or_default()
+        properties.map(|fields| fields.keys().cloned().collect()).unwrap_or_default()
     }
 }
 
@@ -98,8 +93,7 @@ pub fn schema_of<E: Event>() -> Value {
 }
 
 pub fn downcast<E: Event>(body: Body) -> Arc<E> {
-    body.downcast()
-        .unwrap_or_else(|_| unreachable!("{} holds another event", E::NAME))
+    body.downcast().unwrap_or_else(|_| unreachable!("{} holds another event", E::NAME))
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -202,11 +196,7 @@ impl<E: Event> Emit for E {
 
 impl<E: Event> Emit for Draft<E> {
     fn into_occurrence(self) -> Occurrence {
-        Occurrence {
-            envelope: self.envelope,
-            kind: E::kind(),
-            body: Arc::new(self.body),
-        }
+        Occurrence { envelope: self.envelope, kind: E::kind(), body: Arc::new(self.body) }
     }
 }
 
@@ -230,18 +220,13 @@ impl Occurrence {
         }
 
         let payload = Value::Object(payload);
-        Ok(Self {
-            envelope: Envelope::deserialize(&payload)?,
-            kind,
-            body: (kind.parse)(payload)?,
-        })
+        Ok(Self { envelope: Envelope::deserialize(&payload)?, kind, body: (kind.parse)(payload)? })
     }
 
     pub fn payload(&self) -> serde_json::Result<Payload> {
-        let (Value::Object(mut payload), Value::Object(body)) = (
-            serde_json::to_value(&self.envelope)?,
-            (self.kind.dump)(&self.body)?,
-        ) else {
+        let (Value::Object(mut payload), Value::Object(body)) =
+            (serde_json::to_value(&self.envelope)?, (self.kind.dump)(&self.body)?)
+        else {
             unreachable!("events are structs with named fields");
         };
 
@@ -262,24 +247,14 @@ impl Occurrence {
     }
 
     pub fn dedupe_key(&self) -> String {
-        self.envelope
-            .key
-            .clone()
-            .unwrap_or_else(|| format!("{}:{}", self.name(), self.envelope.id))
+        self.envelope.key.clone().unwrap_or_else(|| format!("{}:{}", self.name(), self.envelope.id))
     }
 
     pub fn on<T: ?Sized + Send + Sync + 'static>(&self) -> Option<On<T>> {
-        let facet = self
-            .kind
-            .facets
-            .iter()
-            .find(|facet| (facet.id)() == TypeId::of::<T>())?;
+        let facet = self.kind.facets.iter().find(|facet| (facet.id)() == TypeId::of::<T>())?;
         let view = (facet.view)(self.body.clone());
         let body = view.downcast_ref::<Arc<T>>()?.clone();
-        Some(On {
-            occurrence: self.clone(),
-            body,
-        })
+        Some(On { occurrence: self.clone(), body })
     }
 
     pub fn is<T: ?Sized + 'static>(&self) -> bool {
@@ -287,15 +262,13 @@ impl Occurrence {
     }
 
     pub fn acting_bot(&self) -> Option<Uuid> {
-        self.on::<dyn BotEvent>().map(|event| event.bot_id()).or_else(|| {
-            self.on::<dyn WriteRequested>()
-                .map(|event| event.binding().bot_id)
-        })
+        self.on::<dyn BotEvent>()
+            .map(|event| event.bot_id())
+            .or_else(|| self.on::<dyn WriteRequested>().map(|event| event.binding().bot_id))
     }
 
     pub fn starts_turn(&self) -> bool {
-        self.on::<dyn Conversational>()
-            .is_some_and(|event| event.starts_turn())
+        self.on::<dyn Conversational>().is_some_and(|event| event.starts_turn())
     }
 }
 
@@ -338,10 +311,7 @@ impl<T: ?Sized> On<T> {
 
 impl<T: ?Sized> Clone for On<T> {
     fn clone(&self) -> Self {
-        Self {
-            occurrence: self.occurrence.clone(),
-            body: self.body.clone(),
-        }
+        Self { occurrence: self.occurrence.clone(), body: self.body.clone() }
     }
 }
 
