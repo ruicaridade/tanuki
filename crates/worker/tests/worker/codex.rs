@@ -1,4 +1,5 @@
 use std::fs;
+use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -55,7 +56,9 @@ impl Run {
     async fn prepare(turn: &str) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let program = script(folder.path(), "codex", &format!("{turn}{FAKE}"));
-        let codex = Codex::new(folder.path().join("workspaces")).with_executable(program);
+        let codex = Codex::new(folder.path().join("workspaces"))
+            .with_executable(program)
+            .with_account(folder.path().join("account"));
 
         Self { core: FakeCore::start().await, folder, codex }
     }
@@ -106,6 +109,29 @@ async fn a_turn_runs_steers_and_reports_usage() {
     assert!(run.received().iter().any(|message| message["error"]["message"] == "Request denied"));
     let environment = fs::read_to_string(run.folder.path().join("environment")).unwrap();
     assert!(!environment.contains("TANUKI_"));
+}
+
+#[tokio::test]
+async fn codex_reads_the_login_but_no_other_settings() {
+    let run = Run::prepare(WORKING).await;
+    let account = run.folder.path().join("account");
+    fs::create_dir(&account).unwrap();
+    fs::write(account.join("auth.json"), "login").unwrap();
+    fs::write(account.join("config.toml"), "model = 'other'").unwrap();
+    run.core.steer(&["And tomorrow?"]);
+
+    run.run(|_| {}).await.unwrap();
+
+    let home = run.folder.path().join("workspaces/codex");
+    let environment = fs::read_to_string(run.folder.path().join("environment")).unwrap();
+    assert!(environment.lines().any(|line| line == format!("CODEX_HOME={}", home.display())));
+    assert_eq!(fs::read_to_string(home.join("auth.json")).unwrap(), "login");
+    assert!(home.join("sessions").is_dir() && !home.join("config.toml").exists());
+    assert_eq!(fs::metadata(&home).unwrap().permissions().mode() & 0o777, 0o700);
+
+    let thread = run.request("thread/start").unwrap();
+    let folder = thread["cwd"].as_str().unwrap();
+    assert_eq!(thread["config"]["projects"][folder]["trust_level"], "untrusted");
 }
 
 #[tokio::test]

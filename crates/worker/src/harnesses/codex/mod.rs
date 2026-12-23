@@ -1,3 +1,4 @@
+mod home;
 mod server;
 mod thread;
 mod turn;
@@ -10,7 +11,7 @@ use tanuki_protocol::{HarnessKind, HarnessResult};
 use crate::channel::Channel;
 use crate::error::Result;
 use crate::harnesses::Harness;
-use crate::harnesses::native::{Desk, child};
+use crate::harnesses::native::{Desk, NativeError, child};
 
 use server::Server;
 
@@ -19,15 +20,20 @@ const PROGRAM: &str = "Codex";
 pub struct Codex {
     root: PathBuf,
     executable: PathBuf,
+    account: Option<PathBuf>,
 }
 
 impl Codex {
     pub fn new(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into(), executable: PathBuf::from("codex") }
+        Self { root: root.into(), executable: PathBuf::from("codex"), account: home::account() }
     }
 
     pub fn with_executable(self, executable: PathBuf) -> Self {
         Self { executable, ..self }
+    }
+
+    pub fn with_account(self, home: PathBuf) -> Self {
+        Self { account: Some(home), ..self }
     }
 }
 
@@ -40,7 +46,8 @@ impl Harness for Codex {
     async fn run(&self, channel: &Channel) -> Result<HarnessResult> {
         let desk = Desk::open(&self.root, channel).await?;
         let mut command = child(&self.executable, &desk.folder);
-        command.arg("app-server");
+        let home = home::prepare(&self.root, self.account.as_deref()).map_err(NativeError::Home)?;
+        command.arg("app-server").env("CODEX_HOME", home);
 
         let mut server = Server::start(command, &desk.skills.root()).await?;
         let turn = thread::begin(&mut server, channel, &desk).await?;
