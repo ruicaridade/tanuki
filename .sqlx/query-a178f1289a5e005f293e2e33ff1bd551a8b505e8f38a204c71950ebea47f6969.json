@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT app.id, app.bot_id, app.workspace_id, workspace.team_id, app.status AS \"status: _\",\n                app.failure_reason, app.app_id, app.client_id, app.client_secret_sealed,\n                app.signing_secret_sealed, app.manifest_digest, app.icon_digest, app.bot_token_sealed,\n                app.bot_user_id, app.updated_at\n            FROM slack_apps AS app\n            JOIN slack_workspaces AS workspace ON workspace.id = app.workspace_id WHERE app.workspace_id = $1 ORDER BY app.created_at",
+  "query": "SELECT app.id, app.bot_id, app.workspace_id, workspace.team_id, app.status AS \"status: _\",\n                app.failure_reason, app.app_id, app.client_id, app.client_secret_sealed,\n                app.signing_secret_sealed, app.manifest_digest, app.icon_digest, app.bot_token_sealed,\n                app.bot_user_id, app.install_id, app.updated_at\n            FROM slack_apps AS app\n            JOIN slack_workspaces AS workspace ON workspace.id = app.workspace_id WHERE workspace.team_id = $1 AND app.status IN ('INSTALLED', 'OUTDATED')\n            AND app.bot_token_sealed IS NOT NULL\n        ORDER BY app.created_at LIMIT 1",
   "describe": {
     "columns": [
       {
@@ -159,6 +159,17 @@
       },
       {
         "ordinal": 14,
+        "name": "install_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "install_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -171,7 +182,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text"
       ]
     },
     "nullable": [
@@ -189,8 +200,9 @@
       true,
       true,
       true,
+      false,
       false
     ]
   },
-  "hash": "8c9d1d2b39b52d97f0b60536f7c9819a9ffbea2a51fcdddca90e696bacc8d7e0"
+  "hash": "a178f1289a5e005f293e2e33ff1bd551a8b505e8f38a204c71950ebea47f6969"
 }

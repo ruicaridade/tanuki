@@ -1,7 +1,8 @@
+use chrono::{DateTime, Utc};
 use sqlx::{query, query_as, query_scalar};
 use tanuki::prelude::*;
 
-use crate::models::{App, AppCredentials, ReplyTarget, TurnMessage, Workspace, WorkspaceTokens};
+use crate::models::{App, AppCredentials, KnownMember, ReplyTarget, TurnMessage, Workspace, WorkspaceTokens};
 use crate::schema::SlackAppStatus;
 
 macro_rules! query_apps {
@@ -11,7 +12,7 @@ macro_rules! query_apps {
             r#"SELECT app.id, app.bot_id, app.workspace_id, workspace.team_id, app.status AS "status: _",
                 app.failure_reason, app.app_id, app.client_id, app.client_secret_sealed,
                 app.signing_secret_sealed, app.manifest_digest, app.icon_digest, app.bot_token_sealed,
-                app.bot_user_id, app.updated_at
+                app.bot_user_id, app.install_id, app.updated_at
             FROM slack_apps AS app
             JOIN slack_workspaces AS workspace ON workspace.id = app.workspace_id "# + $rest
             $(, $value)*
@@ -27,6 +28,15 @@ pub async fn find_workspace(db: &Db, team_id: &str) -> Result<Option<Workspace>>
 pub async fn get_workspace_for_update(db: &Db, workspace_id: Uuid) -> Result<Workspace> {
     let query = query_as!(Workspace, "SELECT * FROM slack_workspaces WHERE id = $1 FOR UPDATE", workspace_id);
     Ok(query.fetch_one(db).await?)
+}
+
+pub async fn find_removing_workspace(db: &Db, workspace_id: Uuid) -> Result<Option<Workspace>> {
+    let query = query_as!(
+        Workspace,
+        "SELECT * FROM slack_workspaces WHERE id = $1 AND removing FOR UPDATE",
+        workspace_id
+    );
+    Ok(query.fetch_optional(db).await?)
 }
 
 pub async fn list_workspaces(db: &Db) -> Result<Vec<Workspace>> {
@@ -71,6 +81,13 @@ pub async fn update_workspace_tokens(
         tokens.access_expires_at
     );
     Ok(query.fetch_one(db).await?)
+}
+
+pub async fn update_workspace_removing(db: &Db, workspace_id: Uuid) -> Result {
+    let query =
+        query!("UPDATE slack_workspaces SET removing = true, updated_at = now() WHERE id = $1", workspace_id);
+    query.execute(db).await?;
+    Ok(())
 }
 
 pub async fn delete_workspace(db: &Db, workspace_id: Uuid) -> Result {
@@ -124,6 +141,19 @@ pub async fn list_bot_apps(db: &Db, bot_id: Uuid) -> Result<Vec<App>> {
 
 pub async fn list_workspace_apps(db: &Db, workspace_id: Uuid) -> Result<Vec<App>> {
     Ok(query_apps!("WHERE app.workspace_id = $1 ORDER BY app.created_at", workspace_id).fetch_all(db).await?)
+}
+
+pub async fn list_undeleted_apps(db: &Db) -> Result<Vec<App>> {
+    let query = query_apps!("WHERE app.status = 'AWAITING_DELETION' ORDER BY app.created_at");
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn exists_workspace_app(db: &Db, workspace_id: Uuid) -> Result<bool> {
+    let query = query_scalar!(
+        r#"SELECT EXISTS (SELECT FROM slack_apps WHERE workspace_id = $1) AS "exists!""#,
+        workspace_id
+    );
+    Ok(query.fetch_one(db).await?)
 }
 
 pub async fn list_signing_secrets(db: &Db) -> Result<Vec<String>> {
@@ -186,16 +216,24 @@ pub async fn update_app_failed(db: &Db, id: Uuid, reason: &str) -> Result {
     Ok(())
 }
 
-pub async fn update_app_kept(db: &Db, id: Uuid, reason: &str) -> Result {
-    let query =
-        query!("UPDATE slack_apps SET failure_reason = $2, updated_at = now() WHERE id = $1", id, reason);
+pub async fn update_app_awaiting_deletion(db: &Db, id: Uuid, reason: Option<&str>) -> Result {
+    let query = query!(
+        "UPDATE slack_apps
+        SET status = 'AWAITING_DELETION', failure_reason = coalesce($2, failure_reason),
+            client_secret_sealed = NULL, signing_secret_sealed = NULL, bot_token_sealed = NULL,
+            updated_at = now()
+        WHERE id = $1",
+        id,
+        reason
+    );
     query.execute(db).await?;
     Ok(())
 }
 
 pub async fn update_app_manifest(db: &Db, id: Uuid, digest: &str, status: SlackAppStatus) -> Result {
     let query = query!(
-        "UPDATE slack_apps SET manifest_digest = $2, status = $3, updated_at = now() WHERE id = $1",
+        "UPDATE slack_apps SET manifest_digest = $2, status = $3, updated_at = now()
+        WHERE id = $1 AND status <> 'AWAITING_DELETION'",
         id,
         digest,
         status as _
@@ -209,6 +247,16 @@ pub async fn update_app_icon(db: &Db, id: Uuid, digest: &str) -> Result {
         .execute(db)
         .await?;
     Ok(())
+}
+
+pub async fn update_app_install(db: &Db, id: Uuid, install_id: Uuid) -> Result<bool> {
+    let query = query!(
+        "UPDATE slack_apps SET install_id = gen_random_uuid()
+        WHERE id = $1 AND install_id = $2 AND status <> 'AWAITING_DELETION'",
+        id,
+        install_id
+    );
+    Ok(query.execute(db).await?.rows_affected() > 0)
 }
 
 pub async fn update_app_installed(db: &Db, id: Uuid, bot_token_sealed: &str, bot_user_id: &str) -> Result {
@@ -227,7 +275,7 @@ pub async fn update_app_installed(db: &Db, id: Uuid, bot_token_sealed: &str, bot
 pub async fn update_app_uninstalled(db: &Db, app_id: &str) -> Result {
     let query = query!(
         "UPDATE slack_apps SET status = 'CREATED', bot_token_sealed = NULL, updated_at = now()
-        WHERE app_id = $1",
+        WHERE app_id = $1 AND status <> 'AWAITING_DELETION'",
         app_id
     );
     query.execute(db).await?;
@@ -236,6 +284,41 @@ pub async fn update_app_uninstalled(db: &Db, app_id: &str) -> Result {
 
 pub async fn delete_app(db: &Db, id: Uuid) -> Result {
     query!("DELETE FROM slack_apps WHERE id = $1", id).execute(db).await?;
+    Ok(())
+}
+
+pub async fn find_member(db: &Db, team_id: &str, user_id: &str) -> Result<Option<KnownMember>> {
+    let query = query_as!(
+        KnownMember,
+        "SELECT confirmed, recheck_at FROM slack_members WHERE team_id = $1 AND user_id = $2",
+        team_id,
+        user_id
+    );
+    Ok(query.fetch_optional(db).await?)
+}
+
+pub async fn update_member(
+    db: &Db,
+    team_id: &str,
+    user_id: &str,
+    confirmed: bool,
+    recheck_at: DateTime<Utc>,
+) -> Result {
+    let query = query!(
+        "INSERT INTO slack_members (team_id, user_id, confirmed, recheck_at) VALUES ($1, $2, $3, $4)
+        ON CONFLICT (team_id, user_id) DO UPDATE
+            SET confirmed = excluded.confirmed, recheck_at = excluded.recheck_at",
+        team_id,
+        user_id,
+        confirmed,
+        recheck_at
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn delete_members(db: &Db, team_id: &str) -> Result {
+    query!("DELETE FROM slack_members WHERE team_id = $1", team_id).execute(db).await?;
     Ok(())
 }
 

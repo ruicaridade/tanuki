@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use chrono::TimeDelta;
 use slack_morphism::api::SlackOAuthV2AccessTokenRequest;
 use tanuki::avatars;
@@ -14,8 +16,9 @@ use crate::api::SlackApi;
 use crate::defaults::default_subscriptions;
 use crate::errors::{SlackApiError, SlackError};
 use crate::events::{
-    SlackAppCreated, SlackAppDeleted, SlackAppDeletionFailed, SlackAppFailed, SlackAppInstalled,
-    SlackAppRequested, SlackMessageRequested, SlackReply, SlackWorkspaceRemoved,
+    SlackAppCreated, SlackAppDeleted, SlackAppDeletionFailed, SlackAppDeletionRequested, SlackAppFailed,
+    SlackAppForgotten, SlackAppInstalled, SlackAppRequested, SlackMessageRequested, SlackReply,
+    SlackWorkspaceRemoved,
 };
 use crate::manifest::{BOT_SCOPES, Manifest};
 use crate::models::{App, AppCredentials};
@@ -29,6 +32,19 @@ const AUTHORIZE_URL: &str = "https://slack.com/oauth/v2/authorize";
 const APP_REDIRECT_URL: &str = "https://slack.com/app_redirect";
 const INSTALL_LINK_LIFETIME: TimeDelta = TimeDelta::minutes(30);
 const ICON_SIZE: u32 = 1024;
+const MINUTE: u64 = 60;
+const DELETION_DELAYS: [Duration; 4] = [
+    Duration::from_secs(MINUTE),
+    Duration::from_secs(10 * MINUTE),
+    Duration::from_secs(60 * MINUTE),
+    Duration::from_secs(6 * 60 * MINUTE),
+];
+
+#[schema]
+struct InstallState {
+    slack_app_id: Uuid,
+    install_id: Uuid,
+}
 
 #[derive(Service)]
 pub struct Apps {
@@ -56,6 +72,11 @@ impl Apps {
         self.setup.require()?;
 
         let workspace = self.workspaces.get(team_id).await?;
+
+        if workspace.removing {
+            return Err(SlackError::WorkspaceRemoving { team_id: workspace.team_id }.into());
+        }
+
         queries::create_pending_app(&self.db, bot.id, workspace.id).await?;
         let app = queries::get_bot_app(&self.db, bot.id, team_id).await?;
 
@@ -86,7 +107,7 @@ impl Apps {
             return Ok(());
         };
 
-        if app.app_id.is_none() {
+        if app.app_id.is_none() && !app.awaits_deletion() {
             self.create(&app, &bot).await?;
             app = queries::get_app(&self.db, app.id).await?;
         }
@@ -106,8 +127,13 @@ impl Apps {
 
     pub async fn install(&self, state: &str, code: Option<String>) -> Result<String> {
         let code = code.ok_or_else(|| SlackError::install("Slack didn't install the app"))?;
-        let app = queries::find_app(&self.db, self.read_state(state)?).await?;
+        let state = self.read_state(state)?;
+        let app = queries::find_app(&self.db, state.slack_app_id).await?;
         let app = app.ok_or_else(|| SlackError::install("the bot's Slack app no longer exists"))?;
+
+        if !queries::update_app_install(&self.db, app.id, state.install_id).await? {
+            return Err(SlackError::install("this install link was already used").into());
+        }
 
         let (Some(client_id), Some(client_secret)) = (app.client_id, app.client_secret_sealed) else {
             return Err(SlackError::install("the bot's Slack app hasn't been created").into());
@@ -143,8 +169,10 @@ impl Apps {
 
     pub async fn sync(&self) -> Result {
         for app in queries::list_apps(&self.db).await? {
-            let Some(bot) = bots::find_bot_by_id(&self.db, app.bot_id).await? else {
-                self.delete(app).await?;
+            let bot = bots::find_bot_by_id(&self.db, app.bot_id).await?;
+
+            let Some(bot) = bot.filter(|_| !app.awaits_deletion()) else {
+                self.request_deletion(&app).await?;
                 continue;
             };
 
@@ -189,7 +217,7 @@ impl Apps {
 
     pub async fn delete_all(&self, bot_id: Uuid) -> Result {
         for app in queries::list_bot_apps(&self.db, bot_id).await? {
-            self.delete(app).await?;
+            self.request_deletion(&app).await?;
         }
 
         Ok(())
@@ -200,17 +228,110 @@ impl Apps {
             return Ok(());
         };
 
-        let mut kept = false;
+        queries::update_workspace_removing(&self.db, workspace.id).await?;
 
         for app in queries::list_workspace_apps(&self.db, workspace.id).await? {
-            kept |= !self.delete(app).await?;
+            self.request_deletion(&app).await?;
         }
 
-        if kept {
+        self.finish_removal(workspace.id).await
+    }
+
+    pub async fn delete_requested(&self, request: &SlackAppDeletionRequested) -> Result {
+        let Some(app) = queries::find_app(&self.db, request.slack_app_id).await? else {
+            return Ok(());
+        };
+        queries::get_workspace_for_update(&self.db, app.workspace_id).await?;
+
+        let error = match self.delete_remote(&app).await {
+            Ok(()) => return self.record_deleted(app).await,
+            Err(error) if error.is::<SlackApiError>() || error.is::<SlackError>() => error,
+            Err(error) => return Err(error),
+        };
+        let reason = error.to_string();
+        let passing = error.is::<SlackApiError>() && !error.permanent();
+
+        if let Some(delay) = DELETION_DELAYS.get(request.repeats).filter(|_| passing) {
+            let kept = format!("Slack couldn't delete the app yet, so Tanuki will try again: {reason}");
+            queries::update_app_awaiting_deletion(&self.db, app.id, Some(&kept)).await?;
+
+            let repeated = SlackAppDeletionRequested { repeats: request.repeats + 1, ..app.deletion() };
+            self.events.emit_after(*delay, repeated).await?;
+            return Ok(());
+        }
+
+        let kept = format!("Slack didn't delete the app: {reason}");
+        queries::update_app_awaiting_deletion(&self.db, app.id, Some(&kept)).await?;
+
+        let App { bot_id, team_id, app_id, .. } = app;
+        let app_id = app_id.unwrap_or_default();
+        warn!(app_id, reason, "slack app deletion failed");
+        self.events.emit(SlackAppDeletionFailed { bot_id, team_id, app_id, reason }).await?;
+        Ok(())
+    }
+
+    pub async fn forget_app(&self, team_id: &str, app_id: &str, forgotten_by: Uuid) -> Result {
+        let workspace = self.workspaces.get(team_id).await?;
+        queries::get_workspace_for_update(&self.db, workspace.id).await?;
+
+        let found = queries::find_app_by_app_id(&self.db, app_id).await?;
+        let app = found.filter(|app| app.team_id == team_id && app.awaits_deletion()).ok_or_else(|| {
+            SlackError::AppNotFound { team_id: team_id.to_owned(), app_id: app_id.to_owned() }
+        })?;
+
+        self.forget(app, forgotten_by).await?;
+        self.finish_removal(workspace.id).await
+    }
+
+    pub async fn forget_workspace(&self, team_id: &str, forgotten_by: Uuid) -> Result {
+        let workspace = self.workspaces.get(team_id).await?;
+
+        if !workspace.removing {
+            return Err(SlackError::WorkspaceInUse { team_id: workspace.team_id }.into());
+        }
+
+        queries::get_workspace_for_update(&self.db, workspace.id).await?;
+
+        for app in queries::list_workspace_apps(&self.db, workspace.id).await? {
+            self.forget(app, forgotten_by).await?;
+        }
+
+        self.finish_removal(workspace.id).await
+    }
+
+    async fn forget(&self, app: App, forgotten_by: Uuid) -> Result {
+        let App { id, bot_id, team_id, app_id, .. } = app;
+
+        queries::delete_app(&self.db, id).await?;
+        self.events.emit(SlackAppForgotten { bot_id, team_id, app_id, forgotten_by }).await?;
+        Ok(())
+    }
+
+    async fn request_deletion(&self, app: &App) -> Result {
+        queries::update_app_awaiting_deletion(&self.db, app.id, None).await?;
+        self.events.emit(app.deletion()).await?;
+        Ok(())
+    }
+
+    async fn record_deleted(&self, app: App) -> Result {
+        let App { id, bot_id, workspace_id, team_id, app_id, .. } = app;
+
+        queries::delete_app(&self.db, id).await?;
+        self.events.emit(SlackAppDeleted { bot_id, team_id, app_id }).await?;
+        self.finish_removal(workspace_id).await
+    }
+
+    async fn finish_removal(&self, workspace_id: Uuid) -> Result {
+        let Some(workspace) = queries::find_removing_workspace(&self.db, workspace_id).await? else {
+            return Ok(());
+        };
+
+        if queries::exists_workspace_app(&self.db, workspace.id).await? {
             return Ok(());
         }
 
         queries::delete_workspace(&self.db, workspace.id).await?;
+        queries::delete_members(&self.db, &workspace.team_id).await?;
         self.events.emit(SlackWorkspaceRemoved { team_id: workspace.team_id }).await?;
         Ok(())
     }
@@ -258,7 +379,7 @@ impl Apps {
     }
 
     async fn update(&self, app: &App, bot: &Bot) -> Result {
-        let Some(app_id) = app.app_id.as_ref().filter(|_| self.setup.configured()) else {
+        let Some(app_id) = app.manageable_id().filter(|_| self.setup.configured()) else {
             return Ok(());
         };
 
@@ -286,7 +407,7 @@ impl Apps {
     }
 
     async fn set_icon(&self, app: &App, avatar: &BotAvatar) -> Result {
-        let Some(app_id) = app.app_id.as_ref().filter(|_| self.setup.configured()) else {
+        let Some(app_id) = app.manageable_id().filter(|_| self.setup.configured()) else {
             return Ok(());
         };
 
@@ -309,42 +430,14 @@ impl Apps {
         Ok(())
     }
 
-    async fn delete(&self, app: App) -> Result<bool> {
-        let refusal = self.delete_remote(&app).await?;
-        let App { id, bot_id, team_id, app_id, .. } = app;
-
-        if let (Some(reason), Some(app_id)) = (refusal, &app_id) {
-            warn!(app_id, reason, "slack app deletion failed");
-            queries::update_app_kept(&self.db, id, &format!("Slack didn't delete the app: {reason}")).await?;
-
-            let failed = SlackAppDeletionFailed { bot_id, team_id, app_id: app_id.clone(), reason };
-            self.events.emit(failed).await?;
-            return Ok(false);
-        }
-
-        queries::delete_app(&self.db, id).await?;
-        self.events.emit(SlackAppDeleted { bot_id, team_id, app_id }).await?;
-        Ok(true)
-    }
-
-    async fn delete_remote(&self, app: &App) -> Result<Option<String>> {
+    async fn delete_remote(&self, app: &App) -> Result {
         let Some(app_id) = &app.app_id else {
-            return Ok(None);
+            return Ok(());
         };
 
-        let deleting = async {
-            self.setup.require()?;
-            let token = self.workspaces.config_token(app.workspace_id).await?;
-            Ok(self.api.delete_app(&token, app_id).await?)
-        };
-        let deleted: Result = deleting.await;
-
-        match deleted {
-            Err(error) if error.is::<SlackApiError>() || error.is::<SlackError>() => {
-                Ok(Some(error.to_string()))
-            }
-            deleted => deleted.map(|()| None),
-        }
+        self.setup.require()?;
+        let token = self.workspaces.config_token(app.workspace_id).await?;
+        Ok(self.api.delete_app(&token, app_id).await?)
     }
 
     fn outcome(&self, app: &App, bot: &Bot) -> Result<Option<String>> {
@@ -355,6 +448,9 @@ impl Apps {
                 let reason = app.failure_reason.as_deref().unwrap_or("Slack gave no reason");
                 Some(format!("I couldn't create {name}'s Slack app: {reason}"))
             }
+            (SlackAppStatus::AwaitingDeletion, _) => Some(format!(
+                "{name}'s Slack app is waiting to be deleted, so it can't be installed again yet."
+            )),
             (SlackAppStatus::Installed, _) | (SlackAppStatus::Outdated, None) => {
                 Some(format!("{name}'s Slack app is already installed."))
             }
@@ -390,20 +486,21 @@ impl Apps {
             return Ok(None);
         };
 
+        let state = InstallState { slack_app_id: app.id, install_id: app.install_id };
         let query = [
             ("client_id", client_id),
             ("scope", &BOT_SCOPES.join(",")),
             ("redirect_uri", &self.setup.url(CALLBACK_PATH)?),
-            ("state", &self.seal.seal(&app.id.simple().to_string())?),
+            ("state", &self.seal.seal(&serde_json::to_string(&state)?)?),
             ("team", &app.team_id),
         ];
         Ok(Some(Url::parse_with_params(AUTHORIZE_URL, query)?.into()))
     }
 
-    fn read_state(&self, state: &str) -> Result<Uuid> {
+    fn read_state(&self, state: &str) -> Result<InstallState> {
         let opened = self.seal.open_within(state, INSTALL_LINK_LIFETIME).ok();
-        let id = opened.and_then(|id| id.parse().ok());
-        Ok(id.ok_or_else(|| SlackError::install("the install link is invalid or has expired"))?)
+        let state = opened.and_then(|opened| serde_json::from_str(&opened).ok());
+        Ok(state.ok_or_else(|| SlackError::install("the install link is invalid or has expired"))?)
     }
 }
 

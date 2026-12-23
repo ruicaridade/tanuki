@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT confirmed, recheck_at FROM slack_members WHERE team_id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "confirmed",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "slack_members",
+            "name": "confirmed"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "recheck_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "slack_members",
+            "name": "recheck_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "43d59d7118b5e1180f45f5ea547e7eb8aa28e3c252bde3d5af2ea51740239b29"
+}

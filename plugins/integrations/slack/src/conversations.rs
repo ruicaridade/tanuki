@@ -12,10 +12,10 @@ use tanuki::tracing::warn;
 
 use crate::api::SlackApi;
 use crate::defaults::{CHANNEL_FIELD, TEAM_FIELD};
-use crate::errors::SlackApiError;
 use crate::events::{SlackAttachment, SlackMessageReceived, moment};
 use crate::files::describe_size;
 use crate::installations::{Installation, Installations};
+use crate::members::Members;
 use crate::queries;
 use crate::wire::ThreadMessage;
 use crate::{NAME, PROMPTS};
@@ -42,6 +42,7 @@ pub struct Conversations {
     db: Db,
     api: Dep<SlackApi>,
     installations: Dep<Installations>,
+    members: Dep<Members>,
     history: Dep<dyn TurnHistory>,
     events: EventSink,
 }
@@ -85,10 +86,10 @@ impl Conversations {
         let external_id = format!("{team_id}:{user_id}");
 
         if let Some(User { id, .. }) = users::find_user_by_identity(&self.db, NAME, &external_id).await? {
-            return Ok(Some(known(id)));
+            return Ok(self.members.is_confirmed(team_id, user_id).await?.then(|| known(id)));
         }
 
-        let identity = self.read_email(team_id, user_id).await?.and_then(|email| {
+        let identity = self.members.find_confirmed_email(team_id, user_id).await?.and_then(|email| {
             Some(VerifiedIdentity {
                 plugin: NAME.parse().ok()?,
                 external_id: external_id.parse().ok()?,
@@ -157,21 +158,6 @@ impl Conversations {
 
         let origin = self.events.get_as::<SlackMessageReceived>(turn.turn.origin_event_id).await?;
         Ok(origin.map(|origin| origin.ts.clone()))
-    }
-
-    async fn read_email(&self, team_id: &str, user_id: &str) -> Result<Option<String>> {
-        let Some(reader) = self.installations.find_any(team_id).await? else {
-            return Ok(None);
-        };
-
-        match self.api.read_member(&reader.token, user_id).await {
-            Ok(member) => Ok(member.confirmed_email(team_id)),
-            Err(error @ SlackApiError::Refused { .. }) => {
-                warn!(%error, "slack member lookup failed");
-                Ok(None)
-            }
-            Err(error) => Err(error.into()),
-        }
     }
 }
 

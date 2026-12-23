@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO slack_members (team_id, user_id, confirmed, recheck_at) VALUES ($1, $2, $3, $4)\n        ON CONFLICT (team_id, user_id) DO UPDATE\n            SET confirmed = excluded.confirmed, recheck_at = excluded.recheck_at",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Varchar",
+        "Varchar",
+        "Bool",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4a399f0df77ef4197a33169af4771cd1bfaf89fd30fb165c08482940429feec3"
+}

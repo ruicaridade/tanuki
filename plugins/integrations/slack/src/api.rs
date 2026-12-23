@@ -17,8 +17,8 @@ use slack_morphism::multipart_form::{
     FileMultipartData, create_multipart_file_content, generate_multipart_boundary,
 };
 use slack_morphism::{
-    ClientResult, SlackApiToken, SlackClient, SlackClientApiCallContext, SlackClientHttpConnector,
-    SlackMessageContent,
+    ClientResult, SlackApiToken, SlackClient, SlackClientApiCallContext, SlackClientHttpApiUri,
+    SlackClientHttpConnector, SlackMessageContent,
 };
 use tanuki::prelude::*;
 use tanuki::tracing::Span;
@@ -44,6 +44,7 @@ const REPLIES_PAGE_LIMIT: usize = 10;
 const FILE_HOST: &str = "slack.com";
 const FILE_PATH: &str = "/files-pri/";
 const ABSENT_APP: [&str; 2] = ["app_not_found", "invalid_app_id"];
+const ABSENT_MEMBER: [&str; 3] = ["user_not_found", "users_not_found", "user_not_visible"];
 
 type Answer<T = ()> = Result<T, SlackApiError>;
 
@@ -68,18 +69,23 @@ pub struct SlackApi {
 
 impl SlackApi {
     pub fn connect() -> Result<Self> {
+        Self::reach(SlackClientHttpApiUri::SLACK_API_URI_STR)
+    }
+
+    pub fn reach(address: &str) -> Result<Self> {
         let mut http = HttpConnector::new();
         http.enforce_http(false);
         http.set_connect_timeout(Some(CONNECT_TIMEOUT));
 
-        let https = HttpsConnectorBuilder::new()
-            .with_provider_and_native_roots(rustls::crypto::aws_lc_rs::default_provider())?
-            .https_only()
-            .enable_all_versions()
-            .wrap_connector(http);
+        let secured = HttpsConnectorBuilder::new()
+            .with_provider_and_native_roots(rustls::crypto::aws_lc_rs::default_provider())?;
+        let secured =
+            if address.starts_with("https://") { secured.https_only() } else { secured.https_or_http() };
+        let connector =
+            SlackClientHyperConnector::with_connector(secured.enable_all_versions().wrap_connector(http));
 
         Ok(Self {
-            client: SlackClient::new(SlackClientHyperConnector::with_connector(https)),
+            client: SlackClient::new(connector.with_slack_api_url(address)),
             downloads: reqwest::Client::builder().timeout(DOWNLOAD_TIMEOUT).build()?,
         })
     }
@@ -196,9 +202,13 @@ impl SlackApi {
         Ok(())
     }
 
-    pub async fn read_member(&self, token: &SlackApiToken, user_id: &str) -> Answer<Member> {
-        let found: MemberInfo = self.get(token, "users.info", [("user", Some(user_id))]).await?;
-        Ok(found.user)
+    pub async fn find_member(&self, token: &SlackApiToken, user_id: &str) -> Answer<Option<Member>> {
+        let found: ClientResult<MemberInfo> = self.get(token, "users.info", [("user", Some(user_id))]).await;
+
+        match found {
+            Err(SlackClientError::ApiError(answer)) if ABSENT_MEMBER.contains(&&*answer.code) => Ok(None),
+            found => Ok(Some(found?.user)),
+        }
     }
 
     pub async fn read_file(&self, token: &SlackApiToken, file_id: &str) -> Answer<File> {
