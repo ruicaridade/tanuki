@@ -159,7 +159,7 @@ Text declared with `text!` refuses control characters other than tabs and line b
 
 ## Storing data
 
-Write numbered SQL files in `migrations/` and return `sqlx::migrate!()` from `migrations`. Table names start with the plugin's name. Each plugin keeps its own history in `tanuki_migrations_<plugin>`, `tanuki migrate` applies Core's and then every enabled plugin's, and the startup probe fails while one is missing.
+Write numbered SQL files in `migrations/` and return `sqlx::migrate!()` from `migrations`. Table names start with the plugin's name. Each plugin keeps its own history in `tanuki_migrations_<plugin>`, `tanuki migrate` applies Core's and then every enabled plugin's, and the startup probe fails while one is missing. Cargo doesn't notice a file added to an embedded folder, so name each of `migrations`, `prompts` and `skills` that the plugin has in a `build.rs`, as in `println!("cargo::rerun-if-changed=migrations");`.
 
 `query!` and `query_as!` check each statement against the database in `DATABASE_URL` when the crate compiles, or against the saved results in `.sqlx`. Run `make database` once, and `make prepare` after changing a query.
 
