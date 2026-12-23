@@ -8,6 +8,8 @@ description: |
 license: MIT
 metadata:
   version: "4.0.0"
+  source: https://github.com/blader/humanizer
+  commit: 3e5f816b5609c4002aebb69f12c6476fe3347d0a
 ---
 
 # Humanizer: remove AI writing patterns
