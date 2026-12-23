@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use rig_core::tool::DynamicTool;
+use rig_agent::tool::{RegisteredTool, ToolSet};
 use rig_tools::workspace::Root;
 use rig_tools::{Edit, List, Read, Search, Seen, Write};
 use tanuki_protocol::{Placement, WorkspaceKind};
@@ -16,7 +16,6 @@ use thiserror::Error;
 
 use crate::directory::DirectoryError;
 use crate::files::WorkspaceFiles;
-use crate::harnesses::pydantic_ai::dynamic;
 
 #[derive(Debug, Error)]
 pub enum WorkspaceError {
@@ -55,28 +54,28 @@ pub trait Workspace: Send + Sync {
 
     fn root(&self) -> Root;
 
-    fn shell(&self) -> DynamicTool;
+    fn shell(&self) -> RegisteredTool;
 
     async fn close(&self);
 }
 
-pub fn workspace_tools(workspace: &dyn Workspace, builtin: &BTreeSet<String>) -> Vec<DynamicTool> {
+pub fn workspace_tools(workspace: &dyn Workspace, builtin: &BTreeSet<String>) -> ToolSet {
     let (root, seen) = (workspace.root(), Seen::default());
-    let mut tools = Vec::new();
+    let mut tools = ToolSet::default();
 
     if builtin.contains("read") {
-        tools.push(dynamic(Read { root: root.clone(), seen: seen.clone() }));
-        tools.push(dynamic(List { root: root.clone() }));
-        tools.push(dynamic(Search { root: root.clone() }));
+        tools.add_tool(Read { root: root.clone(), seen: seen.clone() });
+        tools.add_tool(List { root: root.clone() });
+        tools.add_tool(Search { root: root.clone() });
     }
     if builtin.contains("write") {
-        tools.push(dynamic(Write { root: root.clone(), seen: seen.clone() }));
+        tools.add_tool(Write { root: root.clone(), seen: seen.clone() });
     }
     if builtin.contains("edit") {
-        tools.push(dynamic(Edit { root, seen }));
+        tools.add_tool(Edit { root, seen });
     }
     if builtin.contains("shell") {
-        tools.push(workspace.shell());
+        tools.add_registered_tool(workspace.shell());
     }
 
     tools

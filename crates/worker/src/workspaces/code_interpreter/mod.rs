@@ -13,14 +13,13 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use aws_config::SdkConfig;
 use aws_sdk_bedrockagentcore::Client;
-use rig_core::tool::DynamicTool;
+use rig_agent::tool::RegisteredTool;
 use rig_tools::workspace::Root;
 use tanuki_protocol::WorkspaceKind;
 use tokio::runtime::Handle;
 
 use super::{Workspace, WorkspaceError, WorkspaceProvider};
 use crate::files::WorkspaceFiles;
-use crate::harnesses::pydantic_ai::dynamic;
 
 use disk::SandboxDisk;
 use files::SandboxFiles;
@@ -77,8 +76,8 @@ impl Workspace for Sandbox {
         }
     }
 
-    fn shell(&self) -> DynamicTool {
-        dynamic(SandboxShell(self.clone()))
+    fn shell(&self) -> RegisteredTool {
+        RegisteredTool::from_tool(SandboxShell(self.clone()))
     }
 
     async fn close(&self) {

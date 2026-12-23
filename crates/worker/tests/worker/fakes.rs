@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, Permissions};
+use std::num::NonZeroU32;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -41,7 +42,7 @@ pub fn assignment(runtime: &str, tools: &[&str]) -> Assignment {
         workspace: false,
         output_schema: None,
         timeout: 20.0,
-        request_limit: 10,
+        request_limit: NonZeroU32::new(10).unwrap(),
     }
 }
 

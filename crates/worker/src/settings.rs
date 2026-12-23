@@ -66,7 +66,7 @@ impl WorkerSettings {
 struct RawSettings {
     url: Url,
     token: SecretString,
-    #[serde(default = "pydantic_ai")]
+    #[serde(default = "rig")]
     harness: HarnessKind,
     name: Option<String>,
     #[serde(deserialize_with = "json")]
@@ -78,8 +78,8 @@ struct RawSettings {
     runtime_arn: Option<String>,
 }
 
-const fn pydantic_ai() -> HarnessKind {
-    HarnessKind::PydanticAi
+const fn rig() -> HarnessKind {
+    HarnessKind::Rig
 }
 
 fn workspaces() -> PathBuf {
@@ -114,7 +114,7 @@ impl TryFrom<RawSettings> for WorkerSettings {
         if raw.models.is_empty() {
             return Err(SettingsError::NoModels);
         }
-        if raw.harness != HarnessKind::PydanticAi && raw.placement != Placement::default() {
+        if raw.harness != HarnessKind::Rig && raw.placement != Placement::default() {
             return Err(SettingsError::NativePlacement);
         }
         if remote != raw.runtime_arn.as_deref().is_some_and(is_word) {

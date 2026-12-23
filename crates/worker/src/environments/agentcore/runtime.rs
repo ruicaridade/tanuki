@@ -31,7 +31,7 @@ impl AgentCoreRuntime {
 #[async_trait]
 impl Environment for AgentCoreRuntime {
     fn validate(&self, settings: &WorkerSettings) -> Result<(), SettingsError> {
-        let matches = settings.harness == HarnessKind::PydanticAi
+        let matches = settings.harness == HarnessKind::Rig
             && settings.placement.environment == EnvironmentKind::AgentCore
             && settings.runtime_arn.as_ref() == Some(&self.arn);
 
