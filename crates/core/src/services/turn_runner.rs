@@ -17,6 +17,7 @@ use tanuki::turn::{Budget, ControlStopped, TurnWorkspace};
 use crate::policy::TurnControl;
 use crate::services::{
     BotTurnService, RunningTurn, TurnError, TurnInputService, TurnRequest, TurnSteeringService,
+    VisibilityService,
 };
 use crate::telemetry::API;
 
@@ -33,6 +34,7 @@ pub struct TurnRunner {
     turns: Dep<BotTurnService>,
     inputs: Dep<TurnInputService>,
     steering: Dep<TurnSteeringService>,
+    visibility: Dep<VisibilityService>,
 }
 
 impl TurnRunner {
@@ -106,12 +108,15 @@ impl TurnRunner {
         bot: Arc<Bot>,
     ) -> Result<ToolContext> {
         let initiator = request.turn.initiator_user_id;
+        let conversation_key = &request.turn.conversation_key;
+        let memory_actor_id =
+            self.visibility.current_actor(conversation_key, &request.memory_actor_id).await?;
         let works_on_files = bot.config.builtin_tools.iter().any(|tool| FILE_TOOLS.contains(&(*tool).into()));
 
         Ok(ToolContext {
             session_id: session_id(request),
             actor_id: request.actor_id.clone(),
-            memory_actor_id: request.memory_actor_id.clone(),
+            memory_actor_id,
             initiator_user_id: initiator,
             participants: Participants::new(initiator),
             origin: Some(origin.clone()).filter(|origin| !origin.is::<ApiMessageReceived>()),

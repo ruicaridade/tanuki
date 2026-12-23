@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO narrowed_conversations (prefix, memory_actor_id) VALUES ($1, $2)\n        ON CONFLICT (prefix) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "da8da9dd1adaa9ac4c0ebd36ff1b348d01d41c8bbb334a4054bebd99f7b3961e"
+}

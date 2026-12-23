@@ -1,7 +1,7 @@
 use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{Value, json};
 use sha2::Sha256;
-use sqlx::{query, query_as, query_scalar};
+use sqlx::{query, query_as};
 use tanuki::axum::body::Body;
 use tanuki::axum::extract::Request;
 use tanuki::axum::http::StatusCode;
@@ -138,23 +138,22 @@ async fn a_challenge_is_answered_unverified_only_while_an_app_is_being_set_up() 
 }
 
 #[tokio::test]
-async fn an_app_that_slack_still_has_keeps_its_record() {
+async fn an_app_that_slack_still_has_keeps_its_id_but_no_access() {
     let office = Office::open().await;
     emit(&office.rehearsal.running, SlackWorkspaceRemovalRequested { team_id: "T1".to_owned() }).await;
 
     let events = office.rehearsal.settle().await;
     assert!(events.iter().any(|event| event.is::<SlackAppDeletionFailed>()));
     assert!(!events.iter().any(|event| event.is::<SlackWorkspaceRemoved>()));
+    assert_eq!(office.send(&converted(), SECRET, 0).await, StatusCode::UNAUTHORIZED);
 
     let scope = scope(&office.rehearsal.running);
-    let (app_id, reason): (String, String) =
-        query_as("SELECT app_id, failure_reason FROM slack_apps").fetch_one(scope.db()).await.unwrap();
-    assert_eq!(app_id, "A1");
+    let find = "SELECT app_id, status, failure_reason, signing_secret_sealed, removing
+        FROM slack_apps JOIN slack_workspaces ON slack_workspaces.id = workspace_id";
+    let (app_id, status, reason, secret, removing): (String, String, String, Option<String>, bool) =
+        query_as(find).fetch_one(scope.db()).await.unwrap();
+    assert_eq!((&*app_id, &*status, secret, removing), ("A1", "AWAITING_DELETION", None, true));
     assert!(reason.starts_with("Slack didn't delete the app"), "{reason}");
-
-    let workspaces: i64 =
-        query_scalar("SELECT count(*) FROM slack_workspaces").fetch_one(scope.db()).await.unwrap();
-    assert_eq!(workspaces, 1);
 
     drop(scope);
     office.rehearsal.stop().await;

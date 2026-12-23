@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE slack_apps\n        SET status = 'AWAITING_DELETION', failure_reason = coalesce($2, failure_reason),\n            client_secret_sealed = NULL, signing_secret_sealed = NULL, bot_token_sealed = NULL,\n            updated_at = now()\n        WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c95596842b6748149964524d0c0af122d9e1822b0938090e516f762c1b4dc98f"
+}

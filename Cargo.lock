@@ -6091,6 +6091,8 @@ dependencies = [
  "rust_decimal",
  "sqlx",
  "tanuki",
+ "tanuki-testing",
+ "tokio",
  "utoipa",
 ]
 
@@ -6421,9 +6423,12 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "garde",
+ "serde_json",
  "sqlx",
  "tanuki",
+ "tanuki-testing",
  "thiserror",
+ "tokio",
  "utoipa",
 ]
 

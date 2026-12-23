@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT app.id, app.bot_id, app.workspace_id, workspace.team_id, app.status AS \"status: _\",\n                app.failure_reason, app.app_id, app.client_id, app.client_secret_sealed,\n                app.signing_secret_sealed, app.manifest_digest, app.icon_digest, app.bot_token_sealed,\n                app.bot_user_id, app.updated_at\n            FROM slack_apps AS app\n            JOIN slack_workspaces AS workspace ON workspace.id = app.workspace_id WHERE app.bot_id = $1 AND workspace.team_id = $2",
+  "query": "SELECT app.id, app.bot_id, app.workspace_id, workspace.team_id, app.status AS \"status: _\",\n                app.failure_reason, app.app_id, app.client_id, app.client_secret_sealed,\n                app.signing_secret_sealed, app.manifest_digest, app.icon_digest, app.bot_token_sealed,\n                app.bot_user_id, app.install_id, app.updated_at\n            FROM slack_apps AS app\n            JOIN slack_workspaces AS workspace ON workspace.id = app.workspace_id WHERE app.app_id = $1",
   "describe": {
     "columns": [
       {
@@ -159,6 +159,17 @@
       },
       {
         "ordinal": 14,
+        "name": "install_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "install_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -171,7 +182,6 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
         "Text"
       ]
     },
@@ -190,8 +200,9 @@
       true,
       true,
       true,
+      false,
       false
     ]
   },
-  "hash": "cc1097ce9ba16e7d055e344f55775f277c7d742bfe9f5227a921f0fe266dfde8"
+  "hash": "e1f2e6c6266afe0b8e88f2a80dbad73086f3533c2e6bbde1c744c1cd275f70ed"
 }

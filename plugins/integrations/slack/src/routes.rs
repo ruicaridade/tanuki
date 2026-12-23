@@ -8,11 +8,9 @@ use tanuki::prelude::*;
 use utoipa::IntoParams;
 
 use crate::apps::Apps;
-use crate::models::Workspace;
-use crate::queries;
 use crate::schema::{
-    SlackAppCreate, SlackAppDetail, SlackWorkspaceCreate, SlackWorkspaceDetail, SlackWorkspaceListItem,
-    TeamId,
+    AppId, SlackAppCreate, SlackAppDetail, SlackWorkspaceCreate, SlackWorkspaceDetail,
+    SlackWorkspaceListItem, TeamId,
 };
 use crate::workspaces::Workspaces;
 
@@ -33,6 +31,8 @@ pub fn management() -> OpenApiRouter {
     OpenApiRouter::new()
         .routes(routes!(grant_workspace, list_workspaces))
         .routes(routes!(delete_workspace))
+        .routes(routes!(forget_workspace))
+        .routes(routes!(forget_app))
         .routes(routes!(list_apps, connect_app))
 }
 
@@ -65,9 +65,11 @@ async fn grant_workspace(
     tag = "slack",
     responses((status = OK, body = Vec<SlackWorkspaceListItem>), (status = FORBIDDEN, body = ErrorDetail))
 )]
-async fn list_workspaces(_: AdminUser, db: Db) -> Result<Json<Vec<SlackWorkspaceListItem>>> {
-    let found = queries::list_workspaces(&db).await?;
-    Ok(Json(found.into_iter().map(Workspace::list_item).collect()))
+async fn list_workspaces(
+    _: AdminUser,
+    workspaces: Dep<Workspaces>,
+) -> Result<Json<Vec<SlackWorkspaceListItem>>> {
+    Ok(Json(workspaces.list().await?))
 }
 
 #[utoipa::path(
@@ -88,6 +90,51 @@ async fn delete_workspace(
     Path(team_id): Path<TeamId>,
 ) -> Result<StatusCode> {
     workspaces.request_removal(&team_id).await?;
+    db.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/workspaces/{team_id}/forget",
+    tag = "slack",
+    params(("team_id" = TeamId, Path)),
+    responses(
+        (status = NO_CONTENT),
+        (status = FORBIDDEN, body = ErrorDetail),
+        (status = NOT_FOUND, body = ErrorDetail),
+        (status = CONFLICT, body = ErrorDetail)
+    )
+)]
+async fn forget_workspace(
+    admin: AdminUser,
+    db: Db,
+    apps: Dep<Apps>,
+    Path(team_id): Path<TeamId>,
+) -> Result<StatusCode> {
+    apps.forget_workspace(&team_id, admin.id).await?;
+    db.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/workspaces/{team_id}/apps/{app_id}/forget",
+    tag = "slack",
+    params(("team_id" = TeamId, Path), ("app_id" = AppId, Path)),
+    responses(
+        (status = NO_CONTENT),
+        (status = FORBIDDEN, body = ErrorDetail),
+        (status = NOT_FOUND, body = ErrorDetail)
+    )
+)]
+async fn forget_app(
+    admin: AdminUser,
+    db: Db,
+    apps: Dep<Apps>,
+    Path((team_id, app_id)): Path<(TeamId, AppId)>,
+) -> Result<StatusCode> {
+    apps.forget_app(&team_id, &app_id, admin.id).await?;
     db.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

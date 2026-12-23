@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE slack_apps SET manifest_digest = $2, status = $3, updated_at = now()\n        WHERE id = $1 AND status <> 'AWAITING_DELETION'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "786fc8363c210d6f4df376cf1576034e2f070b3700c7e61fcc8913b9f1bb4685"
+}

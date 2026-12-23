@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "INSERT INTO outcome_expectations\n            (id, bot_id, memory_actor_id, request_id, subject, expectation, evaluate_after, created_at)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n        RETURNING id, request_id, subject, expectation, evaluate_after, created_at",
+  "query": "INSERT INTO outcome_expectations\n            (id, bot_id, memory_actor_id, request_id, subject, expectation, evaluate_after, created_at,\n            conversation_key)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)\n        RETURNING id, request_id, subject, expectation, evaluate_after, created_at",
   "describe": {
     "columns": [
       {
@@ -79,7 +79,8 @@
         "Varchar",
         "Varchar",
         "Timestamptz",
-        "Timestamptz"
+        "Timestamptz",
+        "Text"
       ]
     },
     "nullable": [
@@ -91,5 +92,5 @@
       false
     ]
   },
-  "hash": "3e42d35e4274b3fc7061e3a9c41d492cafc800de799b240cf9b4b5888c1f2bb1"
+  "hash": "c0bbfd20a134fc01705778588e6e4f0e11eb9463629aef3ff59b9f702f459160"
 }

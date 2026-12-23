@@ -90,12 +90,24 @@
             "name": "updated_at"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "removing",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "removing"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": []
     },
     "nullable": [
+      false,
       false,
       false,
       false,

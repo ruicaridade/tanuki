@@ -1,7 +1,10 @@
 use chrono::{DateTime, Utc};
 use tanuki::prelude::*;
 
-use crate::schema::{SlackAppStatus, SlackWorkspaceDetail, SlackWorkspaceListItem};
+use crate::events::SlackAppDeletionRequested;
+use crate::schema::{
+    SlackAppStatus, SlackUndeletedAppListItem, SlackWorkspaceDetail, SlackWorkspaceListItem,
+};
 
 pub struct Workspace {
     pub id: Uuid,
@@ -12,6 +15,7 @@ pub struct Workspace {
     pub access_expires_at: DateTime<Utc>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+    pub removing: bool,
 }
 
 impl Workspace {
@@ -24,8 +28,14 @@ impl Workspace {
         }
     }
 
-    pub fn list_item(self) -> SlackWorkspaceListItem {
-        SlackWorkspaceListItem { team_id: self.team_id, user_id: self.user_id, created_at: self.created_at }
+    pub fn list_item(self, undeleted_apps: Vec<SlackUndeletedAppListItem>) -> SlackWorkspaceListItem {
+        SlackWorkspaceListItem {
+            team_id: self.team_id,
+            user_id: self.user_id,
+            created_at: self.created_at,
+            removing: self.removing,
+            undeleted_apps,
+        }
     }
 }
 
@@ -52,7 +62,40 @@ pub struct App {
     pub icon_digest: Option<String>,
     pub bot_token_sealed: Option<String>,
     pub bot_user_id: Option<String>,
+    pub install_id: Uuid,
     pub updated_at: DateTime<Utc>,
+}
+
+impl App {
+    pub fn awaits_deletion(&self) -> bool {
+        self.status == SlackAppStatus::AwaitingDeletion
+    }
+
+    pub fn manageable_id(&self) -> Option<&String> {
+        self.app_id.as_ref().filter(|_| !self.awaits_deletion())
+    }
+
+    pub fn deletion(&self) -> SlackAppDeletionRequested {
+        SlackAppDeletionRequested {
+            bot_id: self.bot_id,
+            team_id: self.team_id.clone(),
+            slack_app_id: self.id,
+            repeats: 0,
+        }
+    }
+
+    pub fn undeleted(self) -> SlackUndeletedAppListItem {
+        SlackUndeletedAppListItem {
+            bot_id: self.bot_id,
+            app_id: self.app_id,
+            failure_reason: self.failure_reason,
+        }
+    }
+}
+
+pub struct KnownMember {
+    pub confirmed: bool,
+    pub recheck_at: DateTime<Utc>,
 }
 
 pub struct AppCredentials {

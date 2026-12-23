@@ -16,6 +16,15 @@ pub enum SlackError {
     #[error("no Slack workspace '{team_id}' has been granted")]
     #[failure(status = NOT_FOUND, name = "SlackWorkspaceNotFoundError")]
     WorkspaceNotFound { team_id: String },
+    #[error("Slack workspace '{team_id}' is being removed")]
+    #[failure(status = CONFLICT, name = "SlackWorkspaceRemovingError")]
+    WorkspaceRemoving { team_id: String },
+    #[error("remove Slack workspace '{team_id}' first; Tanuki can only forget it if Slack keeps its apps")]
+    #[failure(status = CONFLICT, name = "SlackWorkspaceInUseError")]
+    WorkspaceInUse { team_id: String },
+    #[error("no Slack app '{app_id}' in workspace '{team_id}' is waiting to be deleted")]
+    #[failure(status = NOT_FOUND, name = "SlackAppNotFoundError")]
+    AppNotFound { team_id: String, app_id: String },
     #[error("Slack refused the configuration token: {reason}")]
     #[failure(status = BAD_REQUEST, name = "SlackGrantError")]
     Grant { reason: String },

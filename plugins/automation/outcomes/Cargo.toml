@@ -16,3 +16,8 @@ sqlx.workspace = true
 tanuki.workspace = true
 thiserror.workspace = true
 utoipa.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+tanuki-testing.workspace = true
+tokio.workspace = true

@@ -8,13 +8,18 @@ use crate::schema::OutcomeSearch;
 
 const OBSERVATION_LIMIT: i64 = 10;
 
-pub async fn create_expectation(db: &Db, event: &Draft<ExpectationCreated>) -> Result<Expectation> {
+pub async fn create_expectation(
+    db: &Db,
+    event: &Draft<ExpectationCreated>,
+    conversation_key: &str,
+) -> Result<Expectation> {
     let created = &event.body;
     let query = query_as!(
         Expectation,
         "INSERT INTO outcome_expectations
-            (id, bot_id, memory_actor_id, request_id, subject, expectation, evaluate_after, created_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+            (id, bot_id, memory_actor_id, request_id, subject, expectation, evaluate_after, created_at,
+            conversation_key)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
         RETURNING id, request_id, subject, expectation, evaluate_after, created_at",
         event.envelope.id,
         created.bot_id,
@@ -23,7 +28,8 @@ pub async fn create_expectation(db: &Db, event: &Draft<ExpectationCreated>) -> R
         created.draft.subject.as_str(),
         created.draft.expectation.as_str(),
         created.draft.evaluate_after,
-        event.envelope.occurred_at
+        event.envelope.occurred_at,
+        conversation_key
     );
     Ok(query.fetch_one(db).await?)
 }
@@ -111,6 +117,17 @@ pub async fn list_reply_expectations(db: &Db, bot_id: Uuid, request_id: Uuid) ->
         request_id
     );
     Ok(query.fetch_all(db).await?)
+}
+
+pub async fn update_public_expectations(db: &Db, prefix: &str, memory_actor_id: &str) -> Result {
+    let query = query!(
+        "UPDATE outcome_expectations SET memory_actor_id = $2
+        WHERE memory_actor_id = 'public' AND starts_with(conversation_key, $1)",
+        prefix,
+        memory_actor_id
+    );
+    query.execute(db).await?;
+    Ok(())
 }
 
 pub async fn delete_expectations(db: &Db, bot_id: Uuid) -> Result {

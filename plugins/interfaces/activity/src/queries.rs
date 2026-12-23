@@ -41,7 +41,10 @@ pub async fn list_usage(db: &Db, scope: &TurnScope) -> Result<Vec<UsageListItem>
             WHERE request.type = $2
                 AND request.payload ->> 'bot_id' = ANY($3)
                 AND (
-                    request.payload ->> 'memory_actor_id' = $4
+                    request.payload ->> 'memory_actor_id' = $4 AND NOT EXISTS (
+                        SELECT FROM narrowed_conversations
+                        WHERE starts_with(request.payload ->> 'conversation_key', prefix)
+                    )
                     OR request.payload ->> 'bot_id' = ANY($5)
                 )
                 AND ($6::timestamptz IS NULL OR request.occurred_at >= $6)
@@ -94,7 +97,10 @@ pub async fn list_turns(
         LEFT JOIN events AS outcome ON outcome.causation_id = request.id AND outcome.type = ANY($1)
         LEFT JOIN events AS origin ON origin.id = request.causation_id
         CROSS JOIN LATERAL (
-            SELECT request.payload ->> 'memory_actor_id' = $2 AS public,
+            SELECT request.payload ->> 'memory_actor_id' = $2 AND NOT EXISTS (
+                    SELECT FROM narrowed_conversations
+                    WHERE starts_with(request.payload ->> 'conversation_key', prefix)
+                ) AS public,
                 coalesce(
                     request.payload ->> 'origin_plugin' = ANY($3)
                     AND request.payload ->> 'bot_id' = ANY($4),

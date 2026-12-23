@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE outcome_expectations SET memory_actor_id = $2\n        WHERE memory_actor_id = 'public' AND starts_with(conversation_key, $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a8a7b530bbb0936a47cb28f50b31eb94d15492755af79952a7710ff13a849bd9"
+}

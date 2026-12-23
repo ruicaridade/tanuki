@@ -1,6 +1,7 @@
 use tanuki::memory::PUBLIC_MEMORY_ACTOR;
 use tanuki::prelude::*;
 use tanuki::schema::workflow::{WorkflowResult, WorkflowStepRun};
+use tanuki::services::Visibility;
 
 use crate::events::{ActionKind, ActionRequested, BlockReason, StepReady};
 use crate::gate::{RunningWorkflow, WorkflowGate};
@@ -14,6 +15,7 @@ pub struct WorkflowExecution {
     context: Dep<Context>,
     gate: Dep<WorkflowGate>,
     results: Dep<StepResults>,
+    visibility: Dep<dyn Visibility>,
 }
 
 impl WorkflowExecution {
@@ -182,7 +184,12 @@ impl WorkflowExecution {
         };
 
         let conversation = origin.on::<dyn Conversational>().filter(|_| !origin.is::<dyn TimedTrigger>());
-        Ok(conversation.is_some_and(|conversation| conversation.memory_actor_id() != PUBLIC_MEMORY_ACTOR))
+        let Some(conversation) = conversation else {
+            return Ok(false);
+        };
+
+        let (key, actor) = (conversation.conversation_key(), conversation.memory_actor_id());
+        Ok(self.visibility.settle_actor(&key, &actor).await? != PUBLIC_MEMORY_ACTOR)
     }
 
     async fn request(&self, ready: StepReady, agent: &AgentStep) -> Result {

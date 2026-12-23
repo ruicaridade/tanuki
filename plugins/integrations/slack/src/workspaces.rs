@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use chrono::{DateTime, TimeDelta, Utc};
 use slack_morphism::{SlackApiToken, SlackApiTokenValue};
 use tanuki::prelude::*;
@@ -8,7 +10,7 @@ use crate::errors::SlackError;
 use crate::events::{SlackMessageReceived, SlackWorkspaceConnected, SlackWorkspaceRemovalRequested};
 use crate::models::{Workspace, WorkspaceTokens};
 use crate::queries;
-use crate::schema::SlackWorkspaceCreate;
+use crate::schema::{SlackUndeletedAppListItem, SlackWorkspaceCreate, SlackWorkspaceListItem};
 use crate::setup::Setup;
 use crate::wire::TokenRotation;
 
@@ -32,7 +34,9 @@ impl Workspaces {
         let tokens = self.sealed(&rotation)?;
 
         if let Some(known) = queries::find_workspace(&self.db, &tokens.team_id).await? {
-            return queries::update_workspace_tokens(&self.db, known.id, &tokens).await;
+            let workspace = queries::update_workspace_tokens(&self.db, known.id, &tokens).await?;
+            self.retry_deletions(workspace.id).await?;
+            return Ok(workspace);
         }
 
         let workspace = queries::create_workspace(&self.db, &tokens).await?;
@@ -40,6 +44,23 @@ impl Workspaces {
             .emit(SlackWorkspaceConnected { team_id: tokens.team_id, user_id: tokens.user_id })
             .await?;
         Ok(workspace)
+    }
+
+    pub async fn list(&self) -> Result<Vec<SlackWorkspaceListItem>> {
+        let mut undeleted: HashMap<Uuid, Vec<SlackUndeletedAppListItem>> = HashMap::new();
+
+        for app in queries::list_undeleted_apps(&self.db).await? {
+            undeleted.entry(app.workspace_id).or_default().push(app.undeleted());
+        }
+
+        let found = queries::list_workspaces(&self.db).await?;
+        Ok(found
+            .into_iter()
+            .map(|workspace| {
+                let apps = undeleted.remove(&workspace.id).unwrap_or_default();
+                workspace.list_item(apps)
+            })
+            .collect())
     }
 
     pub async fn get(&self, team_id: &str) -> Result<Workspace> {
@@ -79,6 +100,16 @@ impl Workspaces {
         let rotation = self.api.rotate_token(&self.seal.open(&workspace.refresh_token_sealed)?).await?;
         queries::update_workspace_tokens(&self.db, workspace.id, &self.sealed(&rotation)?).await?;
         Ok(token(rotation.token))
+    }
+
+    async fn retry_deletions(&self, workspace_id: Uuid) -> Result {
+        let apps = queries::list_workspace_apps(&self.db, workspace_id).await?;
+
+        for app in apps.iter().filter(|app| app.awaits_deletion()) {
+            self.events.emit(app.deletion()).await?;
+        }
+
+        Ok(())
     }
 
     fn sealed(&self, rotation: &TokenRotation) -> Result<WorkspaceTokens> {

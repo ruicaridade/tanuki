@@ -15,6 +15,7 @@ mod turn_history;
 mod turn_input;
 mod turn_runner;
 mod turn_steering;
+mod visibility;
 
 pub use bot_turn::{BotTurnService, SessionError, TurnError, TurnRequest};
 pub use failed_hooks::FailedHookService;
@@ -24,6 +25,7 @@ pub use turn_history::TurnHistoryService;
 pub use turn_input::TurnInputService;
 pub use turn_runner::TurnRunner;
 pub use turn_steering::{RunningTurn, TurnSteeringService};
+pub use visibility::VisibilityService;
 
 use tanuki::context::Context;
 use tanuki::event::EventSink;

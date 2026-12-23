@@ -6,6 +6,7 @@ use tanuki::{stored_by_name, text};
 
 text!(pub RefreshToken(1..=2048, trim) matching r"^xoxe-[\w.-]+$");
 text!(pub TeamId(1..=32) matching r"^[TE][A-Z0-9]+$");
+text!(pub AppId(1..=32) matching r"^A[A-Z0-9]+$");
 text!(pub ChannelId(1..=32) matching r"^[CDG][A-Z0-9]+$");
 text!(pub MessageTimestamp(1..=32) matching r"^\d+\.\d+$");
 text!(pub Challenge(1..=128) matching r"^[A-Za-z0-9_-]+$");
@@ -20,6 +21,7 @@ pub enum SlackAppStatus {
     Installed,
     Outdated,
     Failed,
+    AwaitingDeletion,
 }
 
 stored_by_name!(SlackAppStatus);
@@ -52,6 +54,15 @@ pub struct SlackWorkspaceListItem {
     pub team_id: String,
     pub user_id: String,
     pub created_at: DateTime<Utc>,
+    pub removing: bool,
+    pub undeleted_apps: Vec<SlackUndeletedAppListItem>,
+}
+
+#[schema]
+pub struct SlackUndeletedAppListItem {
+    pub bot_id: Uuid,
+    pub app_id: Option<String>,
+    pub failure_reason: Option<String>,
 }
 
 #[schema]

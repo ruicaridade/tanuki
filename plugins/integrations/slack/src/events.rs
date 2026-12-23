@@ -269,6 +269,23 @@ pub struct SlackAppDeleted {
     pub app_id: Option<String>,
 }
 
+#[event("slack.app_deletion.requested", is(BotEvent))]
+pub struct SlackAppDeletionRequested {
+    pub bot_id: Uuid,
+    pub team_id: String,
+    pub slack_app_id: Uuid,
+    #[serde(default)]
+    pub repeats: usize,
+}
+
+#[event("slack.app.forgotten", is(BotEvent))]
+pub struct SlackAppForgotten {
+    pub bot_id: Uuid,
+    pub team_id: String,
+    pub app_id: Option<String>,
+    pub forgotten_by: Uuid,
+}
+
 #[event("slack.app_deletion.failed", is(BotEvent), activity)]
 pub struct SlackAppDeletionFailed {
     pub bot_id: Uuid,

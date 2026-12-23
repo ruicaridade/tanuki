@@ -8,6 +8,7 @@ mod files;
 mod installations;
 mod intake;
 mod manifest;
+mod members;
 mod messenger;
 mod models;
 mod queries;
@@ -15,6 +16,8 @@ mod replies;
 mod routes;
 mod schema;
 mod setup;
+#[cfg(test)]
+mod tests;
 mod tools;
 mod transfers;
 mod wire;
@@ -36,7 +39,7 @@ use tanuki::schema::access::TurnInitiator;
 use tanuki::schema::permission::ArgumentRule;
 use tanuki::schema::subscription::SubscriptionCreate;
 use tanuki::schema::turn::TurnInput;
-use tanuki::services::{Deliveries, DeliveryCheck};
+use tanuki::services::{Deliveries, DeliveryCheck, Notices};
 use tanuki::turn::{ControlStopped, InputModel, SubscriptionRule, ToolRequirements};
 
 use crate::api::SlackApi;
@@ -250,7 +253,7 @@ impl Slack {
         apps.welcome(&app).await
     }
 
-    #[hook(external_write, partition = |request| format!("slack-app:{}", request.slack_app_id))]
+    #[hook(external_write, partition = |request| app_partition(request.slack_app_id))]
     async fn create_app(&self, request: On<SlackAppRequested>, apps: Dep<Apps>) -> Result {
         apps.create_requested(&request).await
     }
@@ -267,6 +270,22 @@ impl Slack {
     #[hook]
     async fn remove_workspace(&self, request: On<SlackWorkspaceRemovalRequested>, apps: Dep<Apps>) -> Result {
         apps.remove_workspace(&request.team_id).await
+    }
+
+    #[hook(partition = |request| app_partition(request.slack_app_id))]
+    async fn delete_app(&self, request: On<SlackAppDeletionRequested>, apps: Dep<Apps>) -> Result {
+        apps.delete_requested(&request).await
+    }
+
+    #[hook]
+    async fn report_kept_app(&self, kept: On<SlackAppDeletionFailed>, notices: Dep<dyn Notices>) -> Result {
+        let SlackAppDeletionFailed { team_id, app_id, reason, .. } = &*kept;
+        let text = format!(
+            "Slack didn't delete the app {app_id} in workspace {team_id}: {reason}. The bot can't read or \
+            post there any more, but its app stays in Slack until someone deletes it. A Tanuki admin can \
+            see it under Connections."
+        );
+        notices.tell_requester(kept.occurrence(), &text, &format!("slack-app:{app_id}")).await
     }
 
     #[hook]
@@ -331,6 +350,10 @@ impl Slack {
         events.emit(SlackMessageFailed { place, uncertain: failure.operation_id.is_some() }).await?;
         Ok(())
     }
+}
+
+fn app_partition(slack_app_id: Uuid) -> String {
+    format!("slack-app:{slack_app_id}")
 }
 
 async fn message_requirements(db: &Db, bot: &Bot) -> Result<ToolRequirements> {
