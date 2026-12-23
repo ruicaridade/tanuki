@@ -30,6 +30,7 @@ tanuki-github = { path = "plugins/integrations/github" }
 tanuki-google-drive = { path = "plugins/integrations/google_drive" }
 tanuki-linear = { path = "plugins/integrations/linear" }
 tanuki-macros = { path = "crates/macros" }
+tanuki-maintenance = { path = "plugins/automation/maintenance" }
 tanuki-memory = { path = "plugins/capabilities/memory" }
 tanuki-oidc = { path = "plugins/identity/oidc" }
 tanuki-outcomes = { path = "plugins/automation/outcomes" }
@@ -82,6 +83,7 @@ indexmap = { version = "2", features = ["serde"] }
 inventory = "0.3"
 ip_network = "0.4"
 jiff = "0.2"
+jsonschema = { version = "0.63", default-features = false }
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 memchr = "2"
 mime_guess = "2"

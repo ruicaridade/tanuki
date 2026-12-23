@@ -6,9 +6,9 @@ Workflows and Schedules ask for a review by emitting `workflows.review.requested
 
 ## How it is built
 
-`MaintenanceHooks` lists every event the plugin reacts to and hands each one to the class that does the work.
+The `#[hooks]` block in `src/lib.rs` lists every event the plugin reacts to and hands each one to the service that does the work.
 
-| Class | Job |
+| Service | Job |
 | --- | --- |
 | `Reviews` | Holds the current incident of each workflow and drops answers that arrive late |
 | `Verifier` | Derives the expected behaviour and tests a plan against it |
@@ -21,7 +21,7 @@ Workflows and Schedules ask for a review by emitting `workflows.review.requested
 
 ## Upgrading
 
-These checks used to be part of `workflows`. Add `maintenance` to your plugins to keep them, and move `verifier_models`, `verifier_fallbacks`, `audit_*` and `repair_*` from `WorkflowsPlugin` to `MaintenancePlugin`. Saved reviews, pending checks and event types are unchanged. Grant `read_workflow_repairs` again to bots that use it, because grants belong to a plugin.
+These checks used to be part of `workflows`. Add `maintenance` to your plugins to keep them, and move `verifier_models`, `verifier_fallbacks`, `audit_*` and `repair_*` from the Workflows plugin to `MaintenancePolicy`. Saved reviews, pending checks and event types are unchanged. Grant `read_workflow_repairs` again to bots that use it, because grants belong to a plugin.
 
 ## Runtime watchdog
 
@@ -39,7 +39,7 @@ Both verifiers must say whether the user requires literal wording, even if they 
 
 Tanuki freezes both sets of cases for the incident and checks the proposed workflow against them and the original decision examples. The repair prompt can include a counterexample from the first set. A failed independent check provides only a generic failure message. Probes use synthetic tool results and have no workspace, shared history or live tools.
 
-Plugins can declare read tool classes in `simulation_tools`. When the request names the plugin or a tool, verification can include its Pydantic input and result schemas. Integration schemas require a connection assignment. Sentry, Datadog and Google Drive expose read schemas. Tanuki checks synthetic JSON results against the declared result type without constructing or calling the tool. Unregistered tools can only supply untyped synthetic observations. These checks cannot confirm the real request, its arguments or live permissions.
+Plugins can declare read tools in `simulation_tools`. When the request names the plugin or a tool, verification can include their input and result schemas. Integration schemas require a connection assignment. Sentry, Datadog and Google Drive expose read schemas. Tanuki checks synthetic JSON results against the declared result type without constructing or calling the tool. Unregistered tools can only supply untyped synthetic observations. These checks cannot confirm the real request, its arguments or live permissions.
 
 Verifiers return structured cases. Conditional cases must show distinct outcomes and label a boundary. A single field filter must include a positive and a negative case consistent with its operator. Tanuki also generates nearby values, including changes in capitalization and extra leading or trailing characters. A numeric cutoff should have examples at the cutoff and its nearest actionable neighbour. The runtime cannot independently prove that a labelled boundary captures the user's intent.
 
@@ -47,11 +47,15 @@ Verifiers return structured cases. Conditional cases must show distinct outcomes
 
 Use registered model IDs to select a primary verifier per bot model and one optional backup per primary verifier.
 
-```python
-MaintenancePlugin(
-    verifier_models={"provider:bot-model": "provider:verifier-model"},
-    verifier_fallbacks={"provider:verifier-model": "provider:backup-model"},
-)
+```rust
+let verifier = "provider:verifier-model".to_owned();
+let policy = MaintenancePolicy {
+    verifier_models: [("provider:bot-model".to_owned(), verifier.clone())].into(),
+    verifier_fallbacks: [(verifier, "provider:backup-model".to_owned())].into(),
+    ..MaintenancePolicy::default()
+};
+
+Tanuki::from_env()?.plugin(Maintenance::new(policy)?).run().await
 ```
 
 Tanuki validates model IDs at startup. The default primary is the bot's model. There is no implicit backup. To keep the bot as primary, omit `verifier_models` and key `verifier_fallbacks` by the bot's model ID. Only configure models authorized to see the captured request, event catalogue and failed event fields. Verification calls use the original bot's limits. The runtime records model selection on `workflows.expectations.requested`. If the primary times out, fails or returns unusable cases, it gets one retry with validation feedback. A configured backup can then try within the incident budget. An explicit unclear decision stops verification. When a workflow passes and goes live, the bot says so in the conversation where it was set up. If verification remains inconclusive, Tanuki leaves the proposal inactive. A plan failing valid cases goes to repair with the same cases frozen.
@@ -80,7 +84,7 @@ Intermittent failures also trigger a notice on the third failure within a rollin
 
 `workflows.activation.completed` records activation and `workflows.run.completed` records operational completion. A changed plan gets `workflows.repair.applied`. Only a subsequent qualifying occurrence with positive matching evidence can produce `workflows.repair.verified`. After a live repair the confirming run must exercise the failed case and provide delivery receipts. Simulation keeps the whole failed input. Confirmation compares the values and types of the fields that determine the decision, including filter fields. When the verifier supplies no decision fields, Tanuki uses the fields from the independent cases and falls back to the full input when that evidence is insufficient. Silence alone cannot confirm a fix. A recurring failure may wait for the next occurrence. Missed actions remain in history and recovery never sends them late. Check the destination before manually retrying an uncertain write.
 
-`MaintenancePlugin` defaults to three repair turns, an estimated one dollar per incident and a one-hour cooldown after exhaustion. After that same interval a new failure following an applied or deferred repair starts with fresh attempts, history and cost. Configure these with `repair_attempts`, `repair_budget` and `repair_cooldown`. The dollar guard checks priced usage before each additional request. A last call can cross the threshold. A repair or probe turn has a 15-minute deadline. The creator gets a private notice when approval is required, verification is inconclusive, or the budget or attempt limit is reached. Automatic retries stay quiet. If verification of a live failure is inconclusive, that revision receives one notice. The watchdog still records each failure in Health but suspends repeated verification and sampling until a later run demonstrates recovery or a new revision replaces it. Warnings cannot start workflows.
+`MaintenancePolicy` defaults to three repair turns, an estimated one dollar per incident and a one-hour cooldown after exhaustion. After that same interval a new failure following an applied or deferred repair starts with fresh attempts, history and cost. Configure these with `repair_attempts`, `repair_budget` and `repair_cooldown`. The dollar guard checks priced usage before each additional request. A last call can cross the threshold. A repair or probe turn has a 15-minute deadline. The creator gets a private notice when approval is required, verification is inconclusive, or the budget or attempt limit is reached. Automatic retries stay quiet. If verification of a live failure is inconclusive, that revision receives one notice. The watchdog still records each failure in Health but suspends repeated verification and sampling until a later run demonstrates recovery or a new revision replaces it. Warnings cannot start workflows.
 
 ## Sampled audits
 
@@ -88,9 +92,9 @@ The watchdog records each completed check as `workflows.run.inspected`. The watc
 
 Sampling covers delegated event graphs with isolated decisions, complete inputs and confirmed receipts for any outputs. It skips timers, code steps, tool-dependent cases, redacted inputs, pending approvals and active repairs. The check cannot find an event that never arrived or a silent miss on an unsampled input. A verifier can also be wrong.
 
-`MaintenancePlugin` samples 5% of eligible runs by default. Silent runs and runs within 24 hours of an applied or confirmed repair each add another 5 percentage points. The draw is stable for a given occurrence. Configure the base probability with `audit_rate` from zero to one. Set it to zero to disable paid audits. With audits enabled, unfamiliar wording on a known case can go directly to the content check. Each verifier turn counts against the daily allowance, including a second turn to judge wording.
+`MaintenancePolicy` samples 5% of eligible runs by default. Silent runs and runs within 24 hours of an applied or confirmed repair each add another 5 percentage points. The draw is stable for a given occurrence. Configure the base probability with `audit_rate` from zero to one. Set it to zero to disable paid audits. With audits enabled, unfamiliar wording on a known case can go directly to the content check. Each verifier turn counts against the daily allowance, including a second turn to judge wording.
 
-Each bot has a separate rolling 24-hour audit allowance. Defaults are `audit_daily_limit=10` single-request turns and `audit_daily_budget=Decimal("0.25")` in estimated US dollars. Either limit can be set to zero. The cost threshold checks settled usage before starting a turn, so the last call can cross it. An outstanding or unpriced audit blocks further samples for that bot until priced or outside the window. Ordinary bot limits still apply. Any subsequent repair uses the normal incident budget.
+Each bot has a separate rolling 24-hour audit allowance. Defaults are an `audit_daily_limit` of 10 single-request turns and an `audit_daily_budget` of 0.25 estimated US dollars. Either limit can be set to zero. The cost threshold checks settled usage before starting a turn, so the last call can cross it. An outstanding or unpriced audit blocks further samples for that bot until priced or outside the window. Ordinary bot limits still apply. Any subsequent repair uses the normal incident budget.
 
 ## Workflow health
 

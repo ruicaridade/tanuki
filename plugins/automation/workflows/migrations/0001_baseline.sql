@@ -11,12 +11,6 @@ CREATE TABLE IF NOT EXISTS workflow_definitions (
 
 CREATE INDEX IF NOT EXISTS ix_workflow_definitions_bot_id ON workflow_definitions (bot_id);
 
-CREATE TABLE IF NOT EXISTS workflow_recovery (
-    workflow_id uuid NOT NULL,
-    event_id uuid NOT NULL,
-    CONSTRAINT pk_workflow_recovery PRIMARY KEY (workflow_id)
-);
-
 CREATE TABLE IF NOT EXISTS workflow_revisions (
     id uuid NOT NULL,
     workflow_id uuid NOT NULL,

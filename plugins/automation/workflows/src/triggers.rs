@@ -218,13 +218,13 @@ pub fn describe(event: &Occurrence) -> Result<String> {
         ("event".to_owned(), event.name().into()),
         ("time".to_owned(), iso_format(&event.envelope.occurred_at).into()),
     ];
-    let fields: Vec<_> = about
-        .into_iter()
-        .chain(read_fields(event)?)
-        .map(|(field, value): (String, Value)| format!("{}: {value}", Value::from(field)))
-        .collect();
+    Ok(render(about.into_iter().chain(read_fields(event)?)))
+}
 
-    Ok(format!("{{{}}}", fields.join(", ")))
+pub fn render(fields: impl IntoIterator<Item = (String, Value)>) -> String {
+    let fields: Vec<_> =
+        fields.into_iter().map(|(field, value)| format!("{}: {value}", Value::from(field))).collect();
+    format!("{{{}}}", fields.join(", "))
 }
 
 pub fn matches(event: &Occurrence, subscription: &Subscription) -> Result<bool> {
