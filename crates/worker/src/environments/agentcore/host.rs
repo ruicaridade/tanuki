@@ -9,7 +9,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tanuki_protocol::{EnvironmentKind, WorkflowCommand, WorkflowOutput};
+use tanuki_protocol::{EnvironmentKind, WorkflowCommand, WorkflowOutput, is_runtime_name};
 use tokio::time::timeout;
 use tracing::warn;
 
@@ -57,7 +57,9 @@ impl AgentCoreHost {
     fn accepts(&self, invocation: &Invocation) -> bool {
         let placement = invocation.assignment.placement;
 
-        placement.environment == EnvironmentKind::AgentCore && self.harness.supports(placement)
+        is_runtime_name(&invocation.assignment.runtime)
+            && placement.environment == EnvironmentKind::AgentCore
+            && self.harness.supports(placement)
     }
 
     async fn turn(&self, invocation: Invocation) -> Result<Outcome> {

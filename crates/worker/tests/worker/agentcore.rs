@@ -94,11 +94,14 @@ async fn the_host_refuses_what_it_cannot_isolate() {
     let url = host(&core, &aws).await;
     let online = json!({"command": ["true"], "timeout": 5, "offline": false});
     let endless = json!({"command": ["true"], "timeout": 601, "offline": true});
+    let misnamed =
+        json!({"assignment": Assignment { runtime: "../admin".to_owned(), ..job() }, "sequence": 0});
     let local = json!({"assignment": assignment("bedrock", &[]), "sequence": 0});
 
     assert_eq!(invoke(&url, online).await.0, StatusCode::FORBIDDEN);
     assert_eq!(invoke(&url, endless).await.0, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(invoke(&url, local).await.0, StatusCode::FORBIDDEN);
+    assert_eq!(invoke(&url, misnamed).await.0, StatusCode::FORBIDDEN);
     assert!(core.records().events.is_empty());
 
     let health = Client::new().get(format!("{url}/ping")).send().await.unwrap();
