@@ -12,6 +12,9 @@ const labels: Record<string, string> = {
   web_search: 'Search the web',
   todo_write: 'Update its plan',
   subagent: 'Ask a helper',
+  start_tasks: 'Hand out tasks',
+  stop_tasks: 'Stop its tasks',
+  tasks: 'Work on tasks',
   skill: 'Use a skill',
 }
 

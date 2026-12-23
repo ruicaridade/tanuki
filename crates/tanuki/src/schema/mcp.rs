@@ -164,6 +164,8 @@ pub struct McpToolDeclaration {
     #[serde(default = "usable")]
     pub level: BotAccessLevel,
     #[serde(default)]
+    pub read_only: bool,
+    #[serde(default)]
     pub default: Decision,
     #[serde(default)]
     #[garde(dive)]

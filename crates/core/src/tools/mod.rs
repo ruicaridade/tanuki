@@ -3,6 +3,7 @@ mod connection;
 mod profile;
 mod skill;
 mod subscription;
+mod task;
 mod turn;
 
 use std::sync::Arc;
@@ -22,6 +23,7 @@ pub use connection::ConnectionTool;
 use profile::ProfileTool;
 use skill::SkillTool;
 use subscription::SubscriptionTool;
+use task::TaskTool;
 pub use turn::{OpenedPlugins, TurnTools};
 
 pub async fn core(scope: &Scope) -> Result<Vec<Arc<dyn Toolset>>> {
@@ -31,6 +33,7 @@ pub async fn core(scope: &Scope) -> Result<Vec<Arc<dyn Toolset>>> {
         scope.get::<ProfileTool>().await?.into_inner(),
         scope.get::<SkillTool>().await?.into_inner(),
         scope.get::<SubscriptionTool>().await?.into_inner(),
+        scope.get::<TaskTool>().await?.into_inner(),
     ])
 }
 

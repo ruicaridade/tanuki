@@ -1,7 +1,44 @@
 use chrono::{DateTime, Utc};
-use sqlx::query;
+use sqlx::types::Json;
+use sqlx::{query, query_as};
 use tanuki::Result;
 use tanuki::db::Db;
+use tanuki::protocol::TurnActivity;
+use uuid::Uuid;
+
+pub struct TurnProgress {
+    pub activity: Option<Json<TurnActivity>>,
+    pub tasks: i64,
+    pub finished_tasks: i64,
+    pub waiting: bool,
+}
+
+pub async fn list_turn_progress(
+    db: &Db,
+    origin_event_id: Uuid,
+    event_type: &str,
+) -> Result<Vec<TurnProgress>> {
+    let query = query_as!(
+        TurnProgress,
+        r#"SELECT progress.activity AS "activity: _", handed_out.tasks AS "tasks!",
+            handed_out.finished_tasks AS "finished_tasks!", handed_out.waiting AS "waiting!"
+        FROM events AS request
+        LEFT JOIN turn_activities AS progress ON progress.request_id = request.id
+        CROSS JOIN LATERAL (
+            SELECT count(*) AS tasks,
+                count(*) FILTER (WHERE status IN ('COMPLETED', 'FAILED')) AS finished_tasks,
+                coalesce(bool_or(batch.finished_at IS NULL), false) AS waiting
+            FROM bot_task_batches AS batch JOIN bot_tasks ON bot_tasks.batch_id = batch.id
+            WHERE batch.request_id = request.id
+        ) AS handed_out
+        WHERE request.correlation_id = $1 AND request.type = $2
+            AND request.payload ->> 'origin_event_id' = $1::uuid::text
+        ORDER BY request.occurred_at, request.id"#,
+        origin_event_id,
+        event_type
+    );
+    Ok(query.fetch_all(db).await?)
+}
 
 pub async fn delete_turn_activities(db: &Db, before: DateTime<Utc>) -> Result {
     query!("DELETE FROM turn_activities WHERE updated_at < $1", before).execute(db).await?;

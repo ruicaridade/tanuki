@@ -9,5 +9,6 @@ pub mod health;
 pub mod session;
 pub mod skill;
 pub mod subscription;
+pub mod task;
 pub mod user;
 pub mod visibility;

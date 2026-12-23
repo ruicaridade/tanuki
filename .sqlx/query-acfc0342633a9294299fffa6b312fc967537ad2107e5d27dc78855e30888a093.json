@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE bot_tasks SET status = 'SKIPPED'\n        WHERE status = 'QUEUED' AND batch_id IN (\n            SELECT open.id FROM bot_task_batches AS open\n            WHERE open.bot_id = $1 AND open.finished_at IS NULL AND $2 <= (\n                SELECT sum(cost_usd) FROM bot_tasks AS spent\n                JOIN bot_task_batches AS batch ON batch.id = spent.batch_id\n                WHERE batch.bot_id = $1 AND batch.origin_event_id = open.origin_event_id\n            )\n        )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Numeric"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "acfc0342633a9294299fffa6b312fc967537ad2107e5d27dc78855e30888a093"
+}

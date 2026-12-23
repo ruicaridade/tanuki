@@ -5,7 +5,7 @@ use sqlx::{Error, query, query_as, query_scalar};
 use tanuki::Result;
 use tanuki::db::Db;
 use tanuki::models::BotControl;
-use tanuki::schema::control::ControlUpdate;
+use tanuki::schema::control::{ControlUpdate, TaskLimits};
 use tanuki::schema::permission::ToolName;
 use uuid::Uuid;
 
@@ -48,7 +48,8 @@ pub async fn find_control_for_update(db: &Db, bot_id: Uuid) -> Result<Option<Bot
     let query = query_as!(
         BotControl,
         r#"SELECT bot_id, paused, hourly_usd, daily_usd, hourly_requests, daily_requests,
-            approval_tools, tool_grants AS "tool_grants: _", denied_tools
+            approval_tools, tool_grants AS "tool_grants: _", denied_tools,
+            task_limits AS "task_limits: _"
         FROM bot_controls WHERE bot_id = $1 FOR UPDATE"#,
         bot_id
     );
@@ -71,6 +72,13 @@ pub async fn update_control(db: &Db, bot_id: Uuid, policy: &ControlUpdate) -> Re
         &names(&policy.denied_tools),
         Json(&policy.tool_grants) as _
     );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_task_limits(db: &Db, bot_id: Uuid, limits: &TaskLimits) -> Result {
+    let query =
+        query!("UPDATE bot_controls SET task_limits = $2 WHERE bot_id = $1", bot_id, Json(limits) as _);
     query.execute(db).await?;
     Ok(())
 }

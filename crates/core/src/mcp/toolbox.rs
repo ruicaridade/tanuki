@@ -33,9 +33,10 @@ static CALLS: LazyLock<Counter<u64>> = LazyLock::new(|| {
         .build()
 });
 
-pub struct ToolLimit {
-    pub tools: BTreeSet<String>,
-    pub level: BotAccessLevel,
+#[derive(Clone)]
+pub enum ToolLimit {
+    Named { tools: BTreeSet<String>, level: BotAccessLevel },
+    Task { changes: bool },
 }
 
 pub struct ToolOffer {
@@ -145,7 +146,7 @@ impl Toolbox {
             let decision = self.policy.decision(plugin, &permission.name, binding);
 
             match &self.limit {
-                Some(limit) => decision == Decision::Allow && limit.allows(permission),
+                Some(limit) => limit.allows(plugin, permission, decision),
                 None => decision != Decision::Deny,
             }
         };
@@ -173,6 +174,7 @@ impl Toolbox {
 
             let weakened = permission.level < spec.level
                 || (spec.external_write && !permission.external_write)
+                || (permission.read_only && !spec.read_only)
                 || (spec.confirm && !permission.confirm);
 
             if weakened {
@@ -336,7 +338,15 @@ impl BoundTool {
 }
 
 impl ToolLimit {
-    fn allows(&self, permission: &ToolPermission) -> bool {
-        self.tools.contains(&*permission.name) && permission.level <= self.level
+    fn allows(&self, plugin: Option<&str>, permission: &ToolPermission, decision: Decision) -> bool {
+        match self {
+            Self::Named { tools, level } => {
+                decision == Decision::Allow && tools.contains(&*permission.name) && permission.level <= *level
+            }
+            Self::Task { changes: true } => plugin.is_some() && decision != Decision::Deny,
+            Self::Task { changes: false } => {
+                plugin.is_some() && permission.read_only && decision == Decision::Allow
+            }
+        }
     }
 }

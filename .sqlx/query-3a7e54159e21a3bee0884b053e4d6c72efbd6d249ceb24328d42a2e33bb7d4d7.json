@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT bot_id, paused, hourly_usd, daily_usd, hourly_requests, daily_requests,\n                approval_tools, tool_grants AS \"tool_grants: _\", denied_tools\n        FROM bot_controls WHERE bot_id = $1",
+  "query": "SELECT bot_id, paused, hourly_usd, daily_usd, hourly_requests, daily_requests,\n                approval_tools, tool_grants AS \"tool_grants: _\", denied_tools,\n                task_limits AS \"task_limits: _\"\n        FROM bot_controls WHERE bot_id = $1",
   "describe": {
     "columns": [
       {
@@ -101,6 +101,17 @@
             "name": "denied_tools"
           }
         }
+      },
+      {
+        "ordinal": 9,
+        "name": "task_limits: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "bot_controls",
+            "name": "task_limits"
+          }
+        }
       }
     ],
     "parameters": {
@@ -117,8 +128,9 @@
       true,
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "946ec6bc0c330b97abee836d02bdf078b46f0036bb86b7d826d14588e5fed62c"
+  "hash": "3a7e54159e21a3bee0884b053e4d6c72efbd6d249ceb24328d42a2e33bb7d4d7"
 }

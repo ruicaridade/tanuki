@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE bot_tasks SET status = 'STOPPED' WHERE batch_id = $1 AND status IN ('QUEUED', 'RUNNING')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "10b4ad1e1b8d8614112ed0c7a972e6798ecd6e8b9bd55a91eb722ab6c471eddf"
+}

@@ -1,10 +1,10 @@
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
 use tanuki::schema::bot::{BotMessageCreate, BotMessageStatus};
-use tanuki::services::{Access, BotConversation, Bots};
+use tanuki::services::{Access, BotConversation, Bots, TurnHistory};
 
 use crate::errors::ThreadError;
-use crate::models::{ChatThread, ThreadMessage};
+use crate::models::ChatThread;
 use crate::queries;
 use crate::schema::{ChatMessageCreate, ChatText, ThreadDetail, ThreadFilter, ThreadPatch, ThreadStatus};
 
@@ -18,6 +18,7 @@ pub struct ChatService {
     bots: Dep<dyn Bots>,
     access: Dep<dyn Access>,
     conversation: Dep<dyn BotConversation>,
+    history: Dep<dyn TurnHistory>,
 }
 
 impl ChatService {
@@ -38,12 +39,17 @@ impl ChatService {
     ) -> Result<ThreadDetail> {
         let found = queries::find_thread(&self.db, user.id, bot.id, thread_id).await?;
         let thread = found.ok_or(ThreadError::NotFound)?;
-        let messages = queries::list_thread_messages(&self.db, &thread, before, PAGE).await?;
+        let mut messages = Vec::new();
 
-        Ok(ThreadDetail {
-            thread: thread.list_item(),
-            messages: messages.into_iter().map(ThreadMessage::list_item).collect(),
-        })
+        for message in queries::list_thread_messages(&self.db, &thread, before, PAGE).await? {
+            let activity = match message.replies {
+                Some(_) => None,
+                None => Some(self.history.read_progress(message.id).await?),
+            };
+            messages.push(message.list_item(activity.filter(|activity| !activity.entries.is_empty())));
+        }
+
+        Ok(ThreadDetail { thread: thread.list_item(), messages })
     }
 
     pub async fn send(&self, user: &User, bot: &Bot, message: ChatMessageCreate) -> Result<ChatThread> {

@@ -92,6 +92,7 @@ async fn request_turn(
         conversation_key,
         delivery: subscription.delivery,
         initiator_user_id,
+        task_id: None,
     };
     let access = scope.get::<dyn Access>().await?;
 
@@ -117,6 +118,7 @@ async fn request_turn(
         actor_id: event.actor_id(),
         memory_actor_id: event.memory_actor_id(),
         instruction: subscription.instruction,
+        finished_batch_id: None,
     };
     scope.events().emit(requested).await?;
     Ok(())

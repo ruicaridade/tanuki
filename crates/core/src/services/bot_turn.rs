@@ -19,7 +19,7 @@ use tanuki::tool::ToolContext;
 use tanuki::turn::{HarnessTurn, Steer, UsageLedger};
 use uuid::Uuid;
 
-use crate::mcp::{Toolbox, TurnToolServer};
+use crate::mcp::{ToolLimit, Toolbox, TurnToolServer};
 use crate::policy::TurnControl;
 use crate::prompts::PROMPTS;
 use crate::queries::session as sessions;
@@ -57,6 +57,7 @@ pub enum SessionError {
 pub struct TurnRequest {
     pub context: ToolContext,
     pub input: TurnInput,
+    pub limit: Option<ToolLimit>,
     pub journal: Arc<Journal>,
     pub control: Arc<TurnControl>,
 }
@@ -93,7 +94,8 @@ impl BotTurnService {
         let session = self.open_session(context, &model).await?;
         let connected = self.connections.unsealed(&context.bot).await?;
         let library = self.skills.library(&context.bot).await?;
-        let (toolbox, mut opened) = self.tools.open(context.clone(), connected, None).await?;
+        let (toolbox, mut opened) =
+            self.tools.open(context.clone(), connected, request.limit.clone()).await?;
 
         let answered = async {
             let turn = HarnessTurn {
@@ -103,7 +105,7 @@ impl BotTurnService {
                     request.journal.clone(),
                     context.participants.clone(),
                 )),
-                live: context.origin_plugin.is_none(),
+                live: context.origin_plugin.is_none() && context.replies(),
                 state: session.map(|session| session.payload).unwrap_or_default(),
                 skills: [&self.context.skills.shared, &opened.skills]
                     .into_iter()

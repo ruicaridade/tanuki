@@ -153,6 +153,8 @@ pub struct Turn {
     pub delivery: TurnDelivery,
     #[serde(default)]
     pub initiator_user_id: Option<Uuid>,
+    #[serde(default)]
+    pub task_id: Option<Uuid>,
 }
 
 impl Turn {
@@ -203,6 +205,8 @@ pub struct BotTurnRequested {
     pub actor_id: String,
     pub memory_actor_id: String,
     pub instruction: Option<String>,
+    #[serde(default)]
+    pub finished_batch_id: Option<Uuid>,
 }
 
 fn drop_concurrency(mut payload: crate::schema::JsonObject) -> crate::schema::JsonObject {
@@ -309,6 +313,13 @@ pub struct BotReplyFailed {
     #[serde(flatten)]
     pub turn: Turn,
     pub uncertain: bool,
+}
+
+#[event("bot.task.requested", is(BotEvent), starts_workflows = false)]
+pub struct BotTaskRequested {
+    pub bot_id: Uuid,
+    pub task_id: Uuid,
+    pub text: String,
 }
 
 #[event("bot.tool.called", is(BotEvent), starts_workflows = false)]

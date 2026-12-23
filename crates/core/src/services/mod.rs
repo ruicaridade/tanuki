@@ -11,6 +11,7 @@ pub mod identity;
 mod notice;
 pub mod subscription;
 pub mod subscription_matcher;
+pub mod task;
 mod turn_history;
 mod turn_input;
 mod turn_runner;

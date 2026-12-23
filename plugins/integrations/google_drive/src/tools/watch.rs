@@ -7,7 +7,7 @@ pub struct WatchTool {
     watches: Dep<WatchService>,
 }
 
-#[tools("google_drive", external_write = false)]
+#[tools("google_drive", read_only)]
 impl WatchTool {
     pub fn new(watches: Dep<WatchService>) -> Self {
         Self { watches }

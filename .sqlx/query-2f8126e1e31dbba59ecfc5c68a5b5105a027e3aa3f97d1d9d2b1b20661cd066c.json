@@ -1,0 +1,100 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, bot_id, request_id, origin_event_id, conversation_key,\n            participants AS \"participants: _\", round\n        FROM bot_task_batches AS batch\n        WHERE bot_id = $1 AND finished_at IS NULL AND NOT EXISTS (\n            SELECT 1 FROM bot_tasks WHERE batch_id = batch.id AND status IN ('QUEUED', 'RUNNING')\n        )\n        ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "request_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "origin_event_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "origin_event_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "conversation_key",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "conversation_key"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "participants: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "participants"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "round",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "round"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "2f8126e1e31dbba59ecfc5c68a5b5105a027e3aa3f97d1d9d2b1b20661cd066c"
+}

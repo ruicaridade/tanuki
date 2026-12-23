@@ -1,8 +1,6 @@
 use chrono::{DateTime, Utc};
-use sqlx::types::Json;
 use sqlx::{query, query_as, query_scalar};
 use tanuki::prelude::*;
-use tanuki::protocol::TurnActivity;
 
 use crate::models::{ChatThread, ThreadMessage};
 use crate::schema::ThreadFilter;
@@ -29,7 +27,8 @@ pub async fn list_threads(
         r#"SELECT id, user_id, bot_id, title, archived, status AS "status: _", last_message_id, updated_at,
             status = 'WORKING' AND EXISTS (
                 SELECT 1 FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id
-                WHERE events.type = $6 AND events.causation_id = chat_threads.last_message_id
+                WHERE events.type = $6 AND events.correlation_id = chat_threads.last_message_id
+                    AND events.payload ->> 'bot_id' = chat_threads.bot_id::text
                     AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > now()
             ) AS "awaiting_approval!"
         FROM chat_threads
@@ -59,7 +58,8 @@ pub async fn find_thread(
         r#"SELECT id, user_id, bot_id, title, archived, status AS "status: _", last_message_id, updated_at,
             status = 'WORKING' AND EXISTS (
                 SELECT 1 FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id
-                WHERE events.type = $4 AND events.causation_id = chat_threads.last_message_id
+                WHERE events.type = $4 AND events.correlation_id = chat_threads.last_message_id
+                    AND events.payload ->> 'bot_id' = chat_threads.bot_id::text
                     AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > now()
             ) AS "awaiting_approval!"
         FROM chat_threads WHERE user_id = $1 AND bot_id = $2 AND id = $3"#,
@@ -152,21 +152,36 @@ pub async fn list_thread_messages(
     let query = query_as!(
         ThreadMessage,
         r#"SELECT message.id, message.occurred_at, message.payload ->> 'text' AS "text!",
-            outcome.type AS "outcome?", outcome.payload ->> 'text' AS reply,
-            coalesce(outcome.payload ->> 'reason' = $9 AND outcome.type = $10, false) AS "stopped!",
-            CASE WHEN outcome.payload ->> 'text' IS NULL THEN progress.activity END
-                AS "activity: Json<TurnActivity>"
+            outcome.type AS "outcome?",
+            CASE WHEN outcome.type = $10 THEN ARRAY(
+                SELECT reply.payload ->> 'text' FROM events reply
+                WHERE reply.correlation_id = message.id AND reply.type = $10
+                    AND reply.payload ->> 'origin_event_id' = message.id::text
+                ORDER BY reply.occurred_at, reply.id
+            ) END AS "replies: Vec<String>",
+            coalesce(outcome.payload ->> 'reason' = $8 AND outcome.type = $9, false) AS "stopped!"
         FROM events message
-        JOIN events request ON request.type = $1 AND request.causation_id = message.id
-        LEFT JOIN events outcome ON outcome.causation_id = request.id AND outcome.type = ANY($2)
-        LEFT JOIN turn_activities progress ON progress.request_id = request.id
-        WHERE message.type = $3
-            AND message.payload ->> 'user_id' = $4
-            AND message.payload ->> 'bot_id' = $5
-            AND message.payload ->> 'session_id' = $6
-            AND ($7::uuid IS NULL OR message.id < $7)
-        ORDER BY message.id DESC LIMIT $8"#,
-        BotTurnRequested::NAME,
+        LEFT JOIN LATERAL (
+            SELECT ended.type, ended.payload FROM events ended
+            WHERE ended.correlation_id = message.id AND ended.type = ANY($1)
+                AND ended.payload ->> 'origin_event_id' = message.id::text
+            ORDER BY ended.occurred_at DESC, ended.id DESC LIMIT 1
+        ) outcome ON NOT EXISTS (
+            SELECT 1 FROM bot_task_batches batch
+            WHERE batch.origin_event_id = message.id AND (
+                batch.finished_at IS NULL
+                OR batch.follow_up_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM events answer
+                    WHERE answer.causation_id = batch.follow_up_id AND answer.type = ANY($1)
+                )
+            )
+        )
+        WHERE message.type = $2
+            AND message.payload ->> 'user_id' = $3
+            AND message.payload ->> 'bot_id' = $4
+            AND message.payload ->> 'session_id' = $5
+            AND ($6::uuid IS NULL OR message.id < $6)
+        ORDER BY message.id DESC LIMIT $7"#,
         &TURN_OUTCOMES as _,
         ApiMessageReceived::NAME,
         thread.user_id.to_string(),
@@ -175,7 +190,8 @@ pub async fn list_thread_messages(
         before,
         limit,
         TurnSkipReason::Stopped.to_string(),
-        BotTurnSkipped::NAME
+        BotTurnSkipped::NAME,
+        BotTurnCompleted::NAME
     );
     Ok(query.fetch_all(db).await?)
 }

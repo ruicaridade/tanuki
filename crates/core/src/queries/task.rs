@@ -1,0 +1,273 @@
+use chrono::{DateTime, Utc};
+use rust_decimal::Decimal;
+use sqlx::types::Json;
+use sqlx::{query, query_as, query_scalar};
+use tanuki::Result;
+use tanuki::clock::utc_now;
+use tanuki::db::Db;
+use tanuki::schema::schema;
+use tanuki::stored_by_name;
+use uuid::Uuid;
+
+#[schema]
+pub enum TaskStatus {
+    Queued,
+    Running,
+    Completed,
+    Failed,
+    Skipped,
+    Stopped,
+}
+
+stored_by_name!(TaskStatus);
+
+pub struct TaskBatch {
+    pub id: Uuid,
+    pub bot_id: Uuid,
+    pub request_id: Uuid,
+    pub origin_event_id: Uuid,
+    pub conversation_key: String,
+    pub participants: Json<Vec<Option<Uuid>>>,
+    pub round: i32,
+}
+
+pub struct BotTask {
+    pub id: Uuid,
+    pub batch_id: Uuid,
+    pub position: i32,
+    pub text: String,
+    pub status: TaskStatus,
+    pub result: Option<String>,
+}
+
+pub struct TaskOutcome<'a> {
+    pub status: TaskStatus,
+    pub result: &'a str,
+    pub cost_usd: Option<Decimal>,
+}
+
+pub async fn create_batch(db: &Db, batch: &TaskBatch) -> Result {
+    let query = query!(
+        "INSERT INTO bot_task_batches
+            (id, bot_id, request_id, origin_event_id, conversation_key, participants, round)
+        VALUES ($1, $2, $3, $4, $5, $6, $7)",
+        batch.id,
+        batch.bot_id,
+        batch.request_id,
+        batch.origin_event_id,
+        batch.conversation_key,
+        &batch.participants as _,
+        batch.round
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn create_tasks(db: &Db, batch_id: Uuid, ids: &[Uuid], texts: &[String]) -> Result {
+    let query = query!(
+        "INSERT INTO bot_tasks (id, batch_id, position, text, status)
+        SELECT task.id, $1, task.position, task.text, $4
+        FROM unnest($2::uuid[], $3::text[]) WITH ORDINALITY AS task (id, text, position)",
+        batch_id,
+        ids,
+        texts,
+        TaskStatus::Queued as _
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn find_batch(db: &Db, batch_id: Uuid) -> Result<Option<TaskBatch>> {
+    let query = query_as!(
+        TaskBatch,
+        r#"SELECT id, bot_id, request_id, origin_event_id, conversation_key,
+            participants AS "participants: _", round
+        FROM bot_task_batches WHERE id = $1"#,
+        batch_id
+    );
+    Ok(query.fetch_optional(db).await?)
+}
+
+pub async fn find_task_batch(db: &Db, task_id: Uuid) -> Result<Option<TaskBatch>> {
+    let query = query_as!(
+        TaskBatch,
+        r#"SELECT batch.id, batch.bot_id, batch.request_id, batch.origin_event_id, batch.conversation_key,
+            batch.participants AS "participants: _", batch.round
+        FROM bot_task_batches AS batch JOIN bot_tasks ON bot_tasks.batch_id = batch.id
+        WHERE bot_tasks.id = $1"#,
+        task_id
+    );
+    Ok(query.fetch_optional(db).await?)
+}
+
+pub async fn find_open_batch(db: &Db, bot_id: Uuid, conversation_key: &str) -> Result<Option<TaskBatch>> {
+    let query = query_as!(
+        TaskBatch,
+        r#"SELECT id, bot_id, request_id, origin_event_id, conversation_key,
+            participants AS "participants: _", round
+        FROM bot_task_batches WHERE bot_id = $1 AND conversation_key = $2 AND finished_at IS NULL"#,
+        bot_id,
+        conversation_key
+    );
+    Ok(query.fetch_optional(db).await?)
+}
+
+pub async fn list_settled_batches(db: &Db, bot_id: Uuid) -> Result<Vec<TaskBatch>> {
+    let query = query_as!(
+        TaskBatch,
+        r#"SELECT id, bot_id, request_id, origin_event_id, conversation_key,
+            participants AS "participants: _", round
+        FROM bot_task_batches AS batch
+        WHERE bot_id = $1 AND finished_at IS NULL AND NOT EXISTS (
+            SELECT 1 FROM bot_tasks WHERE batch_id = batch.id AND status IN ('QUEUED', 'RUNNING')
+        )
+        ORDER BY id"#,
+        bot_id
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn count_origin_tasks(db: &Db, bot_id: Uuid, origin_event_id: Uuid) -> Result<i64> {
+    let query = query_scalar!(
+        r#"SELECT count(*) AS "count!"
+        FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id
+        WHERE batch.bot_id = $1 AND batch.origin_event_id = $2"#,
+        bot_id,
+        origin_event_id
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn exists_request_batch(db: &Db, request_id: Uuid) -> Result<bool> {
+    let query = query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM bot_task_batches WHERE request_id = $1) AS "exists!""#,
+        request_id
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn exists_unanswered_batch(db: &Db, origin_event_id: Uuid, outcome_types: &[&str]) -> Result<bool> {
+    let query = query_scalar!(
+        r#"SELECT EXISTS (
+            SELECT 1 FROM bot_task_batches AS batch
+            WHERE origin_event_id = $1 AND (
+                finished_at IS NULL
+                OR follow_up_id IS NOT NULL AND NOT EXISTS (
+                    SELECT 1 FROM events
+                    WHERE events.causation_id = batch.follow_up_id AND events.type = ANY($2)
+                )
+            )
+        ) AS "exists!""#,
+        origin_event_id,
+        outcome_types as &[&str]
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn update_finished_batch(db: &Db, batch_id: Uuid, follow_up_id: Option<Uuid>) -> Result {
+    query!(
+        "UPDATE bot_task_batches SET finished_at = $2, follow_up_id = $3 WHERE id = $1",
+        batch_id,
+        utc_now(),
+        follow_up_id
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub async fn list_tasks(db: &Db, batch_id: Uuid) -> Result<Vec<BotTask>> {
+    let query = query_as!(
+        BotTask,
+        r#"SELECT id, batch_id, position, text, status AS "status: _", result
+        FROM bot_tasks WHERE batch_id = $1 ORDER BY position"#,
+        batch_id
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn list_queued_tasks(db: &Db, bot_id: Uuid, limit: i64) -> Result<Vec<BotTask>> {
+    let query = query_as!(
+        BotTask,
+        r#"SELECT bot_tasks.id, batch_id, position, text, status AS "status: _", result
+        FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id
+        WHERE batch.bot_id = $1 AND batch.finished_at IS NULL AND status = 'QUEUED'
+        ORDER BY position, batch_id LIMIT $2"#,
+        bot_id,
+        limit
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn count_running_tasks(db: &Db, bot_id: Uuid) -> Result<i64> {
+    let query = query_scalar!(
+        r#"SELECT count(*) AS "count!"
+        FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id
+        WHERE batch.bot_id = $1 AND batch.finished_at IS NULL AND status = 'RUNNING'"#,
+        bot_id
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn list_running_requests(db: &Db, batch_id: Uuid) -> Result<Vec<Uuid>> {
+    let query = query_scalar!(
+        r#"SELECT request_id AS "request_id!" FROM bot_tasks
+        WHERE batch_id = $1 AND status = 'RUNNING' AND request_id IS NOT NULL ORDER BY position"#,
+        batch_id
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn update_started_task(db: &Db, task_id: Uuid, request_id: Uuid) -> Result {
+    query!("UPDATE bot_tasks SET status = 'RUNNING', request_id = $2 WHERE id = $1", task_id, request_id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+pub async fn update_running_task(db: &Db, task_id: Uuid, outcome: TaskOutcome<'_>) -> Result<bool> {
+    let updated = query!(
+        "UPDATE bot_tasks SET status = $2, result = $3, cost_usd = $4 WHERE id = $1 AND status = 'RUNNING'",
+        task_id,
+        outcome.status as _,
+        outcome.result,
+        outcome.cost_usd
+    )
+    .execute(db)
+    .await?;
+    Ok(updated.rows_affected() > 0)
+}
+
+pub async fn update_unaffordable_tasks(db: &Db, bot_id: Uuid, budget: Decimal) -> Result {
+    query!(
+        "UPDATE bot_tasks SET status = 'SKIPPED'
+        WHERE status = 'QUEUED' AND batch_id IN (
+            SELECT open.id FROM bot_task_batches AS open
+            WHERE open.bot_id = $1 AND open.finished_at IS NULL AND $2 <= (
+                SELECT sum(cost_usd) FROM bot_tasks AS spent
+                JOIN bot_task_batches AS batch ON batch.id = spent.batch_id
+                WHERE batch.bot_id = $1 AND batch.origin_event_id = open.origin_event_id
+            )
+        )",
+        bot_id,
+        budget
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub async fn update_stopped_tasks(db: &Db, batch_id: Uuid) -> Result {
+    query!(
+        "UPDATE bot_tasks SET status = 'STOPPED' WHERE batch_id = $1 AND status IN ('QUEUED', 'RUNNING')",
+        batch_id
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+pub async fn delete_finished_batches(db: &Db, before: DateTime<Utc>) -> Result {
+    query!("DELETE FROM bot_task_batches WHERE finished_at < $1", before).execute(db).await?;
+    Ok(())
+}

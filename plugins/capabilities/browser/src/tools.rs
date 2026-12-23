@@ -17,13 +17,14 @@ impl BrowserTool {
 
     #[tool(
         "Open a URL in your browser. Returns the page's accessibility snapshot, where [ref=...] marks \
-        elements you can click or type into."
+        elements you can click or type into.",
+        read_only
     )]
     async fn browse(&self, target: PageOpen) -> Result<PageDetail> {
         Ok(self.tab.lock().await.open(target.url.as_str()).await?)
     }
 
-    #[tool("Read the current page's snapshot again, as after it changed on its own.")]
+    #[tool("Read the current page's snapshot again, as after it changed on its own.", read_only)]
     async fn read_page(&self) -> Result<PageDetail> {
         Ok(self.tab.lock().await.read().await?)
     }
@@ -45,13 +46,14 @@ impl BrowserTool {
         Ok(self.tab.lock().await.press(&press.key).await?)
     }
 
-    #[tool("Go back to the previous page.")]
+    #[tool("Go back to the previous page.", read_only)]
     async fn go_back(&self) -> Result<PageDetail> {
         Ok(self.tab.lock().await.back().await?)
     }
 
     #[tool(
-        "Take a screenshot of the visible page, for layouts, images or charts the snapshot can't describe."
+        "Take a screenshot of the visible page, for layouts, images or charts the snapshot can't describe.",
+        read_only
     )]
     async fn screenshot(&self) -> Result<ToolImage> {
         Ok(self.tab.lock().await.screenshot().await?)

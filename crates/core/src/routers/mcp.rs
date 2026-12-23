@@ -112,7 +112,7 @@ impl<S: Send + Sync> FromRequestParts<S> for McpCaller {
 
         match level {
             Some(level) if !paused => {
-                let limit = ToolLimit { tools: grant.tools.clone(), level };
+                let limit = ToolLimit::Named { tools: grant.tools.clone(), level };
                 Ok(Self { user, bot: Arc::new(bot), limit })
             }
             _ => Err(McpAccessError::Denied.into()),

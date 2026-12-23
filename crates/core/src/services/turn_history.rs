@@ -3,12 +3,17 @@ use chrono::{DateTime, Utc};
 use tanuki::Result;
 use tanuki::event::{Event, EventSink, Occurrence, On};
 use tanuki::events::{BotTurnCompleted, BotTurnRequested, TURN_OUTCOMES, TurnOutcome};
+use tanuki::protocol::{ActivityEntry, ToolStatus, TurnActivity};
 use tanuki::scope::Service;
 use tanuki::services::TurnHistory;
 use uuid::Uuid;
 
 use crate::queries::event as queries;
 use crate::queries::event::{EventRecord, PendingTurns};
+use crate::queries::{activity, task as tasks};
+
+const TURN_ENTRIES: u32 = 1_000_000;
+const TASKS: &str = "tasks";
 
 #[derive(Service)]
 #[service(dyn TurnHistory)]
@@ -52,9 +57,35 @@ impl TurnHistoryService {
 #[async_trait]
 impl TurnHistory for TurnHistoryService {
     async fn find_turn_outcome(&self, origin_event_id: Uuid) -> Result<Option<TurnOutcome>> {
+        if tasks::exists_unanswered_batch(self.events.db(), origin_event_id, &TURN_OUTCOMES).await? {
+            return Ok(None);
+        }
+
         let found = queries::find_turn_outcome(self.events.db(), origin_event_id, &TURN_OUTCOMES).await?;
         let outcome = found.map(|record| self.parse(record)).transpose()?;
         Ok(outcome.as_ref().and_then(TurnOutcome::read))
+    }
+
+    async fn read_progress(&self, origin_event_id: Uuid) -> Result<TurnActivity> {
+        let kind = BotTurnRequested::NAME;
+        let turns = activity::list_turn_progress(self.events.db(), origin_event_id, kind).await?;
+        let mut entries = Vec::new();
+
+        for (turn, first) in turns.into_iter().zip((0..).step_by(TURN_ENTRIES as usize)) {
+            let reported = turn.activity.map(|activity| activity.0.entries).unwrap_or_default();
+            entries.extend(reported.into_iter().map(|entry| entry.shifted(first)));
+
+            if turn.tasks > 0 {
+                entries.push(ActivityEntry::Tool {
+                    id: first + TURN_ENTRIES - 1,
+                    tool: TASKS.to_owned(),
+                    detail: Some(format!("{} of {} finished", turn.finished_tasks, turn.tasks)),
+                    status: if turn.waiting { ToolStatus::Running } else { ToolStatus::Done },
+                });
+            }
+        }
+
+        Ok(TurnActivity { entries })
     }
 
     async fn find_last_turn(

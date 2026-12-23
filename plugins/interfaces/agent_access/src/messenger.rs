@@ -5,7 +5,7 @@ use tanuki::prelude::*;
 use tanuki::protocol::ActivityEntry;
 use tanuki::schema::bot::{BotMessageCreate, BotMessageDetail, BotMessageStatus};
 use tanuki::schema::control::ApprovalDetail;
-use tanuki::services::{Access, Approvals, BotConversation, Bots};
+use tanuki::services::{Access, Approvals, BotConversation, Bots, TurnHistory};
 use tokio::time::{Instant, sleep};
 
 use crate::errors::TokenError;
@@ -27,6 +27,7 @@ pub struct Messenger {
     access: Dep<dyn Access>,
     conversation: Dep<dyn BotConversation>,
     approvals: Dep<dyn Approvals>,
+    history: Dep<dyn TurnHistory>,
 }
 
 impl Messenger {
@@ -94,7 +95,7 @@ impl Messenger {
         let answering = found.answered_by.unwrap_or(found.message_id);
         let waiting = match found.status {
             BotMessageStatus::Pending => {
-                queries::find_waiting_request(&self.db, answering, utc_now()).await?
+                queries::find_waiting_request(&self.db, bot.id, answering, utc_now()).await?
             }
             _ => None,
         };
@@ -114,7 +115,8 @@ impl Messenger {
         let bot = self.usable(&identity.user, &query.bot).await?;
         let found = self.conversation.read_message(&bot, query.message_id, &identity.user).await?;
         let answering = found.answered_by.unwrap_or(found.message_id);
-        Ok(queries::find_progress(&self.db, answering).await?.map(|progress| progress.entries))
+        let entries = self.history.read_progress(answering).await?.entries;
+        Ok(Some(entries).filter(|entries| !entries.is_empty()))
     }
 
     async fn list_approvals(&self, user: &User, bot: &Bot, request_id: Uuid) -> Result<Vec<AgentApproval>> {

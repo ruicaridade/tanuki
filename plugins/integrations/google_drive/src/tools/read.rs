@@ -11,7 +11,7 @@ pub struct ReadTool {
     drive: Arc<Drive>,
 }
 
-#[tools("google_drive", external_write = false)]
+#[tools("google_drive", read_only)]
 impl ReadTool {
     pub fn new(drive: Arc<Drive>) -> Self {
         Self { drive }

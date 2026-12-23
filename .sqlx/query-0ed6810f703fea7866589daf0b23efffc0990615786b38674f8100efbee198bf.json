@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\"\n        FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id\n        WHERE batch.bot_id = $1 AND batch.origin_event_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0ed6810f703fea7866589daf0b23efffc0990615786b38674f8100efbee198bf"
+}
