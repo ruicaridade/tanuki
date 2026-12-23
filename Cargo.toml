@@ -21,6 +21,7 @@ tanuki-core = { path = "crates/core" }
 tanuki-dashboard = { path = "plugins/interfaces/dashboard" }
 tanuki-macros = { path = "crates/macros" }
 tanuki-memory = { path = "plugins/capabilities/memory" }
+tanuki-oidc = { path = "plugins/identity/oidc" }
 tanuki-protocol = { path = "crates/protocol" }
 tanuki-testing = { path = "crates/testing" }
 
@@ -53,7 +54,7 @@ http-body-util = "0.1"
 include_dir = "0.7"
 indexmap = { version = "2", features = ["serde"] }
 inventory = "0.3"
-jsonwebtoken = "12"
+jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 mime_guess = "2"
 minijinja = { version = "3", features = ["json", "serde"] }
 moka = { version = "0.12", features = ["future"] }

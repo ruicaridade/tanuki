@@ -17,7 +17,7 @@ const manager = (o: Options) =>
     monitorSession: false,
     userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
   })
-export const login = (o: Options) => manager(o).signinRedirect()
+export const login = (o: Options) => manager(o).signinRedirect({ nonce: crypto.randomUUID() })
 export const complete = async () => {
   const options = await settings()
   if (!options) {

@@ -1,0 +1,79 @@
+use std::time::Duration;
+
+use garde::Validate;
+use serde::de::Error;
+use serde::{Deserialize, Deserializer};
+use tanuki::text;
+
+text!(pub IssuerAddress(1..=500, trim));
+text!(pub Audience(1..=200, trim));
+text!(pub ClaimName(1..=100, trim));
+text!(pub ClientId(1..=200, trim));
+
+#[derive(Clone, Deserialize, Validate)]
+#[garde(allow_unvalidated)]
+pub struct OidcSettings {
+    pub issuer: IssuerAddress,
+    pub audience: Audience,
+    #[serde(default)]
+    pub browser_client_id: Option<ClientId>,
+    #[serde(default = "OidcSettings::email_claim")]
+    pub email_claim: ClaimName,
+    #[serde(default = "OidcSettings::hour", deserialize_with = "seconds")]
+    pub discovery_cache_ttl: Duration,
+    #[serde(default = "OidcSettings::hour", deserialize_with = "seconds")]
+    pub jwks_cache_ttl: Duration,
+    #[serde(default = "OidcSettings::pause", deserialize_with = "seconds")]
+    pub jwks_refresh_interval: Duration,
+    #[serde(default = "OidcSettings::pause", deserialize_with = "seconds")]
+    pub provider_retry_interval: Duration,
+    #[serde(default = "OidcSettings::email_cache_ttl", deserialize_with = "seconds")]
+    pub email_cache_ttl: Duration,
+    #[serde(default = "OidcSettings::email_cache_size")]
+    #[garde(range(min = 1))]
+    pub email_cache_size: u64,
+    #[serde(default = "OidcSettings::leeway", deserialize_with = "seconds")]
+    pub leeway: Duration,
+    #[serde(default = "OidcSettings::request_timeout", deserialize_with = "seconds")]
+    pub request_timeout: Duration,
+}
+
+impl OidcSettings {
+    fn email_claim() -> ClaimName {
+        "email".parse().expect("the default claim is a valid name")
+    }
+
+    fn hour() -> Duration {
+        Duration::from_secs(3600)
+    }
+
+    fn pause() -> Duration {
+        Duration::from_secs(10)
+    }
+
+    fn email_cache_ttl() -> Duration {
+        Duration::from_secs(900)
+    }
+
+    fn email_cache_size() -> u64 {
+        10_000
+    }
+
+    fn leeway() -> Duration {
+        Duration::from_secs(30)
+    }
+
+    fn request_timeout() -> Duration {
+        Duration::from_secs(5)
+    }
+}
+
+fn seconds<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Duration, D::Error> {
+    let seconds = Duration::try_from_secs_f64(f64::deserialize(deserializer)?).map_err(D::Error::custom)?;
+
+    if seconds.is_zero() {
+        return Err(D::Error::custom("expected a number of seconds above zero"));
+    }
+
+    Ok(seconds)
+}
