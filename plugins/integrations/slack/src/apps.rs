@@ -2,7 +2,7 @@ use chrono::TimeDelta;
 use slack_morphism::api::SlackOAuthV2AccessTokenRequest;
 use tanuki::avatars;
 use tanuki::prelude::*;
-use tanuki::queries::bot::find_bot_by_id;
+use tanuki::queries::bot as bots;
 use tanuki::schema::avatar::BotAvatar;
 use tanuki::secrets::SecretSeal;
 use tanuki::services::{Author, Subscriptions};
@@ -75,7 +75,7 @@ impl Apps {
     pub async fn create_requested(&self, request: &SlackAppRequested) -> Result {
         let (Some(mut app), Some(bot)) = (
             queries::find_app(&self.db, request.slack_app_id).await?,
-            find_bot_by_id(&self.db, request.bot_id).await?,
+            bots::find_bot_by_id(&self.db, request.bot_id).await?,
         ) else {
             return Ok(());
         };
@@ -136,7 +136,7 @@ impl Apps {
 
     pub async fn sync(&self) -> Result {
         for app in queries::list_apps(&self.db).await? {
-            let Some(bot) = find_bot_by_id(&self.db, app.bot_id).await? else {
+            let Some(bot) = bots::find_bot_by_id(&self.db, app.bot_id).await? else {
                 self.delete(app).await?;
                 continue;
             };
@@ -153,7 +153,7 @@ impl Apps {
     }
 
     pub async fn welcome(&self, installed: &SlackAppInstalled) -> Result {
-        let Some(bot) = find_bot_by_id(&self.db, installed.bot_id).await? else {
+        let Some(bot) = bots::find_bot_by_id(&self.db, installed.bot_id).await? else {
             return Ok(());
         };
 
@@ -161,7 +161,7 @@ impl Apps {
     }
 
     pub async fn update_all(&self, bot_id: Uuid) -> Result {
-        let Some(bot) = find_bot_by_id(&self.db, bot_id).await? else {
+        let Some(bot) = bots::find_bot_by_id(&self.db, bot_id).await? else {
             return Ok(());
         };
 

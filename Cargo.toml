@@ -18,9 +18,12 @@ module_inception = "allow"
 [workspace.dependencies]
 tanuki = { path = "crates/tanuki" }
 tanuki-core = { path = "crates/core" }
+tanuki-github = { path = "plugins/integrations/github" }
+tanuki-linear = { path = "plugins/integrations/linear" }
 tanuki-macros = { path = "crates/macros" }
 tanuki-memory = { path = "plugins/capabilities/memory" }
 tanuki-protocol = { path = "crates/protocol" }
+tanuki-sentry = { path = "plugins/integrations/sentry" }
 tanuki-slack = { path = "plugins/integrations/slack" }
 tanuki-testing = { path = "crates/testing" }
 
@@ -64,10 +67,11 @@ ip_network = "0.4"
 jsonwebtoken = "12"
 minijinja = { version = "3", features = ["json", "serde"] }
 moka = { version = "0.12", features = ["future"] }
-octocrab = "0.55"
+octocrab = { version = "0.55", default-features = false, features = ["jwt-aws-lc-rs", "reqwest"] }
 openidconnect = "4"
 opentelemetry = "0.33"
 opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
+parse_link_header = "0.4"
 quick-xml = "0.43"
 rand = "0.10"
 regex = "1"
@@ -90,6 +94,7 @@ serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 serde_norway = "0.9"
 serde_path_to_error = "0.1"
+serde_with = { version = "3", default-features = false, features = ["macros", "std"] }
 sha2 = "0.11"
 slack-morphism = { version = "2", features = ["hyper-base"] }
 sqlx = { version = "0.9", default-features = false, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "rust_decimal", "tls-rustls", "uuid"] }

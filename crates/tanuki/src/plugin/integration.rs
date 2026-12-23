@@ -10,9 +10,9 @@ use crate::event::Occurrence;
 use crate::events::WriteRequested;
 use crate::models::Bot;
 use crate::plugin::{ActionInfo, Plugin};
-use crate::queries::bot::get_bot_by_id;
-use crate::queries::connection::find_bot_connection;
-use crate::queries::control::find_control;
+use crate::queries::bot as bots;
+use crate::queries::connection as connections;
+use crate::queries::control as controls;
 use crate::schema::connection::{BotConnectionVersion, ConnectionTypeListItem, UnsealedConnection};
 use crate::schema::permission::{Decision, ToolPermission};
 use crate::schema::workflow::WorkflowDelivery;
@@ -182,10 +182,11 @@ pub async fn plan<T: IntegrationAction>(
     bot: &Bot,
     delivery: WorkflowDelivery,
 ) -> Result<Option<Occurrence>> {
-    let Some(assigned) = find_bot_connection(scope.db(), bot.id, plugin.name()).await? else {
+    let Some(assigned) = connections::find_bot_connection(scope.db(), bot.id, plugin.name()).await? else {
         return Ok(None);
     };
-    let Some(control) = find_control(scope.db(), bot.id).await?.filter(|control| !control.paused) else {
+    let Some(control) = controls::find_control(scope.db(), bot.id).await?.filter(|control| !control.paused)
+    else {
         return Ok(None);
     };
     let binding = assigned.version();
@@ -215,7 +216,7 @@ pub async fn delivery_target<T: Integration>(
     let binding = requested.as_ref().ok_or(IntegrationError::Changed)?.binding();
     let connections = scope.get::<dyn ConnectionResolver>().await?;
     let connection = connections.resolve_assignment(plugin, binding).await?;
-    let bot = get_bot_by_id(scope.db(), binding.bot_id).await?;
+    let bot = bots::get_bot_by_id(scope.db(), binding.bot_id).await?;
 
     Ok((bot, ActiveConnection::read(connection)?))
 }

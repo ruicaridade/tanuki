@@ -1,8 +1,14 @@
 use clap::{Parser, Subcommand};
 use tanuki_core::Tanuki;
 
+#[cfg(feature = "github")]
+use tanuki_github as _;
+#[cfg(feature = "linear")]
+use tanuki_linear as _;
 #[cfg(feature = "memory")]
 use tanuki_memory as _;
+#[cfg(feature = "sentry")]
+use tanuki_sentry as _;
 #[cfg(feature = "slack")]
 use tanuki_slack as _;
 

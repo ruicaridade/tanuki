@@ -18,7 +18,10 @@ impl Prompts {
     pub fn embedded(directory: &'static Dir<'static>) -> Self {
         let mut environment = Environment::new();
         environment.set_undefined_behavior(UndefinedBehavior::Strict);
-        environment.set_auto_escape_callback(|_| AutoEscape::None);
+        environment.set_auto_escape_callback(|name| match name.ends_with(".html") {
+            true => AutoEscape::Html,
+            false => AutoEscape::None,
+        });
         environment.set_syntax(SYNTAX.clone());
         environment.set_loader(move |name| {
             Ok(directory.get_file(name).and_then(|file| file.contents_utf8()).map(str::to_owned))

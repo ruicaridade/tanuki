@@ -2,7 +2,7 @@ use serde::Serialize;
 use serde_json::json;
 use tanuki::models::User;
 use tanuki::prelude::*;
-use tanuki::queries::user::find_user_by_identity;
+use tanuki::queries::user as users;
 use tanuki::schema::access::TurnInitiator;
 use tanuki::schema::identity::VerifiedIdentity;
 use tanuki::schema::subscription::{ConditionValue, SubscriptionFilter, SubscriptionOperator};
@@ -84,7 +84,7 @@ impl Conversations {
 
         let external_id = format!("{team_id}:{user_id}");
 
-        if let Some(User { id, .. }) = find_user_by_identity(&self.db, NAME, &external_id).await? {
+        if let Some(User { id, .. }) = users::find_user_by_identity(&self.db, NAME, &external_id).await? {
             return Ok(Some(known(id)));
         }
 

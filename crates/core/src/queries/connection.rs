@@ -1,5 +1,5 @@
 use sqlx::types::Json;
-use sqlx::{query, query_as, query_scalar};
+use sqlx::{query, query_as};
 use tanuki::Result;
 use tanuki::db::Db;
 use tanuki::models::{Bot, Connection};
@@ -27,15 +27,6 @@ pub async fn list_connections(db: &Db) -> Result<Vec<ConnectionListItem>> {
             LEFT JOIN bots ON bots.id = assigned.bot_id
         GROUP BY connections.plugin, connections.name
         ORDER BY connections.plugin, connections.name"#
-    );
-    Ok(query.fetch_all(db).await?)
-}
-
-pub async fn list_connected_bot_names(db: &Db, connection_id: Uuid) -> Result<Vec<String>> {
-    let query = query_scalar!(
-        "SELECT bots.name FROM bots JOIN bot_connections AS assigned ON assigned.bot_id = bots.id
-        WHERE assigned.connection_id = $1 ORDER BY bots.name",
-        connection_id
     );
     Ok(query.fetch_all(db).await?)
 }
