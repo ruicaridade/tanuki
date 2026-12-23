@@ -27,6 +27,14 @@ impl From<MessageRole> for TranscriptRole {
 }
 
 #[schema]
+pub enum Speaker {
+    Person,
+    Bot,
+}
+
+stored_by_name!(Speaker);
+
+#[schema]
 pub struct TranscriptSearch {
     #[schemars(description = "Words to look for, as in a web search; quote a phrase to match it exactly.")]
     pub query: SearchWords,
@@ -71,6 +79,7 @@ pub struct TranscriptMatch {
     pub conversation_id: String,
     pub position: i32,
     pub role: TranscriptRole,
+    pub said_by: Option<Speaker>,
     pub occurred_at: DateTime<Utc>,
     pub excerpt: String,
     pub reactions: Vec<ReactionDetail>,
@@ -80,6 +89,7 @@ pub struct TranscriptMatch {
 pub struct TranscriptMessage {
     pub position: i32,
     pub role: TranscriptRole,
+    pub said_by: Option<Speaker>,
     pub occurred_at: DateTime<Utc>,
     pub text: String,
     pub reactions: Vec<ReactionDetail>,

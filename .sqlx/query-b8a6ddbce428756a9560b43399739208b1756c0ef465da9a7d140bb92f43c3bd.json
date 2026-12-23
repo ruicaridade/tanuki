@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, session_id, position, role AS \"role: _\", created_at,\n            ts_headline(\n                'english', text, terms,\n                'MaxFragments=2, MaxWords=30, MinWords=12, FragmentDelimiter='' … '', StartSel=**, StopSel=**'\n            ) AS \"text!\"\n        FROM memory_messages, websearch_to_tsquery('english', $3) AS terms\n        WHERE bot_id = $1 AND memory_actor_id = ANY($2) AND id IN (\n            SELECT id FROM memory_messages WHERE search @@ websearch_to_tsquery('english', $3)\n            UNION ALL\n            SELECT message_id FROM memory_reactions WHERE emoji = trim(BOTH ':' FROM $3)\n        )\n        ORDER BY ts_rank(search, terms) DESC, created_at DESC LIMIT $4",
+  "query": "SELECT id, session_id, position, role AS \"role: _\", said_by AS \"said_by: _\", text, created_at\n        FROM memory_messages\n        WHERE bot_id = $1 AND memory_actor_id = ANY($2) AND text <> ''\n            AND ($3 = '' OR search @@ websearch_to_tsquery('english', $3))\n            AND ($4::text IS NULL OR session_id = $4)\n            AND ($5::uuid IS NULL OR id < $5)\n        ORDER BY id DESC LIMIT $6",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,28 @@
       },
       {
         "ordinal": 4,
+        "name": "said_by: _",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "said_by"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "text",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -57,12 +79,6 @@
             "name": "created_at"
           }
         }
-      },
-      {
-        "ordinal": 5,
-        "name": "text!",
-        "type_info": "Text",
-        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -70,6 +86,8 @@
         "Uuid",
         "TextArray",
         "Text",
+        "Text",
+        "Uuid",
         "Int8"
       ]
     },
@@ -78,9 +96,10 @@
       false,
       false,
       false,
+      true,
       false,
-      null
+      false
     ]
   },
-  "hash": "87119d6f8db32df677ac770d3bafc281ff585b50fab63107500899a36c2bd7de"
+  "hash": "b8a6ddbce428756a9560b43399739208b1756c0ef465da9a7d140bb92f43c3bd"
 }
