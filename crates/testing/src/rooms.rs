@@ -22,6 +22,7 @@ impl RoomMessageReceived {
                 delivery: TurnDelivery::None,
                 initiator_user_id: None,
                 task_id: None,
+                team_id: None,
             },
             background: false,
             isolated: false,

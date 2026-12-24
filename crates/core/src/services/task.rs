@@ -607,6 +607,7 @@ impl TaskService {
                 delivery: TurnDelivery::None,
                 initiator_user_id: asker.initiator_user_id,
                 task_id: Some(task.id),
+                team_id: batch.team_id,
             },
             background: true,
             isolated: false,

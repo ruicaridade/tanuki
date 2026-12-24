@@ -155,6 +155,8 @@ pub struct Turn {
     pub initiator_user_id: Option<Uuid>,
     #[serde(default)]
     pub task_id: Option<Uuid>,
+    #[serde(default)]
+    pub team_id: Option<Uuid>,
 }
 
 impl Turn {

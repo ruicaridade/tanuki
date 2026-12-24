@@ -8,13 +8,13 @@ use tanuki::services::Visibility;
 
 use crate::errors::MemoryError;
 use crate::models::{Message, Reaction};
-use crate::queries::{self, MessageCreate, Transcript};
+use crate::queries::{self, MessageCreate, TeamTurn, Transcript};
 use crate::schema::{
     MemoryQuery, ReactionDetail, Speaker, TranscriptExcerpt, TranscriptMatch, TranscriptRead,
     TranscriptSearch,
 };
 use crate::snapshot::{MemoryResult, SNAPSHOT_BYTES, Snapshot, SnapshotReader};
-use crate::tools::MemoryTool;
+use crate::tools::{MemoryTool, TeamMemoryTool};
 
 const MAX_TEXT: usize = 200_000;
 const REACTIONS: i64 = 5;
@@ -43,6 +43,9 @@ impl MemoryService {
         };
         let public = transcript.memory_actor_id == PUBLIC_MEMORY_ACTOR;
         let last = messages.len().saturating_sub(1);
+        let task = request.as_ref().and_then(|request| {
+            Some(TeamTurn { team_id: request.turn.team_id?, task_id: request.turn.task_id? })
+        });
 
         for (offset, message) in messages.iter().enumerate() {
             let draft = MessageCreate {
@@ -55,6 +58,7 @@ impl MemoryService {
                 text: render(message, public),
                 message: storable_json(message.raw.clone()),
                 reply_to_request_id: request.as_ref().filter(|_| offset == last).map(On::id),
+                task: task.filter(|_| offset == 0 || offset == last),
             };
             queries::create_message(&self.db, &transcript, draft).await?;
         }
@@ -155,8 +159,13 @@ pub fn find_asker(context: &ToolContext) -> Option<Speaker> {
 
 fn render(message: &HarnessMessage, public: bool) -> String {
     let omitted = |tool: &Option<String>| {
-        tool.as_ref()
-            .is_some_and(|tool| public || MemoryTool::declared().iter().any(|spec| spec.name == tool))
+        tool.as_ref().is_some_and(|tool| {
+            public
+                || MemoryTool::declared()
+                    .iter()
+                    .chain(TeamMemoryTool::declared())
+                    .any(|spec| spec.name == tool)
+        })
     };
     let said: Vec<&str> = message
         .parts

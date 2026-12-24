@@ -30,6 +30,16 @@ pub async fn list_led_teams(db: &Db, leader_id: Uuid) -> Result<Vec<Team>> {
     Ok(query.fetch_all(db).await?)
 }
 
+pub async fn list_joined_teams(db: &Db, bot_id: Uuid) -> Result<Vec<Team>> {
+    let query = query_as!(
+        Team,
+        "SELECT id, name, purpose, leader_id FROM teams JOIN team_members ON team_members.team_id = teams.id
+        WHERE bot_id = $1 ORDER BY lower(name)",
+        bot_id
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
 pub async fn list_team_names(db: &Db, bot_id: Uuid) -> Result<Vec<String>> {
     let query = query_scalar!(
         "SELECT name FROM teams JOIN team_members ON team_members.team_id = teams.id

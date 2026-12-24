@@ -63,6 +63,7 @@ impl BotConversation for BotMessageService {
                 delivery: TurnDelivery::Origin,
                 initiator_user_id: Some(user.id),
                 task_id: None,
+                team_id: None,
             },
             background: false,
             isolated: false,

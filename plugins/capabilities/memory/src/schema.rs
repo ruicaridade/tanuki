@@ -104,6 +104,27 @@ pub struct TranscriptExcerpt {
 }
 
 #[schema]
+pub struct TeamSearch {
+    #[schemars(
+        description = "Words to look for, as in a web search. Leave out to see the latest work, newest first."
+    )]
+    pub query: Option<SearchWords>,
+    #[serde(default = "team_limit")]
+    #[garde(range(min = 1, max = 20))]
+    pub limit: i64,
+}
+
+#[schema]
+pub struct TeamWork {
+    pub team: String,
+    #[schemars(description = "The handle of the bot that did the work")]
+    pub bot: String,
+    pub asked: String,
+    pub answered: String,
+    pub occurred_at: DateTime<Utc>,
+}
+
+#[schema]
 pub struct FactSearch {
     #[schemars(description = "Words to look for. Leave out to list every fact, newest first.")]
     pub query: Option<SearchWords>,
@@ -150,6 +171,10 @@ pub struct MemoryListItem {
     pub role: TranscriptRole,
     pub text: String,
     pub occurred_at: DateTime<Utc>,
+}
+
+fn team_limit() -> i64 {
+    5
 }
 
 fn search_limit() -> i64 {
