@@ -14,7 +14,9 @@ const labels: Record<string, string> = {
   subagent: 'Ask a helper',
   start_tasks: 'Hand out tasks',
   stop_tasks: 'Stop its tasks',
+  list_tasks: 'Check its tasks',
   tasks: 'Work on tasks',
+  hand_off: 'Hand work to',
   skill: 'Use a skill',
 }
 

@@ -5,6 +5,7 @@ pub mod checkpoint;
 pub mod connection;
 pub mod control;
 pub mod event;
+pub mod expert;
 pub mod health;
 pub mod session;
 pub mod skill;

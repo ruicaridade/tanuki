@@ -87,10 +87,10 @@ const Form = ({
           onCheckedChange={(checked) => setDraft({ ...draft, allow_changes: checked })}
         />
         <span className="grid gap-1">
-          Let tasks change things
+          Let copies change things
           <span className="font-normal leading-relaxed text-muted-foreground">
-            Off, tasks only use tools that look things up. On, they can use every plugin tool allowed
-            below.
+            Off, copies only use tools that look things up. On, they can use every plugin tool allowed
+            below. Other bots always use their own permissions.
           </span>
         </span>
       </Label>
@@ -115,8 +115,8 @@ export const TaskLimits = ({ bot }: { bot: Bot }) => {
         <h3 className="font-semibold">Parallel tasks</h3>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
           {bot.display_name} can split a large job into tasks that copies of it work on at the same time.
-          At the budget, running tasks finish and no more start. Models without a known price count as
-          $0. Your workers also limit how many run at once.
+          The limits also cover tasks for other bots. At the budget, running tasks finish and no more
+          start. Models without a known price count as $0. Your workers also limit how many run at once.
         </p>
       </div>
       {(limits.error || update.error) && <Notice error={limits.error ?? update.error} />}

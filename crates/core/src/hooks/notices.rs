@@ -136,7 +136,7 @@ impl NoticeHooks {
         asked: On<ApprovalRequested>,
         db: Db,
         context: Dep<Context>,
-        notices: Dep<dyn Notices>,
+        notices: Dep<NoticeService>,
         bots: Dep<dyn Bots>,
         access: Dep<dyn Access>,
     ) -> Result {
@@ -152,13 +152,19 @@ impl NoticeHooks {
             confirmers.extend(users::find_user(&db, *user_id).await?.map(|user| user.email));
         }
 
+        let (needs, does) = if notices.is_errand(asked.occurrence()).await? {
+            (format!("{} needs", bot.display_name), format!("{} is", bot.display_name))
+        } else {
+            ("I need".to_owned(), "I'm".to_owned())
+        };
+
         let tool = &asked.tool;
         let request = if confirmers.is_empty() {
-            format!("I need approval to use {tool} before I can go on. Ask {owners} to approve it")
+            format!("{needs} approval to use {tool} to go on with this. Ask {owners} to approve it")
         } else {
             let confirmers = confirmers.join(" or ");
             format!(
-                "Please check what I'm about to do with {tool} before I go on. {confirmers} can confirm it, \
+                "Please check what {does} about to do with {tool} first. {confirmers} can confirm it, \
                 and so can {owners},"
             )
         };

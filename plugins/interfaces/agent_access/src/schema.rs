@@ -2,6 +2,7 @@ use chrono::{DateTime, Utc};
 use tanuki::prelude::*;
 use tanuki::protocol::ActivityEntry;
 use tanuki::schema::bot::{BotMessageStatus, BotMessageText, BotSessionId};
+use tanuki::schema::control::WaitingApproval;
 use tanuki::text;
 
 text!(pub AgentTokenName(1..=100, trim));
@@ -96,13 +97,29 @@ pub struct AgentReply {
 #[schema]
 pub struct AgentApproval {
     pub approval_id: Uuid,
+    #[schemars(description = "The bot that asks, which can be one that the bot handed work to")]
+    pub bot: String,
+    pub bot_display_name: String,
     pub tool: String,
     pub arguments: String,
 }
 
+impl AgentApproval {
+    pub fn read(waiting: &WaitingApproval) -> Option<Self> {
+        let approval = waiting.approval.as_ref()?;
+        Some(Self {
+            approval_id: approval.id,
+            bot: waiting.bot.clone(),
+            bot_display_name: waiting.bot_display_name.clone(),
+            tool: approval.tool.clone(),
+            arguments: approval.arguments.clone(),
+        })
+    }
+}
+
 #[schema]
 pub struct AgentDecision {
-    #[schemars(description = "The bot that is waiting")]
+    #[schemars(description = "The bot the message went to")]
     pub bot: String,
     #[schemars(description = "The message_id that led to the approval")]
     pub message_id: Uuid,

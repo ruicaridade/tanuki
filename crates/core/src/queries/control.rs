@@ -4,6 +4,8 @@ use sqlx::types::Json;
 use sqlx::{Error, query, query_as, query_scalar};
 use tanuki::Result;
 use tanuki::db::Db;
+use tanuki::event::Event;
+use tanuki::events::BotTurnRequested;
 use tanuki::models::BotControl;
 use tanuki::schema::control::{ControlUpdate, TaskLimits};
 use tanuki::schema::permission::ToolName;
@@ -142,6 +144,28 @@ pub async fn list_pending_approvals(db: &Db, bot_id: Uuid, now: DateTime<Utc>) -
         "SELECT * FROM tool_approvals WHERE bot_id = $1 AND approved IS NULL AND expires_at > $2
         ORDER BY expires_at",
         bot_id,
+        now
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn list_waiting_approvals(
+    db: &Db,
+    origin_event_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<Vec<Approval>> {
+    let query = query_as!(
+        Approval,
+        "SELECT tool_approvals.* FROM tool_approvals JOIN events ON events.id = tool_approvals.request_id
+        WHERE events.type = $2 AND events.correlation_id = $1
+            AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > $3
+            AND (events.payload ->> 'origin_event_id' = $1::uuid::text OR EXISTS (
+                SELECT 1 FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id
+                WHERE bot_tasks.request_id = events.id AND batch.origin_event_id = $1
+            ))
+        ORDER BY tool_approvals.expires_at, tool_approvals.id",
+        origin_event_id,
+        BotTurnRequested::NAME,
         now
     );
     Ok(query.fetch_all(db).await?)

@@ -6,7 +6,17 @@ use tanuki::db::Db;
 use tanuki::protocol::TurnActivity;
 use uuid::Uuid;
 
+use crate::queries::task::TaskStatus;
+
+pub struct ExpertProgress {
+    pub parent_id: Uuid,
+    pub name: String,
+    pub status: TaskStatus,
+    pub awaiting_approval: bool,
+}
+
 pub struct TurnProgress {
+    pub request_id: Uuid,
     pub activity: Option<Json<TurnActivity>>,
     pub tasks: i64,
     pub finished_tasks: i64,
@@ -20,7 +30,7 @@ pub async fn list_turn_progress(
 ) -> Result<Vec<TurnProgress>> {
     let query = query_as!(
         TurnProgress,
-        r#"SELECT progress.activity AS "activity: _", handed_out.tasks AS "tasks!",
+        r#"SELECT request.id AS request_id, progress.activity AS "activity: _", handed_out.tasks AS "tasks!",
             handed_out.finished_tasks AS "finished_tasks!", handed_out.waiting AS "waiting!"
         FROM events AS request
         LEFT JOIN turn_activities AS progress ON progress.request_id = request.id
@@ -29,13 +39,31 @@ pub async fn list_turn_progress(
                 count(*) FILTER (WHERE status IN ('COMPLETED', 'FAILED')) AS finished_tasks,
                 coalesce(bool_or(batch.finished_at IS NULL), false) AS waiting
             FROM bot_task_batches AS batch JOIN bot_tasks ON bot_tasks.batch_id = batch.id
-            WHERE batch.request_id = request.id
+            WHERE batch.request_id = request.id AND expert_id IS NULL
         ) AS handed_out
         WHERE request.correlation_id = $1 AND request.type = $2
             AND request.payload ->> 'origin_event_id' = $1::uuid::text
         ORDER BY request.occurred_at, request.id"#,
         origin_event_id,
         event_type
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn list_expert_progress(db: &Db, origin_event_id: Uuid) -> Result<Vec<ExpertProgress>> {
+    let query = query_as!(
+        ExpertProgress,
+        r#"SELECT batch.request_id AS parent_id, bots.display_name AS name,
+            bot_tasks.status AS "status: _", EXISTS (
+                SELECT 1 FROM tool_approvals AS approval
+                WHERE approval.request_id = bot_tasks.request_id
+                    AND approval.approved IS NULL AND approval.expires_at > now()
+            ) AS "awaiting_approval!"
+        FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id
+        JOIN bots ON bots.id = bot_tasks.expert_id
+        WHERE batch.origin_event_id = $1
+        ORDER BY batch.id, bot_tasks.position"#,
+        origin_event_id
     );
     Ok(query.fetch_all(db).await?)
 }

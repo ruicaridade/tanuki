@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, bot_id, title, archived, status AS \"status: _\", last_message_id, updated_at,\n            status = 'WORKING' AND EXISTS (\n                SELECT 1 FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id\n                WHERE events.type = $6 AND events.correlation_id = chat_threads.last_message_id\n                    AND events.payload ->> 'bot_id' = chat_threads.bot_id::text\n                    AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > now()\n            ) AS \"awaiting_approval!\"\n        FROM chat_threads\n        WHERE user_id = $1 AND bot_id = ANY($2) AND archived = $3\n            AND ($4::uuid IS NULL OR last_message_id < $4)\n            AND strpos(lower(title), lower($5)) > 0\n        ORDER BY last_message_id DESC LIMIT $7",
+  "query": "SELECT id, user_id, bot_id, title, archived, status AS \"status: _\", last_message_id, updated_at,\n            status = 'WORKING' AND EXISTS (\n                SELECT 1 FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id\n                WHERE events.type = $6 AND events.correlation_id = chat_threads.last_message_id\n                    AND (events.payload ->> 'origin_event_id' = chat_threads.last_message_id::text OR EXISTS (\n                        SELECT 1 FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id\n                        WHERE bot_tasks.request_id = events.id\n                            AND batch.origin_event_id = chat_threads.last_message_id\n                    ))\n                    AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > now()\n            ) AS \"awaiting_approval!\"\n        FROM chat_threads\n        WHERE user_id = $1 AND bot_id = ANY($2) AND archived = $3\n            AND ($4::uuid IS NULL OR last_message_id < $4)\n            AND strpos(lower(title), lower($5)) > 0\n        ORDER BY last_message_id DESC LIMIT $7",
   "describe": {
     "columns": [
       {
@@ -121,5 +121,5 @@
       null
     ]
   },
-  "hash": "5b0cc81c5b936d3a5d13f32ad4094bd60207eb845eea7e3cdfcbbf922cb46e3d"
+  "hash": "6b508d9e29ea833ab02b71663c2d3808f96b34df72b6b74444330cfe7016d2b1"
 }

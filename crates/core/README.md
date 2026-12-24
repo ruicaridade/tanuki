@@ -76,7 +76,7 @@ An owner's own limits always win over the defaults. A model without a known pric
 
 ### Parallel tasks
 
-A bot can split a large job with its `start_tasks` tool. Each task is a turn of the same bot in a fresh session, so it waits for a worker, survives a restart and counts towards the bot's limits like any other turn. The bot's own turn ends once the tasks have started. When all of them have ended, Core starts another turn in the same conversation with the results, and that turn's reply answers the person.
+A bot can split a large job with its `start_tasks` tool. Each task is a turn of the same bot in a fresh session, so it waits for a worker, survives a restart and counts towards the bot's limits like any other turn. The bot's own turn ends once the tasks have started. When all tasks of one call have ended, Core starts another turn in the same conversation with the results, and that turn's reply answers the person. A bot can make several calls, and each reports on its own. `list_tasks` shows it what is still running.
 
 An owner sets the limits on the bot's Permissions tab, or through `PUT /bots/{name}/controls/tasks`:
 
@@ -85,11 +85,24 @@ An owner sets the limits on the bot's Permissions tab, or through `PUT /bots/{na
 | `per_request` | 20 | The tasks a bot can start for one request, up to 200. |
 | `at_once` | 5 | The tasks of this bot that run at the same time, up to 50. Each one needs a free worker, so start more workers before raising it. |
 | `budget_usd` | 5 | The dollars that the tasks of one request can cost. Once they are spent, running tasks finish and no more start. A model without a known price counts as nothing, and so does a task that failed without reporting its usage. |
-| `allow_changes` | `false` | Whether tasks can use tools that change something. |
+| `allow_changes` | `false` | Whether copies of the bot can use tools that change something. |
 
-Unless changes are allowed, a task gets only the allowed plugin tools marked `read_only`. It never gets Core's own tools, so it can't start tasks, and it can't use the `subagent` tool. Its shell and file tools work in its own workspace. A bot can start tasks up to 3 times for one request, and the limits count all of them together. It can do so only where its reply is posted, so workflow steps and schedules can't. Deny `start_tasks` in the bot's permissions to turn this off, or set it to ask for approval.
+Unless changes are allowed, a copy gets only the allowed plugin tools marked `read_only`. It never gets Core's own tools, so it can't start tasks, and it can't use the `subagent` tool. Its shell and file tools work in its own workspace. A bot can go through 10 rounds of tasks and results for one request, and the limits count all of them together. It can do so only where its reply is posted, so workflow steps and schedules can't. Deny `start_tasks` in the bot's permissions to turn this off, or set it to ask for approval.
 
 Stopping a message stops its tasks too. In a chat app, ask the bot to stop them.
+
+### Hand work to other bots
+
+A task can name another bot, so one bot can coordinate a team of experts. An owner chooses which bots on the Permissions tab, or through `PUT /bots/{name}/experts` with `{"bots": ["backend"]}`. They can choose any bot they have access to. The bot's instructions list the chosen bots with their descriptions, so write descriptions that say what each one is for.
+
+Such a task differs from one that a copy of the bot does:
+
+- **Its own bot.** The expert works with its own soul, model, memory, skills, connections and permissions, and its own spending limits apply as well as the task limits above.
+- **A conversation that lasts.** Each pair of conversation and expert has one session, whose key starts with the key of the conversation that asked. A later task from there continues it. The expert sees the tasks it was given, not the conversation they came from.
+- **Questions and results go to the bot that asked.** An expert that needs a decision ends its reply with a question. The bot that asked answers it in a new task, or asks the person.
+- **Approvals go to the person.** They show the expert's name in the chat or editor where the work was asked for, or as a notice in a chat app. The rules on who may approve are the expert's own.
+
+Handing over work never gives anyone more access. Everyone who took part in the request needs access to the expert, or it isn't offered. Core checks this when the task is handed over, when it starts and again at every tool call, so someone with `use` access can't have the expert change its own skills or profile, and work stops being possible once access is taken away. An expert can't hand work on to others.
 
 ### Retention
 

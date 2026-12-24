@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, bot_id, request_id, origin_event_id, conversation_key,\n            participants AS \"participants: _\", round\n        FROM bot_task_batches WHERE bot_id = $1 AND conversation_key = $2 AND finished_at IS NULL",
+  "query": "SELECT id, bot_id, request_id, origin_event_id, conversation_key,\n            participants AS \"participants: _\", round\n        FROM bot_task_batches\n        WHERE bot_id = $1 AND conversation_key = $2 AND finished_at IS NULL ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -97,5 +97,5 @@
       false
     ]
   },
-  "hash": "e5d705bc2abea45336e40cb04d4ac5203c2b11cabf4b281cec05f858d6fd2d16"
+  "hash": "54468fdb95db1016cea927fa280cfe929155c92f572c75cc7df53abdeb512178"
 }

@@ -28,7 +28,11 @@ pub async fn list_threads(
             status = 'WORKING' AND EXISTS (
                 SELECT 1 FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id
                 WHERE events.type = $6 AND events.correlation_id = chat_threads.last_message_id
-                    AND events.payload ->> 'bot_id' = chat_threads.bot_id::text
+                    AND (events.payload ->> 'origin_event_id' = chat_threads.last_message_id::text OR EXISTS (
+                        SELECT 1 FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id
+                        WHERE bot_tasks.request_id = events.id
+                            AND batch.origin_event_id = chat_threads.last_message_id
+                    ))
                     AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > now()
             ) AS "awaiting_approval!"
         FROM chat_threads
@@ -59,7 +63,11 @@ pub async fn find_thread(
             status = 'WORKING' AND EXISTS (
                 SELECT 1 FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id
                 WHERE events.type = $4 AND events.correlation_id = chat_threads.last_message_id
-                    AND events.payload ->> 'bot_id' = chat_threads.bot_id::text
+                    AND (events.payload ->> 'origin_event_id' = chat_threads.last_message_id::text OR EXISTS (
+                        SELECT 1 FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id
+                        WHERE bot_tasks.request_id = events.id
+                            AND batch.origin_event_id = chat_threads.last_message_id
+                    ))
                     AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > now()
             ) AS "awaiting_approval!"
         FROM chat_threads WHERE user_id = $1 AND bot_id = $2 AND id = $3"#,

@@ -41,7 +41,13 @@ export type Message = {
   stopped: boolean
   activity: ActivityEntry[] | null
 }
-export type History = { thread: Thread; messages: Message[] }
+export type WaitingApproval = {
+  bot: string
+  bot_display_name: string
+  request_id: string
+  approval: { id: string; tool: string; arguments: string; expires_at: string } | null
+}
+export type History = { thread: Thread; messages: Message[]; approvals: WaitingApproval[] }
 export const threadPath = (bot: Bot) => base + botPath(bot) + '/threads'
 export const threadKeys = {
   all: ['threads'] as const,

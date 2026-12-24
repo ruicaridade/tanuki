@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use tanuki::prelude::*;
 use tanuki::protocol::ActivityEntry;
+use tanuki::schema::control::WaitingApproval;
 use tanuki::schema::text::text;
 use tanuki::stored_by_name;
 use utoipa::IntoParams;
@@ -61,6 +62,7 @@ pub struct ThreadPatch {
 pub struct ThreadDetail {
     pub thread: ThreadListItem,
     pub messages: Vec<ChatMessageListItem>,
+    pub approvals: Vec<WaitingApproval>,
 }
 
 #[schema]

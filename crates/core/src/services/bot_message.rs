@@ -115,7 +115,7 @@ impl BotConversation for BotMessageService {
         let conversation_key = received.conversation_key();
 
         for request in self.history.list_unfinished_turns(bot.id, &conversation_key, None).await? {
-            self.control.stop_turn(bot, Some(user), &request).await?;
+            self.control.stop_turn(Some(user), &request).await?;
         }
 
         self.tasks.stop(bot, Some(user), &conversation_key).await?;

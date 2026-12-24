@@ -267,11 +267,12 @@ fn bot_option(current: &str, bots: Vec<ReachableBot>) -> ConfigOption {
 }
 
 async fn ask(editor: &Editor, id: &str, bot: &str, approval: &PendingApproval) -> Result<bool> {
+    let asking = approval.bot_display_name.as_deref().unwrap_or(bot);
     let request = PermissionRequest {
         session_id: id,
         tool_call: ToolCall {
             tool_call_id: approval.approval_id.to_string(),
-            title: format!("{bot}: {}", approval.tool),
+            title: format!("{asking}: {}", approval.tool),
             status: "pending",
             content: [ToolContent { content: Text { text: approval.arguments.clone() } }],
         },

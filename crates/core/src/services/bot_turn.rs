@@ -25,9 +25,11 @@ use crate::prompts::PROMPTS;
 use crate::queries::session as sessions;
 use crate::queries::session::SessionContext;
 use crate::services::bot_skill::BotSkillService;
+use crate::services::expert::ExpertService;
 use crate::tools::TurnTools;
 use crate::turns;
 
+const START_TASKS: &str = "start_tasks";
 const HUMANIZER: &str = "humanizer";
 const ISOLATED_REQUESTS: NonZeroU32 = NonZeroU32::MIN;
 
@@ -69,6 +71,7 @@ pub struct BotTurnService {
     tools: Dep<TurnTools>,
     connections: Dep<dyn ConnectionResolver>,
     skills: Dep<BotSkillService>,
+    experts: Dep<ExpertService>,
 }
 
 impl BotTurnService {
@@ -98,6 +101,10 @@ impl BotTurnService {
             self.tools.open(context.clone(), connected, request.limit.clone()).await?;
 
         let answered = async {
+            if toolbox.find(START_TASKS).is_some() {
+                opened.instructions.extend(self.experts.introduce(context).await?);
+            }
+
             let turn = HarnessTurn {
                 instructions: self.instruct(&context.bot, &request.input, &opened.instructions)?,
                 steer: Some(turns::checkpointed(

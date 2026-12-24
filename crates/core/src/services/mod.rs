@@ -5,6 +5,7 @@ pub mod bot_skill;
 mod bot_turn;
 pub mod connection;
 pub mod control;
+pub mod expert;
 mod failed_hooks;
 mod health;
 pub mod identity;

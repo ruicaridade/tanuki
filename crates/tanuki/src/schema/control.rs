@@ -111,6 +111,15 @@ pub struct ApprovalDetail {
 }
 
 #[schema]
+pub struct WaitingApproval {
+    pub bot: String,
+    pub bot_display_name: String,
+    pub request_id: Uuid,
+    #[schemars(description = "What to decide, or nothing when someone else has to")]
+    pub approval: Option<ApprovalDetail>,
+}
+
+#[schema]
 pub struct ApprovalUpdate {
     pub approved: bool,
 }
