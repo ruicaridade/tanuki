@@ -3,13 +3,13 @@ use std::collections::BTreeSet;
 use serde_json::json;
 use sqlx::types::Json;
 use tanuki::prelude::*;
-use tanuki::schema::control::TaskLimits;
+use tanuki::schema::control::{TaskLimits, TaskStatus};
 use tanuki::services::{Access, Bots};
 use tanuki::text;
 
 use crate::mcp::ToolLimit;
 use crate::prompts::PROMPTS;
-use crate::queries::task::{BotTask, TaskBatch, TaskCreate, TaskOutcome, TaskStatus};
+use crate::queries::task::{BotTask, TaskBatch, TaskCreate, TaskOutcome};
 use crate::queries::{control as controls, session as sessions, task as queries};
 use crate::services::control::ControlService;
 use crate::services::expert::{ExpertError, ExpertService};

@@ -64,6 +64,32 @@ pub struct Reply {
     pub approvals: Vec<PendingApproval>,
     #[serde(default)]
     pub progress: Option<Vec<Entry>>,
+    #[serde(default)]
+    pub experts: Vec<ExpertTask>,
+}
+
+#[derive(Deserialize)]
+pub struct ExpertTask {
+    pub task_id: Uuid,
+    pub bot: String,
+    pub bot_display_name: String,
+    pub description: String,
+    pub text: String,
+    pub status: TaskStatus,
+    pub awaiting_approval: bool,
+    pub result: Option<String>,
+    pub progress: Vec<Entry>,
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum TaskStatus {
+    Queued,
+    Running,
+    Completed,
+    Failed,
+    Skipped,
+    Stopped,
 }
 
 #[derive(Clone, Deserialize)]
@@ -84,6 +110,8 @@ pub enum ToolStatus {
 #[derive(Clone, Deserialize)]
 pub struct PendingApproval {
     pub approval_id: Uuid,
+    #[serde(default)]
+    pub bot: Option<String>,
     #[serde(default)]
     pub bot_display_name: Option<String>,
     pub tool: String,

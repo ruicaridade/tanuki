@@ -1,34 +1,35 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use uuid::Uuid;
 
 use crate::client::{Entry, ToolStatus};
 use crate::editor::Editor;
 use crate::errors::Result;
-use crate::protocol::{SessionUpdate, Text, Update};
+use crate::protocol::{Dialect, Text, Update};
 
 const PARAGRAPH: &str = "\n\n";
 
-pub struct Narration<'a> {
-    editor: &'a Editor,
-    session: &'a str,
-    message: Uuid,
+pub struct Narration {
+    editor: Arc<Editor>,
+    session: String,
+    origin: Uuid,
     texts: HashMap<u32, String>,
     tools: HashMap<u32, (ToolStatus, String)>,
     latest: String,
-    spoken: bool,
+    said: u32,
 }
 
-impl<'a> Narration<'a> {
-    pub fn new(editor: &'a Editor, session: &'a str, message: Uuid) -> Self {
+impl Narration {
+    pub fn new(editor: Arc<Editor>, session: String, origin: Uuid) -> Self {
         Self {
             editor,
             session,
-            message,
+            origin,
             texts: HashMap::new(),
             tools: HashMap::new(),
             latest: String::new(),
-            spoken: false,
+            said: 0,
         }
     }
 
@@ -53,8 +54,13 @@ impl<'a> Narration<'a> {
     }
 
     pub fn say(&mut self, text: &str) -> Result<()> {
-        let separator = if self.spoken { PARAGRAPH } else { "" };
-        self.send(format!("{separator}{text}"))
+        if text.is_empty() {
+            return Ok(());
+        }
+
+        let separate = self.said > 0 && self.editor.dialect() == Dialect::First;
+        self.said += 1;
+        self.send(if separate { format!("{PARAGRAPH}{text}") } else { text.to_owned() })
     }
 
     fn follow_text(&mut self, id: u32, text: String) -> Result<()> {
@@ -70,31 +76,41 @@ impl<'a> Narration<'a> {
     fn follow_tool(&mut self, id: u32, tool: &str, detail: Option<String>, status: ToolStatus) -> Result<()> {
         let name = tool.replace('_', " ");
         let title = detail.map_or_else(|| name.clone(), |detail| format!("{name}: {detail}"));
-        let known = self.tools.insert(id, (status, title.clone()));
-        let tool_call_id = format!("{}-{id}", self.message);
-        let progress = match status {
+        let state = (status, title.clone());
+        let known = self.tools.insert(id, state.clone());
+
+        if known.as_ref() == Some(&state) {
+            return Ok(());
+        }
+
+        let tool_call_id = format!("{}-{id}", self.origin);
+        let kind = "other";
+        let status = match status {
             ToolStatus::Running => "in_progress",
             ToolStatus::Done => "completed",
             ToolStatus::Failed => "failed",
         };
-
-        match known {
-            Some(known) if known == (status, title.clone()) => Ok(()),
-            Some(_) => self.update(Update::ToolProgress { tool_call_id, title, status: progress }),
-            None => self.update(Update::Tool { tool_call_id, title, kind: "other", status: progress }),
-        }
+        let update = match (self.editor.dialect(), known) {
+            (Dialect::First, None) => Update::Tool { tool_call_id, title, kind, status },
+            (Dialect::First, Some(_)) => {
+                Update::ToolProgress { tool_call_id, title: Some(title), kind: None, status }
+            }
+            (Dialect::Second, _) => {
+                Update::ToolProgress { tool_call_id, title: Some(title), kind: Some(kind), status }
+            }
+        };
+        self.editor.update(&self.session, update)
     }
 
-    fn send(&mut self, text: String) -> Result<()> {
+    fn send(&self, text: String) -> Result<()> {
         if text.is_empty() {
             return Ok(());
         }
 
-        self.spoken = true;
-        self.update(Update::Text { content: Text { text } })
-    }
-
-    fn update(&self, update: Update) -> Result<()> {
-        self.editor.notify("session/update", SessionUpdate { session_id: self.session, update })
+        let message_id = match self.editor.dialect() {
+            Dialect::First => None,
+            Dialect::Second => Some(format!("{}-{}", self.origin, self.said)),
+        };
+        self.editor.update(&self.session, Update::Text { message_id, content: Text { text } })
     }
 }

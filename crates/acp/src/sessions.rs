@@ -6,17 +6,25 @@ use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use serde_json::Value;
-use tokio_util::sync::CancellationToken;
+use tokio_util::sync::{CancellationToken, DropGuard};
 use uuid::Uuid;
 
 use crate::errors::{AdapterError, Result};
 
 const PREFIX: &str = "acp-";
 
-#[derive(Clone)]
-pub struct Session {
+struct Session {
+    bot: String,
+    cancellation: CancellationToken,
+    latest: CancellationToken,
+}
+
+pub struct Place {
+    pub session_id: String,
     pub bot: String,
     pub cancellation: CancellationToken,
+    pub previous: CancellationToken,
+    _finished: DropGuard,
 }
 
 pub struct Sessions {
@@ -39,11 +47,38 @@ impl Sessions {
     }
 
     pub fn open(&self, id: &str, bot: String) {
-        self.lock().insert(id.to_owned(), Session { bot, cancellation: CancellationToken::new() });
+        let latest = CancellationToken::new();
+        latest.cancel();
+        let session = Session { bot, cancellation: CancellationToken::new(), latest };
+        self.lock().entry(id.to_owned()).or_insert(session);
     }
 
-    pub fn find(&self, id: Option<&Value>) -> Option<Session> {
-        self.lock().get(id?.as_str()?).cloned()
+    pub fn is_busy(&self, id: &str) -> bool {
+        self.lock().get(id).is_some_and(|session| !session.latest.is_cancelled())
+    }
+
+    pub fn queue(&self, id: Option<&Value>) -> Option<Place> {
+        let session_id = id?.as_str()?;
+        let mut open = self.lock();
+        let session = open.get_mut(session_id)?;
+        let finished = CancellationToken::new();
+
+        Some(Place {
+            session_id: session_id.to_owned(),
+            bot: session.bot.clone(),
+            cancellation: session.cancellation.clone(),
+            previous: std::mem::replace(&mut session.latest, finished.clone()),
+            _finished: finished.drop_guard(),
+        })
+    }
+
+    pub async fn close(&self, id: &str) {
+        self.cancel(id);
+        let closed = self.lock().remove(id);
+
+        if let Some(session) = closed {
+            session.latest.cancelled().await;
+        }
     }
 
     pub fn cancel(&self, id: &str) {

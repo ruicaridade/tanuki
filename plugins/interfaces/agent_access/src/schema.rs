@@ -1,8 +1,9 @@
 use chrono::{DateTime, Utc};
+use tanuki::models::ExpertTask;
 use tanuki::prelude::*;
 use tanuki::protocol::ActivityEntry;
 use tanuki::schema::bot::{BotMessageStatus, BotMessageText, BotSessionId};
-use tanuki::schema::control::WaitingApproval;
+use tanuki::schema::control::{TaskStatus, WaitingApproval};
 use tanuki::text;
 
 text!(pub AgentTokenName(1..=100, trim));
@@ -92,6 +93,38 @@ pub struct AgentReply {
     pub approvals: Vec<AgentApproval>,
     #[schemars(description = "What the bot has said and done so far, when read_reply doesn't wait")]
     pub progress: Option<Vec<ActivityEntry>>,
+    #[schemars(description = "What the bots it handed work to are doing, when read_reply doesn't wait")]
+    pub experts: Vec<AgentExpert>,
+}
+
+#[schema]
+pub struct AgentExpert {
+    pub task_id: Uuid,
+    pub bot: String,
+    pub bot_display_name: String,
+    pub description: String,
+    #[schemars(description = "What it was asked to do")]
+    pub text: String,
+    pub status: TaskStatus,
+    pub awaiting_approval: bool,
+    pub result: Option<String>,
+    pub progress: Vec<ActivityEntry>,
+}
+
+impl From<ExpertTask> for AgentExpert {
+    fn from(task: ExpertTask) -> Self {
+        Self {
+            task_id: task.id,
+            bot: task.bot,
+            bot_display_name: task.bot_display_name,
+            description: task.bot_description,
+            text: task.text,
+            status: task.status,
+            awaiting_approval: task.awaiting_approval,
+            result: task.result,
+            progress: task.activity.map(|activity| activity.0.entries).unwrap_or_default(),
+        }
+    }
 }
 
 #[schema]
