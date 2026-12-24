@@ -93,11 +93,19 @@ pub struct TaskLimits {
     #[garde(custom(amount))]
     pub budget_usd: Decimal,
     pub allow_changes: bool,
+    #[serde(default)]
+    pub require_checks: bool,
 }
 
 impl Default for TaskLimits {
     fn default() -> Self {
-        Self { per_request: 20, at_once: 5, budget_usd: Decimal::from(5), allow_changes: false }
+        Self {
+            per_request: 20,
+            at_once: 5,
+            budget_usd: Decimal::from(5),
+            allow_changes: false,
+            require_checks: false,
+        }
     }
 }
 

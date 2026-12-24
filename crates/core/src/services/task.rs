@@ -25,18 +25,29 @@ const NEXT: &str = "The tasks are running. Tell the person in a sentence what yo
     turn. The results start your next turn in this conversation.";
 
 text!(pub TaskText(1..=4000, trim));
+text!(pub Expectation(1..=2000, trim));
+text!(pub SkipReason(1..=300, trim));
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum TaskError {
     #[error("You can hand out tasks only in a conversation where your reply is posted")]
     #[failure(status = CONFLICT, name = "TasksUnavailableError")]
     Unavailable,
-    #[error("You can hand out at most {limit} tasks for one request, and {used} of them are used")]
+    #[error(
+        "You can hand out at most {limit} tasks for one request, and {used} of them are used. \
+        Every check counts as a task"
+    )]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "TooManyTasksError")]
     TooMany { limit: u16, used: i64 },
     #[error("You already handed out tasks {ROUNDS} times for this request. Finish it with what you have")]
     #[failure(status = CONFLICT, name = "TooManyTaskRoundsError")]
     TooManyRounds,
+    #[error("The owner wants every task checked, so say what to expect from each one instead of skipping")]
+    #[failure(status = UNPROCESSABLE_ENTITY, name = "TaskCheckRequiredError")]
+    CheckRequired,
+    #[error("{name} can't check its own work. Name another bot, or leave out `by` for a copy of yourself")]
+    #[failure(status = UNPROCESSABLE_ENTITY, name = "OwnTaskCheckError")]
+    OwnCheck { name: String },
 }
 
 #[schema]
@@ -46,6 +57,37 @@ pub struct TaskDraft {
     #[serde(default)]
     #[schemars(description = "The handle of the bot to hand it to, or nothing for a copy of yourself")]
     pub bot: Option<String>,
+    #[garde(dive)]
+    #[schemars(description = "Who checks the result against what, or why it needs no check")]
+    pub check: TaskCheck,
+}
+
+#[schema]
+#[serde(
+    untagged,
+    expecting = "a check is {\"expect\": \"what a good result looks like\", \"by\": \"a bot, or leave it out\"} with \
+        at most 2000 characters, or {\"skip\": \"why it needs no check\"} with at most 300"
+)]
+pub enum TaskCheck {
+    Wanted(#[garde(dive)] WantedCheck),
+    Skipped(#[garde(dive)] SkippedCheck),
+}
+
+#[schema]
+pub struct WantedCheck {
+    #[schemars(description = "What a good result looks like, as points that someone else can verify")]
+    pub expect: Expectation,
+    #[serde(default)]
+    #[schemars(
+        description = "The handle of the bot that checks it, or nothing for a fresh copy of yourself"
+    )]
+    pub by: Option<String>,
+}
+
+#[schema]
+pub struct SkippedCheck {
+    #[schemars(description = "Why a mistake here would be cheap and easy to notice")]
+    pub skip: SkipReason,
 }
 
 #[schema]
@@ -53,11 +95,13 @@ pub struct RunningTask {
     pub text: String,
     pub bot: Option<String>,
     pub status: TaskStatus,
+    pub is_check: bool,
 }
 
 #[schema]
 pub struct TaskBatchDetail {
     pub tasks: usize,
+    pub checks: usize,
     pub at_once: u16,
     pub copies_can_change_things: bool,
     pub next: String,
@@ -79,9 +123,14 @@ impl TaskService {
         let request = cause.filter(|_| context.replies()).ok_or(TaskError::Unavailable)?;
         let limits = controls::get_control_for_update(db, context.bot.id).await?.tasks();
 
+        if limits.require_checks && drafts.iter().any(|draft| matches!(draft.check, TaskCheck::Skipped(_))) {
+            return Err(TaskError::CheckRequired.into());
+        }
+
+        let checks = drafts.iter().filter(|draft| matches!(draft.check, TaskCheck::Wanted(_))).count();
         let used = queries::count_origin_tasks(db, context.bot.id, request.turn.origin_event_id).await?;
 
-        if used + i64::try_from(drafts.len()).unwrap_or(i64::MAX) > limits.per_request.into() {
+        if used + i64::try_from(drafts.len() + checks).unwrap_or(i64::MAX) > limits.per_request.into() {
             return Err(TaskError::TooMany { limit: limits.per_request, used }.into());
         }
 
@@ -112,6 +161,7 @@ impl TaskService {
 
         Ok(TaskBatchDetail {
             tasks: drafts.len(),
+            checks,
             at_once: limits.at_once,
             copies_can_change_things: limits.allow_changes,
             next: NEXT.to_owned(),
@@ -125,18 +175,51 @@ impl TaskService {
         drafts: &[TaskDraft],
     ) -> Result<Vec<TaskCreate>> {
         let experts = self.experts.list_reachable(bot, participants).await?;
-        let assigned = drafts.iter().map(|draft| {
-            let named = draft.bot.as_ref().filter(|name| **name != bot.name);
-            let expert_id = match named {
-                Some(name) => {
-                    let found = experts.iter().find(|expert| expert.name == *name);
-                    Some(found.ok_or_else(|| ExpertError::NotFound { name: name.clone() })?.id)
-                }
-                None => None,
+        let find = |name: &Option<String>| -> Result<Option<Uuid>> {
+            let Some(name) = name.as_ref().filter(|name| **name != bot.name) else {
+                return Ok(None);
             };
-            Ok(TaskCreate { id: Uuid::now_v7(), expert_id, text: draft.text.to_string() })
-        });
-        assigned.collect()
+            let found = experts.iter().find(|expert| expert.name == *name);
+            Ok(Some(found.ok_or_else(|| ExpertError::NotFound { name: name.clone() })?.id))
+        };
+        let mut tasks = Vec::new();
+        let mut checks = Vec::new();
+
+        for draft in drafts {
+            let mut task = TaskCreate {
+                id: Uuid::now_v7(),
+                expert_id: find(&draft.bot)?,
+                text: draft.text.to_string(),
+                checks: None,
+                unchecked_reason: None,
+            };
+
+            match &draft.check {
+                TaskCheck::Wanted(check) => {
+                    let expert_id = find(&check.by)?;
+
+                    if let Some(name) = check.by.as_ref().filter(|_| expert_id.is_some())
+                        && expert_id == task.expert_id
+                    {
+                        return Err(TaskError::OwnCheck { name: name.clone() }.into());
+                    }
+
+                    checks.push(TaskCreate {
+                        id: Uuid::now_v7(),
+                        expert_id,
+                        text: check.expect.to_string(),
+                        checks: Some(task.id),
+                        unchecked_reason: None,
+                    });
+                }
+                TaskCheck::Skipped(check) => task.unchecked_reason = Some(check.skip.to_string()),
+            }
+
+            tasks.push(task);
+        }
+
+        tasks.append(&mut checks);
+        Ok(tasks)
     }
 
     pub async fn record(&self, turn: &Turn, outcome: &TurnOutcome) -> Result {
@@ -160,6 +243,10 @@ impl TaskService {
 
         if !queries::update_running_task(db, task_id, read(outcome)).await? {
             return Ok(());
+        }
+
+        if !matches!(outcome, TurnOutcome::Completed(_)) {
+            queries::update_unneeded_check(db, task_id).await?;
         }
 
         self.start_queued(bot_id, &control.tasks()).await?;
@@ -212,6 +299,7 @@ impl TaskService {
                 running.push(RunningTask {
                     bot: self.find_expert(&task).await?.map(|expert| expert.name),
                     text: shortened(&task.text, SHOWN_TEXT),
+                    is_check: task.checks.is_some(),
                     status: task.status,
                 });
             }
@@ -234,8 +322,14 @@ impl TaskService {
         let db = self.events.db();
         let task = queries::find_task(db, task_id).await?;
 
-        if task.is_some_and(|task| task.expert_id.is_some()) {
-            return Ok(ToolLimit::Expert);
+        if let Some(task) = task {
+            if task.expert_id.is_some() {
+                return Ok(ToolLimit::Expert);
+            }
+
+            if task.checks.is_some() {
+                return Ok(ToolLimit::Task { changes: false });
+            }
         }
 
         let control = controls::find_control(db, bot.id).await?;
@@ -251,7 +345,13 @@ impl TaskService {
         let limits = control.map(|control| control.tasks()).unwrap_or_default();
         let length = RESULTS_LENGTH / usize::from(limits.per_request);
 
+        let is_check = queries::find_task(db, task_id).await?.is_some_and(|task| task.checks.is_some());
+
         if batch.bot_id == bot.id {
+            if is_check {
+                return PROMPTS.render("check.md.j2", json!({ "length": length, "asker": null })).map(Some);
+            }
+
             let details = json!({ "length": length, "changes": limits.allow_changes });
             return PROMPTS.render("task.md.j2", details).map(Some);
         }
@@ -267,7 +367,8 @@ impl TaskService {
         }
 
         let details = json!({ "length": length, "asker": asker.display_name });
-        PROMPTS.render("expert_task.md.j2", details).map(Some)
+        let prompt = if is_check { "check.md.j2" } else { "expert_task.md.j2" };
+        PROMPTS.render(prompt, details).map(Some)
     }
 
     pub async fn report(&self, batch_id: Uuid) -> Result<String> {
@@ -275,13 +376,25 @@ impl TaskService {
         let limit = fair_length(&tasks, RESULTS_LENGTH);
         let mut described = Vec::new();
 
-        for task in &tasks {
+        for task in tasks.iter().filter(|task| task.checks.is_none()) {
+            let check = tasks.iter().find(|check| check.checks == Some(task.id));
+            let check = match check.filter(|_| task.status == TaskStatus::Completed) {
+                Some(check) => Some(json!({
+                    "bot": self.find_expert(check).await?.map(|expert| expert.name),
+                    "finished": check.status == TaskStatus::Completed,
+                    "expected": shortened(&check.text, SHOWN_TEXT),
+                    "result": shortened(result_of(check), limit),
+                })),
+                None => None,
+            };
             described.push(json!({
                 "position": task.position,
                 "bot": self.find_expert(task).await?.map(|expert| expert.name),
                 "status": task.status,
                 "text": shortened(&task.text, SHOWN_TEXT),
                 "result": shortened(result_of(task), limit),
+                "check": check,
+                "unchecked_reason": task.unchecked_reason,
             }));
         }
 
@@ -326,7 +439,8 @@ impl TaskService {
             }
             None => (asker.bot_id, format!("{}:task:{}", asker.conversation_key, task.id)),
         };
-        let asked = BotTaskRequested { bot_id, task_id: task.id, text: task.text };
+        let text = self.compose(&task).await?;
+        let asked = BotTaskRequested { bot_id, task_id: task.id, text };
         let asked = self.events.emit(asked.caused_by(parent.envelope())).await?;
 
         let request = BotTurnRequested {
@@ -349,6 +463,23 @@ impl TaskService {
         };
         let requested = self.events.emit(request.caused_by(&asked)).await?;
         queries::update_started_task(self.events.db(), task.id, requested.id).await
+    }
+
+    async fn compose(&self, task: &BotTask) -> Result<String> {
+        let checked = match task.checks {
+            Some(checked_id) => queries::find_task(self.events.db(), checked_id).await?,
+            None => None,
+        };
+        let Some(checked) = checked else {
+            return Ok(task.text.clone());
+        };
+
+        let details = json!({
+            "task": checked.text,
+            "expected": task.text,
+            "result": shortened(result_of(&checked), RESULTS_LENGTH),
+        });
+        PROMPTS.render("check_request.md.j2", details)
     }
 
     async fn finish(&self, batch: &TaskBatch) -> Result {
