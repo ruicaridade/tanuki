@@ -25,7 +25,7 @@ For any other client, add a Streamable HTTP server with that address and `Author
 | `list_bots` | Lists the bots you can use |
 | `message_bot` | Sends a bot a message and returns a `message_id` at once. Pass the `conversation_id` of an earlier answer to continue that conversation. |
 | `decide_approval` | Approves or refuses an action a bot is waiting on, if the token allows it |
-| `read_reply` | Returns the answer, waiting up to 25 seconds. Call it again while the `status` is `pending`. Set `wait` to `false` to get the `progress` so far at once, with the `experts` it handed work to and what each of them is doing. |
+| `read_reply` | Returns the answer, waiting up to 25 seconds. Call it again while the `status` is `pending`. Set `wait` to `false` to get the `progress` so far at once, with the `team_tasks` it handed to other bots and what each of them is doing. |
 | `stop_bot` | Stops the bot's work on a message and anything else waiting in that conversation. What it already did stays done. |
 
 ## Approvals

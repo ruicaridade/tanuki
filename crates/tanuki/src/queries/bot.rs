@@ -10,7 +10,7 @@ pub async fn find_bot(db: &Db, name: &str) -> Result<Option<Bot>> {
         Bot,
         r#"SELECT id, name, display_name, description, soul, model_id,
                 tools AS "tools: _", config AS "config: _", avatar AS "avatar: _",
-                builtin, created_at, updated_at
+                builtin, can_join_teams, created_at, updated_at
         FROM bots WHERE name = $1"#,
         name
     );
@@ -22,7 +22,7 @@ pub async fn find_bot_by_id(db: &Db, bot_id: Uuid) -> Result<Option<Bot>> {
         Bot,
         r#"SELECT id, name, display_name, description, soul, model_id,
                 tools AS "tools: _", config AS "config: _", avatar AS "avatar: _",
-                builtin, created_at, updated_at
+                builtin, can_join_teams, created_at, updated_at
         FROM bots WHERE id = $1"#,
         bot_id
     );
@@ -38,7 +38,7 @@ pub async fn list_bots(db: &Db) -> Result<Vec<Bot>> {
         Bot,
         r#"SELECT id, name, display_name, description, soul, model_id,
                 tools AS "tools: _", config AS "config: _", avatar AS "avatar: _",
-                builtin, created_at, updated_at
+                builtin, can_join_teams, created_at, updated_at
         FROM bots ORDER BY name"#
     );
     Ok(query.fetch_all(db).await?)

@@ -12,7 +12,7 @@ use tanuki::tool::{DeclaredTools, ToolGrant};
 
 use crate::prompts::PROMPTS;
 use crate::queries::bot::BotDefinition;
-use crate::tools::{BotBuilderTool, ConnectionTool};
+use crate::tools::{BotBuilderTool, ConnectionTool, TeamBuilderTool};
 
 pub struct BuiltinBot {
     pub name: &'static str,
@@ -30,7 +30,10 @@ pub static BUILTIN_BOTS: [BuiltinBot; 1] = [BuiltinBot {
     display_name: "Geppetto",
     description: "Interviews people about the bot they want, then creates or changes it.",
     soul: LazyLock::new(|| {
-        let tools = BotBuilderTool::declared().iter().chain(ConnectionTool::declared());
+        let tools = BotBuilderTool::declared()
+            .iter()
+            .chain(ConnectionTool::declared())
+            .chain(TeamBuilderTool::declared());
         let names: BTreeMap<_, _> = tools.map(|tool| (tool.name, tool.name)).collect();
         PROMPTS.render("geppetto.md.j2", names).expect("the prompt names only tools that exist")
     }),
@@ -67,6 +70,7 @@ impl BuiltinBot {
             tools: Vec::new(),
             config: (self.config)(),
             avatar: self.avatar.clone(),
+            can_join_teams: false,
         }
     }
 }

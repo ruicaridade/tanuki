@@ -5,6 +5,11 @@ use crate::services::task::{RunningTask, TaskBatchDetail, TaskDraft, TaskService
 
 #[schema]
 pub struct TaskBatchCreate {
+    #[serde(default)]
+    #[schemars(
+        description = "The team whose members do or check the tasks. Leave it out when only copies of you do"
+    )]
+    pub team: Option<String>,
     #[garde(length(min = 1, max = 200), dive)]
     pub tasks: Vec<TaskDraft>,
 }
@@ -27,8 +32,8 @@ pub struct TaskTool {
 #[tools(external_write = false)]
 impl TaskTool {
     #[tool(
-        "Hand out tasks that run at the same time. Name a bot to hand a task to one of the bots listed in \
-        your instructions. Without a name, a copy of you does it, which suits a large job that splits up, \
+        "Hand out tasks that run at the same time. Name a team you lead, and in each task the \
+        member that does it. Without a bot, a copy of you does the task, which suits a large job that splits up, \
         such as reading many files or researching many companies. No task sees this conversation, so put \
         all context, links and the form of the answer in its text. Copies start fresh and usually can look \
         things up but not change anything, so make those changes yourself once the results are back. \
@@ -36,16 +41,17 @@ impl TaskTool {
         together, so use a separate call for work that shouldn't wait for the rest. Do small jobs \
         yourself: every task costs as much as a turn. \
         Every task needs a check. Say what a good result looks like, and once the task is done a fresh copy \
-        of you, or another bot you name, compares the result with that. A result and its check reach you \
+        of you, or a member of the team you name, compares the result with that. A result and its check reach you \
         together, and you decide what to do about it. Skip the check only when a mistake would be cheap and \
         easy to notice, such as finding a file. Never skip it because a task looks simple: check whatever \
         changes something, whatever someone will rely on and whatever would be hard to spot when wrong. A \
         check sees only the task, what you expect and the result, so ask for a link, a pull request or \
         quotes that it can follow up. It can't see files left in another task's workspace.",
-        scope = Reply
+        scope = Reply,
+        previous_name = "start_tasks"
     )]
-    async fn start_tasks(&self, context: &ToolContext, batch: TaskBatchCreate) -> Result<TaskBatchDetail> {
-        self.tasks.hand_out(context, &batch.tasks).await
+    async fn delegate_tasks(&self, context: &ToolContext, batch: TaskBatchCreate) -> Result<TaskBatchDetail> {
+        self.tasks.hand_out(context, batch.team.as_deref(), &batch.tasks).await
     }
 
     #[tool(
@@ -63,7 +69,7 @@ impl TaskTool {
     }
 
     #[tool(
-        "Stop the tasks you started in this conversation, when someone asks you to. Their results are lost.",
+        "Stop the tasks you handed out in this conversation, when someone asks you to. Their results are lost.",
         scope = Reply
     )]
     async fn stop_tasks(&self, context: &ToolContext) -> Result<StoppedTasks> {

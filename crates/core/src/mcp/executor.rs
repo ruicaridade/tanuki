@@ -19,6 +19,7 @@ const UNCONFIRMABLE: &str =
 
 pub struct ToolRun<'a> {
     pub tool: &'a BoundTool,
+    pub name: &'a str,
     pub server: &'a TurnToolServer,
     pub call_id: CallId,
 }
@@ -83,7 +84,7 @@ impl ToolRun<'_> {
     async fn execute(&self, arguments: JsonObject, approver: Option<Approver>) -> Result<McpResult> {
         let journal = &self.server.journal;
         let permission = &self.tool.permission;
-        let step = journal.next_step(&format!("tool:{}:{}", &*permission.name, &*self.call_id))?;
+        let step = journal.next_step(&format!("tool:{}:{}", self.name, &*self.call_id))?;
 
         if let Some(saved) = journal.recorded(&step) {
             return Ok(serde_json::from_str(&saved)?);

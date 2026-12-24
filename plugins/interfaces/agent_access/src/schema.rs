@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use tanuki::models::ExpertTask;
+use tanuki::models::TeamTask;
 use tanuki::prelude::*;
 use tanuki::protocol::ActivityEntry;
 use tanuki::schema::bot::{BotMessageStatus, BotMessageText, BotSessionId};
@@ -93,12 +93,12 @@ pub struct AgentReply {
     pub approvals: Vec<AgentApproval>,
     #[schemars(description = "What the bot has said and done so far, when read_reply doesn't wait")]
     pub progress: Option<Vec<ActivityEntry>>,
-    #[schemars(description = "What the bots it handed work to are doing, when read_reply doesn't wait")]
-    pub experts: Vec<AgentExpert>,
+    #[schemars(description = "What the bots on its team are doing, when read_reply doesn't wait")]
+    pub team_tasks: Vec<AgentTeamTask>,
 }
 
 #[schema]
-pub struct AgentExpert {
+pub struct AgentTeamTask {
     pub task_id: Uuid,
     pub bot: String,
     pub bot_display_name: String,
@@ -111,8 +111,8 @@ pub struct AgentExpert {
     pub progress: Vec<ActivityEntry>,
 }
 
-impl From<ExpertTask> for AgentExpert {
-    fn from(task: ExpertTask) -> Self {
+impl From<TeamTask> for AgentTeamTask {
+    fn from(task: TeamTask) -> Self {
         Self {
             task_id: task.id,
             bot: task.bot,

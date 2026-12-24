@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use tanuki::Result;
 use tanuki::event::{Event, EventSink, Occurrence, On};
 use tanuki::events::{BotTurnCompleted, BotTurnRequested, TURN_OUTCOMES, TurnOutcome};
-use tanuki::models::ExpertTask;
+use tanuki::models::TeamTask;
 use tanuki::protocol::{ActivityEntry, ToolStatus, TurnActivity};
 use tanuki::schema::control::TaskStatus;
 use tanuki::scope::Service;
@@ -57,7 +57,7 @@ impl TurnHistoryService {
     }
 }
 
-fn hand_off(task: &ExpertTask, id: u32) -> ActivityEntry {
+fn hand_off(task: &TeamTask, id: u32) -> ActivityEntry {
     let waiting = task.awaiting_approval && task.status == TaskStatus::Running;
     let name = &task.bot_display_name;
 
@@ -88,7 +88,7 @@ impl TurnHistory for TurnHistoryService {
     async fn read_progress(&self, origin_event_id: Uuid) -> Result<TurnActivity> {
         let kind = BotTurnRequested::NAME;
         let turns = activity::list_turn_progress(self.events.db(), origin_event_id, kind).await?;
-        let experts = activity::list_expert_tasks(self.events.db(), origin_event_id).await?;
+        let handed_on = activity::list_team_tasks(self.events.db(), origin_event_id).await?;
         let mut entries = Vec::new();
 
         for (turn, first) in turns.into_iter().zip((0..).step_by(TURN_ENTRIES as usize)) {
@@ -104,16 +104,16 @@ impl TurnHistory for TurnHistoryService {
                 });
             }
 
-            let asked = experts.iter().filter(|expert| expert.request_id == turn.request_id);
+            let asked = handed_on.iter().filter(|task| task.request_id == turn.request_id);
             let ids = (0..first + TURN_ENTRIES - 1).rev();
-            entries.extend(asked.zip(ids).map(|(expert, id)| hand_off(expert, id)));
+            entries.extend(asked.zip(ids).map(|(task, id)| hand_off(task, id)));
         }
 
         Ok(TurnActivity { entries })
     }
 
-    async fn list_expert_tasks(&self, origin_event_id: Uuid) -> Result<Vec<ExpertTask>> {
-        activity::list_expert_tasks(self.events.db(), origin_event_id).await
+    async fn list_team_tasks(&self, origin_event_id: Uuid) -> Result<Vec<TeamTask>> {
+        activity::list_team_tasks(self.events.db(), origin_event_id).await
     }
 
     async fn find_last_turn(

@@ -17,6 +17,7 @@ pub struct Bot {
     pub config: Json<BotConfig>,
     pub avatar: Json<BotAvatar>,
     pub builtin: bool,
+    pub can_join_teams: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -33,6 +34,7 @@ impl Bot {
             config: self.config.0.clone(),
             avatar: self.avatar.0.clone(),
             builtin: self.builtin,
+            can_join_teams: self.can_join_teams,
             created_at: self.created_at,
             updated_at: self.updated_at,
         }
@@ -47,6 +49,7 @@ impl Bot {
             tools: self.tools.0.clone(),
             config: self.config.0.clone(),
             avatar: self.avatar.0.clone(),
+            can_join_teams: self.can_join_teams,
         }
     }
 }

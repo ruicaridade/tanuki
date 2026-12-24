@@ -47,6 +47,7 @@ pub struct NoInput {}
 #[derive(Clone, Debug)]
 pub struct ToolSpec {
     pub name: &'static str,
+    pub previous_name: Option<&'static str>,
     pub description: String,
     pub scope: ToolScope,
     pub level: BotAccessLevel,

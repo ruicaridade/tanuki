@@ -37,7 +37,7 @@ static CALLS: LazyLock<Counter<u64>> = LazyLock::new(|| {
 pub enum ToolLimit {
     Named { tools: BTreeSet<String>, level: BotAccessLevel },
     Task { changes: bool },
-    Expert,
+    Teammate,
 }
 
 pub struct ToolOffer {
@@ -61,6 +61,7 @@ pub struct BoundTool {
     pub permission: ToolPermission,
     pub requirements: ToolRequirements,
     pub definition: McpDefinition,
+    previous_name: Option<&'static str>,
     binding: Option<BotConnectionVersion>,
     target: Target,
 }
@@ -88,7 +89,7 @@ impl Toolbox {
     }
 
     pub fn find(&self, name: &str) -> Option<&BoundTool> {
-        self.tools.iter().find(|tool| tool.definition.name == name)
+        self.tools.iter().find(|tool| tool.answers_to(name))
     }
 
     pub fn definitions(&self) -> Vec<&McpDefinition> {
@@ -126,7 +127,7 @@ impl Toolbox {
     }
 
     pub async fn require_access(&self, level: BotAccessLevel) -> Result {
-        if level == BotAccessLevel::Use && !matches!(self.limit, Some(ToolLimit::Expert)) {
+        if level == BotAccessLevel::Use && !matches!(self.limit, Some(ToolLimit::Teammate)) {
             return Ok(());
         }
 
@@ -189,7 +190,8 @@ impl Toolbox {
                 input_schema: spec.input_schema.clone(),
             };
             let target = Target::Local(toolset.clone());
-            self.add(source.bind(definition, permission.clone(), requirements, target))?;
+            let tool = source.bind(definition, permission.clone(), requirements, target);
+            self.add(BoundTool { previous_name: spec.previous_name, ..tool })?;
         }
 
         Ok(())
@@ -269,12 +271,17 @@ impl Source {
             permission,
             requirements,
             definition,
+            previous_name: None,
             target,
         }
     }
 }
 
 impl BoundTool {
+    fn answers_to(&self, name: &str) -> bool {
+        self.definition.name == name || self.previous_name == Some(name)
+    }
+
     pub fn used_in<'a>(&'a self, context: &'a ToolContext) -> ToolUse<'a> {
         ToolUse {
             bot_id: context.bot.id,
@@ -348,7 +355,7 @@ impl ToolLimit {
             Self::Task { changes: false } => {
                 plugin.is_some() && permission.read_only && decision == Decision::Allow
             }
-            Self::Expert => decision != Decision::Deny,
+            Self::Teammate => decision != Decision::Deny,
         }
     }
 }

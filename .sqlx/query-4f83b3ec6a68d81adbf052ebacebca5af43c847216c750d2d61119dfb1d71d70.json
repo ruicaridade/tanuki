@@ -1,0 +1,131 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT bot_tasks.id, batch.request_id, bots.name AS bot, bots.display_name AS bot_display_name,\n            bots.description AS bot_description, bot_tasks.text, bot_tasks.status AS \"status: _\",\n            bot_tasks.result, progress.activity AS \"activity: _\", EXISTS (\n                SELECT 1 FROM tool_approvals AS approval\n                WHERE approval.request_id = bot_tasks.request_id\n                    AND approval.approved IS NULL AND approval.expires_at > now()\n            ) AS \"awaiting_approval!\"\n        FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id\n        JOIN bots ON bots.id = bot_tasks.assignee_id\n        LEFT JOIN turn_activities AS progress ON progress.request_id = bot_tasks.request_id\n        WHERE batch.origin_event_id = $1\n        ORDER BY batch.id, bot_tasks.position",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_tasks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "request_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "request_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "bot",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "bot_display_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "display_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "bot_description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bots",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "text",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bot_tasks",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "status: _",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bot_tasks",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "result",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bot_tasks",
+            "name": "result"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "activity: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "turn_activities",
+            "name": "activity"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "awaiting_approval!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "4f83b3ec6a68d81adbf052ebacebca5af43c847216c750d2d61119dfb1d71d70"
+}

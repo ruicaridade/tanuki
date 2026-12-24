@@ -51,7 +51,7 @@ fn names(tools: &[String]) -> Vec<ToolName> {
     tools.iter().filter_map(|tool| tool.parse().ok()).collect()
 }
 
-pub struct ExpertTask {
+pub struct TeamTask {
     pub id: Uuid,
     pub request_id: Uuid,
     pub bot: String,

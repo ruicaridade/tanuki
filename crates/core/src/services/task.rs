@@ -10,9 +10,9 @@ use tanuki::text;
 use crate::mcp::ToolLimit;
 use crate::prompts::PROMPTS;
 use crate::queries::task::{BotTask, TaskBatch, TaskCreate, TaskOutcome};
-use crate::queries::{control as controls, session as sessions, task as queries};
+use crate::queries::{control as controls, session as sessions, task as queries, team as teams};
 use crate::services::control::ControlService;
-use crate::services::expert::{ExpertError, ExpertService};
+use crate::services::team::{ReachableTeam, TeamError, TeamService};
 use crate::services::turn_runner::session_id;
 
 const ROUNDS: i32 = 10;
@@ -48,6 +48,9 @@ pub enum TaskError {
     #[error("{name} can't check its own work. Name another bot, or leave out `by` for a copy of yourself")]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "OwnTaskCheckError")]
     OwnCheck { name: String },
+    #[error("Say which team {name} is on in `team`, or leave the bot out for a copy of yourself")]
+    #[failure(status = UNPROCESSABLE_ENTITY, name = "TaskTeamMissingError")]
+    TeamMissing { name: String },
 }
 
 #[schema]
@@ -55,7 +58,7 @@ pub struct TaskDraft {
     #[schemars(description = "What to do, with everything the bot needs to know")]
     pub text: TaskText,
     #[serde(default)]
-    #[schemars(description = "The handle of the bot to hand it to, or nothing for a copy of yourself")]
+    #[schemars(description = "The handle of a member of the team, or nothing for a copy of yourself")]
     pub bot: Option<String>,
     #[garde(dive)]
     #[schemars(description = "Who checks the result against what, or why it needs no check")]
@@ -79,7 +82,7 @@ pub struct WantedCheck {
     pub expect: Expectation,
     #[serde(default)]
     #[schemars(
-        description = "The handle of the bot that checks it, or nothing for a fresh copy of yourself"
+        description = "The handle of a member of the team that checks it, or nothing for a fresh copy of yourself"
     )]
     pub by: Option<String>,
 }
@@ -111,13 +114,18 @@ pub struct TaskBatchDetail {
 pub struct TaskService {
     events: EventSink,
     control: Dep<ControlService>,
-    experts: Dep<ExpertService>,
+    teams: Dep<TeamService>,
     bots: Dep<dyn Bots>,
     access: Dep<dyn Access>,
 }
 
 impl TaskService {
-    pub async fn hand_out(&self, context: &ToolContext, drafts: &[TaskDraft]) -> Result<TaskBatchDetail> {
+    pub async fn hand_out(
+        &self,
+        context: &ToolContext,
+        team: Option<&str>,
+        drafts: &[TaskDraft],
+    ) -> Result<TaskBatchDetail> {
         let db = self.events.db();
         let cause = context.events.cause().and_then(|cause| cause.on::<BotTurnRequested>());
         let request = cause.filter(|_| context.replies()).ok_or(TaskError::Unavailable)?;
@@ -136,7 +144,11 @@ impl TaskService {
 
         let conversation_key = &request.turn.conversation_key;
         let participants = context.participants.all();
-        let tasks = self.assign(&context.bot, &participants, drafts).await?;
+        let team = match team {
+            Some(name) => Some(self.teams.get_reachable(&context.bot, &participants, name).await?),
+            None => None,
+        };
+        let tasks = assign(&context.bot, team.as_ref(), drafts)?;
         let previous = match request.finished_batch_id {
             Some(batch_id) => queries::find_batch(db, batch_id).await?,
             None => None,
@@ -149,6 +161,7 @@ impl TaskService {
             conversation_key: conversation_key.clone(),
             participants: Json(participants),
             round: previous.map_or(1, |batch| batch.round + 1),
+            team_id: team.map(|team| team.id),
         };
 
         if batch.round > ROUNDS {
@@ -166,60 +179,6 @@ impl TaskService {
             copies_can_change_things: limits.allow_changes,
             next: NEXT.to_owned(),
         })
-    }
-
-    async fn assign(
-        &self,
-        bot: &Bot,
-        participants: &[Option<Uuid>],
-        drafts: &[TaskDraft],
-    ) -> Result<Vec<TaskCreate>> {
-        let experts = self.experts.list_reachable(bot, participants).await?;
-        let find = |name: &Option<String>| -> Result<Option<Uuid>> {
-            let Some(name) = name.as_ref().filter(|name| **name != bot.name) else {
-                return Ok(None);
-            };
-            let found = experts.iter().find(|expert| expert.name == *name);
-            Ok(Some(found.ok_or_else(|| ExpertError::NotFound { name: name.clone() })?.id))
-        };
-        let mut tasks = Vec::new();
-        let mut checks = Vec::new();
-
-        for draft in drafts {
-            let mut task = TaskCreate {
-                id: Uuid::now_v7(),
-                expert_id: find(&draft.bot)?,
-                text: draft.text.to_string(),
-                checks: None,
-                unchecked_reason: None,
-            };
-
-            match &draft.check {
-                TaskCheck::Wanted(check) => {
-                    let expert_id = find(&check.by)?;
-
-                    if let Some(name) = check.by.as_ref().filter(|_| expert_id.is_some())
-                        && expert_id == task.expert_id
-                    {
-                        return Err(TaskError::OwnCheck { name: name.clone() }.into());
-                    }
-
-                    checks.push(TaskCreate {
-                        id: Uuid::now_v7(),
-                        expert_id,
-                        text: check.expect.to_string(),
-                        checks: Some(task.id),
-                        unchecked_reason: None,
-                    });
-                }
-                TaskCheck::Skipped(check) => task.unchecked_reason = Some(check.skip.to_string()),
-            }
-
-            tasks.push(task);
-        }
-
-        tasks.append(&mut checks);
-        Ok(tasks)
     }
 
     pub async fn record(&self, turn: &Turn, outcome: &TurnOutcome) -> Result {
@@ -297,7 +256,7 @@ impl TaskService {
         for batch in queries::list_open_batches(db, bot.id, conversation_key).await? {
             for task in queries::list_tasks(db, batch.id).await? {
                 running.push(RunningTask {
-                    bot: self.find_expert(&task).await?.map(|expert| expert.name),
+                    bot: self.find_assignee(&task).await?.map(|bot| bot.name),
                     text: shortened(&task.text, SHOWN_TEXT),
                     is_check: task.checks.is_some(),
                     status: task.status,
@@ -323,8 +282,8 @@ impl TaskService {
         let task = queries::find_task(db, task_id).await?;
 
         if let Some(task) = task {
-            if task.expert_id.is_some() {
-                return Ok(ToolLimit::Expert);
+            if task.assignee_id.is_some() {
+                return Ok(ToolLimit::Teammate);
             }
 
             if task.checks.is_some() {
@@ -366,8 +325,21 @@ impl TaskService {
             }
         }
 
-        let details = json!({ "length": length, "asker": asker.display_name });
-        let prompt = if is_check { "check.md.j2" } else { "expert_task.md.j2" };
+        let team = match batch.team_id {
+            Some(team_id) => teams::find_team(db, team_id).await?,
+            None => None,
+        };
+        let role = match &team {
+            Some(team) => teams::find_role(db, team.id, bot.id).await?,
+            None => None,
+        };
+        let details = json!({
+            "length": length,
+            "asker": asker.display_name,
+            "team": team.filter(|_| role.is_some()).map(|team| team.name),
+            "role": role,
+        });
+        let prompt = if is_check { "check.md.j2" } else { "team_task.md.j2" };
         PROMPTS.render(prompt, details).map(Some)
     }
 
@@ -380,7 +352,7 @@ impl TaskService {
             let check = tasks.iter().find(|check| check.checks == Some(task.id));
             let check = match check.filter(|_| task.status == TaskStatus::Completed) {
                 Some(check) => Some(json!({
-                    "bot": self.find_expert(check).await?.map(|expert| expert.name),
+                    "bot": self.find_assignee(check).await?.map(|bot| bot.name),
                     "finished": check.status == TaskStatus::Completed,
                     "expected": shortened(&check.text, SHOWN_TEXT),
                     "result": shortened(result_of(check), limit),
@@ -389,7 +361,7 @@ impl TaskService {
             };
             described.push(json!({
                 "position": task.position,
-                "bot": self.find_expert(task).await?.map(|expert| expert.name),
+                "bot": self.find_assignee(task).await?.map(|bot| bot.name),
                 "status": task.status,
                 "text": shortened(&task.text, SHOWN_TEXT),
                 "result": shortened(result_of(task), limit),
@@ -401,9 +373,9 @@ impl TaskService {
         PROMPTS.render("task_results.md.j2", json!({ "tasks": described }))
     }
 
-    async fn find_expert(&self, task: &BotTask) -> Result<Option<Bot>> {
-        match task.expert_id {
-            Some(expert_id) => self.bots.find(expert_id).await,
+    async fn find_assignee(&self, task: &BotTask) -> Result<Option<Bot>> {
+        match task.assignee_id {
+            Some(assignee_id) => self.bots.find(assignee_id).await,
             None => Ok(None),
         }
     }
@@ -433,9 +405,9 @@ impl TaskService {
 
     async fn start(&self, parent: &On<BotTurnRequested>, task: BotTask) -> Result {
         let asker = &parent.turn;
-        let (bot_id, conversation_key) = match task.expert_id {
-            Some(expert_id) => {
-                (expert_id, format!("{}:{}:bot:{expert_id}", asker.conversation_key, asker.bot_id))
+        let (bot_id, conversation_key) = match task.assignee_id {
+            Some(assignee_id) => {
+                (assignee_id, format!("{}:{}:bot:{assignee_id}", asker.conversation_key, asker.bot_id))
             }
             None => (asker.bot_id, format!("{}:task:{}", asker.conversation_key, task.id)),
         };
@@ -493,6 +465,58 @@ impl TaskService {
         };
         queries::update_finished_batch(self.events.db(), batch.id, follow_up).await
     }
+}
+
+fn assign(bot: &Bot, team: Option<&ReachableTeam>, drafts: &[TaskDraft]) -> Result<Vec<TaskCreate>> {
+    let find = |name: &Option<String>| -> Result<Option<Uuid>> {
+        let Some(name) = name.as_ref().filter(|name| **name != bot.name) else {
+            return Ok(None);
+        };
+        let Some(team) = team else {
+            return Err(TaskError::TeamMissing { name: name.clone() }.into());
+        };
+        let found = team.teammates.iter().find(|(teammate, _)| teammate.name == *name);
+        let missing = || TeamError::NotMember { name: name.clone(), team: team.name.clone() };
+        Ok(Some(found.ok_or_else(missing)?.0.id))
+    };
+    let mut tasks = Vec::new();
+    let mut checks = Vec::new();
+
+    for draft in drafts {
+        let mut task = TaskCreate {
+            id: Uuid::now_v7(),
+            assignee_id: find(&draft.bot)?,
+            text: draft.text.to_string(),
+            checks: None,
+            unchecked_reason: None,
+        };
+
+        match &draft.check {
+            TaskCheck::Wanted(check) => {
+                let assignee_id = find(&check.by)?;
+
+                if let Some(name) = check.by.as_ref().filter(|_| assignee_id.is_some())
+                    && assignee_id == task.assignee_id
+                {
+                    return Err(TaskError::OwnCheck { name: name.clone() }.into());
+                }
+
+                checks.push(TaskCreate {
+                    id: Uuid::now_v7(),
+                    assignee_id,
+                    text: check.expect.to_string(),
+                    checks: Some(task.id),
+                    unchecked_reason: None,
+                });
+            }
+            TaskCheck::Skipped(check) => task.unchecked_reason = Some(check.skip.to_string()),
+        }
+
+        tasks.push(task);
+    }
+
+    tasks.append(&mut checks);
+    Ok(tasks)
 }
 
 fn read(outcome: &TurnOutcome) -> TaskOutcome<'_> {

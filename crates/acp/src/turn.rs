@@ -151,7 +151,7 @@ impl Turn {
         let mut progress = reply.progress.take().unwrap_or_default();
 
         if self.editor.dialect() == Dialect::Second {
-            self.team.follow(std::mem::take(&mut reply.experts))?;
+            self.team.follow(std::mem::take(&mut reply.team_tasks))?;
         }
 
         if !self.team.is_empty() {
@@ -202,7 +202,7 @@ impl Turn {
 fn interval(reply: &Reply) -> Duration {
     let is_working =
         |status: TaskStatus, awaiting_approval: bool| status == TaskStatus::Running && !awaiting_approval;
-    let others_work = reply.experts.iter().any(|expert| is_working(expert.status, expert.awaiting_approval));
+    let others_work = reply.team_tasks.iter().any(|task| is_working(task.status, task.awaiting_approval));
 
     if reply.awaiting_approval && !others_work { APPROVAL_INTERVAL } else { PROGRESS_INTERVAL }
 }

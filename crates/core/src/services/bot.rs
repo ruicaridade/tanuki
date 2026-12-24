@@ -5,7 +5,8 @@ use tanuki::services::{Access, Bots, Identities};
 
 use crate::builtins::{BUILTIN_BOTS, BuiltinBot};
 use crate::queries::bot::{self as queries, BotDefinition};
-use crate::queries::user as users;
+use crate::queries::{team as teams, user as users};
+use crate::services::quoted;
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum BotError {
@@ -27,6 +28,12 @@ pub enum BotError {
     #[error("'{name}' isn't one of the tools bots can use; list the tools first")]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "BotToolError")]
     Tool { name: String },
+    #[error("'{name}' is on the teams {teams}; take it off them first")]
+    #[failure(status = CONFLICT, name = "BotOnTeamsError")]
+    OnTeams { name: String, teams: String },
+    #[error("'{name}' leads the teams {teams}; give them another leader or delete them first")]
+    #[failure(status = CONFLICT, name = "BotLeadsTeamsError")]
+    LeadsTeams { name: String, teams: String },
 }
 
 pub fn require_custom(bot: &Bot) -> Result {
@@ -92,6 +99,7 @@ impl Bots for BotService {
             tools: draft.tools.into_iter().map(String::from).collect(),
             config: draft.config,
             avatar: draft.avatar.unwrap_or_else(|| avatars::default_for(&name)),
+            can_join_teams: draft.can_join_teams,
             name,
         };
         let bot = self.save_new(&definition, Some(owner_id)).await?;
@@ -114,6 +122,10 @@ impl Bots for BotService {
             self.require_tools(tools)?;
         }
 
+        if changes.can_join_teams == Some(false) {
+            self.require_teamless(bot).await?;
+        }
+
         let held = definition(bot);
         let definition = BotDefinition {
             name: changes.name.map_or(held.name, String::from),
@@ -124,6 +136,7 @@ impl Bots for BotService {
             tools: changes.tools.map_or(held.tools, |tools| tools.into_iter().map(String::from).collect()),
             config: changes.config.unwrap_or(held.config),
             avatar: changes.avatar.unwrap_or(held.avatar),
+            can_join_teams: changes.can_join_teams.unwrap_or(held.can_join_teams),
         };
         self.save(bot, &definition).await
     }
@@ -139,6 +152,7 @@ impl Bots for BotService {
 
     async fn delete(&self, bot: &Bot) -> Result {
         require_custom(bot)?;
+        self.require_no_leadership(bot).await?;
         queries::delete_bot(&self.db, bot.id).await?;
         self.events.emit(BotDeleted { bot_id: bot.id, name: bot.name.clone() }).await?;
         Ok(())
@@ -216,6 +230,31 @@ impl BotService {
         Ok(())
     }
 
+    async fn require_teamless(&self, bot: &Bot) -> Result {
+        queries::exists_bot_for_update(&self.db, bot.id).await?;
+
+        let teams = teams::list_team_names(&self.db, bot.id).await?;
+
+        if !teams.is_empty() {
+            return Err(BotError::OnTeams { name: bot.name.clone(), teams: quoted(&teams) }.into());
+        }
+
+        Ok(())
+    }
+
+    async fn require_no_leadership(&self, bot: &Bot) -> Result {
+        queries::exists_bot_for_update(&self.db, bot.id).await?;
+
+        let led = teams::list_led_teams(&self.db, bot.id).await?;
+
+        if !led.is_empty() {
+            let names: Vec<_> = led.into_iter().map(|team| team.name).collect();
+            return Err(BotError::LeadsTeams { name: bot.name.clone(), teams: quoted(&names) }.into());
+        }
+
+        Ok(())
+    }
+
     fn require_tools(&self, tools: &[BotToolName]) -> Result {
         let offered = self.context.registry.bot_tools();
 
@@ -236,6 +275,7 @@ fn definition(bot: &Bot) -> BotDefinition {
         tools: bot.tools.0.clone(),
         config: bot.config.0.clone(),
         avatar: bot.avatar.0.clone(),
+        can_join_teams: bot.can_join_teams,
     }
 }
 

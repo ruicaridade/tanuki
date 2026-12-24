@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO bot_tasks (id, batch_id, position, assignee_id, text, checks, unchecked_reason, status)\n        SELECT task.id, $1, task.position, task.assignee_id, task.text, task.checks, task.unchecked_reason, $7\n        FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::uuid[], $6::text[]) WITH ORDINALITY\n            AS task (id, assignee_id, text, checks, unchecked_reason, position)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "UuidArray",
+        "TextArray",
+        "UuidArray",
+        "TextArray",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c96d83d46b7c849c0de3284a165e9885afefd288d77ae8b73d70d4178afc746f"
+}

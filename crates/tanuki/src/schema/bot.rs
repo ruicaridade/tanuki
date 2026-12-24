@@ -35,6 +35,7 @@ const BUILTIN_TOOLS: &str = "Leave empty unless the bot needs them. \
     web_fetch: read web pages";
 const THINKING: &str = "fast: quick answers, for most chat; \
     deep: thinks longer first, for research, analysis, planning and tricky problems, but slower";
+const CAN_JOIN_TEAMS: &str = "Whether people can put the bot on teams, where other bots hand it work";
 
 #[schema]
 pub enum BotBuiltinTool {
@@ -75,6 +76,12 @@ pub struct BotCreate {
     pub config: BotConfig,
     #[serde(default)]
     pub avatar: Option<BotAvatar>,
+    #[serde(default = "joins_teams")]
+    pub can_join_teams: bool,
+}
+
+fn joins_teams() -> bool {
+    true
 }
 
 #[schema]
@@ -123,6 +130,9 @@ pub struct BotBuilderUpdate {
     pub config: Option<BotConfig>,
     #[serde(default)]
     pub avatar: Option<BotAvatar>,
+    #[serde(default)]
+    #[schemars(description = CAN_JOIN_TEAMS)]
+    pub can_join_teams: Option<bool>,
 }
 
 #[schema]
@@ -157,6 +167,8 @@ pub struct BotPatch {
     pub model_id: Option<BotModelId>,
     #[serde(default)]
     pub tools: Option<Vec<BotToolName>>,
+    #[serde(default)]
+    pub can_join_teams: Option<bool>,
 }
 
 impl From<BotProfilePatch> for BotPatch {
@@ -182,6 +194,7 @@ pub struct BotDetail {
     pub config: BotConfig,
     pub avatar: BotAvatar,
     pub builtin: bool,
+    pub can_join_teams: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -195,6 +208,7 @@ pub struct BotListItem {
     pub tools: Vec<String>,
     pub config: BotConfig,
     pub avatar: BotAvatar,
+    pub can_join_teams: bool,
 }
 
 #[schema]
@@ -206,6 +220,7 @@ pub struct BotBuilderListItem {
     pub tools: Vec<String>,
     pub config: BotConfig,
     pub avatar: BotAvatar,
+    pub can_join_teams: bool,
 }
 
 #[schema]

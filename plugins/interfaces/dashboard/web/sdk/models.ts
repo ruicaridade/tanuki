@@ -26,6 +26,7 @@ export type Bot = {
   description: string
   level: Level
   builtin: boolean
+  can_join_teams: boolean
   model_id: string
   config: { thinking: string; builtin_tools: string[]; isolation?: Isolation }
   avatar: Avatar

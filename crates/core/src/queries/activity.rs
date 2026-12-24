@@ -3,7 +3,7 @@ use sqlx::types::Json;
 use sqlx::{query, query_as};
 use tanuki::Result;
 use tanuki::db::Db;
-use tanuki::models::ExpertTask;
+use tanuki::models::TeamTask;
 use tanuki::protocol::TurnActivity;
 use uuid::Uuid;
 
@@ -31,7 +31,7 @@ pub async fn list_turn_progress(
                 count(*) FILTER (WHERE status IN ('COMPLETED', 'FAILED')) AS finished_tasks,
                 coalesce(bool_or(batch.finished_at IS NULL), false) AS waiting
             FROM bot_task_batches AS batch JOIN bot_tasks ON bot_tasks.batch_id = batch.id
-            WHERE batch.request_id = request.id AND expert_id IS NULL
+            WHERE batch.request_id = request.id AND assignee_id IS NULL
         ) AS handed_out
         WHERE request.correlation_id = $1 AND request.type = $2
             AND request.payload ->> 'origin_event_id' = $1::uuid::text
@@ -42,9 +42,9 @@ pub async fn list_turn_progress(
     Ok(query.fetch_all(db).await?)
 }
 
-pub async fn list_expert_tasks(db: &Db, origin_event_id: Uuid) -> Result<Vec<ExpertTask>> {
+pub async fn list_team_tasks(db: &Db, origin_event_id: Uuid) -> Result<Vec<TeamTask>> {
     let query = query_as!(
-        ExpertTask,
+        TeamTask,
         r#"SELECT bot_tasks.id, batch.request_id, bots.name AS bot, bots.display_name AS bot_display_name,
             bots.description AS bot_description, bot_tasks.text, bot_tasks.status AS "status: _",
             bot_tasks.result, progress.activity AS "activity: _", EXISTS (
@@ -53,7 +53,7 @@ pub async fn list_expert_tasks(db: &Db, origin_event_id: Uuid) -> Result<Vec<Exp
                     AND approval.approved IS NULL AND approval.expires_at > now()
             ) AS "awaiting_approval!"
         FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id
-        JOIN bots ON bots.id = bot_tasks.expert_id
+        JOIN bots ON bots.id = bot_tasks.assignee_id
         LEFT JOIN turn_activities AS progress ON progress.request_id = bot_tasks.request_id
         WHERE batch.origin_event_id = $1
         ORDER BY batch.id, bot_tasks.position"#,

@@ -56,6 +56,7 @@ struct Declaration {
     read_only: bool,
     confirm: bool,
     requires_workspace: bool,
+    previous_name: Option<LitStr>,
 }
 
 impl Parse for Declaration {
@@ -68,6 +69,7 @@ impl Parse for Declaration {
             read_only: false,
             confirm: false,
             requires_workspace: false,
+            previous_name: None,
         };
 
         while input.parse::<Option<Token![,]>>()?.is_some() && !input.is_empty() {
@@ -96,10 +98,13 @@ impl Parse for Declaration {
                 found.level = Some(input.parse()?);
             } else if key == "external_write" {
                 found.external_write = Some(input.parse::<LitBool>()?.value);
+            } else if key == "previous_name" {
+                found.previous_name = Some(input.parse()?);
             } else {
                 return Err(syn::Error::new(
                     key.span(),
-                    "expected scope, level, external_write, read_only, confirm or requires_workspace",
+                    "expected scope, level, external_write, read_only, confirm, requires_workspace or \
+                    previous_name",
                 ));
             }
         }
@@ -149,6 +154,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
             !read_only && declared.external_write.or(arguments.external_write).unwrap_or(true);
         let confirm = declared.confirm;
         let requires_workspace = declared.requires_workspace;
+        let previous_name = declared.previous_name.map_or_else(|| quote!(None), |name| quote!(Some(#name)));
         let values = types
             .iter()
             .map(|kind| if is_named(kind, "ToolContext") { quote!(context) } else { quote!(input) });
@@ -156,6 +162,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
         specs.push(quote! {
             ::tanuki::tool::ToolSpec {
                 name: #name,
+                previous_name: #previous_name,
                 description: (#description).into(),
                 scope: ::tanuki::tool::ToolScope::#scope,
                 level: ::tanuki::schema::access::BotAccessLevel::#level,

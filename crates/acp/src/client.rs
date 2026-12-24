@@ -64,12 +64,12 @@ pub struct Reply {
     pub approvals: Vec<PendingApproval>,
     #[serde(default)]
     pub progress: Option<Vec<Entry>>,
-    #[serde(default)]
-    pub experts: Vec<ExpertTask>,
+    #[serde(default, alias = "experts")]
+    pub team_tasks: Vec<TeamTask>,
 }
 
 #[derive(Deserialize)]
-pub struct ExpertTask {
+pub struct TeamTask {
     pub task_id: Uuid,
     pub bot: String,
     pub bot_display_name: String,

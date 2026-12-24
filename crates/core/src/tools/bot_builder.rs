@@ -42,6 +42,7 @@ impl BotBuilderTool {
             tools: bot.tools.0,
             config: bot.config.0,
             avatar: bot.avatar.0,
+            can_join_teams: bot.can_join_teams,
         };
         Ok(allowed.into_iter().map(item).collect())
     }
@@ -92,6 +93,7 @@ impl BotBuilderTool {
             tools: draft.tools,
             config: draft.config,
             avatar: Some(draft.avatar),
+            can_join_teams: true,
         };
         Ok(self.bots.create(created, owner_id).await?.detail())
     }
@@ -112,6 +114,7 @@ impl BotBuilderTool {
             tools: update.tools,
             config: update.config,
             avatar: update.avatar,
+            can_join_teams: update.can_join_teams,
         };
         Ok(self.bots.update(&bot, changes, context.speaker_user_id()).await?.detail())
     }
