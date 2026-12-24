@@ -5,21 +5,8 @@ use sqlx::{query, query_as, query_scalar};
 use tanuki::Result;
 use tanuki::clock::utc_now;
 use tanuki::db::Db;
-use tanuki::schema::schema;
-use tanuki::stored_by_name;
+use tanuki::schema::control::TaskStatus;
 use uuid::Uuid;
-
-#[schema]
-pub enum TaskStatus {
-    Queued,
-    Running,
-    Completed,
-    Failed,
-    Skipped,
-    Stopped,
-}
-
-stored_by_name!(TaskStatus);
 
 pub struct TaskBatch {
     pub id: Uuid,

@@ -3,17 +3,9 @@ use sqlx::types::Json;
 use sqlx::{query, query_as};
 use tanuki::Result;
 use tanuki::db::Db;
+use tanuki::models::ExpertTask;
 use tanuki::protocol::TurnActivity;
 use uuid::Uuid;
-
-use crate::queries::task::TaskStatus;
-
-pub struct ExpertProgress {
-    pub parent_id: Uuid,
-    pub name: String,
-    pub status: TaskStatus,
-    pub awaiting_approval: bool,
-}
 
 pub struct TurnProgress {
     pub request_id: Uuid,
@@ -50,17 +42,19 @@ pub async fn list_turn_progress(
     Ok(query.fetch_all(db).await?)
 }
 
-pub async fn list_expert_progress(db: &Db, origin_event_id: Uuid) -> Result<Vec<ExpertProgress>> {
+pub async fn list_expert_tasks(db: &Db, origin_event_id: Uuid) -> Result<Vec<ExpertTask>> {
     let query = query_as!(
-        ExpertProgress,
-        r#"SELECT batch.request_id AS parent_id, bots.display_name AS name,
-            bot_tasks.status AS "status: _", EXISTS (
+        ExpertTask,
+        r#"SELECT bot_tasks.id, batch.request_id, bots.name AS bot, bots.display_name AS bot_display_name,
+            bots.description AS bot_description, bot_tasks.text, bot_tasks.status AS "status: _",
+            bot_tasks.result, progress.activity AS "activity: _", EXISTS (
                 SELECT 1 FROM tool_approvals AS approval
                 WHERE approval.request_id = bot_tasks.request_id
                     AND approval.approved IS NULL AND approval.expires_at > now()
             ) AS "awaiting_approval!"
         FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id
         JOIN bots ON bots.id = bot_tasks.expert_id
+        LEFT JOIN turn_activities AS progress ON progress.request_id = bot_tasks.request_id
         WHERE batch.origin_event_id = $1
         ORDER BY batch.id, bot_tasks.position"#,
         origin_event_id

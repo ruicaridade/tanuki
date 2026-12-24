@@ -112,7 +112,8 @@ impl BotTurnService {
                     request.journal.clone(),
                     context.participants.clone(),
                 )),
-                live: context.origin_plugin.is_none() && context.replies(),
+                live: context.origin_plugin.is_none()
+                    && (context.replies() || matches!(request.limit, Some(ToolLimit::Expert))),
                 state: session.map(|session| session.payload).unwrap_or_default(),
                 skills: [&self.context.skills.shared, &opened.skills]
                     .into_iter()

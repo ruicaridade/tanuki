@@ -7,6 +7,7 @@ use uuid::Uuid;
 use crate::schema::connection::BotConnectionVersion;
 use crate::schema::permission::{Decision, PluginGrant, ToolName};
 use crate::schema::schema;
+use crate::stored_by_name;
 use crate::tool::CORE;
 
 #[schema]
@@ -118,6 +119,18 @@ pub struct WaitingApproval {
     #[schemars(description = "What to decide, or nothing when someone else has to")]
     pub approval: Option<ApprovalDetail>,
 }
+
+#[schema]
+pub enum TaskStatus {
+    Queued,
+    Running,
+    Completed,
+    Failed,
+    Skipped,
+    Stopped,
+}
+
+stored_by_name!(TaskStatus);
 
 #[schema]
 pub struct ApprovalUpdate {

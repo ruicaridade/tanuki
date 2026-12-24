@@ -3,15 +3,15 @@ use chrono::{DateTime, Utc};
 use tanuki::Result;
 use tanuki::event::{Event, EventSink, Occurrence, On};
 use tanuki::events::{BotTurnCompleted, BotTurnRequested, TURN_OUTCOMES, TurnOutcome};
+use tanuki::models::ExpertTask;
 use tanuki::protocol::{ActivityEntry, ToolStatus, TurnActivity};
+use tanuki::schema::control::TaskStatus;
 use tanuki::scope::Service;
 use tanuki::services::TurnHistory;
 use uuid::Uuid;
 
-use crate::queries::activity::ExpertProgress;
 use crate::queries::event as queries;
 use crate::queries::event::{EventRecord, PendingTurns};
-use crate::queries::task::TaskStatus;
 use crate::queries::{activity, task as tasks};
 
 const TURN_ENTRIES: u32 = 1_000_000;
@@ -57,20 +57,19 @@ impl TurnHistoryService {
     }
 }
 
-impl ExpertProgress {
-    fn entry(&self, id: u32) -> ActivityEntry {
-        let waiting = self.awaiting_approval && self.status == TaskStatus::Running;
+fn hand_off(task: &ExpertTask, id: u32) -> ActivityEntry {
+    let waiting = task.awaiting_approval && task.status == TaskStatus::Running;
+    let name = &task.bot_display_name;
 
-        ActivityEntry::Tool {
-            id,
-            tool: HAND_OFF.to_owned(),
-            detail: Some(if waiting { format!("{} (needs approval)", self.name) } else { self.name.clone() }),
-            status: match self.status {
-                TaskStatus::Queued | TaskStatus::Running => ToolStatus::Running,
-                TaskStatus::Completed => ToolStatus::Done,
-                TaskStatus::Failed | TaskStatus::Skipped | TaskStatus::Stopped => ToolStatus::Failed,
-            },
-        }
+    ActivityEntry::Tool {
+        id,
+        tool: HAND_OFF.to_owned(),
+        detail: Some(if waiting { format!("{name} (needs approval)") } else { name.clone() }),
+        status: match task.status {
+            TaskStatus::Queued | TaskStatus::Running => ToolStatus::Running,
+            TaskStatus::Completed => ToolStatus::Done,
+            TaskStatus::Failed | TaskStatus::Skipped | TaskStatus::Stopped => ToolStatus::Failed,
+        },
     }
 }
 
@@ -89,7 +88,7 @@ impl TurnHistory for TurnHistoryService {
     async fn read_progress(&self, origin_event_id: Uuid) -> Result<TurnActivity> {
         let kind = BotTurnRequested::NAME;
         let turns = activity::list_turn_progress(self.events.db(), origin_event_id, kind).await?;
-        let experts = activity::list_expert_progress(self.events.db(), origin_event_id).await?;
+        let experts = activity::list_expert_tasks(self.events.db(), origin_event_id).await?;
         let mut entries = Vec::new();
 
         for (turn, first) in turns.into_iter().zip((0..).step_by(TURN_ENTRIES as usize)) {
@@ -105,12 +104,16 @@ impl TurnHistory for TurnHistoryService {
                 });
             }
 
-            let asked = experts.iter().filter(|expert| expert.parent_id == turn.request_id);
+            let asked = experts.iter().filter(|expert| expert.request_id == turn.request_id);
             let ids = (0..first + TURN_ENTRIES - 1).rev();
-            entries.extend(asked.zip(ids).map(|(expert, id)| expert.entry(id)));
+            entries.extend(asked.zip(ids).map(|(expert, id)| hand_off(expert, id)));
         }
 
         Ok(TurnActivity { entries })
+    }
+
+    async fn list_expert_tasks(&self, origin_event_id: Uuid) -> Result<Vec<ExpertTask>> {
+        activity::list_expert_tasks(self.events.db(), origin_event_id).await
     }
 
     async fn find_last_turn(

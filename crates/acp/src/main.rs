@@ -1,4 +1,5 @@
 mod agent;
+mod approvals;
 mod client;
 mod editor;
 mod errors;
@@ -7,6 +8,8 @@ mod prompt;
 mod protocol;
 mod sessions;
 mod settings;
+mod team;
+mod turn;
 
 use std::io::stderr;
 use std::process::ExitCode;

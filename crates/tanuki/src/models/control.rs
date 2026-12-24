@@ -2,7 +2,8 @@ use rust_decimal::Decimal;
 use sqlx::types::Json;
 use uuid::Uuid;
 
-use crate::schema::control::{ControlUpdate, TaskLimits};
+use crate::protocol::TurnActivity;
+use crate::schema::control::{ControlUpdate, TaskLimits, TaskStatus};
 use crate::schema::permission::{PluginGrant, ToolName};
 
 #[derive(Clone, Debug)]
@@ -48,4 +49,17 @@ impl BotControl {
 
 fn names(tools: &[String]) -> Vec<ToolName> {
     tools.iter().filter_map(|tool| tool.parse().ok()).collect()
+}
+
+pub struct ExpertTask {
+    pub id: Uuid,
+    pub request_id: Uuid,
+    pub bot: String,
+    pub bot_display_name: String,
+    pub bot_description: String,
+    pub text: String,
+    pub status: TaskStatus,
+    pub result: Option<String>,
+    pub awaiting_approval: bool,
+    pub activity: Option<Json<TurnActivity>>,
 }

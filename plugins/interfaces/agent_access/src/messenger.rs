@@ -1,15 +1,14 @@
 use std::time::Duration;
 
 use tanuki::prelude::*;
-use tanuki::protocol::ActivityEntry;
 use tanuki::schema::bot::{BotMessageCreate, BotMessageDetail, BotMessageStatus};
 use tanuki::services::{Access, Approvals, BotConversation, Bots, TurnHistory};
 use tokio::time::{Instant, sleep};
 
 use crate::errors::TokenError;
 use crate::schema::{
-    AgentApproval, AgentDecision, AgentMessage, AgentReply, ReachableBot, ReachableBots, ReplyQuery,
-    StopRequest,
+    AgentApproval, AgentDecision, AgentExpert, AgentMessage, AgentReply, ReachableBot, ReachableBots,
+    ReplyQuery, StopRequest,
 };
 use crate::tokens::AgentIdentity;
 
@@ -54,8 +53,7 @@ impl Messenger {
             let settled = reply.status != BotMessageStatus::Pending || reply.awaiting_approval;
 
             if settled || !query.wait || Instant::now() >= deadline {
-                let progress = if query.wait { None } else { self.find_progress(identity, &query).await? };
-                return Ok(AgentReply { progress, ..reply });
+                return if query.wait { Ok(reply) } else { self.describe_work(identity, reply).await };
             }
 
             self.db.commit().await?;
@@ -104,16 +102,23 @@ impl Messenger {
         })
     }
 
-    async fn find_progress(
-        &self,
-        identity: &AgentIdentity,
-        query: &ReplyQuery,
-    ) -> Result<Option<Vec<ActivityEntry>>> {
-        let bot = self.usable(&identity.user, &query.bot).await?;
-        let found = self.conversation.read_message(&bot, query.message_id, &identity.user).await?;
+    async fn describe_work(&self, identity: &AgentIdentity, reply: AgentReply) -> Result<AgentReply> {
+        let bot = self.usable(&identity.user, &reply.bot).await?;
+        let found = self.conversation.read_message(&bot, reply.message_id, &identity.user).await?;
         let answering = found.answered_by.unwrap_or(found.message_id);
         let entries = self.history.read_progress(answering).await?.entries;
-        Ok(Some(entries).filter(|entries| !entries.is_empty()))
+        let mut experts = self.history.list_expert_tasks(answering).await?;
+
+        if !experts.is_empty() {
+            let reachable = self.list_bots(&identity.user).await?.bots;
+            experts.retain(|expert| reachable.iter().any(|bot| bot.name == expert.bot));
+        }
+
+        Ok(AgentReply {
+            progress: Some(entries).filter(|entries| !entries.is_empty()),
+            experts: experts.into_iter().map(AgentExpert::from).collect(),
+            ..reply
+        })
     }
 
     async fn usable(&self, user: &User, name: &str) -> Result<Bot> {
@@ -141,5 +146,6 @@ fn describe(bot: &Bot, message: BotMessageDetail) -> AgentReply {
         approval_page: None,
         approvals: Vec::new(),
         progress: None,
+        experts: Vec::new(),
     }
 }

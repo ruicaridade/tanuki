@@ -2,10 +2,13 @@ use std::io;
 
 use thiserror::Error;
 
+use crate::protocol::Failure;
+
 const RESOURCE_NOT_FOUND: i32 = -32002;
 const METHOD_NOT_FOUND: i32 = -32601;
 const INVALID_PARAMS: i32 = -32602;
 const INTERNAL_ERROR: i32 = -32603;
+const REQUEST_CANCELLED: i32 = -32800;
 
 pub type Result<T, E = AdapterError> = std::result::Result<T, E>;
 
@@ -39,8 +42,8 @@ pub enum AdapterError {
     UnknownOption(String),
     #[error("the bots only take text")]
     Unsupported,
-    #[error("the approval is still waiting, because nobody answered it here")]
-    Undecided,
+    #[error("the message was dropped before the bot got it")]
+    Dropped,
     #[error("the message is empty")]
     EmptyMessage,
     #[error("the folder for sessions can't be used: {0}")]
@@ -62,10 +65,15 @@ impl AdapterError {
         matches!(self, Self::Unreachable)
     }
 
-    pub fn code(&self) -> i32 {
+    pub fn failure(&self) -> Failure {
+        Failure { code: self.code(), message: self.to_string() }
+    }
+
+    fn code(&self) -> i32 {
         match self {
             Self::UnknownMethod(_) => METHOD_NOT_FOUND,
             Self::UnknownSession(_) => RESOURCE_NOT_FOUND,
+            Self::Dropped => REQUEST_CANCELLED,
             Self::Malformed(_)
             | Self::UnknownBot(_)
             | Self::UnknownOption(_)

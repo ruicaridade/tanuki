@@ -6,6 +6,6 @@ mod user;
 
 pub use bot::Bot;
 pub use connection::{BotConnection, Connection};
-pub use control::BotControl;
+pub use control::{BotControl, ExpertTask};
 pub use subscription::Subscription;
 pub use user::User;
