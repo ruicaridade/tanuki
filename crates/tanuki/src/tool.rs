@@ -33,6 +33,7 @@ pub enum ToolScope {
     Origin,
     Connected,
     Reply,
+    Task,
 }
 
 #[derive(Debug, thiserror::Error, Failure)]
@@ -76,6 +77,7 @@ impl ToolSpec {
             ToolScope::Origin => context.origin_plugin.as_deref() == Some(plugin),
             ToolScope::Connected => context.connected.contains(plugin),
             ToolScope::Reply => context.replies(),
+            ToolScope::Task => context.works_on_task(),
         };
 
         in_scope && (!self.requires_workspace || context.workspace.is_some())
@@ -189,6 +191,11 @@ impl ToolContext {
     pub fn replies(&self) -> bool {
         let request = self.events.cause().and_then(|cause| cause.on::<BotTurnRequested>());
         request.is_some_and(|request| request.turn.delivery == TurnDelivery::Origin)
+    }
+
+    pub fn works_on_task(&self) -> bool {
+        let request = self.events.cause().and_then(|cause| cause.on::<BotTurnRequested>());
+        request.is_some_and(|request| request.turn.task_id.is_some())
     }
 
     pub fn speaker_user_id(&self) -> Option<Uuid> {

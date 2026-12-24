@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use tanuki::models::TeamTask;
 use tanuki::prelude::*;
-use tanuki::protocol::ActivityEntry;
+use tanuki::protocol::{ActivityEntry, TurnActivity};
 use tanuki::schema::bot::{BotMessageStatus, BotMessageText, BotSessionId};
 use tanuki::schema::control::{TaskStatus, WaitingApproval};
 use tanuki::text;
@@ -122,7 +122,7 @@ impl From<TeamTask> for AgentTeamTask {
             status: task.status,
             awaiting_approval: task.awaiting_approval,
             result: task.result,
-            progress: task.activity.map(|activity| activity.0.entries).unwrap_or_default(),
+            progress: TurnActivity::joined(task.activities.into_iter().map(|activity| activity.0)).entries,
         }
     }
 }

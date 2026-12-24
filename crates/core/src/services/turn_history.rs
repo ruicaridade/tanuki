@@ -4,7 +4,7 @@ use tanuki::Result;
 use tanuki::event::{Event, EventSink, Occurrence, On};
 use tanuki::events::{BotTurnCompleted, BotTurnRequested, TURN_OUTCOMES, TurnOutcome};
 use tanuki::models::TeamTask;
-use tanuki::protocol::{ActivityEntry, ToolStatus, TurnActivity};
+use tanuki::protocol::{ActivityEntry, TURN_ENTRIES, ToolStatus, TurnActivity};
 use tanuki::schema::control::TaskStatus;
 use tanuki::scope::Service;
 use tanuki::services::TurnHistory;
@@ -14,7 +14,6 @@ use crate::queries::event as queries;
 use crate::queries::event::{EventRecord, PendingTurns};
 use crate::queries::{activity, task as tasks};
 
-const TURN_ENTRIES: u32 = 1_000_000;
 const TASKS: &str = "tasks";
 const HAND_OFF: &str = "hand_off";
 
@@ -66,7 +65,7 @@ fn hand_off(task: &TeamTask, id: u32) -> ActivityEntry {
         tool: HAND_OFF.to_owned(),
         detail: Some(if waiting { format!("{name} (needs approval)") } else { name.clone() }),
         status: match task.status {
-            TaskStatus::Queued | TaskStatus::Running => ToolStatus::Running,
+            TaskStatus::Queued | TaskStatus::Running | TaskStatus::Waiting => ToolStatus::Running,
             TaskStatus::Completed => ToolStatus::Done,
             TaskStatus::Failed | TaskStatus::Skipped | TaskStatus::Stopped => ToolStatus::Failed,
         },

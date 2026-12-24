@@ -25,12 +25,14 @@ use crate::prompts::PROMPTS;
 use crate::queries::session as sessions;
 use crate::queries::session::SessionContext;
 use crate::services::bot_skill::BotSkillService;
+use crate::services::task::TaskService;
 use crate::services::team::TeamService;
 use crate::tools::TurnTools;
 use crate::turns;
 
 const DELEGATE_TASKS: &str = "delegate_tasks";
 const OPEN_TEAM: &str = "open_team";
+const ASK_TEAMMATE: &str = "ask_teammate";
 const HUMANIZER: &str = "humanizer";
 const ISOLATED_REQUESTS: NonZeroU32 = NonZeroU32::MIN;
 
@@ -73,6 +75,7 @@ pub struct BotTurnService {
     connections: Dep<dyn ConnectionResolver>,
     skills: Dep<BotSkillService>,
     teams: Dep<TeamService>,
+    tasks: Dep<TaskService>,
 }
 
 impl BotTurnService {
@@ -104,6 +107,10 @@ impl BotTurnService {
         let answered = async {
             if toolbox.find(DELEGATE_TASKS).is_some() && toolbox.find(OPEN_TEAM).is_some() {
                 opened.instructions.extend(self.teams.introduce(context).await?);
+            }
+
+            if toolbox.find(ASK_TEAMMATE).is_some() {
+                opened.instructions.extend(self.tasks.introduce_teammates(context).await?);
             }
 
             let turn = HarnessTurn {

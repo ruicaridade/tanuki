@@ -8,6 +8,8 @@ const TOTAL: usize = 64 * 1024;
 const NAME: usize = 100;
 const DETAIL: usize = 160;
 
+pub const TURN_ENTRIES: u32 = 1_000_000;
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct TurnActivity {
@@ -47,6 +49,14 @@ impl TurnActivity {
             .collect();
         entries.reverse();
         Self { entries }
+    }
+
+    pub fn joined(turns: impl IntoIterator<Item = Self>) -> Self {
+        let entries = turns
+            .into_iter()
+            .zip((0..).step_by(TURN_ENTRIES as usize))
+            .flat_map(|(turn, first)| turn.entries.into_iter().map(move |entry| entry.shifted(first)));
+        Self { entries: entries.collect() }
     }
 }
 

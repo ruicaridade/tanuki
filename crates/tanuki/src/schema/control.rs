@@ -132,6 +132,7 @@ pub struct WaitingApproval {
 pub enum TaskStatus {
     Queued,
     Running,
+    Waiting,
     Completed,
     Failed,
     Skipped,

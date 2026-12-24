@@ -6,6 +6,7 @@ mod subscription;
 mod task;
 mod team;
 mod team_builder;
+mod teammate;
 mod turn;
 
 use std::sync::Arc;
@@ -29,6 +30,7 @@ use subscription::SubscriptionTool;
 use task::TaskTool;
 use team::TeamTool;
 pub use team_builder::TeamBuilderTool;
+use teammate::TeammateTool;
 pub use turn::{OpenedPlugins, TurnTools};
 
 pub async fn core(scope: &Scope, bot: &Bot) -> Result<Vec<Arc<dyn Toolset>>> {
@@ -42,8 +44,14 @@ pub async fn core(scope: &Scope, bot: &Bot) -> Result<Vec<Arc<dyn Toolset>>> {
         scope.get::<TeamBuilderTool>().await?.into_inner(),
     ];
 
-    if scope.get::<TeamService>().await?.has_leader(bot).await? {
+    let teams = scope.get::<TeamService>().await?;
+
+    if teams.has_leader(bot).await? {
         toolsets.push(scope.get::<TeamTool>().await?.into_inner());
+    }
+
+    if teams.has_member(bot).await? {
+        toolsets.push(scope.get::<TeammateTool>().await?.into_inner());
     }
 
     Ok(toolsets)

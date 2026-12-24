@@ -67,6 +67,12 @@ pub async fn exists_led_team(db: &Db, leader_id: Uuid) -> Result<bool> {
     Ok(query.fetch_one(db).await?)
 }
 
+pub async fn exists_member(db: &Db, bot_id: Uuid) -> Result<bool> {
+    let query =
+        query_scalar!(r#"SELECT EXISTS (SELECT 1 FROM team_members WHERE bot_id = $1) AS "exists!""#, bot_id);
+    Ok(query.fetch_one(db).await?)
+}
+
 pub async fn create_team(db: &Db, team: &Team) -> Result {
     let query = query!(
         "INSERT INTO teams (id, name, purpose, leader_id) VALUES ($1, $2, $3, $4)",

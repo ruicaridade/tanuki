@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE questions AS (\n            SELECT batch.* FROM bot_task_batches AS batch\n            WHERE batch.parent_task_id = $1 AND batch.finished_at IS NULL\n            UNION\n            SELECT batch.* FROM questions\n            JOIN bot_tasks ON bot_tasks.batch_id = questions.id\n            JOIN bot_task_batches AS batch ON batch.parent_task_id = bot_tasks.id AND batch.finished_at IS NULL\n        )\n        SELECT id AS \"id!\", bot_id AS \"bot_id!\", request_id AS \"request_id!\",\n            origin_event_id AS \"origin_event_id!\", conversation_key AS \"conversation_key!\",\n            participants AS \"participants!: _\", round AS \"round!\", team_id, parent_task_id\n        FROM questions ORDER BY id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "bot_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "request_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "origin_event_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "conversation_key!",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "participants!: _",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "round!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "team_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "parent_task_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f24c297eea83892e8cf3aeec6b691c7687d64ff89436e8f89d5e9ce41daf5460"
+}

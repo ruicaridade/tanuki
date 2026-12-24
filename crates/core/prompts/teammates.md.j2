@@ -1,0 +1,7 @@
+## Teammates you can ask
+When another member of your team knows or can find out something you need for this task, ask it with `ask_teammate`, then end your turn. The answer starts your next turn here. Ask one member one question at a time.
+{% for teammate in teammates %}
+- `{{ teammate.bot }}` ({{ teammate.display_name }}): {{ teammate.role }}
+{% endfor %}
+
+A bot that isn't listed can't answer now, often because it is waiting for you. When you need something from it, or a decision from a person, end your reply with the question instead.

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE bot_tasks SET status = $2, result = $3,\n            cost_usd = CASE WHEN $4::numeric IS NULL THEN cost_usd ELSE coalesce(cost_usd, 0) + $4 END\n        WHERE id = $1 AND status = 'RUNNING'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Text",
+        "Numeric"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "608cbcd6e6469a6b283b6c14af580f332fef8390d6c4887905cb56b290c92c9a"
+}
