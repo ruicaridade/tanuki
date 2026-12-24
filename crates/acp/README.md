@@ -19,7 +19,7 @@ In T3 Code, open **Settings → Providers → Add provider → Show more → Loc
 
 ## Approvals
 
-When a bot needs an approval, the app shows its own permission prompt with the tool and its arguments. A mode that approves everything, such as full access in T3 Code, approves these too. With a token that can't answer approvals, the thread links to the dashboard instead.
+When a bot needs an approval, the app shows its own permission prompt with the bot, the tool and its arguments. The bot can be one that yours [handed work to](../core/README.md#hand-work-to-other-bots). A mode that approves everything, such as full access in T3 Code, approves these too. With a token that can't answer approvals, the thread links to the dashboard instead.
 
 ## Limits
 

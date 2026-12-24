@@ -50,22 +50,3 @@ pub async fn delete_token(db: &Db, user_id: Uuid, token_id: Uuid) -> Result<bool
     let query = query!("DELETE FROM agent_access_tokens WHERE id = $1 AND user_id = $2", token_id, user_id);
     Ok(query.execute(db).await?.rows_affected() > 0)
 }
-
-pub async fn find_waiting_request(
-    db: &Db,
-    bot_id: Uuid,
-    message_id: Uuid,
-    now: DateTime<Utc>,
-) -> Result<Option<Uuid>> {
-    let query = query_scalar!(
-        "SELECT events.id FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id
-        WHERE events.type = $2 AND events.correlation_id = $1 AND events.payload ->> 'bot_id' = $4
-            AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > $3
-        LIMIT 1",
-        message_id,
-        BotTurnRequested::NAME,
-        now,
-        bot_id.to_string()
-    );
-    Ok(query.fetch_optional(db).await?)
-}

@@ -2,10 +2,10 @@ use std::collections::HashMap;
 
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
-use tanuki::schema::control::{ApprovalDetail, ControlUpdate, TaskLimits};
+use tanuki::schema::control::{ApprovalDetail, ControlUpdate, TaskLimits, WaitingApproval};
 use tanuki::schema::permission::{Decision, PermissionDetail, PermissionUpdate, PluginGrant};
 use tanuki::schema::validate;
-use tanuki::services::{Access, Approvals};
+use tanuki::services::{Access, Approvals, Bots};
 use tanuki::tool::CORE;
 
 use crate::models::Approval;
@@ -34,6 +34,7 @@ pub struct ControlService {
     scope: Scope,
     events: EventSink,
     access: Dep<dyn Access>,
+    bots: Dep<dyn Bots>,
     context: Dep<Context>,
 }
 
@@ -41,6 +42,26 @@ pub struct ControlService {
 impl Approvals for ControlService {
     async fn list_pending(&self, bot: &Bot, user: &User) -> Result<Vec<ApprovalDetail>> {
         Ok(self.list_approvals(bot, user).await?.into_iter().map(Approval::detail).collect())
+    }
+
+    async fn list_waiting(&self, origin_event_id: Uuid, user: &User) -> Result<Vec<WaitingApproval>> {
+        let mut waiting = Vec::new();
+
+        for pending in queries::list_waiting_approvals(&self.db, origin_event_id, utc_now()).await? {
+            let Some(bot) = self.bots.find(pending.bot_id).await? else {
+                continue;
+            };
+            let decides = self.may_decide(&bot, user, &pending).await?;
+
+            waiting.push(WaitingApproval {
+                bot: bot.name,
+                bot_display_name: bot.display_name,
+                request_id: pending.request_id,
+                approval: decides.then(|| pending.detail()),
+            });
+        }
+
+        Ok(waiting)
     }
 
     async fn decide(
@@ -161,6 +182,14 @@ impl ControlService {
         self.save(bot, user, &policy).await
     }
 
+    async fn may_decide(&self, bot: &Bot, user: &User, approval: &Approval) -> Result<bool> {
+        Ok(match self.access.level(bot, Some(user.id)).await? {
+            Some(BotAccessLevel::Owner) => true,
+            Some(_) => approval.may_be_confirmed_by(user.id),
+            None => false,
+        })
+    }
+
     pub async fn list_approvals(&self, bot: &Bot, user: &User) -> Result<Vec<Approval>> {
         let mut pending = queries::list_pending_approvals(&self.db, bot.id, utc_now()).await?;
 
@@ -182,10 +211,10 @@ impl ControlService {
             return Err(ControlError::Approval.into());
         }
 
-        self.settle(bot, user, approval_id, approved).await
+        self.settle(bot.id, user, approval_id, approved).await
     }
 
-    pub async fn stop_turn(&self, bot: &Bot, user: Option<&User>, request: &On<BotTurnRequested>) -> Result {
+    pub async fn stop_turn(&self, user: Option<&User>, request: &On<BotTurnRequested>) -> Result {
         records::find_event_for_update(&self.db, request.id()).await?;
 
         if self.events.exists_caused(request.id(), &TURN_OUTCOMES).await? {
@@ -196,29 +225,29 @@ impl ControlService {
         self.events.emit(stopped.caused_by(request.envelope())).await?;
 
         match user {
-            Some(user) => self.refuse_waiting(bot, user, request.id()).await,
+            Some(user) => self.refuse_waiting(request.turn.bot_id, user, request.id()).await,
             None => Ok(()),
         }
     }
 
-    async fn refuse_waiting(&self, bot: &Bot, user: &User, request_id: Uuid) -> Result {
-        for pending in queries::list_pending_approvals(&self.db, bot.id, utc_now()).await? {
+    async fn refuse_waiting(&self, bot_id: Uuid, user: &User, request_id: Uuid) -> Result {
+        for pending in queries::list_pending_approvals(&self.db, bot_id, utc_now()).await? {
             if pending.request_id == request_id {
-                self.settle(bot, user, pending.id, false).await?;
+                self.settle(bot_id, user, pending.id, false).await?;
             }
         }
 
         Ok(())
     }
 
-    async fn settle(&self, bot: &Bot, user: &User, approval_id: Uuid, approved: bool) -> Result<Approval> {
+    async fn settle(&self, bot_id: Uuid, user: &User, approval_id: Uuid, approved: bool) -> Result<Approval> {
         let decided =
-            queries::update_pending_approval(&self.db, bot.id, approval_id, user.id, approved, utc_now())
+            queries::update_pending_approval(&self.db, bot_id, approval_id, user.id, approved, utc_now())
                 .await?
                 .ok_or(ControlError::Approval)?;
 
         let event = ApprovalDecided {
-            bot_id: bot.id,
+            bot_id,
             approval_id,
             user_id: user.id,
             approved,
@@ -241,7 +270,7 @@ impl ControlService {
 
         for pending in queries::list_pending_approvals(&self.db, bot.id, utc_now()).await? {
             if refuses(policy, &pending.tool) {
-                self.settle(bot, user, pending.id, false).await?;
+                self.settle(bot.id, user, pending.id, false).await?;
             }
         }
 

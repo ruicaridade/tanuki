@@ -44,8 +44,11 @@ impl TurnInputService {
         bot: &Bot,
     ) -> Result<Option<TurnInput>> {
         if let Some(task) = origin.on::<BotTaskRequested>() {
-            let context = self.tasks.introduce(bot.id).await?;
-            return Ok(Some(TurnInput { steerable: false, ..TurnInput::new(context, task.text.clone()) }));
+            let context = self.tasks.introduce(bot, task.task_id).await?;
+            return Ok(context.map(|context| TurnInput {
+                steerable: false,
+                ..TurnInput::new(context, task.text.clone())
+            }));
         }
 
         if let Some(message) = origin.on::<ApiMessageReceived>() {

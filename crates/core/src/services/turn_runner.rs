@@ -68,10 +68,10 @@ impl TurnRunner {
         };
 
         let limit = match request.turn.task_id {
-            Some(_) => Some(ToolLimit::Task { changes: self.tasks.may_change_things(bot.id).await? }),
+            Some(task_id) => Some(self.tasks.limit(&bot, task_id).await?),
             None => None,
         };
-        let bot = Arc::new(if limit.is_some() { alone(bot) } else { bot });
+        let bot = Arc::new(if matches!(limit, Some(ToolLimit::Task { .. })) { alone(bot) } else { bot });
         let tools = self.open_context(request, &origin, bot.clone()).await?;
         let control = Arc::new(TurnControl::new(self.events.clone(), request, self.context.clone()));
         let turn = TurnRequest {

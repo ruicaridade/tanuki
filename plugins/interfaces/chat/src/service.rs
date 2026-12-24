@@ -1,7 +1,7 @@
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
 use tanuki::schema::bot::{BotMessageCreate, BotMessageStatus};
-use tanuki::services::{Access, BotConversation, Bots, TurnHistory};
+use tanuki::services::{Access, Approvals, BotConversation, Bots, TurnHistory};
 
 use crate::errors::ThreadError;
 use crate::models::ChatThread;
@@ -19,6 +19,7 @@ pub struct ChatService {
     access: Dep<dyn Access>,
     conversation: Dep<dyn BotConversation>,
     history: Dep<dyn TurnHistory>,
+    approvals: Dep<dyn Approvals>,
 }
 
 impl ChatService {
@@ -49,7 +50,12 @@ impl ChatService {
             messages.push(message.list_item(activity.filter(|activity| !activity.entries.is_empty())));
         }
 
-        Ok(ThreadDetail { thread: thread.list_item(), messages })
+        let approvals = if thread.awaiting_approval {
+            self.approvals.list_waiting(thread.last_message_id, user).await?
+        } else {
+            Vec::new()
+        };
+        Ok(ThreadDetail { thread: thread.list_item(), messages, approvals })
     }
 
     pub async fn send(&self, user: &User, bot: &Bot, message: ChatMessageCreate) -> Result<ChatThread> {

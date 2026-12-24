@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT expert_id FROM bot_experts WHERE bot_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "expert_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_experts",
+            "name": "expert_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "443a5f9fc909b54a35494995f9ca2687565fb17d77cf8e42109d796fbd4a7acc"
+}

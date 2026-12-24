@@ -17,7 +17,7 @@ use crate::schema::connection::{
     BotConnectionDetail, BotConnectionUpdate, BotConnectionVersion, ConnectionCreate, ConnectionDetail,
     ConnectionListItem, ConnectionPatch, ConnectionTypeListItem, UnsealedConnection,
 };
-use crate::schema::control::ApprovalDetail;
+use crate::schema::control::{ApprovalDetail, WaitingApproval};
 use crate::schema::conversation::Conversation;
 use crate::schema::identity::{UserDetail, VerifiedIdentity};
 use crate::schema::permission::ToolPermission;
@@ -216,6 +216,8 @@ pub trait BotConversation: Send + Sync {
 #[async_trait]
 pub trait Approvals: Send + Sync {
     async fn list_pending(&self, bot: &Bot, user: &User) -> Result<Vec<ApprovalDetail>>;
+
+    async fn list_waiting(&self, origin_event_id: Uuid, user: &User) -> Result<Vec<WaitingApproval>>;
 
     async fn decide(
         &self,

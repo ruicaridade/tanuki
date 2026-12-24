@@ -13,6 +13,7 @@ import { DirectoryBack } from '@/ui/Directory'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/ui/Notice'
 import { Portrait } from '@/ui/Portrait'
+import { Approvals } from './Approvals'
 import { Exchange } from './Exchange'
 import { pageSize, threadKeys, threadPath, ThreadStatus, type Thread, type History } from './threads'
 
@@ -44,6 +45,7 @@ export const Conversation = ({ bot, workspace, threadId, draft, onDraft, onOpenI
     staleTime: 0,
   })
   const thread = history.data?.pages[0]?.thread
+  const approvals = history.data?.pages[0]?.approvals ?? []
   const latest = history.data?.pages[0]?.messages[0]
   const waiting = thread?.status === ThreadStatus.Working
   const messages = history.data?.pages.flatMap((page) => page.messages).reverse() ?? []
@@ -273,6 +275,12 @@ export const Conversation = ({ bot, workspace, threadId, draft, onDraft, onOpenI
                 awaitingApproval={thread?.awaiting_approval && message.id === latest?.id}
               />
             ))}
+            {!!approvals.length && (
+              <Approvals
+                approvals={approvals}
+                onSettled={() => void client.invalidateQueries({ queryKey })}
+              />
+            )}
             {send.isPending && <UserMessage>{send.variables.text}</UserMessage>}
           </div>
         )}

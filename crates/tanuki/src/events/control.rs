@@ -18,6 +18,13 @@ pub struct TaskLimitsUpdated {
     pub limits: TaskLimits,
 }
 
+#[event("bot.experts.updated", is(BotEvent))]
+pub struct BotExpertsUpdated {
+    pub bot_id: Uuid,
+    pub user_id: Uuid,
+    pub expert_ids: Vec<Uuid>,
+}
+
 #[event("bot.operation.blocked", is(BotEvent))]
 pub struct OperationBlocked {
     pub bot_id: Uuid,

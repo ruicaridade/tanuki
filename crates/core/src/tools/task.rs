@@ -1,13 +1,17 @@
 use tanuki::prelude::*;
 
 use crate::queries::user as users;
-use crate::services::task::{TaskBatchDetail, TaskService, TaskText};
+use crate::services::task::{RunningTask, TaskBatchDetail, TaskDraft, TaskService};
 
 #[schema]
 pub struct TaskBatchCreate {
-    #[garde(length(min = 1, max = 200))]
-    #[schemars(description = "One text per task, with everything it needs to know")]
-    pub tasks: Vec<TaskText>,
+    #[garde(length(min = 1, max = 200), dive)]
+    pub tasks: Vec<TaskDraft>,
+}
+
+#[schema]
+pub struct RunningTasks {
+    pub tasks: Vec<RunningTask>,
 }
 
 #[schema]
@@ -23,16 +27,32 @@ pub struct TaskTool {
 #[tools(external_write = false)]
 impl TaskTool {
     #[tool(
-        "Split a large job into tasks that copies of you work on at the same time, such as reading many \
-        files or researching many companies. Each task starts fresh: it doesn't see this conversation, so \
-        put all context, links and the form of the answer in its text. Tasks usually can look things up \
-        but not change anything, so make changes yourself once the results are back. After calling this, \
-        end your turn. The results start your next turn here. Do small jobs yourself: every task costs \
-        as much as a turn.",
+        "Hand out tasks that run at the same time. Name a bot to hand a task to one of the bots listed in \
+        your instructions. Without a name, a copy of you does it, which suits a large job that splits up, \
+        such as reading many files or researching many companies. No task sees this conversation, so put \
+        all context, links and the form of the answer in its text. Copies start fresh and usually can look \
+        things up but not change anything, so make those changes yourself once the results are back. \
+        After calling this, end your turn. The results of the tasks in one call start your next turn here \
+        together, so use a separate call for work that shouldn't wait for the rest. Do small jobs \
+        yourself: every task costs as much as a turn.",
         scope = Reply
     )]
     async fn start_tasks(&self, context: &ToolContext, batch: TaskBatchCreate) -> Result<TaskBatchDetail> {
         self.tasks.hand_out(context, &batch.tasks).await
+    }
+
+    #[tool(
+        "See which tasks you handed out in this conversation are still queued or running, and which of \
+        their group have ended.",
+        scope = Reply
+    )]
+    async fn list_tasks(&self, context: &ToolContext) -> Result<RunningTasks> {
+        let request = context.events.cause().and_then(|cause| cause.on::<BotTurnRequested>());
+        let tasks = match request {
+            Some(request) => self.tasks.list_running(&context.bot, &request.turn.conversation_key).await?,
+            None => Vec::new(),
+        };
+        Ok(RunningTasks { tasks })
     }
 
     #[tool(

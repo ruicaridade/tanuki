@@ -37,6 +37,7 @@ static CALLS: LazyLock<Counter<u64>> = LazyLock::new(|| {
 pub enum ToolLimit {
     Named { tools: BTreeSet<String>, level: BotAccessLevel },
     Task { changes: bool },
+    Expert,
 }
 
 pub struct ToolOffer {
@@ -125,7 +126,7 @@ impl Toolbox {
     }
 
     pub async fn require_access(&self, level: BotAccessLevel) -> Result {
-        if level == BotAccessLevel::Use {
+        if level == BotAccessLevel::Use && !matches!(self.limit, Some(ToolLimit::Expert)) {
             return Ok(());
         }
 
@@ -347,6 +348,7 @@ impl ToolLimit {
             Self::Task { changes: false } => {
                 plugin.is_some() && permission.read_only && decision == Decision::Allow
             }
+            Self::Expert => decision != Decision::Deny,
         }
     }
 }

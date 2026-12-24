@@ -84,6 +84,8 @@ pub enum ToolStatus {
 #[derive(Clone, Deserialize)]
 pub struct PendingApproval {
     pub approval_id: Uuid,
+    #[serde(default)]
+    pub bot_display_name: Option<String>,
     pub tool: String,
     pub arguments: String,
 }

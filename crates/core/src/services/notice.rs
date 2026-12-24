@@ -11,7 +11,7 @@ use tanuki::scope::{Dep, Service};
 use tanuki::services::Notices;
 use uuid::Uuid;
 
-use crate::queries::subscription as subscriptions;
+use crate::queries::{subscription as subscriptions, task as tasks};
 
 const INSTRUCTION_LENGTH: usize = 80;
 const ELLIPSIS: char = '…';
@@ -61,6 +61,21 @@ impl NoticeService {
         }
 
         Ok(())
+    }
+
+    pub async fn is_errand(&self, about: &Occurrence) -> Result<bool> {
+        let request = match about.envelope.causation_id {
+            Some(cause) => self.events.get_as::<BotTurnRequested>(cause).await?,
+            None => None,
+        };
+        let Some((bot_id, task_id)) =
+            request.and_then(|request| Some((request.turn.bot_id, request.turn.task_id?)))
+        else {
+            return Ok(false);
+        };
+
+        let batch = tasks::find_task_batch(self.events.db(), task_id).await?;
+        Ok(batch.is_some_and(|batch| batch.bot_id != bot_id))
     }
 
     async fn tell(&self, audience: Option<Audience>, text: &str, topic: &str) -> Result {

@@ -295,7 +295,7 @@ Tanuki's own tools, such as the ones `geppetto` builds bots with, are listed und
 
 ### Marking a tool that only reads
 
-Add `read_only` to a tool that changes nothing, in Tanuki or outside, on its method or for all tools of a `#[tools]` block. For an upstream tool call `ToolPermission::read_only()`, and in `TANUKI_MCP_SERVERS` set `"read_only": true`. The [parallel tasks](../crates/core/README.md#parallel-tasks) of a bot can use only these tools unless its owner lets tasks change things. `external_write = false` says less: such a tool may still change rows in Tanuki.
+Add `read_only` to a tool that changes nothing, in Tanuki or outside, on its method or for all tools of a `#[tools]` block. For an upstream tool call `ToolPermission::read_only()`, and in `TANUKI_MCP_SERVERS` set `"read_only": true`. The [parallel tasks](../crates/core/README.md#parallel-tasks) that a bot hands to copies of itself can use only these tools unless its owner lets copies change things. `external_write = false` says less: such a tool may still change rows in Tanuki.
 
 ### Confirming a tool
 
