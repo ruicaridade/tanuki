@@ -17,6 +17,16 @@ spec:
       labels:
         {{- include "tanuki.commonLabels" . | nindent 8 }}
         {{- include "tanuki.selectorLabels" . | nindent 8 }}
+      {{- $runtimes := include "tanuki.runtimes" . }}
+      {{- if or .Values.signIn.enabled (fromJsonArray $runtimes) }}
+      annotations:
+        {{- if fromJsonArray $runtimes }}
+        checksum/workers: {{ sha256sum $runtimes }}
+        {{- end }}
+        {{- if .Values.signIn.enabled }}
+        checksum/sign-in: {{ list (include "tanuki.signIn.issuer" .) (include "tanuki.signIn.emails" .) .Values.signIn.callbackPaths | toJson | sha256sum }}
+        {{- end }}
+      {{- end }}
     spec:
       serviceAccountName: {{ include "tanuki.serviceAccountName" . }}
       automountServiceAccountToken: false
@@ -99,12 +109,42 @@ spec:
           {{- include "tanuki.workerContainer" (dict "root" $ "worker" $worker) | nindent 10 }}
         {{- end }}
         {{- end }}
+        {{- if .Values.signIn.enabled }}
+        - name: sign-in
+          image: {{ include "tanuki.imageReference" .Values.signIn.image }}
+          command: [dex, serve, /etc/dex/config.yaml]
+          ports:
+            - name: sign-in
+              containerPort: {{ .Values.signIn.port }}
+          readinessProbe:
+            httpGet:
+              path: /sign-in/healthz
+              port: sign-in
+            periodSeconds: 5
+            timeoutSeconds: 2
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.signIn.resources | nindent 12 }}
+          volumeMounts:
+            - name: sign-in
+              mountPath: /etc/dex
+              readOnly: true
+        {{- end }}
         {{- with .Values.extraContainers }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if .Values.signIn.enabled }}
+        - name: sign-in
+          secret:
+            secretName: {{ include "tanuki.signIn.secretName" . }}
+            items:
+              - key: config.yaml
+                path: config.yaml
+        {{- end }}
         {{- range $worker := .Values.workers }}
         {{- if and $worker.storage (not $worker.url) }}
         {{- include "tanuki.workerVolume" (dict "root" $ "worker" $worker) | nindent 8 }}

@@ -207,7 +207,7 @@ A deployment without a model provider can serve tools. Its new built-in bot need
 
 ## Development
 
-To run a release, [install the published chart](../../charts/tanuki/README.md#install). To try Tanuki from a checkout, install Docker, [k3d](https://k3d.io), `kubectl` and [Helm](https://helm.sh), and run `make develop`. It creates a cluster named `tanuki` with a kubeconfig of its own under `data/`, builds both images, installs the chart with a local sign-in and prints how to open it. Run it again after a change. Set `TANUKI_CLUSTER` for a second cluster, and pass Helm options to `scripts/develop`.
+To run a release, [install the published chart](../../charts/tanuki/README.md#install). To try Tanuki from a checkout, install Docker, [k3d](https://k3d.io), `kubectl` and [Helm](https://helm.sh), and run `make develop`. It creates a cluster named `tanuki` with a kubeconfig of its own under `data/`, builds both images, installs the chart with a local sign-in and prints how to open it and the password. Run it again after a change. Set `TANUKI_CLUSTER` for a second cluster, and pass Helm options to `scripts/develop`.
 
 To work on the code, also install Rust, Node.js 24, the PostgreSQL client `psql`, [prek](https://prek.j178.dev) and the sqlx command line:
 

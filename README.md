@@ -2,6 +2,22 @@
 
 Tanuki is a Rust framework for building AI bots that respond to messages, react to events and run scheduled workflows. Give each bot a role, connect the tools it can use and choose where its model runs.
 
+## Install
+
+On a Linux server with 2 processors, 4 GB of memory and 40 GB of disk, and a domain name that points to it:
+
+```sh
+curl -fsSL https://github.com/ruicaridade/tanuki/releases/latest/download/install | bash
+```
+
+It sets up k3s, a small Kubernetes, gets a certificate and tells you how to sign in. It shows what it will change and asks first. To try Tanuki on a laptop with Docker, add `-s -- --local`:
+
+```sh
+curl -fsSL https://github.com/ruicaridade/tanuki/releases/latest/download/install | bash -s -- --local
+```
+
+Run the same command again to upgrade. You can [check the script first](charts/tanuki/README.md#check-the-script-first), or [use Helm](charts/tanuki/README.md#install-with-helm) on a cluster you already have.
+
 ## How it works
 
 A message, a change in another service or a timer can start a workflow. **Core** records the event and checks which bots and workflows subscribed to it. A workflow can act directly or ask a bot to make a decision.

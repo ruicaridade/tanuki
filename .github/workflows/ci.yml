@@ -267,6 +267,10 @@ jobs:
       REGISTRY: ghcr.io/${{ github.repository_owner }}
       VERSION: ${{ needs.build.outputs.version }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
       - name: Check that anyone can install the chart and pull its images
         run: |
           if ! manifests=$(helm template tanuki "oci://$REGISTRY/charts/tanuki" --version "$VERSION"); then
@@ -291,7 +295,13 @@ jobs:
           path: release
           merge-multiple: true
 
-      - run: sha256sum -- *.tar.gz > SHA256SUMS
+      - name: Pin the installer to this release
+        run: |
+          sed "s/^release=\"\"$/release=$VERSION/" install > release/install
+          chmod 755 release/install
+          grep --quiet --line-regexp "release=$VERSION" release/install
+
+      - run: sha256sum -- *.tar.gz install > SHA256SUMS
         working-directory: release
 
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6

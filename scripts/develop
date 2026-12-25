@@ -40,27 +40,14 @@ build_image() {
   echo "${image#*:}"
 }
 
-create_tokens() {
-  local runtime
-
-  kubectl create namespace tanuki --dry-run=client --output yaml | kubectl apply --filename - > /dev/null
-
-  for runtime in claude codex; do
-    kubectl get secret "tanuki-$runtime" --namespace tanuki > /dev/null 2>&1 \
-      || kubectl create secret generic "tanuki-$runtime" --namespace tanuki \
-        --from-file=token=<(openssl rand -hex 32 | tr --delete '\n') > /dev/null
-  done
-}
-
 create_cluster
 echo "Building the images. The first time takes several minutes."
 tag=$(build_image tanuki tanuki)
 worker_tag=$(build_image worker tanuki-worker)
 computer_tag=$(build_image computer tanuki-computer)
-create_tokens
 
 helm upgrade --install tanuki charts/tanuki \
-  --namespace tanuki \
+  --namespace tanuki --create-namespace \
   --values scripts/development.yaml \
   --set-string "image.tag=$tag,workerImage.tag=$worker_tag,computers.image.tag=$computer_tag" \
   --wait --timeout 5m "$@"
@@ -68,7 +55,7 @@ helm upgrade --install tanuki charts/tanuki \
 cat << EOF
 
 Tanuki runs on http://localhost:7434/plugins/dashboard/
-Sign in as admin@example.com with the password "password".
+Sign in with $(kubectl get secret tanuki-sign-in --namespace tanuki --output go-template='{{.data.passwords | base64decode}}')
 Use the cluster with: export KUBECONFIG=$KUBECONFIG
 Delete it with: k3d cluster delete $cluster
 EOF

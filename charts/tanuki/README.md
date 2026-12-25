@@ -4,27 +4,213 @@ The chart runs Core, its PostgreSQL, any number of workers and the bots' [comput
 
 The health probes use their own `healthPort`, which no Service or policy opens, so a flood of connections can't get a healthy Core restarted.
 
-[Install](#install) · [Secrets](#secrets) · [Images](#images) · [Ingress](#ingress) · [Network policies](#network-policies) · [Exposing Tanuki to the internet](#exposing-tanuki-to-the-internet) · [Workers](#workers) · [Computers](#computers) · [Small machines](#small-machines) · [Moving from Docker](#moving-from-docker) · [Upgrading to bot computers](#upgrading-to-bot-computers) · [Upgrading to model providers](#upgrading-to-model-providers)
+[Install](#install) · [Upgrade](#upgrade) · [Back up and restore](#back-up-and-restore) · [Remove](#remove) · [Sign-in](#sign-in) · [Secrets](#secrets) · [Images](#images) · [Ingress](#ingress) · [Network policies](#network-policies) · [Exposing Tanuki to the internet](#exposing-tanuki-to-the-internet) · [Workers](#workers) · [Computers](#computers) · [Small machines](#small-machines) · [Moving from Docker](#moving-from-docker) · [Upgrading to bot computers](#upgrading-to-bot-computers) · [Upgrading to model providers](#upgrading-to-model-providers)
 
 ## Install
 
-Each [release](https://github.com/ruicaridade/tanuki/releases) publishes this chart and the images it runs, all under the release's version. Write your settings in `values.yaml` and install it with Helm 3.8 or later:
+[`install`](../../install) sets up everything on a machine that has no cluster. If you have one, [use Helm](#install-with-helm).
+
+### On a server
+
+You need Linux with systemd on x64 or ARM64, 2 processors, 4 GB of memory, 40 GB of disk, free ports 80 and 443, and a hostname whose DNS record of type A points to the server.
+
+```sh
+curl -fsSL https://github.com/ruicaridade/tanuki/releases/latest/download/install | bash
+```
+
+It asks for the administrator's email address and the hostname, lists what it will change, and waits for your answer. To run it unattended:
+
+```sh
+./install --email ada@example.com --address bots.example.com --yes
+```
+
+What it does:
+
+- **Installs k3s**, pinned to a version and a checksum. This is the only part that needs root. It writes `/etc/rancher/k3s/config.yaml.d/tanuki.yaml` and a drop-in for k3s's systemd unit.
+- **Keeps internal ports private.** The Kubernetes API and the kubelet listen on `10.255.255.1`, an address inside the machine that the internet can't route to. Another machine on the same network segment could, and would still need credentials. PostgreSQL and Core have no port on the machine at all. Only 80 and 443 are open, and they lead to k3s's Traefik, which publishes the dashboard and the sign-in. Anyone can reach these two, and the password is all that protects them. For more, put an identity-aware proxy in front, as the [checklist](#exposing-tanuki-to-the-internet) says.
+- **Gets a certificate** from Let's Encrypt and renews it. `--acme-server` names another authority. Port 80 only redirects to HTTPS.
+- **Closes the server to bots.** It finds the server's public addresses, on its interfaces and in DNS, and puts them in [`nodeAddresses`](#network). Behind a provider that translates addresses, the hostname tells it the public one.
+- **Creates a password** for the administrator, shows it once and keeps it only in a Kubernetes Secret.
+
+It stops without changing anything when the machine already has a cluster or something else uses a port it needs. Your kubeconfig is never changed. Use `sudo /usr/local/bin/k3s kubectl` to look at the cluster.
+
+A bot's computer on such a server is a hardened container that shares the server's kernel. That is weaker than gVisor and much weaker than a virtual machine: see [Isolation](#isolation) before you let people you don't trust write to your bots.
+
+### On a laptop
+
+With Docker on Linux or macOS, `./install --local` does the same in a k3d cluster named `tanuki-local`. It answers on `http://localhost:7434`, only to your own machine. Choose other ports with `--port` and `--sign-in-port`, and another name with `--name`.
+
+### Settings
+
+`./install --help` lists every option. Pass more [values](values.yaml) for the chart with `--values <file>`. They are kept, so give them once. Lists such as `plugins`, `workers` and `env` are replaced as a whole. To see what is set now, run `sudo ~/.tanuki/bin/helm get values tanuki --namespace tanuki --kubeconfig /etc/rancher/k3s/k3s.yaml`.
+
+To receive events from a service, list its plugin in `ingress.eventPlugins` and `plugins`.
+
+With a mirror, name it with `--registry registry.example/tanuki`. It has to hold `charts/tanuki`, `tanuki`, `tanuki-worker` and `tanuki-computer`. `--chart` takes the chart from elsewhere, such as a folder, and `--version` picks the release. `--registries` gives a new cluster a [`registries.yaml`](https://docs.k3s.io/installation/private-registry) with your mirrors and logins.
+
+`./install --context <name>` installs into a cluster from your kubeconfig, after you confirm. It leaves publishing the address to [you](#ingress).
+
+### Check the script first
+
+Each release holds `install`, its checksum in `SHA256SUMS`, and an attestation:
+
+```sh
+curl -fsSLO https://github.com/ruicaridade/tanuki/releases/latest/download/install
+curl -fsSL https://github.com/ruicaridade/tanuki/releases/latest/download/SHA256SUMS | grep ' install$' | sha256sum --check
+gh attestation verify install --repo ruicaridade/tanuki
+bash install
+```
+
+### Install with Helm
+
+Each [release](https://github.com/ruicaridade/tanuki/releases) publishes this chart and the images it runs, all under the release's version. These values give you a dashboard, a sign-in and two model providers:
+
+```yaml
+publicUrl: https://bots.example.com
+adminEmails: [ada@example.com]
+
+plugins:
+  - activity
+  - agent_access
+  - chat
+  - computers
+  - dashboard
+  - maintenance
+  - memory
+  - oidc
+  - outcomes
+  - schedules
+  - skill_packages
+  - workflows
+
+signIn:
+  enabled: true
+  callbackPaths: [/plugins/dashboard/]
+
+env:
+  - name: TANUKI_OIDC_ISSUER
+    value: $(TANUKI_SIGN_IN_ISSUER)
+  - name: TANUKI_OIDC_AUDIENCE
+    value: tanuki
+  - name: TANUKI_OIDC_BROWSER_CLIENT_ID
+    value: tanuki
+
+workers:
+  - name: claude
+    provider: claude_code
+    runtimeName: claude
+    turns: 4
+    storage:
+      size: 1Gi
+    env:
+      - name: TANUKI_CLAUDE_CODE_HOME
+        value: /data
+  - name: codex
+    provider: codex
+    turns: 4
+    storage:
+      size: 1Gi
+    env:
+      - name: TANUKI_CODEX_HOME
+        value: /data
+
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt
+  tls:
+    - hosts: [bots.example.com]
+      secretName: tanuki-tls
+  publicPaths:
+    - path: /plugins/dashboard
+      pathType: Prefix
+    - path: /plugins/oidc/browser
+      pathType: Exact
+```
+
+Change `ingress` to suit your controller. If your nodes have public addresses, list them in [`nodeAddresses`](#network). Then install with Helm 3.8 or later:
 
 ```sh
 helm upgrade --install tanuki oci://ghcr.io/ruicaridade/charts/tanuki --version <version> \
   --namespace tanuki --create-namespace --values values.yaml
 ```
 
-Run the same command with a newer version to upgrade. The chart in a checkout has no images of its own version, so set `image.tag` to a release or [build your own](#build-your-own-images) when you install from `charts/tanuki`.
+Helm prints how to read the password. The chart in a checkout has no images of its own version, so set `image.tag` to a release or [build your own](#build-your-own-images) when you install from `charts/tanuki`.
+
+## Upgrade
+
+Run the installer again. It gets the new images while Tanuki still runs, backs up the database, and then upgrades. When nothing would change, it does nothing. It refuses a release older than the one you run. It keeps your values, Secrets and disks, and leaves k3s at the version it installed. [Upgrade k3s](https://docs.k3s.io/upgrades/manual) yourself, one minor version at a time.
+
+Tanuki is offline while it restarts, and first finishes the turns that are running, for up to ten minutes.
+
+If the upgrade fails, the installer says so, shows the last log lines and prints the command that goes back to the backup. Until you run it, nothing of your data is lost.
+
+With Helm, back up the database and run `helm upgrade` with a newer version. Going back takes the database from before the upgrade as well, because an older release can't use a newer database.
+
+## Back up and restore
+
+An upgrade with the installer saves a folder under `~/.tanuki/backups` that holds the database, your values and the release it belongs to. Go back to it with:
+
+```sh
+./install --restore ~/.tanuki/backups/<folder>
+```
+
+This stops Tanuki, restores the database next to the current one, swaps the two and rolls the release back. What happened since the backup is set aside in the database `tanuki_replaced` until the next restore. Files on the bots' computers stay as they are.
+
+The installer never deletes backups. Remove old ones yourself, and copy recent ones to another machine.
+
+A backup doesn't hold the Secrets. Stored credentials in the database can only be opened with the secret key, so keep a copy of it apart from the backups, as in a password manager:
+
+```sh
+sudo /usr/local/bin/k3s kubectl get secret tanuki --namespace tanuki --output go-template='{{index .data "secret-key" | base64decode}}'
+```
+
+To move to a new server, create the namespace `tanuki` and in it a Secret with that key, [name it](#secrets) in `existingSecret`, install the version in the backup's `release` file, stop Core and load `database.dump` with `pg_restore`, as in [Moving from Docker](#moving-from-docker).
+
+## Remove
+
+This deletes Tanuki with its database and the files of all bots. On a server:
+
+```sh
+sudo /usr/local/bin/k3s-uninstall.sh
+sudo rm --recursive --force /etc/systemd/system/k3s.service.d
+sudo ip address delete 10.255.255.1/32 dev lo
+```
+
+On a laptop:
+
+```sh
+~/.tanuki/bin/k3d cluster delete tanuki-local
+```
+
+Then delete `~/.tanuki`, which also holds the backups.
+
+## Sign-in
+
+`signIn.enabled` runs a small OpenID Connect provider, [Dex](https://dexidp.io), in Core's pod. It creates a password for each address in `signIn.emails`, or in `adminEmails` when that is empty, and publishes `/sign-in` through the Ingress. Read the passwords with:
+
+```sh
+kubectl get secret tanuki-sign-in --namespace tanuki --output go-template='{{.data.passwords | base64decode}}'
+```
+
+- **Add someone** by adding their address and upgrading. Everyone keeps their password. Remove the address to take their access away. A token they already hold works for up to eight hours.
+- **Replace all passwords** by deleting the Secret, upgrading and restarting Core with `kubectl rollout restart deployment/tanuki --namespace tanuki`.
+- **Addresses.** `publicUrl` has to start with `https://`. Only `http://localhost` may do without, and then the provider listens on `signIn.port` of the same machine.
+- **For Core,** the chart sets `TANUKI_SIGN_IN_ISSUER`, which you pass on in `env`. The client and the audience are both `tanuki`. `signIn.callbackPaths` lists the pages that people return to.
+
+It fits a few people. For a company, leave it off and connect your own identity provider.
 
 ## Secrets
 
-The chart generates `TANUKI_SECRET_KEY` and the PostgreSQL password on the first install, and reads them back from the cluster on every upgrade. A renderer without cluster access, such as `helm template` in a GitOps pipeline, can't read them back and would generate new ones each time. Core could then no longer open its stored credentials or its database. Create the Secrets yourself and name them:
+The chart generates these Secrets on the first install and reads them back from the cluster on every upgrade: `TANUKI_SECRET_KEY`, the PostgreSQL password, the token of each worker without a `secretName`, and the passwords of the built-in sign-in. `helm uninstall` keeps them. A renderer without cluster access, such as `helm template` in a GitOps pipeline, can't read them back and would generate new ones each time. Core could then no longer open its stored credentials or its database. Create the Secrets yourself and name them:
 
 | Value | Keys the Secret needs |
 | --- | --- |
 | `existingSecret` | `secret-key`, a long random value |
 | `postgresql.existingSecret` | `password`, and `database-url` as `postgresql://<user>:<password>@<service>:5432/<database>`, where `<service>` is the PostgreSQL Service |
+| `workers[].secretName` | `token`, and register the token in [`TANUKI_RUNTIMES`](#workers) |
+| `signIn.existingSecret` | `config.yaml`, a Dex configuration whose issuer is `<publicUrl>/sign-in` and whose port is `signIn.port` |
 
 A Secret that the chart generated earlier has the right keys and survives the switch, so you can name that one.
 
@@ -141,13 +327,13 @@ The first rule is the EKS Pod Identity agent. The second stands for a private en
 
 An empty `to` in a rule opens every address.
 
-The rules for public addresses also open your own. List the public addresses of your nodes and the public ranges of your pods, IPv4 and IPv6, in `networkPolicy.workerEgressExcept`. Otherwise a worker can reach the Kubernetes API, the kubelet and SSH there, and your provider's firewall never sees traffic that stays on the machine:
+The rules for public addresses also open your own. List the public addresses of your nodes, IPv4 and IPv6, in `nodeAddresses`, and the public ranges of your pods in `networkPolicy.workerEgressExcept`. Otherwise a worker can reach the Kubernetes API, the kubelet and SSH there, and your provider's firewall never sees traffic that stays on the machine:
 
 ```yaml
 networkPolicy:
   workerEgressExcept:
-    - 203.0.113.7/32
-    - 2001:db8:1234::/64
+    - 198.51.100.0/24
+    - 2001:db8:5678::/64
 ```
 
 If workers use Core's public hostname and it points to such an address, add a rule for that address and port to `networkPolicy.workerEgress`. Workers that run beside Core, without a `url`, share its pod and its open outgoing traffic, so neither value applies to them.
@@ -175,13 +361,15 @@ Work through this list before a hostname becomes public. The examples use Cloudf
 ### Revoke access
 
 - **A person.** End their sessions at the identity provider and disable the account. A token they already hold works until it expires, so keep token lifetimes short. Remove their access to bots.
-- **A worker pool.** Replace its token in `TANUKI_RUNTIMES` and in the worker's Secret, then restart both.
+- **A worker pool.** Delete the Secret `<release>-workers`, upgrade with the same values and restart Core and the workers. This replaces all tokens that the chart created. For a token of your own, replace it in `TANUKI_RUNTIMES` and in the worker's Secret, then restart both.
 - **A direct MCP client.** Remove or replace its entry in `TANUKI_MCP_GRANTS` and restart Core.
 - **Stored credentials.** If the database or `TANUKI_SECRET_KEY` may have leaked, first replace the credentials at each connected service. Then change the key, restart Core and enter the new credentials. Core can't read anything sealed with the old key.
 
 ## Workers
 
-Register the [worker pools](../../plugins/harnesses/remote/README.md) in Core through `TANUKI_RUNTIMES`, taken from an existing Secret because it holds their tokens:
+List the workers under `workers`. The chart creates a token for each and registers them in Core as [worker pools](../../plugins/harnesses/remote/README.md), under the worker's `runtimeName` or else its `provider`.
+
+To manage the tokens yourself, give every worker a `secretName`, an existing Secret with a `token` key. Then register the pools through `TANUKI_RUNTIMES`, taken from a Secret as well because it holds the tokens:
 
 ```yaml
 env:
@@ -191,8 +379,6 @@ env:
         name: tanuki-runtimes
         key: runtimes
 ```
-
-Then list the workers under `workers`. Each needs an existing Secret with a `token` key that matches its pool.
 
 - **Without `url`** a worker runs as a container next to Core and reaches it over loopback. This is the least to run and to secure. It restarts together with Core.
 - **With `url`** it gets a Deployment of its own, with `replicas`, a service account, nodes and a network policy. `url` is Core's HTTPS address, on a path that supports long polling. Allow the worker to reach it through your ingress and [network policy](#network-policies).
@@ -207,13 +393,12 @@ workers:
     runtimeName: research
     replicas: 2
     url: https://core.example
-    secretName: assistants-worker
     models: ["my-model-id"]
 ```
 
 `provider` names the [model provider](../../crates/worker/README.md#model-providers). `models` can be left out when the provider lists its own, and takes [descriptions](../../crates/worker/README.md#models) as well as IDs.
 
-The worker's `name` labels the Kubernetes deployment. Set `runtimeName` to match the runtime's name in Core. For example, this worker accepts turns for `research:my-model-id`. When omitted, the worker uses the name of its provider. Give each separately named runtime its own token Secret.
+The worker's `name` labels the Kubernetes deployment. Set `runtimeName` to match the runtime's name in Core. For example, this worker accepts turns for `research:my-model-id`. When omitted, the worker uses the name of its provider.
 
 A provider that [keeps a login for each bot](../../crates/worker/README.md#providers-with-accounts) needs a disk. `storage` creates a volume, mounts it at `mountPath` and limits the worker to one replica. `helm uninstall` keeps the volume:
 
@@ -221,7 +406,6 @@ A provider that [keeps a login for each bot](../../crates/worker/README.md#provi
 workers:
   - name: claude
     provider: claude_code
-    secretName: claude-worker
     turns: 4
     storage:
       size: 1Gi
@@ -273,17 +457,18 @@ Your cluster's network plugin has to enforce network policies. Each computer che
 - **k3s** enforces them by default.
 - **EKS** doesn't until you turn it on. In Auto Mode, create the ConfigMap `amazon-vpc-cni` in `kube-system` with `enable-network-policy-controller: "true"`. With the managed add-on, set `enableNetworkPolicy` in its configuration.
 - **DNS outside the cluster's pods.** The policies allow DNS to pods in `kube-system`. EKS Auto Mode answers on each node instead, so set `computers.dnsAddresses` to the address of the cluster's DNS service, such as `172.20.0.10/32`. Do the same for a node-local cache.
-- **Your nodes' own public addresses, IPv4 and IPv6, go in `computers.egressExcept`**, and so do public ranges of your pods. The policies open all public addresses, and traffic from a computer to its own node never leaves the machine, so your provider's firewall doesn't stop it. A bot could reach the Kubernetes API on 6443, the kubelet on 10250, SSH and your ingress controller.
+- **Your nodes' own public addresses, IPv4 and IPv6, go in `nodeAddresses`.** Public ranges of your pods go in `computers.egressExcept`. The policies open all public addresses, and traffic from a computer to its own node never leaves the machine, so your provider's firewall doesn't stop it. A bot could reach the Kubernetes API on 6443, the kubelet on 10250, SSH and your ingress controller.
 
   ```yaml
-  computers:
-    egressExcept:
-      - 203.0.113.7/32
-      - 2001:db8:1234::/64
+  nodeAddresses:
+    - 203.0.113.7
+    - 2001:db8:1234::1
+    - 2001:db8:1234::/64
   ```
 
   A provider that gives a machine one IPv6 address usually routes the whole `/64` to it, so exclude all of it.
-- **The check covers the addresses Kubernetes knows for the node**, on ports 22, 443, 6443 and 10250. `kubectl get nodes --output wide` lists them. When a node is registered with a private address and has a public one as well, the check can't know that address. Add it to `computers.egressExcept` all the same, and to the check with `computers.blockedAddresses`, as in `203.0.113.7:10250`.
+- **The check covers these addresses and those that Kubernetes knows for the node**, on ports 22, 443, 6443 and 10250. A range in `nodeAddresses` is closed but not checked. Add other places to the check with `computers.blockedAddresses`, as in `192.0.2.4:5432`.
+- **Right after a pod starts,** the network plugin may need a few seconds to apply the policies. The computer runs nothing until its check finds every address closed.
 
 `computers.allowOpenNetwork` starts computers even when the check fails. A bot could then reach your private network.
 
@@ -304,37 +489,17 @@ Measured on a single k3s node with its defaults:
 | At rest: k3s, PostgreSQL, Core and three workers | 1.4 GiB |
 | With one computer that runs Chromium | 2.0 GiB |
 
-Use a machine with 2 processors, 4 GB of memory and 40 GB of disk, and these values:
+Use a machine with 2 processors, 4 GB of memory and 40 GB of disk. The chart's defaults fit it: two computers awake at once, with 1536 MiB each at most. Set `computers.awakeLimit: 1` when bots often use the browser at the same time.
 
-```yaml
-computers:
-  awakeLimit: 1
-  resources:
-    limits:
-      cpu: "2"
-      memory: 1536Mi
-```
-
-`awakeLimit: 2` fits too when bots rarely use the browser at the same time.
-
-k3s has everything the chart needs: Traefik for the Ingress, `local-path` for disks and network policies. Install it with secrets encrypted at rest:
+[The installer](#on-a-server) sets this up, with as many computers awake as the memory allows. To do it by hand, k3s has everything the chart needs: Traefik for the Ingress, `local-path` for disks and network policies. Install it with secrets encrypted at rest:
 
 ```sh
 curl -sfL https://get.k3s.io | sh -s - --secrets-encryption
 ```
 
+By default k3s opens the Kubernetes API on 6443 and the kubelet on 10250 on every address. Close both in your firewall, and set [`nodeAddresses`](#network) before any bot uses its computer.
+
 Without access to a registry, put the images in `/var/lib/rancher/k3s/agent/images` as archives from `docker save`, and set `image.pullPolicy: Never`. k3s loads them when it starts and never cleans them up. An image that you import by hand instead can disappear when the disk fills up, because no pod uses the computer's image while all computers sleep.
-
-A machine with a public address needs that address in `computers.egressExcept` before any bot can use its computer. List its IPv4 address and its IPv6 range, both shown by `ip address`:
-
-```yaml
-computers:
-  egressExcept:
-    - 203.0.113.7/32
-    - 2001:db8:1234::/64
-```
-
-[Network](#network) explains why. If you give workers their own Deployment with a `url` and turn on `networkPolicy`, add the same entries to `networkPolicy.workerEgressExcept`.
 
 ## Moving from Docker
 

@@ -1,0 +1,12 @@
+Tanuki {{ default .Chart.AppVersion .Values.image.tag }} is installed.
+{{- with .Values.publicUrl }}
+
+It answers on {{ . }}
+{{- end }}
+{{- if and .Values.signIn.enabled (not .Values.signIn.existingSecret) }}
+
+Read the email addresses and passwords that can sign in with:
+
+  kubectl get secret {{ include "tanuki.signIn.secretName" . }} --namespace {{ .Release.Namespace }} \
+    --output go-template='{{ "{{ .data.passwords | base64decode }}" }}'
+{{- end }}
