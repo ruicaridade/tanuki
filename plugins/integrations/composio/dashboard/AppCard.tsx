@@ -76,7 +76,7 @@ export const AppCard = ({ bot, app: { rules, accounts, problem }, mayConnect }: 
         )}
         {link.data && (
           <Button size="sm" asChild>
-            <a href={link.data.url} target="_blank" rel="noreferrer">
+            <a href={link.data.url} target="_blank" rel="noreferrer" onClick={() => link.reset()}>
               Sign in with Composio
             </a>
           </Button>
@@ -96,7 +96,11 @@ export const AppCard = ({ bot, app: { rules, accounts, problem }, mayConnect }: 
           Remove
         </Button>
       </div>
-      {(update.error || link.error) && <Notice error={update.error ?? link.error} />}
+      {(update.error || link.error) && (
+        <div className="px-4 pb-4">
+          <Notice error={update.error ?? link.error} />
+        </div>
+      )}
       <Rule
         title="Reads"
         description="Tools that Composio marks as only reading."

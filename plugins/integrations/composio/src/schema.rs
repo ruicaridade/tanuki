@@ -136,6 +136,8 @@ pub struct BotAppsDetail {
     pub apps: Vec<AppListItem>,
     #[schemars(description = "Apps that Composio says are connected and that have no rules yet")]
     pub suggested: Vec<AppSlug>,
+    #[schemars(description = "Why Composio couldn't be reached")]
+    pub problem: Option<String>,
     #[schemars(description = "Whether the caller can connect another account")]
     pub may_connect: bool,
 }

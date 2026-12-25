@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { base, botPath, client, request, type Bot } from '@/api'
+import { botPath, client, request, type Bot } from '@/api'
 
 export type Decision = 'allow' | 'approval' | 'deny'
 export type Rules = { app: string; reads: Decision; writes: Decision; tools: Record<string, Decision> }
@@ -8,10 +8,10 @@ export type App = {
   accounts: { id: string; name: string | null }[]
   problem: string | null
 }
-export type Apps = { apps: App[]; suggested: string[]; may_connect: boolean }
+export type Apps = { apps: App[]; suggested: string[]; problem: string | null; may_connect: boolean }
 type Permission = { name: string; plugin: string; decision: Decision }
 
-const root = base + '/composio'
+const root = '/plugins/composio'
 const queryKey = ['composio']
 
 export const ruleName = (app: string, rule: string) => `composio.${app}.${rule}`

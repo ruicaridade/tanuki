@@ -8,10 +8,10 @@ pub enum ComposioError {
     #[error("Composio may have run this: {reason}. Check the app before trying it again")]
     #[failure(status = BAD_GATEWAY, permanent, name = "ComposioUncertainError")]
     Uncertain { reason: String },
-    #[error("Composio is unavailable: {reason}. Nothing was run")]
+    #[error("Composio is unavailable: {reason}")]
     #[failure(status = BAD_GATEWAY, unwritten, name = "ComposioUnavailableError")]
     Unavailable { reason: String },
-    #[error("Composio refused the request: {reason}. Nothing was run")]
+    #[error("Composio refused the request: {reason}")]
     #[failure(status = BAD_GATEWAY, unwritten, permanent, name = "ComposioRefusedError")]
     Refused { reason: String },
     #[error("{tool} failed: {reason}")]

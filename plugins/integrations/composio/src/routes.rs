@@ -42,10 +42,13 @@ async fn apps(
 
     let api = server.open(connection.credential);
     let apps = list_apps(&api, rules.apps()).await;
-    let mut suggested = api.suggested_apps().await?;
+    let (mut suggested, problem) = match api.suggested_apps().await {
+        Ok(suggested) => (suggested, None),
+        Err(error) => (Vec::new(), Some(error.to_string())),
+    };
     suggested.retain(|app| !catalog::is_blocked(app) && apps.iter().all(|found| found.rules.app != *app));
 
-    Ok(Json(BotAppsDetail { apps, suggested, may_connect }))
+    Ok(Json(BotAppsDetail { apps, suggested, problem, may_connect }))
 }
 
 #[utoipa::path(

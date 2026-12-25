@@ -57,11 +57,13 @@ impl MetaTool {
     }
 
     fn failed(self, outcome: WriteOutcome, reason: impl Into<String>) -> ComposioError {
-        match outcome {
-            WriteOutcome::Uncertain if self != Self::Run => {
-                ComposioError::new(WriteOutcome::Unavailable, reason)
-            }
-            outcome => ComposioError::new(outcome, reason),
+        let reason = reason.into();
+
+        match (self, outcome) {
+            (Self::Run, WriteOutcome::Uncertain) => ComposioError::Uncertain { reason },
+            (Self::Run, outcome) => ComposioError::new(outcome, format!("{reason}. Nothing was run")),
+            (_, WriteOutcome::Uncertain) => ComposioError::Unavailable { reason },
+            (_, outcome) => ComposioError::new(outcome, reason),
         }
     }
 }

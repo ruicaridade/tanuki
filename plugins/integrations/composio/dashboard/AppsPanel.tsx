@@ -43,11 +43,12 @@ export const AppsPanel = ({ bot }: { bot: Bot }) => {
         </p>
       </div>
       {error && <Notice error={error} />}
+      {found.problem && <Notice error={new Error(found.problem)} retry={() => void query.refetch()} />}
       {switchedOff.data && switchedOff.data.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
           <p className="min-w-0 flex-1 basis-60 text-sm">
-            {bot.display_name} can’t search or run Composio tools yet. The rules below still apply once
-            it can.
+            {bot.display_name} can’t search or run Composio tools yet. Turning them on doesn’t open an
+            app by itself.
           </p>
           <Button
             size="sm"
@@ -71,6 +72,8 @@ export const AppsPanel = ({ bot }: { bot: Bot }) => {
         <Input
           aria-label="App name in Composio"
           placeholder="App name in Composio, such as gmail"
+          pattern="\s*[A-Za-z0-9][A-Za-z0-9_\-]*\s*"
+          title="Composio’s name for the app, without spaces, such as googlesheets"
           value={app}
           onChange={(event) => setApp(event.target.value)}
         />
