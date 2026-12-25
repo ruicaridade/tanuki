@@ -1,26 +1,31 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::{Body, HttpBody};
-use axum::extract::State;
+use axum::extract::{Request, State};
+use axum::http::{HeaderMap, HeaderName};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
+use axum::routing::{any, post};
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use tanuki::http::{
     AdminUser, Json, OpenApiRouter, Path, RequestError, StatusCode, read_body, read_body_within, routes,
 };
 use tanuki::prelude::*;
-use tanuki::protocol::{Receipt, Registration, RuntimeEvent, VERSION};
+use tanuki::protocol::{ComputerReadiness, JOB_HEADER, Receipt, Registration, RuntimeEvent, VERSION};
 use tanuki::schema::mcp::McpRequest;
+use tanuki::services::{Computer, ComputerRequest};
+use tanuki::transfers::{TransferBudget, reserved};
 
-use crate::budget::{EVENT_LIMIT, TransferBudget, reserved};
 use crate::credential::Credential;
-use crate::dispatcher::Dispatcher;
-use crate::files::TRANSFER_TIMEOUT;
+use crate::dispatcher::{Dispatcher, EVENT_LIMIT};
+use crate::errors::WorkerError;
 use crate::lease::Access;
 use crate::schema::{WorkerDetail, WorkerUpdate};
 
 const MESSAGE_LIMIT: usize = 1024 * 1024;
+const TRANSFER_TIMEOUT: Duration = Duration::from_secs(120);
+const COMPUTER_PATHS: [&str; 3] = ["jobs", "skills", "tools"];
 
 type Workers = State<Arc<Dispatcher>>;
 
@@ -31,8 +36,8 @@ pub fn router(dispatcher: Arc<Dispatcher>) -> OpenApiRouter {
         .route("/claim", post(claim))
         .route("/{execution}/events", post(report_event))
         .route("/{execution}/mcp", post(call_tool))
-        .route("/{execution}/files", post(next_file))
-        .route("/{execution}/files/{identifier}", get(send_file).put(receive_file))
+        .route("/{execution}/computer", post(wake_computer))
+        .route("/{execution}/computer/{*path}", any(use_computer))
         .with_state(dispatcher)
 }
 
@@ -58,7 +63,7 @@ async fn report_event(
         dispatcher.line(execution, &credential, Access::Worker)?;
     }
 
-    let body = receive(&dispatcher.events, body, EVENT_LIMIT).await?;
+    let body = receive(&dispatcher.bodies, body, EVENT_LIMIT).await?;
     let event: RuntimeEvent = decode(&body)?;
     drop(body);
 
@@ -80,37 +85,39 @@ async fn call_tool(
     Ok(answer(line.call(request).await?, StatusCode::ACCEPTED))
 }
 
-async fn next_file(
+async fn wake_computer(
     State(dispatcher): Workers,
     credential: Credential,
     Path(execution): Path<Uuid>,
-    body: Body,
+) -> Result<Json<ComputerReadiness>> {
+    Ok(Json(computer(&dispatcher, execution, &credential)?.wake().await?))
+}
+
+async fn use_computer(
+    State(dispatcher): Workers,
+    credential: Credential,
+    Path((execution, path)): Path<(Uuid, String)>,
+    request: Request,
 ) -> Result<Response> {
-    let line = dispatcher.line(execution, &credential, Access::Worker)?;
-    let body = read_body(body, MESSAGE_LIMIT).await?;
-    let outcome = if body.is_empty() { None } else { decode(&body)? };
-    Ok(answer(line.files.next_request(outcome).await, StatusCode::NO_CONTENT))
+    let computer = computer(&dispatcher, execution, &credential)?;
+    let kind = path.split('/').next().unwrap_or_default();
+
+    if !COMPUTER_PATHS.contains(&kind) || path.contains("..") {
+        return Err(WorkerError::NoComputer.into());
+    }
+
+    let query = request.uri().query().map(|query| format!("?{query}")).unwrap_or_default();
+    let (method, path) = (request.method().clone(), format!("{path}{query}"));
+    let body = receive(&dispatcher.bodies, request.into_body(), EVENT_LIMIT).await?;
+
+    let reply = computer.send(ComputerRequest { method, path, body }).await?;
+    let job = reply.job.map(|job| (HeaderName::from_static(JOB_HEADER), job));
+    Ok((reply.status, HeaderMap::from_iter(job), reply.body).into_response())
 }
 
-async fn send_file(
-    State(dispatcher): Workers,
-    credential: Credential,
-    Path((execution, identifier)): Path<(Uuid, Uuid)>,
-) -> Result<Bytes> {
-    dispatcher.line(execution, &credential, Access::Worker)?.files.content(identifier)
-}
-
-async fn receive_file(
-    State(dispatcher): Workers,
-    credential: Credential,
-    Path((execution, identifier)): Path<(Uuid, Uuid)>,
-    body: Body,
-) -> Result<StatusCode> {
-    let files = dispatcher.line(execution, &credential, Access::Worker)?.files;
-    let limit = files.size_limit(identifier)?;
-
-    files.receive(identifier, receive(&dispatcher.budget, body, limit).await?);
-    Ok(StatusCode::NO_CONTENT)
+fn computer(dispatcher: &Dispatcher, execution: Uuid, credential: &Credential) -> Result<Arc<dyn Computer>> {
+    let line = dispatcher.line(execution, credential, Access::Worker)?;
+    Ok(line.computer.ok_or(WorkerError::NoComputer)?)
 }
 
 #[utoipa::path(get, path = "/workers", responses((status = OK, body = Vec<WorkerDetail>)))]
@@ -161,7 +168,7 @@ fn answer<T: serde::Serialize>(found: Option<T>, otherwise: StatusCode) -> Respo
 async fn receive(budget: &TransferBudget, body: Body, limit: usize) -> Result<Bytes> {
     let announced = body.size_hint().upper().and_then(|size| usize::try_from(size).ok());
     let size = announced.unwrap_or(limit).min(limit);
-    let reservation = budget.reserve(if size > MESSAGE_LIMIT { size } else { 0 }).await?;
+    let reservation = budget.reserve(if size > MESSAGE_LIMIT { size } else { 0 }).await;
 
     Ok(reserved(read_body_within(body, size, TRANSFER_TIMEOUT).await?, reservation))
 }

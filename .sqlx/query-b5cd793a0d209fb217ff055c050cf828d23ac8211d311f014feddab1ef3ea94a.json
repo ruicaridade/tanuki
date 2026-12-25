@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT agent AS \"agent: LoginAgent\", credential, job_id, changed_at\n        FROM computers_logins WHERE bot_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "agent: LoginAgent",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "computers_logins",
+            "name": "agent"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "credential",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "computers_logins",
+            "name": "credential"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "job_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "computers_logins",
+            "name": "job_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "changed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "computers_logins",
+            "name": "changed_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "b5cd793a0d209fb217ff055c050cf828d23ac8211d311f014feddab1ef3ea94a"
+}

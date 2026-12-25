@@ -1,12 +1,11 @@
 use std::collections::VecDeque;
-use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use tokio::process::Command;
 
 use crate::harnesses::codex::PROGRAM;
 use crate::harnesses::native::{JsonLines, NativeError};
+use crate::skills::SkillBundle;
 
 const METHOD_NOT_FOUND: i32 = -32601;
 
@@ -40,9 +39,8 @@ pub struct Server {
 }
 
 impl Server {
-    pub async fn start(command: Command, skills: &Path) -> Result<Self, NativeError> {
-        let mut server =
-            Self { process: JsonLines::start(PROGRAM, command)?, pending: VecDeque::new(), sequence: 0 };
+    pub async fn start(process: JsonLines, skills: Option<&SkillBundle>) -> Result<Self, NativeError> {
+        let mut server = Self { process, pending: VecDeque::new(), sequence: 0 };
 
         server
             .request(
@@ -54,7 +52,10 @@ impl Server {
             )
             .await?;
         server.notify("initialized").await?;
-        server.request("skills/extraRoots/set", json!({"extraRoots": [skills.to_string_lossy()]})).await?;
+
+        if let Some(skills) = skills {
+            server.request("skills/extraRoots/set", json!({"extraRoots": [skills.root()]})).await?;
+        }
 
         Ok(server)
     }

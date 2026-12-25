@@ -1,7 +1,9 @@
 mod delegate;
+mod files;
 mod kit;
 mod mcp;
 mod plan;
+mod shell;
 mod skills;
 mod web;
 

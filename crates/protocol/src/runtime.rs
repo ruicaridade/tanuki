@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::num::{NonZeroU32, NonZeroUsize};
+use std::num::NonZeroU32;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -9,9 +9,10 @@ use strum::{Display, EnumString, IntoStaticStr};
 use uuid::Uuid;
 
 use crate::activity::TurnActivity;
+use crate::computer::AgentLogin;
 use crate::turns::{HarnessResult, TurnUsage};
 
-pub const VERSION: u8 = 7;
+pub const VERSION: u8 = 8;
 pub const CALL_ID_META: &str = "tanuki/callId";
 pub const FILE_TOOLS: [&str; 4] = ["read", "write", "edit", "shell"];
 
@@ -40,6 +41,14 @@ pub enum HarnessKind {
 }
 
 impl HarnessKind {
+    pub const fn login(self) -> Option<AgentLogin> {
+        match self {
+            Self::Rig => None,
+            Self::Claude => Some(AgentLogin::Claude),
+            Self::Codex => Some(AgentLogin::Codex),
+        }
+    }
+
     pub const fn default_runtime(self) -> &'static str {
         match self {
             Self::Rig => "bedrock",
@@ -100,7 +109,7 @@ pub struct Assignment {
     #[serde(default)]
     pub sends_messages: bool,
     #[serde(default)]
-    pub workspace: bool,
+    pub computer: bool,
     pub output_schema: Option<Value>,
     pub timeout: f64,
     pub request_limit: NonZeroU32,
@@ -249,34 +258,4 @@ impl Receipt {
     pub fn new(sequence: u64) -> Self {
         Self { sequence, steering: Vec::new(), ended: false, instructions: None }
     }
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum FileOperation {
-    Read,
-    Write,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FileRequest {
-    pub identifier: Uuid,
-    pub operation: FileOperation,
-    pub path: String,
-    pub limit: NonZeroUsize,
-    #[serde(default = "replace")]
-    pub replace: bool,
-}
-
-const fn replace() -> bool {
-    true
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct FileOutcome {
-    pub identifier: Uuid,
-    #[serde(default)]
-    pub error: Option<String>,
 }

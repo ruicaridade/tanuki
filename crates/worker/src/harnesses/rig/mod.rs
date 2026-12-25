@@ -20,62 +20,43 @@ use rig_agent::tool::ToolSet;
 use tanuki_protocol::{HarnessKind, HarnessResult, Progress, TurnUsage};
 
 use crate::channel::Channel;
+use crate::computer::Computer;
 use crate::error::Result;
-use crate::files::share;
 use crate::harnesses::Harness;
 use crate::models::{Models, Pricing};
-use crate::workspaces::{Workspace, WorkspaceProvider};
+use crate::skills::SkillBundle;
 
 use journal::Journal;
 use ledger::Ledger;
 use tools::{Kit, SkillLibrary, core_tools};
 use turn::Turn;
 
-const RESUMED: &str = "\nThis turn resumed after an interruption. Files and processes from earlier in the turn \
-                       may be missing. Check that they still exist before you rely on them.";
+const RESUMED: &str = "\nThis turn resumed after an interruption. A command that was running may have been \
+                       stopped or may have finished. Check before you run it again.";
 
 pub struct RigHarness {
     models: Box<dyn Models>,
-    workspaces: Box<dyn WorkspaceProvider>,
     pricing: Pricing,
 }
 
 impl RigHarness {
-    pub fn new(models: impl Models + 'static, workspaces: impl WorkspaceProvider + 'static) -> Self {
-        Self { models: Box::new(models), workspaces: Box::new(workspaces), pricing: Pricing::default() }
+    pub fn new(models: impl Models + 'static) -> Self {
+        Self { models: Box::new(models), pricing: Pricing::default() }
     }
 
     pub fn with_pricing(self, pricing: Pricing) -> Self {
         Self { pricing, ..self }
     }
 
-    async fn share_and_answer(
-        &self,
-        channel: &Channel,
-        workspace: Option<Arc<dyn Workspace>>,
-    ) -> Result<HarnessResult> {
-        let files = workspace.as_ref().map(|workspace| workspace.files());
-        let shared = share(channel, files).await?;
-
-        match self.answer(channel, workspace, &shared.instructions).await {
-            Err(error) => {
-                if error.is_permanent() {
-                    channel.send(Progress::Failed).await?;
-                }
-                Err(error.into())
-            }
-            Ok(result) => Ok(result),
-        }
-    }
-
     async fn answer(
         &self,
         channel: &Channel,
-        workspace: Option<Arc<dyn Workspace>>,
+        computer: Option<Arc<Computer>>,
         instructions: &str,
     ) -> Result<HarnessResult, AgentError> {
         let job = channel.assignment();
-        let skills = SkillLibrary::open(&job.skills)?;
+        let folder = computer.as_ref().and_then(|computer| Some(computer.skills.as_ref()?.root()));
+        let skills = SkillLibrary::open(&job.skills, folder)?;
         let managed = match job.isolated {
             true => ToolSet::default(),
             false => core_tools(channel).await?,
@@ -89,7 +70,7 @@ impl RigHarness {
             model,
             instructions: complete(instructions, channel, &skills),
             managed,
-            workspace,
+            computer,
             skills,
         });
 
@@ -113,14 +94,21 @@ impl Harness for RigHarness {
 
     async fn run(&self, channel: &Channel) -> Result<HarnessResult> {
         let job = channel.assignment();
-        if !job.workspace {
-            return self.share_and_answer(channel, None).await;
+        let instructions = channel.collect_instructions().await?;
+        let skills = SkillBundle::pack(&job.skills)?.map(Arc::new);
+        let computer = job.computer.then(|| Arc::new(Computer::new(channel.clone(), skills)));
+
+        let answered = self.answer(channel, computer.clone(), &instructions).await;
+        if let Some(computer) = computer {
+            computer.end_turn_if_awake().await;
         }
 
-        let workspace = self.workspaces.open(&job.session).await?;
-        let result = self.share_and_answer(channel, Some(Arc::clone(&workspace))).await;
-        workspace.close().await;
-        result
+        if let Err(error) = &answered
+            && error.is_permanent()
+        {
+            channel.send(Progress::Failed).await?;
+        }
+        Ok(answered?)
     }
 }
 
@@ -145,7 +133,7 @@ fn complete(instructions: &str, channel: &Channel, skills: &SkillLibrary) -> Str
     if let Some(schema) = &job.output_schema {
         instructions.push_str(&format!("\nReturn only JSON conforming to {schema}"));
     }
-    if !job.resume.is_null() && job.workspace {
+    if !job.resume.is_null() && job.computer {
         instructions.push_str(RESUMED);
     }
     if !job.isolated && !skills.is_empty() {

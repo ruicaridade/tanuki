@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO computers_uses (turn_id, bot_id, until, since) VALUES ($1, $2, $3, clock_timestamp())\n        ON CONFLICT (turn_id) DO UPDATE SET until = greatest(computers_uses.until, excluded.until)\n        RETURNING since",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "since",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "computers_uses",
+            "name": "since"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "00800d6704c7305272a5d5992fa5aeea66bce623ffd85f9430b7245e07c4d06b"
+}

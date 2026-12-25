@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE computers\n        SET state = 'AWAKE', changed_at = now(), used_at = now(), seen_at = now(), requested_at = NULL,\n            address = $2, problem = NULL, failed_at = NULL, background = 0\n        WHERE bot_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4a95c522fd5a4c1be67f92ba0deea94af8849c7291e091d03472d00938b3f01e"
+}

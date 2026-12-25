@@ -1,10 +1,9 @@
-mod budget;
 mod calls;
 mod credential;
 mod dispatcher;
 mod errors;
-mod files;
 mod lease;
+mod preparation;
 mod receipts;
 mod record;
 mod routes;
@@ -13,12 +12,14 @@ mod settings;
 mod skills;
 mod turn;
 
+use std::time::Duration;
+
 use indexmap::IndexSet;
 use secrecy::SecretString;
 use tanuki::hooks::Owner;
 use tanuki::http::OpenApiRouter;
 use tanuki::prelude::*;
-use tanuki::protocol::{HarnessKind, HarnessResult};
+use tanuki::protocol::{HarnessKind, HarnessResult, IsolationPolicy};
 use tanuki::settings::from_env;
 use tanuki::turn::HarnessTurn;
 use tokio::time::timeout;
@@ -26,11 +27,11 @@ use tokio::time::timeout;
 use crate::dispatcher::Dispatcher;
 use crate::errors::DispatchError;
 use crate::lease::Requirements;
+use crate::preparation::prepare;
 use crate::record::TurnRecord;
 use crate::settings::DeployedRuntimes;
 use crate::turn::RemoteTurn;
 
-pub use crate::budget::TransferBudget;
 pub use crate::settings::{RuntimePool, RuntimeSettings};
 
 #[plugin(roles(Runtime))]
@@ -41,19 +42,13 @@ pub struct RemoteHarness {
 
 impl RemoteHarness {
     pub fn new(settings: RuntimeSettings) -> Result<Self> {
-        Self::with_budget(settings, TransferBudget::default())
-    }
-
-    pub fn with_budget(settings: RuntimeSettings, budget: TransferBudget) -> Result<Self> {
         settings.check()?;
-        Ok(Self { dispatcher: Arc::new(Dispatcher::new(settings, budget)), described: Vec::new() })
+        Ok(Self { dispatcher: Arc::new(Dispatcher::new(settings)), described: Vec::new() })
     }
 
     pub fn from_env() -> Result<Vec<Self>> {
         let deployed: DeployedRuntimes = from_env("TANUKI_")?;
-        let budget = TransferBudget::new(deployed.runtime_transfer_bytes);
-
-        deployed.runtimes.into_iter().map(|settings| Self::with_budget(settings, budget.clone())).collect()
+        deployed.runtimes.into_iter().map(Self::new).collect()
     }
 
     pub fn describe(mut self, models: impl IntoIterator<Item = ModelChoice>) -> Result<Self> {
@@ -108,6 +103,10 @@ impl Runtime for RemoteHarness {
         Some(self.settings().harness)
     }
 
+    fn minimum(&self) -> IsolationPolicy {
+        self.settings().minimum
+    }
+
     fn worker_tokens(&self) -> Vec<SecretString> {
         self.settings().pools.iter().map(|pool| pool.token.clone()).collect()
     }
@@ -126,16 +125,21 @@ impl Runtime for RemoteHarness {
 
         let requirements = Requirements {
             model: turn.model.choice.model_id.clone(),
-            policies: [settings.minimum, turn.context.bot.config.isolation],
-            timeout: turn.timeout,
             person: turn.context.initiator_user_id,
+            computer: turn.computer.clone(),
         };
-        let limit = requirements.time_limit();
+        let policy = settings.minimum.and(turn.context.bot.config.isolation);
+        let asked = policy.timeout_seconds.map(|seconds| Duration::from_secs(seconds.into()));
+        let limit = asked.map_or(turn.timeout, |asked| asked.min(turn.timeout));
         let mut offer = self.dispatcher.offer(turn.journal.request_id(), requirements)?;
 
         let work = async {
+            let preparing = offer.unless_revoked(prepare(turn, &record));
+            let notes = timeout(limit, preparing).await.map_err(|_| DispatchError::Unprepared)???;
+
+            offer.announce();
             let claim = timeout(limit, offer.claimed()).await.map_err(|_| DispatchError::Unclaimed)??;
-            let remote = RemoteTurn::new(turn, &self.dispatcher, offer, record);
+            let remote = RemoteTurn::new(turn, &self.dispatcher, offer, record, notes);
 
             timeout(limit, remote.run(claim, limit.as_secs_f64()))
                 .await

@@ -1,0 +1,36 @@
+[package]
+name = "tanuki-computers"
+description = "Gives every bot its own computer on Kubernetes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+bytes.workspace = true
+chrono.workspace = true
+futures.workspace = true
+garde.workspace = true
+k8s-openapi.workspace = true
+kube.workspace = true
+moka.workspace = true
+rand.workspace = true
+rcgen.workspace = true
+reqwest.workspace = true
+secrecy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+strum.workspace = true
+tanuki.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+utoipa.workspace = true
+
+[dev-dependencies]
+tanuki-testing.workspace = true
+tempfile.workspace = true

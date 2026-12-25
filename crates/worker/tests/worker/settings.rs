@@ -1,5 +1,4 @@
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use tanuki_protocol::HarnessKind;
 use tanuki_worker::settings::{SettingsError, WorkerSettings};
@@ -19,31 +18,18 @@ fn defaults_describe_a_local_bedrock_worker() {
     let settings = parse(&[]).unwrap();
 
     assert_eq!(settings.harness, HarnessKind::Rig);
-    assert_eq!(settings.workspace_dir, Path::new("workspaces"));
     assert_eq!(settings.endpoint(), "https://tanuki.example/plugins/bedrock");
 }
 
 #[test]
-fn the_shell_may_use_more_paths() {
-    let settings =
-        parse(&[("readable_paths", r#"["/opt/tools"]"#), ("writable_paths", r#"["/var/cache/pip"]"#)])
-            .unwrap();
-
-    assert_eq!(settings.shell_paths.readable, [Path::new("/opt/tools")]);
-    assert_eq!(settings.shell_paths.writable, [Path::new("/var/cache/pip")]);
-}
-
-#[test]
 fn unsafe_settings_are_refused() {
-    let cases: [&[(&str, &str)]; 8] = [
+    let cases: [&[(&str, &str)]; 6] = [
         &[("url", "http://tanuki.example")],
         &[("url", "https://user@tanuki.example")],
         &[("url", "https://tanuki.example?query=1")],
         &[("token", "short")],
         &[("models", "[]")],
         &[("name", "Upper")],
-        &[("readable_paths", r#"["shared"]"#)],
-        &[("writable_paths", r#"["../cache"]"#)],
     ];
 
     for changes in cases {

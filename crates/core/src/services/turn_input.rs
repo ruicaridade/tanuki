@@ -121,7 +121,7 @@ impl TurnInputService {
         let speaks = self.messages.speaks(request).await?;
         let answered = self.messages.answered(&request.turn, origin).filter(|_| speaks);
         let abilities = match &answered {
-            Some(here) => Some(self.messages.abilities(here, works_on_files(bot)).await?),
+            Some(here) => Some(self.messages.abilities(here, works_on_files(&self.context, bot)).await?),
             None => None,
         };
 

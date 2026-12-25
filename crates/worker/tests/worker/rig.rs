@@ -4,14 +4,11 @@ use std::num::NonZeroU32;
 use axum::http::StatusCode;
 use base64::prelude::{BASE64_STANDARD, Engine};
 use serde_json::{Value, json};
-use tanuki_protocol::{Assignment, HarnessResult, Progress, TurnUsage};
+use tanuki_protocol::{Assignment, ComputerReadiness, HarnessResult, Progress, TurnUsage};
 use tanuki_worker::Result;
 use tanuki_worker::harnesses::Harness;
 use tanuki_worker::harnesses::rig::{Checkpoint, RigHarness, Session};
 use tanuki_worker::models::BedrockModels;
-use tanuki_worker::settings::ShellPaths;
-use tanuki_worker::workspaces::LocalWorkspace;
-use tempfile::TempDir;
 
 use crate::fake_aws::FakeAws;
 use crate::fake_core::FakeCore;
@@ -23,25 +20,17 @@ const UNKNOWN_MODEL: &str = "example.model-v1:0";
 struct Turn {
     core: FakeCore,
     aws: FakeAws,
-    folder: TempDir,
 }
 
 impl Turn {
     async fn prepare() -> Self {
-        Self {
-            core: FakeCore::start().await,
-            aws: FakeAws::start().await,
-            folder: tempfile::tempdir().unwrap(),
-        }
+        Self { core: FakeCore::start().await, aws: FakeAws::start().await }
     }
 
     async fn run(&self, tools: &[&str], change: impl FnOnce(&mut Assignment)) -> Result<HarnessResult> {
         let mut job = assignment("bedrock", tools);
         change(&mut job);
-        let harness = RigHarness::new(
-            BedrockModels::new(&self.aws.configuration()),
-            LocalWorkspace::new(self.folder.path()),
-        );
+        let harness = RigHarness::new(BedrockModels::new(&self.aws.configuration()));
 
         harness.run(&self.core.channel(job)).await
     }
@@ -180,7 +169,7 @@ async fn an_interrupted_turn_repeats_only_core_tools() {
     let result = turn
         .run(&[], |job| {
             job.resume = fixture("interrupted.json");
-            job.workspace = true;
+            job.computer = true;
         })
         .await
         .unwrap();
@@ -233,18 +222,19 @@ async fn steering_joins_the_next_request() {
 }
 
 #[tokio::test]
-async fn the_bots_own_tools_work_in_its_folder() {
+async fn the_bots_own_tools_work_on_its_computer() {
     let turn = Turn::prepare().await;
     let tools = ["read", "write", "edit", "shell", "web_fetch", "todo_write", "subagent"];
     turn.aws.calls("write", "tooluse_1", json!({"path": "note.txt", "content": "Porto\n"}));
     turn.aws.calls("shell", "tooluse_2", json!({"command": "cat note.txt; env"}));
-    turn.aws.calls("read", "tooluse_3", json!({"path": "../../secret.txt"}));
+    turn.aws.calls("read", "tooluse_3", json!({"path": "missing.txt"}));
     turn.aws.calls("web_fetch", "tooluse_4", json!({"url": "http://127.0.0.1/"}));
     turn.aws.calls("unheard_of", "tooluse_5", json!({}));
     turn.aws.says("Done.");
-    fs::write(turn.folder.path().join("secret.txt"), "secret").unwrap();
+    turn.core.records().naps.extend([ComputerReadiness::Starting, ComputerReadiness::Ready]);
+    turn.core.records().asleep = true;
 
-    let result = turn.run(&tools, |job| job.workspace = true).await.unwrap();
+    let result = turn.run(&tools, |job| job.computer = true).await.unwrap();
 
     assert_eq!(
         turn.tools(0),
@@ -264,7 +254,8 @@ async fn the_bots_own_tools_work_in_its_folder() {
         ]
     );
     let printed = turn.answers(2)[0]["content"][0]["text"].as_str().unwrap().to_owned();
-    assert!(printed.starts_with("Porto\n"));
+    assert!(printed.starts_with("Porto\n") && printed.ends_with("[exit code 0]"));
+    assert_eq!(fs::read(turn.core.computer.home().join("note.txt")).unwrap(), b"Porto\n");
     for request in 3..6 {
         assert_eq!(turn.answers(request)[0]["status"], "error", "{request}");
     }
@@ -272,54 +263,47 @@ async fn the_bots_own_tools_work_in_its_folder() {
 }
 
 #[tokio::test]
-async fn the_shell_reaches_only_its_own_folder() {
+async fn commands_have_a_limit_run_in_the_background_and_keep_long_output() {
     let turn = Turn::prepare().await;
-    let shared = tempfile::tempdir().unwrap();
-    let sibling = turn.folder.path().join("another-conversation");
-    fs::create_dir(&sibling).unwrap();
-    fs::write(sibling.join("note.txt"), "secret").unwrap();
-    fs::write(turn.folder.path().join("secret.txt"), "secret").unwrap();
-    fs::write(shared.path().join("shared.txt"), "shared").unwrap();
-    let refused = [
-        format!("cat {}", sibling.join("note.txt").display()),
-        format!("ls {}", sibling.display()),
-        format!("cat {}", turn.folder.path().join("secret.txt").display()),
-        format!("touch {}", shared.path().join("new.txt").display()),
-        "cat /proc/$PPID/environ".to_owned(),
-        "ls /tmp".to_owned(),
+    let commands = [
+        json!({"command": "echo before; sleep 30", "timeout_seconds": 1}),
+        json!({"command": "sleep 30; echo done", "background": true}),
+        json!({"command": "seq 1 20000"}),
+        json!({"command": "exit 3"}),
     ];
-    let allowed = [
-        "ls /usr".to_owned(),
-        "git init -q project && cd project && echo hi > note.txt && git add . && git status --short"
-            .to_owned(),
-        "python3 -c 'import json, ssl, tempfile; tempfile.TemporaryFile()'".to_owned(),
-        "echo hi > \"$TMPDIR/note\" && mv \"$TMPDIR/note\" moved.txt && cat < moved.txt | sort".to_owned(),
-        "touch \"$HOME/.profile\" && sleep 0.3".to_owned(),
-        format!("cat {}", shared.path().join("shared.txt").display()),
-    ];
-    let commands = refused.iter().chain(&allowed);
-    for (index, command) in commands.enumerate() {
-        turn.aws.calls("shell", &format!("tooluse_{index}"), json!({"command": command}));
+    for (index, command) in commands.iter().enumerate() {
+        turn.aws.calls("shell", &format!("tooluse_{index}"), command.clone());
     }
     turn.aws.says("Done.");
-    let paths = ShellPaths { readable: vec![shared.path().to_owned()], writable: Vec::new() };
-    let workspace = LocalWorkspace::new(turn.folder.path()).with_shell_paths(paths);
-    let harness = RigHarness::new(BedrockModels::new(&turn.aws.configuration()), workspace);
-    let mut job = assignment("bedrock", &["shell"]);
-    job.workspace = true;
-    job.request_limit = NonZeroU32::new(20).unwrap();
 
-    harness.run(&turn.core.channel(job)).await.unwrap();
+    turn.run(&["shell"], |job| job.computer = true).await.unwrap();
 
     let output = |index: usize| turn.answers(index + 1)[0]["content"][0]["text"].as_str().unwrap().to_owned();
-    for (index, command) in refused.iter().enumerate() {
-        let output = output(index);
-        assert!(output.contains("Permission denied") && !output.contains("secret\n"), "{command}: {output}");
-    }
-    for (index, command) in allowed.iter().enumerate() {
-        let output = output(refused.len() + index);
-        assert!(output.ends_with("[exit code 0]"), "{command}: {output}");
-    }
+    assert!(output(0).starts_with("before\n[stopped after 1 seconds"));
+    let group = output(1).split("kill -- -").nth(1).unwrap().trim_end_matches("`.").to_owned();
+    assert!(
+        std::process::Command::new("kill").args(["--", &format!("-{group}")]).status().unwrap().success()
+    );
+    let long = output(2);
+    assert!(long.starts_with("1\n2\n") && long.ends_with("20000\n[exit code 0]") && long.len() < 31_000);
+    let log = long.split("the full output is in ").nth(1).unwrap().split(']').next().unwrap();
+    assert!(fs::read_to_string(log).unwrap().contains("\n10000\n"));
+    assert_eq!(output(3), "[exit code 3]");
+}
+
+#[tokio::test]
+async fn the_model_hears_why_the_computer_cannot_be_used() {
+    let turn = Turn::prepare().await;
+    turn.aws.calls("shell", "tooluse_1", json!({"command": "ls"}));
+    turn.aws.says("I can't.");
+    turn.core.records().asleep = true;
+    turn.core.records().naps.push_back(ComputerReadiness::Refused { reason: "it needs a VM".to_owned() });
+
+    turn.run(&["shell"], |job| job.computer = true).await.unwrap();
+
+    let answer = &turn.answers(1)[0];
+    assert_eq!(answer["status"], "error");
+    assert!(answer["content"][0]["text"].as_str().unwrap().contains("it needs a VM"));
 }
 
 #[tokio::test]

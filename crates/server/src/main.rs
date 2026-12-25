@@ -11,6 +11,8 @@ use tanuki_archive as _;
 use tanuki_chat as _;
 #[cfg(feature = "cloudflare-access")]
 use tanuki_cloudflare_access as _;
+#[cfg(feature = "computers")]
+use tanuki_computers as _;
 #[cfg(feature = "dashboard")]
 use tanuki_dashboard as _;
 #[cfg(feature = "datadog")]

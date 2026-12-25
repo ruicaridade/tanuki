@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO computers (bot_id, policy) VALUES ($1, $2)\n        ON CONFLICT (bot_id) DO UPDATE SET policy = excluded.policy\n        WHERE computers.state IN ('ASLEEP', 'WAITING')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "407d18c11179c4259b1612c60118672d35123c5b087ae1aaa1b1572507657b57"
+}

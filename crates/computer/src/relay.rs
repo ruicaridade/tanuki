@@ -1,11 +1,12 @@
 use std::collections::HashMap;
+use std::env;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use serde_json::json;
-use tanuki_protocol::{TOOLS_SOCKET_VARIABLE, ToolMessage};
+use tanuki_protocol::{COMPUTER_TOOLS, TOOLS_SOCKET_VARIABLE, ToolMessage};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 use tokio::sync::{Mutex, mpsc};
@@ -86,7 +87,7 @@ fn caller(stream: &UnixStream, jobs: &Jobs) -> Option<Arc<Job>> {
 }
 
 pub async fn run() -> io::Result<()> {
-    let place = std::env::var_os(TOOLS_SOCKET_VARIABLE).ok_or(io::ErrorKind::NotFound)?;
+    let place = env::var_os(TOOLS_SOCKET_VARIABLE).unwrap_or_else(|| COMPUTER_TOOLS.into());
     let (mut answers, mut calls) = UnixStream::connect(Path::new(&place)).await?.into_split();
 
     tokio::select! {

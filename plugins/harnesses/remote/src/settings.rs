@@ -5,9 +5,6 @@ use tanuki::prelude::*;
 use tanuki::protocol::{HarnessKind, IsolationPolicy, is_runtime_name};
 use tanuki::settings::json;
 
-use crate::budget::TRANSFER_BYTES;
-use crate::files::FILE_LIMIT;
-
 const TOKEN_LENGTH: usize = 32;
 
 #[derive(Deserialize, Validate)]
@@ -15,13 +12,6 @@ const TOKEN_LENGTH: usize = 32;
 pub struct DeployedRuntimes {
     #[serde(default, deserialize_with = "json")]
     pub runtimes: Vec<RuntimeSettings>,
-    #[serde(default = "transfer_bytes")]
-    #[garde(range(min = FILE_LIMIT))]
-    pub runtime_transfer_bytes: usize,
-}
-
-const fn transfer_bytes() -> usize {
-    TRANSFER_BYTES
 }
 
 #[derive(Clone, Deserialize)]
@@ -78,10 +68,6 @@ impl RuntimeSettings {
 
         if self.pools.is_empty() || self.pools.iter().any(|pool| pool.models.is_empty()) {
             return refuse(format!("{name} needs a worker pool, and each pool needs a model"));
-        }
-
-        if !self.minimum.asks_for_nothing() {
-            return refuse(format!("{name} cannot meet the requested isolation policy"));
         }
 
         Ok(())

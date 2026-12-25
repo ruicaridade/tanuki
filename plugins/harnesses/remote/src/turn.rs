@@ -1,17 +1,13 @@
-use std::sync::Arc;
-
 use secrecy::ExposeSecret;
 use tanuki::prelude::*;
 use tanuki::protocol::{Assignment, HarnessResult, Progress, Receipt, RuntimeEvent, TurnUsage, VERSION};
 use tanuki::queries::{activity as activities, control as controls};
-use tanuki::services::WorkspaceFiles;
 use tanuki::turn::{ControlStopped, HarnessTurn};
 use tokio::time::timeout;
 
 use crate::calls::ToolCalls;
 use crate::dispatcher::{Dispatcher, Offer, SILENCE_LIMIT};
 use crate::errors::{DispatchError, WorkerError};
-use crate::files::KeepingExisting;
 use crate::lease::{Claim, Message, Reply};
 use crate::receipts::Receipts;
 use crate::record::TurnRecord;
@@ -24,6 +20,7 @@ pub struct RemoteTurn<'a> {
     record: TurnRecord<'a>,
     calls: ToolCalls<'a>,
     receipts: Receipts,
+    notes: Option<String>,
     charge: Option<Uuid>,
     result: Option<HarnessResult>,
 }
@@ -34,6 +31,7 @@ impl<'a> RemoteTurn<'a> {
         dispatcher: &'a Dispatcher,
         offer: Offer<'a>,
         record: TurnRecord<'a>,
+        notes: Option<String>,
     ) -> Self {
         Self {
             turn,
@@ -42,6 +40,7 @@ impl<'a> RemoteTurn<'a> {
             record,
             calls: ToolCalls::new(turn),
             receipts: Receipts::default(),
+            notes,
             charge: None,
             result: None,
         }
@@ -64,8 +63,6 @@ impl<'a> RemoteTurn<'a> {
         let lost = DispatchError::Interrupted("Worker stopped responding");
         claim.assign.send(assignment).map_err(|_| lost)?;
 
-        let files: Arc<dyn WorkspaceFiles> = self.offer.lease.files.clone();
-        let _attached = self.turn.context.workspace.as_deref().map(|workspace| workspace.attach(files));
         self.converse(claim.worker).await
     }
 
@@ -108,7 +105,7 @@ impl<'a> RemoteTurn<'a> {
             isolated: turn.isolated,
             live: turn.live,
             sends_messages: turn.sends_messages,
-            workspace: turn.context.workspace.is_some(),
+            computer: turn.computer.is_some(),
             output_schema: turn.output.as_ref().map(|output| (output.schema)()),
             timeout: seconds,
             request_limit: turn.request_limit,
@@ -174,7 +171,7 @@ impl<'a> RemoteTurn<'a> {
         let mut receipt = Receipt::new(event.sequence);
 
         match &event.progress {
-            Progress::Ready => receipt.instructions = self.prepare().await?,
+            Progress::Ready => receipt.instructions = self.notes.clone(),
             Progress::Steer => {
                 if let Some(steer) = &self.turn.steer {
                     let steering = steer().await?;
@@ -228,19 +225,6 @@ impl<'a> RemoteTurn<'a> {
         }
 
         Ok(())
-    }
-
-    async fn prepare(&self) -> Result<Option<String>> {
-        let files = &*self.offer.lease.files;
-        let keeping = KeepingExisting(files);
-        let workspace: &dyn WorkspaceFiles = if self.record.state.is_null() { files } else { &keeping };
-        let mut notes = Vec::new();
-
-        for prepare in &self.turn.prepare {
-            notes.extend(prepare(workspace).await?);
-        }
-
-        Ok((!notes.is_empty()).then(|| notes.join("\n\n")))
     }
 }
 

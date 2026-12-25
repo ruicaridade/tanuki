@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use async_trait::async_trait;
+use axum::http::{HeaderValue, Method, StatusCode};
 use bytes::Bytes;
 use uuid::Uuid;
 
@@ -9,7 +10,7 @@ use crate::event::{Occurrence, On};
 use crate::events::{BotTurnCompleted, MessageFile, TurnOutcome, VisibilityNarrowed};
 use crate::hooks::Schedule;
 use crate::models::{Bot, Subscription, TeamTask, User};
-use crate::protocol::TurnActivity;
+use crate::protocol::{ComputerReadiness, TurnActivity};
 use crate::schema::JsonObject;
 use crate::schema::access::{BotAccessLevel, BotGrantListItem};
 use crate::schema::bot::{BotCreate, BotMessageCreate, BotMessageDetail, BotPatch, BotProfilePatch};
@@ -290,6 +291,27 @@ pub trait WorkspaceFiles: Send + Sync {
     async fn write(&self, path: &str, data: Bytes) -> Result;
 }
 
+#[derive(Clone, Debug)]
+pub struct ComputerRequest {
+    pub method: Method,
+    pub path: String,
+    pub body: Bytes,
+}
+
+#[derive(Clone, Debug)]
+pub struct ComputerReply {
+    pub status: StatusCode,
+    pub job: Option<HeaderValue>,
+    pub body: Bytes,
+}
+
+#[async_trait]
+pub trait Computer: Send + Sync {
+    async fn wake(&self) -> Result<ComputerReadiness>;
+
+    async fn send(&self, request: ComputerRequest) -> Result<ComputerReply>;
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Command {
     pub arguments: Vec<String>,
@@ -327,6 +349,12 @@ pub enum WorkspaceError {
     #[error("{path:?} in the workspace can't be used: {reason}")]
     #[failure(name = "WorkspaceFileError")]
     File { path: String, reason: String },
+    #[error("the computer is asleep")]
+    #[failure(status = SERVICE_UNAVAILABLE, name = "ComputerAsleepError")]
+    Asleep,
+    #[error("the computer stopped answering; this may or may not have happened")]
+    #[failure(status = BAD_GATEWAY, name = "ComputerUnansweredError")]
+    Unanswered,
     #[error("this bot has no workspace; give it file or shell tools first")]
     #[failure(name = "WorkspaceMissingError")]
     Missing,

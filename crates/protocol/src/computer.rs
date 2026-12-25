@@ -8,6 +8,7 @@ pub const COMPUTER_VERSION: u8 = 1;
 pub const COMPUTER_PORT: u16 = 7436;
 pub const COMPUTER_HOME: &str = "/home/bot";
 pub const COMPUTER_SKILLS: &str = "/tmp/tanuki/skills";
+pub const COMPUTER_TOOLS: &str = "/tmp/tanuki/tools.sock";
 pub const COMPUTER_PROGRAM: &str = "tanuki-computer";
 pub const JOB_HEADER: &str = "x-tanuki-job";
 pub const LONGEST_WAIT_SECONDS: u32 = 20;
@@ -31,6 +32,13 @@ impl JobKind {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentLogin {
+    Claude,
+    Codex,
+}
+
 #[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct JobStart {
@@ -45,6 +53,8 @@ pub struct JobStart {
     pub kind: JobKind,
     #[serde(default)]
     pub limit_seconds: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub login: Option<AgentLogin>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -164,4 +174,13 @@ pub struct ComputerHealth {
     pub upkeep: u32,
     pub idle_seconds: u64,
     pub disk: DiskUse,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", tag = "state")]
+pub enum ComputerReadiness {
+    Ready,
+    Starting,
+    Waiting,
+    Refused { reason: String },
 }

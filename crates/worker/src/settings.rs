@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, Ipv6Addr};
-use std::path::PathBuf;
 
 use secrecy::{ExposeSecret, SecretString};
 use serde::de::{DeserializeOwned, Error as _};
@@ -28,16 +27,8 @@ pub enum SettingsError {
     Harness,
     #[error("this worker was built without the `{0}` feature")]
     Feature(&'static str),
-    #[error("a path the shell may use must be absolute")]
-    RelativePath,
     #[error("{0} must be a positive number of seconds")]
     Seconds(&'static str),
-}
-
-#[derive(Clone, Debug, Default)]
-pub struct ShellPaths {
-    pub readable: Vec<PathBuf>,
-    pub writable: Vec<PathBuf>,
 }
 
 #[derive(Clone, Debug)]
@@ -47,8 +38,6 @@ pub struct WorkerSettings {
     pub harness: HarnessKind,
     pub runtime: String,
     pub models: BTreeSet<String>,
-    pub workspace_dir: PathBuf,
-    pub shell_paths: ShellPaths,
 }
 
 impl WorkerSettings {
@@ -74,20 +63,10 @@ struct RawSettings {
     name: Option<String>,
     #[serde(deserialize_with = "json")]
     models: BTreeSet<String>,
-    #[serde(default = "workspaces")]
-    workspace_dir: PathBuf,
-    #[serde(default, deserialize_with = "json")]
-    readable_paths: Vec<PathBuf>,
-    #[serde(default, deserialize_with = "json")]
-    writable_paths: Vec<PathBuf>,
 }
 
 const fn rig() -> HarnessKind {
     HarnessKind::Rig
-}
-
-fn workspaces() -> PathBuf {
-    PathBuf::from("workspaces")
 }
 
 fn json<'de, Source, Value>(source: Source) -> Result<Value, Source::Error>
@@ -118,19 +97,7 @@ impl TryFrom<RawSettings> for WorkerSettings {
             return Err(SettingsError::NoModels);
         }
 
-        if raw.readable_paths.iter().chain(&raw.writable_paths).any(|path| path.is_relative()) {
-            return Err(SettingsError::RelativePath);
-        }
-
-        Ok(Self {
-            url: raw.url,
-            token: raw.token,
-            harness: raw.harness,
-            runtime,
-            models: raw.models,
-            workspace_dir: raw.workspace_dir,
-            shell_paths: ShellPaths { readable: raw.readable_paths, writable: raw.writable_paths },
-        })
+        Ok(Self { url: raw.url, token: raw.token, harness: raw.harness, runtime, models: raw.models })
     }
 }
 

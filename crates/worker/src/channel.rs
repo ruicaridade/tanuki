@@ -136,6 +136,21 @@ impl Channel {
     pub fn request(&self, method: Method, path: &str) -> RequestBuilder {
         self.0.request(method, path)
     }
+
+    pub fn call_tools(&self) -> RequestBuilder {
+        self.0.client.post(self.mcp_url()).bearer_auth(&self.assignment().tools_token)
+    }
+
+    pub async fn collect_instructions(&self) -> Result<String, ChannelError> {
+        let instructions = self.assignment().instructions.clone();
+        if !self.assignment().computer {
+            return Ok(instructions);
+        }
+
+        let extra = self.send(Progress::Ready).await?.instructions;
+        let instructions = [Some(instructions), extra];
+        Ok(instructions.into_iter().flatten().collect::<Vec<_>>().join("\n\n"))
+    }
 }
 
 impl Connection {

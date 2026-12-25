@@ -20,6 +20,7 @@ default = [
     "archive",
     "chat",
     "cloudflare-access",
+    "computers",
     "dashboard",
     "datadog",
     "github",
@@ -43,6 +44,7 @@ agent-access = ["dep:tanuki-agent-access"]
 archive = ["dep:tanuki-archive"]
 chat = ["dep:tanuki-chat"]
 cloudflare-access = ["dep:tanuki-cloudflare-access"]
+computers = ["dep:tanuki-computers"]
 dashboard = ["dep:tanuki-dashboard"]
 datadog = ["dep:tanuki-datadog"]
 github = ["dep:tanuki-github"]
@@ -69,6 +71,7 @@ tanuki-agent-access = { workspace = true, optional = true }
 tanuki-archive = { workspace = true, optional = true }
 tanuki-chat = { workspace = true, optional = true }
 tanuki-cloudflare-access = { workspace = true, optional = true }
+tanuki-computers = { workspace = true, optional = true }
 tanuki-dashboard = { workspace = true, optional = true }
 tanuki-datadog = { workspace = true, optional = true }
 tanuki-github = { workspace = true, optional = true }

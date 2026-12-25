@@ -1,19 +1,20 @@
 mod process;
+mod relay;
 
-pub use process::{JsonLines, ProcessError, child};
+pub use process::{JsonLines, ProcessError};
 
-use std::io;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use tanuki_protocol::{Assignment, HarnessMessage, HarnessResult, MessageRole, TurnUsage};
+use tanuki_protocol::{HarnessMessage, HarnessResult, MessageRole, TurnUsage};
 use thiserror::Error;
 
 use crate::channel::Channel;
-use crate::directory::directory;
+use crate::computer::Computer;
 use crate::error::Result;
-use crate::files::{LocalFiles, Shared, WorkspaceFiles, share};
-use crate::skills::Skills;
+use crate::skills::SkillBundle;
+
+const FORGOTTEN: &str = "Your earlier session of this conversation is gone, so you don't remember what was said \
+                         before this message. Say so if it matters.";
 
 #[derive(Debug, Error)]
 pub enum NativeError {
@@ -23,33 +24,37 @@ pub enum NativeError {
     Rejected { program: &'static str, method: &'static str },
     #[error("{program}'s turn failed ({reason})")]
     Failed { program: &'static str, reason: String },
-    #[error("Codex's private folder couldn't be prepared: {0}")]
-    Home(#[source] io::Error),
     #[error("the turn reached its request limit")]
     RequestLimit,
 }
 
 pub struct Desk {
-    pub folder: PathBuf,
-    pub skills: Skills,
-    pub shared: Shared,
+    pub instructions: String,
+    pub skills: Option<Arc<SkillBundle>>,
+    pub computer: Arc<Computer>,
+    pub session: Option<String>,
 }
 
 impl Desk {
-    pub async fn open(root: &Path, channel: &Channel) -> Result<Self> {
+    pub async fn open(channel: &Channel, session_exists: &str) -> Result<Self> {
         let job = channel.assignment();
-        let folder = directory(root, &job.session)?;
-        let skills = Skills::materialize(&job.skills)?;
-        let files =
-            job.workspace.then(|| Arc::new(LocalFiles::new(folder.clone())) as Arc<dyn WorkspaceFiles>);
-        let shared = share(channel, files).await?;
+        let mut instructions = channel.collect_instructions().await?;
+        let skills = SkillBundle::pack(&job.skills)?.map(Arc::new);
+        let computer = Arc::new(Computer::new(channel.clone(), skills.clone()));
+        computer.place_skills().await?;
 
-        Ok(Self { folder, skills, shared })
+        let mut session = job.state.as_str().map(str::to_owned);
+        if let Some(known) = &session {
+            let look = ["sh", "-c", session_exists, "sh", known].map(str::to_owned);
+
+            if !computer.succeeds(look).await? {
+                instructions = format!("{instructions}\n\n{FORGOTTEN}");
+                session = None;
+            }
+        }
+
+        Ok(Self { instructions, skills, computer, session })
     }
-}
-
-pub fn session(job: &Assignment) -> Option<&str> {
-    job.state.as_str()
 }
 
 pub fn finished(texts: Vec<String>, output: String, session: String, usage: TurnUsage) -> HarnessResult {
