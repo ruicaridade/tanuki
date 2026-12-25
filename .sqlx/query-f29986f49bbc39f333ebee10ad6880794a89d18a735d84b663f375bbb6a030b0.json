@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT batch.id, batch.bot_id, batch.request_id, batch.origin_event_id, batch.conversation_key,\n            batch.participants AS \"participants: _\", batch.round, batch.team_id\n        FROM bot_task_batches AS batch JOIN bot_tasks ON bot_tasks.batch_id = batch.id\n        WHERE bot_tasks.id = $1",
+  "query": "SELECT id, bot_id, request_id, origin_event_id, conversation_key,\n            participants AS \"participants: _\", round, team_id, parent_task_id\n        FROM bot_task_batches WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -90,6 +90,17 @@
             "name": "team_id"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "parent_task_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "parent_task_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -105,8 +116,9 @@
       false,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "c20a35030a1541ec2dcf087b539a7062ac384f775a2f5dbddf8274bc39d7018f"
+  "hash": "f29986f49bbc39f333ebee10ad6880794a89d18a735d84b663f375bbb6a030b0"
 }

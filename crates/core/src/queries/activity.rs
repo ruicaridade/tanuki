@@ -47,14 +47,20 @@ pub async fn list_team_tasks(db: &Db, origin_event_id: Uuid) -> Result<Vec<TeamT
         TeamTask,
         r#"SELECT bot_tasks.id, batch.request_id, bots.name AS bot, bots.display_name AS bot_display_name,
             bots.description AS bot_description, bot_tasks.text, bot_tasks.status AS "status: _",
-            bot_tasks.result, progress.activity AS "activity: _", EXISTS (
+            bot_tasks.result, ARRAY(
+                SELECT progress.activity FROM turn_activities AS progress
+                WHERE progress.request_id = bot_tasks.request_id OR progress.request_id IN (
+                    SELECT question.request_id FROM bot_task_batches AS question
+                    WHERE question.parent_task_id = bot_tasks.id
+                )
+                ORDER BY progress.request_id
+            ) AS "activities!: Vec<Json<TurnActivity>>", EXISTS (
                 SELECT 1 FROM tool_approvals AS approval
                 WHERE approval.request_id = bot_tasks.request_id
                     AND approval.approved IS NULL AND approval.expires_at > now()
             ) AS "awaiting_approval!"
         FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id
         JOIN bots ON bots.id = bot_tasks.assignee_id
-        LEFT JOIN turn_activities AS progress ON progress.request_id = bot_tasks.request_id
         WHERE batch.origin_event_id = $1
         ORDER BY batch.id, bot_tasks.position"#,
         origin_event_id

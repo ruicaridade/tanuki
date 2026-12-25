@@ -137,7 +137,8 @@ export const TaskLimits = ({ bot }: { bot: Bot }) => {
         <div className="mt-1 grid gap-2 text-sm leading-relaxed text-muted-foreground">
           <p>
             These limits apply to each request {bot.display_name} hands out, whether to copies of itself
-            or to teams it leads. Checks count too. Each teammate’s own spending limits still apply.
+            or to teams it leads. Teammates’ questions and checks count too. Each teammate’s own spending
+            limits still apply.
           </p>
           <p>
             When the budget runs out, running tasks finish and no new ones start. Models without a known

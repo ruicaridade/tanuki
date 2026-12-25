@@ -82,8 +82,8 @@ An owner of the bot that hands out the work sets its limits under **Delegated wo
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `per_request` | 20 | The tasks a bot can start for one request, up to 200. A check counts as a task. |
-| `at_once` | 5 | The tasks of this bot that run at the same time, up to 50. Each one needs a free worker, so start more workers before raising it. |
+| `per_request` | 20 | The tasks a bot can start for one request, up to 200. A check counts as a task, and so does a [question between teammates](#questions-between-teammates). |
+| `at_once` | 5 | The tasks of this bot that run at the same time, up to 50. Each one needs a free worker, so start more workers before raising it. A task that waits for a teammate's answer doesn't count. |
 | `budget_usd` | 5 | The dollars that the tasks of one request can cost. Once they are spent, running tasks finish and no more start. A model without a known price counts as nothing, and so does a task that failed without reporting its usage. |
 | `allow_changes` | `false` | Whether copies of the bot can use tools that change something. |
 | `require_checks` | `false` | Whether every task needs a check. Otherwise the bot can skip one when it gives a reason. |
@@ -124,7 +124,18 @@ A task for a teammate differs from one that a copy of the bot does:
 - **Questions and results go to the leader.** A teammate that needs a decision ends its reply with a question. The leader answers it in a new task, or asks the person.
 - **Approvals go to the person.** They show the teammate's name in the chat or editor where the work was asked for, or as a notice in a chat app. The rules on who may approve are the teammate's own.
 
-Being on a team never gives anyone more access. Everyone who took part in the request needs access to the teammate, or the leader doesn't see it. Core checks this when the task is handed over, when it starts and again at every tool call, so someone with `use` access can't have the teammate change its own skills or profile, and work stops being possible once access is taken away. A teammate can't hand work on to others.
+Being on a team never gives anyone more access. Everyone who took part in the request needs access to the teammate, or the leader doesn't see it. Core checks this when the task is handed over, when it starts and again at every tool call, so someone with `use` access can't have the teammate change its own skills or profile, and work stops being possible once access is taken away. A teammate can't hand work on to others, but it can ask them something.
+
+### Questions between teammates
+
+While a bot works on a task for a team, `ask_teammate` lets it ask another member one question. It then ends its turn. Its task stays open with the status `waiting`, and the answer starts its next turn in the same conversation. The leader hears nothing until the task has really finished, and only then does a check run.
+
+- **One question, one turn.** The teammate's final reply is the answer. It answers in the conversation it already has with this team's leader, after any turn that is running there. A question has no check, even when the leader's owner wants every task checked. When the teammate fails or the budget runs out, the bot that asked is told so and goes on.
+- **The leader's limits.** The leader started the work, so a question counts towards its tasks per request, its budget and the tasks that run at once.
+- **No circles.** A bot can't ask one that is already waiting for it, directly or through others. That always includes the leader. It ends its turn with the question as its reply instead.
+- **The same access.** Everyone who took part in the request needs access to the teammate, and only current members of the team can ask and be asked.
+
+Stopping a message stops the questions behind it too. Deny `ask_teammate` in a bot's permissions to keep it from asking. The tool is listed there once the bot is on a team.
 
 ### Retention
 

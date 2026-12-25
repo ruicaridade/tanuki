@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE handed AS (\n            SELECT coalesce(parent.assignee_id, batch.bot_id) AS asker_id, task.assignee_id\n            FROM bot_task_batches AS batch\n            JOIN bot_tasks AS task ON task.batch_id = batch.id\n            LEFT JOIN bot_tasks AS parent ON parent.id = batch.parent_task_id\n            WHERE batch.bot_id = $1 AND batch.conversation_key = $2 AND batch.finished_at IS NULL\n                AND task.status IN ('QUEUED', 'RUNNING', 'WAITING')\n        ), waiting AS (\n            SELECT asker_id FROM handed WHERE assignee_id = $3\n            UNION\n            SELECT handed.asker_id FROM handed JOIN waiting ON handed.assignee_id = waiting.asker_id\n        )\n        SELECT asker_id AS \"asker_id!\" FROM waiting",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "asker_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5d35b27ff1b9086c15200872b8c0bd3f59aabebe2c0ca8c1f25ad79f6d9f1c35"
+}

@@ -12,7 +12,7 @@ use crate::prompts::PROMPTS;
 use crate::queries::task::{BotTask, TaskBatch, TaskCreate, TaskOutcome};
 use crate::queries::{control as controls, session as sessions, task as queries, team as teams};
 use crate::services::control::ControlService;
-use crate::services::team::{ReachableTeam, TeamError, TeamService};
+use crate::services::team::{ReachableTeam, TeamService};
 use crate::services::turn_runner::session_id;
 
 const ROUNDS: i32 = 10;
@@ -23,10 +23,13 @@ const NO_ANSWER: &str = "It ended without an answer.";
 const OVER_BUDGET: &str = "It never started, because the tasks reached their spending limit.";
 const NEXT: &str = "The tasks are running. Tell the person in a sentence what you started, then end your \
     turn. The results start your next turn in this conversation.";
+const ASKED: &str = "The question is on its way. Say in a sentence what you asked, then end your turn. Your \
+    task stays open, and the answer starts your next turn here.";
 
 text!(pub TaskText(1..=4000, trim));
 text!(pub Expectation(1..=2000, trim));
 text!(pub SkipReason(1..=300, trim));
+text!(pub QuestionText(1..=4000, trim));
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum TaskError {
@@ -34,8 +37,8 @@ pub enum TaskError {
     #[failure(status = CONFLICT, name = "TasksUnavailableError")]
     Unavailable,
     #[error(
-        "You can hand out at most {limit} tasks for one request, and {used} of them are used. \
-        Every check counts as a task"
+        "One request can use at most {limit} tasks, and {used} of them are used. Every check and every \
+        teammate's question counts as a task"
     )]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "TooManyTasksError")]
     TooMany { limit: u16, used: i64 },
@@ -51,6 +54,20 @@ pub enum TaskError {
     #[error("Say which team {name} is on in `team`, or leave the bot out for a copy of yourself")]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "TaskTeamMissingError")]
     TeamMissing { name: String },
+    #[error("You can ask a teammate only while you work on a task for your team")]
+    #[failure(status = CONFLICT, name = "QuestionUnavailableError")]
+    QuestionUnavailable,
+    #[error(
+        "You already asked a question in this turn. End your turn, and ask the next one after the answer"
+    )]
+    #[failure(status = CONFLICT, name = "QuestionPendingError")]
+    QuestionPending,
+    #[error(
+        "{name} is already waiting for your answer, so it can't answer you. End your turn with the question as \
+        your reply instead"
+    )]
+    #[failure(status = CONFLICT, name = "TeammateWaitingError")]
+    TeammateWaiting { name: String },
 }
 
 #[schema]
@@ -99,6 +116,8 @@ pub struct RunningTask {
     pub bot: Option<String>,
     pub status: TaskStatus,
     pub is_check: bool,
+    #[schemars(description = "The member that asked, when this is a question between members")]
+    pub asked_by: Option<String>,
 }
 
 #[schema]
@@ -107,6 +126,12 @@ pub struct TaskBatchDetail {
     pub checks: usize,
     pub at_once: u16,
     pub copies_can_change_things: bool,
+    pub next: String,
+}
+
+#[schema]
+pub struct AskedQuestion {
+    pub bot: String,
     pub next: String,
 }
 
@@ -162,6 +187,7 @@ impl TaskService {
             participants: Json(participants),
             round: previous.map_or(1, |batch| batch.round + 1),
             team_id: team.map(|team| team.id),
+            parent_task_id: None,
         };
 
         if batch.round > ROUNDS {
@@ -170,7 +196,7 @@ impl TaskService {
 
         queries::create_batch(db, &batch).await?;
         queries::create_tasks(db, batch.id, &tasks).await?;
-        self.start_queued(context.bot.id, &limits).await?;
+        self.advance(context.bot.id, &limits).await?;
 
         Ok(TaskBatchDetail {
             tasks: drafts.len(),
@@ -179,6 +205,63 @@ impl TaskService {
             copies_can_change_things: limits.allow_changes,
             next: NEXT.to_owned(),
         })
+    }
+
+    pub async fn ask(&self, context: &ToolContext, name: &str, question: &str) -> Result<AskedQuestion> {
+        let db = self.events.db();
+        let cause = context.events.cause().and_then(|cause| cause.on::<BotTurnRequested>());
+        let (request, task_id) = cause
+            .and_then(|request| request.turn.task_id.map(|task_id| (request, task_id)))
+            .ok_or(TaskError::QuestionUnavailable)?;
+        let batch = queries::find_task_batch(db, task_id).await?.ok_or(TaskError::QuestionUnavailable)?;
+        let team_id = batch.team_id.ok_or(TaskError::QuestionUnavailable)?;
+        let limits = controls::get_control_for_update(db, batch.bot_id).await?.tasks();
+        let task = queries::find_task(db, task_id).await?;
+
+        if task.is_none_or(|task| task.assignee_id.is_none() || task.status != TaskStatus::Running) {
+            return Err(TaskError::QuestionUnavailable.into());
+        }
+
+        if queries::exists_open_question(db, task_id).await? {
+            return Err(TaskError::QuestionPending.into());
+        }
+
+        let participants = context.participants.all();
+        let team = self.teams.find_shared(&context.bot, &participants, team_id).await?;
+        let team = team.ok_or(TaskError::QuestionUnavailable)?;
+        let teammate = team.require(name)?;
+        let waiting =
+            queries::list_waiting_bots(db, batch.bot_id, &batch.conversation_key, context.bot.id).await?;
+
+        if waiting.contains(&teammate.id) {
+            return Err(TaskError::TeammateWaiting { name: teammate.name.clone() }.into());
+        }
+
+        let used = queries::count_origin_tasks(db, batch.bot_id, batch.origin_event_id).await?;
+
+        if used >= limits.per_request.into() {
+            return Err(TaskError::TooMany { limit: limits.per_request, used }.into());
+        }
+
+        let asked = TaskBatch {
+            id: Uuid::now_v7(),
+            request_id: request.id(),
+            participants: Json(participants),
+            parent_task_id: Some(task_id),
+            ..batch
+        };
+        let task = TaskCreate {
+            id: Uuid::now_v7(),
+            assignee_id: Some(teammate.id),
+            text: question.to_owned(),
+            checks: None,
+            unchecked_reason: None,
+        };
+        queries::create_batch(db, &asked).await?;
+        queries::create_tasks(db, asked.id, &[task]).await?;
+        self.advance(asked.bot_id, &limits).await?;
+
+        Ok(AskedQuestion { bot: teammate.name.clone(), next: ASKED.to_owned() })
     }
 
     pub async fn record(&self, turn: &Turn, outcome: &TurnOutcome) -> Result {
@@ -200,21 +283,26 @@ impl TaskService {
             sessions::delete_session(db, &session_id(turn)).await?;
         }
 
-        if !queries::update_running_task(db, task_id, read(outcome)).await? {
+        let completed = matches!(outcome, TurnOutcome::Completed(_));
+        let mut read = read(outcome);
+
+        if completed && queries::exists_open_question(db, task_id).await? {
+            read = TaskOutcome { status: TaskStatus::Waiting, result: None, ..read };
+        }
+
+        if !queries::update_running_task(db, task_id, read).await? {
             return Ok(());
         }
 
-        if !matches!(outcome, TurnOutcome::Completed(_)) {
+        if !completed {
             queries::update_unneeded_check(db, task_id).await?;
+
+            for question in queries::list_open_questions(db, task_id).await? {
+                self.close(&question, None).await?;
+            }
         }
 
-        self.start_queued(bot_id, &control.tasks()).await?;
-
-        for batch in queries::list_settled_batches(db, bot_id).await? {
-            self.finish(&batch).await?;
-        }
-
-        Ok(())
+        self.advance(bot_id, &control.tasks()).await
     }
 
     pub async fn stop(&self, bot: &Bot, user: Option<&User>, conversation_key: &str) -> Result<bool> {
@@ -224,18 +312,15 @@ impl TaskService {
         let batches = queries::list_open_batches(db, bot.id, conversation_key).await?;
 
         for batch in &batches {
-            for request_id in queries::list_running_requests(db, batch.id).await? {
-                if let Some(request) = self.events.get_as::<BotTurnRequested>(request_id).await? {
-                    self.control.stop_turn(user, &request).await?;
-                }
-            }
-
-            queries::update_stopped_tasks(db, batch.id).await?;
-            queries::update_finished_batch(db, batch.id, None).await?;
+            self.close(batch, user).await?;
         }
 
         let ended = [BotTurnCompleted::NAME, BotTurnFailed::NAME];
-        let requests: BTreeSet<_> = batches.iter().map(|batch| batch.request_id).collect();
+        let requests: BTreeSet<_> = batches
+            .iter()
+            .filter(|batch| batch.parent_task_id.is_none())
+            .map(|batch| batch.request_id)
+            .collect();
 
         for request_id in requests {
             if self.events.exists_caused(request_id, &ended).await?
@@ -254,11 +339,17 @@ impl TaskService {
         let mut running = Vec::new();
 
         for batch in queries::list_open_batches(db, bot.id, conversation_key).await? {
+            let asker = match batch.parent_task_id {
+                Some(_) => self.find_asker(&batch).await?,
+                None => None,
+            };
+
             for task in queries::list_tasks(db, batch.id).await? {
                 running.push(RunningTask {
                     bot: self.find_assignee(&task).await?.map(|bot| bot.name),
                     text: shortened(&task.text, SHOWN_TEXT),
                     is_check: task.checks.is_some(),
+                    asked_by: asker.as_ref().map(|bot| bot.name.clone()),
                     status: task.status,
                 });
             }
@@ -315,7 +406,7 @@ impl TaskService {
             return PROMPTS.render("task.md.j2", details).map(Some);
         }
 
-        let Some(asker) = self.bots.find(batch.bot_id).await? else {
+        let Some(asker) = self.find_asker(&batch).await? else {
             return Ok(None);
         };
 
@@ -339,12 +430,55 @@ impl TaskService {
             "team": team.filter(|_| role.is_some()).map(|team| team.name),
             "role": role,
         });
-        let prompt = if is_check { "check.md.j2" } else { "team_task.md.j2" };
+        let prompt = match batch.parent_task_id {
+            Some(_) => "question.md.j2",
+            None if is_check => "check.md.j2",
+            None => "team_task.md.j2",
+        };
         PROMPTS.render(prompt, details).map(Some)
     }
 
+    pub async fn introduce_teammates(&self, context: &ToolContext) -> Result<Option<String>> {
+        let db = self.events.db();
+        let cause = context.events.cause().and_then(|cause| cause.on::<BotTurnRequested>());
+        let batch = match cause.and_then(|request| request.turn.task_id) {
+            Some(task_id) => queries::find_task_batch(db, task_id).await?,
+            None => None,
+        };
+        let Some((batch, team_id)) = batch.and_then(|batch| batch.team_id.map(|team_id| (batch, team_id)))
+        else {
+            return Ok(None);
+        };
+        let participants = context.participants.all();
+        let Some(team) = self.teams.find_shared(&context.bot, &participants, team_id).await? else {
+            return Ok(None);
+        };
+
+        let waiting =
+            queries::list_waiting_bots(db, batch.bot_id, &batch.conversation_key, context.bot.id).await?;
+        let teammates: Vec<_> = team
+            .teammates
+            .iter()
+            .filter(|(bot, _)| !waiting.contains(&bot.id))
+            .map(|(bot, role)| json!({ "bot": bot.name, "display_name": bot.display_name, "role": role }))
+            .collect();
+
+        if teammates.is_empty() {
+            return Ok(None);
+        }
+
+        PROMPTS.render("teammates.md.j2", json!({ "teammates": teammates })).map(Some)
+    }
+
     pub async fn report(&self, batch_id: Uuid) -> Result<String> {
-        let tasks = queries::list_tasks(self.events.db(), batch_id).await?;
+        let db = self.events.db();
+        let tasks = queries::list_tasks(db, batch_id).await?;
+        let batch = queries::find_batch(db, batch_id).await?;
+
+        if let Some(parent_id) = batch.and_then(|batch| batch.parent_task_id) {
+            return self.report_answer(parent_id, &tasks).await;
+        }
+
         let limit = fair_length(&tasks, RESULTS_LENGTH);
         let mut described = Vec::new();
 
@@ -373,6 +507,45 @@ impl TaskService {
         PROMPTS.render("task_results.md.j2", json!({ "tasks": described }))
     }
 
+    async fn report_answer(&self, parent_id: Uuid, tasks: &[BotTask]) -> Result<String> {
+        let parent = queries::find_task(self.events.db(), parent_id).await?;
+        let mut answers = Vec::new();
+
+        for task in tasks {
+            answers.push(json!({
+                "bot": self.find_assignee(task).await?.map(|bot| bot.name),
+                "status": task.status,
+                "question": task.text,
+                "answer": shortened(result_of(task), RESULTS_LENGTH),
+            }));
+        }
+
+        let is_check = parent.as_ref().is_some_and(|task| task.checks.is_some());
+        let task = parent.filter(|_| !is_check).map(|task| task.text);
+        PROMPTS.render("answer.md.j2", json!({ "task": task, "answers": answers }))
+    }
+
+    async fn find_asker(&self, batch: &TaskBatch) -> Result<Option<Bot>> {
+        let parent = match batch.parent_task_id {
+            Some(task_id) => queries::find_task(self.events.db(), task_id).await?,
+            None => None,
+        };
+        self.bots.find(parent.and_then(|task| task.assignee_id).unwrap_or(batch.bot_id)).await
+    }
+
+    async fn close(&self, batch: &TaskBatch, user: Option<&User>) -> Result {
+        let db = self.events.db();
+
+        for request_id in queries::list_running_requests(db, batch.id).await? {
+            if let Some(request) = self.events.get_as::<BotTurnRequested>(request_id).await? {
+                self.control.stop_turn(user, &request).await?;
+            }
+        }
+
+        queries::update_stopped_tasks(db, batch.id).await?;
+        queries::update_finished_batch(db, batch.id, None).await
+    }
+
     async fn find_assignee(&self, task: &BotTask) -> Result<Option<Bot>> {
         match task.assignee_id {
             Some(assignee_id) => self.bots.find(assignee_id).await,
@@ -380,34 +553,44 @@ impl TaskService {
         }
     }
 
-    async fn start_queued(&self, bot_id: Uuid, limits: &TaskLimits) -> Result {
+    async fn advance(&self, bot_id: Uuid, limits: &TaskLimits) -> Result {
         let db = self.events.db();
         queries::update_unaffordable_tasks(db, bot_id, limits.budget_usd).await?;
 
         let running = queries::count_running_tasks(db, bot_id).await?;
-        let free = (i64::from(limits.at_once) - running).max(0);
+        let mut free = (i64::from(limits.at_once) - running).max(0);
+
+        for batch in queries::list_settled_batches(db, bot_id).await? {
+            match batch.parent_task_id {
+                None => {
+                    self.finish(&batch).await?;
+                }
+                Some(task_id) if free > 0 => {
+                    if let Some(request_id) = self.finish(&batch).await? {
+                        queries::update_started_task(db, task_id, request_id).await?;
+                        free -= 1;
+                    }
+                }
+                Some(_) => {}
+            }
+        }
 
         for task in queries::list_queued_tasks(db, bot_id, free).await? {
-            if let Some(request) = self.find_request(task.batch_id).await? {
-                self.start(&request, task).await?;
+            if let Some(batch) = queries::find_batch(db, task.batch_id).await?
+                && let Some(request) = self.events.get_as::<BotTurnRequested>(batch.request_id).await?
+            {
+                self.start(&batch, &request, task).await?;
             }
         }
 
         Ok(())
     }
 
-    async fn find_request(&self, batch_id: Uuid) -> Result<Option<On<BotTurnRequested>>> {
-        match queries::find_batch(self.events.db(), batch_id).await? {
-            Some(batch) => self.events.get_as(batch.request_id).await,
-            None => Ok(None),
-        }
-    }
-
-    async fn start(&self, parent: &On<BotTurnRequested>, task: BotTask) -> Result {
+    async fn start(&self, batch: &TaskBatch, parent: &On<BotTurnRequested>, task: BotTask) -> Result {
         let asker = &parent.turn;
         let (bot_id, conversation_key) = match task.assignee_id {
             Some(assignee_id) => {
-                (assignee_id, format!("{}:{}:bot:{assignee_id}", asker.conversation_key, asker.bot_id))
+                (assignee_id, format!("{}:{}:bot:{assignee_id}", batch.conversation_key, batch.bot_id))
             }
             None => (asker.bot_id, format!("{}:task:{}", asker.conversation_key, task.id)),
         };
@@ -454,7 +637,7 @@ impl TaskService {
         PROMPTS.render("check_request.md.j2", details)
     }
 
-    async fn finish(&self, batch: &TaskBatch) -> Result {
+    async fn finish(&self, batch: &TaskBatch) -> Result<Option<Uuid>> {
         let follow_up = match self.events.get_as::<BotTurnRequested>(batch.request_id).await? {
             Some(parent) => {
                 let request =
@@ -463,7 +646,8 @@ impl TaskService {
             }
             None => None,
         };
-        queries::update_finished_batch(self.events.db(), batch.id, follow_up).await
+        queries::update_finished_batch(self.events.db(), batch.id, follow_up).await?;
+        Ok(follow_up)
     }
 }
 
@@ -475,9 +659,7 @@ fn assign(bot: &Bot, team: Option<&ReachableTeam>, drafts: &[TaskDraft]) -> Resu
         let Some(team) = team else {
             return Err(TaskError::TeamMissing { name: name.clone() }.into());
         };
-        let found = team.teammates.iter().find(|(teammate, _)| teammate.name == *name);
-        let missing = || TeamError::NotMember { name: name.clone(), team: team.name.clone() };
-        Ok(Some(found.ok_or_else(missing)?.0.id))
+        Ok(Some(team.require(name)?.id))
     };
     let mut tasks = Vec::new();
     let mut checks = Vec::new();
@@ -525,7 +707,7 @@ fn read(outcome: &TurnOutcome) -> TaskOutcome<'_> {
         TurnOutcome::Failed(turn) => (TaskStatus::Failed, turn.reason.as_str(), turn.usage),
         TurnOutcome::Skipped(turn) => (TaskStatus::Failed, turn.reason.into(), None),
     };
-    TaskOutcome { status, result, cost_usd: usage.and_then(|usage| usage.cost_usd) }
+    TaskOutcome { status, result: Some(result), cost_usd: usage.and_then(|usage| usage.cost_usd) }
 }
 
 fn result_of(task: &BotTask) -> &str {

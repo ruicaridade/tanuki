@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, bot_id, request_id, origin_event_id, conversation_key,\n            participants AS \"participants: _\", round, team_id\n        FROM bot_task_batches AS batch\n        WHERE bot_id = $1 AND finished_at IS NULL AND NOT EXISTS (\n            SELECT 1 FROM bot_tasks WHERE batch_id = batch.id AND status IN ('QUEUED', 'RUNNING')\n        )\n        ORDER BY id",
+  "query": "SELECT id, bot_id, request_id, origin_event_id, conversation_key,\n            participants AS \"participants: _\", round, team_id, parent_task_id\n        FROM bot_task_batches AS batch\n        WHERE bot_id = $1 AND finished_at IS NULL AND NOT EXISTS (\n            SELECT 1 FROM bot_tasks WHERE batch_id = batch.id AND status IN ('QUEUED', 'RUNNING', 'WAITING')\n        ) AND (\n            parent_task_id IS NULL\n            OR EXISTS (SELECT 1 FROM bot_tasks AS parent WHERE parent.id = parent_task_id AND parent.status = 'WAITING')\n        )\n        ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -90,6 +90,17 @@
             "name": "team_id"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "parent_task_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "parent_task_id"
+          }
+        }
       }
     ],
     "parameters": {
@@ -105,8 +116,9 @@
       false,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "258d5874b6732f62157f881c91e79aad2ae3d1a9d3617d817b5cce15a81740b2"
+  "hash": "35728de42508c55ce25c1466e66c3bacdc0eea87289bc11d315cbdb0e6bbe954"
 }

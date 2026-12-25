@@ -85,6 +85,7 @@ pub struct TeamTask {
 #[serde(rename_all = "snake_case")]
 pub enum TaskStatus {
     Queued,
+    #[serde(alias = "waiting")]
     Running,
     Completed,
     Failed,

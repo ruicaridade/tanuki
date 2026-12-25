@@ -61,5 +61,5 @@ pub struct TeamTask {
     pub status: TaskStatus,
     pub result: Option<String>,
     pub awaiting_approval: bool,
-    pub activity: Option<Json<TurnActivity>>,
+    pub activities: Vec<Json<TurnActivity>>,
 }

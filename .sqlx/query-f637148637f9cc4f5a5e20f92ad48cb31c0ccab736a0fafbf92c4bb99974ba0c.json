@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, bot_id, request_id, origin_event_id, conversation_key,\n            participants AS \"participants: _\", round, team_id\n        FROM bot_task_batches WHERE id = $1",
+  "query": "SELECT id, bot_id, request_id, origin_event_id, conversation_key,\n            participants AS \"participants: _\", round, team_id, parent_task_id\n        FROM bot_task_batches\n        WHERE bot_id = $1 AND conversation_key = $2 AND finished_at IS NULL ORDER BY id",
   "describe": {
     "columns": [
       {
@@ -90,11 +90,23 @@
             "name": "team_id"
           }
         }
+      },
+      {
+        "ordinal": 8,
+        "name": "parent_task_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "parent_task_id"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Text"
       ]
     },
     "nullable": [
@@ -105,8 +117,9 @@
       false,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "d8d12df37187345009311356319dda453858f0fd08767edf7e90a28cb147d0b7"
+  "hash": "f637148637f9cc4f5a5e20f92ad48cb31c0ccab736a0fafbf92c4bb99974ba0c"
 }

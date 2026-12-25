@@ -132,6 +132,14 @@ pub struct ReachableTeam {
     pub teammates: Vec<(Bot, String)>,
 }
 
+impl ReachableTeam {
+    pub fn require(&self, name: &str) -> Result<&Bot, TeamError> {
+        let found = self.teammates.iter().find(|(teammate, _)| teammate.name == name);
+        let missing = || TeamError::NotMember { name: name.to_owned(), team: self.name.clone() };
+        found.map(|(teammate, _)| teammate).ok_or_else(missing)
+    }
+}
+
 #[derive(Service)]
 pub struct TeamService {
     events: EventSink,
@@ -255,13 +263,41 @@ impl TeamService {
         queries::exists_led_team(self.events.db(), bot.id).await
     }
 
+    pub async fn has_member(&self, bot: &Bot) -> Result<bool> {
+        queries::exists_member(self.events.db(), bot.id).await
+    }
+
     pub async fn list_reachable(
         &self,
         bot: &Bot,
         participants: &[Option<Uuid>],
     ) -> Result<Vec<ReachableTeam>> {
         let teams = queries::list_led_teams(self.events.db(), bot.id).await?;
+        self.reach(teams, bot, participants).await
+    }
 
+    pub async fn find_shared(
+        &self,
+        bot: &Bot,
+        participants: &[Option<Uuid>],
+        team_id: Uuid,
+    ) -> Result<Option<ReachableTeam>> {
+        let db = self.events.db();
+
+        if queries::find_role(db, team_id, bot.id).await?.is_none() {
+            return Ok(None);
+        }
+
+        let team = queries::find_team(db, team_id).await?;
+        Ok(self.reach(team.into_iter().collect(), bot, participants).await?.into_iter().next())
+    }
+
+    async fn reach(
+        &self,
+        teams: Vec<Team>,
+        bot: &Bot,
+        participants: &[Option<Uuid>],
+    ) -> Result<Vec<ReachableTeam>> {
         if teams.is_empty() {
             return Ok(Vec::new());
         }
