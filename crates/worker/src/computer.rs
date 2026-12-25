@@ -162,12 +162,18 @@ impl Computer {
         request: impl Fn() -> RequestBuilder,
         repeatable: bool,
     ) -> Result<Reply, ComputerError> {
-        let mut lost = 0;
+        let (mut lost, mut asleep) = (0, false);
 
         loop {
             match attempt(request()).await? {
                 Attempt::Answered(reply) => return Ok(reply),
-                Attempt::Asleep => self.wake().await?,
+                Attempt::Asleep => {
+                    if asleep {
+                        sleep(PAUSE).await;
+                    }
+                    asleep = true;
+                    self.wake().await?;
+                }
                 Attempt::Lost => {
                     lost += 1;
                     if !repeatable || lost >= ATTEMPTS {

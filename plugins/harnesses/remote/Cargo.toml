@@ -27,3 +27,6 @@ thiserror.workspace = true
 tokio-util.workspace = true
 tokio.workspace = true
 utoipa.workspace = true
+
+[dev-dependencies]
+futures.workspace = true

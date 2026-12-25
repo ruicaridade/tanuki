@@ -6717,6 +6717,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "chrono",
+ "futures",
  "garde",
  "indexmap 2.15.0",
  "rand 0.10.5",

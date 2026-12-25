@@ -170,7 +170,8 @@ async fn receive(budget: &TransferBudget, body: Body, limit: usize) -> Result<By
     let size = announced.unwrap_or(limit).min(limit);
     let reservation = budget.reserve(if size > MESSAGE_LIMIT { size } else { 0 }).await;
 
-    Ok(reserved(read_body_within(body, size, TRANSFER_TIMEOUT).await?, reservation))
+    let content = read_body_within(body, size, TRANSFER_TIMEOUT).await?;
+    Ok(if content.len() > MESSAGE_LIMIT { reserved(content, reservation) } else { content })
 }
 
 async fn read<T: DeserializeOwned>(body: Body, limit: usize) -> Result<T> {
@@ -183,6 +184,11 @@ fn decode<T: DeserializeOwned>(body: &Bytes) -> Result<T> {
 
 #[cfg(test)]
 mod tests {
+    use std::convert::Infallible;
+
+    use futures::stream;
+    use tokio::time::timeout;
+
     use super::*;
 
     #[tokio::test]
@@ -191,5 +197,15 @@ mod tests {
 
         assert!(receive(&budget, Body::from("hello"), 4).await.is_err());
         assert_eq!(receive(&budget, Body::from("hello"), 5).await.unwrap(), "hello");
+    }
+
+    #[tokio::test]
+    async fn a_small_body_leaves_room_for_others() {
+        let budget = TransferBudget::new(EVENT_LIMIT);
+        let unannounced = || Body::from_stream(stream::iter([Ok::<_, Infallible>("hello")]));
+
+        let held = receive(&budget, unannounced(), EVENT_LIMIT).await.unwrap();
+        let next = timeout(Duration::from_secs(5), receive(&budget, unannounced(), EVENT_LIMIT)).await;
+        assert_eq!((held, next.unwrap().unwrap()), ("hello".into(), "hello".into()));
     }
 }

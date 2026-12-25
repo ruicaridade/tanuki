@@ -20,6 +20,8 @@ mod settings;
 use futures::future::join_all;
 use tanuki::http::OpenApiRouter;
 use tanuki::prelude::*;
+use tanuki::protocol::{ActivityEntry, TurnActivity};
+use tanuki::queries::activity as activities;
 use tanuki::schema::workflow::{CodeIsolation, WorkflowCodePolicy};
 use tanuki::secrets::SecretSeal;
 use tanuki::services::{Bots, Commands, Computer, Notices};
@@ -291,9 +293,14 @@ impl BotComputers {
     }
 
     #[hook]
-    async fn tell_delay(&self, delayed: On<WakeDelayed>, notices: Dep<dyn Notices>) -> Result {
+    async fn tell_delay(&self, delayed: On<WakeDelayed>, db: Db, notices: Dep<dyn Notices>) -> Result {
         let text = "Every computer is in use right now, so I'm waiting for one to become free. I'll go on \
                     by myself as soon as it does.";
+
+        if let Some(turn_id) = delayed.envelope().causation_id {
+            let waiting = ActivityEntry::Text { id: 0, text: text.to_owned() };
+            activities::update_turn_activity(&db, turn_id, &TurnActivity { entries: vec![waiting] }).await?;
+        }
         notices.tell_requester(delayed.occurrence(), text, "computer").await
     }
 

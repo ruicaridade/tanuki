@@ -7,11 +7,13 @@ use std::time::Duration;
 use serde_json::json;
 use sqlx::query_scalar;
 use tanuki::axum::http::Method;
+use tanuki::bytes::Bytes;
 use tanuki::clock::utc_now;
 use tanuki::plugin::{ComputerUse, Computers};
 use tanuki::prelude::*;
 use tanuki::protocol::{ComputerIsolation, ComputerReadiness, IsolationPolicy, JobKind, JobStart, JobStatus};
-use tanuki::services::{Computer, ComputerRequest};
+use tanuki::services::{Computer, ComputerRequest, WorkspaceError, WorkspaceFiles};
+use tanuki::turn::TurnWorkspace;
 use tanuki_computers::{BotComputers, ComputerService, ComputersSettings};
 use tanuki_testing::rehearsal::SECRET_KEY;
 use tanuki_testing::rooms::RoomMessageReceived;
@@ -329,5 +331,24 @@ async fn a_bot_that_needs_a_virtual_machine_never_runs_in_less() {
     })
     .await;
     assert!(office.host.running().await.is_empty());
+    office.close().await;
+}
+
+#[tokio::test]
+async fn a_turn_reads_and_writes_files_on_a_computer_that_sleeps() {
+    let office = Office::open(1, ROOMY).await;
+    let turn = office.turn(Uuid::now_v7()).await;
+    let computer = office.computer(turn);
+    let early = ComputerRequest { method: Method::GET, path: "health".to_owned(), body: Bytes::new() };
+    let error = computer.send(early).await.unwrap_err();
+    assert!(matches!(error.find(), Some(WorkspaceError::Asleep)));
+
+    let files = TurnWorkspace::default();
+    files.open(computer);
+    files.write("reports/summary.txt", Bytes::from_static(b"done")).await.unwrap();
+    assert_eq!(files.read("reports/summary.txt", 100).await.unwrap(), "done");
+    assert!(files.read("reports/summary.txt", 2).await.is_err());
+    assert!(files.read("../../etc/passwd", 10_000).await.is_err());
+
     office.close().await;
 }

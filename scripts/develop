@@ -15,6 +15,7 @@ create_cluster() {
       --image rancher/k3s:v1.37.2-k3s1 \
       --port "127.0.0.1:7434:7434@loadbalancer" \
       --port "127.0.0.1:5556:5556@loadbalancer" \
+      --k3s-arg "--kubelet-arg=image-gc-high-threshold=100@server:*" \
       --kubeconfig-update-default=false \
       --wait
   fi

@@ -9,6 +9,7 @@ use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -35,6 +36,7 @@ pub struct Jobs {
     disk: Arc<Disk>,
     all: Mutex<HashMap<Uuid, Arc<Job>>>,
     active: Mutex<Instant>,
+    leaving: AtomicBool,
 }
 
 pub struct Census {
@@ -45,7 +47,14 @@ pub struct Census {
 
 impl Jobs {
     pub fn new(home: PathBuf, run: PathBuf, disk: Arc<Disk>) -> Self {
-        Self { home, run, disk, all: Mutex::default(), active: Mutex::new(Instant::now()) }
+        Self {
+            home,
+            run,
+            disk,
+            all: Mutex::default(),
+            active: Mutex::new(Instant::now()),
+            leaving: AtomicBool::new(false),
+        }
     }
 
     pub fn start(&self, id: Uuid, start: JobStart) -> Result<JobStatus> {
@@ -56,6 +65,9 @@ impl Jobs {
             Entry::Occupied(known) => return Ok(known.get().status()),
             Entry::Vacant(place) => place,
         };
+        if self.leaving.load(Ordering::Relaxed) {
+            return Err(ComputerError::Leaving);
+        }
         if running >= MOST_RUNNING {
             return Err(ComputerError::Busy);
         }
@@ -64,7 +76,12 @@ impl Jobs {
         }
 
         self.touch();
-        Ok(place.insert(Job::start(id, start, &self.home, &self.run)?).status())
+        let job = place.insert(Job::start(id, start, &self.home, &self.run)?);
+
+        if job.start.kind == JobKind::Command && self.disk.is_over() {
+            job.keep_files_small().ok();
+        }
+        Ok(job.status())
     }
 
     pub fn find(&self, id: Uuid) -> Result<Arc<Job>> {
@@ -126,12 +143,18 @@ impl Jobs {
 
             if self.census().attended > 0 {
                 self.touch();
-                self.disk.measure(false).await;
+                self.disk.measure(self.needs_measuring()).await;
             }
         }
     }
 
+    fn needs_measuring(&self) -> bool {
+        let unmeasured = |job: &Arc<Job>| job.is_running() && self.disk.measured_since(job.began).is_none();
+        self.disk.is_over() && self.all().values().any(unmeasured)
+    }
+
     pub async fn stop_all(&self) {
+        self.leaving.store(true, Ordering::Relaxed);
         let signal = |kind| {
             let processes = Processes::now();
             self.all().values().for_each(|job| job.signal(&processes, kind));
@@ -155,7 +178,7 @@ impl Jobs {
                     job.stop(JobState::TimedOut);
                 } else if job.log_size() > LARGEST_LOG {
                     job.stop(JobState::Flooded);
-                } else if full && job.start.kind == JobKind::Background {
+                } else if (full && job.start.kind == JobKind::Background) || job.has_outgrown(&self.disk) {
                     job.stop(JobState::DiskFull);
                 }
                 return true;

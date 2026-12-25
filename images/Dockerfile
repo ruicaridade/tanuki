@@ -47,6 +47,8 @@ RUN apt-get update \
   && playwright install --with-deps --only-shell chromium \
   && pip install --break-system-packages --no-cache-dir "playwright==$PLAYWRIGHT_VERSION" \
     beautifulsoup4 lxml matplotlib openpyxl pandas pillow pypdf python-docx python-pptx requests \
+  && ln --symbolic --force "$(command -v node)" \
+    "$(python3 -c 'import playwright, os; print(os.path.dirname(playwright.__file__))')/driver/node" \
   && npm install --prefix /opt/agents --no-audit --no-fund \
     "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" "@openai/codex@$CODEX_VERSION" \
   && ln --symbolic "$(find /opt/browsers -name 'chrome-headless-shell' -type f)" /usr/local/bin/chromium \

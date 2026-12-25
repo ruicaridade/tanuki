@@ -224,12 +224,10 @@ impl ComputerService {
     }
 
     pub async fn touch(&self, wanted: &ComputerUse) -> Result<Computer> {
-        let computer = self.get(wanted.bot_id).await?;
-        let ready = computer.state == ComputerState::Awake && computer.meets(&wanted.policy);
-
-        if !ready {
-            return Err(WorkspaceError::Asleep.into());
-        }
+        let ready =
+            |computer: &Computer| computer.state == ComputerState::Awake && computer.meets(&wanted.policy);
+        let computer = queries::find_computer(self.db(), wanted.bot_id).await?.filter(ready);
+        let computer = computer.ok_or(WorkspaceError::Asleep)?;
 
         queries::extend_use(self.db(), wanted.turn_id, utc_now() + USE_LASTS).await?;
         Ok(computer)

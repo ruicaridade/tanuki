@@ -115,7 +115,9 @@ impl Line {
         let limit = announced.unwrap_or(LARGEST_FILE).min(LARGEST_FILE);
 
         let reservation = self.transfers.reserve(if limit > LARGEST_READ { limit } else { 0 }).await;
-        Ok(ComputerReply { status, job, body: reserved(take(reply, limit).await?, reservation) })
+        let content = take(reply, limit).await?;
+        let body = if content.len() > LARGEST_READ { reserved(content, reservation) } else { content };
+        Ok(ComputerReply { status, job, body })
     }
 
     pub async fn end_turn(&self, turn: Uuid) -> Result {

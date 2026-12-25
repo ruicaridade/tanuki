@@ -22,6 +22,10 @@ struct Computer {
 
 impl Computer {
     async fn start(blocked: Option<&TcpListener>) -> Self {
+        Self::with_disk(blocked, u64::MAX).await
+    }
+
+    async fn with_disk(blocked: Option<&TcpListener>, disk_bytes: u64) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let home = folder.path().join("home");
         std::fs::create_dir(&home).unwrap();
@@ -35,6 +39,7 @@ impl Computer {
             .env("TANUKI_COMPUTER_KEY", own.signing_key.serialize_pem())
             .env("TANUKI_COMPUTER_BLOCKED", blocked.unwrap_or_default())
             .env("TANUKI_COMPUTER_HOME", &home)
+            .env("TANUKI_COMPUTER_DISK_BYTES", disk_bytes.to_string())
             .env("TANUKI_COMPUTER_RUN", folder.path().join("run"))
             .env("TANUKI_COMPUTER_PORT", port.to_string())
             .stderr(Stdio::inherit())
@@ -223,4 +228,20 @@ async fn nothing_runs_until_the_network_is_closed() {
     sleep(Duration::from_secs(1)).await;
     let started = computer.request(Method::PUT, &job).json(&start).send().await.unwrap();
     assert_eq!(started.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn a_command_that_outgrows_the_disk_is_stopped_and_cleaning_up_still_works() {
+    let computer = Computer::with_disk(None, 64 << 20).await;
+
+    let write = "for part in $(seq 100); do head -c 20M /dev/urandom > part-$part; sleep 0.5; done";
+    let (status, _) = computer.shell(write).await;
+    assert_eq!(status.state, JobState::DiskFull);
+
+    let (status, _) = computer.shell("sleep 0.5; head -c 40M /dev/zero > more; stat -c %s more").await;
+    assert_eq!(status.state, JobState::Exited { code: 0 });
+    assert_eq!(std::fs::metadata(computer.folder.path().join("home/more")).unwrap().len(), 16 << 20);
+
+    let (status, _) = computer.shell("sleep 3; rm part-*").await;
+    assert_eq!(status.state, JobState::Exited { code: 0 });
 }

@@ -9,13 +9,21 @@ use rustix::fs::statvfs;
 use tanuki_protocol::DiskUse;
 use tokio::task::spawn_blocking;
 
-const WALK_INTERVAL: Duration = Duration::from_secs(120);
+const SHORTEST_PAUSE: Duration = Duration::from_secs(3);
+const PAUSE_PER_WALK: u32 = 20;
 const FULL_PERCENT: u64 = 97;
 
 pub struct Disk {
     home: PathBuf,
     size: u64,
-    measured: Mutex<Option<(Instant, DiskUse)>>,
+    measured: Mutex<Option<Measured>>,
+}
+
+#[derive(Clone, Copy)]
+struct Measured {
+    at: Instant,
+    disk: DiskUse,
+    cost: Duration,
 }
 
 impl Disk {
@@ -24,44 +32,52 @@ impl Disk {
     }
 
     pub async fn measure(&self, fresh: bool) -> DiskUse {
-        if let Some(own) = own_volume(&self.home, self.size) {
-            return self.keep(own);
+        let (total, free) = volume(&self.home);
+        if total <= self.size.saturating_add(self.size / 10) {
+            return self.keep(DiskUse { used: total.saturating_sub(free), size: total }, Duration::ZERO);
         }
-        if let Some((at, known)) = self.latest()
+        if let Some(known) = self.latest()
             && !fresh
-            && at.elapsed() < WALK_INTERVAL
+            && known.at.elapsed() < SHORTEST_PAUSE.max(known.cost * PAUSE_PER_WALK)
         {
-            return known;
+            return known.disk;
         }
 
+        let began = Instant::now();
         let home = self.home.clone();
         let used = spawn_blocking(move || folder_size(&home)).await.unwrap_or_default();
-        self.keep(DiskUse { used, size: self.size })
+        self.keep(DiskUse { used, size: self.size }, began.elapsed())
     }
 
     pub fn is_full(&self) -> bool {
-        self.latest().is_some_and(|(_, disk)| {
+        self.latest().is_some_and(|Measured { disk, .. }| {
             disk.size > 0 && disk.used >= disk.size.saturating_div(100).saturating_mul(FULL_PERCENT)
         })
     }
 
-    fn latest(&self) -> Option<(Instant, DiskUse)> {
+    pub fn measured_since(&self, moment: Instant) -> Option<DiskUse> {
+        self.latest().filter(|measured| measured.at > moment).map(|measured| measured.disk)
+    }
+
+    pub fn is_over(&self) -> bool {
+        self.latest().is_some_and(|Measured { disk, .. }| disk.used > disk.size)
+    }
+
+    fn latest(&self) -> Option<Measured> {
         *self.measured.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn keep(&self, disk: DiskUse) -> DiskUse {
-        *self.measured.lock().unwrap_or_else(PoisonError::into_inner) = Some((Instant::now(), disk));
+    fn keep(&self, disk: DiskUse, cost: Duration) -> DiskUse {
+        let measured = Measured { at: Instant::now(), disk, cost };
+        *self.measured.lock().unwrap_or_else(PoisonError::into_inner) = Some(measured);
         disk
     }
 }
 
-fn own_volume(home: &Path, size: u64) -> Option<DiskUse> {
-    let volume = statvfs(home).ok()?;
-    let total = volume.f_blocks * volume.f_frsize;
-    let free = volume.f_bavail * volume.f_frsize;
-
-    (total <= size.saturating_add(size / 10))
-        .then(|| DiskUse { used: total.saturating_sub(free), size: total })
+fn volume(home: &Path) -> (u64, u64) {
+    statvfs(home).map_or((u64::MAX, 0), |volume| {
+        (volume.f_blocks * volume.f_frsize, volume.f_bavail * volume.f_frsize)
+    })
 }
 
 fn folder_size(home: &Path) -> u64 {

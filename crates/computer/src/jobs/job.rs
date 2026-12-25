@@ -8,9 +8,10 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
-use rustix::process::Signal;
+use rustix::process::{Pid, Resource, Rlimit, Signal, prlimit};
 use tanuki_protocol::{
-    JobKind, JobRead, JobStart, JobState, JobStatus, JobStream, JobWrite, LARGEST_READ, LONGEST_WAIT_SECONDS,
+    DiskUse, JobKind, JobRead, JobStart, JobState, JobStatus, JobStream, JobWrite, LARGEST_READ,
+    LONGEST_WAIT_SECONDS,
 };
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, ChildStdin};
@@ -21,6 +22,7 @@ use uuid::Uuid;
 use super::GRACE;
 use super::buffer::Buffer;
 use super::spawn::spawn;
+use crate::disk::Disk;
 use crate::error::{ComputerError, Result};
 use crate::processes::{Processes, signal};
 use crate::relay::ToolLine;
@@ -29,19 +31,21 @@ pub const LONGEST_SILENCE: Duration = Duration::from_secs(60);
 const LOG_CHECK: Duration = Duration::from_millis(100);
 const ERRORS_KEPT: usize = 4096;
 const CHUNK: usize = 64 * 1024;
+const LARGEST_FILE_WHEN_FULL: u64 = 16 * 1024 * 1024;
 
 pub struct Job {
     pub id: Uuid,
     pub start: JobStart,
     pub process: u32,
     pub tools: ToolLine,
+    pub began: Instant,
+    disk_before: OnceLock<u64>,
     output: Output,
     errors: Mutex<Vec<u8>>,
     state: watch::Sender<JobState>,
     ending: OnceLock<JobState>,
     input: AsyncMutex<Input>,
     answers: AsyncMutex<u64>,
-    began: Instant,
     asked: Mutex<Instant>,
 }
 
@@ -77,13 +81,14 @@ impl Job {
             start,
             process,
             tools: ToolLine::default(),
+            began: Instant::now(),
+            disk_before: OnceLock::new(),
             output,
             errors: Mutex::default(),
             state: watch::Sender::new(JobState::Running),
             ending: OnceLock::new(),
             input: AsyncMutex::new(Input { pipe: child.stdin.take(), written: 0 }),
             answers: AsyncMutex::default(),
-            began: Instant::now(),
             asked: Mutex::new(Instant::now()),
         });
 
@@ -97,6 +102,21 @@ impl Job {
 
     pub fn is_late(&self) -> bool {
         self.start.limit_seconds.is_some_and(|limit| self.began.elapsed().as_secs() >= u64::from(limit))
+    }
+
+    pub fn keep_files_small(&self) -> Result<()> {
+        let limit = Some(LARGEST_FILE_WHEN_FULL);
+        let process = Pid::from_raw(self.process.cast_signed());
+        prlimit(process, Resource::Fsize, Rlimit { current: limit, maximum: limit })
+            .map_err(io::Error::from)?;
+        Ok(())
+    }
+
+    pub fn has_outgrown(&self, disk: &Disk) -> bool {
+        disk.measured_since(self.began).is_some_and(|DiskUse { used, size }| {
+            let before = *self.disk_before.get_or_init(|| used);
+            used > size && used > before.saturating_add(size / 100)
+        })
     }
 
     pub fn unasked(&self) -> Duration {

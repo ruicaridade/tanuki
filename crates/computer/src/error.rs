@@ -24,6 +24,8 @@ pub enum ComputerError {
     Unguarded(String),
     #[error("the computer hasn't finished checking its network")]
     Checking,
+    #[error("the computer is shutting down")]
+    Leaving,
     #[error("the stream continues at {0}")]
     Offset(u64),
     #[error("the computer's disk is full")]
@@ -39,7 +41,7 @@ impl ComputerError {
             Self::Token => StatusCode::UNAUTHORIZED,
             Self::UnknownJob | Self::UnknownTool | Self::Missing => StatusCode::NOT_FOUND,
             Self::Busy => StatusCode::TOO_MANY_REQUESTS,
-            Self::Unguarded(_) | Self::Checking => StatusCode::SERVICE_UNAVAILABLE,
+            Self::Unguarded(_) | Self::Checking | Self::Leaving => StatusCode::SERVICE_UNAVAILABLE,
             Self::Offset(_) => StatusCode::CONFLICT,
             Self::DiskFull => StatusCode::INSUFFICIENT_STORAGE,
             Self::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
