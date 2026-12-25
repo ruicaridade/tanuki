@@ -45,7 +45,13 @@ export type WaitingApproval = {
   bot: string
   bot_display_name: string
   request_id: string
-  approval: { id: string; tool: string; arguments: string; expires_at: string } | null
+  approval: {
+    id: string
+    tool: string
+    arguments: string
+    expires_at: string
+    may_allow: boolean
+  } | null
 }
 export type History = { thread: Thread; messages: Message[]; approvals: WaitingApproval[] }
 export const threadPath = (bot: Bot) => base + botPath(bot) + '/threads'

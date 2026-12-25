@@ -54,6 +54,13 @@ impl ArgumentRule {
 }
 
 #[schema]
+pub struct PermissionGroup {
+    pub name: ToolName,
+    #[serde(default = "unlimited")]
+    pub at_most: Decision,
+}
+
+#[schema]
 pub struct ToolPermission {
     pub name: ToolName,
     #[serde(default)]
@@ -77,10 +84,17 @@ pub struct ToolPermission {
     #[serde(default)]
     #[garde(dive)]
     pub constraints: Vec<ArgumentRule>,
+    #[serde(default)]
+    #[garde(dive)]
+    pub group: Option<PermissionGroup>,
 }
 
 pub(crate) fn usable() -> BotAccessLevel {
     BotAccessLevel::Use
+}
+
+fn unlimited() -> Decision {
+    Decision::Allow
 }
 
 fn yes() -> bool {
@@ -101,6 +115,7 @@ impl ToolPermission {
             arguments: None,
             default: Decision::Deny,
             constraints: Vec::new(),
+            group: None,
         }
     }
 
@@ -126,6 +141,11 @@ impl ToolPermission {
 
     pub fn default(mut self, decision: Decision) -> Self {
         self.default = decision;
+        self
+    }
+
+    pub fn group(mut self, name: ToolName, at_most: Decision) -> Self {
+        self.group = Some(PermissionGroup { name, at_most });
         self
     }
 

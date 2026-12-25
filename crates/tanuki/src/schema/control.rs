@@ -5,7 +5,7 @@ use rust_decimal::Decimal;
 use uuid::Uuid;
 
 use crate::schema::connection::BotConnectionVersion;
-use crate::schema::permission::{Decision, PluginGrant, ToolName};
+use crate::schema::permission::{ArgumentRule, Decision, PluginGrant, ToolName, ToolPermission};
 use crate::schema::schema;
 use crate::stored_by_name;
 use crate::tool::CORE;
@@ -82,6 +82,32 @@ impl ControlUpdate {
             decision => decision,
         }
     }
+
+    pub fn limits(&self, plugin: &str, permission: &ToolPermission) -> impl Iterator<Item = &ArgumentRule> {
+        let group = permission.group.as_ref().and_then(|group| self.grant(plugin, &group.name));
+        let grants = self.grant(plugin, &permission.name).into_iter().chain(group);
+        grants.flat_map(|grant| &grant.constraints)
+    }
+
+    pub fn decide(
+        &self,
+        plugin: Option<&str>,
+        permission: &ToolPermission,
+        binding: Option<&BotConnectionVersion>,
+    ) -> Decision {
+        let tool = &permission.name;
+        let own = self.decision(plugin, tool, binding);
+        let Some(group) = &permission.group else {
+            return own;
+        };
+
+        if self.denied_tools.contains(tool) || self.grant(plugin.unwrap_or(CORE), tool).is_some() {
+            return own;
+        }
+
+        let asks = if self.approval_tools.contains(tool) { Decision::Approval } else { Decision::Allow };
+        self.decision(plugin, &group.name, binding).max(group.at_most).max(asks)
+    }
 }
 
 #[schema]
@@ -117,6 +143,9 @@ pub struct ApprovalDetail {
     pub arguments: String,
     pub expires_at: DateTime<Utc>,
     pub approved: Option<bool>,
+    #[serde(default)]
+    #[schemars(description = "Whether an owner can allow the tool from now on instead of this once")]
+    pub may_allow: bool,
 }
 
 #[schema]
@@ -144,4 +173,7 @@ stored_by_name!(TaskStatus);
 #[schema]
 pub struct ApprovalUpdate {
     pub approved: bool,
+    #[serde(default)]
+    #[schemars(description = "Also allow the tool from now on, which takes an owner")]
+    pub always: bool,
 }

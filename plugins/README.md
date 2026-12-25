@@ -9,7 +9,7 @@ Each plugin is a crate in `plugins/<category>/<name>`. Enable the ones you want 
 | `interfaces` | [Activity](interfaces/activity/README.md), [Agent access](interfaces/agent_access/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
 | `automation` | [Maintenance](automation/maintenance/README.md), [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
 | `capabilities` | [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
-| `integrations` | [Datadog](integrations/datadog/README.md), [GitHub](integrations/github/README.md), [Google Drive](integrations/google_drive/README.md), [iMessage](integrations/imessage/README.md), [Linear](integrations/linear/README.md), [Sentry](integrations/sentry/README.md), [Slack](integrations/slack/README.md), [Telegram](integrations/telegram/README.md) |
+| `integrations` | [Composio](integrations/composio/README.md), [Datadog](integrations/datadog/README.md), [GitHub](integrations/github/README.md), [Google Drive](integrations/google_drive/README.md), [iMessage](integrations/imessage/README.md), [Linear](integrations/linear/README.md), [Sentry](integrations/sentry/README.md), [Slack](integrations/slack/README.md), [Telegram](integrations/telegram/README.md) |
 | `identity` | [Cloudflare Access](identity/cloudflare_access/README.md), [OpenID Connect](identity/oidc/README.md) |
 | `infrastructure` | [Archive](infrastructure/archive/README.md) |
 
@@ -425,6 +425,27 @@ Add `confirm` to a tool that hands out power, such as one that shares access or 
 
 Each call then waits until a person confirms that tool with those exact arguments, once and within an hour. Anyone who took part in the turn may confirm it, and so may an owner of the bot. An owner who allows the tool doesn't remove this step. An owner who chooses **Ask for approval** takes the decision for themselves, and then only an owner can approve. The notice in the conversation says who can decide and links to the bot's page when `TANUKI_PUBLIC_URL` is set. A dashboard tells Core where that page is with `RouterHost::approvals_path`. `GET /bots/{name}/approvals` lists for each person only what they may decide.
 
+### Running tools that aren't known in advance
+
+A service may offer one general tool that runs any of thousands of others. Allowing that tool must not allow everything behind it, so add `resolves` with a method that finds the real call.
+
+```rust
+#[tool("Run one tool of a connected app.", input = ToolRun, resolves = resolve_run)]
+async fn example_run_tool(&self, run: ResolvedRun) -> Result<ToolRunDetail> { ... }
+
+async fn resolve_run(&self, context: &ToolContext, run: ToolRun) -> Result<ResolvedCall> {
+    let tool = self.find(&run.tool).await?;
+    ResolvedCall::new(tool.permission(), &ResolvedRun::new(tool, run))
+}
+```
+
+The model sees the schema of `input`. Core first checks the general tool, then checks the permission that `resolve_run` returns, which has to belong to the same plugin. The stricter answer wins. The approval, the limits and the `bot.tool.called` event use the resolved permission and arguments, and the tool method receives exactly those. Core resolves the call again after an approval and stops when the result changed. Put everything the call depends on in the resolved arguments, such as the account. Find it out from the service, never from what the model says about the tool.
+
+- **`Plugin::open_permission`** describes a permission that isn't in `permissions()`, so an owner can set a rule for it. Its name starts with the plugin's name and a dot, as in `example.notes.CREATE_NOTE`. Return `None` for a name that nobody may allow.
+- **`ToolPermission::group`** names a broader permission that decides while the tool has no rule of its own, such as `example.notes.write`. Its second argument is the most lenient decision the group may give. Use `Decision::Approval` for a tool whose effect you don't know. The limits of a group hold for all its tools, also for those with their own rule.
+
+`DELETE /bots/{name}/permissions/{tool}` removes a rule, so the tool follows its group again. An owner who approves a call can allow the tool from then on by sending `"always": true` with the approval. The [Composio plugin](integrations/composio) uses all of this.
+
 Core checks the registered plugin and tool, bot grant, current connection version, participant role, argument limits and any resource scope before dispatch. A managed turn can wait for approval. Core repeats the checks and compares the final arguments with the approved request before execution. [Direct MCP clients](../crates/core/README.md#direct-mcp-clients) need an additional explicit client grant. Direct clients and automatic workflow deliveries cannot use tools that someone has to approve or confirm.
 
 Owners can require exact string values or a prefix on any top-level text argument under **Bot limits**. All limits must match. The API exposes the catalog at `GET /bots/{name}/permissions`. For example, send this body to `PUT /bots/{name}/permissions/example_list_issues` to allow the tool for one repository.
@@ -469,6 +490,7 @@ Prefer the official MCP tool when the upstream identity, scope and result fit. U
 | --- | --- | --- |
 | [GitHub](https://github.com/github/github-mcp-server) | Reads, comments, branches, pull requests and reviews use the official server. | App authentication, event receipts and an [atomic GraphQL commit](integrations/github/README.md) with expected head and deletions. |
 | [Linear](https://linear.app/docs/mcp) | Declared reads use the read-only server. | Write checks for teams and shared connections, bot attribution and delivery receipts. |
+| [Composio](https://docs.composio.dev/docs/composio-connect) | One server offers search and a general tool that runs any other. | Finding the real app and tool of each call, the owner's rules, one tool per call and sign-in links. |
 | [Datadog](https://docs.datadoghq.com/mcp_server/) | Log and trace searches overlap. Verify [authentication](https://docs.datadoghq.com/mcp_server/setup/) and service filtering before switching. | Bounded summaries scoped to configured services and workflow simulation. |
 | [Sentry](https://github.com/getsentry/toolkit/blob/main/plugins/sentry-mcp/agents/sentry-mcp.md) | Issue queries and notes overlap. An issue ID alone does not prove project access. | Resolve project membership, receive webhooks and emit write events. |
 | [Slack](https://docs.slack.dev/ai/slack-mcp-server/) | Posting messages and sharing files overlap. | Per-bot app identity, signed ingress, thread routing and durable delivery. |

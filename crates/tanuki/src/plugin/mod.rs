@@ -91,6 +91,10 @@ pub trait Plugin: Owner + Roles {
         Vec::new()
     }
 
+    fn open_permission(&self, _name: &str) -> Option<ToolPermission> {
+        None
+    }
+
     fn bot_tools(&self) -> &'static [(&'static str, &'static str)] {
         &[]
     }

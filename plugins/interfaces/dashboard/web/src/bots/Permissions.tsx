@@ -27,7 +27,7 @@ type Permission = {
   enforced: Record<string, string | boolean>
   constraints: Rule[]
 }
-type Approval = { id: string; tool: string; arguments: string; expires_at: string }
+type Approval = { id: string; tool: string; arguments: string; expires_at: string; may_allow: boolean }
 
 const Limits = ({
   tool,
@@ -116,9 +116,20 @@ export const Approvals = ({ bot, empty }: { bot: Bot; empty?: string }) => {
   const queryKey = ['approvals', bot.id]
   const pending = useQuery({ queryKey, queryFn: () => request<Approval[]>(url), refetchInterval: 15000 })
   const review = useMutation({
-    mutationFn: ({ id, approved }: { id: string; approved: boolean }) =>
-      request(url + '/' + id, 'PUT', { approved }),
-    onSettled: () => client.invalidateQueries({ queryKey }),
+    mutationFn: ({
+      id,
+      approved,
+      always = false,
+    }: {
+      id: string
+      approved: boolean
+      always?: boolean
+    }) => request(url + '/' + id, 'PUT', { approved, always }),
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey }),
+        client.invalidateQueries({ queryKey: ['permissions', bot.id] }),
+      ]),
   })
   return (
     <>
@@ -136,7 +147,7 @@ export const Approvals = ({ bot, empty }: { bot: Bot; empty?: string }) => {
           <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-lg border bg-card p-3 text-xs">
             {item.arguments}
           </pre>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
               disabled={review.isPending}
@@ -144,6 +155,16 @@ export const Approvals = ({ bot, empty }: { bot: Bot; empty?: string }) => {
             >
               Approve once
             </Button>
+            {item.may_allow && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={review.isPending}
+                onClick={() => review.mutate({ id: item.id, approved: true, always: true })}
+              >
+                Always allow this tool
+              </Button>
+            )}
             <Button
               size="sm"
               variant="outline"

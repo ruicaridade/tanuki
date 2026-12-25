@@ -26,6 +26,7 @@ tanuki-claude-code = { path = "plugins/models/claude_code" }
 tanuki-cloudflare-access = { path = "plugins/identity/cloudflare_access" }
 tanuki-codex = { path = "plugins/models/codex" }
 tanuki-computer = { path = "crates/computer" }
+tanuki-composio = { path = "plugins/integrations/composio" }
 tanuki-computers = { path = "plugins/infrastructure/computers" }
 tanuki-core = { path = "crates/core" }
 tanuki-dashboard = { path = "plugins/interfaces/dashboard" }

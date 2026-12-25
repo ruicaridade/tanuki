@@ -12,8 +12,8 @@ use tanuki::schema::control::ControlUpdate;
 use tanuki::schema::mcp::{McpDefinition, McpResult};
 use tanuki::schema::permission::{Decision, ToolPermission};
 use tanuki::scope::Dep;
-use tanuki::services::{Access, DeliveryCheck};
-use tanuki::tool::{FurtherCheck, ToolContext, ToolOutput, Toolset};
+use tanuki::services::Access;
+use tanuki::tool::{FurtherCheck, ResolvedCall, ToolContext, ToolOutput, Toolset};
 use tanuki::tracing::field::Empty;
 use tanuki::tracing::{Instrument, info_span};
 use tanuki::turn::{McpServer, ToolRequirements};
@@ -138,9 +138,8 @@ impl Toolbox {
         Ok(())
     }
 
-    pub fn permits(&self, check: &DeliveryCheck) -> bool {
-        let declared = vec![check.permission.clone()];
-        !self.permitted(declared, Some(&check.plugin), check.binding.as_ref()).is_empty()
+    pub fn permits(&self, tool: &ToolUse<'_>) -> bool {
+        !self.permitted(vec![tool.permission.clone()], tool.plugin, tool.binding).is_empty()
     }
 
     fn permitted(
@@ -150,7 +149,7 @@ impl Toolbox {
         binding: Option<&BotConnectionVersion>,
     ) -> Vec<ToolPermission> {
         let permitted = |permission: &ToolPermission| {
-            let decision = self.policy.decision(plugin, &permission.name, binding);
+            let decision = self.policy.decide(plugin, permission, binding);
 
             match &self.limit {
                 Some(limit) => limit.allows(plugin, permission, decision),
@@ -288,12 +287,21 @@ impl BoundTool {
     }
 
     pub fn used_in<'a>(&'a self, context: &'a ToolContext) -> ToolUse<'a> {
+        self.used_as(context, &self.permission, &self.requirements)
+    }
+
+    pub fn used_as<'a>(
+        &'a self,
+        context: &'a ToolContext,
+        permission: &'a ToolPermission,
+        requirements: &'a ToolRequirements,
+    ) -> ToolUse<'a> {
         ToolUse {
             bot_id: context.bot.id,
             plugin: self.plugin.as_deref(),
             binding: self.binding.as_ref(),
-            permission: &self.permission,
-            requirements: &self.requirements,
+            permission,
+            requirements,
             origin: context.origin.as_ref(),
         }
     }
@@ -308,6 +316,17 @@ impl BoundTool {
                 toolset.further_checks(context, &self.definition.name, arguments.into()).await
             }
             Target::Upstream(_) => Ok(Vec::new()),
+        }
+    }
+
+    pub async fn resolve(
+        &self,
+        context: &ToolContext,
+        arguments: JsonObject,
+    ) -> Result<Option<ResolvedCall>> {
+        match &self.target {
+            Target::Local(toolset) => toolset.resolve(context, &self.definition.name, arguments.into()).await,
+            Target::Upstream(_) => Ok(None),
         }
     }
 
@@ -367,7 +386,9 @@ impl ToolLimit {
     fn allows(&self, plugin: Option<&str>, permission: &ToolPermission, decision: Decision) -> bool {
         match self {
             Self::Named { tools, level } => {
-                decision == Decision::Allow && tools.contains(&*permission.name) && permission.level <= *level
+                let named = tools.contains(&*permission.name)
+                    || permission.group.as_ref().is_some_and(|group| tools.contains(&*group.name));
+                decision == Decision::Allow && named && permission.level <= *level
             }
             Self::Task { changes: true } => plugin.is_some() && decision != Decision::Deny,
             Self::Task { changes: false } => {

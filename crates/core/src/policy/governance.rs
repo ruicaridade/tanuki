@@ -68,12 +68,12 @@ pub fn enforced(permission: &ToolPermission, requirements: &ToolRequirements) ->
         .collect()
 }
 
-pub async fn decide(db: &Db, bot_id: Uuid, plugin: &str, permission: &str) -> Result<Decision> {
+pub async fn decide(db: &Db, bot_id: Uuid, plugin: &str, permission: &ToolPermission) -> Result<Decision> {
     let control = control::find_control(db, bot_id).await?;
     let connected = connection::find_bot_connection(db, bot_id, plugin).await?;
     let binding = connected.map(|connected| connected.version());
     let policy = control.map(|control| control.policy()).unwrap_or_default();
-    Ok(policy.decision(Some(plugin), permission, binding.as_ref()))
+    Ok(policy.decide(Some(plugin), permission, binding.as_ref()))
 }
 
 impl<'a> ToolUse<'a> {
@@ -91,7 +91,7 @@ impl<'a> ToolUse<'a> {
     pub async fn judge(&self, db: &Db, arguments: JsonObject) -> Result<Verdict> {
         let policy =
             control::find_control(db, self.bot_id).await?.map(|control| control.policy()).unwrap_or_default();
-        let decision = policy.decision(self.plugin, &self.permission.name, self.binding);
+        let decision = policy.decide(self.plugin, self.permission, self.binding);
 
         if policy.paused || decision == Decision::Deny || !self.accepts(&policy, &arguments) {
             return Ok(Verdict::Denied);
@@ -134,13 +134,12 @@ impl<'a> ToolUse<'a> {
         let kept = enforced(self.permission, self.requirements)
             .iter()
             .all(|(argument, value)| arguments.get(argument) == Some(value));
-        let granted = policy.grant(self.plugin.unwrap_or(CORE), &self.permission.name);
         let mut rules = self
             .permission
             .constraints
             .iter()
             .chain(&self.requirements.constraints)
-            .chain(granted.iter().flat_map(|grant| &grant.constraints));
+            .chain(policy.limits(self.plugin.unwrap_or(CORE), self.permission));
 
         known && kept && rules.all(|rule| rule.accepts(arguments))
     }

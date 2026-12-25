@@ -180,8 +180,18 @@ impl PluginRegistry {
         self.handled.contains_key(event_type)
     }
 
-    pub fn permission(&self, tool: &str) -> Option<&(String, ToolPermission)> {
+    pub fn permission(&self, tool: &str) -> Option<(String, ToolPermission)> {
+        self.declared(tool).cloned().or_else(|| self.open_permission(tool))
+    }
+
+    pub fn declared(&self, tool: &str) -> Option<&(String, ToolPermission)> {
         self.permissions.get(tool)
+    }
+
+    fn open_permission(&self, tool: &str) -> Option<(String, ToolPermission)> {
+        let (plugin, _) = tool.split_once('.')?;
+        let permission = self.find(plugin)?.open_permission(tool)?;
+        (*permission.name == *tool).then(|| (plugin.to_owned(), permission))
     }
 
     pub fn permissions(&self) -> impl Iterator<Item = &(String, ToolPermission)> {
