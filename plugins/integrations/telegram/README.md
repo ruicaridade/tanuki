@@ -20,7 +20,8 @@ Someone who hasn't linked an account gets a short explanation instead of an answ
 - A conversation lasts one day (UTC) in each chat or topic. With the `memory` plugin, the bot can look up earlier ones from the same chat.
 - What is said in a chat stays private to that chat.
 - It reads text and captions. It learns that a photo, voice message or file was attached, but can't open it. It ignores edited messages and other bots.
-- `send_telegram_message` writes to a chat outside of a reply, as from a schedule. It starts denied, so an owner grants it under **Permissions**. A bot can only write to people who have written to it.
+- The permission `send_telegram_message` lets a bot write in a chat other than the one it's answering, as from a schedule. It starts denied, so an owner grants it under **Permissions**. A bot can only write to people who have written to it. Workflows can deliver to a chat too, with its number as the target, or `<chat>/<topic>` for a topic. Chats take text only.
+- `list_channels` doesn't show a bot its other Telegram chats. Every chat is private to the people in it, so a bot can't learn about one from somewhere else. To have it write there, ask the bot in that chat for its address, such as `telegram:-100123`, and pass that on.
 
 ## Good to know
 

@@ -1,5 +1,6 @@
 mod bot_builder;
 mod connection;
+mod message;
 mod profile;
 mod skill;
 mod subscription;
@@ -24,6 +25,7 @@ use crate::services::team::TeamService;
 
 pub use bot_builder::BotBuilderTool;
 pub use connection::ConnectionTool;
+use message::MessageTool;
 use profile::ProfileTool;
 use skill::SkillTool;
 use subscription::SubscriptionTool;
@@ -59,7 +61,9 @@ pub async fn core(scope: &Scope, bot: &Bot) -> Result<Vec<Arc<dyn Toolset>>> {
 
 pub async fn permissions(scope: &Scope, bot: &Bot) -> Result<Vec<ToolPermission>> {
     let given = grants(bot);
-    let toolsets = core(scope, bot).await?;
+    let mut toolsets = core(scope, bot).await?;
+    toolsets.push(scope.get::<MessageTool>().await?.into_inner());
+
     let offered = toolsets.iter().filter(|tools| tools.grant().is_none_or(|grant| given.contains(&grant)));
 
     Ok(offered

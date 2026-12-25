@@ -2,4 +2,4 @@ mod attempt;
 mod steering;
 
 pub use attempt::dispatch;
-pub use steering::checkpointed;
+pub use steering::{Addressed, checkpointed};

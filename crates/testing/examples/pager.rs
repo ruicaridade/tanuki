@@ -61,11 +61,12 @@ impl Rooms {
 
 #[async_trait]
 impl Replies<PagerMessageReceived> for Rooms {
-    async fn post_reply(&self, turn: &On<BotTurnCompleted>, origin: &On<PagerMessageReceived>) -> Result {
-        if !turn.silent {
-            self.send(&origin.room, &turn.text);
-        }
-
+    async fn post_message(
+        &self,
+        message: &On<BotMessageRequested>,
+        origin: &On<PagerMessageReceived>,
+    ) -> Result {
+        self.send(&origin.room, &message.text);
         Ok(())
     }
 
@@ -121,7 +122,10 @@ impl EventSource for Pager {
 impl TurnSource for Pager {
     async fn compose_turn(&self, _: &Scope, event: &Occurrence, _: &Bot) -> Result<Option<TurnInput>> {
         let message = event.on::<PagerMessageReceived>();
-        Ok(message.map(|message| TurnInput::new(format!("Pager room {}", message.room), &message.text)))
+        Ok(message.map(|message| TurnInput {
+            addressed: true,
+            ..TurnInput::new(format!("Pager room {}", message.room), &message.text)
+        }))
     }
 
     async fn initiator(&self, _: &Scope, event: &Occurrence) -> Result<Option<TurnInitiator>> {

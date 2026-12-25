@@ -6,13 +6,14 @@ use tanuki::hooks::{Owner, Schedule};
 use tanuki::prelude::*;
 
 use crate::engine::store::unexpected;
-use crate::queries::{activity, control, event as records, task as tasks};
+use crate::queries::{activity, control, event as records, message_file as files, task as tasks};
 
 const NAME: &str = "tanuki.retention";
 const HOURLY: &str = "0 30 * * * *";
 
 const FINISHED_WORKFLOWS: TimeDelta = TimeDelta::days(7);
 const RECORDS: TimeDelta = TimeDelta::days(90);
+const MESSAGE_FILES: TimeDelta = TimeDelta::days(7);
 const CHARGES: TimeDelta = TimeDelta::days(1);
 
 const BATCH: i64 = 500;
@@ -64,6 +65,8 @@ impl RetentionHooks {
     async fn prune_records(&self, _schedule: On<ScheduleFired>, db: Db) -> Result {
         let now = utc_now();
         control::delete_charges(&db, now - CHARGES).await?;
+
+        files::delete_lost_message_files(&db, now - MESSAGE_FILES).await?;
 
         let before = now - RECORDS;
         activity::delete_turn_activities(&db, before).await?;

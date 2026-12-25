@@ -100,7 +100,7 @@ impl RigHarness {
             output,
             usage: kit.ledger.spent().await,
             messages: transcript(&turn.own_messages())?,
-            state: serde_json::to_value(turn.session())?,
+            state: serde_json::to_value(turn.close())?,
         })
     }
 }

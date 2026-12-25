@@ -1,4 +1,5 @@
 mod catalog;
+pub mod channels;
 mod dashboard;
 pub mod integration;
 mod registry;
@@ -16,6 +17,7 @@ use crate::context::Context;
 use crate::db::Db;
 use crate::error::{Failure, Result};
 use crate::event::Kind;
+use crate::events::BotTurnRequested;
 use crate::hooks::{Owner, Schedule};
 use crate::http::OpenApiRouter;
 use crate::schema::permission::ToolPermission;
@@ -23,6 +25,7 @@ use crate::scope::Scope;
 use crate::tool::{ToolContext, ToolSpec};
 
 pub use catalog::{CatalogEntry, ModelCatalog, ModelChoice};
+pub use channels::{Channel, Channels, FilePosting, OpenedChannel, Posting};
 pub use dashboard::{DashboardAssets, DashboardFrontend, DashboardRoutes};
 pub use integration::{ActiveConnection, ConnectedPlugin, Integration, IntegrationAction, NoSettings};
 pub use registry::PluginRegistry;
@@ -32,7 +35,7 @@ pub use roles::{
     TurnSource,
 };
 pub use tanuki_macros::plugin;
-pub use workflow::{ActionInfo, WorkflowAction, WorkflowDestination};
+pub use workflow::{ActionInfo, WorkflowAction};
 
 pub use crate::hooks::HookSource;
 pub use crate::skills::SkillDirectory;
@@ -125,6 +128,10 @@ pub trait Plugin: Owner + Roles {
 
     async fn turn(&self, _scope: &Scope, _context: &ToolContext) -> Result<PluginTurn> {
         Ok(PluginTurn::default())
+    }
+
+    async fn reads_answer(&self, _scope: &Scope, _request: &BotTurnRequested) -> Result<bool> {
+        Ok(false)
     }
 }
 

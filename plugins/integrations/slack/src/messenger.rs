@@ -1,12 +1,14 @@
 use std::time::Duration;
 
+use slack_morphism::api::SlackApiFilesComplete;
 use tanuki::avatars;
 use tanuki::prelude::*;
+use tanuki::services::MessageFiles;
 use tanuki::tracing::warn;
 
 use crate::api::{SlackApi, Upload};
 use crate::events::{
-    Place, SlackAvatarPreviewRequested, SlackMessagePosted, SlackTypingExpired, message_key,
+    Place, SlackAvatarPreviewRequested, SlackFileShared, SlackMessagePosted, SlackTypingExpired, message_key,
 };
 use crate::installations::Installations;
 use crate::models::TurnMessage;
@@ -21,6 +23,7 @@ pub struct Messenger {
     db: Db,
     api: Dep<SlackApi>,
     installations: Dep<Installations>,
+    files: Dep<dyn MessageFiles>,
     events: EventSink,
 }
 
@@ -47,6 +50,47 @@ impl Messenger {
 
         let key = message_key(SlackMessagePosted::NAME, &place.team_id, &place.channel_id, &ts);
         self.events.emit(SlackMessagePosted { place, ts }.keyed(key)).await?;
+        Ok(())
+    }
+
+    pub async fn post_bot_message(
+        &self,
+        place: Place,
+        message: &BotMessageRequested,
+        reply_to_request_id: Option<Uuid>,
+    ) -> Result {
+        if message.files.is_empty() {
+            let speaker = message.speaker_user_id;
+            return self.post_message(place, &message.text, speaker, reply_to_request_id).await;
+        }
+
+        let installed = self.installations.require(place.bot_id, &place.team_id).await?;
+        let mut uploaded = Vec::new();
+
+        for file in &message.files {
+            let content = self.files.read(file).await?;
+            let upload = Upload { name: &file.name, content: &content, alt_text: None };
+            uploaded.push(self.api.upload_file(&installed.token, upload).await?);
+        }
+
+        let sharing = uploaded
+            .iter()
+            .zip(&message.files)
+            .map(|(id, file)| SlackApiFilesComplete::new(id.clone().into()).with_title(file.name.clone()))
+            .collect();
+        let comment = Some(&*message.text).filter(|text| !text.is_empty());
+        self.api.share_files(&installed.token, &place, sharing, comment).await?;
+
+        for (file_id, file) in uploaded.into_iter().zip(&message.files) {
+            let shared = SlackFileShared {
+                place: place.clone(),
+                file_id,
+                name: file.name.clone(),
+                size: file.size as usize,
+            };
+            self.events.emit(shared).await?;
+        }
+
         Ok(())
     }
 
@@ -79,6 +123,19 @@ impl Messenger {
         Ok(())
     }
 
+    pub async fn resume_typing(&self, place: &Place, request_id: Option<Uuid>) -> Result {
+        let ended = match request_id {
+            Some(request_id) => self.events.exists_caused(request_id, &TURN_OUTCOMES).await?,
+            None => true,
+        };
+
+        if !ended {
+            self.set_status(place, TYPING_STATUS).await?;
+        }
+
+        Ok(())
+    }
+
     pub async fn clear_typing(&self, place: &Place) -> Result {
         self.set_status(place, "").await?;
         Ok(())
@@ -93,13 +150,13 @@ impl Messenger {
 
         let upload = Upload {
             name: "avatar.png",
-            title: &preview.title,
             content: &avatars::render(&preview.avatar, PREVIEW_SIZE).await?,
-            comment: None,
             alt_text: Some(&preview.title),
         };
 
-        self.api.upload_file(&installed.token, place, upload).await?;
+        let file_id = self.api.upload_file(&installed.token, upload).await?;
+        let picture = SlackApiFilesComplete::new(file_id.into()).with_title(preview.title.clone());
+        self.api.share_files(&installed.token, place, vec![picture], None).await?;
         Ok(())
     }
 

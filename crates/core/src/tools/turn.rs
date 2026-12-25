@@ -17,7 +17,9 @@ use tanuki::tracing::warn;
 use tanuki::turn::{Finish, Prepare};
 
 use crate::mcp::{ToolLimit, ToolOffer, Toolbox};
+use crate::services::message::MessageService;
 use crate::tools;
+use crate::tools::message::MessageTool;
 
 #[derive(Default)]
 struct Releases(Vec<BoxFuture<'static, Result>>);
@@ -27,6 +29,7 @@ pub struct TurnTools {
     scope: Scope,
     context: Dep<Context>,
     access: Dep<dyn Access>,
+    messages: Dep<MessageService>,
 }
 
 #[derive(Default)]
@@ -70,6 +73,10 @@ impl TurnTools {
         mut connected: HashMap<String, UnsealedConnection>,
     ) -> Result {
         toolbox.add_core(tools::core(&self.scope, &toolbox.context().bot).await?)?;
+
+        if self.messages.is_offered(toolbox.context()).await? {
+            toolbox.add_core(vec![self.scope.get::<MessageTool>().await?.into_inner()])?;
+        }
 
         for plugin in self.context.registry.plugins() {
             let connection = connected.remove(plugin.name());

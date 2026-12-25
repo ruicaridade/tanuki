@@ -8,6 +8,8 @@ pub mod control;
 mod failed_hooks;
 mod health;
 pub mod identity;
+pub mod message;
+mod message_file;
 mod notice;
 pub mod subscription;
 pub mod subscription_matcher;

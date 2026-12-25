@@ -11,7 +11,6 @@ mod queries;
 mod routes;
 mod schema;
 mod signature;
-mod tools;
 mod wire;
 
 use std::sync::LazyLock;
@@ -27,7 +26,7 @@ use tanuki::prompts::Prompts;
 use tanuki::schema::access::TurnInitiator;
 use tanuki::schema::subscription::SubscriptionCreate;
 use tanuki::schema::turn::TurnInput;
-use tanuki::tool::ToolSpec;
+use tanuki::turn::ToolRequirements;
 
 use crate::accounts::Accounts;
 use crate::api::PhotonApi;
@@ -37,12 +36,12 @@ use crate::errors::MessageError;
 use crate::intake::{Intake, Recipient};
 use crate::messenger::Messenger;
 use crate::signature::Signature;
-use crate::tools::ImessageTool;
 
 pub use crate::events::*;
 
 const NAME: &str = "imessage";
 const ADDRESS: &str = "https://api.photon.codes";
+const MESSAGE_CHARACTERS: usize = 32_000;
 const BODY_LIMIT: usize = 512 * 1024;
 const TYPING_REFRESHES: u32 = 40;
 
@@ -50,7 +49,10 @@ static MIGRATIONS: Migrator = sqlx::migrate!();
 static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
 static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATES));
 
-#[plugin("imessage", roles(Integration, EventSource, TurnSource, Observer, ReplyChannel, DashboardRoutes))]
+#[plugin(
+    "imessage",
+    roles(Integration, EventSource, TurnSource, Observer, Channels, ReplyChannel, DashboardRoutes)
+)]
 pub struct Imessage {
     api: Arc<PhotonApi>,
 }
@@ -70,11 +72,7 @@ impl Load for Imessage {
 #[async_trait]
 impl Plugin for Imessage {
     fn permissions(&self) -> Vec<ToolPermission> {
-        ImessageTool::permissions()
-    }
-
-    fn simulation_tools(&self) -> Vec<&'static [ToolSpec]> {
-        vec![ImessageTool::declared()]
+        self.posting().permissions()
     }
 
     fn migrations(&self) -> Option<&'static Migrator> {
@@ -112,7 +110,7 @@ impl Integration for Imessage {
         _context: &ToolContext,
         _connection: ActiveConnection<Self>,
     ) -> Result<PluginTurn> {
-        Ok(PluginTurn::default().tool(Arc::new(ImessageTool)))
+        Ok(PluginTurn::default())
     }
 }
 
@@ -135,12 +133,13 @@ impl EventSource for Imessage {
 impl TurnSource for Imessage {
     async fn compose_turn(&self, _: &Scope, event: &Occurrence, _: &Bot) -> Result<Option<TurnInput>> {
         let message = event.on::<ImessageReceived>().ok_or(MessageError::Event)?;
-        let context = json!({ "space_id": message.space_id, "line_id": message.line_id });
-
-        Ok(Some(TurnInput::new(
-            PROMPTS.render("context.md.j2", context)?,
-            PROMPTS.render("message.md.j2", json!(&*message))?,
-        )))
+        Ok(Some(TurnInput {
+            addressed: true,
+            ..TurnInput::new(
+                PROMPTS.render("context.md.j2", json!({}))?,
+                PROMPTS.render("message.md.j2", json!(&*message))?,
+            )
+        }))
     }
 
     async fn initiator(&self, scope: &Scope, event: &Occurrence) -> Result<Option<TurnInitiator>> {
@@ -171,6 +170,64 @@ impl ReplyChannel for Imessage {
 
     async fn replies(&self, scope: &Scope) -> Result<Dep<dyn Replies<ImessageReceived>>> {
         scope.get().await
+    }
+}
+
+impl ActionInfo for Imessage {
+    fn target_hint(&self) -> &'static str {
+        "Paste a chat's pho_spc_… and its line's pho_usr_…, with a / between them."
+    }
+}
+
+#[async_trait]
+impl Channels for Imessage {
+    fn posting(&self) -> Posting {
+        let permission = ToolPermission {
+            external_write: false,
+            ..ToolPermission::new(
+                "send_imessage",
+                "Write in an iMessage chat it's in, other than the one it's answering.",
+            )
+        };
+
+        Posting {
+            permission: permission.arguments(["space_id", "line_id", "text"]),
+            max_characters: Some(MESSAGE_CHARACTERS),
+            files: None,
+        }
+    }
+
+    fn conversation_target(&self, event: &Occurrence) -> Option<String> {
+        Some(event.on::<ImessageReceived>()?.place().target())
+    }
+
+    async fn open_channel(
+        &self,
+        scope: &Scope,
+        bot: &Bot,
+        target: &str,
+        _source: Option<&Occurrence>,
+    ) -> Result<Option<OpenedChannel>> {
+        let Some(place) = Place::read(bot.id, target) else {
+            return Ok(None);
+        };
+
+        if queries::find_bot(scope.db(), bot.id).await?.is_none() {
+            return Ok(None);
+        }
+
+        let arguments = json!({ "space_id": place.space_id, "line_id": place.line_id });
+
+        Ok(Some(OpenedChannel {
+            target: place.target(),
+            arguments: serde_json::from_value(arguments)?,
+            requirements: ToolRequirements::default(),
+        }))
+    }
+
+    async fn post(&self, scope: &Scope, message: &On<BotMessageRequested>, target: &str) -> Result {
+        let place = Place::read(message.bot_id, target).ok_or(MessageError::Event)?;
+        scope.get::<Messenger>().await?.post(place, &message.text).await
     }
 }
 

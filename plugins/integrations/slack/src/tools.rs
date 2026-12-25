@@ -3,66 +3,10 @@ use tanuki::services::{Access, Bots};
 
 use crate::apps::Apps;
 use crate::errors::SlackError;
-use crate::events::{
-    Place, SlackAvatarPreviewRequested, SlackMessageReceived, SlackMessageRequested, SlackReply,
-};
+use crate::events::{Place, SlackAvatarPreviewRequested, SlackMessageReceived, SlackReply};
 use crate::installations::Installations;
-use crate::schema::{
-    SlackAppDetail, SlackAvatarPreview, SlackAvatarPreviewCreate, SlackBotAppCreate, SlackFileCreate,
-    SlackFileSharedDetail, SlackMessageCreate, SlackMessageQueued,
-};
-use crate::transfers::Transfers;
+use crate::schema::{SlackAppDetail, SlackAvatarPreview, SlackAvatarPreviewCreate, SlackBotAppCreate};
 use crate::workspaces::Workspaces;
-
-pub const SEND_MESSAGE: &str = "send_slack_message";
-
-pub struct SlackTool {
-    transfers: Dep<Transfers>,
-}
-
-#[tools("slack")]
-impl SlackTool {
-    pub fn new(transfers: Dep<Transfers>) -> Self {
-        Self { transfers }
-    }
-
-    #[tool(
-        "Post a message to a Slack channel or thread you're subscribed to. Your reply already goes where the \
-        message you're answering came from, so use this only to post somewhere else.",
-        scope = Connected,
-        external_write = false
-    )]
-    async fn send_slack_message(
-        &self,
-        context: &ToolContext,
-        draft: SlackMessageCreate,
-    ) -> Result<SlackMessageQueued> {
-        let hops = context.origin.as_ref().map_or(0, |origin| origin.envelope.hops + 1);
-        let requested = draft.request(context.bot.id, context.speaker_user_id());
-
-        context.events.emit(requested.draft().hops(hops)).await?;
-        Ok(SlackMessageQueued {
-            team_id: draft.team_id,
-            channel_id: draft.channel_id,
-            thread_ts: draft.thread_ts,
-        })
-    }
-
-    #[tool(
-        "Share a file from your workspace in the Slack conversation you're answering, in the same thread, \
-        for people to download. Give its path in your workspace, and optionally a title and a message to \
-        post with it. Files over 25 MB can't be shared.",
-        scope = Origin,
-        requires_workspace
-    )]
-    async fn send_slack_file(
-        &self,
-        context: &ToolContext,
-        upload: SlackFileCreate,
-    ) -> Result<SlackFileSharedDetail> {
-        self.transfers.share(&context.bot, context.origin.as_ref(), context.files()?, upload).await
-    }
-}
 
 #[derive(Service)]
 pub struct SlackAppTool {
@@ -125,22 +69,6 @@ impl SlackAppTool {
         let title = preview.display_name.into();
         context.events.emit(SlackAvatarPreviewRequested { place, title, avatar: preview.avatar }).await?;
         Ok(shown)
-    }
-}
-
-impl SlackMessageCreate {
-    pub fn request(&self, bot_id: Uuid, initiator_user_id: Option<Uuid>) -> SlackMessageRequested {
-        SlackMessageRequested {
-            place: Place {
-                bot_id,
-                team_id: self.team_id.to_string(),
-                channel_id: self.channel_id.to_string(),
-                thread_ts: self.thread_ts.as_ref().map(ToString::to_string),
-            },
-            text: self.text.to_string(),
-            initiator_user_id,
-            visible_to: None,
-        }
     }
 }
 

@@ -26,6 +26,7 @@ use crate::services::{
     VisibilityService,
 };
 use crate::telemetry::API;
+use crate::turns::Addressed;
 
 const WAITING_LIMIT: i64 = 100;
 const SESSION_DIGEST: usize = 24;
@@ -73,22 +74,25 @@ impl TurnRunner {
         let bot = Arc::new(if matches!(limit, Some(ToolLimit::Task { .. })) { alone(bot) } else { bot });
         let tools = self.open_context(request, &origin, bot.clone()).await?;
         let control = Arc::new(TurnControl::new(self.events.clone(), request, self.context.clone()));
+        let addressed = Addressed::new(input.addressed);
         let turn = TurnRequest {
             context: tools.clone(),
             input,
             limit,
             journal: journal.clone(),
             control: control.clone(),
+            addressed: addressed.clone(),
         };
         let running = RunningTurn {
             request: request.clone(),
             origin: origin.clone(),
             bot,
             participants: tools.participants.clone(),
+            addressed,
         };
 
         let error = match self.answer(turn, running).await {
-            Ok(reply) if !reply.silent && reply.text.trim().is_empty() => {
+            Ok(reply) if !reply.delivered && reply.text.trim().is_empty() => {
                 return Err(TurnError::Incomplete { reason: EMPTY_REPLY }.into());
             }
             Ok(reply) => {
@@ -138,7 +142,6 @@ impl TurnRunner {
             self.visibility.current_actor(conversation_key, &request.memory_actor_id).await?;
         let participants = Participants::new(initiator);
         participants.join(self.tasks.participants(request).await?);
-        let works_on_files = bot.config.builtin_tools.iter().any(|tool| FILE_TOOLS.contains(&(*tool).into()));
 
         Ok(ToolContext {
             session_id: session_id(&request.turn),
@@ -150,7 +153,8 @@ impl TurnRunner {
             origin_plugin: request.turn.origin_plugin.clone(),
             connected: Arc::new(self.subscriptions.connected_plugins(&bot).await?),
             events: self.events.clone(),
-            workspace: (works_on_files && !request.isolated).then(|| Arc::new(TurnWorkspace::default())),
+            workspace: (works_on_files(&bot) && !request.isolated)
+                .then(|| Arc::new(TurnWorkspace::default())),
             operation_id: None,
             bot,
         })
@@ -160,6 +164,10 @@ impl TurnRunner {
         self.events.emit(request.skipped(reason)).await?;
         Ok(())
     }
+}
+
+pub fn works_on_files(bot: &Bot) -> bool {
+    bot.config.builtin_tools.iter().any(|tool| FILE_TOOLS.contains(&(*tool).into()))
 }
 
 fn comes_from_outside(origin: &Occurrence) -> bool {

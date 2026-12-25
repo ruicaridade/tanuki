@@ -1,13 +1,14 @@
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::time::Duration;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::types::Json;
 use sqlx::{query_as, query_scalar};
 use tanuki::axum::body::Body;
 use tanuki::axum::extract::Request;
 use tanuki::axum::http::StatusCode;
 use tanuki::prelude::*;
-use tanuki::protocol::{HarnessMessage, HarnessResult, MessageRole, TurnUsage};
+use tanuki::protocol::{CALL_ID_META, HarnessMessage, HarnessResult, MessageRole, TurnUsage};
 use tanuki::schema::access::TurnInitiator;
 use tanuki::schema::bot::{BotConfig, BotCreate};
 use tanuki::schema::subscription::{SubscriptionCreate, SubscriptionFilter};
@@ -64,6 +65,12 @@ impl Runtime for ScriptedRuntime {
 
     async fn dispatch(&self, turn: &HarnessTurn) -> Result<HarnessResult> {
         let output = (self.answer)(turn).ok_or(ScriptedFailure)?;
+        turn.journal.resume(0);
+
+        if turn.sends_messages && !output.is_empty() {
+            say(turn, &output).await?;
+        }
+
         let usage = TurnUsage { requests: 1, ..TurnUsage::default() };
         let messages = vec![
             HarnessMessage::text(MessageRole::Request, &turn.text),
@@ -82,6 +89,28 @@ impl TurnSource for ScriptedRuntime {
     async fn initiator(&self, _: &Scope, _: &Occurrence) -> Result<Option<TurnInitiator>> {
         Ok(None)
     }
+}
+
+pub async fn say(turn: &HarnessTurn, text: &str) -> Result<String> {
+    call(turn, "send_message", json!({ "text": text, "end_turn": true })).await
+}
+
+pub async fn call(turn: &HarnessTurn, tool: &str, arguments: Value) -> Result<String> {
+    let mut hasher = DefaultHasher::new();
+    arguments.to_string().hash(&mut hasher);
+
+    let request = json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+            "name": tool,
+            "_meta": { CALL_ID_META: format!("{tool}-{:x}", hasher.finish()) },
+            "arguments": arguments,
+        },
+    });
+    let answer = turn.tools.answer(serde_json::from_value(request)?).await?;
+    Ok(serde_json::to_string(&answer)?)
 }
 
 pub fn echo(text: &str) -> Option<String> {

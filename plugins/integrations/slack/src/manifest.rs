@@ -7,9 +7,10 @@ use crate::setup::{CALLBACK_PATH, EVENTS_PATH, Setup};
 const NAME_LIMIT: usize = 35;
 const DESCRIPTION_LIMIT: usize = 140;
 
-pub const BOT_SCOPES: [&str; 12] = [
+pub const BOT_SCOPES: [&str; 13] = [
     "app_mentions:read",
     "channels:history",
+    "channels:read",
     "chat:write",
     "files:read",
     "files:write",

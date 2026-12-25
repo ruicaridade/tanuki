@@ -36,20 +36,8 @@ pub trait WorkflowAction: ActionInfo {
     ) -> Result<Option<Occurrence>>;
 }
 
-#[async_trait]
-pub trait WorkflowDestination: ActionInfo {
-    async fn plan_delivery(
-        &self,
-        scope: &Scope,
-        bot: &Bot,
-        target: &str,
-        text: &str,
-        source: Option<&Occurrence>,
-    ) -> Result<Option<Occurrence>>;
-}
-
 #[macro_export]
-macro_rules! __deliver_through_destination {
+macro_rules! __deliver_through_channels {
     ($plugin:ty) => {
         #[$crate::async_trait]
         impl $crate::plugin::WorkflowAction for $plugin {
@@ -60,8 +48,9 @@ macro_rules! __deliver_through_destination {
                 target: &str,
                 _title: &str,
             ) -> $crate::Result<bool> {
-                use $crate::plugin::WorkflowDestination;
-                Ok(self.plan_delivery(scope, bot, target, "Validate destination", None).await?.is_some())
+                let planned =
+                    $crate::plugin::channels::plan(self, scope, bot, target, "Validate destination", None);
+                Ok(planned.await?.is_some())
             }
 
             async fn plan_action(
@@ -72,8 +61,8 @@ macro_rules! __deliver_through_destination {
                 invocation: &$crate::schema::workflow::WorkflowInvocation,
                 source: Option<&$crate::event::Occurrence>,
             ) -> $crate::Result<Option<$crate::event::Occurrence>> {
-                use $crate::plugin::WorkflowDestination;
-                self.plan_delivery(scope, bot, target, &invocation.text(false)?, source).await
+                let text = invocation.text(false)?;
+                $crate::plugin::channels::plan(self, scope, bot, target, &text, source).await
             }
         }
     };
@@ -120,5 +109,5 @@ macro_rules! __deliver_through_integration {
     };
 }
 
-pub use __deliver_through_destination as deliver_through_destination;
+pub use __deliver_through_channels as deliver_through_channels;
 pub use __deliver_through_integration as deliver_through_integration;

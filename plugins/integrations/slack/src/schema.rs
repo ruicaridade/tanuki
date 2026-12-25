@@ -7,12 +7,7 @@ use tanuki::{stored_by_name, text};
 text!(pub RefreshToken(1..=2048, trim) matching r"^xoxe-[\w.-]+$");
 text!(pub TeamId(1..=32) matching r"^[TE][A-Z0-9]+$");
 text!(pub AppId(1..=32) matching r"^A[A-Z0-9]+$");
-text!(pub ChannelId(1..=32) matching r"^[CDG][A-Z0-9]+$");
-text!(pub MessageTimestamp(1..=32) matching r"^\d+\.\d+$");
 text!(pub Challenge(1..=128) matching r"^[A-Za-z0-9_-]+$");
-text!(pub MessageText(1..=12000, trim));
-text!(pub FilePath(1..=1024, trim) matching r"^[^\x00]*$");
-text!(pub FileTitle(1..=255, trim));
 
 #[schema]
 pub enum SlackAppStatus {
@@ -103,40 +98,4 @@ pub struct SlackAvatarPreview {
 #[schema]
 pub struct SlackChallengeDetail {
     pub challenge: Challenge,
-}
-
-#[schema]
-pub struct SlackMessageCreate {
-    pub team_id: TeamId,
-    pub channel_id: ChannelId,
-    #[serde(default)]
-    pub thread_ts: Option<MessageTimestamp>,
-    pub text: MessageText,
-}
-
-#[schema]
-pub struct SlackMessageQueued {
-    pub team_id: TeamId,
-    pub channel_id: ChannelId,
-    pub thread_ts: Option<MessageTimestamp>,
-}
-
-#[schema]
-pub struct SlackFileCreate {
-    #[schemars(description = "Path of the file in your workspace, relative to its root")]
-    pub path: FilePath,
-    #[serde(default)]
-    pub title: Option<FileTitle>,
-    #[serde(default)]
-    #[schemars(description = "A message posted with the file")]
-    pub text: Option<MessageText>,
-}
-
-#[schema]
-pub struct SlackFileSharedDetail {
-    pub file_id: String,
-    pub name: String,
-    pub size: usize,
-    pub channel_id: String,
-    pub thread_ts: Option<String>,
 }

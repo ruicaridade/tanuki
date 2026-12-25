@@ -5,17 +5,19 @@ use async_trait::async_trait;
 use uuid::Uuid;
 
 use crate::error::Result;
-use crate::event::{Kind, On};
+use crate::event::{Event, Kind, On};
 use crate::events::{
-    BotNoticeFailed, BotNoticePosted, BotNoticeRequested, BotReplyFailed, BotReplyPosted, BotTurnCompleted,
-    BotTurnSkipped, HookFailed, Turn, TurnEvent, TurnSkipReason,
+    BotMessageRequested, BotNoticeFailed, BotNoticePosted, BotNoticeRequested, BotReplyFailed,
+    BotReplyPosted, BotTurnCompleted, BotTurnRequested, BotTurnSkipped, HookFailed, MessageDestination, Turn,
+    TurnSkipReason,
 };
 use crate::hooks::{Hook, HookError};
 use crate::plugin::Plugin;
+use crate::plugin::channels::forget_files;
 use crate::scope::{Dep, Scope};
 
 const MINUTE: u64 = 60;
-const REPORT_DELAY: Duration = Duration::from_secs(MINUTE);
+pub(crate) const REPORT_DELAY: Duration = Duration::from_secs(MINUTE);
 const NOTICE_DELAYS: [Duration; 4] = [
     Duration::from_secs(10 * MINUTE),
     Duration::from_secs(60 * MINUTE),
@@ -25,7 +27,11 @@ const NOTICE_DELAYS: [Duration; 4] = [
 
 #[async_trait]
 pub trait Replies<Origin: ?Sized + Send + Sync>: Send + Sync {
-    async fn post_reply(&self, turn: &On<BotTurnCompleted>, origin: &On<Origin>) -> Result;
+    async fn post_message(&self, message: &On<BotMessageRequested>, origin: &On<Origin>) -> Result;
+
+    async fn end_turn(&self, _turn: &On<BotTurnCompleted>, _origin: &On<Origin>) -> Result {
+        Ok(())
+    }
 
     async fn post_notice(&self, notice: &On<BotNoticeRequested>, origin: &On<Origin>) -> Result;
 
@@ -78,9 +84,12 @@ pub fn hooks<T: ReplyChannel>(owner: Arc<T>) -> Vec<Hook> {
     };
 
     let completed = answered(&channel);
+    let ended = answered(&channel);
     let refused = answered(&channel);
     let limited = answered(&channel);
-    let (replying, noticing, refusing, limiting, losing, repeating) = (
+    let (posting, ending, replying, noticing, refusing, limiting, losing, repeating) = (
+        channel.clone(),
+        channel.clone(),
         channel.clone(),
         channel.clone(),
         channel.clone(),
@@ -88,13 +97,32 @@ pub fn hooks<T: ReplyChannel>(owner: Arc<T>) -> Vec<Hook> {
         channel.clone(),
         channel.clone(),
     );
-    let host = name.clone();
-    let reply_hook = format!("{name}.post_reply");
+    let (host, speaker) = (name.clone(), name.clone());
+    let lost_hooks = [format!("{name}.post_message"), format!("{name}.post_reply")];
     let notice_hook = format!("{name}.post_notice");
 
     vec![
+        Hook::on::<BotMessageRequested>(&name, "post_message")
+            .when(move |event| event.destination.answers(&speaker))
+            .partition(|event| event.destination.partition(event.bot_id))
+            .external_write()
+            .silent_failure()
+            .run(move |event, scope| {
+                let channel = posting.clone();
+                async move { channel.post_message(event, scope).await }
+            }),
+        Hook::on::<BotTurnCompleted>(&name, "end_turn")
+            .when(move |event| ended(&event.turn))
+            .partition(|event| {
+                MessageDestination::Conversation(event.turn.clone()).partition(event.turn.bot_id)
+            })
+            .silent_failure()
+            .run(move |event, scope| {
+                let channel = ending.clone();
+                async move { channel.end_turn(event, scope).await }
+            }),
         Hook::on::<BotTurnCompleted>(&name, "post_reply")
-            .when(move |event| completed(&event.turn))
+            .when(move |event| !event.delivered && !event.silent && completed(&event.turn))
             .external_write()
             .silent_failure()
             .run(move |event, scope| {
@@ -122,12 +150,12 @@ pub fn hooks<T: ReplyChannel>(owner: Arc<T>) -> Vec<Hook> {
                 let channel = limiting.clone();
                 async move { channel.mark_hop_limit(event, scope).await }
             }),
-        Hook::on::<HookFailed>(&name, "record_lost_reply").when(move |event| event.hook == reply_hook).run(
-            move |event, scope| {
+        Hook::on::<HookFailed>(&name, "record_lost_reply")
+            .when(move |event| lost_hooks.contains(&event.hook))
+            .run(move |event, scope| {
                 let channel = losing.clone();
                 async move { channel.record_lost_reply(event, scope).await }
-            },
-        ),
+            }),
         Hook::on::<HookFailed>(&name, "repeat_notice").when(move |event| event.hook == notice_hook).run(
             move |event, scope| {
                 let channel = repeating.clone();
@@ -143,15 +171,49 @@ impl<T: ReplyChannel> Channel<T> {
         found.ok_or_else(|| HookError::ReplyOrigin(event_id).into())
     }
 
-    async fn post_reply(&self, event: On<BotTurnCompleted>, scope: Scope) -> Result {
-        let origin = self.origin(event.turn.origin_event_id, &scope).await?;
-        self.0.replies(&scope).await?.post_reply(&event, &origin).await?;
+    async fn post_message(&self, event: On<BotMessageRequested>, scope: Scope) -> Result {
+        let MessageDestination::Conversation(turn) = &event.destination else {
+            return Ok(());
+        };
+        let origin = self.origin(turn.origin_event_id, &scope).await?;
 
-        if !event.silent {
-            let posted = BotReplyPosted { bot_id: event.turn.bot_id, plugin: self.0.name().to_owned() };
-            scope.events().emit(posted).await?;
+        self.0.replies(&scope).await?.post_message(&event, &origin).await?;
+        forget_files(&event, &scope).await?;
+
+        let posted = BotReplyPosted { bot_id: event.bot_id, plugin: self.0.name().to_owned() };
+        scope.events().emit(posted).await?;
+        Ok(())
+    }
+
+    async fn end_turn(&self, event: On<BotTurnCompleted>, scope: Scope) -> Result {
+        let origin = self.origin(event.turn.origin_event_id, &scope).await?;
+        self.0.replies(&scope).await?.end_turn(&event, &origin).await
+    }
+
+    async fn post_reply(&self, event: On<BotTurnCompleted>, scope: Scope) -> Result {
+        if event.silent {
+            return Ok(());
         }
 
+        let request = match event.envelope().causation_id {
+            Some(request_id) => scope.events().get_as::<BotTurnRequested>(request_id).await?,
+            None => None,
+        };
+        let cause = request.as_ref().map_or(event.envelope(), |request| request.envelope());
+        let message = BotMessageRequested {
+            bot_id: event.turn.bot_id,
+            destination: MessageDestination::Conversation(event.turn.clone()),
+            text: event.text.clone(),
+            files: Vec::new(),
+            speaker_user_id: event.turn.initiator_user_id,
+            ends_turn: true,
+        };
+        let message = message
+            .keyed(format!("{}:{}", BotMessageRequested::NAME, event.id()))
+            .caused_by(cause)
+            .hops(event.envelope().hops);
+
+        scope.events().emit(message).await?;
         Ok(())
     }
 
@@ -183,15 +245,14 @@ impl<T: ReplyChannel> Channel<T> {
         let Some(lost) = scope.events().get(event.event_id).await? else {
             return Ok(());
         };
-        let Some(turn) = lost.on::<dyn TurnEvent>() else {
+        let answered = lost.on::<BotMessageRequested>().and_then(|message| message.answered().cloned());
+        let turn = answered.or_else(|| lost.on::<BotTurnCompleted>().map(|event| event.turn.clone()));
+        let Some(turn) = turn else {
             return Ok(());
         };
 
-        if lost.on::<BotTurnCompleted>().is_some_and(|completed| completed.silent) {
-            return Ok(());
-        }
-
-        let failed = BotReplyFailed { turn: turn.turn().clone(), uncertain: event.operation_id.is_some() };
+        let failed =
+            BotReplyFailed { turn, message_id: Some(lost.id()), uncertain: event.operation_id.is_some() };
         scope.events().emit_after(REPORT_DELAY, failed).await?;
         Ok(())
     }

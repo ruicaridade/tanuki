@@ -192,9 +192,37 @@ Core stores the returned state with its runtime name and harness type. Start a n
 
 ## Replying to events
 
-A plugin whose events can carry a reply takes the roles `Observer` and `ReplyChannel`. Set `Origin` to the event that starts a conversation and return your `Replies` from `replies`. The role's own hooks decide when to post an answer or a notice, refuse access or mark a hop limit, load the origin event and call the matching method. Return `true` from `refuse_access` when it told the person, so the event log says so. Set `reply_receipt` only when workflows should wait until a message was posted. A subscription to any other event must use `delivery: none`, so an answer can never disappear.
+A bot speaks by calling Core's `send_message` tool. Everything else it writes in a conversation is private, and a turn that sends nothing stays quiet. A turn can send several messages, and each one is an event that a plugin posts, in order, even while the turn is still running.
+
+A plugin whose events can carry a reply takes the roles `Observer` and `ReplyChannel`. Set `Origin` to the event that starts a conversation and return your `Replies` from `replies`. The role declares the hooks, loads the origin event and calls the matching method:
+
+- `post_message` posts one message: `message.text`, `message.files` or both. It runs once per message, so make one write in it. Record `message.speaker_user_id` as the person behind the message, never the turn's initiator.
+- `end_turn` runs when the turn has completed, after its messages. Use it to clear a typing sign.
+- `post_notice` posts what Core has to say when something fails or an answer is missing.
+- `refuse_access` and `mark_hop_limit` explain why a bot doesn't answer. Return `true` from `refuse_access` when it told the person, so the event log says so.
+
+Set `reply_receipt` only when workflows need a result from the posted message. A subscription to any other event must use `delivery: none`, so an answer can never disappear.
+
+Set `addressed` on the `TurnInput` when a person spoke to the bot itself, as in a private message or a mention. The bot ends such a turn by setting `end_turn` on its last message, or by calling `send_message` with nothing but `end_turn` to stay quiet. When it does neither, Core reminds it once. If that brings no answer either, Core posts a notice, so nobody waits for an answer that never comes.
 
 Use the role to send an answer somewhere else. A plugin that shows answers from Tanuki's own events doesn't need it. [Chat](interfaces/chat) reads each answer from the event log and only tracks the status of its threads.
+
+## Offering channels
+
+Take the role `Channels` when bots should be able to write in places other than the conversation they answer. Bots then reach those places with `send_message` and its `channel`, and workflows can deliver there. Don't add a send tool of your own.
+
+A channel's address is `<plugin>:<target>`. You define the target, and Core and the bot copy it without reading it. The role asks for:
+
+- **`posting`** declares what your channels take: the permission to write there, the longest text and, when they take files, a second permission with the number of files and the largest size of each one and of all together. Core tells bots about these limits, and checks them before anything is posted. A bot hears about files only when its owner allows them and it has a workspace. Return `self.posting().permissions()` from `Plugin::permissions`, so owners can grant them. They start denied. They cover writing elsewhere and sharing files; answering with text needs none.
+- **`conversation_target`** gives the target of the conversation an event came from, or `None` when nobody should write there later.
+- **`list_channels`** gives the channels a bot can use, each with a label that a person would recognise. Core shows a private one only to turns that belong to it, so set `memory_actor_id` as your messages do and treat a channel as private when you don't know. When every channel is private, leave the list out, because no other turn could see it.
+- **`describe_channel`** gives the same details for one target. Core uses the label when it tells people that a message there got lost, and only if they may see the channel. Without it, the notice says "another channel".
+- **`open_channel`** reads a target that a bot or a workflow gave and returns `None` when it isn't one. Return the target in its normal form, the arguments that an owner's rules can restrict, and the `ToolRequirements` that must hold, such as a subscription to that channel. Core checks them on each call and again after an approval, for targets that aren't on the list too. A bot gets the same answer for a target you refuse and for one that its permissions or requirements refuse, so it can't find out which channels exist.
+- **`post`** posts one message in a hook that is an `external_write`. When it finally fails, Core emits `bot.message.failed` and tells the conversation that asked.
+
+Messages carry files as `MessageFile`. Core keeps the content in the database, so a retry or a restart still finds it. Read each file with `Dep<dyn MessageFiles>` when you need it, one at a time. Core deletes them once the message is posted, or after 7 days if it never was. A bot can have 100 files and 200 MB waiting, and more are refused until some are posted.
+
+`target_hint` from `ActionInfo` describes a target to people who set up a workflow, and to a bot that gave a wrong one. [Telegram](integrations/telegram/src/lib.rs) is a short example, and [Slack](integrations/slack/src/channels.rs) adds a list, files and requirements.
 
 ## Writing to an outside service
 
@@ -231,7 +259,9 @@ Everything `EventSink::emit` records carries the event it follows from in `causa
 | `bot.turn.resumed` | That an interrupted or waiting turn continued from its last checkpoint |
 | `bot.tool.called` | Which tool ran, whether it writes outside Tanuki, and whether it completed, failed or was refused |
 | `bot.approval.requested`, `bot.approval.decided` | Who had to approve or confirm a tool |
-| `bot.reply.posted`, `bot.reply.failed` | Whether the answer arrived |
+| `bot.message.requested` | What the bot said, and where |
+| `bot.reply.posted`, `bot.reply.failed` | Whether a message arrived in the conversation it answers |
+| `bot.message.failed` | That a message to another channel was lost |
 | `bot.notice.requested`, then `.posted` or `.failed` | What a person was told when something went wrong |
 | `bot.operation.blocked`, `tanuki.hook.failed` | Which hook stopped, and why |
 | `tanuki.hook.recovered` | Which hook failed first and then succeeded, after how many attempts and which error |
@@ -276,16 +306,16 @@ The plugin that asks checks `registry.handled(WorkflowReviewRequested::NAME)` wh
 ## Extending workflows
 
 - An event can start a workflow unless it sets `starts_workflows = false`. Turn it off for bookkeeping events.
-- A `TurnSource` whose turns are Tanuki's own work, such as workflow steps, returns `true` from `internal`. Their outcomes start nothing and their subscriptions stay out of the workflow list.
+- A `TurnSource` whose turns are Tanuki's own work, such as workflow steps, returns `true` from `internal`. Their outcomes start nothing and their subscriptions stay out of the workflow list. A plugin that passes a turn's final text on to work of its own, as a workflow does when later steps read it, answers `true` from `Plugin::reads_answer`. That turn doesn't get `send_message`.
 - An event that fires on a timer implements `TimedTrigger`. Workflows offers timers when a registered plugin declares one.
-- Take the role `WorkflowDestination` to let a workflow deliver its result to your service, or `IntegrationAction` when the bot's own connection makes the delivery.
+- Take the role `Channels` to let a workflow deliver its result to [your channels](#offering-channels), or `IntegrationAction` when the bot's own connection makes the delivery.
 - Workflows and Schedules emit `WorkflowReviewRequested` and `TimerReviewRequested` before something a bot wrote goes live. A plugin that lists them in `handles` and hooks them becomes the reviewer, and drafts then wait for it. [Maintenance](automation/maintenance/README.md) is the bundled one.
 - When a hook moves to another plugin, list the old owner in `previous_names` so queued work still finds it.
 - When you rename a tool, keep its old name in `previous_name = "..."` so a turn that is running or waiting for approval during the upgrade can still call it. Rename the tool in saved permissions with a migration.
 
 ## Using the workspace
 
-The workspace belongs to the worker. A tool marked `requires_workspace` calls `context.files()?.read(path, limit)` and `.write(path, data)`, which use `tanuki::bytes::Bytes`. The content counts against Core's transfer budget until you drop it. Core asks the worker that holds the turn. The worker keeps every path inside the bot's workspace. A failure is a `WorkspaceError`. Bots without a file or shell tool have no workspace, and Core omits these tools for them.
+The workspace belongs to the worker. A tool marked `requires_workspace` calls `context.files()?.read(path, limit)` and `.write(path, data)`, which use `tanuki::bytes::Bytes`. The content counts against Core's transfer budget until you drop it. Core asks the worker that holds the turn. The worker keeps every path inside the bot's workspace. A failure is a `WorkspaceError`. Bots without a file or shell tool have no workspace, and Core omits these tools for them. When only some calls of a tool need the workspace, leave the mark out: `context.files()` returns an error that says so.
 
 To put files in place before the model starts, set `PluginTurn::prepare` to a function that receives the workspace. It can return instructions, such as which files could not be saved. When a turn resumes, `prepare` runs again and keeps files that already exist. The [Slack plugin](integrations/slack) saves message attachments this way.
 

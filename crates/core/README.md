@@ -88,7 +88,7 @@ An owner of the bot that hands out the work sets its limits under **Delegated wo
 | `allow_changes` | `false` | Whether copies of the bot can use tools that change something. |
 | `require_checks` | `false` | Whether every task needs a check. Otherwise the bot can skip one when it gives a reason. |
 
-Unless changes are allowed, a copy gets only the allowed plugin tools marked `read_only`. It never gets Core's own tools, so it can't start tasks, and it can't use the `subagent` tool. Its shell and file tools work in its own workspace. A bot can go through 10 rounds of tasks and results for one request, and the limits count all of them together. It can do so only where its reply is posted, so workflow steps and schedules can't. Deny `delegate_tasks` in the bot's permissions to turn this off, or set it to ask for approval.
+Unless changes are allowed, a copy gets only the allowed plugin tools marked `read_only`. It never gets Core's own tools, so it can't start tasks, and it can't use the `subagent` tool. Its shell and file tools work in its own workspace. A bot can go through 10 rounds of tasks and results for one request, and the limits count all of them together. It can do so only in a conversation it answers, so workflow steps and schedules can't. Deny `delegate_tasks` in the bot's permissions to turn this off, or set it to ask for approval.
 
 Stopping a message stops its tasks too. In a chat app, ask the bot to stop them.
 
@@ -156,7 +156,7 @@ Stopping a message stops the teammates that are answering in its thread too. Bot
 
 ### Retention
 
-Every hour Core deletes the execution records of hooks that finished more than 7 days ago. It also drops tasks that ended more than 90 days ago, hook failures that nobody retried or resolved for 90 days, and the deduplication keys of events that were [archived](../../plugins/infrastructure/archive/README.md) and are older than 90 days. The events themselves stay until they are archived.
+Every hour Core deletes the execution records of hooks that finished more than 7 days ago. Files of a message that was never posted go after 7 days too. It also drops tasks that ended more than 90 days ago, hook failures that nobody retried or resolved for 90 days, and the deduplication keys of events that were [archived](../../plugins/infrastructure/archive/README.md) and are older than 90 days. The events themselves stay until they are archived.
 
 ## Move from the Python release
 
@@ -202,7 +202,7 @@ Keep tokens in deployment secrets. Send the token in the `Authorization` header 
 
 ### Check the grant
 
-Start with `geppetto` and `["list_bots", "list_models"]`. Call `tools/list` to see which tools the user can access. Tanuki checks permissions on every request and runs integrations under the bot's assigned accounts. Plugin tools also require an explicit [bot permission](../../plugins/README.md#tool-permissions). A paused bot is unavailable, and so is a tool that an owner has to approve. A tool that a person confirms answers that it can only be used in a conversation with the bot.
+Start with `geppetto` and `["list_bots", "list_models"]`. Call `tools/list` to see which tools the user can access. Tanuki checks permissions on every request and runs integrations under the bot's assigned accounts. Plugin tools also require an explicit [bot permission](../../plugins/README.md#tool-permissions). To let a client write in a channel, list `send_message` and the permission of the plugin that owns the channel, such as `send_slack_message`. A paused bot is unavailable, and so is a tool that an owner has to approve. A tool that a person confirms answers that it can only be used in a conversation with the bot.
 
 A deployment without a model provider can serve tools. Its new built-in bot needs a provider before it can run a turn.
 

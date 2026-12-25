@@ -23,7 +23,8 @@ Once linked, you're known to every bot, but you still need a number from each. N
 - People have to text first. A bot can't start a conversation.
 - A conversation lasts one day (UTC). With the `memory` plugin, the bot can look up earlier ones from the same chat.
 - It reads text. It learns that a photo, voice message or file was attached, but can't open it. It ignores reactions.
-- `send_imessage` writes to a chat outside of a reply, as from a schedule. It starts denied, so an owner grants it under **Permissions**.
+- The permission `send_imessage` lets a bot write in a chat other than the one it's answering, as from a schedule. It starts denied, so an owner grants it under **Permissions**. Workflows can deliver to a chat too, with `<space_id>/<line_id>` as the target. Chats take text only.
+- `list_channels` doesn't show a bot its other iMessage chats. Every chat is private to the person in it, so a bot can't learn about one from somewhere else. To have it write there, ask the bot in that chat for its address, which starts with `imessage:`, and pass that on.
 
 ## Good to know
 

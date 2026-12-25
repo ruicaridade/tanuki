@@ -49,9 +49,6 @@ pub enum SlackError {
     #[error("{reason}")]
     #[failure(name = "SlackTargetError")]
     Target { reason: &'static str },
-    #[error("{reason}")]
-    #[failure(name = "SlackFileError")]
-    File { reason: String },
 }
 
 impl SlackError {
@@ -71,9 +68,6 @@ pub enum SlackApiError {
     #[error("{reason}")]
     #[failure(unwritten, permanent, name = "SlackRefusedError")]
     Refused { reason: String },
-    #[error("{reason}")]
-    #[failure(name = "SlackUploadUnconfirmedError")]
-    Unconfirmed { reason: String },
 }
 
 impl SlackApiError {
@@ -81,13 +75,11 @@ impl SlackApiError {
         Self::Refused { reason: reason.into() }
     }
 
-    pub fn in_upload(error: SlackClientError) -> Self {
-        if answered(&error) {
-            return Self::Uncertain { reason: Self::from(error).to_string() };
+    pub fn before_posting(self) -> Self {
+        match self {
+            Self::Uncertain { reason } => Self::Unavailable { reason },
+            known => known,
         }
-
-        let reason = format!("the connection to Slack failed during the upload ({})", Self::from(error));
-        Self::Unconfirmed { reason }
     }
 
     fn answer(status: StatusCode, body: Option<&str>) -> Self {

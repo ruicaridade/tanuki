@@ -3,18 +3,21 @@ use tanuki::context::Context;
 use tanuki::db::Db;
 use tanuki::event::{EventSink, On};
 use tanuki::events::{
-    ApprovalRequested, BotReplyFailed, BotSubscriptionCreated, BotTurnCompleted, BotTurnFailed,
-    BotTurnSkipped, HookFailed, OperationBlocked, TurnDelivery, TurnSkipReason,
+    ApprovalRequested, BotMessageFailed, BotReplyFailed, BotSubscriptionCreated, BotTurnCompleted,
+    BotTurnFailed, BotTurnSkipped, HookFailed, OperationBlocked, TurnDelivery, TurnSkipReason,
 };
 use tanuki::hooks::{Owner, hooks};
 use tanuki::scope::Dep;
 use tanuki::services::{Access, Bots, Notices};
+use uuid::Uuid;
 
 use crate::engine::HookRegistry;
 use crate::queries::user as users;
 use crate::services::NoticeService;
+use crate::services::message::MessageService;
 
 const FAILED: &str = "failed";
+const UNANSWERED: &str = "unanswered";
 const NOT_STARTED: &str = "Sorry, I couldn't start on that. Something went wrong on my side.";
 const REPLY_REFUSED: &str =
     "Sorry, I couldn't post my reply here. Please ask me again, or ask for a shorter answer if it was long.";
@@ -23,6 +26,7 @@ const REPLY_UNCONFIRMED: &str =
 const CREATOR_REFUSED: &str = "A run didn't start, because the person who set it up can no longer edit me.";
 const TOO_MANY_WAITING: &str =
     "You have 100 requests waiting already. Please ask again once some of them are done.";
+const ANOTHER_CHANNEL: &str = "another channel";
 const PAUSED: &str = "I'm paused, so I couldn't finish this.";
 const APPROVAL_TIME: &str = "an hour";
 const ADMINS: &str = "a Tanuki admin";
@@ -44,6 +48,18 @@ impl NoticeHooks {
         notices: Dep<NoticeService>,
     ) -> Result {
         notices.remember_home(created.subscription_id, created.occurrence()).await
+    }
+
+    #[hook(when = |completed| completed.notice.is_some())]
+    async fn report_missing_answer(
+        &self,
+        completed: On<BotTurnCompleted>,
+        notices: Dep<dyn Notices>,
+    ) -> Result {
+        match &completed.notice {
+            Some(notice) => notices.tell_requester(completed.occurrence(), notice, UNANSWERED).await,
+            None => Ok(()),
+        }
     }
 
     #[hook(when = |failed| failed.turn.task_id.is_none())]
@@ -76,7 +92,24 @@ impl NoticeHooks {
     #[hook]
     async fn report_lost_reply(&self, lost: On<BotReplyFailed>, notices: Dep<dyn Notices>) -> Result {
         let text = if lost.uncertain { REPLY_UNCONFIRMED } else { REPLY_REFUSED };
-        notices.tell_requester(lost.occurrence(), text, FAILED).await
+        let topic = lost.message_id.map_or_else(|| FAILED.to_owned(), topic_of);
+        notices.tell_requester(lost.occurrence(), text, &topic).await
+    }
+
+    #[hook]
+    async fn report_lost_message(
+        &self,
+        lost: On<BotMessageFailed>,
+        messages: Dep<MessageService>,
+        notices: Dep<dyn Notices>,
+    ) -> Result {
+        let place = messages.find_label(&lost).await?.unwrap_or_else(|| ANOTHER_CHANNEL.to_owned());
+        let text = if lost.uncertain {
+            format!("I sent a message to {place}, but nothing confirmed that it arrived. Please check there.")
+        } else {
+            format!("Sorry, I couldn't post my message to {place}.")
+        };
+        notices.tell_requester(lost.occurrence(), &text, &topic_of(lost.message_id)).await
     }
 
     #[hook]
@@ -112,21 +145,7 @@ impl NoticeHooks {
     }
 
     #[hook]
-    async fn report_paused(
-        &self,
-        blocked: On<OperationBlocked>,
-        events: EventSink,
-        notices: Dep<dyn Notices>,
-    ) -> Result {
-        let turn = match blocked.envelope().causation_id {
-            Some(cause) => events.get_as::<BotTurnCompleted>(cause).await?,
-            None => None,
-        };
-
-        if turn.is_some_and(|turn| turn.silent) {
-            return Ok(());
-        }
-
+    async fn report_paused(&self, blocked: On<OperationBlocked>, notices: Dep<dyn Notices>) -> Result {
         notices.tell_requester(blocked.occurrence(), PAUSED, FAILED).await
     }
 
@@ -176,6 +195,10 @@ impl NoticeHooks {
         let text = format!("{request} {place}");
         notices.tell_requester(asked.occurrence(), &text, &format!("approval:{}", asked.approval_id)).await
     }
+}
+
+fn topic_of(message_id: Uuid) -> String {
+    format!("message:{message_id}")
 }
 
 fn describe(hook: &str) -> String {

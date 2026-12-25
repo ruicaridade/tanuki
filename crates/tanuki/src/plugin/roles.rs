@@ -13,7 +13,8 @@ use crate::hooks::{HookSource, Owner};
 use crate::http::OpenApiRouter;
 use crate::models::Bot;
 use crate::plugin::{
-    AnswersPeople, ConnectedPlugin, DashboardFrontend, DashboardRoutes, ModelChoice, Plugin, WorkflowAction,
+    AnswersPeople, Channels, ConnectedPlugin, DashboardFrontend, DashboardRoutes, ModelChoice, Plugin,
+    WorkflowAction,
 };
 use crate::protocol::{HarnessKind, HarnessResult};
 use crate::schema::access::TurnInitiator;
@@ -55,6 +56,7 @@ roles! {
     workflow_action -> WorkflowAction,
     integration -> ConnectedPlugin,
     reply_channel -> AnswersPeople,
+    channels -> Channels,
 }
 
 pub struct Ingress {

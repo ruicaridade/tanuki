@@ -57,6 +57,7 @@ struct Declaration {
     confirm: bool,
     requires_workspace: bool,
     previous_name: Option<LitStr>,
+    checks: Option<Ident>,
 }
 
 impl Parse for Declaration {
@@ -70,6 +71,7 @@ impl Parse for Declaration {
             confirm: false,
             requires_workspace: false,
             previous_name: None,
+            checks: None,
         };
 
         while input.parse::<Option<Token![,]>>()?.is_some() && !input.is_empty() {
@@ -100,11 +102,13 @@ impl Parse for Declaration {
                 found.external_write = Some(input.parse::<LitBool>()?.value);
             } else if key == "previous_name" {
                 found.previous_name = Some(input.parse()?);
+            } else if key == "checks" {
+                found.checks = Some(input.parse()?);
             } else {
                 return Err(syn::Error::new(
                     key.span(),
-                    "expected scope, level, external_write, read_only, confirm, requires_workspace or \
-                    previous_name",
+                    "expected scope, level, external_write, read_only, confirm, requires_workspace, \
+                    previous_name or checks",
                 ));
             }
         }
@@ -120,6 +124,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
         arguments.grant.map_or_else(|| quote!(None), |grant| quote!(Some(::tanuki::tool::ToolGrant::#grant)));
     let mut specs = Vec::new();
     let mut calls = Vec::new();
+    let mut checks = Vec::new();
 
     for entry in &mut item.items {
         let ImplItem::Fn(method) = entry else { continue };
@@ -174,6 +179,13 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
                 output_schema: <#output as ::tanuki::tool::IntoOutput>::schema,
             }
         });
+
+        if let Some(check) = declared.checks {
+            checks.push(quote! {
+                #name => self.#check(context, ::tanuki::schema::parse(arguments)?).await,
+            });
+        }
+
         calls.push(quote! {
             #name => {
                 #[allow(unused_variables)]
@@ -182,6 +194,22 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
             }
         });
     }
+
+    let further_checks = (!checks.is_empty()).then(|| {
+        quote! {
+            async fn further_checks(
+                &self,
+                context: &::tanuki::tool::ToolContext,
+                name: &str,
+                arguments: ::tanuki::serde_json::Value,
+            ) -> ::tanuki::Result<Vec<::tanuki::tool::FurtherCheck>> {
+                match name {
+                    #(#checks)*
+                    _ => Ok(Vec::new()),
+                }
+            }
+        }
+    });
 
     Ok(quote! {
         #item
@@ -219,6 +247,8 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
                     _ => Err(::tanuki::tool::ToolError::Unknown { name: name.to_owned() }.into()),
                 }
             }
+
+            #further_checks
         }
     })
 }

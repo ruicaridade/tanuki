@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use uuid::Uuid;
@@ -14,23 +14,14 @@ pub struct Narration {
     editor: Arc<Editor>,
     session: String,
     origin: Uuid,
-    texts: HashMap<u32, String>,
+    texts: BTreeMap<u32, String>,
     tools: HashMap<u32, (ToolStatus, String)>,
-    latest: String,
     said: u32,
 }
 
 impl Narration {
     pub fn new(editor: Arc<Editor>, session: String, origin: Uuid) -> Self {
-        Self {
-            editor,
-            session,
-            origin,
-            texts: HashMap::new(),
-            tools: HashMap::new(),
-            latest: String::new(),
-            said: 0,
-        }
+        Self { editor, session, origin, texts: BTreeMap::new(), tools: HashMap::new(), said: 0 }
     }
 
     pub fn follow(&mut self, entries: Vec<Entry>) -> Result<()> {
@@ -45,11 +36,17 @@ impl Narration {
     }
 
     pub fn finish(&mut self, answer: &str) -> Result<()> {
-        let said = self.latest.trim_end();
+        let mut rest = answer;
 
-        match answer.strip_prefix(said) {
-            Some(rest) if !said.is_empty() => self.send(rest.to_owned()),
-            _ => self.say(answer),
+        for said in self.texts.values().map(|text| text.trim_end()).filter(|text| !text.is_empty()) {
+            let unsaid = rest.strip_prefix(PARAGRAPH).unwrap_or(rest);
+            rest = unsaid.strip_prefix(said).unwrap_or(rest);
+        }
+
+        match rest.strip_prefix(PARAGRAPH) {
+            Some(next) => self.say(next),
+            None if rest.len() < answer.len() => self.send(rest.to_owned()),
+            None => self.say(answer),
         }
     }
 
@@ -65,7 +62,6 @@ impl Narration {
 
     fn follow_text(&mut self, id: u32, text: String) -> Result<()> {
         let known = self.texts.insert(id, text.clone());
-        self.latest.clone_from(&text);
 
         match known.as_deref().and_then(|known| text.strip_prefix(known)) {
             Some(rest) => self.send(rest.to_owned()),

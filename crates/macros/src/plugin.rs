@@ -70,9 +70,25 @@ pub fn expand(arguments: Arguments, item: ItemStruct) -> syn::Result<TokenStream
                 });
                 ("reply_channel", quote!(AnswersPeople))
             }
-            "WorkflowDestination" => {
-                additions.push(quote!(::tanuki::plugin::workflow::deliver_through_destination!(#ident);));
-                ("workflow_action", quote!(WorkflowAction))
+            "Channels" => {
+                additions.push(quote! {
+                    ::tanuki::plugin::workflow::deliver_through_channels!(#ident);
+
+                    ::tanuki::inventory::submit! {
+                        ::tanuki::hooks::DeclaredBy {
+                            owner: || ::std::any::TypeId::of::<#ident>(),
+                            hooks: |owner| ::tanuki::plugin::channels::hooks::<#ident>(
+                                owner.downcast().expect("hooks are declared by their owner"),
+                            ),
+                        }
+                    }
+                });
+                accessors.push(quote! {
+                    fn workflow_action(&self) -> Option<&dyn ::tanuki::plugin::WorkflowAction> {
+                        Some(self)
+                    }
+                });
+                ("channels", quote!(Channels))
             }
             "IntegrationAction" => {
                 additions.push(quote!(::tanuki::plugin::workflow::deliver_through_integration!(#ident);));

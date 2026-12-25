@@ -1,21 +1,28 @@
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use tanuki::error::Failure;
 use tanuki::events::{BotToolCalled, ToolOutcome};
 use tanuki::hooks::{HookError, HookWaiting};
 use tanuki::schema::JsonObject;
 use tanuki::schema::mcp::{CallId, McpContent, McpResult};
-use tanuki::tool::ToolOutput;
+use tanuki::tool::{FurtherCheck, ToolOutput};
 use tanuki::turn::ControlStopped;
 use tanuki::{Error, Result};
 use uuid::Uuid;
 
 use crate::mcp::toolbox::ToolAnswer;
 use crate::mcp::{BoundTool, McpToolError, TurnToolServer};
-use crate::policy::{Approver, Verdict, enforced};
+use crate::policy::{Approver, ToolUse, Verdict, enforced};
 
 const DENIED: &str = "Arguments denied by tool policy";
 const UNCONFIRMABLE: &str =
     "A person has to confirm this tool in a conversation with the bot, so it can't be called here";
+
+#[derive(Debug, thiserror::Error, Failure)]
+#[error("{refusal}")]
+struct RefusedCheck {
+    refusal: String,
+}
 
 pub struct ToolRun<'a> {
     pub tool: &'a BoundTool,
@@ -53,7 +60,7 @@ impl ToolRun<'_> {
         toolbox.require_access(self.tool.permission.level).await?;
 
         let arguments = self.normalize(arguments)?;
-        let verdict = self.tool.used_in(toolbox.context()).judge(self.server.journal.db(), arguments).await?;
+        let verdict = self.judge(arguments).await?;
 
         match (verdict, &self.server.control) {
             (Verdict::Allowed(arguments), _) => self.execute(arguments, None).await,
@@ -65,6 +72,37 @@ impl ToolRun<'_> {
                 self.refuse(DENIED).await
             }
         }
+    }
+
+    async fn judge(&self, arguments: JsonObject) -> Result<Verdict> {
+        let (toolbox, db) = (&self.server.toolbox, self.server.journal.db());
+        let context = toolbox.context();
+        let mut verdict = self.tool.used_in(context).judge(db, arguments).await?;
+
+        let (Verdict::Allowed(arguments) | Verdict::NeedsApproval(arguments, _)) = &verdict else {
+            return Ok(verdict);
+        };
+
+        for check in self.tool.further_checks(context, arguments.clone()).await? {
+            let FurtherCheck { delivery, refusal } = check;
+
+            if !toolbox.permits(&delivery) {
+                return Err(RefusedCheck { refusal }.into());
+            }
+
+            toolbox.require_access(delivery.permission.level).await?;
+
+            let further =
+                ToolUse::of(&delivery, context.origin.as_ref()).judge(db, delivery.arguments.clone()).await?;
+
+            if further == Verdict::Denied {
+                return Err(RefusedCheck { refusal }.into());
+            }
+
+            verdict = verdict.joined(further);
+        }
+
+        Ok(verdict)
     }
 
     async fn refuse(&self, reason: &str) -> Result<McpResult> {

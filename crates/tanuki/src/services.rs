@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use crate::error::{Failure, Result};
 use crate::event::{Occurrence, On};
-use crate::events::{BotTurnCompleted, TurnOutcome, VisibilityNarrowed};
+use crate::events::{BotTurnCompleted, MessageFile, TurnOutcome, VisibilityNarrowed};
 use crate::hooks::Schedule;
 use crate::models::{Bot, Subscription, TeamTask, User};
 use crate::protocol::TurnActivity;
@@ -197,6 +197,13 @@ pub struct DeliveryCheck {
 #[async_trait]
 pub trait Deliveries: Send + Sync {
     async fn require(&self, check: DeliveryCheck) -> Result<JsonObject>;
+}
+
+#[async_trait]
+pub trait MessageFiles: Send + Sync {
+    async fn read(&self, file: &MessageFile) -> Result<Bytes>;
+
+    async fn delete(&self, files: &[MessageFile]) -> Result;
 }
 
 #[async_trait]

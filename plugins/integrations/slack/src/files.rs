@@ -113,7 +113,7 @@ pub fn describe_size(size: u64) -> String {
     format!("{} {unit}", amount.trim_end_matches(".0"))
 }
 
-pub fn base_name(path: &str) -> &str {
+fn base_name(path: &str) -> &str {
     let path = path.trim_end_matches(['/', '\\']);
     path.rsplit(['/', '\\']).next().unwrap_or(path)
 }

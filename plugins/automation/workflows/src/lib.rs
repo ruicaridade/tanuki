@@ -117,6 +117,15 @@ impl Plugin for Workflows {
 
         Ok(turn)
     }
+
+    async fn reads_answer(&self, scope: &Scope, request: &BotTurnRequested) -> Result<bool> {
+        let Some(workflow_id) = request.subscription_id else {
+            return Ok(false);
+        };
+
+        let definition = queries::find_definition(scope.db(), workflow_id).await?;
+        Ok(definition.and_then(|definition| definition.graph).is_some_and(|graph| graph.reads_first_answer()))
+    }
 }
 
 fn find_workflow(context: &ToolContext) -> Option<Uuid> {
@@ -233,6 +242,11 @@ impl Workflows {
     #[hook(when = |event| event.envelope().causation_id.is_some())]
     async fn confirm_delivery(&self, event: On<dyn WorkflowReceipt>, receipts: Dep<Receipts>) -> Result {
         receipts.confirm(&event).await
+    }
+
+    #[hook]
+    async fn confirm_reply(&self, event: On<BotReplyPosted>, receipts: Dep<Receipts>) -> Result {
+        receipts.confirm_reply(&event).await
     }
 
     #[hook(when = |event| event.kind == ActionKind::Output)]

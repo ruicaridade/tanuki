@@ -183,13 +183,29 @@ pub struct UploadSlot {
 }
 
 #[derive(Deserialize)]
-pub struct UploadedFiles {
-    pub files: Vec<UploadedFile>,
+pub struct ChannelInfo {
+    pub channel: Channel,
 }
 
-#[derive(Deserialize)]
-pub struct UploadedFile {
-    pub id: String,
+#[derive(Clone, Deserialize)]
+pub struct Channel {
+    pub name: Option<String>,
+    #[serde(default)]
+    pub is_channel: bool,
+    #[serde(default = "unknown_is_private")]
+    pub is_private: bool,
+    #[serde(default)]
+    pub is_archived: bool,
+}
+
+impl Channel {
+    pub fn is_public(&self) -> bool {
+        self.is_channel && !self.is_private
+    }
+}
+
+fn unknown_is_private() -> bool {
+    true
 }
 
 #[cfg(test)]

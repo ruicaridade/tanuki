@@ -17,7 +17,7 @@ Pick one occurrence and its intended result. For an incident, start at the first
 
 ## Follow delivery
 
-Trace `EventStore` in `crates/core/src/engine/store.rs` through matching and enqueueing. Resolve the hook in `crates/core/src/engine/registry.rs` and follow it through execution. For a bot turn, continue to its completion event and delivery hook in `crates/tanuki/src/plugin/replies.rs`. For an incident, report the last confirmed effect and the first missing one with their event or hook identifiers.
+Trace `EventStore` in `crates/core/src/engine/store.rs` through matching and enqueueing. Resolve the hook in `crates/core/src/engine/registry.rs` and follow it through execution. For a bot turn, continue to each `bot.message.requested`, which `send_message` emits while the turn runs, and to its delivery hook in `crates/tanuki/src/plugin/replies.rs` or `channels.rs`. Then find the completion event. For an incident, report the last confirmed effect and the first missing one with their event or hook identifiers.
 
 ## Check recovery
 

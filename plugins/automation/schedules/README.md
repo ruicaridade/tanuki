@@ -10,7 +10,7 @@ For example, ask a bot to post “Standup in 10 minutes” to a Slack channel ev
 
 Ask a bot you can edit to run a task that needs judgment. Give it a time zone, the work to do and a destination it can reach with its tools. For example, “Every day at 8 AM London time, find the five most important AI and startup stories from the past day. Post one line and a link per story to #morning-brief.”
 
-The bot runs with its own model, tools and connections. It gets a private conversation per schedule and no automatic reply destination. The creator must still have edit access when the bot wakes.
+The bot runs with its own model, tools and connections. It gets a private conversation per schedule and answers nobody, so to tell someone it needs a channel. Name it in the instruction, with an address from the bot's `list_channels`, and grant the bot the permission to write there. The creator must still have edit access when the bot wakes.
 
 ## API
 

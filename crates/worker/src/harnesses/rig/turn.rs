@@ -10,6 +10,8 @@ use tanuki_protocol::TurnUsage;
 use super::error::AgentError;
 use super::session::{Checkpoint, Session};
 
+const TURN_ENDED: &str = "[I ended my turn here.]";
+
 pub struct Turn {
     run: AgentRun,
     summarized: bool,
@@ -79,6 +81,25 @@ impl Turn {
 
     pub fn session(&self) -> Session {
         Session { messages: self.messages(), summarized: self.summarized }
+    }
+
+    pub fn close(&self) -> Session {
+        let mut messages = self.messages();
+        let is_empty = |reply: &AssistantContent| match reply {
+            AssistantContent::Text(said) => said.text.trim().is_empty(),
+            AssistantContent::Reasoning(_) => true,
+            _ => false,
+        };
+
+        if let Some(Message::Assistant(reply)) = messages.last().map(Arc::as_ref) {
+            if !reply.content.iter().all(is_empty) {
+                return self.session();
+            }
+            messages.pop();
+        }
+
+        messages.push(Arc::new(Message::assistant(TURN_ENDED)));
+        Session { messages, summarized: self.summarized }
     }
 
     pub fn checkpoint(&self, usage: TurnUsage) -> Checkpoint {

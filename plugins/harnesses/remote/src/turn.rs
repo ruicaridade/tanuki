@@ -110,6 +110,7 @@ impl<'a> RemoteTurn<'a> {
             builtin_tools: tools.map(ToString::to_string).collect(),
             isolated: turn.isolated,
             live: turn.live,
+            sends_messages: turn.sends_messages,
             workspace: turn.context.workspace.is_some(),
             output_schema: turn.output.as_ref().map(|output| (output.schema)()),
             timeout: seconds,
@@ -179,7 +180,9 @@ impl<'a> RemoteTurn<'a> {
             Progress::Ready => receipt.instructions = self.prepare().await?,
             Progress::Steer => {
                 if let Some(steer) = &self.turn.steer {
-                    receipt.steering = steer().await?;
+                    let steering = steer().await?;
+                    receipt.steering = steering.texts;
+                    receipt.ended = steering.ended;
                 }
             }
             Progress::Request => {
@@ -193,7 +196,9 @@ impl<'a> RemoteTurn<'a> {
             Progress::UsageUpdated(usage) => self.settle(*usage).await?,
             Progress::Activity(activity) if self.turn.live => {
                 let (db, request_id) = (self.turn.journal.db(), self.turn.journal.request_id());
-                activities::update_turn_activity(db, request_id, &activity.clone().bounded()).await?;
+                let activity = activity.clone();
+                let told = if self.turn.sends_messages { activity.without_text() } else { activity };
+                activities::update_turn_activity(db, request_id, &told.bounded()).await?;
             }
             Progress::Completed(result) => self.result = Some(self.record.complete(result.clone()).await?),
             Progress::Started

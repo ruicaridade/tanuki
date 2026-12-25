@@ -16,15 +16,23 @@ pub struct SlackReplies {
 
 #[async_trait]
 impl Replies<SlackMessageReceived> for SlackReplies {
-    async fn post_reply(&self, turn: &On<BotTurnCompleted>, origin: &On<SlackMessageReceived>) -> Result {
-        let place = origin.place(turn.bot_id());
+    async fn post_message(
+        &self,
+        message: &On<BotMessageRequested>,
+        origin: &On<SlackMessageReceived>,
+    ) -> Result {
+        let place = origin.place(message.bot_id);
+        self.messenger.post_bot_message(place.clone(), message, message.envelope().causation_id).await?;
 
-        if turn.silent {
-            return self.messenger.clear_typing(&place).await;
+        if message.ends_turn {
+            return Ok(());
         }
 
-        let request_id = turn.envelope().causation_id;
-        self.messenger.post_message(place, &turn.text, turn.turn.initiator_user_id, request_id).await
+        self.messenger.resume_typing(&place, message.envelope().causation_id).await
+    }
+
+    async fn end_turn(&self, turn: &On<BotTurnCompleted>, origin: &On<SlackMessageReceived>) -> Result {
+        self.messenger.clear_typing(&origin.place(turn.bot_id())).await
     }
 
     async fn post_notice(

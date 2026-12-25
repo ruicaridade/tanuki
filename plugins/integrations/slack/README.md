@@ -30,6 +30,17 @@ When Slack is unreachable, Tanuki tries again after a minute, ten minutes, an ho
 
 If Slack will never delete the app, for example because the configuration token's owner has left, an admin can forget the app or the whole workspace under **Connections**. **The app stays in Slack**, and Tanuki can't delete it later. Delete it at [api.slack.com/apps](https://api.slack.com/apps).
 
+## Writing elsewhere and sharing files
+
+A bot answers where it was asked without a grant. Two permissions start denied, and an owner grants them under **Permissions**:
+
+- `send_slack_message` lets it write in another channel or thread, when it has a subscription to that channel. Rules can limit `team_id`, `channel_id`, `thread_ts` and `text`.
+- `send_slack_file` lets it share files from its workspace, up to 10 in a message, 25 MB each and 50 MB together. Rules can limit `path` and `text`. To share a file elsewhere, a bot needs both.
+
+`list_channels` shows a bot the public channels it's subscribed to by ID, with their names. Tanuki remembers a channel's name and privacy for a minute. A channel that becomes private leaves the list at once, and one that Slack won't describe counts as private. The list needs the `channels:read` scope, so an app that was installed before Tanuki asked for it shows as outdated until someone installs it again. Until then its other channels stay off the list, and it can still write to one whose address it was given.
+
+Slack doesn't say which message a file ended up in. Reactions to a message with files therefore don't reach [Outcomes](../../automation/outcomes/README.md), and another bot that answers it can do so only once.
+
 ## Failed replies
 
 If Slack is unreachable or limits the rate, Tanuki tries a reply again after 10 seconds, one minute and five minutes. It gives up at once when Slack refuses the message, as it does for an archived channel or a message that is too long. An admin can retry either kind from `POST /hook-failures/{id}/retry`.
@@ -38,7 +49,7 @@ Slack may have posted the reply when the connection drops or it reports an inter
 
 In both cases the bot [tells the person](../../README.md#telling-people-about-failures) in the same conversation a minute later, and `bot.reply.failed` appears in [Activity](../../interfaces/activity/README.md). A workflow can use that event as a trigger to alert someone elsewhere.
 
-Messages a bot or workflow posts to another conversation follow the same retry rules. A final failure appears in Activity as `slack.message.failed`, which can also start a workflow. The person who asked for it is told in their own conversation.
+Messages a bot or workflow posts to another conversation follow the same retry rules. A final failure appears in Activity as `bot.message.failed`, which can also start a workflow. The person who asked for it is told in their own conversation.
 
 ## Workflow delivery
 

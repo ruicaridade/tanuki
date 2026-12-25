@@ -12,8 +12,8 @@ use tanuki::schema::control::ControlUpdate;
 use tanuki::schema::mcp::{McpDefinition, McpResult};
 use tanuki::schema::permission::{Decision, ToolPermission};
 use tanuki::scope::Dep;
-use tanuki::services::Access;
-use tanuki::tool::{ToolContext, ToolOutput, Toolset};
+use tanuki::services::{Access, DeliveryCheck};
+use tanuki::tool::{FurtherCheck, ToolContext, ToolOutput, Toolset};
 use tanuki::tracing::field::Empty;
 use tanuki::tracing::{Instrument, info_span};
 use tanuki::turn::{McpServer, ToolRequirements};
@@ -136,6 +136,11 @@ impl Toolbox {
         }
 
         Ok(())
+    }
+
+    pub fn permits(&self, check: &DeliveryCheck) -> bool {
+        let declared = vec![check.permission.clone()];
+        !self.permitted(declared, Some(&check.plugin), check.binding.as_ref()).is_empty()
     }
 
     fn permitted(
@@ -290,6 +295,19 @@ impl BoundTool {
             permission: &self.permission,
             requirements: &self.requirements,
             origin: context.origin.as_ref(),
+        }
+    }
+
+    pub async fn further_checks(
+        &self,
+        context: &ToolContext,
+        arguments: JsonObject,
+    ) -> Result<Vec<FurtherCheck>> {
+        match &self.target {
+            Target::Local(toolset) => {
+                toolset.further_checks(context, &self.definition.name, arguments.into()).await
+            }
+            Target::Upstream(_) => Ok(Vec::new()),
         }
     }
 

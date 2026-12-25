@@ -12,6 +12,7 @@ use tanuki::schema::identity::VerifiedIdentity;
 use tanuki::settings::Settings;
 use tanuki::turn::HarnessTurn;
 use tanuki_core::{Running, Tanuki};
+use tanuki_testing::rehearsal::say;
 use tanuki_testing::{Database, Shutdown, scope, settings};
 use tower::ServiceExt;
 
@@ -58,6 +59,9 @@ impl Runtime for Door {
         let charge = turn.budget.reserve().await?.ok_or_else(|| Unexpected::new("nothing was charged"))?;
         let cost = (turn.context.bot.model_id == FREE).then(|| 1.into());
         turn.budget.settle(charge, cost).await?;
+
+        turn.journal.resume(0);
+        say(turn, "done").await?;
 
         let usage = TurnUsage { requests: 1, ..TurnUsage::default() };
         Ok(HarnessResult { output: "done".to_owned(), usage, messages: Vec::new(), state: Value::Null })

@@ -223,6 +223,14 @@ pub async fn count_origin_tasks(db: &Db, bot_id: Uuid, origin_event_id: Uuid) ->
     Ok(query.fetch_one(db).await?)
 }
 
+pub async fn exists_request_batch(db: &Db, request_id: Uuid) -> Result<bool> {
+    let query = query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM bot_task_batches WHERE request_id = $1) AS "exists!""#,
+        request_id
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
 pub async fn exists_unanswered_batch(db: &Db, origin_event_id: Uuid, outcome_types: &[&str]) -> Result<bool> {
     let query = query_scalar!(
         r#"SELECT EXISTS (

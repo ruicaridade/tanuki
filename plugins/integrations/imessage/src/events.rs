@@ -1,4 +1,7 @@
+use std::sync::LazyLock;
+
 use chrono::{DateTime, Utc};
+use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tanuki::memory::private_memory_actor;
@@ -11,6 +14,21 @@ pub struct Place {
     pub bot_id: Uuid,
     pub space_id: String,
     pub line_id: String,
+}
+
+impl Place {
+    pub fn read(bot_id: Uuid, target: &str) -> Option<Self> {
+        static TARGET: LazyLock<Regex> = LazyLock::new(|| {
+            Regex::new(r"^(pho_spc_[0-9a-z]{1,56})/(pho_usr_[0-9a-z]{1,56})$").expect("a valid pattern")
+        });
+
+        let (_, [space_id, line_id]) = TARGET.captures(target)?.extract();
+        Some(Self { bot_id, space_id: space_id.to_owned(), line_id: line_id.to_owned() })
+    }
+
+    pub fn target(&self) -> String {
+        format!("{}/{}", self.space_id, self.line_id)
+    }
 }
 
 macro_rules! happens_in_a_place {

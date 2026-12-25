@@ -51,6 +51,11 @@ impl TurnActivity {
         Self { entries }
     }
 
+    pub fn without_text(mut self) -> Self {
+        self.entries.retain(|entry| matches!(entry, ActivityEntry::Tool { .. }));
+        self
+    }
+
     pub fn joined(turns: impl IntoIterator<Item = Self>) -> Self {
         let entries = turns
             .into_iter()

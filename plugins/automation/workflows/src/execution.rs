@@ -5,6 +5,7 @@ use tanuki::services::Visibility;
 
 use crate::events::{ActionKind, ActionRequested, BlockReason, StepReady};
 use crate::gate::{RunningWorkflow, WorkflowGate};
+use crate::receipts::Receipts;
 use crate::results::{StepResults, in_same_run};
 use crate::schema::{AgentStep, OutputDelivery, WorkflowStep};
 use crate::triggers;
@@ -12,9 +13,9 @@ use crate::triggers;
 #[derive(Service)]
 pub struct WorkflowExecution {
     events: EventSink,
-    context: Dep<Context>,
     gate: Dep<WorkflowGate>,
     results: Dep<StepResults>,
+    receipts: Dep<Receipts>,
     visibility: Dep<dyn Visibility>,
 }
 
@@ -102,7 +103,7 @@ impl WorkflowExecution {
         self.results.complete(step.clone(), bot_id, turn.id(), None).await?;
 
         match graph.reply().filter(|_| answered.step_id.is_none()) {
-            Some(reply) => self.finish_reply(turn, in_same_run(&step, &reply.id)).await,
+            Some(reply) => self.receipts.finish_reply(turn, in_same_run(&step, &reply.id)).await,
             None => Ok(()),
         }
     }
@@ -158,23 +159,6 @@ impl WorkflowExecution {
 
         let key = step.key(ActionRequested::NAME);
         self.events.emit(ActionRequested { step, kind, result_ids }.keyed(key)).await?;
-        Ok(())
-    }
-
-    async fn finish_reply(&self, turn: &On<BotTurnCompleted>, step: WorkflowStepRun) -> Result {
-        let bot_id = turn.turn.bot_id;
-
-        if turn.silent {
-            return self.results.skip(step, bot_id).await;
-        }
-
-        let plugin = turn.turn.origin_plugin.as_deref().and_then(|name| self.context.registry.find(name));
-        let channel = plugin.and_then(|plugin| plugin.reply_channel());
-
-        if channel.is_some_and(|channel| channel.receipt().is_none()) {
-            return self.results.complete(step, bot_id, turn.id(), None).await;
-        }
-
         Ok(())
     }
 

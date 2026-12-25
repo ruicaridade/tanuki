@@ -78,6 +78,8 @@ fn config(channel: &Channel, desk: &Desk) -> Map<String, Value> {
 
     let mut config = Map::from_iter([
         ("features.shell_tool".to_owned(), has("shell").into()),
+        ("features.apps".to_owned(), false.into()),
+        ("features.plugins".to_owned(), false.into()),
         ("features.multi_agent".to_owned(), has("subagent").into()),
         ("web_search".to_owned(), if has("web_fetch") { "live" } else { "disabled" }.into()),
         (

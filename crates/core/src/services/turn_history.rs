@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use tanuki::Result;
 use tanuki::event::{Event, EventSink, Occurrence, On};
-use tanuki::events::{BotTurnCompleted, BotTurnRequested, TURN_OUTCOMES, TurnOutcome};
+use tanuki::events::{BotMessageRequested, BotTurnCompleted, BotTurnRequested, TURN_OUTCOMES, TurnOutcome};
 use tanuki::models::TeamTask;
 use tanuki::protocol::{ActivityEntry, TURN_ENTRIES, ToolStatus, TurnActivity};
 use tanuki::schema::control::TaskStatus;
@@ -13,9 +13,11 @@ use uuid::Uuid;
 use crate::queries::event as queries;
 use crate::queries::event::{EventRecord, PendingTurns};
 use crate::queries::{activity, task as tasks};
+use crate::services::message::SEND_MESSAGE;
 
 const TASKS: &str = "tasks";
 const HAND_OFF: &str = "hand_off";
+const FIRST_ANSWER: u32 = TURN_ENTRIES / 2;
 
 #[derive(Service)]
 #[service(dyn TurnHistory)]
@@ -51,9 +53,40 @@ impl TurnHistoryService {
         Ok(turns.into_iter().flatten().collect())
     }
 
+    async fn list_answers(&self, origin_event_id: Uuid) -> Result<Vec<On<BotMessageRequested>>> {
+        let kind = BotMessageRequested::NAME;
+        let records = queries::list_correlated_events(self.events.db(), origin_event_id, kind).await?;
+        let sent = records.into_iter().map(|record| self.parse(record)).collect::<Result<Vec<_>>>()?;
+        let answers = |message: &On<BotMessageRequested>| {
+            message.answered().is_some_and(|turn| turn.origin_event_id == origin_event_id)
+        };
+        Ok(sent.iter().filter_map(Occurrence::on).filter(answers).collect())
+    }
+
     fn parse(&self, record: EventRecord) -> Result<Occurrence> {
         self.events.log().parse(&record.kind, record.payload.0)
     }
+}
+
+fn narrate(reported: Vec<ActivityEntry>, texts: Vec<String>) -> Vec<ActivityEntry> {
+    let sends = |entry: &ActivityEntry| {
+        matches!(entry, ActivityEntry::Tool { tool, status, .. }
+            if tool == SEND_MESSAGE && *status != ToolStatus::Failed)
+    };
+    let calls = reported.iter().filter(|entry| sends(entry)).count();
+    let earlier = texts.len().saturating_sub(calls);
+    let mut texts = texts.into_iter().zip(FIRST_ANSWER..).map(|(text, id)| ActivityEntry::Text { id, text });
+    let mut entries: Vec<_> = texts.by_ref().take(earlier).collect();
+
+    for entry in reported {
+        match &entry {
+            sending if sends(sending) => entries.extend(texts.next()),
+            ActivityEntry::Tool { tool, .. } if tool == SEND_MESSAGE => {}
+            _ => entries.push(entry),
+        }
+    }
+
+    entries
 }
 
 fn hand_off(task: &TeamTask, id: u32) -> ActivityEntry {
@@ -88,11 +121,15 @@ impl TurnHistory for TurnHistoryService {
         let kind = BotTurnRequested::NAME;
         let turns = activity::list_turn_progress(self.events.db(), origin_event_id, kind).await?;
         let handed_on = activity::list_team_tasks(self.events.db(), origin_event_id).await?;
+        let sent = self.list_answers(origin_event_id).await?;
         let mut entries = Vec::new();
 
         for (turn, first) in turns.into_iter().zip((0..).step_by(TURN_ENTRIES as usize)) {
             let reported = turn.activity.map(|activity| activity.0.entries).unwrap_or_default();
-            entries.extend(reported.into_iter().map(|entry| entry.shifted(first)));
+            let answers =
+                sent.iter().filter(|message| message.envelope().causation_id == Some(turn.request_id));
+            let texts = answers.map(|message| message.text.clone()).collect();
+            entries.extend(narrate(reported, texts).into_iter().map(|entry| entry.shifted(first)));
 
             if turn.tasks > 0 {
                 entries.push(ActivityEntry::Tool {

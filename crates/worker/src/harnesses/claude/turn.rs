@@ -7,6 +7,7 @@ use crate::activity::detail;
 use crate::channel::Channel;
 use crate::error::Result;
 use crate::harnesses::claude::PROGRAM;
+use crate::harnesses::claude::command::STEERING;
 use crate::harnesses::claude::messages::{
     AssistantMessage, Block, Delta, HookInput, ResultMessage, StreamEvent,
 };
@@ -14,6 +15,7 @@ use crate::harnesses::claude::session::{Event, Session};
 use crate::harnesses::native::{NativeError, finished};
 
 const CORE_TOOLS: &str = "mcp__tanuki__";
+const TURN_OVER: &str = "The turn is over";
 
 struct Follower<'a> {
     channel: &'a Channel,
@@ -95,7 +97,12 @@ impl Follower<'_> {
             return Ok(json!({}));
         }
 
-        let steering = self.channel.send(Progress::Steer).await?.steering;
+        let receipt = self.channel.send(Progress::Steer).await?;
+        if receipt.ended {
+            return Ok(json!({"continue": false, "stopReason": TURN_OVER}));
+        }
+
+        let steering = receipt.steering;
         if steering.is_empty() {
             return Ok(json!({}));
         }
@@ -105,7 +112,7 @@ impl Follower<'_> {
         Ok(json!({
             "hookSpecificOutput": {
                 "hookEventName": input.hook_event_name,
-                "additionalContext": format!("New user messages for this turn, in order:\n{messages}"),
+                "additionalContext": format!("{STEERING}\n{messages}"),
             },
         }))
     }

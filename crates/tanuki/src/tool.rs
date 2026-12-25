@@ -8,13 +8,13 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::error::{Failure, Result};
-use crate::event::{EventSink, Occurrence};
+use crate::event::{EventSink, Occurrence, On};
 use crate::events::{BotTurnRequested, TurnDelivery};
 use crate::models::Bot;
 use crate::schema::access::BotAccessLevel;
 use crate::schema::permission::ToolPermission;
 use crate::schema::{result_schema, schema};
-use crate::services::{WorkspaceError, WorkspaceFiles};
+use crate::services::{DeliveryCheck, WorkspaceError, WorkspaceFiles};
 use crate::turn::TurnWorkspace;
 
 pub use tanuki_macros::tools;
@@ -92,6 +92,11 @@ pub trait DeclaredTools {
     }
 }
 
+pub struct FurtherCheck {
+    pub delivery: DeliveryCheck,
+    pub refusal: String,
+}
+
 #[async_trait]
 pub trait Toolset: Send + Sync {
     fn plugin(&self) -> &'static str;
@@ -101,6 +106,15 @@ pub trait Toolset: Send + Sync {
     fn specs(&self) -> &'static [ToolSpec];
 
     async fn call(&self, context: &ToolContext, name: &str, arguments: Value) -> Result<ToolOutput>;
+
+    async fn further_checks(
+        &self,
+        _context: &ToolContext,
+        _name: &str,
+        _arguments: Value,
+    ) -> Result<Vec<FurtherCheck>> {
+        Ok(Vec::new())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -188,14 +202,16 @@ impl ToolContext {
         }
     }
 
+    pub fn request(&self) -> Option<On<BotTurnRequested>> {
+        self.events.cause()?.on()
+    }
+
     pub fn replies(&self) -> bool {
-        let request = self.events.cause().and_then(|cause| cause.on::<BotTurnRequested>());
-        request.is_some_and(|request| request.turn.delivery == TurnDelivery::Origin)
+        self.request().is_some_and(|request| request.turn.delivery == TurnDelivery::Origin)
     }
 
     pub fn works_on_task(&self) -> bool {
-        let request = self.events.cause().and_then(|cause| cause.on::<BotTurnRequested>());
-        request.is_some_and(|request| request.turn.task_id.is_some())
+        self.request().is_some_and(|request| request.turn.task_id.is_some())
     }
 
     pub fn speaker_user_id(&self) -> Option<Uuid> {

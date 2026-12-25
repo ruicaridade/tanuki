@@ -23,6 +23,7 @@ use tanuki::turn::{HarnessTurn, SubscriptionRule, ToolRequirements};
 use tanuki_core::engine::Shutdown;
 use tanuki_core::tools::ConnectionTool;
 use tanuki_core::{Running, Tanuki};
+use tanuki_testing::rehearsal::say;
 use tanuki_testing::{Database, bot, emit, scope, settings, tool_context, wait_for};
 use tower::ServiceExt;
 
@@ -88,8 +89,8 @@ struct Channel {
 
 #[async_trait]
 impl Replies<MessagePosted> for Channel {
-    async fn post_reply(&self, turn: &On<BotTurnCompleted>, _: &On<MessagePosted>) -> Result {
-        self.posts.lock().unwrap().push(turn.text.clone());
+    async fn post_message(&self, message: &On<BotMessageRequested>, _: &On<MessagePosted>) -> Result {
+        self.posts.lock().unwrap().push(message.text.clone());
         Ok(())
     }
 
@@ -199,6 +200,11 @@ impl Runtime for Desk {
         let request: McpRequest = serde_json::from_value(calls.next().unwrap()?)?;
         let response = turn.tools.answer(request).await?.expect("a call has an answer");
         let output = serde_json::to_string(&response)?;
+
+        if turn.sends_messages {
+            say(turn, &output).await?;
+        }
+
         Ok(HarnessResult { output, usage: TurnUsage::ZERO, messages: Vec::new(), state: Value::Null })
     }
 }
