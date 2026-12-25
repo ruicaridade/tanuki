@@ -58,6 +58,8 @@ struct Declaration {
     requires_workspace: bool,
     previous_name: Option<LitStr>,
     checks: Option<Ident>,
+    input: Option<Type>,
+    resolves: Option<Ident>,
 }
 
 impl Parse for Declaration {
@@ -72,6 +74,8 @@ impl Parse for Declaration {
             requires_workspace: false,
             previous_name: None,
             checks: None,
+            input: None,
+            resolves: None,
         };
 
         while input.parse::<Option<Token![,]>>()?.is_some() && !input.is_empty() {
@@ -104,13 +108,21 @@ impl Parse for Declaration {
                 found.previous_name = Some(input.parse()?);
             } else if key == "checks" {
                 found.checks = Some(input.parse()?);
+            } else if key == "input" {
+                found.input = Some(input.parse()?);
+            } else if key == "resolves" {
+                found.resolves = Some(input.parse()?);
             } else {
                 return Err(syn::Error::new(
                     key.span(),
                     "expected scope, level, external_write, read_only, confirm, requires_workspace, \
-                    previous_name or checks",
+                    previous_name, checks, input or resolves",
                 ));
             }
+        }
+
+        if let (Some(kind), None) = (&found.input, &found.resolves) {
+            return Err(syn::Error::new_spanned(kind, "input describes what a resolves method takes"));
         }
 
         Ok(found)
@@ -125,6 +137,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
     let mut specs = Vec::new();
     let mut calls = Vec::new();
     let mut checks = Vec::new();
+    let mut resolutions = Vec::new();
 
     for entry in &mut item.items {
         let ImplItem::Fn(method) = entry else { continue };
@@ -151,6 +164,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
         };
         let output = wrapped(returned).unwrap_or_else(|| parse_quote!(()));
         let input = inputs.first().map_or_else(|| quote!(::tanuki::tool::NoInput), |kind| quote!(#kind));
+        let offered = declared.input.map_or_else(|| input.clone(), |kind| quote!(#kind));
         let description = declared.description;
         let scope = declared.scope.unwrap_or_else(|| Ident::new("Always", ident.span()));
         let level = declared.level.unwrap_or_else(|| Ident::new("Use", ident.span()));
@@ -175,7 +189,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
                 read_only: #read_only,
                 confirm: #confirm,
                 requires_workspace: #requires_workspace,
-                input_schema: ::tanuki::schema::json_schema::<#input>(),
+                input_schema: ::tanuki::schema::json_schema::<#offered>(),
                 output_schema: <#output as ::tanuki::tool::IntoOutput>::schema,
             }
         });
@@ -183,6 +197,12 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
         if let Some(check) = declared.checks {
             checks.push(quote! {
                 #name => self.#check(context, ::tanuki::schema::parse(arguments)?).await,
+            });
+        }
+
+        if let Some(resolve) = declared.resolves {
+            resolutions.push(quote! {
+                #name => self.#resolve(context, ::tanuki::schema::parse(arguments)?).await.map(Some),
             });
         }
 
@@ -206,6 +226,22 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
                 match name {
                     #(#checks)*
                     _ => Ok(Vec::new()),
+                }
+            }
+        }
+    });
+
+    let resolve = (!resolutions.is_empty()).then(|| {
+        quote! {
+            async fn resolve(
+                &self,
+                context: &::tanuki::tool::ToolContext,
+                name: &str,
+                arguments: ::tanuki::serde_json::Value,
+            ) -> ::tanuki::Result<Option<::tanuki::tool::ResolvedCall>> {
+                match name {
+                    #(#resolutions)*
+                    _ => Ok(None),
                 }
             }
         }
@@ -249,6 +285,8 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
             }
 
             #further_checks
+
+            #resolve
         }
     })
 }

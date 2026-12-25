@@ -116,6 +116,14 @@ impl Journal {
         self.state().replay(name)
     }
 
+    pub fn replay_recorded(&self, name: &str) -> Option<String> {
+        let mut state = self.state();
+        let State { pending, recorded, .. } = &mut *state;
+        let position =
+            pending.iter().position(|step| names(step, name) && recorded.contains_key(step.as_str()))?;
+        recorded.get(&pending.remove(position)).cloned()
+    }
+
     pub fn next_step(&self, name: &str) -> Result<String> {
         let mut state = self.state();
 
@@ -168,12 +176,13 @@ impl Journal {
 
 impl State {
     fn replay(&mut self, name: &str) -> Option<String> {
-        let position = self
-            .pending
-            .iter()
-            .position(|step| step.split_once(':').is_some_and(|(_, found)| found == name))?;
+        let position = self.pending.iter().position(|step| names(step, name))?;
         Some(self.pending.remove(position))
     }
+}
+
+fn names(step: &str, name: &str) -> bool {
+    step.split_once(':').is_some_and(|(_, found)| found == name)
 }
 
 fn index_of(step: &str) -> usize {

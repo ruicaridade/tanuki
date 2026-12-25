@@ -21,7 +21,7 @@ pub fn router() -> OpenApiRouter {
         .routes(routes!(controls, change_controls))
         .routes(routes!(task_limits, change_task_limits))
         .routes(routes!(permissions))
-        .routes(routes!(change_permission))
+        .routes(routes!(change_permission, clear_permission))
         .routes(routes!(approvals))
         .routes(routes!(decide_approval))
 }
@@ -134,6 +134,25 @@ async fn change_permission(
 }
 
 #[utoipa::path(
+    delete,
+    path = "/bots/{name}/permissions/{tool}",
+    tag = "bots",
+    params(("name" = String, Path), ("tool" = String, Path)),
+    responses((status = NO_CONTENT), (status = UNAUTHORIZED, body = ErrorDetail))
+)]
+async fn clear_permission(
+    bot: OwnedBot,
+    Path((_name, tool)): Path<(String, String)>,
+    user: CurrentUser,
+    control: Dep<ControlService>,
+    db: Db,
+) -> Result<StatusCode> {
+    control.clear_permission(&bot, &user, &tool).await?;
+    db.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
     get,
     path = "/bots/{name}/approvals",
     tag = "bots",
@@ -170,7 +189,7 @@ async fn decide_approval(
     db: Db,
     Json(decision): Json<ApprovalUpdate>,
 ) -> Result<Json<ApprovalDetail>> {
-    let decided = control.decide_pending(&bot, &user, approval_id, decision.approved).await?;
+    let decided = control.decide_pending(&bot, &user, approval_id, &decision).await?;
     db.commit().await?;
     Ok(Json(decided.detail()))
 }

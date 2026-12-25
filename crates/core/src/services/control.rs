@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
-use tanuki::schema::control::{ApprovalDetail, ControlUpdate, TaskLimits, WaitingApproval};
+use tanuki::schema::control::{ApprovalDetail, ApprovalUpdate, ControlUpdate, TaskLimits, WaitingApproval};
 use tanuki::schema::permission::{Decision, PermissionDetail, PermissionUpdate, PluginGrant};
 use tanuki::schema::validate;
 use tanuki::services::{Access, Approvals, Bots};
@@ -71,7 +71,8 @@ impl Approvals for ControlService {
         approval_id: Uuid,
         approved: bool,
     ) -> Result<ApprovalDetail> {
-        Ok(self.decide_pending(bot, user, approval_id, approved).await?.detail())
+        let decision = ApprovalUpdate { approved, always: false };
+        Ok(self.decide_pending(bot, user, approval_id, &decision).await?.detail())
     }
 }
 
@@ -125,7 +126,7 @@ impl ControlService {
             let grant = policy.grant(owner, &permission.name);
 
             PermissionDetail {
-                decision: policy.decision(plugin, &permission.name, binding),
+                decision: policy.decide(plugin, &permission, binding),
                 bot_constraints: grant.map(|grant| grant.constraints.clone()).unwrap_or_default(),
                 plugin: owner.to_owned(),
                 permission,
@@ -133,10 +134,12 @@ impl ControlService {
         };
 
         let core = tools::permissions(&self.scope, bot).await?;
-        let reachable = registry.permissions().filter(|(plugin, _)| {
+        let named = policy.tool_grants.iter().filter(|grant| registry.declared(&grant.tool).is_none());
+        let opened = named.filter_map(|grant| registry.permission(&grant.tool));
+        let reachable = registry.permissions().cloned().chain(opened).filter(|(plugin, _)| {
             registry.integration(plugin).is_none() || connected.contains_key(plugin.as_str())
         });
-        let offered = reachable.map(|(plugin, permission)| detail(Some(plugin), permission.clone()));
+        let offered = reachable.map(|(plugin, permission)| detail(Some(&plugin), permission));
         Ok(core.into_iter().map(|permission| detail(None, permission)).chain(offered).collect())
     }
 
@@ -149,26 +152,26 @@ impl ControlService {
     ) -> Result {
         let registry = &self.context.registry;
         let core = tools::permissions(&self.scope, bot).await?;
-        let (plugin, name) = match core.iter().find(|permission| *permission.name == *tool) {
-            Some(permission) => (CORE, &permission.name),
+        let (plugin, name) = match core.into_iter().find(|permission| *permission.name == *tool) {
+            Some(permission) => (CORE.to_owned(), permission.name),
             None => {
                 let (plugin, permission) = registry.permission(tool).ok_or(UNAVAILABLE)?;
-                (plugin.as_str(), &permission.name)
+                (plugin, permission.name)
             }
         };
-        let binding = if registry.integration(plugin).is_some() {
-            let assigned = connections::find_bot_connection(&self.db, bot.id, plugin).await?;
+        let binding = if registry.integration(&plugin).is_some() {
+            let assigned = connections::find_bot_connection(&self.db, bot.id, &plugin).await?;
             Some(assigned.ok_or(UNAVAILABLE)?.version())
         } else {
             None
         };
 
         let mut policy = queries::get_control_for_update(&self.db, bot.id).await?.policy();
-        let previous = policy.grant(plugin, tool).map(|grant| grant.constraints.clone());
+        let previous = policy.grant(&plugin, tool).map(|grant| grant.constraints.clone());
         let grant = PluginGrant {
             binding,
             plugin: plugin.parse().map_err(|_| UNAVAILABLE)?,
-            tool: name.clone(),
+            tool: name,
             decision: change.decision,
             constraints: change.constraints.or(previous).unwrap_or_default(),
         };
@@ -178,6 +181,18 @@ impl ControlService {
         policy.denied_tools.retain(|name| **name != *tool);
         policy.approval_tools.retain(|name| **name != *tool);
         validate(&policy).map_err(|_| TOO_MANY)?;
+
+        self.save(bot, user, &policy).await
+    }
+
+    pub async fn clear_permission(&self, bot: &Bot, user: &User, tool: &str) -> Result {
+        let mut policy = queries::get_control_for_update(&self.db, bot.id).await?.policy();
+        let held = policy.tool_grants.len();
+        policy.tool_grants.retain(|grant| *grant.tool != *tool);
+
+        if policy.tool_grants.len() == held {
+            return Ok(());
+        }
 
         self.save(bot, user, &policy).await
     }
@@ -205,13 +220,19 @@ impl ControlService {
         bot: &Bot,
         user: &User,
         approval_id: Uuid,
-        approved: bool,
+        decision: &ApprovalUpdate,
     ) -> Result<Approval> {
-        if self.list_approvals(bot, user).await?.iter().all(|pending| pending.id != approval_id) {
-            return Err(ControlError::Approval.into());
+        let mut pending = self.list_approvals(bot, user).await?.into_iter();
+        let approval = pending.find(|pending| pending.id == approval_id).ok_or(ControlError::Approval)?;
+        let decided = self.settle(bot.id, user, approval_id, decision.approved).await?;
+
+        if decision.approved && decision.always {
+            self.access.require(bot, Some(user.id), BotAccessLevel::Owner).await?;
+            let allowed = PermissionUpdate { decision: Decision::Allow, constraints: None };
+            self.change_permission(bot, user, &approval.tool, allowed).await?;
         }
 
-        self.settle(bot.id, user, approval_id, approved).await
+        Ok(decided)
     }
 
     pub async fn stop_turn(&self, user: Option<&User>, request: &On<BotTurnRequested>) -> Result {

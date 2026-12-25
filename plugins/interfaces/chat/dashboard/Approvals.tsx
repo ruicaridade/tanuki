@@ -4,14 +4,15 @@ import { Button } from '@/components/ui/button'
 import { Notice } from '@/ui/Notice'
 import type { WaitingApproval } from './threads'
 
-type Decision = { bot: string; id: string; approved: boolean }
+type Decision = { bot: string; id: string; approved: boolean; always?: boolean }
 type Props = { approvals: WaitingApproval[]; onSettled: () => void }
 
 export const Approvals = ({ approvals, onSettled }: Props) => {
   const review = useMutation({
-    mutationFn: ({ bot, id, approved }: Decision) =>
+    mutationFn: ({ bot, id, approved, always = false }: Decision) =>
       request('/bots/' + encodeURIComponent(bot) + '/approvals/' + encodeURIComponent(id), 'PUT', {
         approved,
+        always,
       }),
     onSettled,
   })
@@ -32,7 +33,7 @@ export const Approvals = ({ approvals, onSettled }: Props) => {
             <pre className="max-h-52 overflow-auto rounded-lg border bg-card p-3 text-xs break-all whitespace-pre-wrap">
               {approval.arguments}
             </pre>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Button
                 size="sm"
                 disabled={review.isPending}
@@ -40,6 +41,16 @@ export const Approvals = ({ approvals, onSettled }: Props) => {
               >
                 Approve once
               </Button>
+              {approval.may_allow && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={review.isPending}
+                  onClick={() => review.mutate({ bot, id: approval.id, approved: true, always: true })}
+                >
+                  Always allow this tool
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="outline"

@@ -192,7 +192,7 @@ pub async fn plan<T: IntegrationAction>(
     let binding = assigned.version();
     let permission = plugin.delivery_permission();
 
-    if control.policy().decision(Some(plugin.name()), &permission.name, Some(&binding)) != Decision::Allow {
+    if control.policy().decide(Some(plugin.name()), &permission, Some(&binding)) != Decision::Allow {
         return Ok(None);
     }
 

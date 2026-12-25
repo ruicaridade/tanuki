@@ -28,6 +28,7 @@ default = [
     "claude-code",
     "cloudflare-access",
     "codex",
+    "composio",
     "computers",
     "dashboard",
     "datadog",
@@ -55,6 +56,7 @@ chat = ["dep:tanuki-chat"]
 claude-code = ["dep:tanuki-claude-code"]
 cloudflare-access = ["dep:tanuki-cloudflare-access"]
 codex = ["dep:tanuki-codex"]
+composio = ["dep:tanuki-composio"]
 computers = ["dep:tanuki-computers"]
 dashboard = ["dep:tanuki-dashboard"]
 datadog = ["dep:tanuki-datadog"]
@@ -85,6 +87,7 @@ tanuki-chat = { workspace = true, optional = true }
 tanuki-claude-code = { workspace = true, optional = true }
 tanuki-cloudflare-access = { workspace = true, optional = true }
 tanuki-codex = { workspace = true, optional = true }
+tanuki-composio = { workspace = true, optional = true }
 tanuki-computers = { workspace = true, optional = true }
 tanuki-dashboard = { workspace = true, optional = true }
 tanuki-datadog = { workspace = true, optional = true }

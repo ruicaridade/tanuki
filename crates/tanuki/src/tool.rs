@@ -13,7 +13,7 @@ use crate::events::{BotTurnRequested, TurnDelivery};
 use crate::models::Bot;
 use crate::schema::access::BotAccessLevel;
 use crate::schema::permission::ToolPermission;
-use crate::schema::{result_schema, schema};
+use crate::schema::{JsonObject, result_schema, schema};
 use crate::services::{DeliveryCheck, WorkspaceError, WorkspaceFiles};
 use crate::turn::TurnWorkspace;
 
@@ -97,6 +97,18 @@ pub struct FurtherCheck {
     pub refusal: String,
 }
 
+#[derive(Clone, Debug, PartialEq)]
+pub struct ResolvedCall {
+    pub permission: ToolPermission,
+    pub arguments: JsonObject,
+}
+
+impl ResolvedCall {
+    pub fn new(permission: ToolPermission, input: &impl Serialize) -> Result<Self> {
+        Ok(Self { permission, arguments: serde_json::from_value(serde_json::to_value(input)?)? })
+    }
+}
+
 #[async_trait]
 pub trait Toolset: Send + Sync {
     fn plugin(&self) -> &'static str;
@@ -114,6 +126,15 @@ pub trait Toolset: Send + Sync {
         _arguments: Value,
     ) -> Result<Vec<FurtherCheck>> {
         Ok(Vec::new())
+    }
+
+    async fn resolve(
+        &self,
+        _context: &ToolContext,
+        _name: &str,
+        _arguments: Value,
+    ) -> Result<Option<ResolvedCall>> {
+        Ok(None)
     }
 }
 

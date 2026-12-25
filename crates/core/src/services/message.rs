@@ -477,7 +477,7 @@ impl MessageService {
             return Ok(text_only);
         };
 
-        match decide(self.scope.db(), bot_id, host, &files.permission.name).await? {
+        match decide(self.scope.db(), bot_id, host, &files.permission).await? {
             Decision::Allow | Decision::Approval => Ok(posting.abilities()),
             Decision::Deny => Ok(text_only),
         }

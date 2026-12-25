@@ -83,6 +83,7 @@ impl Approval {
             tool: self.tool,
             arguments: shorten(self.arguments),
             expires_at: self.expires_at,
+            may_allow: self.confirmers.is_empty(),
             approved: self.approved,
         }
     }
