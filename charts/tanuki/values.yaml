@@ -40,12 +40,45 @@ ingress:
   tls: []
 
 extraManifests: []
+extraContainers: []
+extraVolumes: []
 
 networkPolicy:
   enabled: false
   from: []
   workerEgress: []
   workerEgressExcept: []
+
+computers:
+  enabled: true
+  namespace: ""
+  createNamespace: true
+  image:
+    repository: tanuki-computer
+    tag: ""
+    digest: ""
+  imagePullSecrets: []
+  isolation: [nitro, kata, gvisor, container]
+  awakeLimit: 4
+  idleSeconds: 900
+  backgroundSeconds: 21600
+  startSeconds: 240
+  resources:
+    requests:
+      cpu: 100m
+      memory: 512Mi
+    limits:
+      cpu: "2"
+      memory: 2Gi
+  disk:
+    gigabytes: 10
+    storageClassName: ""
+  dnsAddresses: []
+  egressExcept: []
+  blockedAddresses: []
+  allowOpenNetwork: false
+  nodeSelector: {}
+  tolerations: []
 
 replicaCount: 1
 

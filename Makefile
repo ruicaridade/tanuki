@@ -1,4 +1,4 @@
-.PHONY: setup database dashboard build migrate prepare format lint test audit check
+.PHONY: setup develop database dashboard build migrate prepare format lint test audit check
 
 DASHBOARD := plugins/interfaces/dashboard/web
 SERVER := postgres://tanuki:tanuki@127.0.0.1:5432
@@ -9,6 +9,9 @@ setup:
 	npm ci --ignore-scripts --prefix $(DASHBOARD)
 	prek install
 	test -f .env || cp .env.example .env
+
+develop:
+	scripts/develop
 
 database:
 	docker compose up --detach --wait postgres

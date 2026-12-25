@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+cluster=${TANUKI_CLUSTER:-tanuki}
+state="$PWD/data/$cluster"
+export KUBECONFIG="$state/kubeconfig"
+
+create_cluster() {
+  mkdir -p "$state"
+
+  if ! k3d cluster get "$cluster" > /dev/null 2>&1; then
+    k3d cluster create "$cluster" \
+      --image rancher/k3s:v1.37.2-k3s1 \
+      --port "127.0.0.1:7434:7434@loadbalancer" \
+      --port "127.0.0.1:5556:5556@loadbalancer" \
+      --kubeconfig-update-default=false \
+      --wait
+  fi
+
+  k3d kubeconfig get "$cluster" > "$KUBECONFIG"
+  chmod 600 "$KUBECONFIG"
+}
+
+build_image() {
+  local target=$1 name=$2 image
+
+  docker build --quiet --target "$target" --build-arg LTO=off --build-arg OPTIMIZATION=1 \
+    --file images/Dockerfile --iidfile "$state/$name.id" . > /dev/null
+  image="$name:$(cut -d : -f 2 "$state/$name.id" | cut -c 1-12)"
+  docker tag "$(cat "$state/$name.id")" "$image"
+
+  if [ "$(cat "$state/$name.loaded" 2> /dev/null)" != "$image" ]; then
+    k3d image import --cluster "$cluster" "$image" >&2
+    echo "$image" > "$state/$name.loaded"
+  fi
+  echo "${image#*:}"
+}
+
+create_tokens() {
+  local harness
+
+  kubectl create namespace tanuki --dry-run=client --output yaml | kubectl apply --filename - > /dev/null
+
+  for harness in claude codex; do
+    kubectl get secret "tanuki-$harness" --namespace tanuki > /dev/null 2>&1 \
+      || kubectl create secret generic "tanuki-$harness" --namespace tanuki \
+        --from-file=token=<(openssl rand -hex 32 | tr --delete '\n') > /dev/null
+  done
+}
+
+create_cluster
+echo "Building the images. The first time takes several minutes."
+tag=$(build_image tanuki tanuki)
+computer_tag=$(build_image computer tanuki-computer)
+create_tokens
+
+helm upgrade --install tanuki charts/tanuki \
+  --namespace tanuki \
+  --values scripts/development.yaml \
+  --set-string "image.tag=$tag,computers.image.tag=$computer_tag" \
+  --wait --timeout 5m "$@"
+
+cat << EOF
+
+Tanuki runs on http://localhost:7434
+Sign in as admin@example.com with the password "password".
+Use the cluster with: export KUBECONFIG=$KUBECONFIG
+Delete it with: k3d cluster delete $cluster
+EOF

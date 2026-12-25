@@ -117,7 +117,150 @@ app.kubernetes.io/instance: {{ .Release.Name }}
       name: {{ include "tanuki.postgresql.secretName" . }}
       key: database-url
 {{- end }}
+{{- if .Values.computers.enabled }}
+{{- $computers := .Values.computers }}
+- name: TANUKI_POD_ADDRESS
+  valueFrom:
+    fieldRef:
+      fieldPath: status.podIP
+- name: TANUKI_COMPUTERS_NAMESPACE
+  value: {{ include "tanuki.computers.namespace" . | quote }}
+- name: TANUKI_COMPUTERS_IMAGE
+  value: {{ include "tanuki.imageReference" (dict "repository" $computers.image.repository "tag" (default (default .Chart.AppVersion .Values.image.tag) $computers.image.tag) "digest" $computers.image.digest) | quote }}
+- name: TANUKI_COMPUTERS_ISOLATION
+  value: {{ join "," $computers.isolation | quote }}
+- name: TANUKI_COMPUTERS_AWAKE_LIMIT
+  value: {{ $computers.awakeLimit | int | quote }}
+- name: TANUKI_COMPUTERS_IDLE_SECONDS
+  value: {{ $computers.idleSeconds | int | quote }}
+- name: TANUKI_COMPUTERS_BACKGROUND_SECONDS
+  value: {{ $computers.backgroundSeconds | int | quote }}
+- name: TANUKI_COMPUTERS_START_SECONDS
+  value: {{ $computers.startSeconds | int | quote }}
+- name: TANUKI_COMPUTERS_CPU
+  value: {{ $computers.resources.limits.cpu | quote }}
+- name: TANUKI_COMPUTERS_CPU_REQUEST
+  value: {{ $computers.resources.requests.cpu | quote }}
+- name: TANUKI_COMPUTERS_MEMORY
+  value: {{ $computers.resources.limits.memory | quote }}
+- name: TANUKI_COMPUTERS_MEMORY_REQUEST
+  value: {{ $computers.resources.requests.memory | quote }}
+- name: TANUKI_COMPUTERS_DISK_GIGABYTES
+  value: {{ $computers.disk.gigabytes | int | quote }}
+{{- with $computers.disk.storageClassName }}
+- name: TANUKI_COMPUTERS_STORAGE_CLASS
+  value: {{ . | quote }}
+{{- end }}
+{{- with $computers.imagePullSecrets }}
+- name: TANUKI_COMPUTERS_IMAGE_PULL_SECRETS
+  value: {{ join "," . | quote }}
+{{- end }}
+- name: TANUKI_COMPUTERS_NODE_SELECTOR
+  value: {{ $computers.nodeSelector | toJson | quote }}
+- name: TANUKI_COMPUTERS_TOLERATIONS
+  value: {{ $computers.tolerations | toJson | quote }}
+- name: TANUKI_COMPUTERS_BLOCKED_ADDRESSES
+  value: {{ prepend $computers.blockedAddresses (printf "$(TANUKI_POD_ADDRESS):%d" (.Values.port | int)) | join "," | quote }}
+{{- if $computers.allowOpenNetwork }}
+- name: TANUKI_COMPUTERS_ALLOW_OPEN_NETWORK
+  value: "true"
+{{- end }}
+{{- end }}
 {{- with .Values.env }}
 {{ toYaml . }}
 {{- end }}
+{{- end -}}
+
+{{- define "tanuki.computers.namespace" -}}
+{{- default (printf "%s-computers" .Release.Namespace) .Values.computers.namespace -}}
+{{- end -}}
+
+{{- define "tanuki.separateWorkers" -}}
+{{- range .Values.workers }}{{ if .url }}true{{ end }}{{ end -}}
+{{- end -}}
+
+{{- define "tanuki.dnsPeers" -}}
+- namespaceSelector:
+    matchLabels:
+      kubernetes.io/metadata.name: kube-system
+  podSelector:
+    matchLabels:
+      k8s-app: kube-dns
+{{- range .addresses }}
+- ipBlock:
+    cidr: {{ . | quote }}
+{{- end }}
+{{- end -}}
+
+{{- define "tanuki.publicPeers" -}}
+- ipBlock:
+    cidr: 0.0.0.0/0
+    except:
+      - 10.0.0.0/8
+      - 100.64.0.0/10
+      - 168.63.129.16/32
+      - 169.254.0.0/16
+      - 172.16.0.0/12
+      - 192.0.0.0/24
+      - 192.168.0.0/16
+      - 198.18.0.0/15
+      - 224.0.0.0/3
+      {{- range .except }}
+      {{- if not (contains ":" .) }}
+      - {{ . | quote }}
+      {{- end }}
+      {{- end }}
+- ipBlock:
+    cidr: ::/0
+    except:
+      - 64:ff9b::/96
+      - 64:ff9b:1::/48
+      - 2002::/16
+      - fc00::/7
+      - fe80::/10
+      - ff00::/8
+      {{- range .except }}
+      {{- if contains ":" . }}
+      - {{ . | quote }}
+      {{- end }}
+      {{- end }}
+{{- end -}}
+
+{{- define "tanuki.workerContainer" -}}
+{{- $worker := .worker -}}
+{{- $harness := required "worker harness is required" $worker.harness -}}
+{{- if not (has $harness (list "pydantic-ai" "claude" "codex")) }}
+{{- fail "worker harness must be pydantic-ai, claude or codex" }}
+{{- end -}}
+image: {{ $worker.image | default (include "tanuki.image" .root) | quote }}
+imagePullPolicy: {{ .root.Values.image.pullPolicy }}
+command: {{ $worker.command | default (list "tanuki-worker") | toJson }}
+securityContext:
+  {{- toYaml .root.Values.securityContext | nindent 2 }}
+env:
+  - name: TANUKI_WORKER_URL
+    value: {{ $worker.url | default (printf "http://127.0.0.1:%d" (.root.Values.port | int)) | quote }}
+  - name: TANUKI_WORKER_HARNESS
+    value: {{ $harness | quote }}
+  {{- if hasKey $worker "runtimeName" }}
+  {{- if not (regexMatch "^[a-z][a-z0-9_-]{0,62}$" $worker.runtimeName) }}
+  {{- fail "invalid worker runtimeName" }}
+  {{- end }}
+  - name: TANUKI_WORKER_NAME
+    value: {{ $worker.runtimeName | quote }}
+  {{- end }}
+  - name: TANUKI_WORKER_MODELS
+    value: {{ required "worker models are required" $worker.models | toJson | quote }}
+  - name: TANUKI_WORKER_TOKEN
+    valueFrom:
+      secretKeyRef:
+        name: {{ required "worker token secret is required" $worker.secretName }}
+        key: token
+  {{- with $worker.env }}
+  {{- toYaml . | nindent 2 }}
+  {{- end }}
+resources: {{ $worker.resources | default .root.Values.workerResources | toYaml | nindent 2 }}
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
 {{- end -}}

@@ -1,0 +1,11 @@
+*
+!.sqlx
+!Cargo.lock
+!Cargo.toml
+!crates
+!images/computer
+!plugins
+!rust-toolchain.toml
+**/dist
+**/node_modules
+**/target
