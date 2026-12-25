@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT outcome.id, outcome.occurred_at, coalesce(task.assignee_id, batch.bot_id) AS \"bot_id!\",\n            coalesce(parent.assignee_id, batch.bot_id) AS asker_id, task.id AS reply_to,\n            coalesce(task.result, '') AS \"text!\", task.status = 'FAILED' AS \"failed!\"\n        FROM bot_task_batches AS batch\n        JOIN bot_tasks AS task ON task.batch_id = batch.id\n        LEFT JOIN bot_tasks AS parent ON parent.id = batch.parent_task_id\n        JOIN LATERAL (\n            SELECT id, occurred_at FROM events\n            WHERE causation_id = task.request_id AND type = ANY($5) ORDER BY id DESC LIMIT 1\n        ) AS outcome ON true\n        WHERE batch.bot_id = $1 AND batch.conversation_key = $2 AND batch.team_id = $3\n            AND task.status IN ('COMPLETED', 'FAILED')\n            AND (task.assignee_id IS NULL OR task.assignee_id = ANY($4))\n            AND (parent.assignee_id IS NULL OR parent.assignee_id = ANY($4))\n            AND ($6::uuid IS NULL OR outcome.id < $6)\n        ORDER BY outcome.id DESC LIMIT $7",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "occurred_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "occurred_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "bot_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "asker_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "reply_to",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_tasks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "text!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "failed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "UuidArray",
+        "TextArray",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "04e9dd42d57f2f70887c03acd22cbb80e6a22f6108b087e56d3cba73765013d8"
+}

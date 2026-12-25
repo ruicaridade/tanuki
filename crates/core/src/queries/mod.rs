@@ -11,5 +11,6 @@ pub mod skill;
 pub mod subscription;
 pub mod task;
 pub mod team;
+pub mod team_thread;
 pub mod user;
 pub mod visibility;

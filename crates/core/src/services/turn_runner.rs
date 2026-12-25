@@ -5,7 +5,9 @@ use tanuki::Result;
 use tanuki::checkpoints::Journal;
 use tanuki::context::Context;
 use tanuki::event::{EventSink, Occurrence, On};
-use tanuki::events::{ApiMessageReceived, BotTaskRequested, BotTurnRequested, Turn, TurnSkipReason};
+use tanuki::events::{
+    ApiMessageReceived, BotTaskRequested, BotTurnRequested, TeamMessageReceived, Turn, TurnSkipReason,
+};
 use tanuki::models::Bot;
 use tanuki::protocol::runtime::FILE_TOOLS;
 use tanuki::schema::bot::BotBuiltinTool;
@@ -67,10 +69,7 @@ impl TurnRunner {
             return self.skip(request, TurnSkipReason::AccessDenied).await;
         };
 
-        let limit = match request.turn.task_id {
-            Some(task_id) => Some(self.tasks.limit(&bot, task_id).await?),
-            None => None,
-        };
+        let limit = self.tasks.limit(&bot, request).await?;
         let bot = Arc::new(if matches!(limit, Some(ToolLimit::Task { .. })) { alone(bot) } else { bot });
         let tools = self.open_context(request, &origin, bot.clone()).await?;
         let control = Arc::new(TurnControl::new(self.events.clone(), request, self.context.clone()));
@@ -164,7 +163,9 @@ impl TurnRunner {
 }
 
 fn comes_from_outside(origin: &Occurrence) -> bool {
-    !origin.is::<ApiMessageReceived>() && !origin.is::<BotTaskRequested>()
+    !origin.is::<ApiMessageReceived>()
+        && !origin.is::<BotTaskRequested>()
+        && !origin.is::<TeamMessageReceived>()
 }
 
 fn alone(mut bot: Bot) -> Bot {

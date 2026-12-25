@@ -2,7 +2,9 @@ use serde_json::json;
 use tanuki::Result;
 use tanuki::context::Context;
 use tanuki::event::Occurrence;
-use tanuki::events::{ApiMessageReceived, BotTaskRequested, BotTurnRequested, Conversational, TurnDelivery};
+use tanuki::events::{
+    ApiMessageReceived, BotTaskRequested, BotTurnRequested, Conversational, TeamMessageReceived, TurnDelivery,
+};
 use tanuki::models::Bot;
 use tanuki::schema::turn::{SILENT_REPLY, TurnInput};
 use tanuki::scope::{Dep, Scope, Service};
@@ -10,6 +12,7 @@ use tanuki::scope::{Dep, Scope, Service};
 use crate::prompts::PROMPTS;
 use crate::services::TurnError;
 use crate::services::task::TaskService;
+use crate::services::team_thread::TeamThreadService;
 
 const PLUGIN_MISSING: &str = "the plugin that started this turn is gone";
 
@@ -18,6 +21,7 @@ pub struct TurnInputService {
     scope: Scope,
     context: Dep<Context>,
     tasks: Dep<TaskService>,
+    threads: Dep<TeamThreadService>,
 }
 
 impl TurnInputService {
@@ -27,14 +31,33 @@ impl TurnInputService {
         origin: &Occurrence,
         bot: &Bot,
     ) -> Result<Option<TurnInput>> {
+        if let Some(message) = origin.on::<TeamMessageReceived>() {
+            return self.threads.introduce(bot, &message).await;
+        }
+
         let input = self.read(request, origin, bot).await?;
 
-        match (input, request.finished_batch_id) {
-            (Some(input), Some(batch_id)) => {
-                Ok(Some(TurnInput { text: self.tasks.report(batch_id).await?, steerable: false, ..input }))
-            }
-            (input, _) => Ok(input),
+        let Some(input) = input else {
+            return Ok(None);
+        };
+
+        if let Some(batch_id) = request.finished_batch_id {
+            return Ok(Some(TurnInput {
+                text: self.tasks.report(batch_id).await?,
+                steerable: false,
+                ..input
+            }));
         }
+
+        if let Some(message_id) = request.team_message_id {
+            return Ok(Some(TurnInput {
+                text: self.threads.read_aside(message_id).await?,
+                steerable: true,
+                ..input
+            }));
+        }
+
+        Ok(Some(input))
     }
 
     async fn read(

@@ -13,3 +13,5 @@ Send a `PATCH` to the thread with `acknowledge_message_id` set to its `last_mess
 Use the same endpoint to rename a thread with `title`, settle it with `archived: true` or restore it with `archived: false`. Find settled threads with `GET /plugins/chat/threads?archived=true` and count them with `GET /plugins/chat/threads/settled-count`.
 
 Every minute, Chat settles up to 200 idle, done or failed threads after 48 hours without activity. A reply or a restore restarts the clock. Working threads cannot be settled.
+
+The Chat page also lists the [team threads](../../../crates/core/README.md#team-threads) you take part in, from Core's `GET /team-threads`. You can't settle them yourself. They move to **Settled** after 48 hours without activity and come back when something happens in them.

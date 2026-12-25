@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT person::uuid FROM bot_task_batches, jsonb_array_elements_text(participants) AS person\n        WHERE bot_id = $1 AND conversation_key = $2\n        UNION\n        SELECT (payload ->> 'user_id')::uuid FROM events\n        WHERE type = $3 AND payload ->> 'bot_id' = $1::uuid::text AND payload ->> 'conversation_key' = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "person",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "16c689dfed2acee21f59f274543af5f9d206452a5eb265790242cf1beda552d1"
+}

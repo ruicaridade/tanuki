@@ -45,7 +45,7 @@ Set `TANUKI_OIDC_BROWSER_CLIENT_ID` or Helm’s `oidc.browserClientId` alongside
 - Activity shows events and turn telemetry. Expand a turn for its trigger, duration, usage and trace IDs. Public prompts are visible to people who can use the bot. Editors also see saved automation instructions and private turn metadata. Private messages, conversation identifiers and bot replies are excluded from the Activity API.
 - The memory plugin adds a searchable transcript of public messages and your own API chats. It enforces visibility on every request, including searches and individual threads.
 - Bots keeps the directory open while you edit a profile on desktop. Drafts stay available when switching bots within the page. Connections and plugin tabs appear on the relevant bots.
-- Teams shows who is on each team, what they do there and who leads it. See [who can change a team](../../../crates/core/README.md#teams).
+- Teams shows who is on each team, what they do there and who leads it. See [who can change a team](../../../crates/core/README.md#teams). Each team also lists its [threads](../../../crates/core/README.md#team-threads), where you can follow the work and write to the bots.
 - Chat lets you start, search, rename and archive private threads. Each thread uses its own bot session. Only its creator can open it, while they retain access to the bot. The chat plugin stores a title (initially the start of the first message) and thread metadata. Message history follows the event store’s retention policy. Archiving a thread moves it out of Recent.
 
 ## System skills

@@ -120,6 +120,7 @@ async fn request_turn(
         memory_actor_id: event.memory_actor_id(),
         instruction: subscription.instruction,
         finished_batch_id: None,
+        team_message_id: None,
     };
     scope.events().emit(requested).await?;
     Ok(())

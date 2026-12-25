@@ -433,6 +433,19 @@ impl TeamService {
         Ok(team)
     }
 
+    pub async fn find_visible(&self, name: &str, user: &TeamEditor) -> Result<Team> {
+        let db = self.events.db();
+        let not_found = || TeamError::NotFound { name: name.to_owned() };
+        let team = queries::find_team_by_name(db, name.trim()).await?.ok_or_else(not_found)?;
+        let members = queries::list_members(db, &[team.id]).await?;
+
+        if !is_visible(&team, &members, &self.levels(&user.participants).await?) {
+            return Err(not_found().into());
+        }
+
+        Ok(team)
+    }
+
     async fn leader_of(&self, team: &Team) -> Result<Bot> {
         let found = self.bots.find(team.leader_id).await?;
         Ok(found.ok_or_else(|| TeamError::NotFound { name: team.name.clone() })?)

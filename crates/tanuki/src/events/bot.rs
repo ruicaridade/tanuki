@@ -209,6 +209,8 @@ pub struct BotTurnRequested {
     pub instruction: Option<String>,
     #[serde(default)]
     pub finished_batch_id: Option<Uuid>,
+    #[serde(default)]
+    pub team_message_id: Option<Uuid>,
 }
 
 fn drop_concurrency(mut payload: crate::schema::JsonObject) -> crate::schema::JsonObject {

@@ -54,6 +54,12 @@ pub async fn find_team(db: &Db, team_id: Uuid) -> Result<Option<Team>> {
     Ok(query.fetch_optional(db).await?)
 }
 
+pub async fn find_team_by_name(db: &Db, name: &str) -> Result<Option<Team>> {
+    let query =
+        query_as!(Team, "SELECT id, name, purpose, leader_id FROM teams WHERE lower(name) = lower($1)", name);
+    Ok(query.fetch_optional(db).await?)
+}
+
 pub async fn find_team_for_update(db: &Db, name: &str) -> Result<Option<Team>> {
     let query = query_as!(
         Team,

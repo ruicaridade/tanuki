@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT (payload ->> 'user_id')::uuid FROM events\n        WHERE type = $3 AND payload ->> 'bot_id' = $1 AND payload ->> 'conversation_key' = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "uuid",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "fded8ae4b17352fdc0795769f8e950947f862da3f4ca14bff0f434b1c76425a4"
+}

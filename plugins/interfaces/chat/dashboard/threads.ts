@@ -19,7 +19,7 @@ export type Thread = {
   last_message_id: string
   updated_at: string
 }
-export const canAcknowledge = (thread: Thread) =>
+export const canAcknowledge = (thread: Pick<Thread, 'status'>) =>
   thread.status === ThreadStatus.Done || thread.status === ThreadStatus.Failed
 
 export type ActivityEntry =

@@ -1,0 +1,107 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH handed AS (\n            SELECT team_id, bot_id, conversation_key, (array_agg(id ORDER BY id))[1] AS id,\n                min(created_at) AS started_at, greatest(max(created_at), max(finished_at)) AS worked_at,\n                bool_or(finished_at IS NULL) AS working,\n                bool_or(participants @> to_jsonb(ARRAY[$8::uuid])) AS joined\n            FROM bot_task_batches\n            WHERE team_id IS NOT NULL AND ($1::uuid IS NULL OR team_id = $1) AND bot_id = ANY($3)\n            GROUP BY team_id, bot_id, conversation_key\n        ), threads AS (\n            SELECT handed.*, teams.name AS team, greatest(worked_at, written.latest_at) AS updated_at,\n                first.request_id, (\n                    SELECT left(text, 200) FROM bot_tasks\n                    WHERE batch_id = first.id AND (assignee_id IS NULL OR assignee_id = ANY($3))\n                    ORDER BY position LIMIT 1\n                ) AS title\n            FROM handed\n            JOIN teams ON teams.id = handed.team_id\n            JOIN bot_task_batches AS first ON first.id = handed.id\n            CROSS JOIN LATERAL (\n                SELECT max(occurred_at) AS latest_at,\n                    coalesce(bool_or(payload ->> 'user_id' = $8::uuid::text), false) AS joined\n                FROM events\n                WHERE type = $9 AND payload ->> 'bot_id' = handed.bot_id::text\n                    AND payload ->> 'conversation_key' = handed.conversation_key\n                    AND payload ->> 'team_id' = handed.team_id::text\n            ) AS written\n            WHERE $8::uuid IS NULL OR teams.leader_id = ANY($3) AND (handed.joined OR written.joined)\n        )\n        SELECT threads.id AS \"id!\", threads.team_id AS \"team_id!\", threads.team, threads.bot_id AS leader_id,\n            threads.conversation_key, threads.started_at AS \"started_at!\", threads.updated_at AS \"updated_at!\",\n            threads.working AS \"working!\", threads.title\n        FROM threads JOIN events AS request ON request.id = threads.request_id\n        WHERE ($4::uuid IS NULL OR threads.id = $4) AND ($5::uuid IS NULL OR threads.id < $5)\n            AND CASE WHEN request.payload ->> 'memory_actor_id' = $7 THEN coalesce((\n                SELECT memory_actor_id FROM narrowed_conversations\n                WHERE starts_with(threads.conversation_key, prefix) ORDER BY length(prefix) DESC LIMIT 1\n            ), $7) ELSE request.payload ->> 'memory_actor_id' END = ANY($2)\n        ORDER BY CASE WHEN $8::uuid IS NULL THEN NULL ELSE threads.updated_at END DESC, threads.id DESC\n        LIMIT $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "team_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "team",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "teams",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "leader_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "conversation_key",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "conversation_key"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "started_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "updated_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "working!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "title",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "UuidArray",
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      false,
+      false,
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "c22775ed863a7305257297c3f7dc8f56eeb26d68f9b5e25ab1d69d2039420b79"
+}

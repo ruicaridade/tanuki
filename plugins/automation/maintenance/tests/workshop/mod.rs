@@ -143,6 +143,7 @@ impl Workshop {
             memory_actor_id: "private".to_owned(),
             instruction: None,
             finished_batch_id: None,
+            team_message_id: None,
         };
         let running = &self.rehearsal.running;
         let scope = Scope::open(running.context.container.clone(), Some(turn.into_occurrence()));

@@ -10,6 +10,9 @@ import { Notice } from '@/ui/Notice'
 import { SearchInput } from '@/ui/SearchInput'
 import { Conversation } from './Conversation'
 import { BotPicker } from './BotPicker'
+import { TeamConversation } from './TeamConversation'
+import { TeamRow } from './TeamRow'
+import { mergeRows, teamOf, teamThreadList } from './teamThreads'
 import { ThreadRow } from './ThreadRow'
 import { threadKeys, threadList } from './threads'
 import { useThreadPatch } from './useThreadPatch'
@@ -31,7 +34,14 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
     refetchInterval: 60000,
   })
   const patch = useThreadPatch(workspace.user.id)
-  const rows = threads.data?.pages.flat() ?? []
+  const teamThreads = useQuery(teamThreadList)
+  const team = teamOf(name)
+  const rows = mergeRows(threads.data?.pages.flat() ?? [], teamThreads.data ?? [], {
+    settled,
+    term,
+    complete: !threads.hasNextPage,
+  })
+  const settledTeams = teamThreads.data?.filter((thread) => thread.archived).length ?? 0
   const active = workspace.bots.find((bot) => bot.name === name)
   const draftKey = threadId ?? active?.id ?? ''
   const newThread = href('chat', 'new', 'select')
@@ -83,7 +93,18 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
           ) : threads.isPending ? (
             <ListSkeleton label="threads" avatarClassName="size-5 rounded-[28%]" />
           ) : (
-            rows.map((thread) => {
+            rows.map((row) => {
+              if ('teamThread' in row) {
+                const { teamThread } = row
+                return (
+                  <TeamRow
+                    key={teamThread.id}
+                    thread={teamThread}
+                    selected={teamThread.id === threadId}
+                  />
+                )
+              }
+              const { thread } = row
               const bot = workspace.bots.find((item) => item.id === thread.bot_id)
               return (
                 bot && (
@@ -138,7 +159,9 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
             >
               <Archive />
               Settled
-              <span className="ml-auto text-xs tabular-nums">{count.data}</span>
+              <span className="ml-auto text-xs tabular-nums">
+                {count.data === undefined ? undefined : count.data + settledTeams}
+              </span>
               <ChevronRight />
             </Button>
           </div>
@@ -147,6 +170,8 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
       <Detail className="flex flex-col" aria-label="Conversation">
         {!name || threadId === 'select' ? (
           <BotPicker workspace={workspace} />
+        ) : team && threadId ? (
+          <TeamConversation key={threadId} workspace={workspace} name={team} threadId={threadId} />
         ) : active ? (
           <Conversation
             key={draftKey}

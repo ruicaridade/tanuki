@@ -72,6 +72,7 @@ impl BotConversation for BotMessageService {
             actor_id,
             instruction: None,
             finished_batch_id: None,
+            team_message_id: None,
         };
         self.events.emit(requested.caused_by(&received)).await?;
 
