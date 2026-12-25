@@ -32,6 +32,10 @@ pub fn pod(settings: &ComputersSettings, machine: &Machine, blocked: &str) -> Re
             { "name": "HOME", "value": COMPUTER_HOME },
             { "name": "TANUKI_COMPUTER_BLOCKED", "value": blocked },
             {
+                "name": "TANUKI_COMPUTER_NODE_ADDRESSES",
+                "valueFrom": { "fieldRef": { "fieldPath": "status.hostIPs" } },
+            },
+            {
                 "name": "TANUKI_COMPUTER_ALLOW_OPEN_NETWORK",
                 "value": settings.allow_open_network.to_string(),
             },

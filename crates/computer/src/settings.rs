@@ -1,11 +1,13 @@
 use std::env;
 use std::io;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
+use std::str::FromStr;
 
 use tanuki_protocol::{COMPUTER_HOME, COMPUTER_PORT};
 
 pub const PRIVATE_VARIABLES: [&str; 2] = ["TANUKI_COMPUTER_", "KUBERNETES_"];
+const NODE_PORTS: [u16; 4] = [22, 443, 6443, 10250];
 
 #[derive(Clone)]
 pub struct Settings {
@@ -22,12 +24,10 @@ pub struct Settings {
 
 impl Settings {
     pub fn from_env() -> io::Result<Self> {
-        let blocked = optional("BLOCKED").unwrap_or_default();
-        let blocked = blocked
-            .split(',')
-            .filter(|address| !address.is_empty())
-            .map(|address| address.parse().map_err(|_| invalid("BLOCKED")))
-            .collect::<io::Result<_>>()?;
+        let mut blocked: Vec<SocketAddr> = list("BLOCKED")?;
+        for address in list::<IpAddr>("NODE_ADDRESSES")? {
+            blocked.extend(NODE_PORTS.map(|port| SocketAddr::new(address, port)));
+        }
 
         Ok(Self {
             token: required("TOKEN")?,
@@ -43,8 +43,14 @@ impl Settings {
     }
 }
 
-fn number<Number: std::str::FromStr>(name: &str) -> io::Result<Option<Number>> {
+fn number<Number: FromStr>(name: &str) -> io::Result<Option<Number>> {
     optional(name).map(|value| value.parse().map_err(|_| invalid(name))).transpose()
+}
+
+fn list<Entry: FromStr>(name: &str) -> io::Result<Vec<Entry>> {
+    let entries = optional(name).unwrap_or_default();
+    let entries = entries.split(',').map(str::trim).filter(|entry| !entry.is_empty());
+    entries.map(|entry| entry.parse().map_err(|_| invalid(name))).collect()
 }
 
 fn optional(name: &str) -> Option<String> {

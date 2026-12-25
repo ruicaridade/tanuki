@@ -61,7 +61,8 @@ A bot's profile can ask for a sandbox or a virtual machine. If the cluster has n
 
 - It runs as user 1000, without root, capabilities, a service account token or cloud credentials. Its root filesystem is read-only.
 - It can open connections to DNS and to public addresses. Only Core can connect to it, on one port, with a certificate and a token that are new at each start.
-- Before it runs anything, the program inside tries the Kubernetes API, the cloud's metadata address, Core and a few private addresses. It keeps trying until the network policy blocks them all. If one still answers after `START_SECONDS`, the start fails with that reason.
+- Before it runs anything, the program inside tries the Kubernetes API, the cloud's metadata address, Core and the node it runs on. The chart's `blockedAddresses` adds more. It keeps trying until the network policy blocks them all. If one still answers after `START_SECONDS`, the start fails with that reason.
+- The addresses of the node come from Kubernetes, IPv4 and IPv6. If one is public, exclude it from the open addresses with [`computers.egressExcept`](../../../charts/tanuki/README.md#network).
 - A bot whose profile says offline gets no network at all.
 
 Everything on a computer is untrusted. Core only sends requests to it, limits the size of every answer and gives it no address or token of Tanuki's own.

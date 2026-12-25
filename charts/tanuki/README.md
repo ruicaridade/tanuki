@@ -90,13 +90,16 @@ The first rule is the EKS Pod Identity agent. The second stands for a private en
 
 An empty `to` in a rule opens every address.
 
-If your cluster gives pods or nodes public or global IPv6 addresses, list those ranges in `networkPolicy.workerEgressExcept` so workers can't reach them:
+The rules for public addresses also open your own. List the public addresses of your nodes and the public ranges of your pods, IPv4 and IPv6, in `networkPolicy.workerEgressExcept`. Otherwise a worker can reach the Kubernetes API, the kubelet and SSH there, and your provider's firewall never sees traffic that stays on the machine:
 
 ```yaml
 networkPolicy:
   workerEgressExcept:
-    - 2001:db8:1234::/48
+    - 203.0.113.7/32
+    - 2001:db8:1234::/64
 ```
+
+If workers use Core's public hostname and it points to such an address, add a rule for that address and port to `networkPolicy.workerEgress`. Workers that run beside Core, without a `url`, share its pod and its open outgoing traffic, so neither value applies to them.
 
 ## Exposing Tanuki to the internet
 
@@ -199,8 +202,17 @@ Your cluster's network plugin has to enforce network policies. Each computer che
 - **k3s** enforces them by default.
 - **EKS** doesn't until you turn it on. In Auto Mode, create the ConfigMap `amazon-vpc-cni` in `kube-system` with `enable-network-policy-controller: "true"`. With the managed add-on, set `enableNetworkPolicy` in its configuration.
 - **DNS outside the cluster's pods.** The policies allow DNS to pods in `kube-system`. EKS Auto Mode answers on each node instead, so set `computers.dnsAddresses` to the address of the cluster's DNS service, such as `172.20.0.10/32`. Do the same for a node-local cache.
-- **Public ranges that belong to you**, such as public IPv6 addresses of pods, go in `computers.egressExcept`.
-- `computers.blockedAddresses` adds `address:port` pairs to the check.
+- **Your nodes' own public addresses, IPv4 and IPv6, go in `computers.egressExcept`**, and so do public ranges of your pods. The policies open all public addresses, and traffic from a computer to its own node never leaves the machine, so your provider's firewall doesn't stop it. A bot could reach the Kubernetes API on 6443, the kubelet on 10250, SSH and your ingress controller.
+
+  ```yaml
+  computers:
+    egressExcept:
+      - 203.0.113.7/32
+      - 2001:db8:1234::/64
+  ```
+
+  A provider that gives a machine one IPv6 address usually routes the whole `/64` to it, so exclude all of it.
+- **The check covers the addresses Kubernetes knows for the node**, on ports 22, 443, 6443 and 10250. `kubectl get nodes --output wide` lists them. When a node is registered with a private address and has a public one as well, the check can't know that address. Add it to `computers.egressExcept` all the same, and to the check with `computers.blockedAddresses`, as in `203.0.113.7:10250`.
 
 `computers.allowOpenNetwork` starts computers even when the check fails. A bot could then reach your private network.
 
@@ -242,6 +254,17 @@ curl -sfL https://get.k3s.io | sh -s - --secrets-encryption
 
 Without a registry, put both images in `/var/lib/rancher/k3s/agent/images` as archives from `docker save`, and set `image.pullPolicy: Never`. k3s loads them when it starts and never cleans them up. An image that you import by hand instead can disappear when the disk fills up, because no pod uses the computer's image while all computers sleep.
 
+A machine with a public address needs that address in `computers.egressExcept` before any bot can use its computer. List its IPv4 address and its IPv6 range, both shown by `ip address`:
+
+```yaml
+computers:
+  egressExcept:
+    - 203.0.113.7/32
+    - 2001:db8:1234::/64
+```
+
+[Network](#network) explains why. If you give workers their own Deployment with a `url` and turn on `networkPolicy`, add the same entries to `networkPolicy.workerEgressExcept`.
+
 ## Moving from Docker
 
 Tanuki runs bots' commands only in Kubernetes. To move an installation that runs in Docker to k3s on the same machine or another:
@@ -257,7 +280,7 @@ Tanuki runs bots' commands only in Kubernetes. To move an installation that runs
    ```
 
    The file must hold the key without a newline at the end.
-5. **Write the values.** Carry over each environment variable through `env`, taking secrets from Secrets. Add `computers` to `TANUKI_PLUGINS`, and list the old workers under `workers` without a `url`.
+5. **Write the values.** Carry over each environment variable through `env`, taking secrets from Secrets. Add `computers` to `TANUKI_PLUGINS`, and list the old workers under `workers` without a `url`. If the machine has public addresses, put them in `computers.egressExcept`, such as `203.0.113.7/32` and `2001:db8:1234::/64`. Without them a computer could reach the machine's own Kubernetes API and SSH, so it refuses to start.
 6. **Restore before Core starts.** Install the chart with `replicaCount: 0`, so only PostgreSQL runs. Then load the dump and scale Core up:
 
    ```sh
