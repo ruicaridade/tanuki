@@ -46,7 +46,7 @@ impl TaskTool {
         easy to notice, such as finding a file. Never skip it because a task looks simple: check whatever \
         changes something, whatever someone will rely on and whatever would be hard to spot when wrong. A \
         check sees only the task, what you expect and the result, so ask for a link, a pull request or \
-        quotes that it can follow up. It can't see files left in another task's workspace.",
+        quotes that it can follow up. Bots can't open files on each other's computers.",
         scope = Reply,
         previous_name = "start_tasks"
     )]
