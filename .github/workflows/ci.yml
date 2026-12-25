@@ -14,6 +14,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  IMAGES: tanuki tanuki-computer
   SERVER: postgres://tanuki:tanuki@127.0.0.1:5432
 
 jobs:
@@ -223,7 +224,7 @@ jobs:
             echo "${2#sha256:}  $1" >> SHA256SUMS
           }
 
-          for name in tanuki tanuki-computer; do
+          for name in $IMAGES; do
             image="$REGISTRY/$name"
             docker buildx imagetools create --tag "$image:$VERSION" \
               --annotation "index:org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
@@ -253,19 +254,20 @@ jobs:
       run:
         shell: bash
     env:
+      REGISTRY: ghcr.io/${{ github.repository_owner }}
       VERSION: ${{ needs.build.outputs.version }}
     steps:
       - name: Check that anyone can install the chart and pull its images
-        env:
-          CHART: oci://ghcr.io/${{ github.repository_owner }}/charts/tanuki
         run: |
-          if ! manifests=$(helm template tanuki "$CHART" --version "$VERSION"); then
+          if ! manifests=$(helm template tanuki "oci://$REGISTRY/charts/tanuki" --version "$VERSION"); then
             echo "::error::Make the new packages public in their settings on GitHub, then run this job again."
             exit 1
           fi
 
-          for name in tanuki tanuki-computer; do
-            image=$(grep --only-matching --max-count 1 "ghcr.io/[a-z0-9-]*/$name:$VERSION" <<< "$manifests")
+          references=$(grep --extended-regexp --only-matching "$REGISTRY/[a-z0-9./-]+:[^\" ]+" <<< "$manifests")
+          published=$(printf "$REGISTRY/%s:$VERSION\n" $IMAGES)
+
+          for image in $(sort --unique <<< "$references"$'\n'"$published"); do
             if ! platforms=$(docker buildx imagetools inspect "$image" --format '{{range .Manifest.Manifests}}{{.Platform.OS}}/{{.Platform.Architecture}} {{end}}'); then
               echo "::error::Make $image public in its settings on GitHub, then run this job again."
               exit 1
