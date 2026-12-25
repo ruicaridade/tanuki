@@ -40,10 +40,32 @@ const OPEN_TEAM: &str = "open_team";
 const ASK_TEAMMATE: &str = "ask_teammate";
 const HUMANIZER: &str = "humanizer";
 const UNSENT: &str = "unsent";
-const NUDGE: &str = "This is from Tanuki, not from a person. You ended your turn without sending a message, so \
-    nobody has seen anything from you. What you wrote is private. If someone is waiting for an answer, send it \
-    now with send_message. If you meant to stay quiet, end your turn.";
+const UNANSWERED: Reminder = Reminder {
+    nudge: "This is from Tanuki, not from a person. You ended your turn without sending a message here, so \
+        nobody has seen an answer from you. What you wrote is private. If someone is waiting for an answer, \
+        send it now with send_message and set end_turn. If nobody needs one, call send_message with nothing \
+        but end_turn.",
+    notice: "I finished, but I didn't write an answer. Please ask me again if you still need one.",
+};
+const UNFINISHED: Reminder = Reminder {
+    nudge: "This is from Tanuki, not from a person. You ended your turn, but none of your messages had end_turn \
+        set. What you wrote after them is private. If people still miss something, such as a result, send it \
+        now with send_message and set end_turn. If they have everything, call send_message with nothing but \
+        end_turn, and don't repeat what you sent.",
+    notice: "I finished, but I may not have sent you everything. Please ask me if something is missing.",
+};
 const ISOLATED_REQUESTS: NonZeroU32 = NonZeroU32::MIN;
+
+struct Reminder {
+    nudge: &'static str,
+    notice: &'static str,
+}
+
+impl Reminder {
+    fn after(answers: usize) -> &'static Self {
+        if answers == 0 { &UNANSWERED } else { &UNFINISHED }
+    }
+}
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum TurnError {
@@ -150,9 +172,16 @@ impl BotTurnService {
             self.db.commit().await?;
             let mut result = turns::dispatch(&turn).await?;
 
-            if sends_messages && self.left_unanswered(&request).await? {
-                let again = turn.continued(NUDGE, std::mem::take(&mut result.state));
-                result = followed(result, turns::dispatch(&again).await?);
+            let mut notice = None;
+
+            if sends_messages && let Some(answers) = self.count_unfinished(&request).await? {
+                let reminder = Reminder::after(answers);
+                let again = turn.continued(reminder.nudge, std::mem::take(&mut result.state));
+                result = followed(result, turns::dispatch(&again).await?, reminder.nudge);
+
+                let settled =
+                    self.is_settled(&request).await? || self.count_answers(&request).await? > answers;
+                notice = (!settled).then(|| reminder.notice.to_owned());
             }
 
             self.save_session(&turn, std::mem::take(&mut result.state)).await?;
@@ -171,7 +200,7 @@ impl BotTurnService {
                 .filter(|message| !answers || message.answered().is_some())
                 .map(|message| written(message))
                 .collect();
-            Ok(TurnReply::sent(&said, result.usage))
+            Ok(TurnReply::sent(&said, notice, result.usage))
         };
 
         let answered = answered.await;
@@ -179,26 +208,31 @@ impl BotTurnService {
         answered
     }
 
-    async fn left_unanswered(&self, request: &TurnRequest) -> Result<bool> {
+    async fn count_unfinished(&self, request: &TurnRequest) -> Result<Option<usize>> {
         let journal = &request.journal;
 
-        if journal.replay(UNSENT).is_some() {
-            return Ok(true);
+        if let Some(answers) = journal.replay(UNSENT).and_then(|step| journal.recorded(&step)) {
+            return Ok(Some(serde_json::from_str(&answers)?));
         }
 
-        if !request.addressed.holds() || !request.context.replies() {
-            return Ok(false);
+        if !request.addressed.holds() || !request.context.replies() || self.is_settled(request).await? {
+            return Ok(None);
         }
 
-        let sent = self.messages.list_sent(journal.request_id()).await?;
-        let settled = sent.iter().any(|message| message.ends_turn || message.answered().is_some());
+        let answers = self.count_answers(request).await?;
+        journal.save(&journal.next_step(UNSENT)?, &serde_json::to_string(&answers)?).await?;
+        Ok(Some(answers))
+    }
 
-        if settled || tasks::exists_request_batch(&self.db, journal.request_id()).await? {
-            return Ok(false);
-        }
+    async fn is_settled(&self, request: &TurnRequest) -> Result<bool> {
+        let request_id = request.journal.request_id();
+        let ended = self.messages.has_ended(request_id).await?;
+        Ok(ended || tasks::exists_request_batch(&self.db, request_id).await?)
+    }
 
-        journal.save(&journal.next_step(UNSENT)?, UNSENT).await?;
-        Ok(true)
+    async fn count_answers(&self, request: &TurnRequest) -> Result<usize> {
+        let sent = self.messages.list_sent(request.journal.request_id()).await?;
+        Ok(sent.iter().filter(|message| message.answered().is_some()).count())
     }
 
     fn prepare(&self, request: &TurnRequest, model: CatalogEntry, toolbox: Toolbox) -> HarnessTurn {
@@ -297,9 +331,9 @@ impl BotTurnService {
     }
 }
 
-fn followed(first: HarnessResult, second: HarnessResult) -> HarnessResult {
+fn followed(first: HarnessResult, second: HarnessResult, nudge: &str) -> HarnessResult {
     let answered = second.messages.into_iter().filter_map(|mut message| {
-        message.parts.retain(|part| part.text != NUDGE);
+        message.parts.retain(|part| part.text != nudge);
         (!message.parts.is_empty()).then_some(message)
     });
 
@@ -316,6 +350,8 @@ fn remembered(messages: Vec<HarnessMessage>, sent: &[On<BotMessageRequested>]) -
         message.parts.retain(|part| part.tool.as_deref() != Some(SEND_MESSAGE));
 
         if message.role == MessageRole::Response {
+            message.parts.retain(|part| part.tool.is_some() || !part.text.trim().is_empty());
+
             for part in message.parts.iter_mut().filter(|part| part.tool.is_none()) {
                 *part = MessagePart::tool(UNSENT, format!("[not sent] {}", part.text));
             }
@@ -324,6 +360,7 @@ fn remembered(messages: Vec<HarnessMessage>, sent: &[On<BotMessageRequested>]) -
         message
     });
 
+    let kept = kept.filter(|message| !message.parts.is_empty());
     kept.chain(sent.iter().map(|message| said(message))).collect()
 }
 

@@ -86,7 +86,9 @@ async fn a_turn_runs_steers_and_reports_usage() {
     assert_eq!((usage[0].input_tokens, usage[0].tool_calls), (16, 1));
 
     let context = &run.json("answer")["response"]["response"]["hookSpecificOutput"]["additionalContext"];
-    assert_eq!(context, "New user messages for this turn, in order:\n[\"And tomorrow?\"]");
+    let context = context.as_str().unwrap();
+    assert!(context.starts_with("New messages from the people in this conversation"));
+    assert!(context.ends_with("\n[\"And tomorrow?\"]"));
     assert_eq!(run.json("question")["message"]["content"], "What's the weather?");
     assert_eq!(run.json("initialize")["request"]["skills"], json!(["tanuki:forecasts"]));
 }

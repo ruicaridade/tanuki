@@ -101,6 +101,8 @@ async fn a_turn_runs_steers_and_reports_usage() {
     let thread = run.request("thread/start").unwrap();
     assert_eq!(thread["sandbox"], "workspace-write");
     assert_eq!(thread["config"]["features.shell_tool"], false);
+    assert_eq!(thread["config"]["features.apps"], false);
+    assert_eq!(thread["config"]["features.plugins"], false);
     assert_eq!(
         thread["config"]["mcp_servers.tanuki"]["http_headers"]["Authorization"],
         format!("Bearer {TOOLS_TOKEN}")

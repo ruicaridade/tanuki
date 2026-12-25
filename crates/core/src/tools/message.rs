@@ -14,7 +14,7 @@ impl MessageTool {
     #[tool(
         "Send a message that people will see. It goes to the conversation you're answering, unless you set a \
         channel. Call it as often as you have something to say. Messages arrive in the order you send them. \
-        To attach files, give their paths in your workspace. The result says where the message went, and an \
+        To attach files, give their paths in your workspace. Set end_turn on your last message. The result says where the message went, and an \
         error means nothing was sent.",
         checks = check_message
     )]

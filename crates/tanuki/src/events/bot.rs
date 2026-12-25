@@ -246,6 +246,7 @@ impl On<BotTurnRequested> {
             text: reply.text,
             silent: reply.silent,
             delivered: reply.delivered,
+            notice: reply.notice,
             usage: Some(reply.usage),
         }
         .keyed(format!("{}:{}", BotTurnCompleted::NAME, self.id()))
@@ -288,6 +289,8 @@ pub struct BotTurnCompleted {
     pub silent: bool,
     #[serde(default)]
     pub delivered: bool,
+    #[serde(default)]
+    pub notice: Option<String>,
     #[serde(default)]
     pub usage: Option<TurnUsage>,
 }
@@ -343,6 +346,11 @@ impl BotMessageRequested {
             MessageDestination::Channel { .. } => None,
         }
     }
+}
+
+#[event("bot.message.declined", is(BotEvent), starts_workflows = false)]
+pub struct BotMessageDeclined {
+    pub bot_id: Uuid,
 }
 
 #[event("bot.message.failed", is(BotEvent), trigger_fields(plugin, uncertain), activity)]

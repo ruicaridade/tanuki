@@ -45,9 +45,7 @@ impl TurnSteeringService {
     }
 
     async fn steer(&self, running: &RunningTurn, declined: &mut HashSet<Uuid>) -> Result<Steering> {
-        let sent = self.messages.list_sent(running.request.id()).await?;
-
-        if sent.iter().any(|message| message.ends_turn) {
+        if self.messages.has_ended(running.request.id()).await? {
             return Ok(Steering { texts: Vec::new(), ended: true });
         }
 

@@ -211,7 +211,7 @@ TANUKI_WORKER_HARNESS=codex tanuki-worker
 
 `claude` or `codex` must be on `PATH`. Tanuki never needs a copy of a login token. Confirm the account and how it is billed, keep a personal subscription's worker for its owner, and use credentials meant for automation on shared hosts.
 
-The worker ignores the account's own settings for either client. Claude Code starts without its settings files. Codex gets a private `CODEX_HOME` in `codex` under `TANUKI_WORKER_WORKSPACE_DIR`, with links to `auth.json` and `sessions` in the account's `CODEX_HOME` or `~/.codex`. The rest of that folder, including `config.toml`, isn't read, and neither is a `.codex` folder in a conversation.
+The worker ignores the account's own settings for either client. Claude Code starts without its settings files. Codex gets a private `CODEX_HOME` in `codex` under `TANUKI_WORKER_WORKSPACE_DIR`, with links to `auth.json` and `sessions` in the account's `CODEX_HOME` or `~/.codex`. The rest of that folder, including `config.toml`, isn't read, and neither is a `.codex` folder in a conversation. Codex also starts without the apps and plugins of the ChatGPT account, so a bot can't reach services that its owner never connected in Tanuki.
 
 Both clients keep their session history on the machine, so run each account on one worker with persistent storage. They need a local environment and workspace.
 

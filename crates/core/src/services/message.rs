@@ -77,14 +77,17 @@ pub struct MessageCreate {
     )]
     pub channel: Option<ChannelAddress>,
     #[serde(default)]
-    #[schemars(description = "Set it to true on your last message to end your turn with it")]
+    #[schemars(
+        description = "Set it to true on your last message to end your turn with it. On its own, without \
+        text or files, it ends your turn and sends nothing"
+    )]
     pub end_turn: bool,
 }
 
 #[schema]
 pub struct SentMessage {
-    #[schemars(description = "Where the message went")]
-    pub sent_to: String,
+    #[schemars(description = "Where the message went. Empty when you sent nothing")]
+    pub sent_to: Option<String>,
     pub next: Option<String>,
 }
 
@@ -169,10 +172,19 @@ impl MessageService {
     }
 
     pub async fn check(&self, context: &ToolContext, draft: &MessageCreate) -> Result<Vec<FurtherCheck>> {
+        if ends_quietly(context, draft) {
+            return Ok(Vec::new());
+        }
+
         Ok(self.route(context, draft).await?.checks)
     }
 
     pub async fn send(&self, context: &ToolContext, draft: MessageCreate) -> Result<SentMessage> {
+        if ends_quietly(context, &draft) {
+            context.events.emit(BotMessageDeclined { bot_id: context.bot.id }).await?;
+            return Ok(SentMessage { sent_to: None, next: Some(TURN_OVER.to_owned()) });
+        }
+
         let route = self.route(context, &draft).await?;
         let files = self.keep_files(context, &draft.files, route.abilities).await?;
         let message = BotMessageRequested {
@@ -186,7 +198,7 @@ impl MessageService {
         let hops = self.count_hops(context).await?;
         context.events.emit(message.draft().hops(hops)).await?;
 
-        Ok(SentMessage { sent_to: route.place, next: draft.end_turn.then(|| TURN_OVER.to_owned()) })
+        Ok(SentMessage { sent_to: Some(route.place), next: draft.end_turn.then(|| TURN_OVER.to_owned()) })
     }
 
     pub async fn list_channels(&self, context: &ToolContext) -> Result<Vec<ChannelListItem>> {
@@ -253,6 +265,16 @@ impl MessageService {
 
     pub async fn list_sent(&self, request_id: Uuid) -> Result<Vec<On<BotMessageRequested>>> {
         self.scope.events().list_caused(request_id).await
+    }
+
+    pub async fn has_ended(&self, request_id: Uuid) -> Result<bool> {
+        let events = self.scope.events();
+
+        if events.exists_caused(request_id, &[BotMessageDeclined::NAME]).await? {
+            return Ok(true);
+        }
+
+        Ok(self.list_sent(request_id).await?.iter().any(|message| message.ends_turn))
     }
 
     async fn conversation(&self, context: &ToolContext) -> Result<Option<AnsweredConversation>> {
@@ -552,6 +574,11 @@ fn require_fit(
     }
 
     context.files().map(drop)
+}
+
+fn ends_quietly(context: &ToolContext, draft: &MessageCreate) -> bool {
+    let says_nothing = draft.text.is_none() && draft.files.is_empty() && draft.channel.is_none();
+    draft.end_turn && says_nothing && context.request().is_some()
 }
 
 fn text_of(draft: &MessageCreate) -> Value {

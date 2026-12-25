@@ -3,8 +3,8 @@ use tanuki::context::Context;
 use tanuki::db::Db;
 use tanuki::event::{EventSink, On};
 use tanuki::events::{
-    ApprovalRequested, BotMessageFailed, BotReplyFailed, BotSubscriptionCreated, BotTurnFailed,
-    BotTurnSkipped, HookFailed, OperationBlocked, TurnDelivery, TurnSkipReason,
+    ApprovalRequested, BotMessageFailed, BotReplyFailed, BotSubscriptionCreated, BotTurnCompleted,
+    BotTurnFailed, BotTurnSkipped, HookFailed, OperationBlocked, TurnDelivery, TurnSkipReason,
 };
 use tanuki::hooks::{Owner, hooks};
 use tanuki::scope::Dep;
@@ -17,6 +17,7 @@ use crate::services::NoticeService;
 use crate::services::message::MessageService;
 
 const FAILED: &str = "failed";
+const UNANSWERED: &str = "unanswered";
 const NOT_STARTED: &str = "Sorry, I couldn't start on that. Something went wrong on my side.";
 const REPLY_REFUSED: &str =
     "Sorry, I couldn't post my reply here. Please ask me again, or ask for a shorter answer if it was long.";
@@ -47,6 +48,18 @@ impl NoticeHooks {
         notices: Dep<NoticeService>,
     ) -> Result {
         notices.remember_home(created.subscription_id, created.occurrence()).await
+    }
+
+    #[hook(when = |completed| completed.notice.is_some())]
+    async fn report_missing_answer(
+        &self,
+        completed: On<BotTurnCompleted>,
+        notices: Dep<dyn Notices>,
+    ) -> Result {
+        match &completed.notice {
+            Some(notice) => notices.tell_requester(completed.occurrence(), notice, UNANSWERED).await,
+            None => Ok(()),
+        }
     }
 
     #[hook(when = |failed| failed.turn.task_id.is_none())]

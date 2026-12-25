@@ -198,12 +198,12 @@ A plugin whose events can carry a reply takes the roles `Observer` and `ReplyCha
 
 - `post_message` posts one message: `message.text`, `message.files` or both. It runs once per message, so make one write in it. Record `message.speaker_user_id` as the person behind the message, never the turn's initiator.
 - `end_turn` runs when the turn has completed, after its messages. Use it to clear a typing sign.
-- `post_notice` posts what Core has to say when something fails.
+- `post_notice` posts what Core has to say when something fails or an answer is missing.
 - `refuse_access` and `mark_hop_limit` explain why a bot doesn't answer. Return `true` from `refuse_access` when it told the person, so the event log says so.
 
 Set `reply_receipt` only when workflows need a result from the posted message. A subscription to any other event must use `delivery: none`, so an answer can never disappear.
 
-Set `addressed` on the `TurnInput` when a person spoke to the bot itself, as in a private message or a mention. When such a turn would end without a message, Core asks the bot once to send its answer or to stay quiet on purpose.
+Set `addressed` on the `TurnInput` when a person spoke to the bot itself, as in a private message or a mention. The bot ends such a turn by setting `end_turn` on its last message, or by calling `send_message` with nothing but `end_turn` to stay quiet. When it does neither, Core reminds it once. If that brings no answer either, Core posts a notice, so nobody waits for an answer that never comes.
 
 Use the role to send an answer somewhere else. A plugin that shows answers from Tanuki's own events doesn't need it. [Chat](interfaces/chat) reads each answer from the event log and only tracks the status of its threads.
 

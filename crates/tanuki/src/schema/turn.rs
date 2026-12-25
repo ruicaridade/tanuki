@@ -49,16 +49,18 @@ pub struct TurnReply {
     pub text: String,
     pub silent: bool,
     pub delivered: bool,
+    pub notice: Option<String>,
     pub usage: TurnUsage,
 }
 
 impl TurnReply {
     pub fn returned(text: impl Into<String>, usage: TurnUsage) -> Self {
-        Self { text: text.into(), silent: false, delivered: false, usage }
+        Self { text: text.into(), silent: false, delivered: false, notice: None, usage }
     }
 
-    pub fn sent(messages: &[String], usage: TurnUsage) -> Self {
-        let said: Vec<_> = messages.iter().map(String::as_str).filter(|text| !text.is_empty()).collect();
-        Self { text: said.join("\n\n"), silent: messages.is_empty(), delivered: true, usage }
+    pub fn sent(messages: &[String], notice: Option<String>, usage: TurnUsage) -> Self {
+        let texts = messages.iter().chain(&notice).map(String::as_str);
+        let said: Vec<_> = texts.filter(|text| !text.is_empty()).collect();
+        Self { text: said.join("\n\n"), silent: messages.is_empty(), delivered: true, notice, usage }
     }
 }

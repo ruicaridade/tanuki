@@ -4,6 +4,8 @@ use std::io::{self, ErrorKind};
 use std::os::unix::fs::{DirBuilderExt, symlink};
 use std::path::{Path, PathBuf};
 
+use uuid::Uuid;
+
 const LOGIN: &str = "auth.json";
 const SESSIONS: &str = "sessions";
 
@@ -35,10 +37,12 @@ fn private_folder(folder: &Path) -> io::Result<()> {
 fn link(target: &Path, place: &Path) -> io::Result<()> {
     match fs::read_link(place) {
         Ok(current) if current == target => return Ok(()),
-        Ok(_) => fs::remove_file(place)?,
+        Ok(_) => {}
         Err(error) if error.kind() == ErrorKind::NotFound => {}
         Err(error) => return Err(error),
     }
 
-    symlink(target, place)
+    let fresh = place.with_added_extension(Uuid::now_v7().simple().to_string());
+    symlink(target, &fresh)?;
+    fs::rename(&fresh, place)
 }
