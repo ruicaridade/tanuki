@@ -33,6 +33,10 @@ impl Account {
     pub fn is_abandoned(&self) -> bool {
         let silent = |since: DateTime<Utc>, limit| utc_now() - since > limit;
 
+        if self.method.is_none() {
+            return false;
+        }
+
         match self.state {
             AccountState::Requested => silent(self.changed_at, OFFER_LASTS),
             AccountState::Working => self.seen_at.is_none_or(|seen_at| silent(seen_at, SILENCE_LIMIT)),

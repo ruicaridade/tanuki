@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use tanuki::clock::utc_now;
+use tanuki::http::RequestError;
 use tanuki::prelude::*;
-use tanuki::protocol::{AccountKind, Assignment, Registration};
+use tanuki::protocol::{AccountKind, AccountWorker, Assignment, Registration, VERSION};
 use tanuki::transfers::TransferBudget;
 use tokio::sync::{oneshot, watch};
 use tokio::time::timeout;
@@ -184,11 +185,25 @@ impl Dispatcher {
         Ok(self.settings.pools.iter().find(accepts).ok_or(WorkerError::Credential)?)
     }
 
-    pub fn check_trusted(&self, identifier: Uuid) -> Result {
-        match self.board().workers.get(&identifier).map(|worker| worker.state) {
-            Some(WorkerState::Revoked) => Err(WorkerError::Refused.into()),
-            Some(WorkerState::Ready | WorkerState::Draining) | None => Ok(()),
+    pub fn check_account_worker(&self, credential: &Credential, worker: &AccountWorker) -> Result {
+        self.find_pool(credential)?;
+
+        if worker.version != VERSION {
+            let reason = format!("a worker needs protocol version {VERSION}");
+            return Err(RequestError::Malformed(reason).into());
         }
+
+        let board = self.board();
+        let known: Vec<_> =
+            worker.workers.iter().filter_map(|identifier| board.workers.get(identifier)).collect();
+
+        if known.is_empty() {
+            return Err(WorkerError::Conflict.into());
+        }
+        if known.iter().any(|worker| worker.state == WorkerState::Revoked) {
+            return Err(WorkerError::Refused.into());
+        }
+        Ok(())
     }
 
     pub fn account(&self) -> Option<AccountKind> {
@@ -344,7 +359,6 @@ impl Drop for Offer<'_> {
 #[cfg(test)]
 mod tests {
     use secrecy::SecretString;
-    use tanuki::protocol::VERSION;
 
     use super::*;
 

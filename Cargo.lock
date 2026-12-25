@@ -6460,7 +6460,9 @@ dependencies = [
 name = "tanuki-claude-code"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "envy",
+ "futures",
  "serde",
  "serde_json",
  "tanuki-provider",
@@ -6485,8 +6487,10 @@ dependencies = [
 name = "tanuki-codex"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "base64 0.22.1",
  "envy",
+ "futures",
  "serde",
  "serde_json",
  "tanuki-provider",
@@ -6862,6 +6866,7 @@ dependencies = [
  "inventory",
  "rig-core",
  "rust_decimal",
+ "rustix",
  "serde",
  "serde_json",
  "tanuki-protocol",

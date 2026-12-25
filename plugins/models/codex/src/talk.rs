@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use base64::prelude::{BASE64_STANDARD, Engine};
 use serde_json::{Value, json};
-use tanuki_provider::programs::{Input, Opening, Part, Reply, Talk};
+use tanuki_provider::programs::{Input, Opening, Part, Reply, Stay, Talk};
 use tanuki_provider::rig_core::completion::Usage;
 use tanuki_provider::rig_core::message::AssistantContent;
 use tanuki_provider::{BotThinking, ModelError, Uuid, async_trait};
@@ -36,8 +36,13 @@ struct Step {
 }
 
 impl CodexTalk {
-    pub async fn start(command: Command, folder: TempDir, opening: &Opening) -> Result<Self, ModelError> {
-        let mut server = Server::start(command).await?;
+    pub async fn start(
+        command: Command,
+        folder: TempDir,
+        opening: &Opening,
+        stay: Stay,
+    ) -> Result<Self, ModelError> {
+        let mut server = Server::start(command, stay).await?;
         if !server.is_signed_in().await? {
             return Err(signed_out());
         }

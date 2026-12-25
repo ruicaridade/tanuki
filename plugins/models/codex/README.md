@@ -32,3 +32,7 @@ A conversation keeps its process for up to 30 minutes, which keeps the prompt ca
 Codex reports the tokens of a request only after it has received the results of the tools that the request called. That usage is counted with the next request, and is missing when a turn ends on a tool call. Don't rely on a spending limit alone for these bots.
 
 Fast thinking uses low effort and deep thinking uses high.
+
+## Changing the program's version
+
+The logins of all bots are on the worker's disk, so a message must never make the program read a file. `make test-programs` checks this with the `claude` and `codex` programs on your `PATH`, a fake API and no login. CI runs it with the versions that [`images/Dockerfile`](../../../images/Dockerfile) pins. Run it yourself when you use another version.

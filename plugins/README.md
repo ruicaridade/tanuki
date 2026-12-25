@@ -258,7 +258,7 @@ A provider can use an account that belongs to one bot. `wanted.bot` says which b
 
 - `kind` names the service and the ways to sign in.
 - `sign_in` calls `page.show` with the link, and with a code to enter there if there is one. If the person gets a code instead, set `wants_code` and wait for `page.code`. It is dropped when the owner cancels or after 15 minutes.
-- `sign_out` erases what the provider kept for that bot. It also runs after a cancelled sign-in and when the bot is deleted.
+- `sign_out` erases what the provider kept for that bot. It also runs after a cancelled or failed sign-in and when the bot is deleted. Return an error only when the login may still be there: Core tells the owner and asks again every minute.
 
 The dashboard shows the sign-in on the bot's profile, and a bot without a login refuses its turns with that reason. Keep each login where only that bot's requests use it, and never log it.
 
@@ -266,7 +266,11 @@ The dashboard shows the sign-in on the bot's profile, and a bot without a login 
 
 Turn on the feature `programs` when a program on the worker answers instead of an HTTP service. Implement `Program`, which starts a conversation, and `Talk`, which answers one request, and let `Conversations` do the rest. It keeps a process for the next request of its conversation, and starts a new one with a transcript when that process is gone. `isolated` starts a program without the worker's environment, and `Homes` gives each bot a folder of its own. [Codex](models/codex/src) is an example.
 
+A program gets a `Stay` when it opens a conversation. Pass it to `Lines::start`, or to `Running::start` for a program that doesn't speak in lines of JSON. It lasts until the process has ended. `Conversations::close` stops a bot's conversations, waits for their processes and holds new ones back until you drop what it returns. Call it before you erase or replace a login.
+
 Turn off the program's own tools. The agent loop runs every tool, which is what makes approvals and recovery work.
+
+The worker's disk holds every bot's login, and text from a chat or a web page reaches the program. Make sure the program never reads a file because a text names it, as Claude Code does for `@/path`. Test that with the real program, as [Codex](models/codex/tests/mentions.rs) and [Claude Code](models/claude_code/tests/mentions.rs) do.
 
 ### Running it
 

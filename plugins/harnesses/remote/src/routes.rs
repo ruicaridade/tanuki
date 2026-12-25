@@ -15,8 +15,8 @@ use tanuki::http::{
 use tanuki::plugin::ModelOffer;
 use tanuki::prelude::*;
 use tanuki::protocol::{
-    AccountKind, AccountProgress, AccountReply, AccountWorker, ComputerReadiness, JOB_HEADER, OFFERED_MODELS,
-    Receipt, Registration, RuntimeEvent, VERSION,
+    AccountKind, AccountProgress, AccountReply, AccountReport, AccountWorker, ComputerReadiness, JOB_HEADER,
+    OFFERED_MODELS, Receipt, Registration, RuntimeEvent, VERSION,
 };
 use tanuki::schema::mcp::McpRequest;
 use tanuki::services::{Computer, ComputerRequest, Models};
@@ -100,13 +100,8 @@ async fn claim_account(
 ) -> Result<Response> {
     dispatcher.find_pool(&credential)?;
     let worker: AccountWorker = read(body, ACCOUNT_LIMIT).await?;
+    dispatcher.check_account_worker(&credential, &worker)?;
 
-    if worker.version != VERSION {
-        let reason = format!("a worker needs protocol version {VERSION}");
-        return Err(RequestError::Malformed(reason).into());
-    }
-
-    dispatcher.check_trusted(worker.worker)?;
     let task = accounts.claim(&dispatcher.settings.name).await?;
     db.commit().await?;
     Ok(answer(task, StatusCode::NO_CONTENT))
@@ -121,7 +116,8 @@ async fn follow_account(
     body: Body,
 ) -> Result<Json<AccountReply>> {
     dispatcher.find_pool(&credential)?;
-    let progress: AccountProgress = read(body, ACCOUNT_LIMIT).await?;
+    let AccountReport { worker, progress } = read(body, ACCOUNT_LIMIT).await?;
+    dispatcher.check_account_worker(&credential, &worker)?;
 
     if matches!(&progress, AccountProgress::Working { step: Some(step) } if !step.is_valid()) {
         return Err(RequestError::Malformed("a sign-in needs a short HTTPS link".to_owned()).into());

@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 
-use tanuki_provider::programs::{Conversations, Homes, Opening, Program};
+use tanuki_provider::programs::{Conversations, Homes, Opening, Program, Stay};
 use tanuki_provider::{
     AccountKind, Accounts, ChatModel, ModelChoice, ModelError, ModelRequest, Provider, SetupError,
     SignInError, SignInPage, Uuid, async_trait,
@@ -63,14 +63,14 @@ impl Program for Launcher {
         NAME
     }
 
-    async fn open(&self, opening: &Opening) -> Result<CodexTalk, ModelError> {
+    async fn open(&self, opening: &Opening, stay: Stay) -> Result<CodexTalk, ModelError> {
         let home = self.homes.open(opening.bot).await.map_err(unusable)?;
         let folder = tempdir().map_err(unusable)?;
         let catalogue = folder.path().join("models.json");
         fs::write(&catalogue, &self.catalogue.written).await.map_err(unusable)?;
 
         let command = conversation(&self.program, &home, folder.path(), &catalogue);
-        timeout(STARTS_WITHIN, CodexTalk::start(command, folder, opening))
+        timeout(STARTS_WITHIN, CodexTalk::start(command, folder, opening, stay))
             .await
             .map_err(|_| ModelError::Disconnected("it took too long to start".to_owned()))?
     }
@@ -104,19 +104,21 @@ impl Accounts for Codex {
     }
 
     async fn sign_in(&self, bot: Uuid, method: &str, page: &dyn SignInPage) -> Result<(), SignInError> {
+        drop(self.conversations.close(bot).await);
         let home = self.launcher.homes.open(bot).await.map_err(unwritable)?;
-        sign_in(&self.launcher.program, &home, method, page).await?;
-        self.conversations.forget(bot);
+        let stay = self.conversations.stay(bot).await;
+        sign_in(&self.launcher.program, &home, method, page, stay).await?;
+
+        drop(self.conversations.close(bot).await);
         Ok(())
     }
 
     async fn sign_out(&self, bot: Uuid) -> Result<(), SignInError> {
-        self.conversations.forget(bot);
+        let _closed = self.conversations.close(bot).await;
         let home = self.launcher.homes.open(bot).await.map_err(unwritable)?;
-        let signed_out = sign_out(&self.launcher.program, &home).await;
+        sign_out(&self.launcher.program, &home).await;
 
-        self.launcher.homes.erase(bot).await.map_err(unwritable)?;
-        signed_out
+        self.launcher.homes.erase(bot).await.map_err(unwritable)
     }
 }
 

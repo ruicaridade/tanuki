@@ -22,8 +22,9 @@ const FLAGS: [&str; 13] = [
     "--tools=",
     "--permission-mode=dontAsk",
 ];
-const VARIABLES: [(&str, &str); 7] = [
+const VARIABLES: [(&str, &str); 8] = [
     ("CLAUDE_CODE_AUTO_CONNECT_IDE", "0"),
+    ("CLAUDE_CODE_DISABLE_ATTACHMENTS", "1"),
     ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1"),
     ("DISABLE_AUTO_COMPACT", "1"),
     ("ENABLE_CLAUDEAI_MCP_SERVERS", "0"),
@@ -44,6 +45,7 @@ pub fn conversation(program: &Path, home: &Path, folder: &Path) -> Command {
         "claudeMdExcludes": ["**/CLAUDE.md", "**/AGENTS.md", "**/.claude/rules/**"],
         "disableAllHooks": true,
         "includeGitInstructions": false,
+        "permissions": { "deny": ["Read"] },
     });
     let mut command = claude(program, home);
     command.current_dir(folder).args(FLAGS).arg("--settings").arg(settings.to_string()).envs(VARIABLES);

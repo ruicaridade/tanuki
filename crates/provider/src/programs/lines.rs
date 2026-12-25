@@ -6,10 +6,11 @@ use std::sync::{Arc, Mutex, PoisonError};
 use futures::{SinkExt, StreamExt};
 use serde_json::Value;
 use tokio::io::{AsyncReadExt, BufReader};
-use tokio::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command};
+use tokio::process::{ChildStderr, ChildStdin, ChildStdout, Command};
 use tokio_util::codec::{FramedRead, FramedWrite, LinesCodec, LinesCodecError};
 use tracing::debug;
 
+use super::running::Running;
 use crate::ModelError;
 
 const LONGEST_LINE: usize = 64 * 1024 * 1024;
@@ -52,16 +53,20 @@ pub struct Lines {
     input: FramedWrite<ChildStdin, LinesCodec>,
     output: FramedRead<ChildStdout, LinesCodec>,
     errors: Arc<Mutex<Vec<u8>>>,
-    _child: Child,
+    _running: Running,
 }
 
 impl Lines {
-    pub fn start(name: &'static str, mut command: Command) -> Result<Self, ModelError> {
-        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    pub fn start(
+        name: &'static str,
+        mut command: Command,
+        held: impl Send + Sync + 'static,
+    ) -> Result<Self, ModelError> {
+        command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
 
-        let mut child = command
-            .spawn()
+        let mut running = Running::start(command, held)
             .map_err(|error| ModelError::Disconnected(format!("{name} couldn't start: {error}")))?;
+        let child = running.child();
         let closed = || ModelError::Disconnected(format!("{name} started without its streams"));
         let input = child.stdin.take().ok_or_else(closed)?;
         let output = child.stdout.take().ok_or_else(closed)?;
@@ -73,7 +78,7 @@ impl Lines {
             input: FramedWrite::new(input, LinesCodec::new()),
             output: FramedRead::new(output, LinesCodec::new_with_max_length(LONGEST_LINE)),
             errors,
-            _child: child,
+            _running: running,
         })
     }
 

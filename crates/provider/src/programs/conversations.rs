@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -7,7 +7,9 @@ use rig_core::completion::{CompletionRequest, CompletionResponse, ToolDefinition
 use rig_core::message::{Api, AssistantContent, Message, Origin, ToolResult};
 use serde_json::Value;
 use tanuki_protocol::BotThinking;
+use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 use tokio::time::{Instant, sleep};
+use tokio_util::sync::CancellationToken;
 use tracing::info;
 use uuid::Uuid;
 
@@ -17,6 +19,7 @@ use crate::{Chat, ModelError, ModelRequest};
 
 const KEPT_FOR: Duration = Duration::from_mins(30);
 const MOST_KEPT: usize = 16;
+const CLOSED: &str = "The account I use was changed while I was working. Please ask me again.";
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Opening {
@@ -45,7 +48,7 @@ pub trait Program: Send + Sync + 'static {
 
     fn name(&self) -> &'static str;
 
-    async fn open(&self, opening: &Opening) -> Result<Self::Talk, ModelError>;
+    async fn open(&self, opening: &Opening, stay: Stay) -> Result<Self::Talk, ModelError>;
 }
 
 #[async_trait]
@@ -55,8 +58,24 @@ pub trait Talk: Send + 'static {
 
 pub struct Conversations<P: Program>(Arc<Pool<P>>);
 
+pub struct Stay {
+    _held: OwnedRwLockReadGuard<()>,
+}
+
+#[must_use = "conversations can start again once this is dropped"]
+pub struct Closed {
+    _held: OwnedRwLockWriteGuard<()>,
+}
+
+#[derive(Clone, Default)]
+struct Door {
+    stays: Arc<RwLock<()>>,
+    closing: CancellationToken,
+}
+
 struct Pool<P: Program> {
     program: P,
+    doors: Mutex<HashMap<Uuid, Door>>,
     kept: Mutex<Vec<Kept<P::Talk>>>,
 }
 
@@ -75,9 +94,15 @@ struct Conversation<P: Program> {
     thinking: BotThinking,
 }
 
+impl Door {
+    async fn stay(&self) -> Stay {
+        Stay { _held: self.stays.clone().read_owned().await }
+    }
+}
+
 impl<P: Program> Conversations<P> {
     pub fn new(program: P) -> Self {
-        Self(Arc::new(Pool { program, kept: Mutex::new(Vec::new()) }))
+        Self(Arc::new(Pool { program, doors: Mutex::default(), kept: Mutex::new(Vec::new()) }))
     }
 
     pub fn chat(&self, wanted: ModelRequest<'_>) -> impl Chat + use<P> {
@@ -89,12 +114,30 @@ impl<P: Program> Conversations<P> {
         }
     }
 
-    pub fn forget(&self, bot: Uuid) {
+    pub async fn stay(&self, bot: Uuid) -> Stay {
+        self.0.door(bot).stay().await
+    }
+
+    pub async fn close(&self, bot: Uuid) -> Closed {
+        let door = self.0.door(bot);
+        door.closing.cancel();
         self.0.kept().retain(|kept| kept.opening.bot != bot);
+
+        let closed = Closed { _held: door.stays.write_owned().await };
+        self.0.doors().entry(bot).or_default().closing = CancellationToken::new();
+        closed
     }
 }
 
 impl<P: Program> Pool<P> {
+    fn doors(&self) -> MutexGuard<'_, HashMap<Uuid, Door>> {
+        self.doors.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn door(&self, bot: Uuid) -> Door {
+        self.doors().entry(bot).or_default().clone()
+    }
+
     fn kept(&self) -> MutexGuard<'_, Vec<Kept<P::Talk>>> {
         self.kept.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -112,8 +155,12 @@ impl<P: Program> Pool<P> {
         Some(kept.swap_remove(longest))
     }
 
-    fn keep(self: &Arc<Self>, talk: Kept<P::Talk>) {
+    fn keep(self: &Arc<Self>, door: &Door, talk: Kept<P::Talk>) {
         let mut kept = self.kept();
+        if door.closing.is_cancelled() {
+            return;
+        }
+
         kept.push(talk);
         kept.sort_by_key(|kept| kept.since);
         let excess = kept.len().saturating_sub(MOST_KEPT);
@@ -123,12 +170,23 @@ impl<P: Program> Pool<P> {
     }
 
     async fn ask(self: &Arc<Self>, opening: Opening, items: &[Item]) -> Result<Reply, ModelError> {
+        let door = self.door(opening.bot);
+        let answered = door.closing.run_until_cancelled(self.answer(&door, opening, items)).await;
+        answered.unwrap_or_else(|| Err(ModelError::Refused(CLOSED.to_owned())))
+    }
+
+    async fn answer(
+        self: &Arc<Self>,
+        door: &Door,
+        opening: Opening,
+        items: &[Item],
+    ) -> Result<Reply, ModelError> {
         if let Some(mut kept) = self.take(&opening, items) {
             let input = go_on(&items[kept.heard.len()..]);
 
             match kept.talk.ask(input).await {
                 Ok(reply) => {
-                    self.settle(opening, items, &reply, kept.talk);
+                    self.settle(door, opening, items, &reply, kept.talk);
                     return Ok(reply);
                 }
                 Err(ModelError::Disconnected(reason)) => {
@@ -138,13 +196,13 @@ impl<P: Program> Pool<P> {
             }
         }
 
-        let mut talk = self.program.open(&opening).await?;
+        let mut talk = self.program.open(&opening, door.stay().await).await?;
         let reply = talk.ask(Input { answers: Vec::new(), parts: write_out(items) }).await?;
-        self.settle(opening, items, &reply, talk);
+        self.settle(door, opening, items, &reply, talk);
         Ok(reply)
     }
 
-    fn settle(self: &Arc<Self>, opening: Opening, items: &[Item], reply: &Reply, talk: P::Talk) {
+    fn settle(self: &Arc<Self>, door: &Door, opening: Opening, items: &[Item], reply: &Reply, talk: P::Talk) {
         if opening.tools.is_empty() {
             return;
         }
@@ -155,13 +213,14 @@ impl<P: Program> Pool<P> {
             _ => None,
         });
 
-        self.keep(Kept {
+        let kept = Kept {
             opening,
             calls: calls.collect(),
             heard: items.iter().chain(&replied).map(Item::digest).collect(),
             talk,
             since: Instant::now(),
-        });
+        };
+        self.keep(door, kept);
     }
 }
 

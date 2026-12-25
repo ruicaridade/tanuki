@@ -4,9 +4,11 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use serde::Deserialize;
+use tanuki_provider::programs::{Running, Stay};
 use tanuki_provider::{AccountKind, SignInError, SignInMethod, SignInPage, SignInStep};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::{ChildStdin, ChildStdout};
+use tokio::sync::oneshot;
 use tokio::time::timeout;
 use url::Url;
 
@@ -46,20 +48,17 @@ pub async fn sign_in(
     home: &Path,
     method: &str,
     page: &dyn SignInPage,
+    stay: Stay,
 ) -> Result<(), SignInError> {
     if !account_kind().offers(method) {
         return Err(SignInError::Refused("Claude Code has no such way to sign in.".to_owned()));
     }
 
-    let mut child = claude(program, home)
-        .args(["auth", "login", &format!("--{method}")])
-        .env("BROWSER", "true")
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(refuse)?;
+    let mut command = claude(program, home);
+    command.args(["auth", "login", &format!("--{method}")]).env("BROWSER", "true");
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut running = Running::start(command, stay).map_err(refuse)?;
+    let child = running.child();
     let (Some(input), Some(output)) = (child.stdin.take(), child.stdout.take()) else {
         return Err(SignInError::Refused(REFUSED.to_owned()));
     };
@@ -78,12 +77,15 @@ pub async fn sign_in(
     Ok(())
 }
 
-pub async fn sign_out(program: &Path, home: &Path) -> Result<(), SignInError> {
+pub async fn sign_out(program: &Path, home: &Path) {
     let mut command = claude(program, home);
-    command.args(["auth", "logout"]).stdin(Stdio::null()).kill_on_drop(true);
-    timeout(ANSWERS_WITHIN, command.output()).await.map_err(refuse)?.map_err(refuse)?;
+    command.args(["auth", "logout"]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    let (held, ended) = oneshot::channel::<()>();
 
-    Ok(())
+    if let Ok(mut running) = Running::start(command, held) {
+        timeout(ANSWERS_WITHIN, running.child().wait()).await.ok();
+    }
+    ended.await.ok();
 }
 
 async fn is_signed_in(program: &Path, home: &Path) -> Result<bool, SignInError> {

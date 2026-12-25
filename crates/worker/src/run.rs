@@ -9,7 +9,6 @@ use tokio::signal::unix::{SignalKind, signal};
 use tokio_util::sync::CancellationToken;
 use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
-use uuid::Uuid;
 
 use crate::accounts::AccountKeeper;
 use crate::channel::http_client;
@@ -35,8 +34,12 @@ pub async fn run() -> ExitCode {
 pub async fn serve(settings: WorkerSettings, provider: Arc<dyn Provider>) -> Result<()> {
     let harness = Arc::new(RigHarness::new(provider.clone()));
     let worker = RuntimeWorker::new(settings.clone(), harness).await?;
+    let workers: Vec<_> = (0..settings.turns.get()).map(|_| worker.twin()).collect();
     let keeper = AccountKeeper {
-        worker: AccountWorker { version: VERSION, worker: Uuid::new_v4() },
+        worker: AccountWorker {
+            version: VERSION,
+            workers: workers.iter().map(RuntimeWorker::identifier).collect(),
+        },
         client: http_client()?,
         settings,
         provider,
@@ -46,7 +49,6 @@ pub async fn serve(settings: WorkerSettings, provider: Arc<dyn Provider>) -> Res
     tokio::spawn(watch(shutdown.clone()));
 
     info!("the worker is waiting for turns");
-    let workers: Vec<_> = (0..keeper.settings.turns.get()).map(|_| worker.twin()).collect();
     let served = CancellationToken::new();
     let turns = async {
         join_all(workers.iter().map(|worker| worker.serve(&shutdown))).await;

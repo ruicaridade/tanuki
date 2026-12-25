@@ -103,6 +103,7 @@ export const Account = ({ bot, runtime }: { bot: Bot; runtime: string }) => {
                   Enter this code there: <code className="font-semibold select-all">{step.code}</code>
                 </p>
               )}
+              {!step.code && !step.wants_code && <p role="status">Finishing the sign-in…</p>}
               {step.wants_code && (
                 <div className="flex gap-2">
                   <Input

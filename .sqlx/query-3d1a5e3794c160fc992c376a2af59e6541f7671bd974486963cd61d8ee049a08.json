@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE remote_accounts SET answer = $2, wants_code = false WHERE id = $1",
+  "query": "UPDATE remote_accounts SET problem = $2, seen_at = now() WHERE id = $1",
   "describe": {
     "columns": [],
     "parameters": {
@@ -11,5 +11,5 @@
     },
     "nullable": []
   },
-  "hash": "6717b56edfeb4744d9cfbb37472fb788694566025c6d91cdc4d486ed69fd862c"
+  "hash": "3d1a5e3794c160fc992c376a2af59e6541f7671bd974486963cd61d8ee049a08"
 }

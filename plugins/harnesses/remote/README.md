@@ -67,7 +67,7 @@ A worker whose provider uses [accounts](../../../crates/worker/README.md#provide
 | `PUT` | The owner | Passes on the code from the sign-in page |
 | `DELETE` | The owner | Cancels a sign-in or signs out |
 
-The worker asks for work at `POST /plugins/{runtime}/accounts/claim` and reports to `POST /plugins/{runtime}/accounts/tasks/{id}` every two seconds, with its pool's token. A report that gets `404` was cancelled.
+The worker asks for work at `POST /plugins/{runtime}/accounts/claim` and reports to `POST /plugins/{runtime}/accounts/tasks/{id}` every two seconds, with its pool's token. Both name the workers of that process. Core refuses with `403` when one of them was revoked, and with `409` until one of them has asked for a turn. A report that gets `404` was cancelled. A sign-out that failed stays open, tells the owner so and is claimed again after a minute.
 
 Core stores the state of each account in `remote_accounts`, and the link and codes only until the sign-in ends. It never receives the login. The logins are on the worker's disk, so give such a runtime one worker.
 

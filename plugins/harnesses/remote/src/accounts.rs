@@ -9,6 +9,7 @@ use crate::queries;
 use crate::schema::{AccountDetail, AccountStatus, SignInDetail};
 
 const PROBLEM_LIMIT: usize = 500;
+const KEPT: &str = "The login may still be on the worker. I'm trying to erase it again.";
 const LOST: &str = "The worker stopped before this was finished. Please try again.";
 
 #[derive(Service)]
@@ -73,7 +74,10 @@ impl Accounts {
         let waiting = account.filter(|account| account.is_signing_in() && account.wants_code);
         let waiting = waiting.ok_or(AccountError::NoCodeWanted)?;
 
-        queries::update_answer(self.db(), waiting.id, code).await
+        if !queries::update_answer(self.db(), waiting.id, code).await? {
+            return Err(AccountError::NoCodeWanted.into());
+        }
+        Ok(())
     }
 
     pub async fn sign_out(&self, runtime: &str, bot_id: Uuid) -> Result {
@@ -113,6 +117,9 @@ impl Accounts {
                 self.announce(runtime, account.bot_id, true).await?;
             }
             AccountProgress::Done => queries::delete_account(self.db(), id).await?,
+            AccountProgress::Failed { .. } if !signs_in => {
+                queries::update_problem(self.db(), id, KEPT).await?;
+            }
             AccountProgress::Failed { reason } => {
                 let reason: String = reason.chars().take(PROBLEM_LIMIT).collect();
                 queries::update_finished(self.db(), id, AccountState::Failed, Some(&reason)).await?;
@@ -142,6 +149,5 @@ fn status(account: &Account) -> AccountStatus {
 }
 
 fn problem(account: &Account) -> Option<String> {
-    let lost = account.method.is_some() && account.is_abandoned();
-    if lost { Some(LOST.to_owned()) } else { account.problem.clone() }
+    if account.is_abandoned() { Some(LOST.to_owned()) } else { account.problem.clone() }
 }

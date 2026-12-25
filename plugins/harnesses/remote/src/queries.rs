@@ -72,7 +72,8 @@ pub async fn find_working(db: &Db, runtime: &str, id: Uuid) -> Result<Option<Acc
 
 pub async fn update_step(db: &Db, id: Uuid, step: Option<&SignInStep>) -> Result<Option<String>> {
     let query = query_scalar!(
-        "UPDATE remote_accounts SET link = $2, code = $3, wants_code = $4, seen_at = now()
+        "UPDATE remote_accounts SET link = $2, code = $3, wants_code = $4 AND answer IS NULL,
+            seen_at = now()
         WHERE id = $1 RETURNING answer",
         id,
         step.map(|step| &step.link),
@@ -82,9 +83,18 @@ pub async fn update_step(db: &Db, id: Uuid, step: Option<&SignInStep>) -> Result
     Ok(query.fetch_one(db).await?)
 }
 
-pub async fn update_answer(db: &Db, id: Uuid, answer: &str) -> Result {
-    let query =
-        query!("UPDATE remote_accounts SET answer = $2, wants_code = false WHERE id = $1", id, answer);
+pub async fn update_answer(db: &Db, id: Uuid, answer: &str) -> Result<bool> {
+    let query = query!(
+        "UPDATE remote_accounts SET answer = $2, wants_code = false
+        WHERE id = $1 AND state = 'WORKING' AND answer IS NULL",
+        id,
+        answer
+    );
+    Ok(query.execute(db).await?.rows_affected() > 0)
+}
+
+pub async fn update_problem(db: &Db, id: Uuid, problem: &str) -> Result {
+    let query = query!("UPDATE remote_accounts SET problem = $2, seen_at = now() WHERE id = $1", id, problem);
     query.execute(db).await?;
     Ok(())
 }

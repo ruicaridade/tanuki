@@ -40,6 +40,8 @@ RUN apt-get update \
   && apt-get install --yes --no-install-recommends ca-certificates \
   && npm install --global --no-audit --no-fund \
     "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" "@openai/codex@$CODEX_VERSION" \
+  && ln --symbolic --force \
+    "$(find "$(npm root --global)/@openai/codex" -path '*/vendor/*/bin/codex' -type f)" /usr/local/bin/codex \
   && npm cache clean --force \
   && rm --recursive --force /var/lib/apt/lists/* /root/.cache /tmp/*
 COPY --from=binaries /binaries/tanuki-worker /usr/local/bin/

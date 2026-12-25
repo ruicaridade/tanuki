@@ -27,8 +27,8 @@ pub struct Server {
 }
 
 impl Server {
-    pub async fn start(command: Command) -> Result<Self, ModelError> {
-        let mut server = Self { lines: Lines::start(NAME, command)?, asked: 0, early: VecDeque::new() };
+    pub async fn start(command: Command, held: impl Send + Sync + 'static) -> Result<Self, ModelError> {
+        let mut server = Self { lines: Lines::start(NAME, command, held)?, asked: 0, early: VecDeque::new() };
 
         let client = json!({ "name": "tanuki", "title": "Tanuki", "version": env!("CARGO_PKG_VERSION") });
         let hello = json!({ "clientInfo": client, "capabilities": { "experimentalApi": true } });

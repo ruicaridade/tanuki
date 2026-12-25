@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE remote_accounts SET link = $2, code = $3, wants_code = $4, seen_at = now()\n        WHERE id = $1 RETURNING answer",
+  "query": "UPDATE remote_accounts SET link = $2, code = $3, wants_code = $4 AND answer IS NULL,\n            seen_at = now()\n        WHERE id = $1 RETURNING answer",
   "describe": {
     "columns": [
       {
@@ -27,5 +27,5 @@
       true
     ]
   },
-  "hash": "79feb89bd46fef99a305efb11f89138907af2354716ce46ab542287a4bd32279"
+  "hash": "1b47aa07c8484fd42d121b2b11e823b6b2fce9b667f7ca459897fed7104aaae3"
 }

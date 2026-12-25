@@ -17,3 +17,7 @@ serde_json.workspace = true
 tanuki-provider = { workspace = true, features = ["programs"] }
 tempfile.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+futures.workspace = true

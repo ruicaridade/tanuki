@@ -43,6 +43,10 @@ impl RuntimeWorker {
         Ok(Self { settings, harness, registration, client: http_client()? })
     }
 
+    pub fn identifier(&self) -> Uuid {
+        self.registration.worker
+    }
+
     pub fn twin(&self) -> Self {
         let registration = Registration { worker: Uuid::new_v4(), ..self.registration.clone() };
         Self { registration, ..self.clone() }

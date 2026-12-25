@@ -3,7 +3,9 @@ use std::time::Duration;
 
 use reqwest::{Client, StatusCode};
 use secrecy::ExposeSecret;
-use tanuki_protocol::{AccountAction, AccountProgress, AccountReply, AccountTask, AccountWorker, SignInStep};
+use tanuki_protocol::{
+    AccountAction, AccountProgress, AccountReply, AccountReport, AccountTask, AccountWorker, SignInStep,
+};
 use tanuki_provider::{Accounts, Provider, SignInError, SignInPage, async_trait};
 use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
@@ -50,10 +52,10 @@ impl AccountKeeper {
 
         let keep = async {
             loop {
+                sleep(PAUSE).await;
                 if let Err(error) = self.once(accounts).await {
                     warn!(%error, "an account couldn't be changed");
                 }
-                sleep(PAUSE).await;
             }
         };
         stopping.run_until_cancelled(keep).await;
@@ -69,14 +71,36 @@ impl AccountKeeper {
             changed = timeout(LONGEST_SIGN_IN, change(accounts, &task, &page)) => changed,
             stopped = self.relay(&task, &page) => return stopped,
         };
-        let progress = match changed {
-            Ok(Ok(())) => AccountProgress::Done,
-            Ok(Err(error)) => AccountProgress::Failed { reason: error.to_string() },
-            Err(_) => AccountProgress::Failed { reason: "Nobody finished signing in in time.".to_owned() },
+        let reason = match changed {
+            Ok(Ok(())) => {
+                let is_refused =
+                    self.finish(&task, AccountProgress::Done).await == Err(StatusCode::FORBIDDEN);
+                if is_refused {
+                    accounts.sign_out(task.bot).await.ok();
+                }
+                return Ok(());
+            }
+            Ok(Err(error)) => error.to_string(),
+            Err(_) => "Nobody finished signing in in time.".to_owned(),
         };
+        warn!(bot = %task.bot, reason, "an account couldn't be changed");
 
-        self.report(&task, &progress).await?;
+        if matches!(task.action, AccountAction::SignIn { .. }) {
+            accounts.sign_out(task.bot).await.ok();
+        }
+        self.finish(&task, AccountProgress::Failed { reason }).await.ok();
         Ok(())
+    }
+
+    async fn finish(&self, task: &AccountTask, progress: AccountProgress) -> Result<(), StatusCode> {
+        loop {
+            match self.report(task, progress.clone()).await {
+                Err(ChannelError::Refused(status)) if is_final(status) => return Err(status),
+                Err(error) => warn!(%error, "Core hasn't heard yet that an account was changed"),
+                Ok(_) => return Ok(()),
+            }
+            sleep(PAUSE).await;
+        }
     }
 
     async fn relay(&self, task: &AccountTask, page: &Page) -> Result<(), ChannelError> {
@@ -84,9 +108,16 @@ impl AccountKeeper {
 
         loop {
             let shown = step.borrow_and_update().clone();
-            let reply = match self.report(task, &AccountProgress::Working { step: shown }).await {
+            let reply = match self.report(task, AccountProgress::Working { step: shown }).await {
                 Err(ChannelError::Refused(StatusCode::NOT_FOUND)) => return Ok(()),
-                reply => reply?,
+                Err(ChannelError::Refused(status)) if is_final(status) => {
+                    return Err(ChannelError::Refused(status));
+                }
+                Err(error) => {
+                    warn!(%error, "Core can't be told about a sign-in");
+                    AccountReply::default()
+                }
+                Ok(reply) => reply,
             };
 
             if reply.code.is_some() {
@@ -104,9 +135,10 @@ impl AccountKeeper {
     async fn report(
         &self,
         task: &AccountTask,
-        progress: &AccountProgress,
+        progress: AccountProgress,
     ) -> Result<AccountReply, ChannelError> {
-        let reply = exchange(self.request(&format!("tasks/{}", task.id)).json(progress)).await?;
+        let report = AccountReport { worker: self.worker.clone(), progress };
+        let reply = exchange(self.request(&format!("tasks/{}", task.id)).json(&report)).await?;
         Ok(serde_json::from_slice(&reply.unwrap_or_default())?)
     }
 
@@ -115,6 +147,10 @@ impl AccountKeeper {
             .post(format!("{}/accounts/{path}", self.settings.endpoint()))
             .bearer_auth(self.settings.token.expose_secret())
     }
+}
+
+fn is_final(status: StatusCode) -> bool {
+    status.is_client_error() && status != StatusCode::CONFLICT
 }
 
 async fn change(accounts: &dyn Accounts, task: &AccountTask, page: &Page) -> Result<(), SignInError> {

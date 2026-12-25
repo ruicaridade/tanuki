@@ -30,3 +30,7 @@ The program only talks to the model. Its own tools, settings files, memory, hook
 A conversation keeps its process for up to 30 minutes, which keeps the prompt cache warm. When the process is gone, a new one gets the conversation as a transcript.
 
 Fast thinking uses low effort and deep thinking uses high.
+
+## Changing the program's version
+
+The logins of all bots are on the worker's disk, so a message must never make the program read a file. Claude Code replaces `@/path` in a message with that file, so the provider switches that off in two ways: it denies the `Read` tool and disables attachments. `make test-programs` checks this with the `claude` and `codex` programs on your `PATH`, a fake API and no login. CI runs it with the versions that [`images/Dockerfile`](../../../images/Dockerfile) pins. Run it yourself when you use another version.

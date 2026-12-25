@@ -57,6 +57,14 @@ jobs:
         env:
           TANUKI_TEST_DATABASE_URL: ${{ env.SERVER }}/postgres
 
+      - name: Check that Claude Code and Codex read no files
+        run: |
+          version() { sed --quiet "s/^ARG $1=//p" images/Dockerfile; }
+          npm install --global --no-audit --no-fund \
+            "@anthropic-ai/claude-code@$(version CLAUDE_CODE_VERSION)" \
+            "@openai/codex@$(version CODEX_VERSION)"
+          make test-programs
+
       - name: Check the saved query results
         run: |
           scripts/prepare-database

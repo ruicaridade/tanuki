@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use serde_json::Value;
-use tanuki_provider::programs::{Conversations, Homes, Lines, Opening, Program};
+use tanuki_provider::programs::{Conversations, Homes, Lines, Opening, Program, Stay};
 use tanuki_provider::{
     AccountKind, Accounts, ChatModel, ModelChoice, ModelError, ModelRequest, Provider, SetupError,
     SignInError, SignInPage, Uuid, async_trait,
@@ -50,7 +50,7 @@ impl Claude {
     async fn list_models(&self) -> Result<Vec<ModelChoice>, ModelError> {
         let folder = tempdir().map_err(unusable)?;
         let command = conversation(&self.program, folder.path(), folder.path());
-        let mut lines = Lines::start(NAME, command)?;
+        let mut lines = Lines::start(NAME, command, folder)?;
         lines.write(&initialize(&[])).await?;
 
         loop {
@@ -70,7 +70,7 @@ impl Program for Claude {
         NAME
     }
 
-    async fn open(&self, opening: &Opening) -> Result<ClaudeTalk, ModelError> {
+    async fn open(&self, opening: &Opening, stay: Stay) -> Result<ClaudeTalk, ModelError> {
         let home = self.homes.open(opening.bot).await.map_err(unusable)?;
         let folder = tempdir().map_err(unusable)?;
         let instructions = folder.path().join("instructions.md");
@@ -78,7 +78,7 @@ impl Program for Claude {
 
         let mut command = conversation(&self.program, &home, folder.path());
         open(&mut command, opening, &instructions)?;
-        ClaudeTalk::start(Lines::start(NAME, command)?, folder, opening.tools.clone()).await
+        ClaudeTalk::start(Lines::start(NAME, command, stay)?, folder, opening.tools.clone()).await
     }
 }
 
@@ -105,19 +105,21 @@ impl Accounts for ClaudeCode {
     }
 
     async fn sign_in(&self, bot: Uuid, method: &str, page: &dyn SignInPage) -> Result<(), SignInError> {
+        drop(self.conversations.close(bot).await);
         let home = self.claude.homes.open(bot).await.map_err(unwritable)?;
-        sign_in(&self.claude.program, &home, method, page).await?;
-        self.conversations.forget(bot);
+        let stay = self.conversations.stay(bot).await;
+        sign_in(&self.claude.program, &home, method, page, stay).await?;
+
+        drop(self.conversations.close(bot).await);
         Ok(())
     }
 
     async fn sign_out(&self, bot: Uuid) -> Result<(), SignInError> {
-        self.conversations.forget(bot);
+        let _closed = self.conversations.close(bot).await;
         let home = self.claude.homes.open(bot).await.map_err(unwritable)?;
-        let signed_out = sign_out(&self.claude.program, &home).await;
+        sign_out(&self.claude.program, &home).await;
 
-        self.claude.homes.erase(bot).await.map_err(unwritable)?;
-        signed_out
+        self.claude.homes.erase(bot).await.map_err(unwritable)
     }
 }
 
