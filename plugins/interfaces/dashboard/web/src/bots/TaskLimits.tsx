@@ -8,7 +8,13 @@ import { botPath, client, request, type Bot } from '../api'
 import { ListSkeleton } from '../ui/Loading'
 import { Notice } from '../ui/Notice'
 
-type Limits = { per_request: number; at_once: number; budget_usd: string; allow_changes: boolean }
+type Limits = {
+  per_request: number
+  at_once: number
+  budget_usd: string
+  allow_changes: boolean
+  require_checks: boolean
+}
 
 const Form = ({
   limits,
@@ -24,6 +30,7 @@ const Form = ({
     at_once: String(limits.at_once),
     budget_usd: limits.budget_usd,
     allow_changes: limits.allow_changes,
+    require_checks: limits.require_checks,
   })
   const next = {
     ...draft,
@@ -34,7 +41,8 @@ const Form = ({
     next.per_request !== limits.per_request ||
     next.at_once !== limits.at_once ||
     Number(next.budget_usd) !== Number(limits.budget_usd) ||
-    next.allow_changes !== limits.allow_changes
+    next.allow_changes !== limits.allow_changes ||
+    next.require_checks !== limits.require_checks
   return (
     <form
       className="grid gap-4"
@@ -91,6 +99,19 @@ const Form = ({
           <span className="font-normal leading-relaxed text-muted-foreground">
             Off, copies only use tools that look things up. On, they can use every plugin tool allowed
             below. Other bots always use their own permissions.
+          </span>
+        </span>
+      </Label>
+      <Label className="flex items-start gap-3">
+        <Switch
+          checked={draft.require_checks}
+          onCheckedChange={(checked) => setDraft({ ...draft, require_checks: checked })}
+        />
+        <span className="grid gap-1">
+          Check every task
+          <span className="font-normal leading-relaxed text-muted-foreground">
+            Off, the bot can skip the check of a task when it gives a reason. On, another bot or a fresh
+            copy checks every result. Each check counts as a task.
           </span>
         </span>
       </Label>

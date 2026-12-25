@@ -26,12 +26,16 @@ pub struct BotTask {
     pub text: String,
     pub status: TaskStatus,
     pub result: Option<String>,
+    pub checks: Option<Uuid>,
+    pub unchecked_reason: Option<String>,
 }
 
 pub struct TaskCreate {
     pub id: Uuid,
     pub expert_id: Option<Uuid>,
     pub text: String,
+    pub checks: Option<Uuid>,
+    pub unchecked_reason: Option<String>,
 }
 
 pub struct TaskOutcome<'a> {
@@ -61,15 +65,19 @@ pub async fn create_tasks(db: &Db, batch_id: Uuid, tasks: &[TaskCreate]) -> Resu
     let ids: Vec<_> = tasks.iter().map(|task| task.id).collect();
     let expert_ids: Vec<_> = tasks.iter().map(|task| task.expert_id).collect();
     let texts: Vec<_> = tasks.iter().map(|task| task.text.clone()).collect();
+    let checks: Vec<_> = tasks.iter().map(|task| task.checks).collect();
+    let reasons: Vec<_> = tasks.iter().map(|task| task.unchecked_reason.clone()).collect();
     let query = query!(
-        "INSERT INTO bot_tasks (id, batch_id, position, expert_id, text, status)
-        SELECT task.id, $1, task.position, task.expert_id, task.text, $5
-        FROM unnest($2::uuid[], $3::uuid[], $4::text[]) WITH ORDINALITY
-            AS task (id, expert_id, text, position)",
+        "INSERT INTO bot_tasks (id, batch_id, position, expert_id, text, checks, unchecked_reason, status)
+        SELECT task.id, $1, task.position, task.expert_id, task.text, task.checks, task.unchecked_reason, $7
+        FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::uuid[], $6::text[]) WITH ORDINALITY
+            AS task (id, expert_id, text, checks, unchecked_reason, position)",
         batch_id,
         &ids,
         &expert_ids as &[Option<Uuid>],
         &texts,
+        &checks as &[Option<Uuid>],
+        &reasons as &[Option<String>],
         TaskStatus::Queued as _
     );
     query.execute(db).await?;
@@ -79,7 +87,8 @@ pub async fn create_tasks(db: &Db, batch_id: Uuid, tasks: &[TaskCreate]) -> Resu
 pub async fn find_task(db: &Db, task_id: Uuid) -> Result<Option<BotTask>> {
     let query = query_as!(
         BotTask,
-        r#"SELECT id, batch_id, position, expert_id, text, status AS "status: _", result
+        r#"SELECT id, batch_id, position, expert_id, text, status AS "status: _", result, checks,
+            unchecked_reason
         FROM bot_tasks WHERE id = $1"#,
         task_id
     );
@@ -181,7 +190,8 @@ pub async fn update_finished_batch(db: &Db, batch_id: Uuid, follow_up_id: Option
 pub async fn list_tasks(db: &Db, batch_id: Uuid) -> Result<Vec<BotTask>> {
     let query = query_as!(
         BotTask,
-        r#"SELECT id, batch_id, position, expert_id, text, status AS "status: _", result
+        r#"SELECT id, batch_id, position, expert_id, text, status AS "status: _", result, checks,
+            unchecked_reason
         FROM bot_tasks WHERE batch_id = $1 ORDER BY position"#,
         batch_id
     );
@@ -191,9 +201,13 @@ pub async fn list_tasks(db: &Db, batch_id: Uuid) -> Result<Vec<BotTask>> {
 pub async fn list_queued_tasks(db: &Db, bot_id: Uuid, limit: i64) -> Result<Vec<BotTask>> {
     let query = query_as!(
         BotTask,
-        r#"SELECT bot_tasks.id, batch_id, position, expert_id, text, status AS "status: _", result
+        r#"SELECT bot_tasks.id, batch_id, position, expert_id, text, status AS "status: _", result, checks,
+            unchecked_reason
         FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id
-        WHERE batch.bot_id = $1 AND batch.finished_at IS NULL AND status = 'QUEUED'
+        WHERE batch.bot_id = $1 AND batch.finished_at IS NULL AND status = 'QUEUED' AND (
+            checks IS NULL
+            OR EXISTS (SELECT 1 FROM bot_tasks AS done WHERE done.id = bot_tasks.checks AND done.status = 'COMPLETED')
+        )
         ORDER BY position, batch_id LIMIT $2"#,
         bot_id,
         limit
@@ -238,6 +252,13 @@ pub async fn update_running_task(db: &Db, task_id: Uuid, outcome: TaskOutcome<'_
     .execute(db)
     .await?;
     Ok(updated.rows_affected() > 0)
+}
+
+pub async fn update_unneeded_check(db: &Db, task_id: Uuid) -> Result {
+    query!("UPDATE bot_tasks SET status = 'STOPPED' WHERE checks = $1 AND status = 'QUEUED'", task_id)
+        .execute(db)
+        .await?;
+    Ok(())
 }
 
 pub async fn update_unaffordable_tasks(db: &Db, bot_id: Uuid, budget: Decimal) -> Result {

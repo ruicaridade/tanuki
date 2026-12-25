@@ -82,14 +82,23 @@ An owner sets the limits on the bot's Permissions tab, or through `PUT /bots/{na
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `per_request` | 20 | The tasks a bot can start for one request, up to 200. |
+| `per_request` | 20 | The tasks a bot can start for one request, up to 200. A check counts as a task. |
 | `at_once` | 5 | The tasks of this bot that run at the same time, up to 50. Each one needs a free worker, so start more workers before raising it. |
 | `budget_usd` | 5 | The dollars that the tasks of one request can cost. Once they are spent, running tasks finish and no more start. A model without a known price counts as nothing, and so does a task that failed without reporting its usage. |
 | `allow_changes` | `false` | Whether copies of the bot can use tools that change something. |
+| `require_checks` | `false` | Whether every task needs a check. Otherwise the bot can skip one when it gives a reason. |
 
 Unless changes are allowed, a copy gets only the allowed plugin tools marked `read_only`. It never gets Core's own tools, so it can't start tasks, and it can't use the `subagent` tool. Its shell and file tools work in its own workspace. A bot can go through 10 rounds of tasks and results for one request, and the limits count all of them together. It can do so only where its reply is posted, so workflow steps and schedules can't. Deny `start_tasks` in the bot's permissions to turn this off, or set it to ask for approval.
 
 Stopping a message stops its tasks too. In a chat app, ask the bot to stop them.
+
+### Check tasks
+
+Every task says in `check` how its result is checked. `{"expect": "CI passes and a test covers the bug", "by": "reviewer"}` has another bot compare the result with what was expected. Without `by`, a fresh copy of the bot does it. `{"skip": "A quick lookup"}` skips the check, and the reason is kept with the task. A call that leaves out `check` is refused.
+
+A check starts once its task has completed. It gets the task, what was expected and the result, and answers PASS, FAIL or UNSURE with evidence. The bot that asked receives the result and the check together and decides what to do, so Core never retries a task by itself. A bot can't check work it was handed by name. A copy that checks can only look things up, even with `allow_changes`. Another bot keeps its own permissions and is told not to change anything.
+
+Checks count towards all the limits above. When the budget runs out or a check fails to finish, the result is reported as not checked. A task that didn't complete isn't checked.
 
 ### Hand work to other bots
 

@@ -34,7 +34,14 @@ impl TaskTool {
         things up but not change anything, so make those changes yourself once the results are back. \
         After calling this, end your turn. The results of the tasks in one call start your next turn here \
         together, so use a separate call for work that shouldn't wait for the rest. Do small jobs \
-        yourself: every task costs as much as a turn.",
+        yourself: every task costs as much as a turn. \
+        Every task needs a check. Say what a good result looks like, and once the task is done a fresh copy \
+        of you, or another bot you name, compares the result with that. A result and its check reach you \
+        together, and you decide what to do about it. Skip the check only when a mistake would be cheap and \
+        easy to notice, such as finding a file. Never skip it because a task looks simple: check whatever \
+        changes something, whatever someone will rely on and whatever would be hard to spot when wrong. A \
+        check sees only the task, what you expect and the result, so ask for a link, a pull request or \
+        quotes that it can follow up. It can't see files left in another task's workspace.",
         scope = Reply
     )]
     async fn start_tasks(&self, context: &ToolContext, batch: TaskBatchCreate) -> Result<TaskBatchDetail> {
