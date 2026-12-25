@@ -7,6 +7,7 @@ mod mcp;
 mod messages;
 mod skills;
 mod subscriptions;
+mod teams;
 mod users;
 
 use tanuki::http::OpenApiRouter;
@@ -24,5 +25,6 @@ pub fn router() -> OpenApiRouter {
         .merge(messages::router())
         .merge(skills::router())
         .merge(subscriptions::router())
+        .merge(teams::router())
         .merge(users::router())
 }

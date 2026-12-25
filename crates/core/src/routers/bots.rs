@@ -111,6 +111,7 @@ async fn update_bot(
         (status = UNAUTHORIZED, body = ErrorDetail),
         (status = FORBIDDEN, body = ErrorDetail),
         (status = NOT_FOUND, body = ErrorDetail),
+        (status = CONFLICT, body = ErrorDetail),
     )
 )]
 async fn delete_bot(bot: OwnedBot, bots: Dep<dyn Bots>, db: Db) -> Result<StatusCode> {

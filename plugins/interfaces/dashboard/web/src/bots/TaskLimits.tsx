@@ -98,7 +98,7 @@ const Form = ({
           Let copies change things
           <span className="font-normal leading-relaxed text-muted-foreground">
             Off, copies only use tools that look things up. On, they can use every plugin tool allowed
-            below. Other bots always use their own permissions.
+            below. Teammates always use their own permissions.
           </span>
         </span>
       </Label>
@@ -110,7 +110,7 @@ const Form = ({
         <span className="grid gap-1">
           Check every task
           <span className="font-normal leading-relaxed text-muted-foreground">
-            Off, the bot can skip the check of a task when it gives a reason. On, another bot or a fresh
+            Off, the bot can skip the check of a task when it gives a reason. On, a teammate or a fresh
             copy checks every result. Each check counts as a task.
           </span>
         </span>
@@ -133,12 +133,17 @@ export const TaskLimits = ({ bot }: { bot: Bot }) => {
   return (
     <section className="grid gap-4 rounded-xl border bg-card p-4">
       <div>
-        <h3 className="font-semibold">Parallel tasks</h3>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          {bot.display_name} can split a large job into tasks that copies of it work on at the same time.
-          The limits also cover tasks for other bots. At the budget, running tasks finish and no more
-          start. Models without a known price count as $0. Your workers also limit how many run at once.
-        </p>
+        <h3 className="font-semibold">Delegated work</h3>
+        <div className="mt-1 grid gap-2 text-sm leading-relaxed text-muted-foreground">
+          <p>
+            These limits apply to each request {bot.display_name} hands out, whether to copies of itself
+            or to teams it leads. Checks count too. Each teammate’s own spending limits still apply.
+          </p>
+          <p>
+            When the budget runs out, running tasks finish and no new ones start. Models without a known
+            price count as $0.
+          </p>
+        </div>
       </div>
       {(limits.error || update.error) && <Notice error={limits.error ?? update.error} />}
       {limits.isPending && <ListSkeleton label="task limits" />}

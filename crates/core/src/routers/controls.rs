@@ -12,7 +12,6 @@ use tanuki::schema::permission::{PermissionDetail, PermissionUpdate};
 
 use crate::models::Approval;
 use crate::services::control::ControlService;
-use crate::services::expert::{ExpertListItem, ExpertService, ExpertUpdate};
 
 #[derive(Deserialize, Validate)]
 struct SentControls(#[garde(skip)] JsonObject);
@@ -21,7 +20,6 @@ pub fn router() -> OpenApiRouter {
     OpenApiRouter::new()
         .routes(routes!(controls, change_controls))
         .routes(routes!(task_limits, change_task_limits))
-        .routes(routes!(experts, change_experts))
         .routes(routes!(permissions))
         .routes(routes!(change_permission))
         .routes(routes!(approvals))
@@ -97,46 +95,6 @@ async fn change_task_limits(
     let limits = control.change_task_limits(&bot, &user, limits).await?;
     db.commit().await?;
     Ok(Json(limits))
-}
-
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/experts",
-    tag = "bots",
-    params(("name" = String, Path)),
-    responses((status = OK, body = Vec<ExpertListItem>), (status = UNAUTHORIZED, body = ErrorDetail))
-)]
-async fn experts(
-    bot: OwnedBot,
-    user: CurrentUser,
-    experts: Dep<ExpertService>,
-) -> Result<Json<Vec<ExpertListItem>>> {
-    Ok(Json(experts.list_choices(&bot, &user).await?))
-}
-
-#[utoipa::path(
-    put,
-    path = "/bots/{name}/experts",
-    tag = "bots",
-    params(("name" = String, Path)),
-    request_body = ExpertUpdate,
-    responses(
-        (status = OK, body = Vec<ExpertListItem>),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
-    )
-)]
-async fn change_experts(
-    bot: OwnedBot,
-    user: CurrentUser,
-    experts: Dep<ExpertService>,
-    db: Db,
-    Json(update): Json<ExpertUpdate>,
-) -> Result<Json<Vec<ExpertListItem>>> {
-    let chosen = experts.choose(&bot, &user, &update.bots).await?;
-    db.commit().await?;
-    Ok(Json(chosen))
 }
 
 #[utoipa::path(

@@ -8,7 +8,7 @@ use crate::error::{Failure, Result};
 use crate::event::{Occurrence, On};
 use crate::events::{BotTurnCompleted, TurnOutcome, VisibilityNarrowed};
 use crate::hooks::Schedule;
-use crate::models::{Bot, ExpertTask, Subscription, User};
+use crate::models::{Bot, Subscription, TeamTask, User};
 use crate::protocol::TurnActivity;
 use crate::schema::JsonObject;
 use crate::schema::access::{BotAccessLevel, BotGrantListItem};
@@ -234,7 +234,7 @@ pub trait TurnHistory: Send + Sync {
 
     async fn read_progress(&self, origin_event_id: Uuid) -> Result<TurnActivity>;
 
-    async fn list_expert_tasks(&self, origin_event_id: Uuid) -> Result<Vec<ExpertTask>>;
+    async fn list_team_tasks(&self, origin_event_id: Uuid) -> Result<Vec<TeamTask>>;
 
     async fn find_last_turn(
         &self,

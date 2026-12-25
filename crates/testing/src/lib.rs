@@ -111,6 +111,7 @@ pub fn bot(name: &str) -> Bot {
         config: serde_json::from_value(json!({})).unwrap(),
         avatar: tanuki::avatars::default_for(name).into(),
         builtin: false,
+        can_join_teams: true,
         created_at: utc_now(),
         updated_at: utc_now(),
     }

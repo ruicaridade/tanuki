@@ -16,13 +16,14 @@ pub struct TaskBatch {
     pub conversation_key: String,
     pub participants: Json<Vec<Option<Uuid>>>,
     pub round: i32,
+    pub team_id: Option<Uuid>,
 }
 
 pub struct BotTask {
     pub id: Uuid,
     pub batch_id: Uuid,
     pub position: i32,
-    pub expert_id: Option<Uuid>,
+    pub assignee_id: Option<Uuid>,
     pub text: String,
     pub status: TaskStatus,
     pub result: Option<String>,
@@ -32,7 +33,7 @@ pub struct BotTask {
 
 pub struct TaskCreate {
     pub id: Uuid,
-    pub expert_id: Option<Uuid>,
+    pub assignee_id: Option<Uuid>,
     pub text: String,
     pub checks: Option<Uuid>,
     pub unchecked_reason: Option<String>,
@@ -47,15 +48,16 @@ pub struct TaskOutcome<'a> {
 pub async fn create_batch(db: &Db, batch: &TaskBatch) -> Result {
     let query = query!(
         "INSERT INTO bot_task_batches
-            (id, bot_id, request_id, origin_event_id, conversation_key, participants, round)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            (id, bot_id, request_id, origin_event_id, conversation_key, participants, round, team_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)",
         batch.id,
         batch.bot_id,
         batch.request_id,
         batch.origin_event_id,
         batch.conversation_key,
         &batch.participants as _,
-        batch.round
+        batch.round,
+        batch.team_id
     );
     query.execute(db).await?;
     Ok(())
@@ -63,18 +65,18 @@ pub async fn create_batch(db: &Db, batch: &TaskBatch) -> Result {
 
 pub async fn create_tasks(db: &Db, batch_id: Uuid, tasks: &[TaskCreate]) -> Result {
     let ids: Vec<_> = tasks.iter().map(|task| task.id).collect();
-    let expert_ids: Vec<_> = tasks.iter().map(|task| task.expert_id).collect();
+    let assignee_ids: Vec<_> = tasks.iter().map(|task| task.assignee_id).collect();
     let texts: Vec<_> = tasks.iter().map(|task| task.text.clone()).collect();
     let checks: Vec<_> = tasks.iter().map(|task| task.checks).collect();
     let reasons: Vec<_> = tasks.iter().map(|task| task.unchecked_reason.clone()).collect();
     let query = query!(
-        "INSERT INTO bot_tasks (id, batch_id, position, expert_id, text, checks, unchecked_reason, status)
-        SELECT task.id, $1, task.position, task.expert_id, task.text, task.checks, task.unchecked_reason, $7
+        "INSERT INTO bot_tasks (id, batch_id, position, assignee_id, text, checks, unchecked_reason, status)
+        SELECT task.id, $1, task.position, task.assignee_id, task.text, task.checks, task.unchecked_reason, $7
         FROM unnest($2::uuid[], $3::uuid[], $4::text[], $5::uuid[], $6::text[]) WITH ORDINALITY
-            AS task (id, expert_id, text, checks, unchecked_reason, position)",
+            AS task (id, assignee_id, text, checks, unchecked_reason, position)",
         batch_id,
         &ids,
-        &expert_ids as &[Option<Uuid>],
+        &assignee_ids as &[Option<Uuid>],
         &texts,
         &checks as &[Option<Uuid>],
         &reasons as &[Option<String>],
@@ -87,7 +89,7 @@ pub async fn create_tasks(db: &Db, batch_id: Uuid, tasks: &[TaskCreate]) -> Resu
 pub async fn find_task(db: &Db, task_id: Uuid) -> Result<Option<BotTask>> {
     let query = query_as!(
         BotTask,
-        r#"SELECT id, batch_id, position, expert_id, text, status AS "status: _", result, checks,
+        r#"SELECT id, batch_id, position, assignee_id, text, status AS "status: _", result, checks,
             unchecked_reason
         FROM bot_tasks WHERE id = $1"#,
         task_id
@@ -99,7 +101,7 @@ pub async fn find_batch(db: &Db, batch_id: Uuid) -> Result<Option<TaskBatch>> {
     let query = query_as!(
         TaskBatch,
         r#"SELECT id, bot_id, request_id, origin_event_id, conversation_key,
-            participants AS "participants: _", round
+            participants AS "participants: _", round, team_id
         FROM bot_task_batches WHERE id = $1"#,
         batch_id
     );
@@ -110,7 +112,7 @@ pub async fn find_task_batch(db: &Db, task_id: Uuid) -> Result<Option<TaskBatch>
     let query = query_as!(
         TaskBatch,
         r#"SELECT batch.id, batch.bot_id, batch.request_id, batch.origin_event_id, batch.conversation_key,
-            batch.participants AS "participants: _", batch.round
+            batch.participants AS "participants: _", batch.round, batch.team_id
         FROM bot_task_batches AS batch JOIN bot_tasks ON bot_tasks.batch_id = batch.id
         WHERE bot_tasks.id = $1"#,
         task_id
@@ -122,7 +124,7 @@ pub async fn list_open_batches(db: &Db, bot_id: Uuid, conversation_key: &str) ->
     let query = query_as!(
         TaskBatch,
         r#"SELECT id, bot_id, request_id, origin_event_id, conversation_key,
-            participants AS "participants: _", round
+            participants AS "participants: _", round, team_id
         FROM bot_task_batches
         WHERE bot_id = $1 AND conversation_key = $2 AND finished_at IS NULL ORDER BY id"#,
         bot_id,
@@ -135,7 +137,7 @@ pub async fn list_settled_batches(db: &Db, bot_id: Uuid) -> Result<Vec<TaskBatch
     let query = query_as!(
         TaskBatch,
         r#"SELECT id, bot_id, request_id, origin_event_id, conversation_key,
-            participants AS "participants: _", round
+            participants AS "participants: _", round, team_id
         FROM bot_task_batches AS batch
         WHERE bot_id = $1 AND finished_at IS NULL AND NOT EXISTS (
             SELECT 1 FROM bot_tasks WHERE batch_id = batch.id AND status IN ('QUEUED', 'RUNNING')
@@ -190,7 +192,7 @@ pub async fn update_finished_batch(db: &Db, batch_id: Uuid, follow_up_id: Option
 pub async fn list_tasks(db: &Db, batch_id: Uuid) -> Result<Vec<BotTask>> {
     let query = query_as!(
         BotTask,
-        r#"SELECT id, batch_id, position, expert_id, text, status AS "status: _", result, checks,
+        r#"SELECT id, batch_id, position, assignee_id, text, status AS "status: _", result, checks,
             unchecked_reason
         FROM bot_tasks WHERE batch_id = $1 ORDER BY position"#,
         batch_id
@@ -201,7 +203,7 @@ pub async fn list_tasks(db: &Db, batch_id: Uuid) -> Result<Vec<BotTask>> {
 pub async fn list_queued_tasks(db: &Db, bot_id: Uuid, limit: i64) -> Result<Vec<BotTask>> {
     let query = query_as!(
         BotTask,
-        r#"SELECT bot_tasks.id, batch_id, position, expert_id, text, status AS "status: _", result, checks,
+        r#"SELECT bot_tasks.id, batch_id, position, assignee_id, text, status AS "status: _", result, checks,
             unchecked_reason
         FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id
         WHERE batch.bot_id = $1 AND batch.finished_at IS NULL AND status = 'QUEUED' AND (

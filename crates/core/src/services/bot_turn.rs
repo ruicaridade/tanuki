@@ -25,11 +25,12 @@ use crate::prompts::PROMPTS;
 use crate::queries::session as sessions;
 use crate::queries::session::SessionContext;
 use crate::services::bot_skill::BotSkillService;
-use crate::services::expert::ExpertService;
+use crate::services::team::TeamService;
 use crate::tools::TurnTools;
 use crate::turns;
 
-const START_TASKS: &str = "start_tasks";
+const DELEGATE_TASKS: &str = "delegate_tasks";
+const OPEN_TEAM: &str = "open_team";
 const HUMANIZER: &str = "humanizer";
 const ISOLATED_REQUESTS: NonZeroU32 = NonZeroU32::MIN;
 
@@ -71,7 +72,7 @@ pub struct BotTurnService {
     tools: Dep<TurnTools>,
     connections: Dep<dyn ConnectionResolver>,
     skills: Dep<BotSkillService>,
-    experts: Dep<ExpertService>,
+    teams: Dep<TeamService>,
 }
 
 impl BotTurnService {
@@ -101,8 +102,8 @@ impl BotTurnService {
             self.tools.open(context.clone(), connected, request.limit.clone()).await?;
 
         let answered = async {
-            if toolbox.find(START_TASKS).is_some() {
-                opened.instructions.extend(self.experts.introduce(context).await?);
+            if toolbox.find(DELEGATE_TASKS).is_some() && toolbox.find(OPEN_TEAM).is_some() {
+                opened.instructions.extend(self.teams.introduce(context).await?);
             }
 
             let turn = HarnessTurn {
@@ -113,7 +114,7 @@ impl BotTurnService {
                     context.participants.clone(),
                 )),
                 live: context.origin_plugin.is_none()
-                    && (context.replies() || matches!(request.limit, Some(ToolLimit::Expert))),
+                    && (context.replies() || matches!(request.limit, Some(ToolLimit::Teammate))),
                 state: session.map(|session| session.payload).unwrap_or_default(),
                 skills: [&self.context.skills.shared, &opened.skills]
                     .into_iter()

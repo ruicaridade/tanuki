@@ -7,7 +7,7 @@ use tokio::time::{Instant, sleep};
 
 use crate::errors::TokenError;
 use crate::schema::{
-    AgentApproval, AgentDecision, AgentExpert, AgentMessage, AgentReply, ReachableBot, ReachableBots,
+    AgentApproval, AgentDecision, AgentMessage, AgentReply, AgentTeamTask, ReachableBot, ReachableBots,
     ReplyQuery, StopRequest,
 };
 use crate::tokens::AgentIdentity;
@@ -107,16 +107,16 @@ impl Messenger {
         let found = self.conversation.read_message(&bot, reply.message_id, &identity.user).await?;
         let answering = found.answered_by.unwrap_or(found.message_id);
         let entries = self.history.read_progress(answering).await?.entries;
-        let mut experts = self.history.list_expert_tasks(answering).await?;
+        let mut team_tasks = self.history.list_team_tasks(answering).await?;
 
-        if !experts.is_empty() {
+        if !team_tasks.is_empty() {
             let reachable = self.list_bots(&identity.user).await?.bots;
-            experts.retain(|expert| reachable.iter().any(|bot| bot.name == expert.bot));
+            team_tasks.retain(|task| reachable.iter().any(|bot| bot.name == task.bot));
         }
 
         Ok(AgentReply {
             progress: Some(entries).filter(|entries| !entries.is_empty()),
-            experts: experts.into_iter().map(AgentExpert::from).collect(),
+            team_tasks: team_tasks.into_iter().map(AgentTeamTask::from).collect(),
             ..reply
         })
     }
@@ -146,6 +146,6 @@ fn describe(bot: &Bot, message: BotMessageDetail) -> AgentReply {
         approval_page: None,
         approvals: Vec::new(),
         progress: None,
-        experts: Vec::new(),
+        team_tasks: Vec::new(),
     }
 }

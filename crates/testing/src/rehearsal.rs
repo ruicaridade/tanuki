@@ -139,6 +139,7 @@ impl Rehearsal {
             tools: Vec::new(),
             config: BotConfig::default(),
             avatar: None,
+            can_join_teams: true,
         };
 
         let bot = scope.get::<dyn Bots>().await.unwrap().create(draft, owner.id).await.unwrap();

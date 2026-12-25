@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO team_members (team_id, bot_id, role)\n        SELECT $1, member.bot_id, member.role FROM unnest($2::uuid[], $3::text[]) AS member (bot_id, role)\n        ON CONFLICT (team_id, bot_id) DO UPDATE SET role = excluded.role",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5ea994113f9b75d4195a58ed7f39d3af3ea0fba6e7d3829a50354b835b925d05"
+}

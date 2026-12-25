@@ -71,7 +71,8 @@ impl TurnToolServer {
             let reason = "Invalid call ID";
             return Ok(McpResponse::failure(request.id.clone(), INVALID_PARAMETERS, reason));
         };
-        let result = ToolRun { tool, server: self, call_id }.perform(call.arguments).await?;
+        let result =
+            ToolRun { tool, name: &call.name, server: self, call_id }.perform(call.arguments).await?;
 
         Ok(McpResponse::success(request.id.clone(), result)?)
     }

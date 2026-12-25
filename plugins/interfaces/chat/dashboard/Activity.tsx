@@ -13,6 +13,8 @@ const labels: Record<string, string> = {
   todo_write: 'Update its plan',
   subagent: 'Ask a helper',
   start_tasks: 'Hand out tasks',
+  delegate_tasks: 'Hand out tasks',
+  open_team: 'Look up a team',
   stop_tasks: 'Stop its tasks',
   list_tasks: 'Check its tasks',
   tasks: 'Work on tasks',

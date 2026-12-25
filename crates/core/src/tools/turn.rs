@@ -69,7 +69,7 @@ impl TurnTools {
         opened: &mut OpenedPlugins,
         mut connected: HashMap<String, UnsealedConnection>,
     ) -> Result {
-        toolbox.add_core(tools::core(&self.scope).await?)?;
+        toolbox.add_core(tools::core(&self.scope, &toolbox.context().bot).await?)?;
 
         for plugin in self.context.registry.plugins() {
             let connection = connected.remove(plugin.name());

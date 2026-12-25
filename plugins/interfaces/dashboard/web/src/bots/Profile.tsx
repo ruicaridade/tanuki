@@ -10,6 +10,7 @@ import { SelectField } from '@/ui/SelectField'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
+import { Switch } from '@/components/ui/switch'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useState } from 'react'
 import { Check, Trash2 } from 'lucide-react'
@@ -45,6 +46,7 @@ export type ProfileDraft = {
   thinking?: string
   isolation?: Isolation
   tools?: string[]
+  can_join_teams?: boolean
 }
 type Props = {
   workspace: Workspace
@@ -259,6 +261,29 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
             </div>
           </div>
         </section>
+        {!bot?.builtin && (
+          <section className={cn(profileSection, 'border-t pt-6')}>
+            <div>
+              <h3 className="font-semibold">Teams</h3>
+              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                Bots on a team can get work from its leader.
+              </p>
+            </div>
+            <Label className="flex items-start gap-3">
+              <Switch
+                checked={draft?.can_join_teams ?? bot?.can_join_teams ?? true}
+                onCheckedChange={(checked) => update({ can_join_teams: checked })}
+              />
+              <span className="grid gap-1">
+                Can join and lead teams
+                <span className="font-normal leading-relaxed text-muted-foreground">
+                  Anyone who can use this bot can add it to a team they manage. Take it off its teams
+                  before you turn this off.
+                </span>
+              </span>
+            </Label>
+          </section>
+        )}
         {(runtime ||
           bot?.config.isolation?.harness === 'isolated' ||
           !!draft?.isolation ||

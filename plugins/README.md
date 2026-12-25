@@ -280,6 +280,7 @@ The plugin that asks checks `registry.handled(WorkflowReviewRequested::NAME)` wh
 - Take the role `WorkflowDestination` to let a workflow deliver its result to your service, or `IntegrationAction` when the bot's own connection makes the delivery.
 - Workflows and Schedules emit `WorkflowReviewRequested` and `TimerReviewRequested` before something a bot wrote goes live. A plugin that lists them in `handles` and hooks them becomes the reviewer, and drafts then wait for it. [Maintenance](automation/maintenance/README.md) is the bundled one.
 - When a hook moves to another plugin, list the old owner in `previous_names` so queued work still finds it.
+- When you rename a tool, keep its old name in `previous_name = "..."` so a turn that is running or waiting for approval during the upgrade can still call it. Rename the tool in saved permissions with a migration.
 
 ## Using the workspace
 
@@ -295,7 +296,7 @@ Tanuki's own tools, such as the ones `geppetto` builds bots with, are listed und
 
 ### Marking a tool that only reads
 
-Add `read_only` to a tool that changes nothing, in Tanuki or outside, on its method or for all tools of a `#[tools]` block. For an upstream tool call `ToolPermission::read_only()`, and in `TANUKI_MCP_SERVERS` set `"read_only": true`. The [parallel tasks](../crates/core/README.md#parallel-tasks) that a bot hands to copies of itself can use only these tools unless its owner lets copies change things. `external_write = false` says less: such a tool may still change rows in Tanuki.
+Add `read_only` to a tool that changes nothing, in Tanuki or outside, on its method or for all tools of a `#[tools]` block. For an upstream tool call `ToolPermission::read_only()`, and in `TANUKI_MCP_SERVERS` set `"read_only": true`. The [tasks](../crates/core/README.md#delegated-work) that a bot hands to copies of itself can use only these tools unless its owner lets copies change things. `external_write = false` says less: such a tool may still change rows in Tanuki.
 
 ### Confirming a tool
 

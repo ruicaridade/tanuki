@@ -160,7 +160,7 @@ pub async fn list_workflow_bots(db: &Db, bot_ids: &[Uuid]) -> Result<Vec<Bot>> {
         Bot,
         r#"SELECT id, name, display_name, description, soul, model_id,
                 tools AS "tools: _", config AS "config: _", avatar AS "avatar: _",
-                builtin, created_at, updated_at
+                builtin, can_join_teams, created_at, updated_at
         FROM bots WHERE id = ANY($1)"#,
         bot_ids
     );

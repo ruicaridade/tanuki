@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use uuid::Uuid;
 
-use crate::client::{ExpertTask, TaskStatus};
+use crate::client::{TaskStatus, TeamTask};
 use crate::editor::Editor;
 use crate::errors::{AdapterError, Result};
 use crate::narration::Narration;
@@ -41,8 +41,8 @@ impl Team {
         self.states.contains_key(bot).then(|| self.child(bot))
     }
 
-    pub fn follow(&mut self, tasks: Vec<ExpertTask>) -> Result<()> {
-        let mut bots = BTreeMap::<String, Vec<ExpertTask>>::new();
+    pub fn follow(&mut self, tasks: Vec<TeamTask>) -> Result<()> {
+        let mut bots = BTreeMap::<String, Vec<TeamTask>>::new();
 
         for task in tasks {
             bots.entry(task.bot.clone()).or_default().push(task);
@@ -68,7 +68,7 @@ impl Team {
         Ok(())
     }
 
-    fn follow_bot(&mut self, bot: &str, tasks: Vec<ExpertTask>) -> Result<()> {
+    fn follow_bot(&mut self, bot: &str, tasks: Vec<TeamTask>) -> Result<()> {
         if !self.states.contains_key(bot)
             && let Some(task) = tasks.first()
         {
@@ -77,7 +77,7 @@ impl Team {
 
         let state = state_of(&tasks);
         let is_working = matches!(state, Some(State::Running | State::RequiresAction));
-        let is_new = |task: &ExpertTask| {
+        let is_new = |task: &TeamTask| {
             !matches!(task.status, TaskStatus::Queued | TaskStatus::Skipped)
                 && !self.narrations.contains_key(&task.task_id)
         };
@@ -98,7 +98,7 @@ impl Team {
         }
     }
 
-    fn follow_task(&mut self, bot: &str, task: ExpertTask) -> Result<()> {
+    fn follow_task(&mut self, bot: &str, task: TeamTask) -> Result<()> {
         let waiting = matches!(task.status, TaskStatus::Queued | TaskStatus::Skipped);
 
         if waiting || self.finished.contains(&task.task_id) {
@@ -125,7 +125,7 @@ impl Team {
         Ok(())
     }
 
-    fn announce(&mut self, bot: &str, task: &ExpertTask) -> Result<()> {
+    fn announce(&mut self, bot: &str, task: &TeamTask) -> Result<()> {
         let announcement = Update::Subagent {
             session_id: self.child(bot),
             title: Some(task.bot_display_name.clone()),
@@ -136,7 +136,7 @@ impl Team {
         self.editor.update(&self.parent, announcement)
     }
 
-    fn brief(&mut self, bot: &str, task: &ExpertTask) -> Result<()> {
+    fn brief(&mut self, bot: &str, task: &TeamTask) -> Result<()> {
         let child = self.child(bot);
         let message = Update::SessionMessage {
             message_id: task.task_id,
@@ -170,8 +170,8 @@ impl Team {
     }
 }
 
-fn state_of(tasks: &[ExpertTask]) -> Option<State> {
-    let running = |task: &&ExpertTask| task.status == TaskStatus::Running;
+fn state_of(tasks: &[TeamTask]) -> Option<State> {
+    let running = |task: &&TeamTask| task.status == TaskStatus::Running;
 
     if tasks.iter().filter(running).any(|task| task.awaiting_approval) {
         return Some(State::RequiresAction);

@@ -74,11 +74,11 @@ Core closes a connection that takes over 100 seconds to send a request's headers
 
 An owner's own limits always win over the defaults. A model without a known price counts towards the request limit, and stops the bot only when its owner set a limit in dollars. Workers that don't report each model request aren't covered by the defaults.
 
-### Parallel tasks
+### Delegated work
 
-A bot can split a large job with its `start_tasks` tool. Each task is a turn of the same bot in a fresh session, so it waits for a worker, survives a restart and counts towards the bot's limits like any other turn. The bot's own turn ends once the tasks have started. When all tasks of one call have ended, Core starts another turn in the same conversation with the results, and that turn's reply answers the person. A bot can make several calls, and each reports on its own. `list_tasks` shows it what is still running.
+A bot can split a large job with its `delegate_tasks` tool, which hands tasks to copies of itself or to the members of [a team it leads](#teams). Without a team, each task is a turn of the same bot in a fresh session, so it waits for a worker, survives a restart and counts towards the bot's limits like any other turn. The bot's own turn ends once the tasks have started. When all tasks of one call have ended, Core starts another turn in the same conversation with the results, and that turn's reply answers the person. A bot can make several calls, and each reports on its own. `list_tasks` shows it what is still running.
 
-An owner sets the limits on the bot's Permissions tab, or through `PUT /bots/{name}/controls/tasks`:
+An owner of the bot that hands out the work sets its limits under **Delegated work** on the bot's Permissions tab, or through `PUT /bots/{name}/controls/tasks`:
 
 | Field | Default | Meaning |
 | --- | --- | --- |
@@ -88,7 +88,7 @@ An owner sets the limits on the bot's Permissions tab, or through `PUT /bots/{na
 | `allow_changes` | `false` | Whether copies of the bot can use tools that change something. |
 | `require_checks` | `false` | Whether every task needs a check. Otherwise the bot can skip one when it gives a reason. |
 
-Unless changes are allowed, a copy gets only the allowed plugin tools marked `read_only`. It never gets Core's own tools, so it can't start tasks, and it can't use the `subagent` tool. Its shell and file tools work in its own workspace. A bot can go through 10 rounds of tasks and results for one request, and the limits count all of them together. It can do so only where its reply is posted, so workflow steps and schedules can't. Deny `start_tasks` in the bot's permissions to turn this off, or set it to ask for approval.
+Unless changes are allowed, a copy gets only the allowed plugin tools marked `read_only`. It never gets Core's own tools, so it can't start tasks, and it can't use the `subagent` tool. Its shell and file tools work in its own workspace. A bot can go through 10 rounds of tasks and results for one request, and the limits count all of them together. It can do so only where its reply is posted, so workflow steps and schedules can't. Deny `delegate_tasks` in the bot's permissions to turn this off, or set it to ask for approval.
 
 Stopping a message stops its tasks too. In a chat app, ask the bot to stop them.
 
@@ -100,18 +100,31 @@ A check starts once its task has completed. It gets the task, what was expected 
 
 Checks count towards all the limits above. When the budget runs out or a check fails to finish, the result is reported as not checked. A task that didn't complete isn't checked.
 
-### Hand work to other bots
+### Teams
 
-A task can name another bot, so one bot can coordinate a team of experts. An owner chooses which bots on the Permissions tab, or through `PUT /bots/{name}/experts` with `{"bots": ["backend"]}`. They can choose any bot they have access to. The bot's instructions list the chosen bots with their descriptions, so write descriptions that say what each one is for.
+A team lets one bot, its leader, hand work to others. The leader's instructions list only the name and purpose of each team it leads. It picks one, calls `open_team` to see what each member is and does there, and names the team in `delegate_tasks`. Each task's `bot`, and the bot that checks it, must then be a member. The leader is an ordinary bot, so what makes it good at this is its soul and its model.
 
-Such a task differs from one that a copy of the bot does:
+A team has a name, a purpose, a leader and up to 50 members, each with a role that says what it does on this team. The leader is a member too, and can lead up to 20 teams. Manage teams on the dashboard's Teams page, by asking `geppetto`, which has a person confirm each change, or through the API:
 
-- **Its own bot.** The expert works with its own soul, model, memory, skills, connections and permissions, and its own spending limits apply as well as the task limits above.
-- **A conversation that lasts.** Each pair of conversation and expert has one session, whose key starts with the key of the conversation that asked. A later task from there continues it. The expert sees the tasks it was given, not the conversation they came from.
-- **Questions and results go to the bot that asked.** An expert that needs a decision ends its reply with a question. The bot that asked answers it in a new task, or asks the person.
-- **Approvals go to the person.** They show the expert's name in the chat or editor where the work was asked for, or as a notice in a chat app. The rules on who may approve are the expert's own.
+| Route | Does |
+| --- | --- |
+| `GET /teams` | Lists the teams whose leader you can use, or that a bot you can edit is on. `hidden_members` counts the members you have no access to. |
+| `POST /teams` | Creates a team from `name`, `purpose`, `leader` and `members`, a list such as `[{"bot": "backend", "role": "Changes the API"}]`. |
+| `PATCH /teams/{name}` | Changes what you send. `members` adds bots or changes their roles, and `remove` lists the bots to take off the team. |
+| `DELETE /teams/{name}` | Deletes the team and keeps its bots. |
 
-Handing over work never gives anyone more access. Everyone who took part in the request needs access to the expert, or it isn't offered. Core checks this when the task is handed over, when it starts and again at every tool call, so someone with `use` access can't have the expert change its own skills or profile, and work stops being possible once access is taken away. An expert can't hand work on to others.
+Managing a team takes edit access to its leader, because the purpose and roles end up in what the leader reads, and use access to each bot that you add. Someone who can edit a member can always take it off the team. To keep a bot off teams altogether, turn off **Can join and lead teams** in its profile, or send `can_join_teams`. It has to leave its teams first. Built-in bots can't join any. A bot that leads a team can't be deleted until the team has another leader or is gone.
+
+The leader starts the work, so its limits for [delegated work](#delegated-work) apply. Changing a team never raises them.
+
+A task for a teammate differs from one that a copy of the bot does:
+
+- **Its own bot.** The teammate works with its own soul, model, memory, skills, connections and permissions, and its own spending limits apply as well as the leader's.
+- **A conversation that lasts.** Each pair of conversation and teammate has one session, whose key starts with the key of the conversation that asked. A later task from there continues it. The teammate sees the tasks it was given, not the conversation they came from.
+- **Questions and results go to the leader.** A teammate that needs a decision ends its reply with a question. The leader answers it in a new task, or asks the person.
+- **Approvals go to the person.** They show the teammate's name in the chat or editor where the work was asked for, or as a notice in a chat app. The rules on who may approve are the teammate's own.
+
+Being on a team never gives anyone more access. Everyone who took part in the request needs access to the teammate, or the leader doesn't see it. Core checks this when the task is handed over, when it starts and again at every tool call, so someone with `use` access can't have the teammate change its own skills or profile, and work stops being possible once access is taken away. A teammate can't hand work on to others.
 
 ### Retention
 

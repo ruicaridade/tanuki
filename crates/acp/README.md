@@ -19,7 +19,7 @@ In T3 Code, open **Settings → Providers → Add provider → Show more → Loc
 
 ## Subagents
 
-When your bot [hands work to other bots](../core/README.md#hand-work-to-other-bots), each of them shows up as a subagent of the thread, in apps that speak version 2 of the protocol. Open one to see what it was asked, what it writes and the tools it uses. Work it gets later in the same thread goes to the same subagent. You can't write to a subagent or stop it alone: talk to your bot, or stop the thread.
+When your bot [hands work to a team](../core/README.md#teams), each of them shows up as a subagent of the thread, in apps that speak version 2 of the protocol. Open one to see what it was asked, what it writes and the tools it uses. Work it gets later in the same thread goes to the same subagent. You can't write to a subagent or stop it alone: talk to your bot, or stop the thread.
 
 Apps on version 1 show a line for each bot in the thread instead. Copies that a bot makes of itself count as part of its own work in both.
 
