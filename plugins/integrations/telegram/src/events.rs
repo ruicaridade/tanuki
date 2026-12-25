@@ -13,6 +13,24 @@ pub struct Place {
     pub topic_id: Option<i64>,
 }
 
+impl Place {
+    pub fn read(bot_id: Uuid, target: &str) -> Option<Self> {
+        let (chat_id, topic_id) = match target.split_once('/') {
+            Some((chat_id, topic_id)) => (chat_id, Some(topic_id.parse().ok()?)),
+            None => (target, None),
+        };
+
+        Some(Self { bot_id, chat_id: chat_id.parse().ok()?, topic_id })
+    }
+
+    pub fn target(&self) -> String {
+        match self.topic_id {
+            Some(topic_id) => format!("{}/{topic_id}", self.chat_id),
+            None => self.chat_id.to_string(),
+        }
+    }
+}
+
 macro_rules! happens_in_a_place {
     ($($event:ty),+ $(,)?) => {
         $(

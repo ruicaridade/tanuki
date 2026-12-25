@@ -8,10 +8,12 @@ use tanuki::checkpoints::Journal;
 use tanuki::context::Context;
 use tanuki::db::Db;
 use tanuki::error::Failure;
+use tanuki::event::On;
+use tanuki::events::{BotMessageRequested, MessageDestination};
 use tanuki::memory::PUBLIC_MEMORY_ACTOR;
-use tanuki::models::Bot;
 use tanuki::plugin::CatalogEntry;
-use tanuki::protocol::TurnUsage;
+use tanuki::protocol::{HarnessMessage, HarnessResult, MessagePart, MessageRole, TurnUsage};
+use tanuki::schema::channel::address;
 use tanuki::schema::turn::{TurnInput, TurnReply};
 use tanuki::scope::{Dep, Service};
 use tanuki::services::ConnectionResolver;
@@ -24,16 +26,23 @@ use crate::policy::TurnControl;
 use crate::prompts::PROMPTS;
 use crate::queries::session as sessions;
 use crate::queries::session::SessionContext;
+use crate::queries::task as tasks;
 use crate::services::bot_skill::BotSkillService;
+use crate::services::message::{MessageService, SEND_MESSAGE};
 use crate::services::task::TaskService;
 use crate::services::team::TeamService;
 use crate::tools::TurnTools;
 use crate::turns;
+use crate::turns::Addressed;
 
 const DELEGATE_TASKS: &str = "delegate_tasks";
 const OPEN_TEAM: &str = "open_team";
 const ASK_TEAMMATE: &str = "ask_teammate";
 const HUMANIZER: &str = "humanizer";
+const UNSENT: &str = "unsent";
+const NUDGE: &str = "This is from Tanuki, not from a person. You ended your turn without sending a message, so \
+    nobody has seen anything from you. What you wrote is private. If someone is waiting for an answer, send it \
+    now with send_message. If you meant to stay quiet, end your turn.";
 const ISOLATED_REQUESTS: NonZeroU32 = NonZeroU32::MIN;
 
 #[derive(Debug, thiserror::Error, Failure)]
@@ -65,6 +74,7 @@ pub struct TurnRequest {
     pub limit: Option<ToolLimit>,
     pub journal: Arc<Journal>,
     pub control: Arc<TurnControl>,
+    pub addressed: Addressed,
 }
 
 #[derive(Service)]
@@ -76,6 +86,7 @@ pub struct BotTurnService {
     skills: Dep<BotSkillService>,
     teams: Dep<TeamService>,
     tasks: Dep<TaskService>,
+    messages: Dep<MessageService>,
 }
 
 impl BotTurnService {
@@ -92,7 +103,7 @@ impl BotTurnService {
         };
 
         let result = turns::dispatch(&turn).await?;
-        Ok(TurnReply::parse(&result.output, result.usage))
+        Ok(TurnReply::returned(result.output, result.usage))
     }
 
     pub async fn take_turn(&self, request: TurnRequest, steer: Steer) -> Result<TurnReply> {
@@ -104,6 +115,8 @@ impl BotTurnService {
         let (toolbox, mut opened) =
             self.tools.open(context.clone(), connected, request.limit.clone()).await?;
 
+        let sends_messages = toolbox.find(SEND_MESSAGE).is_some();
+
         let answered = async {
             if toolbox.find(DELEGATE_TASKS).is_some() && toolbox.find(OPEN_TEAM).is_some() {
                 opened.instructions.extend(self.teams.introduce(context).await?);
@@ -114,7 +127,7 @@ impl BotTurnService {
             }
 
             let turn = HarnessTurn {
-                instructions: self.instruct(&context.bot, &request.input, &opened.instructions)?,
+                instructions: self.instruct(&request, &opened.instructions, sends_messages)?,
                 steer: Some(turns::checkpointed(
                     steer,
                     request.journal.clone(),
@@ -130,20 +143,62 @@ impl BotTurnService {
                     .chain(library)
                     .collect(),
                 prepare: opened.prepare.clone(),
+                sends_messages,
                 ..self.prepare(&request, model, toolbox)
             };
 
             self.db.commit().await?;
-            let result = turns::dispatch(&turn).await?;
-            self.save_session(&turn, result.state).await?;
-            opened.finish(result.messages.into()).await?;
+            let mut result = turns::dispatch(&turn).await?;
 
-            Ok(TurnReply::parse(&result.output, result.usage))
+            if sends_messages && self.left_unanswered(&request).await? {
+                let again = turn.continued(NUDGE, std::mem::take(&mut result.state));
+                result = followed(result, turns::dispatch(&again).await?);
+            }
+
+            self.save_session(&turn, std::mem::take(&mut result.state)).await?;
+
+            if !sends_messages {
+                opened.finish(result.messages.into()).await?;
+                return Ok(TurnReply::returned(result.output, result.usage));
+            }
+
+            let sent = self.messages.list_sent(request.journal.request_id()).await?;
+            opened.finish(remembered(result.messages, &sent).into()).await?;
+
+            let answers = context.replies();
+            let said: Vec<_> = sent
+                .iter()
+                .filter(|message| !answers || message.answered().is_some())
+                .map(|message| message.text.as_str())
+                .collect();
+            Ok(TurnReply::sent(&said, result.usage))
         };
 
         let answered = answered.await;
         opened.release().await;
         answered
+    }
+
+    async fn left_unanswered(&self, request: &TurnRequest) -> Result<bool> {
+        let journal = &request.journal;
+
+        if journal.replay(UNSENT).is_some() {
+            return Ok(true);
+        }
+
+        if !request.addressed.holds() || !request.context.replies() {
+            return Ok(false);
+        }
+
+        let sent = self.messages.list_sent(journal.request_id()).await?;
+        let settled = sent.iter().any(|message| message.ends_turn || message.answered().is_some());
+
+        if settled || tasks::exists_request_batch(&self.db, journal.request_id()).await? {
+            return Ok(false);
+        }
+
+        journal.save(&journal.next_step(UNSENT)?, UNSENT).await?;
+        Ok(true)
     }
 
     fn prepare(&self, request: &TurnRequest, model: CatalogEntry, toolbox: Toolbox) -> HarnessTurn {
@@ -166,6 +221,7 @@ impl BotTurnService {
             request_limit: settings.turn_request_limit,
             isolated: false,
             live: false,
+            sends_messages: false,
             output: None,
             steer: None,
             state: Value::Null,
@@ -175,7 +231,8 @@ impl BotTurnService {
         }
     }
 
-    fn instruct(&self, bot: &Bot, input: &TurnInput, sections: &[String]) -> Result<String> {
+    fn instruct(&self, request: &TurnRequest, sections: &[String], replies: bool) -> Result<String> {
+        let bot = &request.context.bot;
         let humanizer = self.context.skills.names.contains(HUMANIZER).then_some(HUMANIZER);
 
         PROMPTS.render(
@@ -187,9 +244,10 @@ impl BotTurnService {
                     "description": bot.description,
                     "soul": bot.soul,
                 },
-                "context": input.context,
+                "context": request.input.context,
                 "humanizer": humanizer,
                 "plugins": sections,
+                "replies": replies,
             }),
         )
     }
@@ -236,5 +294,53 @@ impl BotTurnService {
             payload,
         };
         sessions::update_session(&self.db, &turn.context.session_id, &state).await
+    }
+}
+
+fn followed(first: HarnessResult, second: HarnessResult) -> HarnessResult {
+    let answered = second.messages.into_iter().filter_map(|mut message| {
+        message.parts.retain(|part| part.text != NUDGE);
+        (!message.parts.is_empty()).then_some(message)
+    });
+
+    HarnessResult {
+        usage: first.usage + second.usage,
+        messages: first.messages.into_iter().chain(answered).collect(),
+        output: second.output,
+        state: second.state,
+    }
+}
+
+fn remembered(messages: Vec<HarnessMessage>, sent: &[On<BotMessageRequested>]) -> Vec<HarnessMessage> {
+    let kept = messages.into_iter().map(|mut message| {
+        message.parts.retain(|part| part.tool.as_deref() != Some(SEND_MESSAGE));
+
+        if message.role == MessageRole::Response {
+            for part in message.parts.iter_mut().filter(|part| part.tool.is_none()) {
+                *part = MessagePart::tool(UNSENT, format!("[not sent] {}", part.text));
+            }
+        }
+
+        message
+    });
+
+    kept.chain(sent.iter().map(|message| said(message))).collect()
+}
+
+fn said(message: &BotMessageRequested) -> HarnessMessage {
+    let files = message.files.iter().map(|file| format!("[file: {}]", file.name));
+    let text = [message.text.clone()].into_iter().filter(|text| !text.is_empty()).chain(files);
+    let text = text.collect::<Vec<_>>().join("\n");
+
+    match &message.destination {
+        MessageDestination::Conversation(_) => HarnessMessage::text(MessageRole::Response, text),
+        MessageDestination::Channel { plugin, target } => {
+            let text = format!("[sent to {}] {text}", address(plugin, target));
+            HarnessMessage {
+                role: MessageRole::Response,
+                raw: Value::String(text.clone()),
+                parts: vec![MessagePart::tool(SEND_MESSAGE, text)],
+            }
+        }
     }
 }

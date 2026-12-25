@@ -23,8 +23,8 @@ const SHOWN_TEXT: usize = 300;
 const CUT: &str = "\n[The rest was cut]";
 const NO_ANSWER: &str = "It ended without an answer.";
 const OVER_BUDGET: &str = "It never started, because the tasks reached their spending limit.";
-const NEXT: &str = "The tasks are running. Tell the person in a sentence what you started, then end your \
-    turn. The results start your next turn in this conversation.";
+const NEXT: &str = "The tasks are running. Send the person a sentence about what you started, then \
+    end your turn. The results start your next turn in this conversation.";
 const ASKED: &str = "The question is on its way. Say in a sentence what you asked, then end your turn. Your \
     task stays open, and the answer starts your next turn here.";
 
@@ -35,7 +35,7 @@ text!(pub QuestionText(1..=4000, trim));
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum TaskError {
-    #[error("You can hand out tasks only in a conversation where your reply is posted")]
+    #[error("You can hand out tasks only in a conversation you're answering")]
     #[failure(status = CONFLICT, name = "TasksUnavailableError")]
     Unavailable,
     #[error(
@@ -401,8 +401,7 @@ impl TaskService {
     pub async fn limit(&self, bot: &Bot, request: &BotTurnRequested) -> Result<Option<ToolLimit>> {
         let db = self.events.db();
         let Some(task_id) = request.turn.task_id else {
-            let teammate = request.team_message_id.is_some() && request.turn.delivery == TurnDelivery::None;
-            return Ok(teammate.then_some(ToolLimit::Teammate));
+            return Ok(request.answers_in_thread().then_some(ToolLimit::Teammate));
         };
         let task = queries::find_task(db, task_id).await?;
 

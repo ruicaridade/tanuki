@@ -23,12 +23,12 @@ pub struct Messenger {
 
 #[async_trait]
 impl Replies<TelegramMessageReceived> for Messenger {
-    async fn post_reply(&self, turn: &On<BotTurnCompleted>, origin: &On<TelegramMessageReceived>) -> Result {
-        if turn.silent {
-            return Ok(());
-        }
-
-        self.post(origin.place(), origin.answered_message(), &turn.text).await
+    async fn post_message(
+        &self,
+        message: &On<BotMessageRequested>,
+        origin: &On<TelegramMessageReceived>,
+    ) -> Result {
+        self.post(origin.place(), origin.answered_message(), &message.text).await
     }
 
     async fn post_notice(

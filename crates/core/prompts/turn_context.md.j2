@@ -1,13 +1,15 @@
 {{ source_context }}
 
-{% if deliver_reply %}
-- Your reply is posted unless you return exactly {{ silent_reply }}. Use that when no reply is needed.
+{% if not speaks %}
+- Nothing you write here is posted. Your final text is the result, and Tanuki passes it on.
+{% elif abilities %}
+- You are answering a conversation{% if channel %} (its channel is {{ channel }}){% endif %}. A message here can {% if abilities.files %}carry up to {{ abilities.files.max_files }} files of at most {% if abilities.files.max_bytes >= 1000000 %}{{ abilities.files.max_bytes // 1000000 }} MB{% else %}{{ abilities.files.max_bytes }} bytes{% endif %} each{% else %}only be text, without files{% endif %}{% if abilities.max_characters %}, and its text can have {{ abilities.max_characters }} characters{% endif %}.
 {% else %}
-- Your reply won't be posted automatically. If the subscription requests delivery, use a tool to send it to the specified destination.
+- You aren't answering a conversation, so a message needs a channel.
 {% endif %}
 {% if instruction %}
 - Your subscription's instruction: {{ instruction }}
 {% endif %}
 {% if hops > 0 %}
-- This exchange between bots has used {{ hops }} of {{ hop_limit }} turns.{{ " This is your last reply in it: wrap up and ask nothing back." if hop_limit - hops == 1 else "" }}
+- This exchange between bots has used {{ hops }} of {{ hop_limit }} turns.{{ " This is your last turn in it: wrap up and ask nothing back." if hop_limit - hops == 1 else "" }}
 {% endif %}

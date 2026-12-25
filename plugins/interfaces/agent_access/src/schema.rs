@@ -91,7 +91,9 @@ pub struct AgentReply {
     pub approval_page: Option<String>,
     #[schemars(description = "What decide_approval can answer")]
     pub approvals: Vec<AgentApproval>,
-    #[schemars(description = "What the bot has said and done so far, when read_reply doesn't wait")]
+    #[schemars(
+        description = "The messages the bot has sent and the tools it has used so far, when read_reply doesn't wait"
+    )]
     pub progress: Option<Vec<ActivityEntry>>,
     #[schemars(description = "What the bots on its team are doing, when read_reply doesn't wait")]
     pub team_tasks: Vec<AgentTeamTask>,

@@ -164,7 +164,7 @@ impl Turn {
         self.origin_plugin.as_deref() == Some(plugin) && self.delivery == TurnDelivery::Origin
     }
 
-    fn spoken_by(&self, user_id: Option<Uuid>) -> Self {
+    pub fn spoken_by(&self, user_id: Option<Uuid>) -> Self {
         Self { initiator_user_id: user_id, ..self.clone() }
     }
 }
@@ -227,6 +227,10 @@ impl BotTurnRequested {
         format!("{}:{}", self.turn.bot_id, self.turn.conversation_key)
     }
 
+    pub fn answers_in_thread(&self) -> bool {
+        self.team_message_id.is_some() && self.turn.delivery == TurnDelivery::None
+    }
+
     pub fn continues(&self, running: &Self) -> bool {
         self.memory_actor_id == running.memory_actor_id
             && self.turn.origin_plugin == running.turn.origin_plugin
@@ -241,6 +245,7 @@ impl On<BotTurnRequested> {
             turn: self.turn.spoken_by(speaker),
             text: reply.text,
             silent: reply.silent,
+            delivered: reply.delivered,
             usage: Some(reply.usage),
         }
         .keyed(format!("{}:{}", BotTurnCompleted::NAME, self.id()))
@@ -282,7 +287,71 @@ pub struct BotTurnCompleted {
     pub text: String,
     pub silent: bool,
     #[serde(default)]
+    pub delivered: bool,
+    #[serde(default)]
     pub usage: Option<TurnUsage>,
+}
+
+#[schema]
+pub struct MessageFile {
+    pub id: Uuid,
+    pub name: String,
+    pub size: u64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum MessageDestination {
+    Conversation(Turn),
+    Channel { plugin: String, target: String },
+}
+
+impl MessageDestination {
+    pub fn answers(&self, plugin: &str) -> bool {
+        matches!(self, Self::Conversation(turn) if turn.answered_by(plugin))
+    }
+
+    pub fn is_channel_of(&self, name: &str) -> bool {
+        matches!(self, Self::Channel { plugin, .. } if plugin == name)
+    }
+
+    pub fn partition(&self, bot_id: Uuid) -> String {
+        match self {
+            Self::Conversation(turn) => format!("message:{bot_id}:{}", turn.conversation_key),
+            Self::Channel { plugin, target } => format!("message:{bot_id}:{plugin}:{target}"),
+        }
+    }
+}
+
+#[event("bot.message.requested", is(BotEvent), starts_workflows = false)]
+pub struct BotMessageRequested {
+    pub bot_id: Uuid,
+    pub destination: MessageDestination,
+    pub text: String,
+    #[serde(default)]
+    pub files: Vec<MessageFile>,
+    #[serde(default)]
+    pub speaker_user_id: Option<Uuid>,
+    #[serde(default)]
+    pub ends_turn: bool,
+}
+
+impl BotMessageRequested {
+    pub fn answered(&self) -> Option<&Turn> {
+        match &self.destination {
+            MessageDestination::Conversation(turn) => Some(turn),
+            MessageDestination::Channel { .. } => None,
+        }
+    }
+}
+
+#[event("bot.message.failed", is(BotEvent), trigger_fields(plugin, uncertain), activity)]
+pub struct BotMessageFailed {
+    pub bot_id: Uuid,
+    pub message_id: Uuid,
+    pub plugin: String,
+    pub target: String,
+    pub uncertain: bool,
 }
 
 #[event(
@@ -316,6 +385,8 @@ pub struct BotTurnFailed {
 pub struct BotReplyFailed {
     #[serde(flatten)]
     pub turn: Turn,
+    #[serde(default)]
+    pub message_id: Option<Uuid>,
     pub uncertain: bool,
 }
 

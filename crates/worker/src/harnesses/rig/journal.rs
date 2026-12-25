@@ -11,18 +11,33 @@ pub struct Journal {
     channel: Channel,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Course {
+    Ahead,
+    Ended,
+}
+
 impl Journal {
     pub fn new(channel: Channel) -> Self {
         Self { channel }
     }
 
-    pub async fn steer(&self, turn: &mut Turn) -> Result<(), AgentError> {
+    pub fn sends_messages(&self) -> bool {
+        self.channel.assignment().sends_messages
+    }
+
+    pub async fn steer(&self, turn: &mut Turn) -> Result<Course, AgentError> {
         if self.channel.assignment().isolated {
-            return Ok(());
+            return Ok(Course::Ahead);
         }
 
-        let steering = self.channel.send(Progress::Steer).await?.steering;
-        if steering.is_empty() { Ok(()) } else { turn.steer(steering) }
+        let receipt = self.channel.send(Progress::Steer).await?;
+
+        if !receipt.steering.is_empty() {
+            turn.steer(receipt.steering)?;
+        }
+
+        Ok(if receipt.ended { Course::Ended } else { Course::Ahead })
     }
 
     pub fn tell(&self, reply: &[AssistantContent]) {

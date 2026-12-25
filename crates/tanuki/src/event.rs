@@ -338,6 +338,8 @@ pub trait EventLog: Send + Sync {
 
     async fn exists_caused(&self, db: &Db, causation_id: Uuid, names: &[&str]) -> Result<bool>;
 
+    async fn list_caused(&self, db: &Db, causation_id: Uuid, name: &str) -> Result<Vec<Occurrence>>;
+
     async fn resume(&self, workflow_id: &str, topic: &str, key: &str) -> Result;
 
     async fn take_archivable(&self, db: &Db, before: DateTime<Utc>, limit: i64)
@@ -390,6 +392,11 @@ impl EventSink {
 
     pub async fn exists_caused(&self, causation_id: Uuid, names: &[&str]) -> Result<bool> {
         self.log.exists_caused(&self.db, causation_id, names).await
+    }
+
+    pub async fn list_caused<E: Event>(&self, causation_id: Uuid) -> Result<Vec<On<E>>> {
+        let caused = self.log.list_caused(&self.db, causation_id, E::NAME).await?;
+        Ok(caused.iter().filter_map(Occurrence::on).collect())
     }
 
     async fn append(&self, mut event: Occurrence, delay: Option<Duration>) -> Result<Envelope> {

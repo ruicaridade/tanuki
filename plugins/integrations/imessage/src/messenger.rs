@@ -23,12 +23,12 @@ pub struct Messenger {
 
 #[async_trait]
 impl Replies<ImessageReceived> for Messenger {
-    async fn post_reply(&self, turn: &On<BotTurnCompleted>, origin: &On<ImessageReceived>) -> Result {
-        if turn.silent {
-            return self.stop_typing(&origin.place()).await;
-        }
+    async fn post_message(&self, message: &On<BotMessageRequested>, origin: &On<ImessageReceived>) -> Result {
+        self.post(origin.place(), &message.text).await
+    }
 
-        self.post(origin.place(), &turn.text).await
+    async fn end_turn(&self, _turn: &On<BotTurnCompleted>, origin: &On<ImessageReceived>) -> Result {
+        self.stop_typing(&origin.place()).await
     }
 
     async fn post_notice(&self, notice: &On<BotNoticeRequested>, origin: &On<ImessageReceived>) -> Result {

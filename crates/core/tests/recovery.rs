@@ -14,6 +14,7 @@ use tanuki::services::BotConversation;
 use tanuki::turn::HarnessTurn;
 use tanuki_core::Running;
 use tanuki_core::engine::Shutdown;
+use tanuki_testing::rehearsal::say;
 use tanuki_testing::{Database, bot, scope, start};
 use tokio::fs::{OpenOptions, read_to_string, write};
 use tokio::io::AsyncWriteExt;
@@ -138,6 +139,7 @@ impl Runtime for Provider {
         }
 
         self.call(turn, "count_writes").await?;
+        say(turn, "done").await?;
         let usage = TurnUsage { requests: 1, ..TurnUsage::default() };
         Ok(HarnessResult { output: "done".to_owned(), usage, messages: Vec::new(), state: json!(null) })
     }

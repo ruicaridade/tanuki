@@ -22,8 +22,8 @@ impl ScheduleTool {
         Never add a timer to a saved workflow. \
         Wake once at run_at (future ISO timestamp with offset, omit cron), \
         or on a recurring five-field cron schedule, e.g. '0 8 * * 1-5' for weekdays at 08:00. \
-        Use an IANA timezone (default UTC). Include what to do and where to send results in instruction. \
-        Each schedule has its own private conversation and no automatic reply destination. \
+        Use an IANA timezone (default UTC). Include what to do in instruction. A schedule answers no conversation, so also include the channel \
+        to send results to, with its exact address from your context or list_channels. \
         A verification_pending draft is inactive until verification completes. Do not submit it again. \
         Use list_subscriptions to inspect schedules and unsubscribe to cancel.",
         level = Edit

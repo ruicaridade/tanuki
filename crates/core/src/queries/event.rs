@@ -86,6 +86,48 @@ pub async fn exists_caused_event(db: &Db, causation_id: Uuid, event_types: &[&st
     Ok(query.fetch_one(db).await?)
 }
 
+pub async fn list_caused_events(db: &Db, causation_id: Uuid, event_type: &str) -> Result<Vec<EventRecord>> {
+    let query = query_as!(
+        EventRecord,
+        r#"SELECT type AS kind, payload AS "payload: _" FROM events
+        WHERE causation_id = $1 AND type = $2 ORDER BY occurred_at, id"#,
+        causation_id,
+        event_type
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn list_correlated_events(
+    db: &Db,
+    correlation_id: Uuid,
+    event_type: &str,
+) -> Result<Vec<EventRecord>> {
+    let query = query_as!(
+        EventRecord,
+        r#"SELECT type AS kind, payload AS "payload: _" FROM events
+        WHERE correlation_id = $1 AND type = $2 ORDER BY occurred_at, id"#,
+        correlation_id,
+        event_type
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn count_other_causes(
+    db: &Db,
+    correlation_id: Uuid,
+    event_type: &str,
+    causation_id: Uuid,
+) -> Result<i64> {
+    let query = query_scalar!(
+        r#"SELECT count(DISTINCT causation_id) AS "count!" FROM events
+        WHERE correlation_id = $1 AND type = $2 AND causation_id <> $3"#,
+        correlation_id,
+        event_type,
+        causation_id
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
 pub async fn find_turn_outcome(
     db: &Db,
     origin_event_id: Uuid,

@@ -27,7 +27,7 @@ impl SubscriptionTool {
     #[tool(
         "Subscribe to events, so each matching event starts a turn for you. Filter on the event's fields, \
         for example channel_id equals the channel you were asked about, and put what to do in instruction. \
-        Set delivery to none when your reply shouldn't be posted where the event happened.",
+        Set delivery to none when you won't answer where the event happened; a message then needs a channel.",
         level = Edit
     )]
     async fn subscribe(

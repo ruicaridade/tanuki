@@ -26,6 +26,7 @@ use crate::services::{
     VisibilityService,
 };
 use crate::telemetry::API;
+use crate::turns::Addressed;
 
 const WAITING_LIMIT: i64 = 100;
 const SESSION_DIGEST: usize = 24;
@@ -73,22 +74,25 @@ impl TurnRunner {
         let bot = Arc::new(if matches!(limit, Some(ToolLimit::Task { .. })) { alone(bot) } else { bot });
         let tools = self.open_context(request, &origin, bot.clone()).await?;
         let control = Arc::new(TurnControl::new(self.events.clone(), request, self.context.clone()));
+        let addressed = Addressed::new(input.addressed);
         let turn = TurnRequest {
             context: tools.clone(),
             input,
             limit,
             journal: journal.clone(),
             control: control.clone(),
+            addressed: addressed.clone(),
         };
         let running = RunningTurn {
             request: request.clone(),
             origin: origin.clone(),
             bot,
             participants: tools.participants.clone(),
+            addressed,
         };
 
         let error = match self.answer(turn, running).await {
-            Ok(reply) if !reply.silent && reply.text.trim().is_empty() => {
+            Ok(reply) if !reply.delivered && reply.text.trim().is_empty() => {
                 return Err(TurnError::Incomplete { reason: EMPTY_REPLY }.into());
             }
             Ok(reply) => {

@@ -38,6 +38,22 @@ pub enum Verdict {
     Denied,
 }
 
+impl Verdict {
+    pub fn joined(self, further: Self) -> Self {
+        match (self, further) {
+            (Self::Denied, _) | (_, Self::Denied) => Self::Denied,
+            (first, Self::Allowed(_)) => first,
+            (Self::NeedsApproval(arguments, Approver::Owner), Self::NeedsApproval(..)) => {
+                Self::NeedsApproval(arguments, Approver::Owner)
+            }
+            (
+                Self::Allowed(arguments) | Self::NeedsApproval(arguments, Approver::Participant),
+                Self::NeedsApproval(_, approver),
+            ) => Self::NeedsApproval(arguments, approver),
+        }
+    }
+}
+
 pub fn enforced(permission: &ToolPermission, requirements: &ToolRequirements) -> JsonObject {
     let values = requirements.enforced.iter().chain(&permission.enforced);
 
@@ -52,7 +68,18 @@ pub fn enforced(permission: &ToolPermission, requirements: &ToolRequirements) ->
         .collect()
 }
 
-impl ToolUse<'_> {
+impl<'a> ToolUse<'a> {
+    pub fn of(check: &'a DeliveryCheck, origin: Option<&'a Occurrence>) -> Self {
+        Self {
+            bot_id: check.bot_id,
+            plugin: Some(&check.plugin),
+            binding: check.binding.as_ref(),
+            permission: &check.permission,
+            requirements: &check.requirements,
+            origin,
+        }
+    }
+
     pub async fn judge(&self, db: &Db, arguments: JsonObject) -> Result<Verdict> {
         let policy =
             control::find_control(db, self.bot_id).await?.map(|control| control.policy()).unwrap_or_default();
@@ -184,16 +211,9 @@ pub struct DeliveryPolicy {
 #[async_trait]
 impl Deliveries for DeliveryPolicy {
     async fn require(&self, check: DeliveryCheck) -> Result<JsonObject> {
-        let delivery = ToolUse {
-            bot_id: check.bot_id,
-            plugin: Some(&check.plugin),
-            binding: check.binding.as_ref(),
-            permission: &check.permission,
-            requirements: &check.requirements,
-            origin: None,
-        };
+        let arguments = check.arguments.clone();
 
-        match delivery.judge(&self.db, check.arguments).await? {
+        match ToolUse::of(&check, None).judge(&self.db, arguments).await? {
             Verdict::Allowed(arguments) => Ok(arguments),
             Verdict::NeedsApproval(..) | Verdict::Denied => {
                 let reason = "Workflow delivery requires an explicit grant without interactive approval";

@@ -81,6 +81,11 @@ impl EventLog for EventStore {
         records::exists_caused_event(db, causation_id, names).await
     }
 
+    async fn list_caused(&self, db: &Db, causation_id: Uuid, name: &str) -> Result<Vec<Occurrence>> {
+        let found = records::list_caused_events(db, causation_id, name).await?;
+        found.into_iter().map(|record| self.parse(&record.kind, record.payload.0)).collect()
+    }
+
     async fn resume(&self, workflow_id: &str, topic: &str, key: &str) -> Result {
         let message = SendMessage {
             topic: Some(topic),

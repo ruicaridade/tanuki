@@ -78,6 +78,7 @@ impl PluginRegistry {
         self.add_events(plugin.crate_name(), Some(&name))?;
         self.add_handled(&plugin)?;
         self.check_receipts(&plugin)?;
+        check_posting(&plugin)?;
 
         for permission in plugin.permissions() {
             let tool = permission.name.to_string();
@@ -249,4 +250,21 @@ impl PluginRegistry {
             })
             .collect()
     }
+}
+
+fn check_posting(plugin: &Arc<dyn Plugin>) -> Result {
+    let Some(channels) = plugin.channels() else {
+        return Ok(());
+    };
+    let declared = plugin.permissions();
+
+    for permission in channels.posting().permissions() {
+        if !declared.contains(&permission) {
+            let reason =
+                format!("plugin {:?} must declare its permission {:?}", plugin.name(), permission.name);
+            return Err(PluginError::registration(reason).into());
+        }
+    }
+
+    Ok(())
 }

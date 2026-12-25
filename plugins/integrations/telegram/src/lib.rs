@@ -10,7 +10,6 @@ mod models;
 mod queries;
 mod routes;
 mod schema;
-mod tools;
 mod wire;
 
 use std::sync::LazyLock;
@@ -26,7 +25,7 @@ use tanuki::prompts::Prompts;
 use tanuki::schema::access::TurnInitiator;
 use tanuki::schema::subscription::SubscriptionCreate;
 use tanuki::schema::turn::TurnInput;
-use tanuki::tool::ToolSpec;
+use tanuki::turn::ToolRequirements;
 
 use crate::accounts::Accounts;
 use crate::api::TelegramApi;
@@ -35,13 +34,13 @@ use crate::connector::{Connector, listens_to_itself};
 use crate::errors::TelegramError;
 use crate::intake::{Intake, Recipient};
 use crate::messenger::Messenger;
-use crate::tools::TelegramTool;
 
 pub use crate::events::*;
 
 const NAME: &str = "telegram";
 const ADDRESS: &str = "https://api.telegram.org";
 const SECRET_HEADER: &str = "x-telegram-bot-api-secret-token";
+const MESSAGE_CHARACTERS: usize = 32_000;
 const BODY_LIMIT: usize = 512 * 1024;
 const TYPING_REFRESHES: u32 = 72;
 
@@ -49,7 +48,10 @@ static MIGRATIONS: Migrator = sqlx::migrate!();
 static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
 static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATES));
 
-#[plugin("telegram", roles(Integration, EventSource, TurnSource, Observer, ReplyChannel, DashboardRoutes))]
+#[plugin(
+    "telegram",
+    roles(Integration, EventSource, TurnSource, Observer, Channels, ReplyChannel, DashboardRoutes)
+)]
 pub struct Telegram {
     api: Arc<TelegramApi>,
 }
@@ -69,11 +71,7 @@ impl Load for Telegram {
 #[async_trait]
 impl Plugin for Telegram {
     fn permissions(&self) -> Vec<ToolPermission> {
-        TelegramTool::permissions()
-    }
-
-    fn simulation_tools(&self) -> Vec<&'static [ToolSpec]> {
-        vec![TelegramTool::declared()]
+        self.posting().permissions()
     }
 
     fn migrations(&self) -> Option<&'static Migrator> {
@@ -109,7 +107,7 @@ impl Integration for Telegram {
         _context: &ToolContext,
         _connection: ActiveConnection<Self>,
     ) -> Result<PluginTurn> {
-        Ok(PluginTurn::default().tool(Arc::new(TelegramTool)))
+        Ok(PluginTurn::default())
     }
 }
 
@@ -136,14 +134,15 @@ impl TurnSource for Telegram {
         let context = json!({
             "username": connected.username,
             "direct": message.direct,
-            "chat_id": message.chat_id,
-            "topic_id": message.topic_id,
         });
 
-        Ok(Some(TurnInput::new(
-            PROMPTS.render("context.md.j2", context)?,
-            PROMPTS.render("message.md.j2", json!(&*message))?,
-        )))
+        Ok(Some(TurnInput {
+            addressed: message.direct || message.addressed,
+            ..TurnInput::new(
+                PROMPTS.render("context.md.j2", context)?,
+                PROMPTS.render("message.md.j2", json!(&*message))?,
+            )
+        }))
     }
 
     async fn initiator(&self, scope: &Scope, event: &Occurrence) -> Result<Option<TurnInitiator>> {
@@ -174,6 +173,64 @@ impl ReplyChannel for Telegram {
 
     async fn replies(&self, scope: &Scope) -> Result<Dep<dyn Replies<TelegramMessageReceived>>> {
         scope.get().await
+    }
+}
+
+impl ActionInfo for Telegram {
+    fn target_hint(&self) -> &'static str {
+        "Paste a chat's number, with /topic when the group has topics."
+    }
+}
+
+#[async_trait]
+impl Channels for Telegram {
+    fn posting(&self) -> Posting {
+        let permission = ToolPermission {
+            external_write: false,
+            ..ToolPermission::new(
+                "send_telegram_message",
+                "Write in a Telegram chat it's in, other than the one it's answering.",
+            )
+        };
+
+        Posting {
+            permission: permission.arguments(["chat_id", "topic_id", "text"]),
+            max_characters: Some(MESSAGE_CHARACTERS),
+            files: None,
+        }
+    }
+
+    fn conversation_target(&self, event: &Occurrence) -> Option<String> {
+        Some(event.on::<TelegramMessageReceived>()?.place().target())
+    }
+
+    async fn open_channel(
+        &self,
+        scope: &Scope,
+        bot: &Bot,
+        target: &str,
+        _source: Option<&Occurrence>,
+    ) -> Result<Option<OpenedChannel>> {
+        let Some(place) = Place::read(bot.id, target) else {
+            return Ok(None);
+        };
+
+        if queries::find_bot(scope.db(), bot.id).await?.is_none() {
+            return Ok(None);
+        }
+
+        let arguments = json!({ "chat_id": place.chat_id.to_string(), "topic_id": place.topic_id });
+
+        Ok(Some(OpenedChannel {
+            target: place.target(),
+            arguments: serde_json::from_value(arguments)?,
+            requirements: ToolRequirements::default(),
+        }))
+    }
+
+    async fn post(&self, scope: &Scope, message: &On<BotMessageRequested>, target: &str) -> Result {
+        let place = Place::read(message.bot_id, target).ok_or(TelegramError::Event)?;
+        scope.get::<Messenger>().await?.post(place, None, &message.text).await
     }
 }
 

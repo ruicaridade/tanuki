@@ -12,7 +12,7 @@ use crate::activity::TurnActivity;
 use crate::isolation::Placement;
 use crate::turns::{HarnessResult, TurnUsage};
 
-pub const VERSION: u8 = 6;
+pub const VERSION: u8 = 7;
 pub const CALL_ID_META: &str = "tanuki/callId";
 pub const FILE_TOOLS: [&str; 4] = ["read", "write", "edit", "shell"];
 
@@ -102,6 +102,8 @@ pub struct Assignment {
     pub isolated: bool,
     #[serde(default)]
     pub live: bool,
+    #[serde(default)]
+    pub sends_messages: bool,
     #[serde(default)]
     pub workspace: bool,
     pub output_schema: Option<Value>,
@@ -243,12 +245,14 @@ pub struct Receipt {
     #[serde(default)]
     pub steering: Vec<String>,
     #[serde(default)]
+    pub ended: bool,
+    #[serde(default)]
     pub instructions: Option<String>,
 }
 
 impl Receipt {
     pub fn new(sequence: u64) -> Self {
-        Self { sequence, steering: Vec::new(), instructions: None }
+        Self { sequence, steering: Vec::new(), ended: false, instructions: None }
     }
 }
 

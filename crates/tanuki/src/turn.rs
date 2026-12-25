@@ -29,9 +29,15 @@ use crate::tool::{ToolContext, Toolset};
 pub type Prepare =
     Arc<dyn for<'a> Fn(&'a dyn WorkspaceFiles) -> BoxFuture<'a, Result<Option<String>>> + Send + Sync>;
 pub type Finish = Box<dyn FnOnce(Arc<[HarnessMessage]>) -> BoxFuture<'static, Result> + Send>;
-pub type Steer = Arc<dyn Fn() -> BoxFuture<'static, Result<Vec<String>>> + Send + Sync>;
+pub type Steer = Arc<dyn Fn() -> BoxFuture<'static, Result<Steering>> + Send + Sync>;
 pub type Lookup = Arc<dyn Fn(String) -> BoxFuture<'static, Result<ResourceFact>> + Send + Sync>;
 pub type ReceiptOf = Arc<dyn Fn(&JsonObject, &McpResult) -> Result<Occurrence> + Send + Sync>;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Steering {
+    pub texts: Vec<String>,
+    pub ended: bool,
+}
 
 #[derive(Clone)]
 pub enum ServerToken {
@@ -287,6 +293,7 @@ pub struct HarnessTurn {
     pub request_limit: NonZeroU32,
     pub isolated: bool,
     pub live: bool,
+    pub sends_messages: bool,
     pub output: Option<Arc<OutputType>>,
     pub steer: Option<Steer>,
     pub state: Value,
@@ -296,6 +303,29 @@ pub struct HarnessTurn {
 }
 
 impl HarnessTurn {
+    pub fn continued(&self, text: impl Into<String>, state: Value) -> Self {
+        Self {
+            context: self.context.clone(),
+            model: self.model.clone(),
+            instructions: self.instructions.clone(),
+            text: text.into(),
+            journal: self.journal.clone(),
+            budget: self.budget.clone(),
+            tools: self.tools.clone(),
+            timeout: self.timeout,
+            request_limit: self.request_limit,
+            isolated: self.isolated,
+            live: self.live,
+            sends_messages: self.sends_messages,
+            output: self.output.clone(),
+            steer: self.steer.clone(),
+            state,
+            skills: self.skills.clone(),
+            prepare: Vec::new(),
+            usage: UsageLedger::default(),
+        }
+    }
+
     pub fn report_usage(&self, usage: TurnUsage, step: Option<&str>) {
         let restored = step.is_some_and(|step| self.journal.recorded(step).is_some());
         self.usage.report(usage, restored);

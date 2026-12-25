@@ -1,6 +1,7 @@
 pub mod access;
 pub mod avatar;
 pub mod bot;
+pub mod channel;
 pub mod connection;
 pub mod control;
 pub mod conversation;

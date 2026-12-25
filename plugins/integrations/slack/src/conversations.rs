@@ -63,6 +63,7 @@ impl Conversations {
 
         Ok(TurnInput {
             steerable: files.is_empty(),
+            addressed: message.addresses(installed.bot_user_id.as_deref()),
             ..TurnInput::new(
                 PROMPTS.render("context.md.j2", context)?,
                 PROMPTS.render("message.md.j2", text)?,
@@ -173,7 +174,7 @@ impl<'a> From<&'a SlackAttachment> for ListedFile<'a> {
     }
 }
 
-fn equal<'a>(filter: &'a SubscriptionFilter, field: &str) -> Option<&'a str> {
+pub fn equal<'a>(filter: &'a SubscriptionFilter, field: &str) -> Option<&'a str> {
     filter.conditions.iter().rev().find_map(|condition| match &condition.value {
         Some(ConditionValue::Text(value))
             if condition.operator == SubscriptionOperator::Equals && *condition.field == *field =>

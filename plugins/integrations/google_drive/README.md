@@ -52,7 +52,7 @@ Expose only the exact integration path `/events/google_drive` on the public API 
 
 ## Verify delivery
 
-Ask a connected bot to watch one folder. Have it check the watch status, then add a file from a different account. Confirm one turn runs and the requested result reaches the agreed destination. A folder watch covers direct children. Drive events have no automatic reply destination.
+Ask a connected bot to watch one folder. Have it check the watch status, then add a file from a different account. Confirm one turn runs and the requested result reaches the agreed destination. A folder watch covers direct children. Nobody waits for an answer in Drive, so a message about its events needs a channel.
 
 Tanuki combines active subscriptions per target on the connection. Google allows [one subscription per authorizing user, app and target](https://developers.google.com/workspace/events/reference/rest/v1/subscriptions). Use the same connection for bots watching the same target under that identity.
 

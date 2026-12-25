@@ -1,21 +1,14 @@
-pub const INSTRUCTIONS: &str = "When you cannot proceed without the user's answer or decision, ask a clear \
-    question and append [NEEDS_INPUT] on a line by itself at the very end. \
+pub const INSTRUCTIONS: &str = "When you cannot proceed without the user's answer or decision, send a clear \
+    question as your last message and put [NEEDS_INPUT] on a line by itself at the very end of it. \
     Omit the marker for completed work and optional follow-up questions.";
 const MARKER: &str = "[NEEDS_INPUT]";
 
 pub fn needs_input(reply: &str) -> bool {
-    question(reply).is_some()
+    let asked = |(question, last): (&str, &str)| last.trim() == MARKER && !question.trim().is_empty();
+    reply.trim_end().rsplit_once('\n').is_some_and(asked)
 }
 
-pub fn without_marker(reply: String) -> String {
-    match question(&reply) {
-        Some(question) => question.to_owned(),
-        None => reply,
-    }
-}
-
-fn question(reply: &str) -> Option<&str> {
-    let (question, last) = reply.trim_end().rsplit_once('\n')?;
-    let asked = last.trim() == MARKER && !question.trim().is_empty();
-    asked.then(|| question.trim_end())
+pub fn without_marker(reply: &str) -> String {
+    let kept: Vec<_> = reply.lines().filter(|line| line.trim() != MARKER).collect();
+    kept.join("\n").trim_end().to_owned()
 }

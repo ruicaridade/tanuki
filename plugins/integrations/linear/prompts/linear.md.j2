@@ -5,7 +5,7 @@
 {% if teams %}
 - You may only write to teams {{ teams | join(", ") }}.
 {% endif %}
-- Search for an existing issue before creating one, and link what you create or change in your reply.
+- Search for an existing issue before creating one, and link what you create or change when you answer.
 {% elif shared_with %}
 - Your Linear access is read-only: your Linear connection is shared with {{ shared_with | join(", ") }}, and Linear would show your changes as theirs. Say so if asked to change something there, and suggest an admin give each bot that writes to Linear its own connection.
 {% else %}

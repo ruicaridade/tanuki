@@ -2,15 +2,14 @@ use serde_json::json;
 use tanuki::Result;
 use tanuki::context::Context;
 use tanuki::event::Occurrence;
-use tanuki::events::{
-    ApiMessageReceived, BotTaskRequested, BotTurnRequested, Conversational, TeamMessageReceived, TurnDelivery,
-};
+use tanuki::events::{ApiMessageReceived, BotTaskRequested, BotTurnRequested, Conversational, TeamMessageReceived};
 use tanuki::models::Bot;
-use tanuki::schema::turn::{SILENT_REPLY, TurnInput};
+use tanuki::schema::turn::TurnInput;
 use tanuki::scope::{Dep, Scope, Service};
 
 use crate::prompts::PROMPTS;
 use crate::services::TurnError;
+use crate::services::message::{AnsweredConversation, MessageService};
 use crate::services::task::TaskService;
 use crate::services::team_thread::TeamThreadService;
 
@@ -22,6 +21,7 @@ pub struct TurnInputService {
     context: Dep<Context>,
     tasks: Dep<TaskService>,
     threads: Dep<TeamThreadService>,
+    messages: Dep<MessageService>,
 }
 
 impl TurnInputService {
@@ -53,6 +53,7 @@ impl TurnInputService {
             return Ok(Some(TurnInput {
                 text: self.threads.read_aside(message_id).await?,
                 steerable: true,
+                addressed: true,
                 ..input
             }));
         }
@@ -75,7 +76,8 @@ impl TurnInputService {
         }
 
         if let Some(message) = origin.on::<ApiMessageReceived>() {
-            return Ok(Some(TurnInput::new("", message.text.clone())));
+            let context = self.describe(request, origin, "").await?;
+            return Ok(Some(TurnInput { addressed: true, ..TurnInput::new(context, message.text.clone()) }));
         }
 
         let registry = &self.context.registry;
@@ -97,25 +99,35 @@ impl TurnInputService {
         let Some(turn) = source.compose_turn(&self.scope, &origin, bot).await? else {
             return Ok(None);
         };
-        let context = self.describe(request, &origin, &turn)?;
+        let context = self.describe(request, &origin, &turn.context).await?;
         Ok(Some(TurnInput { context, ..turn }))
     }
 
-    fn describe(&self, request: &BotTurnRequested, origin: &Occurrence, turn: &TurnInput) -> Result<String> {
+    async fn describe(
+        &self,
+        request: &BotTurnRequested,
+        origin: &Occurrence,
+        source: &str,
+    ) -> Result<String> {
         if request.isolated {
             let instruction = request.instruction.as_ref().filter(|instruction| !instruction.is_empty());
-            return Ok(instruction.unwrap_or(&turn.context).clone());
+            return Ok(instruction.cloned().unwrap_or_else(|| source.to_owned()));
         }
+
+        let speaks = self.messages.speaks(request).await?;
+        let answered = self.messages.answered(&request.turn, origin).filter(|_| speaks);
+        let abilities = answered.as_ref().map(AnsweredConversation::abilities);
 
         PROMPTS.render(
             "turn_context.md.j2",
             json!({
-                "source_context": turn.context,
-                "deliver_reply": request.turn.delivery == TurnDelivery::Origin,
+                "source_context": source,
+                "speaks": speaks,
+                "abilities": abilities,
+                "channel": answered.and_then(|answered| answered.address),
                 "instruction": request.instruction,
                 "hops": origin.envelope.hops,
                 "hop_limit": self.context.settings.hop_limit,
-                "silent_reply": SILENT_REPLY,
             }),
         )
     }

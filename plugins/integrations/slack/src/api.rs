@@ -29,13 +29,12 @@ use crate::events::Place;
 use crate::files::{FILE_LIMIT, describe_size};
 use crate::manifest::Manifest;
 use crate::wire::{
-    Acknowledged, AppCreation, File, FileInfo, ManifestUpdate, Member, MemberInfo, PostedMessage,
-    ThreadMessage, ThreadPage, TokenRotation, UploadSlot, UploadedFiles,
+    Acknowledged, AppCreation, Channel, ChannelInfo, File, FileInfo, ManifestUpdate, Member, MemberInfo,
+    PostedMessage, ThreadMessage, ThreadPage, TokenRotation, UploadSlot,
 };
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-const UPLOAD_TIMEOUT: Duration = Duration::from_secs(120);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const LONGEST_PAUSE: Duration = Duration::from_secs(30);
 const RETRIES: usize = 2;
@@ -50,9 +49,7 @@ type Answer<T = ()> = Result<T, SlackApiError>;
 
 pub struct Upload<'a> {
     pub name: &'a str,
-    pub title: &'a str,
     pub content: &'a [u8],
-    pub comment: Option<&'a str>,
     pub alt_text: Option<&'a str>,
 }
 
@@ -255,30 +252,32 @@ impl SlackApi {
         Ok(messages)
     }
 
-    pub async fn upload_file(
-        &self,
-        token: &SlackApiToken,
-        place: &Place,
-        upload: Upload<'_>,
-    ) -> Answer<String> {
-        let uploaded = timeout(UPLOAD_TIMEOUT, self.send_file(token, place, upload)).await.map_err(|_| {
-            let seconds = UPLOAD_TIMEOUT.as_secs();
-            let reason = format!("Slack didn't finish the upload within {seconds} seconds");
-            SlackApiError::Unconfirmed { reason }
-        })?;
-        let stored = uploaded.map_err(SlackApiError::in_upload)?.files.into_iter().next();
-
-        stored.map(|file| file.id).ok_or_else(|| SlackApiError::Uncertain {
-            reason: "Slack didn't say which file it stored".to_owned(),
-        })
+    pub async fn upload_file(&self, token: &SlackApiToken, upload: Upload<'_>) -> Answer<String> {
+        self.send_file(token, upload).await.map_err(|error| SlackApiError::from(error).before_posting())
     }
 
-    async fn send_file(
+    pub async fn share_files(
         &self,
         token: &SlackApiToken,
         place: &Place,
-        upload: Upload<'_>,
-    ) -> ClientResult<UploadedFiles> {
+        files: Vec<SlackApiFilesComplete>,
+        comment: Option<&str>,
+    ) -> Answer {
+        let complete = SlackApiFilesCompleteUploadExternalRequest::new(files)
+            .with_channel_id(place.channel_id.clone().into())
+            .opt_thread_ts(place.thread_ts.clone().map(Into::into))
+            .opt_initial_comment(comment.map(quiet));
+        let _: Acknowledged = self.post(token, "files.completeUploadExternal", &complete).await?;
+        Ok(())
+    }
+
+    pub async fn read_channel(&self, token: &SlackApiToken, channel_id: &str) -> Answer<Channel> {
+        let found: ChannelInfo =
+            self.get(token, "conversations.info", [("channel", Some(channel_id))]).await?;
+        Ok(found.channel)
+    }
+
+    async fn send_file(&self, token: &SlackApiToken, upload: Upload<'_>) -> ClientResult<String> {
         let length = upload.content.len().to_string();
         let params =
             [("filename", Some(upload.name)), ("length", Some(&*length)), ("alt_txt", upload.alt_text)];
@@ -291,12 +290,7 @@ impl SlackApi {
         };
         let _: Acknowledged = call(Call::Write, send).await?;
 
-        let file = SlackApiFilesComplete::new(slot.file_id.into()).with_title(upload.title.to_owned());
-        let complete = SlackApiFilesCompleteUploadExternalRequest::new(vec![file])
-            .with_channel_id(place.channel_id.clone().into())
-            .opt_thread_ts(place.thread_ts.clone().map(Into::into))
-            .opt_initial_comment(upload.comment.map(quiet));
-        self.post(token, "files.completeUploadExternal", &complete).await
+        Ok(slot.file_id)
     }
 
     pub async fn download_file(&self, token: &SlackApiToken, url: &str) -> Answer<Vec<u8>> {

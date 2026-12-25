@@ -79,6 +79,11 @@ impl SlackMessageReceived {
         self.channel_type.as_deref() == Some(DIRECT_CHANNEL)
     }
 
+    pub fn addresses(&self, bot_user_id: Option<&str>) -> bool {
+        let mentioned = self.mentioned_user_ids.iter().any(|user_id| Some(&**user_id) == bot_user_id);
+        !self.author_is_bot && (self.is_direct() || mentioned)
+    }
+
     pub fn thread_root(&self) -> Option<&str> {
         self.thread_ts.as_deref().or_else(|| (!self.is_direct()).then_some(&*self.ts))
     }
@@ -330,11 +335,11 @@ pub fn message_key(event_type: &str, team_id: &str, channel_id: &str, ts: &str) 
     format!("{event_type}:{team_id}:{channel_id}:{ts}")
 }
 
-fn channel_prefix(team_id: &str, channel_id: &str) -> String {
+pub fn channel_prefix(team_id: &str, channel_id: &str) -> String {
     format!("{NAME}:{team_id}:{channel_id}:")
 }
 
-fn channel_actor(team_id: &str, channel_id: &str) -> String {
+pub fn channel_actor(team_id: &str, channel_id: &str) -> String {
     private_memory_actor(&[NAME, team_id, channel_id])
 }
 

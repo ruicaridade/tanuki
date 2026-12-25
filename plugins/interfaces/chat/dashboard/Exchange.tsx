@@ -23,7 +23,7 @@ const describe = (message: Message, awaitingApproval?: boolean) => {
   if (message.outcome.endsWith('failed')) {
     return 'The run failed. Try sending your message again.'
   }
-  return message.outcome.endsWith('skipped') ? 'This turn was skipped.' : 'No text returned.'
+  return message.outcome.endsWith('skipped') ? 'This turn was skipped.' : 'No reply.'
 }
 
 export const Exchange = memo(

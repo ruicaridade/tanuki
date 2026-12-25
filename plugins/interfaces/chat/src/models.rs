@@ -75,13 +75,13 @@ impl ThreadMessage {
 }
 
 fn joined(replies: Vec<String>) -> String {
-    let said = replies.into_iter().map(without_marker).filter(|reply| !reply.is_empty());
+    let said = replies.iter().map(|reply| without_marker(reply)).filter(|reply| !reply.is_empty());
     said.collect::<Vec<_>>().join("\n\n")
 }
 
 fn readable(entry: ActivityEntry) -> ActivityEntry {
     match entry {
-        ActivityEntry::Text { id, text } => ActivityEntry::Text { id, text: without_marker(text) },
+        ActivityEntry::Text { id, text } => ActivityEntry::Text { id, text: without_marker(&text) },
         tool @ ActivityEntry::Tool { .. } => tool,
     }
 }

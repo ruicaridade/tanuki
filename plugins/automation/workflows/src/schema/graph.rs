@@ -363,6 +363,13 @@ impl WorkflowGraph {
         self.roots().any(|root| root.id == *id)
     }
 
+    pub fn reads_first_answer(&self) -> bool {
+        let reply = self.reply().map(|reply| &reply.id);
+        self.roots().next().is_some_and(|agent| {
+            !agent.examples.is_empty() || self.children(&agent.id).any(|child| Some(child.id()) != reply)
+        })
+    }
+
     pub fn direct(&self) -> bool {
         self.children(&self.trigger().id).any(|child| !matches!(child, WorkflowStep::Agent(_)))
     }

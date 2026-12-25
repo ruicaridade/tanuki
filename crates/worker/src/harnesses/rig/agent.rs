@@ -7,7 +7,7 @@ use rig_core::tool::{ToolOutput, ToolResult};
 
 use super::compaction::Compactor;
 use super::error::AgentError;
-use super::journal::Journal;
+use super::journal::{Course, Journal};
 use super::ledger::Ledger;
 use super::tools::Toolbox;
 use super::turn::Turn;
@@ -29,11 +29,16 @@ pub struct Agent {
 impl Agent {
     pub async fn run(&self, turn: &mut Turn) -> Result<String, AgentError> {
         let mut interrupted = matches!(turn.next_step()?, AgentRunStep::CallTools { .. });
-        let mut nudged = false;
+        let quiet = self.journal.as_ref().is_some_and(Journal::sends_messages);
+        let mut nudged = quiet;
 
         loop {
             match turn.next_step()? {
                 AgentRunStep::CallModel { .. } => {
+                    if self.steer(turn).await? == Course::Ended {
+                        return Ok(String::new());
+                    }
+
                     let reply = self.ask(turn).await?;
                     if turn_delivered_no_answer(&reply) && !nudged {
                         nudged = true;
@@ -51,16 +56,21 @@ impl Agent {
                 }
                 AgentRunStep::Done(response) => {
                     let output = response.output();
-                    return if output.trim().is_empty() { Err(AgentError::Silent) } else { Ok(output) };
+                    let is_missing = output.trim().is_empty() && !quiet;
+                    return if is_missing { Err(AgentError::Silent) } else { Ok(output) };
                 }
             }
         }
     }
 
-    async fn ask(&self, turn: &mut Turn) -> Result<Vec<AssistantContent>, AgentError> {
-        if let Some(journal) = &self.journal {
-            journal.steer(turn).await?;
+    async fn steer(&self, turn: &mut Turn) -> Result<Course, AgentError> {
+        match &self.journal {
+            Some(journal) => journal.steer(turn).await,
+            None => Ok(Course::Ahead),
         }
+    }
+
+    async fn ask(&self, turn: &mut Turn) -> Result<Vec<AssistantContent>, AgentError> {
         let compactor = Compactor { model: &self.model, ledger: &self.ledger };
         compactor.compact(turn, &self.instructions, self.toolbox.schema()).await?;
         self.checkpoint(turn).await?;

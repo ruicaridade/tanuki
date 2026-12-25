@@ -43,6 +43,7 @@ pub fn assignment(runtime: &str, tools: &[&str]) -> Assignment {
         isolated: false,
         live: false,
         workspace: false,
+        sends_messages: false,
         output_schema: None,
         timeout: 20.0,
         request_limit: NonZeroU32::new(10).unwrap(),

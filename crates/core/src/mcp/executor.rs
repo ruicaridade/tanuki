@@ -11,7 +11,7 @@ use uuid::Uuid;
 
 use crate::mcp::toolbox::ToolAnswer;
 use crate::mcp::{BoundTool, McpToolError, TurnToolServer};
-use crate::policy::{Approver, Verdict, enforced};
+use crate::policy::{Approver, ToolUse, Verdict, enforced};
 
 const DENIED: &str = "Arguments denied by tool policy";
 const UNCONFIRMABLE: &str =
@@ -53,7 +53,7 @@ impl ToolRun<'_> {
         toolbox.require_access(self.tool.permission.level).await?;
 
         let arguments = self.normalize(arguments)?;
-        let verdict = self.tool.used_in(toolbox.context()).judge(self.server.journal.db(), arguments).await?;
+        let verdict = self.judge(arguments).await?;
 
         match (verdict, &self.server.control) {
             (Verdict::Allowed(arguments), _) => self.execute(arguments, None).await,
@@ -65,6 +65,29 @@ impl ToolRun<'_> {
                 self.refuse(DENIED).await
             }
         }
+    }
+
+    async fn judge(&self, arguments: JsonObject) -> Result<Verdict> {
+        let (toolbox, db) = (&self.server.toolbox, self.server.journal.db());
+        let context = toolbox.context();
+        let mut verdict = self.tool.used_in(context).judge(db, arguments).await?;
+
+        let (Verdict::Allowed(arguments) | Verdict::NeedsApproval(arguments, _)) = &verdict else {
+            return Ok(verdict);
+        };
+
+        for check in self.tool.further_checks(context, arguments.clone()).await? {
+            if !toolbox.permits(&check) {
+                return Ok(Verdict::Denied);
+            }
+
+            toolbox.require_access(check.permission.level).await?;
+
+            let use_elsewhere = ToolUse::of(&check, context.origin.as_ref());
+            verdict = verdict.joined(use_elsewhere.judge(db, check.arguments.clone()).await?);
+        }
+
+        Ok(verdict)
     }
 
     async fn refuse(&self, reason: &str) -> Result<McpResult> {

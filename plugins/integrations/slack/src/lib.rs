@@ -1,5 +1,6 @@
 mod api;
 mod apps;
+mod channels;
 mod conversations;
 mod defaults;
 mod errors;
@@ -29,27 +30,25 @@ use axum::extract::Request;
 use axum::middleware::from_extractor;
 use axum::response::IntoResponse;
 use include_dir::{Dir, include_dir};
-use regex::Regex;
 use serde_json::json;
 use tanuki::hooks::HookError;
 use tanuki::http::{AdminUser, Json, OpenApiRouter, StatusCode, read_body};
 use tanuki::prelude::*;
 use tanuki::prompts::Prompts;
 use tanuki::schema::access::TurnInitiator;
-use tanuki::schema::permission::ArgumentRule;
 use tanuki::schema::subscription::SubscriptionCreate;
 use tanuki::schema::turn::TurnInput;
-use tanuki::services::{Deliveries, DeliveryCheck, Notices};
-use tanuki::turn::{ControlStopped, InputModel, SubscriptionRule, ToolRequirements};
+use tanuki::services::Notices;
 
 use crate::api::SlackApi;
 use crate::apps::Apps;
+use crate::channels::{ChannelDirectory, Target};
 use crate::conversations::Conversations;
 use crate::errors::SlackError;
 use crate::intake::{Intake, Signature};
 use crate::messenger::Messenger;
-use crate::schema::{SlackChallengeDetail, SlackMessageCreate};
-use crate::tools::{SEND_MESSAGE, SlackAppTool, SlackTool};
+use crate::schema::SlackChallengeDetail;
+use crate::tools::SlackAppTool;
 use crate::transfers::{Transfers, Unsaved};
 use crate::wire::Envelope;
 
@@ -59,23 +58,21 @@ const NAME: &str = "slack";
 const BODY_LIMIT: usize = 512 * 1024;
 const POST_REQUESTED: &str = "slack.post_requested";
 const TYPING_REFRESHES: u32 = 20;
+const LOST_CHANNEL: &str = "the message names no Slack channel";
 const NO_WORKSPACE: &str = "you have no workspace to save files in";
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
 static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATES));
 
-#[plugin(
-    "slack",
-    roles(EventSource, TurnSource, Observer, WorkflowDestination, ReplyChannel, DashboardRoutes)
-)]
+#[plugin("slack", roles(EventSource, TurnSource, Observer, Channels, ReplyChannel, DashboardRoutes))]
 #[derive(Default)]
 pub struct Slack;
 
 #[async_trait]
 impl Plugin for Slack {
     fn permissions(&self) -> Vec<ToolPermission> {
-        [SlackAppTool::permissions(), SlackTool::permissions()].concat()
+        [SlackAppTool::permissions(), channels::posting().permissions()].concat()
     }
 
     fn migrations(&self) -> Option<&'static Migrator> {
@@ -93,10 +90,7 @@ impl Plugin for Slack {
 
     async fn turn(&self, scope: &Scope, context: &ToolContext) -> Result<PluginTurn> {
         let transfers = scope.get::<Transfers>().await?;
-        let turn = PluginTurn::default()
-            .tool(Arc::new(SlackTool::new(transfers.clone())))
-            .tool(scope.get::<SlackAppTool>().await?.into_inner())
-            .require(SEND_MESSAGE, message_requirements(scope.db(), &context.bot).await?);
+        let turn = PluginTurn::default().tool(scope.get::<SlackAppTool>().await?.into_inner());
 
         let Some(message) = context.origin.as_ref().and_then(Occurrence::on::<SlackMessageReceived>) else {
             return Ok(turn);
@@ -189,34 +183,38 @@ impl ActionInfo for Slack {
 }
 
 #[async_trait]
-impl WorkflowDestination for Slack {
-    async fn plan_delivery(
+impl Channels for Slack {
+    fn posting(&self) -> Posting {
+        channels::posting()
+    }
+
+    fn conversation_target(&self, event: &Occurrence) -> Option<String> {
+        let message = event.on::<SlackMessageReceived>().filter(|message| !message.is_direct())?;
+        Some(Target::answering(&message).to_string())
+    }
+
+    async fn list_channels(&self, scope: &Scope, bot: &Bot) -> Result<Vec<Channel>> {
+        scope.get::<ChannelDirectory>().await?.list(bot).await
+    }
+
+    async fn open_channel(
         &self,
         scope: &Scope,
         bot: &Bot,
         target: &str,
-        text: &str,
         source: Option<&Occurrence>,
-    ) -> Result<Option<Occurrence>> {
-        let Some(draft) = read_target(target, text, source) else {
+    ) -> Result<Option<OpenedChannel>> {
+        let Some(target) = Target::read(target, source) else {
             return Ok(None);
         };
 
-        let sending = SlackTool::permissions().into_iter().find(|tool| &*tool.name == SEND_MESSAGE);
-        let check = DeliveryCheck {
-            bot_id: bot.id,
-            plugin: NAME.to_owned(),
-            binding: None,
-            permission: sending.expect("the tool is declared"),
-            arguments: serde_json::from_value(serde_json::to_value(&draft)?)?,
-            requirements: message_requirements(scope.db(), bot).await?,
-        };
+        scope.get::<ChannelDirectory>().await?.open(bot, &target).await.map(Some)
+    }
 
-        match scope.get::<dyn Deliveries>().await?.require(check).await {
-            Err(error) if error.is::<ControlStopped>() => Ok(None),
-            Err(error) => Err(error),
-            Ok(_) => Ok(Some(draft.request(bot.id, None).into_occurrence())),
-        }
+    async fn post(&self, scope: &Scope, message: &On<BotMessageRequested>, target: &str) -> Result {
+        let target = Target::read(target, None).ok_or(SlackError::Target { reason: LOST_CHANNEL })?;
+        let place = target.place(message.bot_id);
+        scope.get::<Messenger>().await?.post_bot_message(place, message, None).await
     }
 }
 
@@ -354,48 +352,6 @@ impl Slack {
 
 fn app_partition(slack_app_id: Uuid) -> String {
     format!("slack-app:{slack_app_id}")
-}
-
-async fn message_requirements(db: &Db, bot: &Bot) -> Result<ToolRequirements> {
-    let apps = queries::list_bot_apps(db, bot.id).await?;
-    let teams = apps.into_iter().filter(|app| app.status.usable()).map(|app| app.team_id).collect();
-
-    Ok(ToolRequirements {
-        input: Some(InputModel::of::<SlackMessageCreate>()),
-        constraints: vec![ArgumentRule { argument: "team_id".to_owned(), values: Some(teams), prefix: None }],
-        subscription: Some(SubscriptionRule {
-            event_type: SlackMessageReceived::NAME.to_owned(),
-            group: "team_id".to_owned(),
-            target: "channel_id".to_owned(),
-        }),
-        ..ToolRequirements::default()
-    })
-}
-
-fn read_target(target: &str, text: &str, source: Option<&Occurrence>) -> Option<SlackMessageCreate> {
-    static TARGET: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(
-            r"^(?:https://app[.]slack[.]com/client/)?([TE][A-Z0-9]+)/([CG][A-Z0-9]+)(?:/([0-9]+[.][0-9]+))?/?$",
-        )
-        .expect("a valid pattern")
-    });
-
-    let found = TARGET.captures(target)?;
-    let (team_id, channel_id) = (&found[1], &found[2]);
-    let source = source
-        .and_then(Occurrence::on::<SlackMessageReceived>)
-        .filter(|message| message.team_id == team_id && message.channel_id == channel_id);
-    let thread_ts = match found.get(3) {
-        Some(thread) => Some(thread.as_str()),
-        None => source.as_ref().and_then(|message| message.thread_root()),
-    };
-
-    Some(SlackMessageCreate {
-        team_id: team_id.parse().ok()?,
-        channel_id: channel_id.parse().ok()?,
-        thread_ts: thread_ts.map(str::parse).transpose().ok()?,
-        text: text.parse().ok()?,
-    })
 }
 
 fn describe_unsaved(unsaved: Vec<Unsaved>) -> Result<Option<String>> {

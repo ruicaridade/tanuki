@@ -20,6 +20,8 @@ const labels: Record<string, string> = {
   tasks: 'Work on tasks',
   hand_off: 'Hand work to',
   skill: 'Use a skill',
+  send_message: 'Send a message',
+  list_channels: 'Look up channels',
 }
 
 const label = (tool: string) => {
