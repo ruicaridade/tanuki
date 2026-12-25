@@ -15,10 +15,9 @@ use crate::hooks::{HookSource, Owner};
 use crate::http::OpenApiRouter;
 use crate::models::Bot;
 use crate::plugin::{
-    AnswersPeople, Channels, ConnectedPlugin, DashboardFrontend, DashboardRoutes, ModelChoice, Plugin,
-    WorkflowAction,
+    AnswersPeople, Channels, ConnectedPlugin, DashboardFrontend, DashboardRoutes, Plugin, WorkflowAction,
 };
-use crate::protocol::{AgentLogin, HarnessKind, HarnessResult, IsolationPolicy};
+use crate::protocol::{HarnessResult, IsolationPolicy, ModelChoice};
 use crate::schema::access::TurnInitiator;
 use crate::schema::identity::VerifiedIdentity;
 use crate::schema::skill::SkillGroup;
@@ -149,7 +148,6 @@ pub struct ComputerUse {
     pub bot_id: Uuid,
     pub turn_id: Uuid,
     pub policy: IsolationPolicy,
-    pub login: Option<AgentLogin>,
 }
 
 pub trait Computers: Send + Sync {
@@ -158,7 +156,7 @@ pub trait Computers: Send + Sync {
 
 #[async_trait]
 pub trait Runtime: Owner {
-    fn worker_harness(&self) -> Option<HarnessKind> {
+    fn session_format(&self) -> Option<&'static str> {
         None
     }
 
@@ -170,7 +168,13 @@ pub trait Runtime: Owner {
         Vec::new()
     }
 
-    fn models(&self) -> Vec<ModelChoice>;
+    fn models(&self) -> Vec<ModelChoice> {
+        Vec::new()
+    }
+
+    fn allows_offer(&self, _pool: &str, _model: &str) -> bool {
+        false
+    }
 
     async fn dispatch(&self, turn: &HarnessTurn) -> Result<HarnessResult>;
 

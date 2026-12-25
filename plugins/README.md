@@ -5,6 +5,7 @@ Each plugin is a crate in `plugins/<category>/<name>`. Enable the ones you want 
 | Category | Plugins |
 | --- | --- |
 | `harnesses` | [Worker pools](harnesses/remote/README.md) |
+| `models` | [Amazon Bedrock](models/bedrock/README.md), [Claude Code](models/claude_code/README.md) and [Codex](models/codex/README.md). [Model providers](#adding-a-model-provider) are linked into the worker instead of Core |
 | `interfaces` | [Activity](interfaces/activity/README.md), [Agent access](interfaces/agent_access/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
 | `automation` | [Maintenance](automation/maintenance/README.md), [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
 | `capabilities` | [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
@@ -86,6 +87,7 @@ Copy the bundled plugin closest to yours.
 | --- | --- |
 | Tools, storage and a dashboard page | [Memory](capabilities/memory) |
 | A connected service | [Datadog](integrations/datadog) |
+| A model provider | [Bedrock](models/bedrock), or [Codex](models/codex) for one that drives a program |
 | A chat service or anything that replies | The [pager example](../crates/testing/examples/pager.rs), then [Slack](integrations/slack) |
 
 ## Setting up the crate
@@ -95,7 +97,14 @@ Copy the bundled plugin closest to yours.
 3. Keep one file per concern: `schema.rs`, `events.rs`, `errors.rs`, `models.rs`, `queries.rs`, `service.rs`, `tools.rs`, `routes.rs`. Leave out what you don't need. `lib.rs` holds the plugin itself and reads as its summary.
 4. Put templates in `prompts/`, skills in `skills/<name>/`, dashboard pages in `dashboard/` and SQL in `migrations/`.
 
-A plugin outside this repository does the same in its own crate and depends on `tanuki`. Its application writes a `main` that links it:
+A plugin can live in any repository. Create a crate anywhere, skip step 2 and depend on `tanuki` from this repository, pinned to the release that your Core runs:
+
+```toml
+[dependencies]
+tanuki = { git = "https://github.com/ruicaridade/tanuki", tag = "<release>" }
+```
+
+Its application writes a `main` that links it:
 
 ```rust
 use tanuki_core::Tanuki;
@@ -129,7 +138,8 @@ Hooks, routes and services ask for what they need by type.
 | `Dep<ForecastService>` | A service that derives `Service`. Its fields are its own dependencies |
 | `Dep<ForecastApi>` | Something `start` supplied for as long as Core runs |
 | `Dep<dyn Bots>` | One of [Core's services](../crates/tanuki/src/services.rs) |
-| `Dep<Context>` | Settings, the plugin registry and the model catalog |
+| `Dep<Context>` | Settings and the plugin registry |
+| `Dep<dyn Models>` | The models that bots can use now, and `offer` to change what a runtime has |
 | `HookContext` | In a hook: whether this is the final attempt, the operation ID and checkpoints |
 | `CurrentUser`, `AdminUser`, `UsableBot`, `EditableBot`, `OwnedBot` | In a route: who is asking, and the bot in the path if they may use it |
 
@@ -159,7 +169,7 @@ Text declared with `text!` refuses control characters other than tabs and line b
 
 ## Storing data
 
-Write numbered SQL files in `migrations/` and return `sqlx::migrate!()` from `migrations`. Table names start with the plugin's name. Each plugin keeps its own history in `tanuki_migrations_<plugin>`, `tanuki migrate` applies Core's and then every enabled plugin's, and the startup probe fails while one is missing. Cargo doesn't notice a file added to an embedded folder, so name each of `migrations`, `prompts` and `skills` that the plugin has in a `build.rs`, as in `println!("cargo::rerun-if-changed=migrations");`.
+Write numbered SQL files in `migrations/` and return `sqlx::migrate!()` from `migrations`. Table names start with the plugin's name. Each plugin keeps its own history in `tanuki_migrations_<plugin>`. A crate that registers several plugins returns one `schema_name` from all of them, so they share tables and a history. `tanuki migrate` applies Core's and then every enabled plugin's, and the startup probe fails while one is missing. Cargo doesn't notice a file added to an embedded folder, so name each of `migrations`, `prompts` and `skills` that the plugin has in a `build.rs`, as in `println!("cargo::rerun-if-changed=migrations");`.
 
 `query!` and `query_as!` check each statement against the database in `DATABASE_URL` when the crate compiles, or against the saved results in `.sqlx`. Run `make database` once, and `make prepare` after changing a query.
 
@@ -184,11 +194,83 @@ A plugin that recognises people takes the role `IdentitySource` and returns a `V
 
 ## Dispatching turns
 
-A `Runtime` lists model choices and dispatches turns. The model catalog resolves each bot's `<runtime>:<model>` to a registered runtime. Workers in that runtime claim compatible turns. Override `drain` to finish running turns before Core shuts down. The [worker](../crates/worker/README.md) owns harness implementations and model clients.
+A `Runtime` dispatches turns. Its models are the ones it returns from `models` and the ones offered to `Models::offer` under its name while Core runs, each filtered by `allows_offer`. Core stores the offers. The model catalog resolves each bot's `<runtime>:<model>` to a registered runtime. Workers in that runtime claim compatible turns. Override `drain` to finish running turns before Core shuts down. The [worker](../crates/worker/README.md) owns the agent loop, and [model providers](#adding-a-model-provider) own model clients.
 
 Core gathers instructions, skills and authorized tools. Workers receive skills with the assignment and reach tools over MCP. Isolated turns omit conversation history, steering and tools. They can request structured output.
 
 Core stores the returned state with its runtime name and harness type. Start a new session to switch runtimes.
+
+## Adding a model provider
+
+A model provider connects the worker's agent loop to a service that hosts models. It is a crate of its own, in this repository or any other, and depends only on `tanuki-provider`. It never runs in Core. The worker sends Core whatever `models` returns, and Core lists it for people and bots.
+
+```rust
+use std::env::{VarError, var};
+
+use tanuki_provider::rig_core::providers::openai::{OpenAI, OpenAIConfig};
+use tanuki_provider::rig_core::providers::openai::wire::Dialect;
+use tanuki_provider::{
+    ChatModel, ModelChoice, ModelError, ModelRequest, Provider, SetupError, async_trait,
+};
+
+const EXAMPLE: Dialect = Dialect::gateway("example", "https://models.example/v1", "EXAMPLE_API_KEY");
+
+tanuki_provider::provider!("example", Example::from_environment);
+
+pub struct Example(OpenAI);
+
+impl Example {
+    async fn from_environment() -> Result<Self, VarError> {
+        Ok(Self(OpenAIConfig::with_key(&EXAMPLE, var(EXAMPLE.api_key_env)?).client()))
+    }
+}
+
+#[async_trait]
+impl Provider for Example {
+    async fn models(&self) -> Result<Vec<ModelChoice>, SetupError> {
+        let listed = self.0.list_models().await.map_err(SetupError::new)?;
+        Ok(listed.data.into_iter().map(|model| model.id.into()).collect())
+    }
+
+    fn select(&self, wanted: ModelRequest<'_>) -> Result<ChatModel, ModelError> {
+        Ok(ChatModel::new(wanted.model, self.0.chat(wanted.model)))
+    }
+}
+```
+
+This is a whole provider for any service with OpenAI's chat API, such as Vercel's AI Gateway or a server of your own. It needs `rig-core` as a dependency with the features `reqwest` and `rustls`, which add the HTTP client.
+
+`select` returns a `ChatModel` around any [Rig](https://github.com/0xPlaygrounds/rig) completion model, one of Rig's own or yours. Add what Rig doesn't know:
+
+| Call | To set |
+| --- | --- |
+| `with_fields` | The provider's own request fields, such as the effort for `wanted.thinking` |
+| `with_context_window` | The context window, 200,000 tokens when nobody knows it |
+| `with_price` | Dollars per million tokens. Without a price, a bot can't be limited in dollars |
+| `with_price_catalogue`, `priced_like` | A provider in the [genai-prices](https://github.com/pydantic/genai-prices) catalogue, and a similar model to price a new one by |
+| `with_cache` | How long prompts are cached, `Short` by default |
+
+Return `ModelError::Unknown` for a model you don't have, and `ModelError::Refused` with a sentence for the person when trying again can't help. A failure from `from_environment` stops the worker with its message. `open_session` and `open_checkpoint` have defaults, so write them only to read conversations saved in another format.
+
+### Accounts of single bots
+
+A provider can use an account that belongs to one bot. `wanted.bot` says which bot asks. Implement `Accounts` and return it from `accounts`:
+
+- `kind` names the service and the ways to sign in.
+- `sign_in` calls `page.show` with the link, and with a code to enter there if there is one. If the person gets a code instead, set `wants_code` and wait for `page.code`. It is dropped when the owner cancels or after 15 minutes.
+- `sign_out` erases what the provider kept for that bot. It also runs after a cancelled sign-in and when the bot is deleted.
+
+The dashboard shows the sign-in on the bot's profile, and a bot without a login refuses its turns with that reason. Keep each login where only that bot's requests use it, and never log it.
+
+### Programs that answer for a model
+
+Turn on the feature `programs` when a program on the worker answers instead of an HTTP service. Implement `Program`, which starts a conversation, and `Talk`, which answers one request, and let `Conversations` do the rest. It keeps a process for the next request of its conversation, and starts a new one with a transcript when that process is gone. `isolated` starts a program without the worker's environment, and `Homes` gives each bot a folder of its own. [Codex](models/codex/src) is an example.
+
+Turn off the program's own tools. The agent loop runs every tool, which is what makes approvals and recovery work.
+
+### Running it
+
+Link the crate into a [worker binary](../crates/worker/README.md#model-providers) and start it with `TANUKI_WORKER_PROVIDER=example`. Core needs no change and no rebuild: register a runtime named `example` in [`TANUKI_RUNTIMES`](harnesses/remote/README.md).
 
 ## Replying to events
 

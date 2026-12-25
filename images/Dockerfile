@@ -19,7 +19,7 @@ COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .sqlx .sqlx
 COPY crates crates
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/source/target \
-  cargo build --release --locked --package tanuki-server --package tanuki-worker --package tanuki-computer \
+  cargo build --release --locked --package tanuki-server --package tanuki-computer \
   && mkdir /binaries \
   && cp target/release/tanuki target/release/tanuki-worker target/release/tanuki-computer /binaries/
 
@@ -33,9 +33,21 @@ USER 65532:65532
 CMD ["tanuki"]
 
 
-FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS tools
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS worker
 ARG CLAUDE_CODE_VERSION=2.1.358
 ARG CODEX_VERSION=0.180.0
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends ca-certificates \
+  && npm install --global --no-audit --no-fund \
+    "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" "@openai/codex@$CODEX_VERSION" \
+  && npm cache clean --force \
+  && rm --recursive --force /var/lib/apt/lists/* /root/.cache /tmp/*
+COPY --from=binaries /binaries/tanuki-worker /usr/local/bin/
+USER 65532:65532
+CMD ["tanuki-worker"]
+
+
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS tools
 ARG PLAYWRIGHT_VERSION=1.66.1
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
 RUN apt-get update \
@@ -49,8 +61,6 @@ RUN apt-get update \
     beautifulsoup4 lxml matplotlib openpyxl pandas pillow pypdf python-docx python-pptx requests \
   && ln --symbolic --force "$(command -v node)" \
     "$(python3 -c 'import playwright, os; print(os.path.dirname(playwright.__file__))')/driver/node" \
-  && npm install --prefix /opt/agents --no-audit --no-fund \
-    "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" "@openai/codex@$CODEX_VERSION" \
   && ln --symbolic "$(find /opt/browsers -name 'chrome-headless-shell' -type f)" /usr/local/bin/chromium \
   && ln --symbolic /usr/bin/fdfind /usr/local/bin/fd \
   && npm cache clean --force \
@@ -59,9 +69,6 @@ COPY --from=ghcr.io/astral-sh/uv:0.9@sha256:538e0b39736e7feae937a65983e49d2ab75e
 
 
 FROM tools AS computer
-COPY images/computer/agent /usr/local/bin/claude
-COPY images/computer/agent /usr/local/bin/codex
-COPY images/computer/tanuki-update /usr/local/bin/
 COPY --from=binaries /binaries/tanuki-computer /usr/local/bin/
 RUN usermod --login bot --home /home/bot --move-home node && groupmod --new-name bot node
 ENV HOME=/home/bot \

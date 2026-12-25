@@ -3,7 +3,7 @@ use std::time::Duration;
 use tanuki::prelude::*;
 use tanuki::protocol::ComputerReadiness;
 use tanuki::services::{Computer, WorkspaceFiles};
-use tanuki::turn::{ControlStopped, HarnessTurn, KeepingExisting};
+use tanuki::turn::{HarnessTurn, KeepingExisting};
 use tokio::time::sleep;
 
 use crate::record::TurnRecord;
@@ -14,16 +14,14 @@ pub async fn prepare(turn: &HarnessTurn, record: &TurnRecord<'_>) -> Result<Opti
     let Some(computer) = turn.computer.as_deref() else {
         return Ok(None);
     };
-    let needed = !record.resumable;
 
-    if !needed && turn.prepare.is_empty() {
+    if turn.prepare.is_empty() {
         return Ok(None);
     }
 
-    match (wait(computer).await?, needed) {
-        (Some(reason), true) => Err(ControlStopped::new(reason).into()),
-        (Some(reason), false) => Ok(Some(format!("The files of this turn weren't saved: {reason}"))),
-        (None, _) => save_files(turn, record).await,
+    match wait(computer).await? {
+        Some(reason) => Ok(Some(format!("The files of this turn weren't saved: {reason}"))),
+        None => save_files(turn, record).await,
     }
 }
 

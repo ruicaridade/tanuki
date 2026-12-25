@@ -1,43 +1,59 @@
 # Tanuki worker
 
-`tanuki-worker` claims bot turns from Core, runs them and reports back. It connects outbound to the [remote harness](../../plugins/harnesses/remote/README.md), so it needs no open port. It keeps nothing on disk: files and commands live on [the bot's computer](../../plugins/infrastructure/computers/README.md). Run the commands below from the repository root.
+`tanuki-worker` claims bot turns from Core, runs them and reports back. It connects outbound to the [remote harness](../../plugins/harnesses/remote/README.md), so it needs no open port. The worker itself keeps nothing on disk: files and commands live on [the bot's computer](../../plugins/infrastructure/computers/README.md). Run the commands below from the repository root.
 
 ## Start a worker
 
-Register a pool in Core with a token and a list of model IDs, as in [`TANUKI_RUNTIMES`](../../plugins/harnesses/remote/README.md), then give the worker the same values.
+Register a pool in Core with a name and a token, as in [`TANUKI_RUNTIMES`](../../plugins/harnesses/remote/README.md), then give the worker the same token and a [model provider](#model-providers).
 
 ```sh
 export TANUKI_WORKER_URL=https://core.example
 export TANUKI_WORKER_TOKEN="$POOL_TOKEN"
+export TANUKI_WORKER_PROVIDER=bedrock
 export TANUKI_WORKER_MODELS='["example.model-v1"]'
-cargo run --release --package tanuki-worker
+cargo run --release --package tanuki-server --bin tanuki-worker
 ```
 
-This runs the `pydantic-ai` harness on Bedrock. It is built on [Rig](https://github.com/0xPlaygrounds/rig); the name is kept from the Python worker, because Core stores it. Give the AWS credentials and region to the worker only. In a bot's profile, select `bedrock:<model-id>`. Start a new conversation when you switch runtimes.
+Every turn runs on one agent loop, built on [Rig](https://github.com/0xPlaygrounds/rig), whichever provider answers it. Give the provider's credentials to the worker only. The worker tells Core which models it offers when it connects, and a bot's profile then lists them as `<runtime>:<model-id>`. Start a new conversation when you switch runtimes.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TANUKI_WORKER_URL` | required | Core's origin, over HTTPS or loopback |
 | `TANUKI_WORKER_TOKEN` | required | The pool's secret, at least 32 characters |
-| `TANUKI_WORKER_MODELS` | required | A JSON array of model IDs, without the runtime name |
-| `TANUKI_WORKER_HARNESS` | `pydantic-ai` | `pydantic-ai`, `claude` or `codex` |
-| `TANUKI_WORKER_NAME` | set by the harness | The runtime name that routes turns here |
-| `TANUKI_BEDROCK_READ_TIMEOUT` | `900` | Seconds to wait for Bedrock |
+| `TANUKI_WORKER_PROVIDER` | required | The name of a model provider linked into this binary |
+| `TANUKI_WORKER_MODELS` | the provider's own list | A JSON array of [models to offer](#models) |
+| `TANUKI_WORKER_NAME` | the provider | The runtime name that routes turns here |
+| `TANUKI_WORKER_TURNS` | `1` | How many turns run at once |
 | `RUST_LOG` | `info` | Log levels |
 
-On SIGTERM the worker finishes its current turn, claims nothing more and exits. On Ctrl-C it interrupts the turn. Core offers an interrupted `pydantic-ai` turn to another worker, but fails a Claude or Codex turn because it can't tell what already ran.
+A provider reads its own settings. The bundled ones are [Bedrock](../../plugins/models/bedrock/README.md), [Claude Code](../../plugins/models/claude_code/README.md) and [Codex](../../plugins/models/codex/README.md).
 
-## Cargo features
+On SIGTERM the worker finishes its current turn, claims nothing more and exits. On Ctrl-C it interrupts the turn. Core offers an interrupted turn to another worker.
 
-| Feature | Adds |
-| --- | --- |
-| `bedrock` | The `pydantic-ai` harness and Bedrock models. On by default |
+## Models
 
-A worker for Claude or Codex doesn't need it, so build it with `--no-default-features`.
+An entry of `TANUKI_WORKER_MODELS` is a model ID, or a description that people and bots see when they choose a model:
+
+```json
+[
+  "example.model-v1",
+  {
+    "model_id": "example.model-v2",
+    "name": "Example 2",
+    "summary": "Good with tools and quick to answer.",
+    "best_for": "Most bots.",
+    "alternatives": [{ "name": "Example 1", "difference": "Cheaper, and weaker at long tasks." }]
+  }
+]
+```
+
+Set `deprecated` on a model that only existing bots should keep. An ID that the provider describes keeps that description. Leave the variable out to offer everything the provider lists.
+
+Core remembers what a pool offered, so its models stay listed while its workers are offline. The last worker to connect decides the list of its pool, so workers that share a token must offer the same models. Give others a pool of their own.
 
 ## Named runtimes
 
-A bot selects a runtime through its model ID, `<runtime>:<model>`. The names default to `bedrock` for the `pydantic-ai` harness, `claude` for Claude Code and `codex` for Codex. To change one, set the same name on the Core pool and in `TANUKI_WORKER_NAME`. Use up to 63 lowercase letters, digits, hyphens or underscores, starting with a letter.
+A bot selects a runtime through its model ID, `<runtime>:<model>`. The worker's name must match the `name` of the runtime in Core. Use up to 63 lowercase letters, digits, hyphens or underscores, starting with a letter.
 
 Two runtimes can offer the same model. Give each its own token.
 
@@ -46,11 +62,11 @@ TANUKI_WORKER_NAME=research TANUKI_WORKER_TOKEN="$RESEARCH_TOKEN" tanuki-worker
 TANUKI_WORKER_NAME=engineering TANUKI_WORKER_TOKEN="$ENGINEERING_TOKEN" tanuki-worker
 ```
 
-Only workers registered for the selected runtime can claim its turns. Replicas share a name and a token. Use separate names when bots need different accounts or regions. The name only controls routing; `TANUKI_WORKER_HARNESS` picks the implementation.
+Only workers registered for the selected runtime can claim its turns. Replicas share a name and a token. Use separate names when bots need different accounts or regions.
 
 ## Shell and file tools
 
-The `pydantic-ai` harness offers `shell`, `read`, `write`, `edit` and the search tools, which run on the bot's computer. The first one that a turn uses wakes it. Claude Code and Codex use their own tools there.
+The agent loop offers `shell`, `read`, `write`, `edit` and the search tools, which run on the bot's computer. The first one that a turn uses wakes it.
 
 - A command stops after 120 seconds unless the bot asks for more, up to an hour.
 - `background` starts a command that keeps running after the turn. The bot gets its process group and the file with its output, so it can look at it or stop it later, also from another conversation.
@@ -60,86 +76,53 @@ The `pydantic-ai` harness offers `shell`, `read`, `write`, `edit` and the search
 
 The worker itself runs no command for a bot. Other processes of its account can't read its memory or environment, so it leaves no core dumps. This doesn't hold against root, so run the worker as another user.
 
-## Build your own worker
+## Model providers
 
-The `Harness` trait decides how a turn runs. `RigHarness`, `Claude` and `Codex` implement it.
-
-Use the crate as a library to choose them yourself, for example to map thinking levels to a model's own request fields and to set prices.
+A model provider is a crate that implements `Provider` from [`tanuki-provider`](../provider) and names itself with `provider!`. The [plugin guide](../../plugins/README.md#adding-a-model-provider) shows a complete one. It can live in any repository. The binary decides which ones it holds:
 
 ```rust
-use std::sync::Arc;
-use std::time::Duration;
+use std::process::ExitCode;
 
-use rust_decimal::Decimal;
-use tanuki_worker::harnesses::rig::RigHarness;
-use tanuki_worker::models::{
-    BedrockChoice, BedrockModels, Price, Pricing, ReasoningStyle, aws_configuration,
-};
-use tanuki_worker::settings::WorkerSettings;
-use tanuki_worker::worker::{RuntimeWorker, Shutdown};
+use {tanuki_bedrock as _, tanuki_example as _};
 
 #[tokio::main]
-async fn main() -> tanuki_worker::Result<()> {
-    let settings = WorkerSettings::from_environment()?;
-    let configuration = aws_configuration(Duration::from_secs(900)).await;
-
-    let choice = BedrockChoice::new("example.model-v1", ReasoningStyle::ReasoningEffort);
-    let models = BedrockModels::new(&configuration).with_choices([choice]);
-    let price = Price {
-        input: Decimal::from(3),
-        cache_read: Decimal::new(3, 1),
-        cache_write: Decimal::new(375, 2),
-        output: Decimal::from(15),
-    };
-    let pricing = Pricing::new([("example.model-v1".to_owned(), price)]);
-    let harness = RigHarness::new(models).with_pricing(pricing);
-
-    let worker = RuntimeWorker::new(settings, Arc::new(harness))?;
-    worker.serve(&Shutdown::default()).await;
-    Ok(())
+async fn main() -> ExitCode {
+    tanuki_worker::run().await
 }
 ```
 
-Cancel `Shutdown::draining` to finish the current turn and stop, or `Shutdown::stopping` to interrupt it. The worker checks its harness before it claims anything. For another model provider, implement `Models` and return a `ChatModel` around any [Rig](https://github.com/0xPlaygrounds/rig) completion model.
-
-### Models that are too new
-
-The worker reads a model's context window, its limits and its price from the catalogues of [Rig](https://github.com/0xPlaygrounds/rig) and [genai-prices](https://github.com/pydantic/genai-prices). A new model is often missing from them. Name a similar one with `like`, and the worker uses its facts, and its price until the catalogue has one:
+To configure a provider in code, pass it to `serve`:
 
 ```rust
-BedrockChoice::new("example.model-v2", ReasoningStyle::Reasoning).like("example.model-v1")
+let settings = WorkerSettings::from_environment()?;
+let provider = Arc::new(Example::new(key));
+
+tanuki_worker::serve(settings, provider).await
 ```
 
-`with_efforts` changes the effort a model gets for fast and deep thinking, `medium` and `xhigh` by default. A model that neither catalogue knows is treated as having a context window of 200,000 tokens.
+`serve` stops on the same signals as the binary. For full control use `RuntimeWorker` with a `Shutdown`: cancel `draining` to finish the current turn and stop, or `stopping` to interrupt it.
 
 ## Conversations and recovery
 
-The `pydantic-ai` harness drives Rig's `AgentRun` and stores conversations as Rig messages. A checkpoint holds those messages and the harness's own counters, never the `AgentRun` itself, because Rig only reads a run saved by the same run format. The harness rebuilds the run from the messages instead, so a turn survives a worker upgrade.
+The worker drives Rig's `AgentRun` and stores conversations as Rig messages. A checkpoint holds those messages and the worker's own counters, never the `AgentRun` itself, because Rig only reads a run saved by the same run format. The worker rebuilds the run from the messages instead, so a turn survives a worker upgrade.
 
 Rig's message format has no version number and has changed between releases. `tests/fixtures/rig/saved.json` records the format in use. If a Rig upgrade fails the test that reads it, keep the file and convert the old format when a conversation is loaded.
 
-Conversations and unfinished turns saved by the Python worker still open. `src/harnesses/rig/python_sessions.rs` converts them, and can be deleted once none are left. A Python worker can't continue a conversation this worker has saved.
+A provider can read an older format itself through `open_session` and `open_checkpoint`, as [Bedrock](../../plugins/models/bedrock/README.md#python-conversations) does for conversations of the Python worker.
 
-The harness sends Core a checkpoint before each model request and after each response that calls tools. Another worker can then continue the turn. On resume, it repeats an unfinished call to a Core tool with the same call ID, so Core can return the result it already has. Any other unfinished tool is reported to the model as interrupted. See [recovery](../../plugins/harnesses/remote/README.md#recovery) for Core's side. A new `pydantic-ai` harness must keep these rules, because Core rejects a tool call without a checkpoint or a call ID.
+The worker sends Core a checkpoint before each model request and after each response that calls tools. Another worker can then continue the turn. On resume, it repeats an unfinished call to a Core tool with the same call ID, so Core can return the result it already has. Any other unfinished tool is reported to the model as interrupted. See [recovery](../../plugins/harnesses/remote/README.md#recovery) for Core's side. Core rejects a tool call without a checkpoint or a call ID.
 
 A conversation that fills 70% of the model's context window is summarized, and its latest messages are kept as they are.
 
 ## Prices
 
-The `pydantic-ai` harness estimates each request's cost from the [genai-prices](https://github.com/pydantic/genai-prices) catalogue. Core uses the estimates for spending limits and the dashboard. A model the catalogue doesn't know has no price, which is common for new Bedrock models. Set one with `Pricing`, in dollars per million tokens, as above. The key is the model ID from the worker's list, and your price wins over the catalogue.
+The worker estimates each request's cost from the price that the provider set on the model, in dollars per million tokens, or else from the part of the [genai-prices](https://github.com/pydantic/genai-prices) catalogue that the provider named. Core uses the estimates for spending limits and the dashboard. A model in neither has no price, which is common for new models.
 
-## Claude Code and Codex
+## Providers with accounts
 
-Both clients run on the bot's computer, which has them installed. The worker only drives them, so it needs no login and no client of its own. Register the pool in Core with its own token and models, start the worker and [sign in on the bot's Computer tab](../../plugins/infrastructure/computers/README.md#claude-code-and-codex).
+Some providers use an account that belongs to one bot instead of credentials of the worker. The dashboard shows the sign-in on the bot's profile, and Core passes its link and one-time code between the owner and the worker. The login stays in the provider's own folder on the worker, one per bot, and never reaches Core or a bot's computer.
 
-```sh
-TANUKI_WORKER_HARNESS=claude tanuki-worker
-TANUKI_WORKER_HARNESS=codex tanuki-worker
-```
-
-Claude Code starts without its settings files. Codex starts without the apps and plugins of the ChatGPT account, so a bot can't reach services that its owner never connected in Tanuki. Both keep their session history on the computer's disk.
-
-The clients call Core's tools through a socket on the computer. The calls travel back over the connection that drives the client, so no token for them is on the computer. Messages that arrive during a turn reach the client after its next tool call.
+Such a runtime needs exactly one worker, with storage that outlives it, because the logins are on its disk. Set `TANUKI_WORKER_TURNS` to run several turns at once.
 
 ## Kubernetes
 
@@ -147,4 +130,4 @@ See [deploying workers](../../charts/tanuki/README.md) for scaling, draining and
 
 ## Telemetry
 
-Core traces each attempt and tool call, so set `OTEL_EXPORTER_OTLP_ENDPOINT` there. The worker reports usage as the turn runs and a total with the result. Core reconciles the two and records partial usage when a turn fails. The numbers come from the provider, and work a native client does outside Tanuki isn't counted. Don't use them for billing.
+Core traces each attempt and tool call, so set `OTEL_EXPORTER_OTLP_ENDPOINT` there. The worker reports usage as the turn runs and a total with the result. Core reconciles the two and records partial usage when a turn fails. The numbers come from the provider. Don't use them for billing.

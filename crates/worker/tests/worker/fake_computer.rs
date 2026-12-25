@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::body::Bytes;
@@ -9,7 +9,6 @@ use tanuki_computer::disk::Disk;
 use tanuki_computer::files::Files;
 use tanuki_computer::jobs::Jobs;
 use tanuki_computer::network::Guard;
-use tanuki_computer::relay::listen as listen_for_tools;
 use tanuki_computer::routes::{Computer, router};
 use tanuki_computer::skills::Skills;
 use tanuki_computer::tools::FileTools;
@@ -22,7 +21,6 @@ const TOKEN: &str = "computer-token";
 
 pub struct FakeComputer {
     folder: TempDir,
-    pub jobs: Arc<Jobs>,
     pub address: String,
 }
 
@@ -35,34 +33,23 @@ impl FakeComputer {
 
         let disk = Arc::new(Disk::new(home.clone(), u64::MAX));
         let jobs = Arc::new(Jobs::new(home.clone(), run.clone(), disk.clone()));
-        tokio::spawn(listen_for_tools(run.join("tools.sock"), jobs.clone()));
         let sweeping = jobs.clone();
         tokio::spawn(async move { sweeping.sweep().await });
         let computer = Computer {
             token: TOKEN.to_owned(),
             guard: Guard::open(true),
-            jobs: jobs.clone(),
+            jobs,
             disk,
             files: Files::open(&home, &run).unwrap(),
             tools: FileTools::new(home),
             skills: Skills(run.join("skills")),
         };
 
-        Self { folder, jobs, address: listen(router(Arc::new(computer))).await }
+        Self { folder, address: listen(router(Arc::new(computer))).await }
     }
 
     pub fn home(&self) -> PathBuf {
         self.folder.path().join("home")
-    }
-
-    pub fn skills(&self) -> PathBuf {
-        self.folder.path().join("run/skills")
-    }
-
-    pub fn keep_session(&self, path: impl AsRef<Path>) {
-        let file = self.home().join(path);
-        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
-        std::fs::write(file, "").unwrap();
     }
 }
 

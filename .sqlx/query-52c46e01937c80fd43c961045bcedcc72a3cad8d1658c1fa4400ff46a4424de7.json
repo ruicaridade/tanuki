@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO remote_accounts (runtime, bot_id, id, method) VALUES ($1, $2, $3, $4)\n        ON CONFLICT (runtime, bot_id) DO UPDATE\n        SET id = excluded.id, method = excluded.method, state = 'REQUESTED', link = NULL, code = NULL,\n            wants_code = false, answer = NULL, problem = NULL, changed_at = now(), seen_at = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "52c46e01937c80fd43c961045bcedcc72a3cad8d1658c1fa4400ff46a4424de7"
+}

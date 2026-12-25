@@ -2,9 +2,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use tanuki_protocol::{Assignment, HarnessKind, HarnessResult, Progress, TurnUsage};
+use tanuki_protocol::{Assignment, HarnessResult, Progress, TurnUsage};
 use tanuki_worker::channel::Channel;
-use tanuki_worker::harnesses::Harness;
+use tanuki_worker::harness::Harness;
 use tanuki_worker::settings::WorkerSettings;
 use tanuki_worker::worker::{RuntimeWorker, Shutdown};
 use tanuki_worker::{Result, WorkerError};
@@ -20,10 +20,6 @@ struct Echo(Duration);
 
 #[async_trait]
 impl Harness for Echo {
-    fn kind(&self) -> HarnessKind {
-        HarnessKind::Claude
-    }
-
     async fn run(&self, channel: &Channel) -> Result<HarnessResult> {
         sleep(self.0).await;
 
@@ -36,19 +32,19 @@ impl Harness for Echo {
     }
 }
 
-fn worker(core: &FakeCore, delay: Duration) -> Result<RuntimeWorker> {
+async fn worker(core: &FakeCore, delay: Duration) -> Result<RuntimeWorker> {
     let models = format!("[\"{MODEL}\"]");
     let settings = WorkerSettings::parse(
-        [("url", core.url.as_str()), ("token", TOKEN), ("harness", "claude"), ("models", &models)]
+        [("url", core.url.as_str()), ("token", TOKEN), ("provider", "example"), ("models", &models)]
             .map(|(name, value)| (name.to_owned(), value.to_owned())),
     )?;
 
-    RuntimeWorker::new(settings, Arc::new(Echo(delay)))
+    RuntimeWorker::new(settings, Arc::new(Echo(delay))).await
 }
 
 async fn queued(change: impl FnOnce(&mut Assignment)) -> FakeCore {
     let core = FakeCore::start().await;
-    let mut job = assignment("claude", &[]);
+    let mut job = assignment("example", &[]);
     change(&mut job);
     core.records().assignments.push_back(job);
     core
@@ -57,14 +53,14 @@ async fn queued(change: impl FnOnce(&mut Assignment)) -> FakeCore {
 #[tokio::test]
 async fn a_claimed_turn_is_started_and_completed() {
     let core = queued(|_| {}).await;
-    let worker = worker(&core, Duration::ZERO).unwrap();
+    let worker = worker(&core, Duration::ZERO).await.unwrap();
 
     assert!(worker.once(&CancellationToken::new()).await.unwrap());
     assert!(!worker.once(&CancellationToken::new()).await.unwrap());
 
     assert_eq!(core.records().events[0], Progress::Started);
     assert_eq!(core.result().unwrap().output, "What's the weather?");
-    assert_eq!(core.records().registrations[0].runtime, "claude");
+    assert_eq!(core.records().registrations[0].runtime, "example");
 }
 
 #[tokio::test]
@@ -74,7 +70,7 @@ async fn an_assignment_for_another_worker_is_refused() {
 
     for change in changes {
         let core = queued(change).await;
-        let refused = worker(&core, Duration::ZERO).unwrap().once(&CancellationToken::new()).await;
+        let refused = worker(&core, Duration::ZERO).await.unwrap().once(&CancellationToken::new()).await;
 
         assert!(matches!(refused, Err(WorkerError::Mismatch(_))));
         assert!(core.records().events.is_empty());
@@ -84,7 +80,7 @@ async fn an_assignment_for_another_worker_is_refused() {
 #[tokio::test]
 async fn a_turn_that_takes_too_long_is_interrupted() {
     let core = queued(|job| job.timeout = 0.05).await;
-    let slow = worker(&core, PATIENCE).unwrap();
+    let slow = worker(&core, PATIENCE).await.unwrap();
 
     let failure = slow.once(&CancellationToken::new()).await;
 
@@ -95,8 +91,8 @@ async fn a_turn_that_takes_too_long_is_interrupted() {
 #[tokio::test]
 async fn draining_finishes_the_running_turn_and_claims_no_other() {
     let core = queued(|_| {}).await;
-    core.records().assignments.push_back(assignment("claude", &[]));
-    let worker = worker(&core, Duration::from_millis(200)).unwrap();
+    core.records().assignments.push_back(assignment("example", &[]));
+    let worker = worker(&core, Duration::from_millis(200)).await.unwrap();
     let shutdown = Shutdown::default();
 
     let drain = async {
@@ -114,7 +110,7 @@ async fn draining_finishes_the_running_turn_and_claims_no_other() {
 #[tokio::test]
 async fn stopping_interrupts_the_running_turn() {
     let core = queued(|_| {}).await;
-    let worker = worker(&core, PATIENCE).unwrap();
+    let worker = worker(&core, PATIENCE).await.unwrap();
     let shutdown = Shutdown::default();
 
     let stop = async {

@@ -1,20 +1,20 @@
 # Computers
 
-`computers` gives every bot its own computer: a Kubernetes pod with a disk that outlives it. A bot keeps its files, tools and logins there, and all its conversations share them. Whoever may use a bot can reach what other people left on its computer, so make a private bot for private work.
+`computers` gives every bot its own computer: a Kubernetes pod with a disk that outlives it. A bot keeps its files and tools there, and all its conversations share them. Whoever may use a bot can reach what other people left on its computer, so make a private bot for private work.
 
-The [chart](../../../charts/tanuki/README.md#computers) enables what the plugin needs. It also needs `TANUKI_SECRET_KEY`, which seals each computer's token and the bots' logins.
+The [chart](../../../charts/tanuki/README.md#computers) enables what the plugin needs. It also needs `TANUKI_SECRET_KEY`, which seals each computer's token.
 
 ## Life of a computer
 
 | Moment | What happens |
 | --- | --- |
-| A bot runs its first command | The pod starts. A turn on Claude Code or Codex starts it at once, because those run inside it |
+| A bot runs its first command | The pod starts |
 | Another turn needs it | It is ready. Several turns can use it at the same time |
 | Nobody has used it for `TANUKI_COMPUTERS_IDLE_SECONDS` | The pod is deleted. The disk stays |
 | A command runs in the background | The computer stays awake for up to `TANUKI_COMPUTERS_BACKGROUND_SECONDS` after its last use |
 | Too many computers are awake | One that nobody uses goes to sleep. If all are busy, the turn waits and the person is told |
 | Tanuki brings a new image | Computers move to it when no turn uses them |
-| The bot is deleted | The pod, the disk and the logins go too |
+| The bot is deleted | The pod and the disk go too |
 
 Programs don't survive sleep, and neither does `/tmp`. Files in the home folder do.
 
@@ -80,21 +80,6 @@ The person who last used a full computer is told. The bot can still run commands
 Core connects to a small program in the pod, `tanuki-computer`, over TLS. Compared with `kubectl exec`, this needs no right to run commands in pods, survives a restart of Core without losing output, and gives long commands a log, a time limit and an end that anyone can ask for later.
 
 `tanuki-computer` runs as the pod's first process and restarts its server if that crashes. Commands belong to a turn or to the background. When a turn ends, its commands are stopped and background ones stay. Output goes to files under `/tmp/tanuki/logs`, which a bot can read for six hours.
-
-## Claude Code and Codex
-
-Both run inside the bot's own computer, and the owner signs in on the Computer tab:
-
-- **Claude Code** takes the token that `claude setup-token` prints. Core seals it and passes it to the Claude Code process when it starts one.
-- **Codex** shows a code to enter in the browser. Its login is written by Codex to `~/.codex/auth.json` and never leaves the disk. Core only remembers that it exists. Signing out in the dashboard makes Core forget it, and a reset deletes it.
-
-This is the one exception to the rule that credentials stay in Core. A bot can read the login on its own computer and could reveal it, so use these runtimes for personal bots and share them with nobody you wouldn't give the account to. A login is never sent to another bot's computer.
-
-Tanuki's tools reach these programs through a socket in the computer. Core answers the calls over the connection it opened, so no Tanuki token is ever on the computer. While such a turn runs, any process that Claude Code or Codex started can call that turn's tools, with the same checks as the bot itself. Two turns of one bot run as the same user and aren't protected from each other.
-
-Two Codex turns on one computer share its login. Codex renews it by itself, and two renewals at the same moment could sign it out. Sign in again if that happens.
-
-Updates are installed at most once a day, before the computer goes to sleep. A version that doesn't start is dropped and the old one stays.
 
 ## Workflow code
 

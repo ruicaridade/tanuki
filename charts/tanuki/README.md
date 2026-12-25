@@ -4,7 +4,7 @@ The chart runs Core, its PostgreSQL, any number of workers and the bots' [comput
 
 The health probes use their own `healthPort`, which no Service or policy opens, so a flood of connections can't get a healthy Core restarted.
 
-[Secrets](#secrets) · [Images](#images) · [Ingress](#ingress) · [Network policies](#network-policies) · [Exposing Tanuki to the internet](#exposing-tanuki-to-the-internet) · [Workers](#workers) · [Computers](#computers) · [Small machines](#small-machines) · [Moving from Docker](#moving-from-docker) · [Upgrading to bot computers](#upgrading-to-bot-computers)
+[Secrets](#secrets) · [Images](#images) · [Ingress](#ingress) · [Network policies](#network-policies) · [Exposing Tanuki to the internet](#exposing-tanuki-to-the-internet) · [Workers](#workers) · [Computers](#computers) · [Small machines](#small-machines) · [Moving from Docker](#moving-from-docker) · [Upgrading to bot computers](#upgrading-to-bot-computers) · [Upgrading to model providers](#upgrading-to-model-providers)
 
 ## Secrets
 
@@ -21,20 +21,21 @@ With `postgresql.enabled: false`, set `TANUKI_DATABASE_URL` through `env` and ad
 
 ## Images
 
-Build both images from [`images/Dockerfile`](../../images/Dockerfile) and push them to your registry:
+Build the images from [`images/Dockerfile`](../../images/Dockerfile) and push them to your registry:
 
 ```sh
 docker build --file images/Dockerfile --target tanuki --tag registry.example/tanuki:1 .
 docker build --file images/Dockerfile --target computer --tag registry.example/tanuki-computer:1 .
+docker build --file images/Dockerfile --target worker --tag registry.example/tanuki-worker:1 .
 ```
 
-The first holds Core and the worker, 250 MB. The second is what a [computer](#computers) runs, 2.8 GB. Name them in `image` and `computers.image`. `computers.image.tag` follows `image.tag` when it is empty.
+The first holds Core and the worker. The second is what a [computer](#computers) runs. Name them in `image` and `computers.image`. The third is a worker with the `claude` and `codex` programs, for the workers that use [Claude Code](../../plugins/models/claude_code/README.md) or [Codex](../../plugins/models/codex/README.md). Name it in the `image` of those workers. `computers.image.tag` follows `image.tag` when it is empty.
 
 Set `image.digest` and `postgresql.image.digest` to a `sha256:` digest to run exactly the image you checked. A tag can be moved. A worker's `image` is a full reference and takes a digest directly, as in `registry.example/tanuki-runtime@sha256:...`.
 
 ## Ingress
 
-`ingress.enabled` publishes the paths in `ingress.publicPaths` and `/events/<plugin>` for each name in `ingress.eventPlugins`. It needs a hostname and takes it from `ingress.host`, or from `publicUrl` when that is empty.
+`ingress.enabled` publishes the paths in `ingress.publicPaths` and `/events/<plugin>` for each name in `ingress.eventPlugins`. Both are empty by default, and each plugin's README names the addresses it needs. The Ingress needs a hostname and takes it from `ingress.host`, or from `publicUrl` when that is empty.
 
 End TLS at this Ingress with `ingress.tls`, or at an edge in front of it. The chart renders without `ingress.tls` because it can't see your edge. Credentials and sign-in codes pass through here, so don't leave both out. If an edge does it, make sure nobody can reach Core around that edge.
 
@@ -152,7 +153,7 @@ Workers receive no database configuration. The commands of a bot run on its comp
 workers:
   - name: assistants
     image: registry.example/tanuki-runtime:1
-    harness: pydantic-ai
+    provider: bedrock
     runtimeName: research
     replicas: 2
     url: https://core.example
@@ -160,15 +161,36 @@ workers:
     models: ["my-model-id"]
 ```
 
-The worker's `name` labels the Kubernetes deployment. Set `runtimeName` to match the runtime's name in Core. For example, this worker accepts turns for `research:my-model-id`. When omitted, the worker uses `bedrock`, `claude` or `codex` according to its harness. Give each separately named runtime its own token Secret.
+`provider` names the [model provider](../../crates/worker/README.md#model-providers). `models` can be left out when the provider lists its own, and takes [descriptions](../../crates/worker/README.md#models) as well as IDs.
+
+The worker's `name` labels the Kubernetes deployment. Set `runtimeName` to match the runtime's name in Core. For example, this worker accepts turns for `research:my-model-id`. When omitted, the worker uses the name of its provider. Give each separately named runtime its own token Secret.
+
+A provider that [keeps a login for each bot](../../crates/worker/README.md#providers-with-accounts) needs a disk. `storage` creates a volume, mounts it at `mountPath` and limits the worker to one replica. `helm uninstall` keeps the volume:
+
+```yaml
+workers:
+  - name: claude
+    image: registry.example/tanuki-worker:1
+    provider: claude_code
+    secretName: claude-worker
+    turns: 4
+    storage:
+      size: 1Gi
+      mountPath: /data
+    env:
+      - name: TANUKI_CLAUDE_CODE_HOME
+        value: /data
+```
+
+`storage.storageClassName` picks a class and `storage.existingClaim` a volume of your own. Anyone who can read the volume can use the accounts on it.
 
 Set `command` for an image whose worker isn't called `tanuki-worker`. For a worker with a `url`, `nodeSelector`, `tolerations` and `affinity` choose its nodes. The values of the same name at the top level apply to Core only.
 
-Administrative controls are on the bot profile for the selected runtime. Each worker runs one turn at a time, so add workers or replicas to run more. Drain stops new claims and leaves the current turn running. Wait for it to finish before upgrading. SIGTERM also stops polling after the current request. Set `gracePeriod` above the longest turn plus the claim timeout.
+Administrative controls are on the bot profile for the selected runtime. Each worker runs one turn at a time. Raise `turns`, or add workers or replicas, to run more. Each of those turns shows up as a worker of its own. Drain stops new claims and leaves the current turn running. Wait for it to finish before upgrading. SIGTERM also stops polling after the current request. Set `gracePeriod` above the longest turn plus the claim timeout.
 
 Requests and limits have defaults. Core with twelve plugins used 13 MiB idle and 47 MiB under four growing conversations and constant dashboard requests. A worker used 4 MiB idle and 39 MiB during turns. PostgreSQL used about 200 MiB. The 1 GiB limits leave room for files, which are held in memory on their way. There is no CPU limit, so a burst isn't throttled. Set `workers[].resources` to replace `workerResources` for one worker.
 
-On SIGTERM Core waits for claimed turns before it stops. Keep `lifecycle.terminationGracePeriodSeconds` at 600 or more. Workers must be able to reach the terminating pod during that time, so check that your ingress keeps routing to it. If they can't, `pydantic-ai` turns [resume](../../plugins/harnesses/remote/README.md#recovery) on the new pod, but Claude Code and Codex turns fail. Drain those workers before you replace Core.
+On SIGTERM Core waits for claimed turns before it stops. Keep `lifecycle.terminationGracePeriodSeconds` at 600 or more. Workers must be able to reach the terminating pod during that time, so check that your ingress keeps routing to it. If they can't, turns [resume](../../plugins/harnesses/remote/README.md#recovery) on the new pod.
 
 Worker registrations and controls are local to the running core process. Revoking a registration invalidates its live lease. To remove access permanently rotate that pool's secret and restart core after draining.
 
@@ -231,7 +253,7 @@ Measured on a single k3s node with its defaults:
 | State | Memory |
 | --- | --- |
 | At rest: k3s, PostgreSQL, Core and three workers | 1.4 GiB |
-| With one computer that runs Claude Code and Chromium | 2.0 GiB |
+| With one computer that runs Chromium | 2.0 GiB |
 
 Use a machine with 2 processors, 4 GB of memory and 40 GB of disk, and these values:
 
@@ -252,7 +274,7 @@ k3s has everything the chart needs: Traefik for the Ingress, `local-path` for di
 curl -sfL https://get.k3s.io | sh -s - --secrets-encryption
 ```
 
-Without a registry, put both images in `/var/lib/rancher/k3s/agent/images` as archives from `docker save`, and set `image.pullPolicy: Never`. k3s loads them when it starts and never cleans them up. An image that you import by hand instead can disappear when the disk fills up, because no pod uses the computer's image while all computers sleep.
+Without a registry, put the images in `/var/lib/rancher/k3s/agent/images` as archives from `docker save`, and set `image.pullPolicy: Never`. k3s loads them when it starts and never cleans them up. An image that you import by hand instead can disappear when the disk fills up, because no pod uses the computer's image while all computers sleep.
 
 A machine with a public address needs that address in `computers.egressExcept` before any bot can use its computer. List its IPv4 address and its IPv6 range, both shown by `ip address`:
 
@@ -269,7 +291,7 @@ computers:
 
 Tanuki runs bots' commands only in Kubernetes. To move an installation that runs in Docker to k3s on the same machine or another:
 
-1. **Prepare.** Read [Upgrading to bot computers](#upgrading-to-bot-computers). Install k3s and get both images onto it. If the old proxy uses ports 80 and 443, k3s can't take them until it stops.
+1. **Prepare.** Read [Upgrading to bot computers](#upgrading-to-bot-computers). Install k3s and get the images onto it. If the old proxy uses ports 80 and 443, k3s can't take them until it stops.
 2. **Stop** Core and the workers, and leave PostgreSQL running. Bots are offline from here.
 3. **Save the database** with the tools of its own version: `docker exec <postgres> pg_dump --username <user> --format custom <database> > tanuki.dump`. Keep a copy elsewhere.
 4. **Keep the secret key.** Every stored credential is sealed with it. Create the namespace and a Secret with the old value, and set `existingSecret: tanuki-key`:
@@ -297,18 +319,18 @@ Tanuki runs bots' commands only in Kubernetes. To move an installation that runs
    tar --create --directory old-workspace . \
      | kubectl exec --stdin --namespace tanuki-computers bot-<id> -- tar --extract --directory /home/bot
    ```
-8. **Sign in again** to Claude Code and Codex on each bot's Computer tab. Don't copy the old `auth.json`, because a Codex login belongs to one machine.
+8. **Sign in again** on the profile of each bot that uses an account of its own. Don't copy old logins, because they belong to one machine.
 9. **Point the domain** at k3s, write to a bot and have it run a command. Keep the old installation stopped but in place until you are satisfied. Going back means starting it again with its own database, without anything that happened since.
 
 ## Upgrading to bot computers
 
-This release replaces workspaces on the worker, Claude Code and Codex on the worker, and everything that ran on Amazon Bedrock AgentCore. Bedrock as a model provider stays. Back up the database first: the migration can't be undone.
+This release replaces workspaces on the worker, and everything that ran on Amazon Bedrock AgentCore. Bedrock as a [model provider](../../plugins/models/bedrock/README.md) stays. Back up the database first: the migration can't be undone.
 
 1. Let running turns finish, then stop Core and all workers. They must be upgraded together, because the worker protocol has a new version.
 2. Remove the settings that are gone: `TANUKI_WORKER_WORKSPACE_DIR`, `TANUKI_WORKER_READABLE_PATHS`, `TANUKI_WORKER_WRITABLE_PATHS`, `TANUKI_RUNTIME_TRANSFER_BYTES`, `workers[].claimName` and everything about AgentCore and the `browser` plugin. In `TANUKI_RUNTIMES`, `minimum` now takes `computer`, one of `any`, `sandbox` and `vm`, in place of `harness` and `workspace`.
 3. Build the `computer` image, set `computers.image` and add `computers` to `TANUKI_PLUGINS`. Without that plugin bots still answer, but have no shell or files.
 4. Upgrade, then open the Computers page. It names each bot that can't run on this cluster.
-5. Sign in to Claude Code and Codex on the Computer tab of each bot that uses them.
+5. Follow [Upgrading to model providers](#upgrading-to-model-providers).
 
 What changes for bots:
 
@@ -319,3 +341,31 @@ What changes for bots:
 - **Code steps in workflows** run in a pod without network. A step that was saved with another policy has to be opened and saved again by an admin.
 
 The migration drops the tables `browser_sessions` and `tanuki_migrations_browser`, removes the browser tool from every bot and rewrites each bot's isolation setting.
+
+## Upgrading to model providers
+
+Every model now comes from a model provider in the worker, and Claude Code and Codex are two of them. They no longer run on a bot's computer. Upgrade Core, the workers and the computer image together, because the worker protocol has a new version.
+
+1. In `TANUKI_RUNTIMES`, give every entry a `name` and remove `harness`. Models can be left out.
+2. On each worker, set `provider` in place of `harness`: `claude_code` for `claude` and `codex` for `codex`. Set `runtimeName: claude` to keep the model IDs of bots on Claude Code. Give both kinds `storage`, a home folder and the `worker` image, as in [Workers](#workers).
+3. Move these values to `env`, since the chart no longer knows them:
+
+   | Old value | Variable |
+   | --- | --- |
+   | `oidc.issuer` | `TANUKI_OIDC_ISSUER` |
+   | `oidc.audience` | `TANUKI_OIDC_AUDIENCE` |
+   | `oidc.browserClientId` | `TANUKI_OIDC_BROWSER_CLIENT_ID` |
+   | `archiveBucket` | `TANUKI_ARCHIVE_BUCKET` |
+
+4. List the public paths of your plugins in `ingress.publicPaths`. The chart used to publish `/events/slack`, `/plugins/slack/oauth/callback` and `/plugins/linear/avatars/` by itself:
+
+   ```yaml
+   ingress:
+     publicPaths:
+       - path: /events/slack
+         pathType: Exact
+   ```
+5. Check the model of each bot on Claude Code or Codex. A short name such as `sonnet` works only while the worker's `models` lists it.
+6. Ask the owners of those bots to sign in on the bot's profile. The old logins are deleted from the database, and a login that Codex wrote to a computer stays there until you delete it or reset the computer.
+
+Conversations of bots on Claude Code and Codex start over, because the programs kept them on the computers. What the bots remember stays.

@@ -73,10 +73,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
   value: {{ .Values.healthPort | quote }}
 - name: TANUKI_VERSION
   value: {{ default .Chart.AppVersion .Values.image.tag | quote }}
-{{- with .Values.archiveBucket }}
-- name: TANUKI_ARCHIVE_BUCKET
-  value: {{ . | quote }}
-{{- end }}
 - name: TANUKI_SECRET_KEY
   valueFrom:
     secretKeyRef:
@@ -97,18 +93,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- with .Values.adminEmails }}
 - name: TANUKI_ADMIN_EMAILS
   value: {{ join "," . | quote }}
-{{- end }}
-{{- with .Values.oidc.issuer }}
-- name: TANUKI_OIDC_ISSUER
-  value: {{ . | quote }}
-{{- end }}
-{{- with .Values.oidc.browserClientId }}
-- name: TANUKI_OIDC_BROWSER_CLIENT_ID
-  value: {{ . | quote }}
-{{- end }}
-{{- with .Values.oidc.audience }}
-- name: TANUKI_OIDC_AUDIENCE
-  value: {{ . | quote }}
 {{- end }}
 {{- if .Values.postgresql.enabled }}
 - name: TANUKI_DATABASE_URL
@@ -228,10 +212,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{- define "tanuki.workerContainer" -}}
 {{- $worker := .worker -}}
-{{- $harness := required "worker harness is required" $worker.harness -}}
-{{- if not (has $harness (list "pydantic-ai" "claude" "codex")) }}
-{{- fail "worker harness must be pydantic-ai, claude or codex" }}
-{{- end -}}
 image: {{ $worker.image | default (include "tanuki.image" .root) | quote }}
 imagePullPolicy: {{ .root.Values.image.pullPolicy }}
 command: {{ $worker.command | default (list "tanuki-worker") | toJson }}
@@ -240,8 +220,10 @@ securityContext:
 env:
   - name: TANUKI_WORKER_URL
     value: {{ $worker.url | default (printf "http://127.0.0.1:%d" (.root.Values.port | int)) | quote }}
-  - name: TANUKI_WORKER_HARNESS
-    value: {{ $harness | quote }}
+  {{- with $worker.provider }}
+  - name: TANUKI_WORKER_PROVIDER
+    value: {{ . | quote }}
+  {{- end }}
   {{- if hasKey $worker "runtimeName" }}
   {{- if not (regexMatch "^[a-z][a-z0-9_-]{0,62}$" $worker.runtimeName) }}
   {{- fail "invalid worker runtimeName" }}
@@ -249,8 +231,14 @@ env:
   - name: TANUKI_WORKER_NAME
     value: {{ $worker.runtimeName | quote }}
   {{- end }}
+  {{- with $worker.models }}
   - name: TANUKI_WORKER_MODELS
-    value: {{ required "worker models are required" $worker.models | toJson | quote }}
+    value: {{ . | toJson | quote }}
+  {{- end }}
+  {{- with $worker.turns }}
+  - name: TANUKI_WORKER_TURNS
+    value: {{ . | int | quote }}
+  {{- end }}
   - name: TANUKI_WORKER_TOKEN
     valueFrom:
       secretKeyRef:
@@ -263,4 +251,16 @@ resources: {{ $worker.resources | default .root.Values.workerResources | toYaml 
 volumeMounts:
   - name: tmp
     mountPath: /tmp
+  {{- with $worker.storage }}
+  - name: worker-{{ $worker.name }}
+    mountPath: {{ .mountPath | default "/data" }}
+  {{- end }}
+{{- end -}}
+
+{{- define "tanuki.workerVolume" -}}
+{{- with .worker.storage -}}
+- name: worker-{{ $.worker.name }}
+  persistentVolumeClaim:
+    claimName: {{ .existingClaim | default (printf "%s-worker-%s" (include "tanuki.fullname" $.root) $.worker.name) }}
+{{- end }}
 {{- end -}}

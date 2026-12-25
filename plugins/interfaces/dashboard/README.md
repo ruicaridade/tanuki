@@ -37,7 +37,7 @@ Keep feature APIs on the owning plugin. If the private dashboard needs an alias,
 
 For single sign-on, register a public browser client with your OpenID Connect provider. Enable authorization code with PKCE, allow the dashboard origin and register the full callback URL, including the trailing slash. For local development use `http://127.0.0.1:7434/plugins/dashboard/`.
 
-Set `TANUKI_OIDC_BROWSER_CLIENT_ID` or Helm’s `oidc.browserClientId` alongside the existing issuer and audience. The browser must be able to reach the provider’s discovery and token endpoints. The page’s content security policy lets it connect only to Tanuki and to the origins of the issuer and token endpoint. Use HTTPS outside local development. You can also paste a Tanuki access token. The browser holds the token in memory until reload or sign-out. Signing out also ends the provider’s session if the provider’s discovery document names an `end_session_endpoint`. The person then stays on the provider’s page.
+Set `TANUKI_OIDC_BROWSER_CLIENT_ID` alongside the existing issuer and audience. The browser must be able to reach the provider’s discovery and token endpoints. The page’s content security policy lets it connect only to Tanuki and to the origins of the issuer and token endpoint. Use HTTPS outside local development. You can also paste a Tanuki access token. The browser holds the token in memory until reload or sign-out. Signing out also ends the provider’s session if the provider’s discovery document names an `end_session_endpoint`. The person then stays on the provider’s page.
 
 ## Access and activity
 

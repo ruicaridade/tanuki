@@ -1,0 +1,19 @@
+[package]
+name = "tanuki-codex"
+description = "Runs Tanuki's bots on OpenAI models through the Codex program"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+envy.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tanuki-provider = { workspace = true, features = ["programs"] }
+tempfile.workspace = true
+tokio.workspace = true

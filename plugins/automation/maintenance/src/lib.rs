@@ -90,7 +90,6 @@ impl Plugin for Maintenance {
     }
 
     async fn start(&self, starting: &mut Starting) -> Result {
-        self.policy.check_models(&starting.context.models)?;
         starting.supply(Arc::new(self.policy.clone()));
         Ok(())
     }

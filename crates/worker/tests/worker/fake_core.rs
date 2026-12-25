@@ -82,7 +82,6 @@ impl FakeCore {
         self.records().steering.push_back(texts);
     }
 
-    #[cfg(feature = "bedrock")]
     pub fn checkpoints(&self) -> Vec<Value> {
         let state = |event: &Progress| match event {
             Progress::Checkpoint(state) => Some(state.clone()),

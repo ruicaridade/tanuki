@@ -1,7 +1,7 @@
 use tanuki::avatars;
 use tanuki::prelude::*;
 use tanuki::schema::bot::{BotCreate, BotPatch, BotProfilePatch, BotToolName};
-use tanuki::services::{Access, Bots, Identities};
+use tanuki::services::{Access, Bots, Identities, Models};
 
 use crate::builtins::{BUILTIN_BOTS, BuiltinBot};
 use crate::queries::bot::{self as queries, BotDefinition};
@@ -52,6 +52,7 @@ pub struct BotService {
     context: Dep<Context>,
     access: Dep<dyn Access>,
     identities: Dep<dyn Identities>,
+    models: Dep<dyn Models>,
 }
 
 #[async_trait]
@@ -85,7 +86,7 @@ impl Bots for BotService {
             self.require_room(owner_id).await?;
         }
 
-        let models = &self.context.models;
+        let models = self.models.catalog().await?;
         let model_id = draft.model_id.map_or_else(|| models.default_model_id.clone(), String::from);
         models.get(&model_id)?;
         self.require_tools(&draft.tools)?;
@@ -115,7 +116,7 @@ impl Bots for BotService {
         }
 
         if let Some(model_id) = changes.model_id.as_deref().filter(|model_id| *model_id != bot.model_id) {
-            self.context.models.get(model_id)?;
+            self.models.catalog().await?.get(model_id)?;
         }
 
         if let Some(tools) = &changes.tools {
@@ -161,7 +162,7 @@ impl Bots for BotService {
 
 impl BotService {
     async fn sync_builtin(&self, builtin: &BuiltinBot) -> Result {
-        let models = &self.context.models;
+        let models = self.models.catalog().await?;
         let definition = builtin.definition(&models.default_model_id);
 
         match queries::find_bot(&self.db, builtin.name).await? {

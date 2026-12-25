@@ -9,51 +9,30 @@ publish.workspace = true
 [lints]
 workspace = true
 
-[features]
-default = ["bedrock"]
-bedrock = [
-    "dep:aws-config",
-    "dep:aws-sdk-bedrockruntime",
-    "dep:genai-prices",
-    "dep:htmd",
-    "dep:rig-agent",
-    "dep:rig-bedrock",
-    "dep:rig-core",
-    "dep:rig-memory",
-    "dep:rig-rmcp",
-    "dep:rig-tools",
-    "dep:rmcp",
-    "dep:schemars",
-    "dep:serde_norway",
-]
-
 [dependencies]
 async-trait.workspace = true
-aws-config = { workspace = true, optional = true }
-aws-sdk-bedrockruntime = { workspace = true, optional = true }
 base64.workspace = true
 bytes.workspace = true
 envy.workspace = true
 futures.workspace = true
-genai-prices = { workspace = true, optional = true }
 hex.workspace = true
-htmd = { workspace = true, optional = true }
+htmd.workspace = true
 reqwest.workspace = true
-rig-agent = { workspace = true, optional = true }
-rig-bedrock = { workspace = true, optional = true }
-rig-core = { workspace = true, optional = true }
-rig-memory = { workspace = true, optional = true }
-rig-rmcp = { workspace = true, optional = true }
-rig-tools = { workspace = true, optional = true }
-rmcp = { workspace = true, features = ["client", "reqwest", "transport-streamable-http-client-reqwest"], optional = true }
+rig-agent.workspace = true
+rig-core.workspace = true
+rig-memory.workspace = true
+rig-rmcp.workspace = true
+rig-tools.workspace = true
+rmcp = { workspace = true, features = ["client", "reqwest", "transport-streamable-http-client-reqwest"] }
 rust_decimal.workspace = true
-schemars = { workspace = true, optional = true }
+schemars.workspace = true
 secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-serde_norway = { workspace = true, optional = true }
+serde_norway.workspace = true
 sha2.workspace = true
 tanuki-protocol.workspace = true
+tanuki-provider.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
@@ -64,5 +43,6 @@ uuid.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
+rig-core = { workspace = true, features = ["test-utils"] }
 tanuki-computer.workspace = true
 tempfile.workspace = true

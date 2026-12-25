@@ -1,9 +1,13 @@
+mod accounts;
 mod calls;
 mod credential;
 mod dispatcher;
 mod errors;
+mod events;
 mod lease;
+mod models;
 mod preparation;
+mod queries;
 mod receipts;
 mod record;
 mod routes;
@@ -19,14 +23,16 @@ use secrecy::SecretString;
 use tanuki::hooks::Owner;
 use tanuki::http::OpenApiRouter;
 use tanuki::prelude::*;
-use tanuki::protocol::{HarnessKind, HarnessResult, IsolationPolicy};
+use tanuki::protocol::{HarnessResult, IsolationPolicy};
 use tanuki::settings::from_env;
-use tanuki::turn::HarnessTurn;
+use tanuki::turn::{ControlStopped, HarnessTurn};
 use tokio::time::timeout;
 
+use crate::accounts::Accounts;
 use crate::dispatcher::Dispatcher;
 use crate::errors::DispatchError;
 use crate::lease::Requirements;
+use crate::models::AccountState;
 use crate::preparation::prepare;
 use crate::record::TurnRecord;
 use crate::settings::DeployedRuntimes;
@@ -34,16 +40,19 @@ use crate::turn::RemoteTurn;
 
 pub use crate::settings::{RuntimePool, RuntimeSettings};
 
+const SESSION_FORMAT: &str = "pydantic-ai";
+
+static MIGRATIONS: Migrator = sqlx::migrate!();
+
 #[plugin(roles(Runtime))]
 pub struct RemoteHarness {
     dispatcher: Arc<Dispatcher>,
-    described: Vec<ModelChoice>,
 }
 
 impl RemoteHarness {
     pub fn new(settings: RuntimeSettings) -> Result<Self> {
         settings.check()?;
-        Ok(Self { dispatcher: Arc::new(Dispatcher::new(settings)), described: Vec::new() })
+        Ok(Self { dispatcher: Arc::new(Dispatcher::new(settings)) })
     }
 
     pub fn from_env() -> Result<Vec<Self>> {
@@ -51,47 +60,44 @@ impl RemoteHarness {
         deployed.runtimes.into_iter().map(Self::new).collect()
     }
 
-    pub fn describe(mut self, models: impl IntoIterator<Item = ModelChoice>) -> Result<Self> {
-        for model in models {
-            if !self.offered().contains(&&model.model_id) {
-                let reason = format!("{} describes {:?}, which no pool offers", self.name(), model.model_id);
-                return Err(PluginError::registration(reason).into());
-            }
-            self.described.push(model);
-        }
-
-        Ok(self)
-    }
-
     fn settings(&self) -> &RuntimeSettings {
         &self.dispatcher.settings
     }
 
-    fn offered(&self) -> IndexSet<&String> {
-        self.settings().pools.iter().flat_map(|pool| &pool.models).collect()
-    }
+    async fn check_account(&self, turn: &HarnessTurn) -> Result {
+        let Some(kind) = self.dispatcher.account() else {
+            return Ok(());
+        };
+        let account =
+            queries::find_account(turn.journal.db(), &self.settings().name, turn.context.bot.id).await?;
 
-    fn choice(&self, model: &str) -> ModelChoice {
-        let described = self.described.iter().find(|choice| choice.model_id == model);
+        if account.is_some_and(|account| account.state == AccountState::SignedIn) {
+            return Ok(());
+        }
 
-        described.cloned().unwrap_or_else(|| ModelChoice {
-            model_id: model.to_owned(),
-            name: model.to_owned(),
-            summary: format!("Hosted by {}", self.name()),
-            best_for: "Remote turns".to_owned(),
-            alternatives: Vec::new(),
-            deprecated: false,
-        })
+        Err(ControlStopped::new(format!(
+            "I'm not signed in to {}. My owner can sign me in on my page in the dashboard.",
+            kind.name
+        ))
+        .into())
     }
 }
 
 impl Owner for RemoteHarness {
     fn name(&self) -> &str {
-        self.settings().name()
+        &self.settings().name
     }
 }
 
 impl Plugin for RemoteHarness {
+    fn schema_name(&self) -> &str {
+        "remote"
+    }
+
+    fn migrations(&self) -> Option<&'static Migrator> {
+        Some(&MIGRATIONS)
+    }
+
     fn routes(&self) -> OpenApiRouter {
         routes::router(self.dispatcher.clone())
     }
@@ -99,8 +105,8 @@ impl Plugin for RemoteHarness {
 
 #[async_trait]
 impl Runtime for RemoteHarness {
-    fn worker_harness(&self) -> Option<HarnessKind> {
-        Some(self.settings().harness)
+    fn session_format(&self) -> Option<&'static str> {
+        Some(SESSION_FORMAT)
     }
 
     fn minimum(&self) -> IsolationPolicy {
@@ -112,16 +118,23 @@ impl Runtime for RemoteHarness {
     }
 
     fn models(&self) -> Vec<ModelChoice> {
-        self.offered().into_iter().map(|model| self.choice(model)).collect()
+        let named: IndexSet<_> = self.settings().pools.iter().flat_map(|pool| &pool.models).collect();
+        named.into_iter().map(|model| model.as_str().into()).collect()
+    }
+
+    fn allows_offer(&self, pool: &str, model: &str) -> bool {
+        self.settings().pools.iter().any(|known| known.id() == pool && known.allows(model))
     }
 
     async fn dispatch(&self, turn: &HarnessTurn) -> Result<HarnessResult> {
         let settings = self.settings();
-        let mut record = TurnRecord::new(turn, settings.name(), settings.resumable())?;
+        let mut record = TurnRecord::new(turn, &settings.name)?;
 
         if let Some(result) = record.restore()? {
             return Ok(result);
         }
+
+        self.check_account(turn).await?;
 
         let requirements = Requirements {
             model: turn.model.choice.model_id.clone(),
@@ -160,6 +173,11 @@ impl RemoteHarness {
     async fn resume_worker(&self, decision: On<ApprovalDecided>) -> Result {
         self.dispatcher.settle_approval(&decision.approval_id.to_string());
         Ok(())
+    }
+
+    #[hook]
+    async fn forget_account(&self, deleted: On<BotDeleted>, accounts: Dep<Accounts>) -> Result {
+        accounts.sign_out(&self.settings().name, deleted.bot_id).await
     }
 
     #[hook(when = |turn| turn.reason == TurnSkipReason::Stopped)]

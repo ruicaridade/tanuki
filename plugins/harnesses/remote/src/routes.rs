@@ -9,21 +9,28 @@ use axum::routing::{any, post};
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use tanuki::http::{
-    AdminUser, Json, OpenApiRouter, Path, RequestError, StatusCode, read_body, read_body_within, routes,
+    AdminUser, CurrentUser, Json, OpenApiRouter, OwnedBot, Path, RequestError, StatusCode, UsableBot,
+    read_body, read_body_within, routes,
 };
+use tanuki::plugin::ModelOffer;
 use tanuki::prelude::*;
-use tanuki::protocol::{ComputerReadiness, JOB_HEADER, Receipt, Registration, RuntimeEvent, VERSION};
+use tanuki::protocol::{
+    AccountKind, AccountProgress, AccountReply, AccountWorker, ComputerReadiness, JOB_HEADER, OFFERED_MODELS,
+    Receipt, Registration, RuntimeEvent, VERSION,
+};
 use tanuki::schema::mcp::McpRequest;
-use tanuki::services::{Computer, ComputerRequest};
+use tanuki::services::{Computer, ComputerRequest, Models};
 use tanuki::transfers::{TransferBudget, reserved};
 
+use crate::accounts::Accounts;
 use crate::credential::Credential;
 use crate::dispatcher::{Dispatcher, EVENT_LIMIT};
 use crate::errors::WorkerError;
 use crate::lease::Access;
-use crate::schema::{WorkerDetail, WorkerUpdate};
+use crate::schema::{AccountDetail, SignInAnswer, SignInCreate, WorkerDetail, WorkerUpdate};
 
 const MESSAGE_LIMIT: usize = 1024 * 1024;
+const ACCOUNT_LIMIT: usize = 64 * 1024;
 const TRANSFER_TIMEOUT: Duration = Duration::from_secs(120);
 const COMPUTER_PATHS: [&str; 3] = ["jobs", "skills", "tools"];
 
@@ -33,7 +40,10 @@ pub fn router(dispatcher: Arc<Dispatcher>) -> OpenApiRouter {
     OpenApiRouter::new()
         .routes(routes!(list_workers))
         .routes(routes!(update_worker))
+        .routes(routes!(read_account, start_sign_in, answer_sign_in, sign_out))
         .route("/claim", post(claim))
+        .route("/accounts/claim", post(claim_account))
+        .route("/accounts/tasks/{id}", post(follow_account))
         .route("/{execution}/events", post(report_event))
         .route("/{execution}/mcp", post(call_tool))
         .route("/{execution}/computer", post(wake_computer))
@@ -41,7 +51,13 @@ pub fn router(dispatcher: Arc<Dispatcher>) -> OpenApiRouter {
         .with_state(dispatcher)
 }
 
-async fn claim(State(dispatcher): Workers, credential: Credential, body: Body) -> Result<Response> {
+async fn claim(
+    State(dispatcher): Workers,
+    credential: Credential,
+    models: Dep<dyn Models>,
+    db: Db,
+    body: Body,
+) -> Result<Response> {
     let registration: Registration = read(body, MESSAGE_LIMIT).await?;
 
     if registration.version != VERSION || registration.models.is_empty() {
@@ -49,8 +65,71 @@ async fn claim(State(dispatcher): Workers, credential: Credential, body: Body) -
         return Err(RequestError::Malformed(reason).into());
     }
 
+    let count = registration.models.len();
+    if count > OFFERED_MODELS || !registration.models.iter().all(ModelChoice::is_valid) {
+        let reason = format!("a worker offers up to {OFFERED_MODELS} models, each with an ID and a name");
+        return Err(RequestError::Malformed(reason).into());
+    }
+
+    if !registration.account.as_ref().is_none_or(AccountKind::is_valid) {
+        let reason = "a worker's account needs a name and up to 10 ways to sign in".to_owned();
+        return Err(RequestError::Malformed(reason).into());
+    }
+
+    let pool = dispatcher.admit(&credential, &registration)?;
+    if !dispatcher.knows(registration.worker) {
+        let offer = ModelOffer {
+            runtime: registration.runtime.clone(),
+            pool: pool.id(),
+            models: registration.models.clone(),
+        };
+        models.offer(offer).await?;
+        db.commit().await?;
+    }
+
     let assignment = dispatcher.claim(&credential, registration).await?;
     Ok(answer(assignment, StatusCode::NO_CONTENT))
+}
+
+async fn claim_account(
+    State(dispatcher): Workers,
+    credential: Credential,
+    accounts: Dep<Accounts>,
+    db: Db,
+    body: Body,
+) -> Result<Response> {
+    dispatcher.find_pool(&credential)?;
+    let worker: AccountWorker = read(body, ACCOUNT_LIMIT).await?;
+
+    if worker.version != VERSION {
+        let reason = format!("a worker needs protocol version {VERSION}");
+        return Err(RequestError::Malformed(reason).into());
+    }
+
+    dispatcher.check_trusted(worker.worker)?;
+    let task = accounts.claim(&dispatcher.settings.name).await?;
+    db.commit().await?;
+    Ok(answer(task, StatusCode::NO_CONTENT))
+}
+
+async fn follow_account(
+    State(dispatcher): Workers,
+    credential: Credential,
+    accounts: Dep<Accounts>,
+    db: Db,
+    Path(id): Path<Uuid>,
+    body: Body,
+) -> Result<Json<AccountReply>> {
+    dispatcher.find_pool(&credential)?;
+    let progress: AccountProgress = read(body, ACCOUNT_LIMIT).await?;
+
+    if matches!(&progress, AccountProgress::Working { step: Some(step) } if !step.is_valid()) {
+        return Err(RequestError::Malformed("a sign-in needs a short HTTPS link".to_owned()).into());
+    }
+
+    let reply = accounts.follow(&dispatcher.settings.name, id, &progress).await?;
+    db.commit().await?;
+    Ok(Json(reply))
 }
 
 async fn report_event(
@@ -149,8 +228,7 @@ async fn update_worker(
 
     let updated = WorkerUpdated {
         worker: identifier,
-        runtime: Some(dispatcher.settings.name().to_owned()),
-        harness: dispatcher.settings.harness.to_string(),
+        runtime: Some(dispatcher.settings.name.clone()),
         user_id: admin.id,
         state: update.state.to_string(),
     };
@@ -158,6 +236,76 @@ async fn update_worker(
     db.commit().await?;
 
     dispatcher.update_worker(identifier, update.state);
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/bots/{name}/account",
+    params(("name" = String, Path)),
+    responses((status = OK, body = AccountDetail))
+)]
+async fn read_account(
+    State(dispatcher): Workers,
+    bot: UsableBot,
+    CurrentUser(user): CurrentUser,
+    accounts: Dep<Accounts>,
+) -> Result<Json<AccountDetail>> {
+    Ok(Json(accounts.detail(&dispatcher.settings.name, &bot, &user, dispatcher.account()).await?))
+}
+
+#[utoipa::path(
+    post,
+    path = "/bots/{name}/account",
+    params(("name" = String, Path)),
+    request_body = SignInCreate,
+    responses((status = NO_CONTENT))
+)]
+async fn start_sign_in(
+    State(dispatcher): Workers,
+    bot: OwnedBot,
+    accounts: Dep<Accounts>,
+    db: Db,
+    Json(wanted): Json<SignInCreate>,
+) -> Result<StatusCode> {
+    accounts.sign_in(&dispatcher.settings.name, bot.id, dispatcher.account(), &wanted.method).await?;
+    db.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    put,
+    path = "/bots/{name}/account",
+    params(("name" = String, Path)),
+    request_body = SignInAnswer,
+    responses((status = NO_CONTENT))
+)]
+async fn answer_sign_in(
+    State(dispatcher): Workers,
+    bot: OwnedBot,
+    accounts: Dep<Accounts>,
+    db: Db,
+    Json(answer): Json<SignInAnswer>,
+) -> Result<StatusCode> {
+    accounts.answer(&dispatcher.settings.name, bot.id, answer.code.as_str()).await?;
+    db.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    delete,
+    path = "/bots/{name}/account",
+    params(("name" = String, Path)),
+    responses((status = NO_CONTENT))
+)]
+async fn sign_out(
+    State(dispatcher): Workers,
+    bot: OwnedBot,
+    accounts: Dep<Accounts>,
+    db: Db,
+) -> Result<StatusCode> {
+    accounts.sign_out(&dispatcher.settings.name, bot.id).await?;
+    db.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

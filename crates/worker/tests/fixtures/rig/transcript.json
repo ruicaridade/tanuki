@@ -1,0 +1,290 @@
+[
+  {
+    "role": "request",
+    "parts": [
+      {
+        "text": "What's the weather?\n[attachment]",
+        "tool": null
+      }
+    ],
+    "raw": {
+      "parts": [
+        {
+          "content": [
+            "What's the weather?",
+            {
+              "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk-A8AAQUBAScY42YAAAAASUVORK5CYII=",
+              "media_type": "image/png",
+              "vendor_metadata": null,
+              "kind": "binary",
+              "identifier": "2115a1"
+            }
+          ],
+          "timestamp": "2026-12-23T00:05:50.166415Z",
+          "part_kind": "user-prompt"
+        }
+      ],
+      "timestamp": "2026-12-23T00:05:50.166777Z",
+      "instructions": "Be brief.",
+      "kind": "request",
+      "run_id": "01a2a037-efc7-7164-a90e-8b2785a3ebff",
+      "conversation_id": "01a2a037-efc7-7164-a90e-8b28d6180663",
+      "metadata": null,
+      "state": "complete"
+    }
+  },
+  {
+    "role": "response",
+    "parts": [
+      {
+        "text": "Checking.",
+        "tool": null
+      },
+      {
+        "text": "[called forecast] {\"city\":\"Porto\",\"days\":2}",
+        "tool": "forecast"
+      },
+      {
+        "text": "[called chart] {\"city\":\"Porto\"}",
+        "tool": "chart"
+      },
+      {
+        "text": "[called broken] {}",
+        "tool": "broken"
+      }
+    ],
+    "raw": {
+      "parts": [
+        {
+          "content": "The user wants a forecast.",
+          "id": null,
+          "signature": "c2lnbmF0dXJl",
+          "provider_name": "example",
+          "provider_details": null,
+          "part_kind": "thinking"
+        },
+        {
+          "content": "",
+          "id": "redacted_content",
+          "signature": "cmVkYWN0ZWQ=",
+          "provider_name": "example",
+          "provider_details": null,
+          "part_kind": "thinking"
+        },
+        {
+          "content": "Checking.",
+          "id": null,
+          "provider_name": null,
+          "provider_details": null,
+          "citations": null,
+          "part_kind": "text"
+        },
+        {
+          "tool_name": "forecast",
+          "args": {
+            "city": "Porto",
+            "days": 2
+          },
+          "tool_call_id": "tooluse_1",
+          "tool_kind": null,
+          "ui_visibility": null,
+          "id": null,
+          "provider_name": null,
+          "provider_details": null,
+          "part_kind": "tool-call"
+        },
+        {
+          "tool_name": "chart",
+          "args": "{\"city\": \"Porto\"}",
+          "tool_call_id": "tooluse_2",
+          "tool_kind": null,
+          "ui_visibility": null,
+          "id": null,
+          "provider_name": null,
+          "provider_details": null,
+          "part_kind": "tool-call"
+        },
+        {
+          "tool_name": "broken",
+          "args": {},
+          "tool_call_id": "tooluse_3",
+          "tool_kind": null,
+          "ui_visibility": null,
+          "id": null,
+          "provider_name": null,
+          "provider_details": null,
+          "part_kind": "tool-call"
+        }
+      ],
+      "usage": {
+        "input_tokens": 100,
+        "cache_write_tokens": 10,
+        "cache_write_1h_tokens": 0,
+        "cache_read_tokens": 60,
+        "output_tokens": 20,
+        "output_reasoning_tokens": 0,
+        "input_audio_tokens": 0,
+        "cache_audio_read_tokens": 0,
+        "output_audio_tokens": 0,
+        "audio_seconds": 0.0,
+        "details": {},
+        "cost": null
+      },
+      "model_name": "eu.anthropic.claude-sonnet-5-v1:0",
+      "model_id": "function:function:model:",
+      "timestamp": "2026-12-23T00:05:50.171317Z",
+      "request_timestamp": "2026-12-23T00:05:50.171165Z",
+      "duration": "PT0.000176S",
+      "kind": "response",
+      "provider_name": "example",
+      "provider_url": null,
+      "pricing_provider": null,
+      "canonical_system": null,
+      "provider_details": {
+        "finish_reason": "tool_use"
+      },
+      "provider_response_id": "request-1",
+      "finish_reason": "tool_call",
+      "run_id": "01a2a037-efc7-7164-a90e-8b2785a3ebff",
+      "conversation_id": "01a2a037-efc7-7164-a90e-8b28d6180663",
+      "metadata": null,
+      "workspace_ref": null,
+      "history_digest": null,
+      "failed_attempts": null,
+      "state": "complete"
+    }
+  },
+  {
+    "role": "request",
+    "parts": [
+      {
+        "text": "[forecast returned] {\"city\":\"Porto\",\"rain\":[0.5,1]}",
+        "tool": "forecast"
+      },
+      {
+        "text": "[chart returned] [image]",
+        "tool": "chart"
+      },
+      {
+        "text": "[broken returned] {\"error\":\"no such sensor\"}",
+        "tool": "broken"
+      }
+    ],
+    "raw": {
+      "parts": [
+        {
+          "tool_name": "forecast",
+          "content": {
+            "city": "Porto",
+            "rain": [
+              0.5,
+              1
+            ]
+          },
+          "tool_call_id": "tooluse_1",
+          "tool_kind": null,
+          "ui_visibility": null,
+          "metadata": null,
+          "timestamp": "2026-12-23T00:05:50.173689Z",
+          "outcome": "success",
+          "retry": null,
+          "part_kind": "tool-return",
+          "content_file_digests": []
+        },
+        {
+          "tool_name": "chart",
+          "content": {
+            "data": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk-A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            "media_type": "image/png",
+            "vendor_metadata": null,
+            "kind": "binary",
+            "identifier": "2115a1"
+          },
+          "tool_call_id": "tooluse_2",
+          "tool_kind": null,
+          "ui_visibility": null,
+          "metadata": null,
+          "timestamp": "2026-12-23T00:05:50.173738Z",
+          "outcome": "success",
+          "retry": null,
+          "part_kind": "tool-return",
+          "content_file_digests": []
+        },
+        {
+          "tool_name": "broken",
+          "content": "no such sensor",
+          "tool_call_id": "tooluse_3",
+          "tool_kind": null,
+          "ui_visibility": null,
+          "metadata": null,
+          "timestamp": "2026-12-23T00:05:50.173914Z",
+          "outcome": "failed",
+          "retry": null,
+          "part_kind": "tool-return"
+        }
+      ],
+      "timestamp": "2026-12-23T00:05:50.174405Z",
+      "instructions": "Be brief.",
+      "kind": "request",
+      "run_id": "01a2a037-efc7-7164-a90e-8b2785a3ebff",
+      "conversation_id": "01a2a037-efc7-7164-a90e-8b28d6180663",
+      "metadata": null,
+      "state": "complete"
+    }
+  },
+  {
+    "role": "response",
+    "parts": [
+      {
+        "text": "Rain, então pack a coat ☔.",
+        "tool": null
+      }
+    ],
+    "raw": {
+      "parts": [
+        {
+          "content": "Rain, então pack a coat ☔.",
+          "id": null,
+          "provider_name": null,
+          "provider_details": null,
+          "citations": null,
+          "part_kind": "text"
+        }
+      ],
+      "usage": {
+        "input_tokens": 100,
+        "cache_write_tokens": 10,
+        "cache_write_1h_tokens": 0,
+        "cache_read_tokens": 60,
+        "output_tokens": 20,
+        "output_reasoning_tokens": 0,
+        "input_audio_tokens": 0,
+        "cache_audio_read_tokens": 0,
+        "output_audio_tokens": 0,
+        "audio_seconds": 0.0,
+        "details": {},
+        "cost": null
+      },
+      "model_name": "eu.anthropic.claude-sonnet-5-v1:0",
+      "model_id": "function:function:model:",
+      "timestamp": "2026-12-23T00:05:50.175824Z",
+      "request_timestamp": "2026-12-23T00:05:50.175702Z",
+      "duration": "PT0.000139S",
+      "kind": "response",
+      "provider_name": "example",
+      "provider_url": null,
+      "pricing_provider": null,
+      "canonical_system": null,
+      "provider_details": null,
+      "provider_response_id": null,
+      "finish_reason": "stop",
+      "run_id": "01a2a037-efc7-7164-a90e-8b2785a3ebff",
+      "conversation_id": "01a2a037-efc7-7164-a90e-8b28d6180663",
+      "metadata": null,
+      "workspace_ref": null,
+      "history_digest": null,
+      "failed_attempts": null,
+      "state": "complete"
+    }
+  }
+]

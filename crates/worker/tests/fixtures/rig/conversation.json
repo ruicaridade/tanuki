@@ -1,0 +1,133 @@
+{
+  "messages": [
+    {
+      "content": [
+        {
+          "text": "What's the weather?",
+          "type": "text"
+        },
+        {
+          "data": {
+            "type": "base64",
+            "value": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+          },
+          "media_type": "png",
+          "type": "image"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "The user wants a forecast.",
+          "type": "reasoning"
+        },
+        {
+          "redacted": true,
+          "text": "",
+          "type": "reasoning"
+        },
+        {
+          "text": "Checking.",
+          "type": "text"
+        },
+        {
+          "function": {
+            "arguments": {
+              "city": "Porto",
+              "days": 2
+            },
+            "name": "forecast"
+          },
+          "id": {
+            "provider": "tooluse_1"
+          },
+          "type": "toolcall"
+        },
+        {
+          "function": {
+            "arguments": {
+              "city": "Porto"
+            },
+            "name": "chart"
+          },
+          "id": {
+            "provider": "tooluse_2"
+          },
+          "type": "toolcall"
+        },
+        {
+          "function": {
+            "arguments": {},
+            "name": "broken"
+          },
+          "id": {
+            "provider": "tooluse_3"
+          },
+          "type": "toolcall"
+        }
+      ],
+      "role": "assistant"
+    },
+    {
+      "content": [
+        {
+          "call": {
+            "provider": "tooluse_1"
+          },
+          "content": [
+            {
+              "text": "{\"city\":\"Porto\",\"rain\":[0.5,1]}",
+              "type": "text"
+            }
+          ],
+          "name": "forecast",
+          "type": "toolresult"
+        },
+        {
+          "call": {
+            "provider": "tooluse_2"
+          },
+          "content": [
+            {
+              "data": {
+                "type": "base64",
+                "value": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+              },
+              "media_type": "png",
+              "type": "image"
+            }
+          ],
+          "name": "chart",
+          "type": "toolresult"
+        },
+        {
+          "call": {
+            "provider": "tooluse_3"
+          },
+          "content": [
+            {
+              "text": "no such sensor",
+              "type": "text"
+            }
+          ],
+          "is_error": true,
+          "name": "broken",
+          "type": "toolresult"
+        }
+      ],
+      "role": "user"
+    },
+    {
+      "content": [
+        {
+          "text": "Rain, então pack a coat ☔.",
+          "type": "text"
+        }
+      ],
+      "role": "assistant"
+    }
+  ],
+  "summarized": false
+}

@@ -10,6 +10,7 @@ use crate::event::{Occurrence, On};
 use crate::events::{BotTurnCompleted, MessageFile, TurnOutcome, VisibilityNarrowed};
 use crate::hooks::Schedule;
 use crate::models::{Bot, Subscription, TeamTask, User};
+use crate::plugin::{ModelCatalog, ModelOffer};
 use crate::protocol::{ComputerReadiness, TurnActivity};
 use crate::schema::JsonObject;
 use crate::schema::access::{BotAccessLevel, BotGrantListItem};
@@ -100,6 +101,13 @@ impl Author {
     pub fn system(name: impl Into<String>) -> Self {
         Self { name: name.into(), user_id: None, origin: SubscriptionOrigin::System }
     }
+}
+
+#[async_trait]
+pub trait Models: Send + Sync {
+    async fn catalog(&self) -> Result<ModelCatalog>;
+
+    async fn offer(&self, offer: ModelOffer) -> Result;
 }
 
 #[async_trait]

@@ -81,7 +81,6 @@ pub async fn dispatch(turn: &HarnessTurn) -> Result<HarnessResult> {
 impl<'a> Attempt<'a> {
     fn start(turn: &'a HarnessTurn) -> Self {
         let runtime = turn.model.runtime();
-        let harness: Option<&'static str> = runtime.worker_harness().map(Into::into);
         let span = info_span!(
             "tanuki.harness.run",
             tanuki.bot.id = %turn.context.bot.id,
@@ -89,7 +88,6 @@ impl<'a> Attempt<'a> {
             tanuki.plugin = turn.context.origin_plugin.as_deref().unwrap_or(API),
             gen_ai.request.model = turn.model.model_id,
             tanuki.runtime = runtime.name(),
-            tanuki.harness = harness,
             tanuki.outcome = Empty,
             otel.status_code = Empty,
         );
@@ -120,19 +118,13 @@ impl<'a> Attempt<'a> {
     fn labels(&self) -> Vec<KeyValue> {
         let runtime = self.turn.model.runtime();
         let context = &self.turn.context;
-        let mut labels = vec![
+        vec![
             KeyValue::new("tanuki.bot.id", context.bot.id.to_string()),
             KeyValue::new("tanuki.bot.name", context.bot.name.clone()),
             KeyValue::new("tanuki.plugin", context.origin_plugin.clone().unwrap_or_else(|| API.to_owned())),
             KeyValue::new("gen_ai.request.model", self.turn.model.model_id.clone()),
             KeyValue::new("tanuki.runtime", runtime.name().to_owned()),
-        ];
-
-        if let Some(harness) = runtime.worker_harness() {
-            labels.push(KeyValue::new("tanuki.harness", harness.to_string()));
-        }
-
-        labels
+        ]
     }
 }
 

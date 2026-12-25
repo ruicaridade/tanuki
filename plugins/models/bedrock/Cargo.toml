@@ -1,0 +1,26 @@
+[package]
+name = "tanuki-bedrock"
+description = "Runs Tanuki's bots on Amazon Bedrock models"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+aws-config.workspace = true
+aws-sdk-bedrockruntime.workspace = true
+base64.workspace = true
+envy.workspace = true
+rig-bedrock.workspace = true
+rig-memory.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tanuki-provider.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tokio.workspace = true

@@ -1,56 +1,49 @@
 # Remote harness
 
-Register a pool with the models it serves and a dedicated secret of at least 32 characters. Configured models remain in the catalogue while workers are offline.
+Register a runtime with a name and a pool, whose secret has at least 32 characters. Its workers say which models they offer when they connect. Core stores the list, so the models stay in the catalogue while the workers are offline.
 
 The default server reads its runtimes from `TANUKI_RUNTIMES`, a JSON array. It holds secrets, so supply it from a secret store.
 
 ```json
 [
   {
-    "harness": "pydantic-ai",
-    "pools": [{ "token": "a-secret-of-at-least-32-characters", "models": ["example.model-v1"] }]
+    "name": "bedrock",
+    "pools": [{ "token": "a-secret-of-at-least-32-characters" }]
   }
 ]
 ```
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `harness` | required | `pydantic-ai`, `claude` or `codex` |
-| `name` | set by the harness | The [runtime name](#runtime-names) |
-| `pools` | required | Each pool's `token` and `models` |
+| `name` | required | The [runtime name](#runtime-names) |
+| `pools` | required | Each pool's `token`. Add `models`, a list of model IDs, to allow only those. They are then listed before a worker connects |
 | `minimum` | none | The isolation that every turn on this runtime needs, as in `{"computer": "vm"}`. `computer` is `any`, `sandbox` or `vm`, and `network` is `any` or `offline` |
 
-A server with its own `main` can register them in code instead:
+A server with its own `main` reads the same variable with `RemoteHarness::from_env`:
 
 ```rust
-let workers = RuntimePool::new(token, ["anthropic.claude-sonnet"]);
+let runtimes = RemoteHarness::from_env()?;
+runtimes.into_iter().fold(Tanuki::from_env()?, Tanuki::plugin).run().await
+```
+
+It can also register them in code:
+
+```rust
+let workers = RuntimePool::new(token).only(["example.model-v1"]);
 
 Tanuki::from_env()?
-    .plugin(RemoteHarness::new(RuntimeSettings::new(HarnessKind::Rig, workers))?)
+    .plugin(RemoteHarness::new(RuntimeSettings::new("bedrock", workers))?)
     .run()
     .await
 ```
 
-The dashboard and the bots show a model by its ID unless you describe it. Pass a [`ModelChoice`](../../../crates/tanuki/src/plugin/catalog.rs) with a name, a summary and what it's best for to `describe`. Set `deprecated` on a model that only existing bots should keep.
-
-```rust
-RemoteHarness::new(RuntimeSettings::new(HarnessKind::Rig, workers))?.describe([ModelChoice {
-    model_id: "anthropic.claude-sonnet".to_owned(),
-    name: "Claude Sonnet".to_owned(),
-    summary: "Good with tools and quick to answer.".to_owned(),
-    best_for: "Most bots.".to_owned(),
-    alternatives: Vec::new(),
-    deprecated: false,
-}])?
-```
-
-In code the harness is `Rig`, `Claude` or `Codex`; `Rig` is stored and sent as `pydantic-ai`. See the [worker](../../../crates/worker/README.md) for the matching worker commands.
+The [worker](../../../crates/worker/README.md#models) describes its models. Workers that share a token must offer the same ones, because the last to connect decides the pool's list.
 
 ## Runtime names
 
-Register one plugin per independently selectable runtime. The plugin name is the prefix of the bot's model ID and the route for worker claims, events, MCP and admin controls. Its default name comes from the harness: `bedrock`, `claude` or `codex`. Set `name` on `RuntimeSettings` to override it. Each pool needs a distinct token. Additional `pools` on one plugin share the same model prefix and compete for eligible turns. A free worker takes the oldest turn of whoever has the fewest turns running. Core waits for a worker on the selected runtime even if another runtime advertises the same model.
+Register one plugin per independently selectable runtime. The plugin name is the prefix of the bot's model ID and the route for worker claims, events, MCP and admin controls. Each pool needs a distinct token. Additional `pools` on one plugin share the same model prefix and compete for eligible turns. A free worker takes the oldest turn of whoever has the fewest turns running. Core waits for a worker on the selected runtime even if another runtime advertises the same model.
 
-Core and workers must use the same protocol version. When upgrading to version 8, let running turns finish, then update Core, workers and Protocol together. Core refuses claims from workers on another version. When upgrading from version 1, also replace `remote:` in bot and default model IDs with `bedrock:` or your configured runtime name. Set the worker harness to `pydantic-ai` and start new sessions. A saved session belongs to both the selected runtime and its harness.
+Core and workers must use the same protocol version. When upgrading to version 9, give every entry of `TANUKI_RUNTIMES` a `name` and remove its `harness`, set `TANUKI_WORKER_PROVIDER` on every worker and remove `TANUKI_WORKER_HARNESS`, let running turns finish, then update Core, workers and Protocol together. Core refuses claims from workers on another version. When upgrading from version 1, also replace `remote:` in bot and default model IDs with your runtime name. Start new sessions. A saved session belongs to the selected runtime. Conversations that Claude Code or Codex kept on a bot's computer start over.
 
 ## Worker connections
 
@@ -63,11 +56,26 @@ Use TLS outside loopback. The assignment excludes database credentials and plugi
 
 For a client acting directly as a user, see [direct MCP clients](../../../crates/core/README.md#direct-mcp-clients).
 
+## Bot accounts
+
+A worker whose provider uses [accounts](../../../crates/worker/README.md#providers-with-accounts) says so in its registration. A bot on that runtime then needs a login before it takes a turn, and the person who writes to it is told when it has none.
+
+| Route | Who | What it does |
+| --- | --- | --- |
+| `GET /plugins/{runtime}/bots/{name}/account` | Anyone who can use the bot | Says whether the bot is signed in. Its owner also sees the link and the code of a sign-in |
+| `POST` | The owner | Starts a sign-in with one of the offered methods |
+| `PUT` | The owner | Passes on the code from the sign-in page |
+| `DELETE` | The owner | Cancels a sign-in or signs out |
+
+The worker asks for work at `POST /plugins/{runtime}/accounts/claim` and reports to `POST /plugins/{runtime}/accounts/tasks/{id}` every two seconds, with its pool's token. A report that gets `404` was cancelled.
+
+Core stores the state of each account in `remote_accounts`, and the link and codes only until the sign-in ends. It never receives the login. The logins are on the worker's disk, so give such a runtime one worker.
+
 ## The bot's computer
 
 A turn's files and commands live on [the bot's computer](../../infrastructure/computers/README.md). The worker reaches it through Core, which checks the lease and forwards only the requests that the computer's program knows.
 
-1. `POST /plugins/{runtime}/{execution}/computer` asks for the computer and answers `ready`, `starting`, `waiting` or `refused` with a reason. Rig sends it when the bot first uses a file or a command. A turn on Claude Code or Codex, or one that starts with files, waits for the computer before a worker gets it.
+1. `POST /plugins/{runtime}/{execution}/computer` asks for the computer and answers `ready`, `starting`, `waiting` or `refused` with a reason. The worker sends it when the bot first uses a file or a command. A turn that starts with files waits for the computer before a worker gets it.
 2. `/plugins/{runtime}/{execution}/computer/{path}` passes a request on: starting, reading and stopping commands, and reading and writing files.
 
 A request from a worker can be up to 32 MiB, so allow bodies of that size on the worker routes in your ingress. Those above 1 MiB share 64 MiB of memory per runtime and wait for room. Core itself can move files of up to 100 MB to and from a computer, as for attachments.
@@ -86,6 +94,7 @@ A request from a worker can be up to 32 MiB, so allow bodies of that size on the
 | [`calls.rs`](src/calls.rs) | Answers the worker's MCP requests, waiting for approvals. |
 | [`preparation.rs`](src/preparation.rs) | Waits for the bot's computer and saves the files that the turn starts with. |
 | [`record.rs`](src/record.rs) | Saves the turn's progress and restores it after an interruption. |
+| [`accounts.rs`](src/accounts.rs) | Relays a bot's sign-in between its owner and the worker. |
 | [`receipts.rs`](src/receipts.rs) | Recognizes repeated events, so each one takes effect once. |
 | [`skills.rs`](src/skills.rs) | Bundles the turn's skills for the worker. |
 
@@ -95,8 +104,6 @@ Core serializes callbacks in the original turn workflow. Retry interrupted event
 
 A single core replica owns live leases. A completed checkpoint can restore the transcript and participants after a restart.
 
-### Rig turns
-
 The worker sends a `checkpoint` event before each model request and after each response that calls tools. It waits for the acknowledgement before continuing. Core stores the state with the turn and never reads it. If Core restarts, the worker reports `interrupted` or 45 seconds pass without a message, Core offers the turn again with the latest checkpoint in `resume`. Any compatible worker can claim it. The turn uses the ordinary hook retry delays and each attempt gets the full time limit.
 
 - A model request without a saved response runs again.
@@ -105,20 +112,14 @@ The worker sends a `checkpoint` event before each model request and after each r
 - A built-in tool call that was running, such as a shell command or a subagent, isn't repeated. The model is told that it may have run and should check first.
 - Files on the bot's computer survive. A command that was running may have been stopped, and the model is told to check.
 
-A harness reports `failed` when trying again cannot help, as for a rejected request or a spent request limit. That ends the turn at once, as does the time limit.
-
-### Claude Code and Codex turns
-
-The provider's client runs on the bot's computer and owns the loop, so these workers send no checkpoints. Core reserves the whole turn as one external operation. An interruption fails the turn for reconciliation, and Core never starts it again by itself.
-
-The client can outlive the worker or Core that drove it. Nobody takes it over: Core tells the computer to stop the turn's processes when it releases the turn, the next driver of the same turn does so before it starts anything, and the computer stops a client by itself after a minute in which nobody asked about it. The next message continues the client's saved session.
+A worker reports `failed` when trying again cannot help, as for a rejected request or a spent request limit. That ends the turn at once, as does the time limit. A `reason` in that report is shown to the person who asked.
 
 ### Shutdown
 
-On SIGTERM Core stops assigning turns and keeps serving workers until the claimed turns finish, for up to 8.5 minutes. Rig turns waiting for an approval don't hold it back. Core then closes its connections. Unfinished Rig turns resume at the next start. A second SIGTERM skips the wait.
+On SIGTERM Core stops assigning turns and keeps serving workers until the claimed turns finish, for up to 8.5 minutes. Turns waiting for an approval don't hold it back. Core then closes its connections. Unfinished turns resume at the next start. A second SIGTERM skips the wait.
 
 ## Controls
 
-Managed MCP calls can wait for approval within the turn deadline. A native client's own deadline can end the wait sooner. The Rig worker reserves requests through core. It also reports what each request cost, so core stops a bot that reached its spending limit. The request that crosses the limit still finishes. A model without a [known price](../../../crates/worker/README.md#prices) can't be limited in dollars, and its turn stops after the first request. Native workers can't report requests as they happen, so a bot on one refuses every turn while any limit is set.
+Managed MCP calls can wait for approval within the turn deadline. The worker reserves requests through core. It also reports what each request cost, so core stops a bot that reached its spending limit. The request that crosses the limit still finishes. A model without a [known price](../../../crates/worker/README.md#prices) can't be limited in dollars, and its turn stops after the first request.
 
 See [worker deployment](../../../charts/tanuki/README.md) for draining and revoking a worker.

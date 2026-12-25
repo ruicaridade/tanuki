@@ -104,8 +104,8 @@ impl Lease {
         matches!(self.holder, Holder::Worker(worker) if worker == identifier)
     }
 
-    pub fn blocks_shutdown(&self, resumable: bool) -> bool {
-        matches!(self.holder, Holder::Worker(_)) && !(resumable && self.approval.is_some())
+    pub fn blocks_shutdown(&self) -> bool {
+        matches!(self.holder, Holder::Worker(_)) && self.approval.is_none()
     }
 
     pub fn wait_for_approval(&mut self, topic: String) -> oneshot::Receiver<()> {

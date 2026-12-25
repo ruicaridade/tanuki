@@ -24,7 +24,8 @@ use crate::schema::permission::ToolPermission;
 use crate::scope::Scope;
 use crate::tool::{ToolContext, ToolSpec};
 
-pub use catalog::{CatalogEntry, ModelCatalog, ModelChoice};
+pub use crate::protocol::{ModelAlternative, ModelChoice};
+pub use catalog::{CatalogEntry, ModelCatalog, ModelOffer};
 pub use channels::{Channel, Channels, FilePosting, OpenedChannel, Posting};
 pub use dashboard::{DashboardAssets, DashboardFrontend, DashboardRoutes};
 pub use integration::{ActiveConnection, ConnectedPlugin, Integration, IntegrationAction, NoSettings};
@@ -96,6 +97,10 @@ pub trait Plugin: Owner + Roles {
 
     fn skills(&self) -> Vec<SkillDirectory> {
         Vec::new()
+    }
+
+    fn schema_name(&self) -> &str {
+        self.name()
     }
 
     fn migrations(&self) -> Option<&'static Migrator> {

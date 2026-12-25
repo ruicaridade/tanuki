@@ -3,10 +3,9 @@ use std::time::Duration;
 
 use futures::future::join_all;
 use tanuki::prelude::*;
-use tanuki::protocol::{ComputerHealth, JobKind, JobStart};
+use tanuki::protocol::ComputerHealth;
 use tanuki::secrets::SecretSeal;
 use tanuki::services::WorkspaceError;
-use tanuki::tracing::warn;
 use tokio::time::{Instant, sleep};
 
 use crate::errors::ComputerError;
@@ -18,8 +17,6 @@ use crate::settings::ComputersSettings;
 const START_PAUSE: Duration = Duration::from_millis(500);
 const STOP_PAUSE: Duration = Duration::from_millis(250);
 const STOP_LIMIT: Duration = Duration::from_secs(90);
-const UPDATE_PROGRAM: &str = "tanuki-update";
-const UPDATE_SECONDS: u32 = 900;
 
 pub struct Fleet {
     pub settings: ComputersSettings,
@@ -138,20 +135,6 @@ impl Fleet {
             Ok(MachineState::Missing) => Condition::Gone { reason: "it was removed".to_owned() },
             Ok(MachineState::Ended { reason }) => Condition::Gone { reason },
             Ok(MachineState::Starting { .. } | MachineState::Running { .. }) | Err(_) => Condition::Silent,
-        }
-    }
-
-    pub async fn update_agents(&self, computer: &Computer) {
-        let start = JobStart {
-            arguments: vec![UPDATE_PROGRAM.to_owned()],
-            kind: JobKind::Upkeep,
-            limit_seconds: Some(UPDATE_SECONDS),
-            ..JobStart::default()
-        };
-        let started = async { self.line(computer).await?.start(Uuid::new_v4(), &start).await };
-
-        if let Err(error) = started.await {
-            warn!(bot = %computer.bot_id, %error, "the computer's agents weren't updated");
         }
     }
 }

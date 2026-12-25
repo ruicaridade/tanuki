@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use chrono::TimeDelta;
 use rust_decimal::Decimal;
@@ -49,19 +49,6 @@ impl MaintenancePolicy {
         }
 
         Ok(())
-    }
-
-    pub fn check_models(&self, models: &ModelCatalog) -> Result {
-        let chosen = self.verifier_models.iter().chain(&self.verifier_fallbacks);
-        let chosen: HashSet<_> = chosen.flat_map(|(model_id, verifier)| [model_id, verifier]).collect();
-
-        match chosen.into_iter().find(|model_id| models.find(model_id).is_none()) {
-            Some(unknown) => {
-                let reason = format!("Unknown model in verifier configuration: {unknown}");
-                Err(PluginError::registration(reason).into())
-            }
-            None => Ok(()),
-        }
     }
 
     pub fn audits(&self) -> bool {

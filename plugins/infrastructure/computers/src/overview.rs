@@ -7,11 +7,9 @@ use tanuki::tracing::warn;
 
 use crate::fleet::Fleet;
 use crate::isolation::{Choice, IsolationLevel, choose, refusal};
-use crate::models::{Computer, ComputerState, Login, LoginAgent};
+use crate::models::{Computer, ComputerState};
 use crate::queries;
-use crate::schema::{ComputerDetail, ComputerListItem, FleetDetail, LoginDetail, RefusedBot};
-
-const SHOWN_OUTPUT: usize = 2_000;
+use crate::schema::{ComputerDetail, ComputerListItem, FleetDetail, RefusedBot};
 
 #[derive(Service)]
 pub struct Overview {
@@ -24,7 +22,6 @@ pub struct Overview {
 impl Overview {
     pub async fn computer(&self, bot: &Bot, user: &User) -> Result<ComputerDetail> {
         let computer = queries::find_computer(&self.db, bot.id).await?;
-        let logins = queries::list_logins(&self.db, bot.id).await?;
         let can_edit = self.access.allows(bot, Some(user.id), BotAccessLevel::Owner).await?;
         self.db.commit().await?;
 
@@ -33,20 +30,6 @@ impl Overview {
         let chosen = choose(available.as_deref().unwrap_or_default(), wanted).map(|choice| choice.level);
         let awake = computer.as_ref().filter(|computer| computer.state == ComputerState::Awake);
         let level = awake.and_then(|computer| computer.level).or(chosen);
-
-        let mut shown = Vec::new();
-        for login in logins {
-            let instructions = match awake {
-                Some(computer) if can_edit => self.instructions(computer, &login).await,
-                _ => None,
-            };
-            shown.push(LoginDetail {
-                agent: login.agent,
-                signed_in: login.job_id.is_none(),
-                instructions,
-                changed_at: login.changed_at,
-            });
-        }
 
         Ok(ComputerDetail {
             state: computer.as_ref().map_or(ComputerState::Asleep, |computer| computer.state),
@@ -64,7 +47,6 @@ impl Overview {
             background: computer.as_ref().map_or(0, |computer| computer.background),
             problem: computer.and_then(|computer| computer.problem),
             idle_seconds: self.fleet.settings.idle_seconds,
-            logins: shown,
             can_edit,
         })
     }
@@ -111,13 +93,6 @@ impl Overview {
             error.to_string()
         })
     }
-
-    async fn instructions(&self, computer: &Computer, login: &Login) -> Option<String> {
-        let job = login.job_id.filter(|_| login.agent == LoginAgent::Codex)?;
-        let (_, output) = self.fleet.line(computer).await.ok()?.read(job, 0, false).await.ok()?;
-        let text = String::from_utf8_lossy(&output);
-        Some(without_colors(&text).chars().take(SHOWN_OUTPUT).collect())
-    }
 }
 
 fn refused_bot(bot: &Bot) -> RefusedBot {
@@ -139,12 +114,4 @@ fn list_item(bot: &Bot, computer: Computer) -> ComputerListItem {
         background: computer.background,
         problem: computer.problem,
     }
-}
-
-fn without_colors(text: &str) -> String {
-    let mut parts = text.split("\u{1b}[");
-    let first = parts.next().unwrap_or_default().to_owned();
-    parts.fold(first, |plain, part| {
-        plain + part.split_once(|end: char| end.is_ascii_alphabetic()).map_or("", |(_, rest)| rest)
-    })
 }

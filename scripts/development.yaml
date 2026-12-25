@@ -4,14 +4,15 @@ image:
 adminEmails: [admin@example.com]
 publicUrl: http://localhost:7434
 
-oidc:
-  issuer: http://localhost:5556
-  audience: tanuki
-  browserClientId: tanuki
-
 env:
   - name: TANUKI_PLUGINS
     value: activity,agent_access,chat,computers,dashboard,maintenance,memory,oidc,outcomes,schedules,skill_packages,workflows
+  - name: TANUKI_OIDC_ISSUER
+    value: http://localhost:5556
+  - name: TANUKI_OIDC_AUDIENCE
+    value: tanuki
+  - name: TANUKI_OIDC_BROWSER_CLIENT_ID
+    value: tanuki
   - name: CLAUDE_TOKEN
     valueFrom:
       secretKeyRef:
@@ -25,19 +26,30 @@ env:
   - name: TANUKI_RUNTIMES
     value: >-
       [
-        {"harness": "claude", "pools": [{"token": "$(CLAUDE_TOKEN)", "models": ["sonnet", "opus", "haiku"]}]},
-        {"harness": "codex", "pools": [{"token": "$(CODEX_TOKEN)", "models": ["gpt-6.3-astra", "gpt-6.2-sol"]}]}
+        {"name": "claude", "pools": [{"token": "$(CLAUDE_TOKEN)"}]},
+        {"name": "codex", "pools": [{"token": "$(CODEX_TOKEN)"}]}
       ]
 
 workers:
   - name: claude
-    harness: claude
+    provider: claude_code
+    runtimeName: claude
     secretName: tanuki-claude
-    models: [sonnet, opus, haiku]
+    turns: 4
+    storage:
+      size: 1Gi
+    env:
+      - name: TANUKI_CLAUDE_CODE_HOME
+        value: /data
   - name: codex
-    harness: codex
+    provider: codex
     secretName: tanuki-codex
-    models: [gpt-6.3-astra, gpt-6.2-sol]
+    turns: 4
+    storage:
+      size: 1Gi
+    env:
+      - name: TANUKI_CODEX_HOME
+        value: /data
 
 computers:
   awakeLimit: 2

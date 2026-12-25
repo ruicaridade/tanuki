@@ -4,13 +4,9 @@ use std::time::Duration;
 use bytes::Bytes;
 use reqwest::header::CONTENT_TYPE;
 use reqwest::{Method, RequestBuilder, StatusCode};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use tanuki_protocol::{
-    ComputerReadiness, FileToolCall, JOB_HEADER, JobEnd, JobRead, JobStart, JobState, JobStatus, JobStream,
-    JobWrite,
-};
+use tanuki_protocol::{ComputerReadiness, FileToolCall, JOB_HEADER, JobEnd, JobRead, JobStart, JobStatus};
 use thiserror::Error;
 use tokio::time::{Instant, sleep};
 use uuid::Uuid;
@@ -97,32 +93,6 @@ impl Computer {
         Ok((reply.job.ok_or(ComputerError::Unanswered)?, reply.body))
     }
 
-    pub async fn write(
-        &self,
-        job: Uuid,
-        stream: JobStream,
-        at: u64,
-        content: Bytes,
-        close: bool,
-    ) -> Result<(), ComputerError> {
-        let path = format!("computer/jobs/{job}/input");
-        let target = JobWrite { stream, at, close };
-        let write = || self.channel.request(Method::POST, &path).query(&target).body(content.clone());
-
-        self.ask(write, true).await.map_err(restarted)?;
-        Ok(())
-    }
-
-    pub async fn stop(&self, job: Uuid) {
-        self.channel.request(Method::DELETE, &format!("computer/jobs/{job}")).send().await.ok();
-    }
-
-    pub async fn end_turn(&self) -> Result<(), ComputerError> {
-        let end = JobEnd { turn: self.turn() };
-        self.ask(|| self.channel.request(Method::DELETE, "computer/jobs").query(&end), true).await?;
-        Ok(())
-    }
-
     pub async fn end_turn_if_awake(&self) {
         let end = JobEnd { turn: self.turn() };
         self.channel.request(Method::DELETE, "computer/jobs").query(&end).send().await.ok();
@@ -139,22 +109,6 @@ impl Computer {
         let reply = self.ask(|| self.channel.request(Method::POST, &path).json(&call), repeatable).await?;
 
         Ok(serde_json::from_slice(&reply.body)?)
-    }
-
-    pub async fn succeeds(&self, arguments: impl IntoIterator<Item = String>) -> Result<bool, ComputerError> {
-        let job = Uuid::new_v4();
-        let start = JobStart {
-            arguments: arguments.into_iter().collect(),
-            turn: Some(self.turn()),
-            ..JobStart::default()
-        };
-        let mut status = self.start(job, &start).await?;
-
-        while status.is_running() {
-            let wanted = JobRead { from: status.size, wait: 10, ..JobRead::default() };
-            status = self.read(job, &wanted).await?.0;
-        }
-        Ok(status.state == JobState::Exited { code: 0 })
     }
 
     async fn ask(
@@ -227,10 +181,4 @@ fn restarted(error: ComputerError) -> ComputerError {
         ComputerError::Refused { status: StatusCode::NOT_FOUND, .. } => ComputerError::Restarted,
         other => other,
     }
-}
-
-pub fn line(message: &impl Serialize) -> Result<Bytes, serde_json::Error> {
-    let mut line = serde_json::to_vec(message)?;
-    line.push(b'\n');
-    Ok(line.into())
 }

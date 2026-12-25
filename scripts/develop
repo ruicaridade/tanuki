@@ -41,13 +41,13 @@ build_image() {
 }
 
 create_tokens() {
-  local harness
+  local runtime
 
   kubectl create namespace tanuki --dry-run=client --output yaml | kubectl apply --filename - > /dev/null
 
-  for harness in claude codex; do
-    kubectl get secret "tanuki-$harness" --namespace tanuki > /dev/null 2>&1 \
-      || kubectl create secret generic "tanuki-$harness" --namespace tanuki \
+  for runtime in claude codex; do
+    kubectl get secret "tanuki-$runtime" --namespace tanuki > /dev/null 2>&1 \
+      || kubectl create secret generic "tanuki-$runtime" --namespace tanuki \
         --from-file=token=<(openssl rand -hex 32 | tr --delete '\n') > /dev/null
   done
 }
@@ -55,6 +55,7 @@ create_tokens() {
 create_cluster
 echo "Building the images. The first time takes several minutes."
 tag=$(build_image tanuki tanuki)
+worker_tag=$(build_image worker tanuki-worker)
 computer_tag=$(build_image computer tanuki-computer)
 create_tokens
 
@@ -62,6 +63,7 @@ helm upgrade --install tanuki charts/tanuki \
   --namespace tanuki \
   --values scripts/development.yaml \
   --set-string "image.tag=$tag,computers.image.tag=$computer_tag" \
+  --set-string "workers[0].image=tanuki-worker:$worker_tag,workers[1].image=tanuki-worker:$worker_tag" \
   --wait --timeout 5m "$@"
 
 cat << EOF

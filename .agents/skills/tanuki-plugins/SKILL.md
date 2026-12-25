@@ -9,7 +9,7 @@ description: Use when writing or extending a Tanuki plugin, adding an integratio
 
 Identify who initiates the action, whose credentials it uses and who consumes the result. Look for an existing plugin that owns that relationship.
 
-Read the relevant roles in `crates/tanuki/src/plugin`. A plugin depends on the `tanuki` crate and never on `tanuki-core`. Search each candidate role for an implementation and a consumer. For example, `rg -n -w WorkflowAction crates plugins` shows both where an action is offered and how a workflow uses it. Choose the smallest combination that covers the behaviour.
+Read the relevant roles in `crates/tanuki/src/plugin`. A plugin depends on the `tanuki` crate, or a model provider on `tanuki-provider`, and never on `tanuki-core` or `tanuki-worker`. Search each candidate role for an implementation and a consumer. For example, `rg -n -w WorkflowAction crates plugins` shows both where an action is offered and how a workflow uses it. Choose the smallest combination that covers the behaviour.
 
 ## Follow one working path
 
@@ -19,7 +19,8 @@ Trace a comparable plugin from its `#[plugin]` declaration through its dependenc
 
 - **Connected service.** Trace a connection through `crates/core/src/services/connection.rs` and `crates/core/src/tools/turn.rs`. Decide which settings belong to the connection and which narrow access for an individual bot.
 - **Tool.** Compare a sibling tool's declaration with how `crates/core/src/mcp/toolbox.rs` runs it. Decide whether the model needs a result in this turn or a later event can deliver it.
-- **Provider.** Find where the consumer selects a provider. Check when resources open and who closes them on failure.
+- **Model provider.** Follow the guide's section on model providers and `plugins/models/bedrock`. It depends on `tanuki-provider`, is linked into a worker's `main` and needs no change in Core.
+- **Other provider.** Find where the consumer selects a provider. Check when resources open and who closes them on failure.
 - **Chat service.** Combine `EventSource`, `TurnSource`, `Observer` and `ReplyChannel`, and add `Channels` when bots should write elsewhere in it. Never add a send tool: bots speak through `send_message`. Settle credentials, accounts and public addresses with the guide's section on receiving messages. Core writes the failure messages, so post them unchanged.
 - **Incoming event.** Follow `crates/core/src/routers/events.rs` into a similar source. Identify where it verifies the sender, parses the payload and identifies repeat deliveries.
 - **Skills.** Follow `Plugin::skills` through `GlobalSkills` in `crates/tanuki/src/skills.rs`. Compare Workflows with Google Drive to choose which bots should see each folder. For skills loaded from storage, trace `SkillProvider` on Skill packages. Check that the bot's Skills tab agrees with its next turn with and without a connection.

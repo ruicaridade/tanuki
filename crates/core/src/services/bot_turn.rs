@@ -12,11 +12,11 @@ use tanuki::event::On;
 use tanuki::events::{BotMessageRequested, MessageDestination};
 use tanuki::memory::PUBLIC_MEMORY_ACTOR;
 use tanuki::plugin::{CatalogEntry, ComputerUse};
-use tanuki::protocol::{HarnessKind, HarnessMessage, HarnessResult, MessagePart, MessageRole, TurnUsage};
+use tanuki::protocol::{HarnessMessage, HarnessResult, MessagePart, MessageRole, TurnUsage};
 use tanuki::schema::channel::address;
 use tanuki::schema::turn::{TurnInput, TurnReply};
 use tanuki::scope::{Dep, Service};
-use tanuki::services::{Computer, ConnectionResolver};
+use tanuki::services::{Computer, ConnectionResolver, Models};
 use tanuki::tool::ToolContext;
 use tanuki::turn::{ControlStopped, HarnessTurn, Steer, UsageLedger};
 use uuid::Uuid;
@@ -109,12 +109,13 @@ pub struct BotTurnService {
     teams: Dep<TeamService>,
     tasks: Dep<TaskService>,
     messages: Dep<MessageService>,
+    models: Dep<dyn Models>,
 }
 
 impl BotTurnService {
     pub async fn take_isolated_turn(&self, request: TurnRequest) -> Result<TurnReply> {
         let model_id = request.input.model_id.as_ref().unwrap_or(&request.context.bot.model_id);
-        let model = self.context.models.get(model_id)?.clone();
+        let model = self.models.catalog().await?.get(model_id)?.clone();
         let toolbox = self.tools.empty(request.context.clone());
         let computer = self.open_computer(&request, &model)?;
         let turn = HarnessTurn {
@@ -132,7 +133,7 @@ impl BotTurnService {
 
     pub async fn take_turn(&self, request: TurnRequest, steer: Steer) -> Result<TurnReply> {
         let context = &request.context;
-        let model = self.context.models.get(&context.bot.model_id)?.clone();
+        let model = self.models.catalog().await?.get(&context.bot.model_id)?.clone();
         let session = self.open_session(context, &model).await?;
         let connected = self.connections.unsealed(&context.bot).await?;
         let library = self.skills.library(&context.bot).await?;
@@ -276,26 +277,21 @@ impl BotTurnService {
         model: &CatalogEntry,
     ) -> Result<Option<Arc<dyn Computer>>> {
         let (runtime, context) = (model.runtime(), &request.context);
-        let login = runtime.worker_harness().and_then(HarnessKind::login);
-
-        if login.is_none() && context.workspace.is_none() {
+        let Some(workspace) = &context.workspace else {
             return Ok(None);
-        }
+        };
 
         let wanted = ComputerUse {
             bot_id: context.bot.id,
             turn_id: request.journal.request_id(),
             policy: runtime.minimum().and(context.bot.config.isolation),
-            login,
         };
         let computers = self.context.registry.computers();
         let shared = self.context.clone().into_inner();
         let computer = computers.map(|computers| computers.open(&shared, wanted));
         let computer = computer.ok_or_else(|| ControlStopped::new(NO_COMPUTERS))?;
 
-        if let Some(workspace) = &context.workspace {
-            workspace.open(computer.clone());
-        }
+        workspace.open(computer.clone());
         Ok(Some(computer))
     }
 
@@ -342,22 +338,19 @@ impl BotTurnService {
 
         let saved = session.context.map(|saved| saved.0);
         let runtime = model.runtime();
-        let continues = |saved: &SessionContext| {
-            saved.runtime.as_deref() == Some(runtime.name()) && saved.harness == runtime.worker_harness()
-        };
 
-        if !saved.as_ref().is_none_or(continues) {
+        if saved.as_ref().is_some_and(|saved| saved.runtime.as_deref() != Some(runtime.name())) {
             return Err(SessionError::Runtime.into());
         }
 
-        Ok(saved)
+        Ok(saved.filter(|saved| saved.harness.as_deref() == runtime.session_format()))
     }
 
     async fn save_session(&self, turn: &HarnessTurn, payload: Value) -> Result {
         let runtime = turn.model.runtime();
         let state = SessionContext {
             runtime: Some(runtime.name().to_owned()),
-            harness: runtime.worker_harness(),
+            harness: runtime.session_format().map(str::to_owned),
             payload,
         };
         sessions::update_session(&self.db, &turn.context.session_id, &state).await

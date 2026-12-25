@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "plugins/*/*"]
+members = ["crates/*", "plugins/*/*", "plugins/interfaces/agent_access/acp"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,8 +20,11 @@ tanuki = { path = "crates/tanuki" }
 tanuki-activity = { path = "plugins/interfaces/activity" }
 tanuki-agent-access = { path = "plugins/interfaces/agent_access" }
 tanuki-archive = { path = "plugins/infrastructure/archive" }
+tanuki-bedrock = { path = "plugins/models/bedrock" }
 tanuki-chat = { path = "plugins/interfaces/chat" }
+tanuki-claude-code = { path = "plugins/models/claude_code" }
 tanuki-cloudflare-access = { path = "plugins/identity/cloudflare_access" }
+tanuki-codex = { path = "plugins/models/codex" }
 tanuki-computer = { path = "crates/computer" }
 tanuki-computers = { path = "plugins/infrastructure/computers" }
 tanuki-core = { path = "crates/core" }
@@ -37,6 +40,7 @@ tanuki-memory = { path = "plugins/capabilities/memory" }
 tanuki-oidc = { path = "plugins/identity/oidc" }
 tanuki-outcomes = { path = "plugins/automation/outcomes" }
 tanuki-protocol = { path = "crates/protocol" }
+tanuki-provider = { path = "crates/provider" }
 tanuki-remote = { path = "plugins/harnesses/remote" }
 tanuki-schedules = { path = "plugins/automation/schedules" }
 tanuki-sentry = { path = "plugins/integrations/sentry" }
@@ -44,6 +48,7 @@ tanuki-skill-packages = { path = "plugins/capabilities/skill_packages" }
 tanuki-slack = { path = "plugins/integrations/slack" }
 tanuki-telegram = { path = "plugins/integrations/telegram" }
 tanuki-testing = { path = "crates/testing" }
+tanuki-worker = { path = "crates/worker" }
 tanuki-workflows = { path = "plugins/automation/workflows" }
 
 async-trait = "0.1"

@@ -1,7 +1,7 @@
 use secrecy::ExposeSecret;
 use tanuki::prelude::*;
 use tanuki::protocol::{Assignment, HarnessResult, Progress, Receipt, RuntimeEvent, TurnUsage, VERSION};
-use tanuki::queries::{activity as activities, control as controls};
+use tanuki::queries::activity as activities;
 use tanuki::turn::{ControlStopped, HarnessTurn};
 use tokio::time::timeout;
 
@@ -12,6 +12,8 @@ use crate::lease::{Claim, Message, Reply};
 use crate::receipts::Receipts;
 use crate::record::TurnRecord;
 use crate::skills::bundle;
+
+const REASON_LIMIT: usize = 500;
 
 pub struct RemoteTurn<'a> {
     turn: &'a HarnessTurn,
@@ -47,7 +49,7 @@ impl<'a> RemoteTurn<'a> {
     }
 
     pub async fn run(mut self, claim: Claim, seconds: f64) -> Result<HarnessResult> {
-        self.check_budget().await?;
+        self.turn.budget.check().await?;
         let assignment = self.assignment(seconds)?;
         self.record.open().await?;
 
@@ -66,22 +68,6 @@ impl<'a> RemoteTurn<'a> {
         self.converse(claim.worker).await
     }
 
-    async fn check_budget(&self) -> Result {
-        self.turn.budget.check().await?;
-
-        if self.record.resumable {
-            return Ok(());
-        }
-
-        let control = controls::find_control(self.turn.journal.db(), self.turn.context.bot.id).await?;
-
-        if control.is_some_and(|control| control.limited()) {
-            return Err(ControlStopped::new("The worker cannot enforce this model budget").into());
-        }
-
-        Ok(())
-    }
-
     fn assignment(&self, seconds: f64) -> Result<Assignment> {
         let turn = self.turn;
         let config = &turn.context.bot.config;
@@ -90,8 +76,9 @@ impl<'a> RemoteTurn<'a> {
         Ok(Assignment {
             skills: bundle(&turn.skills)?,
             version: VERSION,
-            runtime: self.dispatcher.settings.name().to_owned(),
+            runtime: self.dispatcher.settings.name.clone(),
             execution: turn.journal.request_id(),
+            bot: turn.context.bot.id,
             lease: self.offer.lease.token.expose_secret().to_owned(),
             tools_token: self.offer.lease.tools_token.expose_secret().to_owned(),
             model: turn.model.choice.model_id.clone(),
@@ -183,9 +170,6 @@ impl<'a> RemoteTurn<'a> {
                 self.charge = self.turn.budget.reserve().await?;
                 self.turn.journal.db().commit().await?;
             }
-            Progress::Checkpoint(_) if !self.record.resumable => {
-                return Err(WorkerError::MessageConflict.into());
-            }
             Progress::Checkpoint(state) => self.record.checkpoint(state.clone()).await?,
             Progress::UsageUpdated(usage) => self.settle(*usage).await?,
             Progress::Activity(activity) if self.turn.live => {
@@ -198,7 +182,7 @@ impl<'a> RemoteTurn<'a> {
             Progress::Started
             | Progress::Activity(_)
             | Progress::Heartbeat
-            | Progress::Failed
+            | Progress::Failed { .. }
             | Progress::Interrupted => {}
         }
 
@@ -207,11 +191,14 @@ impl<'a> RemoteTurn<'a> {
 
     fn outcome(&mut self, progress: &Progress) -> Result<Option<HarnessResult>> {
         match progress {
-            Progress::Interrupted if self.record.resumable => {
-                Err(DispatchError::Interrupted("Remote execution interrupted").into())
+            Progress::Interrupted => Err(DispatchError::Interrupted("Remote execution interrupted").into()),
+            Progress::Failed { reason: Some(reason) } => {
+                let reason: String = reason.chars().take(REASON_LIMIT).collect();
+                Err(ControlStopped::new(reason).into())
             }
-            Progress::Interrupted => Err(DispatchError::Refused("Remote execution interrupted").into()),
-            Progress::Failed => Err(DispatchError::Refused("Remote execution failed").into()),
+            Progress::Failed { reason: None } => {
+                Err(DispatchError::Refused("Remote execution failed").into())
+            }
             _ => Ok(self.result.take()),
         }
     }

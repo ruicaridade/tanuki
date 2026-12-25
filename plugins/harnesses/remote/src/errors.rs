@@ -43,3 +43,19 @@ pub enum DispatchError {
     #[failure(name = "TimeoutError")]
     Unprepared,
 }
+
+#[derive(Debug, thiserror::Error, Failure)]
+pub enum AccountError {
+    #[error("no worker offers this way to sign in right now")]
+    #[failure(status = CONFLICT, name = "SignInNotOfferedError")]
+    NotOffered,
+    #[error("this bot is already signed in, or changing its account")]
+    #[failure(status = CONFLICT, name = "AccountBusyError")]
+    Busy,
+    #[error("no sign-in is waiting for a code")]
+    #[failure(status = CONFLICT, name = "SignInCodeUnwantedError")]
+    NoCodeWanted,
+    #[error("this change to the account was cancelled or has finished")]
+    #[failure(status = NOT_FOUND, name = "AccountTaskNotFoundError")]
+    Cancelled,
+}

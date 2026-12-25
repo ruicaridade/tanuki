@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 chart=charts/tanuki
 digest=sha256:$(printf '0%.0s' {1..64})
 peers='networkPolicy.from=[{"podSelector":{"matchLabels":{"app":"ingress"}}}]'
-worker='workers=[{"name":"one","image":"worker:1","harness":"pydantic-ai","url":"https://core.example","secretName":"one","models":["model"]}]'
+worker='workers=[{"name":"one","image":"worker:1","provider":"example","url":"https://core.example","secretName":"one","models":["model"]}]'
 
 fail() {
   echo "$1" >&2
@@ -67,6 +67,12 @@ contains "containerPort: 7435" --show-only templates/deployment.yaml
 workers=(--show-only templates/workers.yaml --set-json "$worker")
 contains 'command: ["tanuki-worker"]' "${workers[@]}"
 contains 'command: ["my-worker"]' "${workers[@]}" --set 'workers[0].command={my-worker}'
+contains "name: TANUKI_WORKER_PROVIDER" "${workers[@]}"
+contains "name: TANUKI_WORKER_TURNS" "${workers[@]}" --set 'workers[0].turns=4'
+lacks "kind: PersistentVolumeClaim" "${workers[@]}"
+contains "claimName: release-tanuki-worker-one" "${workers[@]}" --set 'workers[0].storage.size=1Gi'
+contains "claimName: mine" "${workers[@]}" --set 'workers[0].storage.existingClaim=mine'
+refuses "can only have one replica" --set-json "$worker" --set 'workers[0].storage.size=1Gi,workers[0].replicas=2'
 contains "key: dedicated" "${workers[@]}" --set 'workers[0].tolerations[0].key=dedicated'
 
 refuses "must differ from the release's namespace" --namespace tanuki --set computers.namespace=tanuki
@@ -80,4 +86,4 @@ lacks "kind: Namespace" "${computers[@]}" --set computers.createNamespace=false
 lacks "TANUKI_COMPUTERS" --set computers.enabled=false
 lacks "/var/run/secrets/kubernetes.io" --set computers.enabled=false
 
-contains 'value: "http://127.0.0.1:7434"' --set-json 'workers=[{"name":"claude","harness":"claude","secretName":"claude","models":["model"]}]'
+contains 'value: "http://127.0.0.1:7434"' --set-json 'workers=[{"name":"two","provider":"example","secretName":"two","storage":{"size":"1Gi"}}]'

@@ -83,7 +83,6 @@ async fn health(State(computer): Here, Query(wanted): Query<HealthRead>) -> Json
         reachable: computer.guard.reachable(),
         attended: census.attended,
         background: census.background,
-        upkeep: census.upkeep,
         idle_seconds: computer.jobs.idle().as_secs(),
         disk: computer.disk.measure(wanted.measure).await,
     })
