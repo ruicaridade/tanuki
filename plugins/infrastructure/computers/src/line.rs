@@ -132,6 +132,12 @@ impl Line {
         Ok(serde_json::from_slice(&take(reply, LARGEST_ANSWER).await?)?)
     }
 
+    pub async fn stop(&self, job: Uuid) -> Result {
+        let request = self.client.delete(self.url(&format!("jobs/{job}"))).timeout(HEALTH_LIMIT);
+        checked(request.bearer_auth(&self.token).send().await.map_err(unreachable)?).await?;
+        Ok(())
+    }
+
     pub async fn read(&self, job: Uuid, from: u64, wait: bool) -> Result<(JobStatus, Vec<u8>)> {
         let wait = if wait { LONGEST_WAIT_SECONDS } else { 0 };
         let wanted = JobRead { from, wait, ..JobRead::default() };

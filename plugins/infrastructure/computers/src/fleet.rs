@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use futures::future::join_all;
 use tanuki::prelude::*;
-use tanuki::protocol::{ComputerHealth, JobKind, JobStart, JobState, JobStatus};
+use tanuki::protocol::{ComputerHealth, JobKind, JobStart};
 use tanuki::secrets::SecretSeal;
 use tanuki::services::WorkspaceError;
 use tanuki::tracing::warn;
@@ -101,7 +101,7 @@ impl Fleet {
 
         let open = health.reachable.join(", ");
         Err(Obstacle::Passing(format!(
-            "it could reach {open}, so the cluster's network policies don't protect it"
+            "it could reach {open}. Add the public addresses among these to computers.egressExcept. If none is public, the cluster doesn't apply network policies"
         )))
     }
 
@@ -159,17 +159,4 @@ impl Fleet {
 enum Obstacle {
     Passing(String),
     Final(String),
-}
-
-pub async fn finish(line: &Line, job: Uuid) -> Result<(JobState, Vec<u8>, JobStatus)> {
-    let mut output = Vec::new();
-
-    loop {
-        let (status, read) = line.read(job, output.len() as u64, true).await?;
-        output.extend_from_slice(&read);
-
-        if !status.is_running() && output.len() as u64 >= status.size {
-            return Ok((status.state.clone(), output, status));
-        }
-    }
 }

@@ -5,6 +5,7 @@ use std::time::Duration;
 use tanuki::prelude::*;
 use tanuki::schema::workflow::{WorkflowInput, WorkflowResult};
 use tanuki::services::{Command, CommandOutput, WorkspaceError};
+use tanuki::tracing::warn;
 
 use crate::open_scope;
 use crate::schema::{CodeStep, Language, RunnerOption, python};
@@ -96,7 +97,10 @@ impl CodeExecutor {
             ..Command::default()
         };
         let output = match self.execute(sandbox, command).await {
-            Err(error) if error.is::<WorkspaceError>() || error.is::<io::Error>() => return Ok(None),
+            Err(error) if error.is::<WorkspaceError>() || error.is::<io::Error>() => {
+                warn!(%error, "a workflow's code step failed");
+                return Ok(None);
+            }
             output => output?,
         };
 

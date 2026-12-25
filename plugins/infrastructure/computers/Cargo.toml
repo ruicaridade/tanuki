@@ -35,3 +35,4 @@ rustls.workspace = true
 tanuki-computer.workspace = true
 tanuki-testing.workspace = true
 tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

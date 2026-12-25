@@ -2,6 +2,7 @@ mod local_host;
 
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use serde_json::json;
@@ -9,10 +10,11 @@ use sqlx::query_scalar;
 use tanuki::axum::http::Method;
 use tanuki::bytes::Bytes;
 use tanuki::clock::utc_now;
+use tanuki::plugin::Sandbox;
 use tanuki::plugin::{ComputerUse, Computers};
 use tanuki::prelude::*;
 use tanuki::protocol::{ComputerIsolation, ComputerReadiness, IsolationPolicy, JobKind, JobStart, JobStatus};
-use tanuki::services::{Computer, ComputerRequest, WorkspaceError, WorkspaceFiles};
+use tanuki::services::{Command, Computer, ComputerReply, ComputerRequest, WorkspaceError, WorkspaceFiles};
 use tanuki::turn::TurnWorkspace;
 use tanuki_computers::{BotComputers, ComputerService, ComputersSettings};
 use tanuki_testing::rehearsal::SECRET_KEY;
@@ -351,4 +353,48 @@ async fn a_turn_reads_and_writes_files_on_a_computer_that_sleeps() {
     assert!(files.read("../../etc/passwd", 10_000).await.is_err());
 
     office.close().await;
+}
+
+#[tokio::test]
+async fn code_that_never_stops_printing_is_stopped() {
+    let office = Office::open(1, ROOMY).await;
+    let workspace = plugin(&office.host, 1).workflow_workspace(&scope(&office.running)).await.unwrap();
+    let home = office.host.home(&office.host.running().await[0]).await;
+
+    let script = "echo $$ > process; exec yes".to_owned();
+    let command = Command { arguments: vec!["sh".into(), "-c".into(), script], ..Command::default() };
+    let error = timeout(PATIENCE, workspace.run(command)).await.unwrap().unwrap_err();
+    assert!(error.to_string().contains("printed more than 1048576 bytes"), "{error}");
+
+    let process = std::fs::read_to_string(home.join("process")).unwrap().trim().parse().unwrap();
+    eventually("the code is still running", async || !is_alive(process)).await;
+    workspace.close().await.unwrap();
+    assert!(office.host.running().await.is_empty());
+    office.close().await;
+}
+
+#[derive(Default)]
+struct Deaf(AtomicUsize);
+
+#[async_trait]
+impl Computer for Deaf {
+    async fn wake(&self) -> Result<ComputerReadiness> {
+        Ok(ComputerReadiness::Ready)
+    }
+
+    async fn send(&self, _request: ComputerRequest) -> Result<ComputerReply> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Err(WorkspaceError::Asleep.into())
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_computer_that_is_up_but_never_answers_is_given_up() {
+    let computer = Arc::new(Deaf::default());
+    let files = TurnWorkspace::default();
+    files.open(computer.clone());
+
+    let error = timeout(Duration::from_secs(120), files.read("note", 10)).await.unwrap().unwrap_err();
+    assert!(error.to_string().contains("doesn't answer"), "{error}");
+    assert!(computer.0.load(Ordering::SeqCst) < 100);
 }
