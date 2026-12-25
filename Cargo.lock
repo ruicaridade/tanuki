@@ -6386,6 +6386,7 @@ name = "tanuki-computers"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "axum-server",
  "bytes",
  "chrono",
  "futures",
@@ -6396,12 +6397,14 @@ dependencies = [
  "rand 0.10.5",
  "rcgen",
  "reqwest",
+ "rustls",
  "secrecy",
  "serde",
  "serde_json",
  "sqlx",
  "strum 0.28.0",
  "tanuki",
+ "tanuki-computer",
  "tanuki-testing",
  "tempfile",
  "thiserror",

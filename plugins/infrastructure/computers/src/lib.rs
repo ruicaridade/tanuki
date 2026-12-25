@@ -37,7 +37,7 @@ use crate::kubernetes::Kubernetes;
 use crate::logins::sign_in_to_codex;
 use crate::models::ComputerState;
 use crate::open::OpenComputer;
-use crate::service::ComputerService;
+pub use crate::service::ComputerService;
 pub use crate::settings::ComputersSettings;
 
 const TEND: &str = "computers.tend";

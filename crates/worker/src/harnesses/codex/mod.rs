@@ -21,7 +21,7 @@ pub struct Codex {
 
 impl Default for Codex {
     fn default() -> Self {
-        Self { program: "tanuki-codex".to_owned() }
+        Self { program: "codex".to_owned() }
     }
 }
 
