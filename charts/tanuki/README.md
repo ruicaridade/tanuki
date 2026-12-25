@@ -4,7 +4,18 @@ The chart runs Core, its PostgreSQL, any number of workers and the bots' [comput
 
 The health probes use their own `healthPort`, which no Service or policy opens, so a flood of connections can't get a healthy Core restarted.
 
-[Secrets](#secrets) · [Images](#images) · [Ingress](#ingress) · [Network policies](#network-policies) · [Exposing Tanuki to the internet](#exposing-tanuki-to-the-internet) · [Workers](#workers) · [Computers](#computers) · [Small machines](#small-machines) · [Moving from Docker](#moving-from-docker) · [Upgrading to bot computers](#upgrading-to-bot-computers) · [Upgrading to model providers](#upgrading-to-model-providers)
+[Install](#install) · [Secrets](#secrets) · [Images](#images) · [Ingress](#ingress) · [Network policies](#network-policies) · [Exposing Tanuki to the internet](#exposing-tanuki-to-the-internet) · [Workers](#workers) · [Computers](#computers) · [Small machines](#small-machines) · [Moving from Docker](#moving-from-docker) · [Upgrading to bot computers](#upgrading-to-bot-computers) · [Upgrading to model providers](#upgrading-to-model-providers)
+
+## Install
+
+Each [release](https://github.com/ruicaridade/tanuki/releases) publishes this chart and the images it runs, all under the release's version. Write your settings in `values.yaml` and install it with Helm 3.8 or later:
+
+```sh
+helm upgrade --install tanuki oci://ghcr.io/ruicaridade/charts/tanuki --version <version> \
+  --namespace tanuki --create-namespace --values values.yaml
+```
+
+Run the same command with a newer version to upgrade. The chart in a checkout has no images of its own version, so set `image.tag` to a release or [build your own](#build-your-own-images) when you install from `charts/tanuki`.
 
 ## Secrets
 
@@ -21,7 +32,37 @@ With `postgresql.enabled: false`, set `TANUKI_DATABASE_URL` through `env` and ad
 
 ## Images
 
-Build the images from [`images/Dockerfile`](../../images/Dockerfile) and push them to your registry:
+The published chart runs the published images of its own version, for Linux on x64 and ARM64:
+
+| Image | Holds | Size on x64 |
+| --- | --- | --- |
+| `ghcr.io/ruicaridade/tanuki` | Core and the worker | 250 MB |
+| `ghcr.io/ruicaridade/tanuki-worker` | The worker and the `codex` program | 440 MB |
+| `ghcr.io/ruicaridade/tanuki-computer` | What a [computer](#computers) runs | 2.8 GB |
+
+Check that the release workflow built what you run:
+
+```sh
+gh attestation verify oci://ghcr.io/ruicaridade/tanuki:<version> --repo ruicaridade/tanuki
+gh attestation verify oci://ghcr.io/ruicaridade/tanuki-worker:<version> --repo ruicaridade/tanuki
+gh attestation verify oci://ghcr.io/ruicaridade/tanuki-computer:<version> --repo ruicaridade/tanuki
+gh attestation verify oci://ghcr.io/ruicaridade/charts/tanuki:<version> --repo ruicaridade/tanuki
+```
+
+Set `image.digest`, `workerImage.digest`, `computers.image.digest` and `postgresql.image.digest` to a `sha256:` digest to run exactly the image you checked. A tag can be moved. A worker's `image` is a full reference and takes a digest directly, as in `registry.example/tanuki-runtime@sha256:...`.
+
+### Claude Code is downloaded
+
+No published image holds the `claude` program, because its licence doesn't allow passing it on. A worker with `provider: claude_code` downloads the version that this release was tested with from npm when it first starts. It checks the download against a hash in its own code and keeps the program on its `storage`, so later starts download nothing. A release with a newer version replaces it. Other workers download nothing.
+
+- **Network.** The worker needs HTTPS to `registry.npmjs.org`. The chart's [network policy](#network-policies) allows it. Behind a proxy, set `HTTPS_PROXY` in the worker's `env`.
+- **Disk.** The program takes 350 MB and another 170 MB while it is installed. The default `storage.size` of 1 GiB has room for both.
+- **When npm can't be reached,** the worker logs the reason and keeps trying. It takes no turns until the program is there.
+- **Without access to npm,** put the program in an image of your own and name it in [`TANUKI_CLAUDE_CODE_PROGRAM`](../../plugins/models/claude_code/README.md).
+
+### Build your own images
+
+Build them from [`images/Dockerfile`](../../images/Dockerfile) and push them to your registry:
 
 ```sh
 docker build --file images/Dockerfile --target tanuki --tag registry.example/tanuki:1 .
@@ -29,9 +70,18 @@ docker build --file images/Dockerfile --target computer --tag registry.example/t
 docker build --file images/Dockerfile --target worker --tag registry.example/tanuki-worker:1 .
 ```
 
-The first holds Core and the worker. The second is what a [computer](#computers) runs. Name them in `image` and `computers.image`. The third is a worker with the `claude` and `codex` programs, for the workers that use [Claude Code](../../plugins/models/claude_code/README.md) or [Codex](../../plugins/models/codex/README.md). Name it in the `image` of those workers. `computers.image.tag` follows `image.tag` when it is empty.
+Name them in `image`, `computers.image` and `workerImage`, or name an image for one worker in its own `image`. `computers.image` and `workerImage` follow `image.tag` when their own tag is empty:
 
-Set `image.digest` and `postgresql.image.digest` to a `sha256:` digest to run exactly the image you checked. A tag can be moved. A worker's `image` is a full reference and takes a digest directly, as in `registry.example/tanuki-runtime@sha256:...`.
+```yaml
+image:
+  repository: registry.example/tanuki
+  tag: "1"
+workerImage:
+  repository: registry.example/tanuki-worker
+computers:
+  image:
+    repository: registry.example/tanuki-computer
+```
 
 ## Ingress
 
@@ -170,7 +220,6 @@ A provider that [keeps a login for each bot](../../crates/worker/README.md#provi
 ```yaml
 workers:
   - name: claude
-    image: registry.example/tanuki-worker:1
     provider: claude_code
     secretName: claude-worker
     turns: 4
@@ -274,7 +323,7 @@ k3s has everything the chart needs: Traefik for the Ingress, `local-path` for di
 curl -sfL https://get.k3s.io | sh -s - --secrets-encryption
 ```
 
-Without a registry, put the images in `/var/lib/rancher/k3s/agent/images` as archives from `docker save`, and set `image.pullPolicy: Never`. k3s loads them when it starts and never cleans them up. An image that you import by hand instead can disappear when the disk fills up, because no pod uses the computer's image while all computers sleep.
+Without access to a registry, put the images in `/var/lib/rancher/k3s/agent/images` as archives from `docker save`, and set `image.pullPolicy: Never`. k3s loads them when it starts and never cleans them up. An image that you import by hand instead can disappear when the disk fills up, because no pod uses the computer's image while all computers sleep.
 
 A machine with a public address needs that address in `computers.egressExcept` before any bot can use its computer. List its IPv4 address and its IPv6 range, both shown by `ip address`:
 
@@ -291,7 +340,7 @@ computers:
 
 Tanuki runs bots' commands only in Kubernetes. To move an installation that runs in Docker to k3s on the same machine or another:
 
-1. **Prepare.** Read [Upgrading to bot computers](#upgrading-to-bot-computers). Install k3s and get the images onto it. If the old proxy uses ports 80 and 443, k3s can't take them until it stops.
+1. **Prepare.** Read [Upgrading to bot computers](#upgrading-to-bot-computers). Install k3s. If the old proxy uses ports 80 and 443, k3s can't take them until it stops.
 2. **Stop** Core and the workers, and leave PostgreSQL running. Bots are offline from here.
 3. **Save the database** with the tools of its own version: `docker exec <postgres> pg_dump --username <user> --format custom <database> > tanuki.dump`. Keep a copy elsewhere.
 4. **Keep the secret key.** Every stored credential is sealed with it. Create the namespace and a Secret with the old value, and set `existingSecret: tanuki-key`:
@@ -306,10 +355,12 @@ Tanuki runs bots' commands only in Kubernetes. To move an installation that runs
 6. **Restore before Core starts.** Install the chart with `replicaCount: 0`, so only PostgreSQL runs. Then load the dump and scale Core up:
 
    ```sh
-   helm install tanuki charts/tanuki --namespace tanuki --values values.yaml --set replicaCount=0
+   helm install tanuki oci://ghcr.io/ruicaridade/charts/tanuki --version <version> \
+     --namespace tanuki --values values.yaml --set replicaCount=0
    kubectl exec --stdin --namespace tanuki tanuki-postgresql-0 -- \
      pg_restore --username tanuki --dbname tanuki --no-owner --exit-on-error < tanuki.dump
-   helm upgrade tanuki charts/tanuki --namespace tanuki --values values.yaml
+   helm upgrade tanuki oci://ghcr.io/ruicaridade/charts/tanuki --version <version> \
+     --namespace tanuki --values values.yaml
    ```
 
    The new PostgreSQL must be the same version or newer. Core migrates the database when it starts.
@@ -328,7 +379,7 @@ This release replaces workspaces on the worker, and everything that ran on Amazo
 
 1. Let running turns finish, then stop Core and all workers. They must be upgraded together, because the worker protocol has a new version.
 2. Remove the settings that are gone: `TANUKI_WORKER_WORKSPACE_DIR`, `TANUKI_WORKER_READABLE_PATHS`, `TANUKI_WORKER_WRITABLE_PATHS`, `TANUKI_RUNTIME_TRANSFER_BYTES`, `workers[].claimName` and everything about AgentCore and the `browser` plugin. In `TANUKI_RUNTIMES`, `minimum` now takes `computer`, one of `any`, `sandbox` and `vm`, in place of `harness` and `workspace`.
-3. Build the `computer` image, set `computers.image` and add `computers` to `TANUKI_PLUGINS`. Without that plugin bots still answer, but have no shell or files.
+3. Add `computers` to `TANUKI_PLUGINS`. If you build your own images, build the `computer` image too and set `computers.image`. Without that plugin bots still answer, but have no shell or files.
 4. Upgrade, then open the Computers page. It names each bot that can't run on this cluster.
 5. Follow [Upgrading to model providers](#upgrading-to-model-providers).
 
@@ -347,7 +398,7 @@ The migration drops the tables `browser_sessions` and `tanuki_migrations_browser
 Every model now comes from a model provider in the worker, and Claude Code and Codex are two of them. They no longer run on a bot's computer. Upgrade Core, the workers and the computer image together, because the worker protocol has a new version.
 
 1. In `TANUKI_RUNTIMES`, give every entry a `name` and remove `harness`. Models can be left out.
-2. On each worker, set `provider` in place of `harness`: `claude_code` for `claude` and `codex` for `codex`. Set `runtimeName: claude` to keep the model IDs of bots on Claude Code. Give both kinds `storage`, a home folder and the `worker` image, as in [Workers](#workers).
+2. On each worker, set `provider` in place of `harness`: `claude_code` for `claude` and `codex` for `codex`. Set `runtimeName: claude` to keep the model IDs of bots on Claude Code. Give both kinds `storage`, a home folder and the `tanuki-worker` image, which is the default, as in [Workers](#workers).
 3. Move these values to `env`, since the chart no longer knows them:
 
    | Old value | Variable |

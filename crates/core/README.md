@@ -19,14 +19,14 @@ The dashboard's pages are built with Node.js before Cargo embeds them, so a Git 
 
 `plugin` registers a plugin, `skills` adds a folder of skills for every bot and `migrate` brings the database up to date instead of starting the server. The [plugin guide](../../plugins/README.md) shows how to write a plugin and set up its crate. Register [third-party MCP integrations](../../plugins/README.md#third-party-mcp-integrations) through `TANUKI_MCP_SERVERS` and grant each bot the tools it needs.
 
-Each [release](https://github.com/ruicaridade/tanuki/releases) has the `tanuki`, `tanuki-worker`, `tanuki-computer` and [`tanuki-acp`](../../plugins/interfaces/agent_access/acp/README.md) binaries for Linux x64. Check a download against its checksum and the record of the workflow that built it:
+Each [release](https://github.com/ruicaridade/tanuki/releases) has the `tanuki`, `tanuki-worker`, `tanuki-computer` and [`tanuki-acp`](../../plugins/interfaces/agent_access/acp/README.md) binaries for Linux on x64 and ARM64. Check a download against its checksum and the record of the workflow that built it:
 
 ```sh
-sha256sum --check SHA256SUMS
-gh attestation verify tanuki-*-linux-x86_64.tar.gz --repo ruicaridade/tanuki
+sha256sum --check --ignore-missing SHA256SUMS
+gh attestation verify "tanuki-<version>-linux-$(uname --machine).tar.gz" --repo ruicaridade/tanuki
 ```
 
-Run one Core replica. Stop it before applying migrations. Deploy workers separately and keep model credentials on the workers. Deploy with the [Helm chart](../../charts/tanuki), on anything from k3s on one machine to a managed cluster. Outside Kubernetes bots still answer, but have no [computers](../../plugins/infrastructure/computers/README.md), so no shell, no files and no Claude Code or Codex.
+Run one Core replica. Stop it before applying migrations. Deploy workers separately and keep model credentials on the workers. Deploy with the [Helm chart](../../charts/tanuki), which each release publishes together with its images, on anything from k3s on one machine to a managed cluster. Outside Kubernetes bots still answer, but have no [computers](../../plugins/infrastructure/computers/README.md), so no shell and no files.
 
 ## Settings
 
@@ -207,7 +207,7 @@ A deployment without a model provider can serve tools. Its new built-in bot need
 
 ## Development
 
-To try Tanuki, install Docker, [k3d](https://k3d.io), `kubectl` and [Helm](https://helm.sh), and run `make develop`. It creates a cluster named `tanuki` with a kubeconfig of its own under `data/`, builds both images, installs the chart with a local sign-in and prints how to open it. Run it again after a change. Set `TANUKI_CLUSTER` for a second cluster, and pass Helm options to `scripts/develop`.
+To run a release, [install the published chart](../../charts/tanuki/README.md#install). To try Tanuki from a checkout, install Docker, [k3d](https://k3d.io), `kubectl` and [Helm](https://helm.sh), and run `make develop`. It creates a cluster named `tanuki` with a kubeconfig of its own under `data/`, builds both images, installs the chart with a local sign-in and prints how to open it. Run it again after a change. Set `TANUKI_CLUSTER` for a second cluster, and pass Helm options to `scripts/develop`.
 
 To work on the code, also install Rust, Node.js 24, the PostgreSQL client `psql`, [prek](https://prek.j178.dev) and the sqlx command line:
 

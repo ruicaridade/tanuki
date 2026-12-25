@@ -47,6 +47,11 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- include "tanuki.imageReference" (dict "repository" .Values.image.repository "tag" $tag "digest" .Values.image.digest) -}}
 {{- end -}}
 
+{{- define "tanuki.workerImage" -}}
+{{- $tag := default (default .Chart.AppVersion .Values.image.tag) .Values.workerImage.tag -}}
+{{- include "tanuki.imageReference" (dict "repository" .Values.workerImage.repository "tag" $tag "digest" .Values.workerImage.digest) -}}
+{{- end -}}
+
 {{- define "tanuki.secretName" -}}
 {{- default (include "tanuki.fullname" .) .Values.existingSecret -}}
 {{- end -}}
@@ -212,7 +217,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{- define "tanuki.workerContainer" -}}
 {{- $worker := .worker -}}
-image: {{ $worker.image | default (include "tanuki.image" .root) | quote }}
+image: {{ $worker.image | default (include "tanuki.workerImage" .root) | quote }}
 imagePullPolicy: {{ .root.Values.image.pullPolicy }}
 command: {{ $worker.command | default (list "tanuki-worker") | toJson }}
 securityContext:

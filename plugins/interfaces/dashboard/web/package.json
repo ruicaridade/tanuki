@@ -1,6 +1,7 @@
 {
   "name": "tanuki-dashboard",
   "private": true,
+  "license": "Apache-2.0",
   "type": "module",
   "scripts": {
     "build": "tsc --noEmit && npm run extensions && vite build",

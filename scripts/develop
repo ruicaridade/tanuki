@@ -62,8 +62,7 @@ create_tokens
 helm upgrade --install tanuki charts/tanuki \
   --namespace tanuki \
   --values scripts/development.yaml \
-  --set-string "image.tag=$tag,computers.image.tag=$computer_tag" \
-  --set-string "workers[0].image=tanuki-worker:$worker_tag,workers[1].image=tanuki-worker:$worker_tag" \
+  --set-string "image.tag=$tag,workerImage.tag=$worker_tag,computers.image.tag=$computer_tag" \
   --wait --timeout 5m "$@"
 
 cat << EOF

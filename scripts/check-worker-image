@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+container=$(docker create "$1")
+trap 'docker rm "$container" > /dev/null' EXIT
+
+files=$(docker export "$container" | tar --list | grep --ignore-case claude || true)
+notices=$(docker export "$container" | grep --text --count "Anthropic PBC" || true)
+
+if [ -n "$files" ] || [ "$notices" != 0 ]; then
+  echo "$1 holds Claude Code, which its licence doesn't let us publish. Files: ${files:-renamed}" >&2
+  exit 1
+fi

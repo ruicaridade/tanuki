@@ -5,7 +5,7 @@
 ## Set up
 
 1. Enable the [agent access](../README.md) plugin on your Tanuki server.
-2. Get `tanuki-acp` from the Linux x64 archive of a [release](https://github.com/ruicaridade/tanuki/releases), or run `cargo install --locked --path plugins/interfaces/agent_access/acp` in a checkout.
+2. Get `tanuki-acp` from the Linux archive of a [release](https://github.com/ruicaridade/tanuki/releases), or run `cargo install --locked --path plugins/interfaces/agent_access/acp` in a checkout.
 3. Create a token on the dashboard's **Agent access** page. Tick **Can answer approvals** to approve a bot's actions in the app.
 4. Add the command to your app, with its full path and these variables:
 

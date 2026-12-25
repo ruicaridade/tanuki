@@ -15,7 +15,9 @@ Identify the host, target revision and requested outcome. For a plan, describe h
 
 ## Map requirements to the host
 
-Identify what provides persistent storage, secrets, process supervision, migrations and traffic routing. `tanuki migrate` applies Core's migrations and every enabled plugin's. For a VM, check the service manager's restart behaviour. For a managed container, check scaling and replacement settings. For Kubernetes, compare `charts/tanuki/templates` with the target values.
+Prefer the [published chart and images](../../../charts/tanuki/README.md#install) of a release, at a fixed version. Build [your own images](../../../charts/tanuki/README.md#build-your-own-images) only for a binary with other plugins or code that isn't released.
+
+Identify what provides persistent storage, secrets, process supervision, migrations and traffic routing. `tanuki migrate` applies Core's migrations and every enabled plugin's. For a VM, check the service manager's restart behaviour. For a managed container, check scaling and replacement settings. For Kubernetes, compare the templates of the chart version you install with the target values.
 
 Bots run commands only on [computers](../../../charts/tanuki/README.md#computers) in Kubernetes. Check that the cluster enforces network policies, which RuntimeClasses it has and whether bots ask for more isolation than those give. Check where the storage class keeps its volumes, and that `awakeLimit` times the memory limit fits the nodes.
 
