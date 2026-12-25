@@ -32,6 +32,10 @@ pub enum ToolStatus {
 }
 
 impl TurnActivity {
+    pub fn told(text: &str) -> Self {
+        Self { entries: vec![ActivityEntry::Text { id: 0, text: text.to_owned() }] }
+    }
+
     pub fn bounded(self) -> Self {
         let mut size = 0;
         let fits = |entry: &ActivityEntry| {

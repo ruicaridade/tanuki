@@ -8,6 +8,7 @@ use axum_server::tls_rustls::RustlsConfig;
 use rustls::crypto::aws_lc_rs;
 use tokio::signal::unix::{SignalKind, signal};
 
+use crate::browser::Browser;
 use crate::disk::Disk;
 use crate::files::Files;
 use crate::jobs::Jobs;
@@ -27,7 +28,9 @@ pub async fn run() -> io::Result<()> {
     let tls = RustlsConfig::from_pem(settings.certificate.into(), settings.key.into()).await?;
     let disk = Arc::new(Disk::new(settings.home.clone(), settings.disk_bytes));
     let jobs = Arc::new(Jobs::new(settings.home.clone(), settings.run.clone(), disk.clone()));
+    let browser = Arc::new(Browser::new(settings.browser, settings.home.clone()));
     let computer = Arc::new(Computer {
+        browser: browser.clone(),
         token: settings.token,
         guard: Guard::open(settings.allow_open_network),
         jobs: jobs.clone(),
@@ -52,7 +55,7 @@ pub async fn run() -> io::Result<()> {
         () = guard => Ok(()),
         () = jobs.sweep() => Ok(()),
         _ = terminate.recv() => {
-            jobs.stop_all().await;
+            tokio::join!(jobs.stop_all(), browser.stop());
             Ok(())
         }
     }

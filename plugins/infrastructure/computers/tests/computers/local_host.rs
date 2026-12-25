@@ -11,6 +11,7 @@ use tanuki::axum::extract::{Request, State};
 use tanuki::axum::middleware::{Next, from_fn_with_state};
 use tanuki::axum::response::Response;
 use tanuki::prelude::*;
+use tanuki_computer::browser::Browser;
 use tanuki_computer::disk::Disk;
 use tanuki_computer::files::Files;
 use tanuki_computer::jobs::Jobs;
@@ -119,6 +120,7 @@ impl Host for LocalHost {
         let disk = Arc::new(Disk::new(home.clone(), self.disk_bytes));
         let jobs = Arc::new(Jobs::new(home.clone(), run.clone(), disk.clone()));
         let computer = Arc::new(Computer {
+            browser: Arc::new(Browser::new("chromium".into(), home.clone())),
             token: machine.access.token.clone(),
             guard: Guard::open(true),
             jobs: jobs.clone(),

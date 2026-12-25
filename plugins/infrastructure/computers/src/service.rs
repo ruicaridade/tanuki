@@ -206,6 +206,10 @@ impl ComputerService {
         Ok(computer)
     }
 
+    pub async fn keep(&self, use_id: Uuid) -> Result {
+        queries::extend_use(self.db(), use_id, utc_now() + USE_LASTS).await
+    }
+
     pub async fn release(&self, turn_id: Uuid) -> Result<Option<Computer>> {
         let Some(bot_id) = queries::delete_use(self.db(), turn_id).await? else { return Ok(None) };
 

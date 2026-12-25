@@ -18,6 +18,7 @@ pub struct Settings {
     pub allow_open_network: bool,
     pub home: PathBuf,
     pub run: PathBuf,
+    pub browser: PathBuf,
     pub disk_bytes: u64,
     pub port: u16,
 }
@@ -37,6 +38,7 @@ impl Settings {
             allow_open_network: optional("ALLOW_OPEN_NETWORK").is_some_and(|value| value == "true"),
             home: optional("HOME").unwrap_or_else(|| COMPUTER_HOME.to_owned()).into(),
             run: optional("RUN").unwrap_or_else(|| "/tmp/tanuki".to_owned()).into(),
+            browser: optional("BROWSER").unwrap_or_else(|| "chromium".to_owned()).into(),
             disk_bytes: number("DISK_BYTES")?.unwrap_or(u64::MAX),
             port: number("PORT")?.unwrap_or(COMPUTER_PORT),
         })

@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
-pub const COMPUTER_VERSION: u8 = 1;
+pub const COMPUTER_VERSION: u8 = 2;
 pub const COMPUTER_PORT: u16 = 7436;
 pub const COMPUTER_HOME: &str = "/home/bot";
 pub const COMPUTER_SKILLS: &str = "/tmp/tanuki/skills";

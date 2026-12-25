@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT bot_id FROM computers_control WHERE NOT returned AND until < now()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "computers_control",
+            "name": "bot_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "20cf9a0372d5b4befc0452976479ff7c4e8aa155d09f62f6c40777a77eaf6152"
+}

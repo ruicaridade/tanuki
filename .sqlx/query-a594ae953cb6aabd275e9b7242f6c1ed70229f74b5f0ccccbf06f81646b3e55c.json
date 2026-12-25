@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE computers_control SET returned = true WHERE bot_id = $1 AND viewer_id = $2 AND NOT returned",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a594ae953cb6aabd275e9b7242f6c1ed70229f74b5f0ccccbf06f81646b3e55c"
+}

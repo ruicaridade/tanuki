@@ -131,5 +131,6 @@ pub fn tool_context(scope: &Scope, bot: &Bot, memory_actor_id: &str) -> ToolCont
         events: scope.events().clone(),
         workspace: None,
         operation_id: None,
+        workflow_id: None,
     }
 }

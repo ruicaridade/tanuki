@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::serve::Listener;
-use hyper::server::conn::http1;
-use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper_util::rt::{TokioExecutor, TokioIo, TokioTimer};
+use hyper_util::server::conn::auto::Builder;
 use hyper_util::server::graceful::GracefulShutdown;
 use hyper_util::service::TowerToHyperService;
 use tokio::net::TcpListener;
@@ -20,8 +20,8 @@ pub async fn serve(
     connection_limit: NonZeroU32,
     stopped: impl Future<Output = ()>,
 ) {
-    let mut protocol = http1::Builder::new();
-    protocol.timer(TokioTimer::new()).header_read_timeout(HEADER_TIMEOUT);
+    let mut protocol = Builder::new(TokioExecutor::new()).http1_only();
+    protocol.http1().timer(TokioTimer::new()).header_read_timeout(HEADER_TIMEOUT);
 
     let places = Arc::new(Semaphore::new(connection_limit.get() as usize));
     let connections = GracefulShutdown::new();
@@ -39,8 +39,8 @@ pub async fn serve(
         };
 
         let service = TowerToHyperService::new(router.clone());
-        let connection = protocol.serve_connection(TokioIo::new(stream), service);
-        let connection = connections.watch(connection);
+        let connection = protocol.serve_connection_with_upgrades(TokioIo::new(stream), service);
+        let connection = connections.watch(connection.into_owned());
 
         tokio::spawn(async move {
             let _ = connection.await;

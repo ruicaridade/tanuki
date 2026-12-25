@@ -16,11 +16,42 @@ The [chart](../../../charts/tanuki/README.md#computers) enables what the plugin 
 | Tanuki brings a new image | Computers move to it when no turn uses them |
 | The bot is deleted | The pod and the disk go too |
 
-Programs don't survive sleep, and neither does `/tmp`. Files in the home folder do.
+Programs don't survive sleep, and neither does `/tmp`. Files in the home folder do, and the [browser](#browser) opens its last page again.
 
 Tools in Core that take or write a file, such as `send_message` with an attachment, reach only the home folder and `/tmp`. A link that leads elsewhere is refused, and so is a link with an absolute target.
 
 A bot's owner can restart or reset its computer on the bot's Computer tab. Both stop whatever runs there. A reset also deletes the disk. Admins see every computer, its isolation and its disk on the Computers page.
+
+## Browser
+
+Each computer runs one Chromium for its bot, started by the first tool that needs it. Its tabs, sign-ins and downloads belong to all of the bot's conversations. The profile is on the disk, so sign-ins survive a restart and sleep, until the site ends them or someone resets the computer.
+
+Bots use it through the `browser_*` tools, which start denied like every plugin tool. An owner allows them under **Permissions**. They need a computer, so the bot also needs a file or shell tool. Playwright is still installed for scripts that a bot writes. Those run a Chromium of their own.
+
+### Watching and taking control
+
+A bot's owners can watch the browser on the Computer tab and take control, for example to sign in or solve a captcha. Watching wakes the computer.
+
+- While someone has control, Core refuses the bot's browser tools, and so does the computer.
+- Control ends when the owner hands it back or does nothing for five minutes. When they close the page or lose their connection, they have a minute to come back.
+- The bot's next step afterwards isn't done. It gets the page as it is now instead, with a note that a person used it.
+- Core checks that the viewer still owns the bot when they connect, every five seconds and each time they take control.
+- Four people can watch a bot at once, each for an hour at a time. Pictures are sent only while someone watches, and a slow connection skips to the newest.
+
+**Whoever can use a bot can make it act with the accounts signed in there.** Give a bot that is signed in somewhere only to people who may use that account.
+
+### Asking for help
+
+`ask_owner_for_help` posts the reason and a link in the conversation, and the turn waits for up to an hour, also across a restart of Core. It goes on when someone hands the browser back. If nobody comes, a notice says so and the bot goes on without it. In a dashboard chat, which has no notices, the link stands where the reply will be, and only the bot is told that nobody came.
+
+### What the browser doesn't protect
+
+- **The bot's own commands can read the profile**, including its cookies. They run as the same user on the same disk. Chromium is driven through a pipe, so there is no debugging port for them to connect to. On a kernel without Landlock, commands could also interfere with the running Chromium.
+- Chromium's own sandbox is off, because the pod allows no user namespaces. The pod is the boundary, as it is for commands.
+- What a person types goes to the computer and is never logged or stored by Core. The tools leave out what password fields contain, but a page that shows a secret shows it to the bot.
+- The browser has the same network as the computer: no address inside the cluster and no metadata service.
+
+Chromium runs headless and says so. Some sites refuse it or ask for a captcha, and Tanuki does nothing to hide it. Uploading a file from your own device isn't possible while you have control.
 
 ## Settings
 
@@ -67,7 +98,7 @@ A bot's profile can ask for a sandbox or a virtual machine. If the cluster has n
 - The addresses of the node come from Kubernetes, IPv4 and IPv6. If one is public, exclude it from the open addresses with [`computers.egressExcept`](../../../charts/tanuki/README.md#network).
 - A bot whose profile says offline gets no network at all.
 
-Everything on a computer is untrusted. Core only sends requests to it, limits the size of every answer and gives it no address or token of Tanuki's own.
+Everything on a computer is untrusted. Core only sends requests to it, limits the size of every answer, shows the browser's pictures only as images and gives it no address or token of Tanuki's own.
 
 ### The disk
 

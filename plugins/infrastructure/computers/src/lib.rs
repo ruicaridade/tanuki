@@ -1,4 +1,5 @@
 mod access;
+mod browser;
 mod code;
 mod errors;
 mod events;
@@ -18,7 +19,7 @@ mod settings;
 
 use tanuki::http::OpenApiRouter;
 use tanuki::prelude::*;
-use tanuki::protocol::{ActivityEntry, TurnActivity};
+use tanuki::protocol::TurnActivity;
 use tanuki::queries::activity as activities;
 use tanuki::schema::workflow::{CodeIsolation, WorkflowCodePolicy};
 use tanuki::secrets::SecretSeal;
@@ -26,8 +27,12 @@ use tanuki::services::{Bots, Commands, Computer, Notices};
 use tanuki::tracing::warn;
 
 pub use crate::access::Access;
+use crate::browser::{BrowserTool, ControlService, HelpService};
 pub use crate::errors::ComputerError;
-use crate::events::{DiskFilled, RoomRequested, SleepRequested, WakeDelayed, WakeRefused, WakeRequested};
+use crate::events::{
+    DiskFilled, HelpRequested, HelpSettled, RoomRequested, SleepRequested, WakeDelayed, WakeRefused,
+    WakeRequested,
+};
 use crate::fleet::{Condition, Fleet};
 pub use crate::host::{Host, Machine, MachineState, Purpose};
 pub use crate::isolation::{Choice, IsolationLevel, Preference};
@@ -67,6 +72,10 @@ impl Load for BotComputers {
 
 #[async_trait]
 impl Plugin for BotComputers {
+    fn permissions(&self) -> Vec<ToolPermission> {
+        BrowserTool::permissions()
+    }
+
     fn migrations(&self) -> Option<&'static Migrator> {
         Some(&MIGRATIONS)
     }
@@ -89,6 +98,11 @@ impl Plugin for BotComputers {
 
         starting.supply(fleet);
         Ok(())
+    }
+
+    async fn turn(&self, scope: &Scope, _context: &ToolContext) -> Result<PluginTurn> {
+        let browser = BrowserTool::new(scope.get().await?, scope.get().await?);
+        Ok(PluginTurn::default().tool(Arc::new(browser)))
     }
 }
 
@@ -233,10 +247,12 @@ impl BotComputers {
         turn: On<dyn TurnEvent>,
         computers: Dep<ComputerService>,
         fleet: Dep<Fleet>,
+        help: Dep<HelpService>,
     ) -> Result {
         let Some(turn_id) = turn.envelope().causation_id else {
             return Ok(());
         };
+        help.forget_turn(turn_id).await?;
 
         if let Some(computer) = computers.release(turn_id).await?
             && let Err(error) = fleet.line(&computer).await?.end_turn(turn_id).await
@@ -248,8 +264,29 @@ impl BotComputers {
     }
 
     #[hook]
-    async fn erase_computer(&self, deleted: On<BotDeleted>, computers: Dep<ComputerService>) -> Result {
+    async fn erase_computer(
+        &self,
+        deleted: On<BotDeleted>,
+        computers: Dep<ComputerService>,
+        control: Dep<ControlService>,
+    ) -> Result {
+        control.forget_bot(deleted.bot_id).await?;
         computers.forget(deleted.bot_id).await
+    }
+
+    #[hook(silent_failure, when = |event| event.name == TEND)]
+    async fn tend_browsers(&self, _schedule: On<ScheduleFired>, control: Dep<ControlService>) -> Result {
+        control.tend().await
+    }
+
+    #[hook]
+    async fn ask_for_help(&self, asked: On<HelpRequested>, help: Dep<HelpService>) -> Result {
+        help.tell_owner(&asked).await
+    }
+
+    #[hook(when = |settled| settled.expired)]
+    async fn tell_nobody_came(&self, settled: On<HelpSettled>, help: Dep<HelpService>) -> Result {
+        help.tell_expiry(&settled).await
     }
 
     #[hook]
@@ -264,8 +301,7 @@ impl BotComputers {
                     by myself as soon as it does.";
 
         if let Some(turn_id) = delayed.envelope().causation_id {
-            let waiting = ActivityEntry::Text { id: 0, text: text.to_owned() };
-            activities::update_turn_activity(&db, turn_id, &TurnActivity { entries: vec![waiting] }).await?;
+            activities::update_turn_activity(&db, turn_id, &TurnActivity::told(text)).await?;
         }
         notices.tell_requester(delayed.occurrence(), text, "computer").await
     }

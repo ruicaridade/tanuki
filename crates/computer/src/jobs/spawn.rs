@@ -1,4 +1,5 @@
 use std::env;
+use std::ffi::OsString;
 use std::fs::File;
 use std::io;
 use std::path::Path;
@@ -30,6 +31,11 @@ pub fn spawn(id: Uuid, start: &JobStart, home: &Path, log: Option<&File>) -> Res
         }
     }
 
+    spawn_apart(command)
+        .map_err(|error| ComputerError::Refused(format!("`{}` couldn't start: {error}", start.arguments[0])))
+}
+
+pub fn spawn_apart(mut command: Command) -> io::Result<Child> {
     let runtime = Handle::current();
     let apart = move || {
         keep_apart().ok();
@@ -38,8 +44,14 @@ pub fn spawn(id: Uuid, start: &JobStart, home: &Path, log: Option<&File>) -> Res
     };
 
     thread::scope(|threads| threads.spawn(apart).join())
-        .map_err(|_| io::Error::other("the job's thread failed"))?
-        .map_err(|error| ComputerError::Refused(format!("`{}` couldn't start: {error}", start.arguments[0])))
+        .map_err(|_| io::Error::other("the program's thread failed"))?
+}
+
+pub fn shared_environment() -> impl Iterator<Item = (OsString, OsString)> {
+    env::vars_os().filter(|(name, _)| {
+        let name = name.to_string_lossy();
+        !PRIVATE_VARIABLES.iter().any(|private| name.starts_with(private))
+    })
 }
 
 fn command(id: Uuid, start: &JobStart, home: &Path) -> Result<Command> {
@@ -52,16 +64,11 @@ fn command(id: Uuid, start: &JobStart, home: &Path) -> Result<Command> {
         return Err(ComputerError::Refused(format!("there is no folder {}", folder.display())));
     }
 
-    let shared = env::vars_os().filter(|(name, _)| {
-        let name = name.to_string_lossy();
-        !PRIVATE_VARIABLES.iter().any(|private| name.starts_with(private))
-    });
-
     let mut command = Command::new(program);
     command
         .args(arguments)
         .env_clear()
-        .envs(shared)
+        .envs(shared_environment())
         .env("HOME", home)
         .env("PWD", &folder)
         .envs(&start.environment)

@@ -21,7 +21,7 @@ Tanuki turns messages, schedules and changes in connected services into durable 
 - **`crates/core`** is the application. It records events, matches subscriptions and coordinates workflows. It owns bot configuration, session history, steering, permissions, approvals, telemetry and delivery.
 - **`crates/provider`** is what a model provider is built from. A provider connects the worker's agent loop to a service that hosts models, says which models it offers and what they cost, and never runs in Core.
 - **`crates/worker`** runs workers. A worker claims a turn that fits its models and runs the agent loop on Rig, the only harness. It calls authorized tools through Core over MCP and reports progress, usage, session state and the result. It runs no command for a bot, and names no model provider.
-- **`crates/computer`** is the program inside a bot's computer. It runs commands and serves files. Core connects to it, never the other way round, and everything it answers is untrusted.
+- **`crates/computer`** is the program inside a bot's computer. It runs commands, serves files and keeps the bot's browser. Core connects to it, never the other way round, and everything it answers is untrusted.
 - **`crates/protocol`** defines the messages between Core, workers and computers, and which web addresses count as public. It has no application logic or storage dependencies. Core and the worker never depend on each other.
 - **`crates/macros`** holds the attributes that `crates/tanuki` re-exports. Never depend on it directly.
 - **`crates/server`** holds the default binaries, `tanuki` and `tanuki-worker`, with one Cargo feature per plugin. A deployment that adds its own plugins writes its own `main`.

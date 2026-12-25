@@ -119,6 +119,10 @@ pub trait RouterHost: Send + Sync {
     fn approvals_path(&self, _bot: &str) -> Option<String> {
         None
     }
+
+    fn bot_tab_path(&self, _bot: &str, _plugin: &str) -> Option<String> {
+        None
+    }
 }
 
 #[async_trait]

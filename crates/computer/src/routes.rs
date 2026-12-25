@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use axum::extract::ws::WebSocketUpgrade;
 use axum::extract::{DefaultBodyLimit, Path, Query, Request, State};
 use axum::http::StatusCode;
 use axum::http::header::AUTHORIZATION;
@@ -12,11 +13,13 @@ use bytes::Bytes;
 use rig_core::tool::ToolResult;
 use subtle::ConstantTimeEq;
 use tanuki_protocol::{
-    COMPUTER_VERSION, ComputerHealth, FileRead, FileToolCall, FileWrite, HealthRead, JOB_HEADER, JobEnd,
-    JobRead, JobStart, JobState, JobStatus, JobWrite, LARGEST_FILE,
+    BrowserAction, BrowserPage, COMPUTER_VERSION, ComputerHealth, FileRead, FileToolCall, FileWrite,
+    HealthRead, JOB_HEADER, JobEnd, JobRead, JobStart, JobState, JobStatus, JobWrite,
+    LARGEST_BROWSER_MESSAGE, LARGEST_FILE,
 };
 use uuid::Uuid;
 
+use crate::browser::{Browser, view};
 use crate::disk::Disk;
 use crate::error::{ComputerError, Result};
 use crate::files::Files;
@@ -28,6 +31,7 @@ use crate::tools::FileTools;
 const SCHEME: &str = "Bearer ";
 
 pub struct Computer {
+    pub browser: Arc<Browser>,
     pub token: String,
     pub guard: Guard,
     pub jobs: Arc<Jobs>,
@@ -47,6 +51,8 @@ pub fn router(computer: Arc<Computer>) -> Router {
         .route("/jobs/{id}/input", post(write_job))
         .route("/tools/{name}", post(call_tool))
         .route("/files", get(read_file).put(write_file))
+        .route("/browser", post(use_browser))
+        .route("/browser/view", get(view_browser))
         .route("/skills/{digest}", get(find_skills).put(unpack_skills))
         .layer(DefaultBodyLimit::max(LARGEST_FILE))
         .layer(from_fn_with_state(computer.clone(), check_network));
@@ -138,6 +144,16 @@ async fn call_tool(
 ) -> Result<Json<ToolResult>> {
     computer.jobs.touch();
     Ok(Json(computer.tools.call(&name, call).await?))
+}
+
+async fn use_browser(State(computer): Here, Json(action): Json<BrowserAction>) -> Result<Json<BrowserPage>> {
+    computer.jobs.touch();
+    Ok(Json(computer.browser.act(action).await?))
+}
+
+async fn view_browser(State(computer): Here, upgrade: WebSocketUpgrade) -> Response {
+    let upgrade = upgrade.max_message_size(LARGEST_BROWSER_MESSAGE);
+    upgrade.on_upgrade(move |socket| view(computer.browser.clone(), socket))
 }
 
 async fn read_file(State(computer): Here, Query(wanted): Query<FileRead>) -> Result<Bytes> {

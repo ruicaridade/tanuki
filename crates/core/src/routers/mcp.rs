@@ -194,6 +194,7 @@ impl McpCaller {
             events: scope.events().clone(),
             workspace: None,
             operation_id: None,
+            workflow_id: None,
             bot: self.bot,
         };
 

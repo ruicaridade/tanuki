@@ -1,3 +1,4 @@
+pub mod browser;
 pub mod disk;
 pub mod error;
 pub mod files;

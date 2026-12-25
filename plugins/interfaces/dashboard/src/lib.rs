@@ -40,4 +40,8 @@ impl RouterHost for Dashboard {
     fn approvals_path(&self, bot: &str) -> Option<String> {
         Some(format!("#/bots/{bot}/permissions"))
     }
+
+    fn bot_tab_path(&self, bot: &str, plugin: &str) -> Option<String> {
+        Some(format!("#/bots/{bot}/{plugin}"))
+    }
 }

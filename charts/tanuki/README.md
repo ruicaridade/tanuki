@@ -387,7 +387,7 @@ What changes for bots:
 
 - **A bot that asked for isolation now asks for a virtual machine.** On a cluster without Nitro or Kata, such as plain k3s, its turns are refused until you install such a runtime or lower the isolation in its profile.
 - **A bot on an AgentCore runtime** needs another model.
-- **A bot that used the browser tool** needs the shell tool and runs Playwright itself.
+- **A bot that used the browser tool** needs a file or shell tool, and its owner allows the [`browser_*` tools](../../plugins/infrastructure/computers/README.md#browser) under **Permissions**.
 - **All conversations of a bot share one disk.** Files of old workspaces aren't moved.
 - **Code steps in workflows** run in a pod without network. A step that was saved with another policy has to be opened and saved again by an admin.
 

@@ -37,9 +37,9 @@ pub enum Holder {
     Worker(Uuid),
 }
 
-struct Approval {
+struct Wait {
     topic: String,
-    settled: oneshot::Sender<()>,
+    ended: oneshot::Sender<()>,
 }
 
 #[derive(Clone, Copy)]
@@ -55,7 +55,7 @@ pub struct Lease {
     pub revoked: CancellationToken,
     token: SecretString,
     tools_token: SecretString,
-    approval: Option<Approval>,
+    wait: Option<Wait>,
 }
 
 pub struct Leased {
@@ -79,7 +79,7 @@ impl Lease {
             revoked: revoked.clone(),
             token: token.clone(),
             tools_token: tools_token.clone(),
-            approval: None,
+            wait: None,
         };
 
         (lease, Leased { token, tools_token, revoked, claimed, inbox })
@@ -105,18 +105,18 @@ impl Lease {
     }
 
     pub fn blocks_shutdown(&self) -> bool {
-        matches!(self.holder, Holder::Worker(_)) && self.approval.is_none()
+        matches!(self.holder, Holder::Worker(_)) && self.wait.is_none()
     }
 
-    pub fn wait_for_approval(&mut self, topic: String) -> oneshot::Receiver<()> {
-        let (settled, wait) = oneshot::channel();
-        self.approval = Some(Approval { topic, settled });
-        wait
+    pub fn wait_for(&mut self, topic: String) -> oneshot::Receiver<()> {
+        let (ended, end) = oneshot::channel();
+        self.wait = Some(Wait { topic, ended });
+        end
     }
 
-    pub fn settle_approval(&mut self, topic: &str) {
-        if let Some(approval) = self.approval.take_if(|approval| approval.topic == topic) {
-            let _ = approval.settled.send(());
+    pub fn end_wait(&mut self, topic: &str) {
+        if let Some(wait) = self.wait.take_if(|wait| wait.topic == topic) {
+            let _ = wait.ended.send(());
         }
     }
 }

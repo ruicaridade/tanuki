@@ -1,7 +1,7 @@
 use uuid::Uuid;
 
 use crate::event::{Event, event};
-use crate::events::BotEvent;
+use crate::events::{BotEvent, WaitEnded};
 use crate::schema::control::{ControlUpdate, TaskLimits};
 
 #[event("bot.control.updated", is(BotEvent))]
@@ -39,13 +39,23 @@ impl ApprovalRequested {
     }
 }
 
-#[event("bot.approval.decided", is(BotEvent))]
+#[event("bot.approval.decided", is(BotEvent, WaitEnded))]
 pub struct ApprovalDecided {
     pub bot_id: Uuid,
     pub approval_id: Uuid,
     pub user_id: Uuid,
     pub approved: bool,
     pub workflow_id: String,
+}
+
+impl WaitEnded for ApprovalDecided {
+    fn workflow_id(&self) -> &str {
+        &self.workflow_id
+    }
+
+    fn topic(&self) -> String {
+        self.approval_id.to_string()
+    }
 }
 
 #[event("runtime.worker.updated")]

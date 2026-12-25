@@ -5,6 +5,7 @@ use axum::body::Bytes;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use reqwest::Client;
+use tanuki_computer::browser::Browser;
 use tanuki_computer::disk::Disk;
 use tanuki_computer::files::Files;
 use tanuki_computer::jobs::Jobs;
@@ -36,6 +37,7 @@ impl FakeComputer {
         let sweeping = jobs.clone();
         tokio::spawn(async move { sweeping.sweep().await });
         let computer = Computer {
+            browser: Arc::new(Browser::new("chromium".into(), home.clone())),
             token: TOKEN.to_owned(),
             guard: Guard::open(true),
             jobs,
