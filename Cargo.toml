@@ -60,14 +60,14 @@ aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-ve
 axum = { version = "0.8", features = ["macros"] }
 axum-server = { version = "0.9", default-features = false, features = ["tls-rustls-no-provider"] }
 backon = "1"
-base64 = "0.22"
+base64 = "0.23"
 bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
 cap-std = "4"
 cap-tempfile = "4"
 clap = { version = "4", features = ["derive"] }
-croner = "4"
+croner = "5"
 csv = "1"
 dbos = "0.7"
 dotenvy = "0.15"
@@ -89,8 +89,8 @@ include_dir = "0.7"
 indexmap = { version = "2", features = ["serde"] }
 inventory = "0.3"
 ip_network = "0.4"
-jiff = "0.2"
-jsonschema = { version = "0.63", default-features = false }
+jiff = "1.1"
+jsonschema = { version = "0.66", default-features = false }
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs", "use_pem"] }
 k8s-openapi = { version = "0.29", features = ["earliest"] }
 kube = { version = "5", default-features = false, features = ["aws-lc-rs", "client", "rustls-tls"] }
@@ -103,7 +103,7 @@ octocrab = { version = "0.55", default-features = false, features = ["jwt-aws-lc
 opentelemetry = "0.33"
 opentelemetry-otlp = "0.33"
 opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
-parse_link_header = "0.4"
+parse_link_header = "0.5"
 pdf_oxide = { version = "0.3", default-features = false }
 quick-xml = "0.43"
 rand = "0.10"
@@ -119,7 +119,7 @@ rig-rmcp = "0.47"
 rig-tools = "0.47"
 rmcp = { version = "3.9", default-features = false }
 roxmltree = "0.21"
-rusqlite = { version = "0.39", features = ["bundled", "functions", "hooks", "limits"] }
+rusqlite = { version = "0.43", features = ["bundled", "functions", "hooks", "limits"] }
 rust-embed = "8"
 rust_decimal = { version = "1", features = ["serde-with-str"] }
 rustix = { version = "1", features = ["fs", "process"] }
