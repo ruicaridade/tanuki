@@ -55,6 +55,7 @@ contains "policyTypes: [Ingress, Egress]" "${policies[@]}"
 contains "- 169.254.0.0/16" "${policies[@]}"
 contains "cidr: 10.1.2.3/32" "${policies[@]}" --set-json 'networkPolicy.workerEgress=[{"to":[{"ipBlock":{"cidr":"10.1.2.3/32"}}]}]'
 
+contains "cidr: 0.0.0.0/0" "${policies[@]}"
 contains '- "2001:db8::/32"' "${policies[@]}" --set-json 'networkPolicy.workerEgressExcept=["203.0.113.0/24","2001:db8::/32"]'
 
 lacks "kind: Secret" --set existingSecret=mine,postgresql.existingSecret=theirs
@@ -67,6 +68,12 @@ contains "containerPort: 7435" --show-only templates/deployment.yaml
 workers=(--show-only templates/workers.yaml --set-json "$worker")
 contains 'command: ["tanuki-worker"]' "${workers[@]}"
 contains 'command: ["my-worker"]' "${workers[@]}" --set 'workers[0].command={my-worker}'
+contains 'image: "worker:1"' "${workers[@]}"
+default_image=(--show-only templates/workers.yaml --set-json "${worker/\"image\":\"worker:1\",/}")
+contains 'image: "ghcr.io/ruicaridade/tanuki-worker:0.1.0"' "${default_image[@]}"
+contains 'image: "ghcr.io/ruicaridade/tanuki-worker:2"' "${default_image[@]}" --set-string image.tag=2
+contains 'image: "ghcr.io/ruicaridade/tanuki-worker:3"' "${default_image[@]}" --set-string image.tag=2,workerImage.tag=3
+contains "tanuki-worker:0.1.0@$digest" "${default_image[@]}" --set "workerImage.digest=$digest"
 contains "name: TANUKI_WORKER_PROVIDER" "${workers[@]}"
 contains "name: TANUKI_WORKER_TURNS" "${workers[@]}" --set 'workers[0].turns=4'
 lacks "kind: PersistentVolumeClaim" "${workers[@]}"

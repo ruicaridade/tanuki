@@ -13,7 +13,7 @@ export TANUKI_CODEX_HOME=/data
 | `TANUKI_CODEX_HOME` | required | Where the logins are kept, one folder per bot |
 | `TANUKI_CODEX_PROGRAM` | `codex` | The program to start |
 
-The `worker` target of [`images/Dockerfile`](../../../images/Dockerfile) has the program. The worker asks it which models it offers, so `TANUKI_WORKER_MODELS` can be left out.
+The [`tanuki-worker` image](../../../charts/tanuki/README.md#images) has the program. The worker asks it which models it offers, so `TANUKI_WORKER_MODELS` can be left out.
 
 ## Signing in
 
@@ -35,4 +35,4 @@ Fast thinking uses low effort and deep thinking uses high.
 
 ## Changing the program's version
 
-The logins of all bots are on the worker's disk, so a message must never make the program read a file. `make test-programs` checks this with the `claude` and `codex` programs on your `PATH`, a fake API and no login. CI runs it with the versions that [`images/Dockerfile`](../../../images/Dockerfile) pins. Run it yourself when you use another version.
+The logins of all bots are on the worker's disk, so a message must never make the program read a file. `make test-programs` checks this with the `codex` program on your `PATH`, a fake API and no login. CI runs it with the version that [`images/Dockerfile`](../../../images/Dockerfile) pins. Run it yourself when you use another version.

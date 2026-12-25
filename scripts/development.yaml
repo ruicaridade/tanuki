@@ -2,6 +2,9 @@ image:
   repository: tanuki
   pullPolicy: Never
 
+workerImage:
+  repository: tanuki-worker
+
 adminEmails: [admin@example.com]
 publicUrl: http://localhost:7434
 

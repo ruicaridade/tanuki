@@ -81,6 +81,11 @@ resources:
   limits:
     memory: 1Gi
 
+workerImage:
+  repository: ghcr.io/ruicaridade/tanuki-worker
+  tag: ""
+  digest: ""
+
 workerResources:
   requests:
     cpu: 25m

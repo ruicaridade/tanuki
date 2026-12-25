@@ -10,10 +10,16 @@ export TANUKI_CLAUDE_CODE_HOME=/data
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `TANUKI_CLAUDE_CODE_HOME` | required | Where the logins are kept, one folder per bot |
-| `TANUKI_CLAUDE_CODE_PROGRAM` | `claude` | The program to start |
+| `TANUKI_CLAUDE_CODE_HOME` | required | Where the program is kept, and the logins in one folder per bot |
+| `TANUKI_CLAUDE_CODE_PROGRAM` | the pinned one | Your own `claude` program, by name or path |
 
-The `worker` target of [`images/Dockerfile`](../../../images/Dockerfile) has the program. The worker asks it which models it offers, so `TANUKI_WORKER_MODELS` can be left out.
+## The program
+
+Claude Code's licence doesn't allow passing it on, so Tanuki's images don't hold it. When the worker first starts, it downloads the pinned version from npm for Linux on x64 or ARM64, checks it against the pinned hash and keeps it in `program` under `TANUKI_CLAUDE_CODE_HOME`. It runs no install script. Later starts use that copy, and a new pin replaces it. When npm can't be reached, the worker logs why and tries again, and takes no turns until it succeeds. It never uses another version instead.
+
+With `TANUKI_CLAUDE_CODE_PROGRAM` set it downloads nothing. Then [check your version](#changing-the-programs-version) yourself.
+
+The worker asks it which models it offers, so `TANUKI_WORKER_MODELS` can be left out.
 
 ## Signing in
 
@@ -33,4 +39,15 @@ Fast thinking uses low effort and deep thinking uses high.
 
 ## Changing the program's version
 
-The logins of all bots are on the worker's disk, so a message must never make the program read a file. Claude Code replaces `@/path` in a message with that file, so the provider switches that off in two ways: it denies the `Read` tool and disables attachments. `make test-programs` checks this with the `claude` and `codex` programs on your `PATH`, a fake API and no login. CI runs it with the versions that [`images/Dockerfile`](../../../images/Dockerfile) pins. Run it yourself when you use another version.
+The logins of all bots are on the worker's disk, so a message must never make the program read a file. Claude Code replaces `@/path` in a message with that file, so the provider switches that off in two ways: it denies the `Read` tool and disables attachments. `make test-programs` checks this with the pinned version, a fake API and no login, and CI runs it on every change. To check a program of your own, run:
+
+```sh
+TANUKI_CLAUDE_CODE_PROGRAM=claude cargo test --package tanuki-claude-code --locked -- --ignored
+```
+
+The version and its hashes are pinned in [`src/install.rs`](src/install.rs) and nowhere else. To move to another version, change `VERSION`, replace both hashes with what npm prints, and run `make test-programs`:
+
+```sh
+npm view @anthropic-ai/claude-code-linux-x64@<version> dist.integrity
+npm view @anthropic-ai/claude-code-linux-arm64@<version> dist.integrity
+```

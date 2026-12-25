@@ -1,7 +1,8 @@
 use std::collections::VecDeque;
+use std::env;
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::State;
@@ -11,7 +12,7 @@ use axum::routing::post;
 use axum::{Json, Router};
 use futures::future::join_all;
 use serde_json::{Value, json};
-use tanuki_claude_code::{ClaudeCode, ClaudeCodeSettings};
+use tanuki_claude_code::{ClaudeCode, ClaudeCodeSettings, install};
 use tanuki_provider::rig_core::completion::{CompletionRequest, CompletionResponse, ToolDefinition};
 use tanuki_provider::rig_core::message::{
     AssistantContent, ImageMediaType, Message, ToolName, ToolResultContent, UserContent,
@@ -19,12 +20,15 @@ use tanuki_provider::rig_core::message::{
 use tanuki_provider::{BotThinking, ModelRequest, Provider, Uuid};
 use tempfile::{TempDir, tempdir};
 use tokio::net::TcpListener;
+use tokio::sync::OnceCell;
 
 const MODEL: &str = "claude-haiku-5-5";
 const SECRET: &str = "the-login-of-another-bot";
 const UNMENTIONED: &str = "a-name-nobody-mentioned";
 const PIXEL: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+
+static PROGRAM: OnceCell<PathBuf> = OnceCell::const_new();
 
 #[derive(Clone, Default)]
 struct Records {
@@ -53,15 +57,16 @@ impl Worker {
         fs::write(other.join(".credentials.json"), SECRET).unwrap();
         fs::write(other.join(UNMENTIONED), SECRET).unwrap();
 
+        let claude = PROGRAM.get_or_init(find_program).await.display();
         let program = folder.path().join("claude");
         let script = format!(
-            "#!/bin/sh\nexport ANTHROPIC_BASE_URL=http://{address} ANTHROPIC_API_KEY=example\nexec claude \"$@\"\n"
+            "#!/bin/sh\nexport ANTHROPIC_BASE_URL=http://{address} ANTHROPIC_API_KEY=example\nexec '{claude}' \"$@\"\n"
         );
         fs::write(&program, script).unwrap();
         fs::set_permissions(&program, PermissionsExt::from_mode(0o700)).unwrap();
 
-        let settings = ClaudeCodeSettings { program, home: homes.path().to_owned() };
-        Self { claude: ClaudeCode::new(settings), records, homes, _program: folder }
+        let settings = ClaudeCodeSettings { program: Some(program), home: homes.path().to_owned() };
+        Self { claude: ClaudeCode::new(settings).await.unwrap(), records, homes, _program: folder }
     }
 
     fn mentions(&self) -> Vec<String> {
@@ -115,6 +120,13 @@ impl Worker {
         assert!(!sent.contains(SECRET), "a file was read: {sent}");
         assert!(!sent.contains(UNMENTIONED), "a folder was listed: {sent}");
         sent
+    }
+}
+
+async fn find_program() -> PathBuf {
+    match env::var_os("TANUKI_CLAUDE_CODE_PROGRAM") {
+        Some(program) => program.into(),
+        None => install(&Path::new(env!("CARGO_TARGET_TMPDIR")).join("claude-code")).await.unwrap(),
     }
 }
 

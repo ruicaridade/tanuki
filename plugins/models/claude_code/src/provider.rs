@@ -14,6 +14,7 @@ use tokio::fs;
 use tokio::time::timeout;
 
 use crate::command::{conversation, open};
+use crate::install::install;
 use crate::messages::initialize;
 use crate::settings::ClaudeCodeSettings;
 use crate::sign_in::{account_kind, sign_in, sign_out};
@@ -35,14 +36,19 @@ pub struct ClaudeCode {
 }
 
 impl ClaudeCode {
-    pub fn new(settings: ClaudeCodeSettings) -> Self {
-        let claude = Claude { program: settings.program, homes: Homes::new(settings.home) };
+    pub async fn new(settings: ClaudeCodeSettings) -> Result<Self, SetupError> {
+        let ClaudeCodeSettings { program, home } = settings;
+        let program = match program {
+            Some(program) => program,
+            None => install(&home).await.map_err(SetupError::new)?,
+        };
 
-        Self { conversations: Conversations::new(claude.clone()), claude }
+        let claude = Claude { program, homes: Homes::new(home) };
+        Ok(Self { conversations: Conversations::new(claude.clone()), claude })
     }
 
-    pub async fn from_environment() -> Result<Self, envy::Error> {
-        Ok(Self::new(ClaudeCodeSettings::from_environment()?))
+    pub async fn from_environment() -> Result<Self, SetupError> {
+        Self::new(ClaudeCodeSettings::from_environment().map_err(SetupError::new)?).await
     }
 }
 

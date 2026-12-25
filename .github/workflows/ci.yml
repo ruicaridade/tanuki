@@ -14,7 +14,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  IMAGES: tanuki tanuki-computer
+  IMAGES: tanuki tanuki-worker tanuki-computer
   SERVER: postgres://tanuki:tanuki@127.0.0.1:5432
 
 jobs:
@@ -60,10 +60,8 @@ jobs:
 
       - name: Check that Claude Code and Codex read no files
         run: |
-          version() { sed --quiet "s/^ARG $1=//p" images/Dockerfile; }
           npm install --global --no-audit --no-fund \
-            "@anthropic-ai/claude-code@$(version CLAUDE_CODE_VERSION)" \
-            "@openai/codex@$(version CODEX_VERSION)"
+            "@openai/codex@$(sed --quiet 's/^ARG CODEX_VERSION=//p' images/Dockerfile)"
           make test-programs
 
       - name: Check the saved query results
@@ -128,6 +126,13 @@ jobs:
           - name: tanuki
             target: tanuki
             test: tanuki --version && ! ldd /usr/local/bin/tanuki-worker 2>&1 | grep 'not found'
+          - name: tanuki-worker
+            target: worker
+            test: >-
+              ! ldd /usr/local/bin/tanuki-worker 2>&1 | grep 'not found'
+              && codex --version
+              && test -s /usr/share/doc/codex/LICENSE
+              && test -s /usr/share/doc/codex/NOTICE
           - name: tanuki-computer
             target: computer
             test: tanuki-computer --version && chromium --version
@@ -167,6 +172,9 @@ jobs:
           )
           "${build[@]}" --load --tag "$IMAGE" .
           docker run --rm --entrypoint sh "$IMAGE" -c "$TEST"
+          if [ "$TARGET" = worker ]; then
+            scripts/check-worker-image "$IMAGE"
+          fi
 
           docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
           "${build[@]}" --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" --metadata-file metadata.json .

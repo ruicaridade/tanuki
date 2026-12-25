@@ -37,17 +37,28 @@ The published chart runs the published images of its own version, for Linux on x
 | Image | Holds | Size on x64 |
 | --- | --- | --- |
 | `ghcr.io/ruicaridade/tanuki` | Core and the worker | 250 MB |
+| `ghcr.io/ruicaridade/tanuki-worker` | The worker and the `codex` program | 440 MB |
 | `ghcr.io/ruicaridade/tanuki-computer` | What a [computer](#computers) runs | 2.8 GB |
 
 Check that the release workflow built what you run:
 
 ```sh
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki:<version> --repo ruicaridade/tanuki
+gh attestation verify oci://ghcr.io/ruicaridade/tanuki-worker:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki-computer:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/charts/tanuki:<version> --repo ruicaridade/tanuki
 ```
 
-Set `image.digest`, `computers.image.digest` and `postgresql.image.digest` to a `sha256:` digest to run exactly the image you checked. A tag can be moved. A worker's `image` is a full reference and takes a digest directly, as in `registry.example/tanuki-runtime@sha256:...`.
+Set `image.digest`, `workerImage.digest`, `computers.image.digest` and `postgresql.image.digest` to a `sha256:` digest to run exactly the image you checked. A tag can be moved. A worker's `image` is a full reference and takes a digest directly, as in `registry.example/tanuki-runtime@sha256:...`.
+
+### Claude Code is downloaded
+
+No published image holds the `claude` program, because its licence doesn't allow passing it on. A worker with `provider: claude_code` downloads the version that this release was tested with from npm when it first starts. It checks the download against a hash in its own code and keeps the program on its `storage`, so later starts download nothing. A release with a newer version replaces it. Other workers download nothing.
+
+- **Network.** The worker needs HTTPS to `registry.npmjs.org`. The chart's [network policy](#network-policies) allows it. Behind a proxy, set `HTTPS_PROXY` in the worker's `env`.
+- **Disk.** The program takes 350 MB and another 170 MB while it is installed. The default `storage.size` of 1 GiB has room for both.
+- **When npm can't be reached,** the worker logs the reason and keeps trying. It takes no turns until the program is there.
+- **Without access to npm,** put the program in an image of your own and name it in [`TANUKI_CLAUDE_CODE_PROGRAM`](../../plugins/models/claude_code/README.md).
 
 ### Build your own images
 
@@ -59,12 +70,14 @@ docker build --file images/Dockerfile --target computer --tag registry.example/t
 docker build --file images/Dockerfile --target worker --tag registry.example/tanuki-worker:1 .
 ```
 
-Name them in `image`, `computers.image` and `workerImage`. The last two follow `image.tag` when their own tag is empty:
+Name them in `image`, `computers.image` and `workerImage`, or name an image for one worker in its own `image`. `computers.image` and `workerImage` follow `image.tag` when their own tag is empty:
 
 ```yaml
 image:
   repository: registry.example/tanuki
   tag: "1"
+workerImage:
+  repository: registry.example/tanuki-worker
 computers:
   image:
     repository: registry.example/tanuki-computer
@@ -207,7 +220,6 @@ A provider that [keeps a login for each bot](../../crates/worker/README.md#provi
 ```yaml
 workers:
   - name: claude
-    image: registry.example/tanuki-worker:1
     provider: claude_code
     secretName: claude-worker
     turns: 4
@@ -386,7 +398,7 @@ The migration drops the tables `browser_sessions` and `tanuki_migrations_browser
 Every model now comes from a model provider in the worker, and Claude Code and Codex are two of them. They no longer run on a bot's computer. Upgrade Core, the workers and the computer image together, because the worker protocol has a new version.
 
 1. In `TANUKI_RUNTIMES`, give every entry a `name` and remove `harness`. Models can be left out.
-2. On each worker, set `provider` in place of `harness`: `claude_code` for `claude` and `codex` for `codex`. Set `runtimeName: claude` to keep the model IDs of bots on Claude Code. Give both kinds `storage`, a home folder and the `worker` image, as in [Workers](#workers).
+2. On each worker, set `provider` in place of `harness`: `claude_code` for `claude` and `codex` for `codex`. Set `runtimeName: claude` to keep the model IDs of bots on Claude Code. Give both kinds `storage`, a home folder and the `tanuki-worker` image, which is the default, as in [Workers](#workers).
 3. Move these values to `env`, since the chart no longer knows them:
 
    | Old value | Variable |

@@ -32,6 +32,14 @@ pub async fn run() -> ExitCode {
 }
 
 pub async fn serve(settings: WorkerSettings, provider: Arc<dyn Provider>) -> Result<()> {
+    serve_until(watch_signals(), settings, provider).await
+}
+
+async fn serve_until(
+    shutdown: Shutdown,
+    settings: WorkerSettings,
+    provider: Arc<dyn Provider>,
+) -> Result<()> {
     let harness = Arc::new(RigHarness::new(provider.clone()));
     let worker = RuntimeWorker::new(settings.clone(), harness).await?;
     let workers: Vec<_> = (0..settings.turns.get()).map(|_| worker.twin()).collect();
@@ -44,9 +52,6 @@ pub async fn serve(settings: WorkerSettings, provider: Arc<dyn Provider>) -> Res
         settings,
         provider,
     };
-
-    let shutdown = Shutdown::default();
-    tokio::spawn(watch(shutdown.clone()));
 
     info!("the worker is waiting for turns");
     let served = CancellationToken::new();
@@ -61,8 +66,20 @@ pub async fn serve(settings: WorkerSettings, provider: Arc<dyn Provider>) -> Res
 
 async fn serve_from_environment() -> Result<()> {
     let settings = WorkerSettings::from_environment()?;
-    let provider = select(&settings).await?;
-    serve(settings, provider).await
+    let shutdown = watch_signals();
+
+    let provider = tokio::select! {
+        provider = select(&settings) => provider?,
+        () = shutdown.draining.cancelled() => return Ok(()),
+        () = shutdown.stopping.cancelled() => return Ok(()),
+    };
+    serve_until(shutdown, settings, provider).await
+}
+
+fn watch_signals() -> Shutdown {
+    let shutdown = Shutdown::default();
+    tokio::spawn(watch(shutdown.clone()));
+    shutdown
 }
 
 async fn watch(shutdown: Shutdown) {

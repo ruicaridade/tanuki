@@ -4,13 +4,8 @@ use serde::Deserialize;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct ClaudeCodeSettings {
-    #[serde(default = "claude")]
-    pub program: PathBuf,
+    pub program: Option<PathBuf>,
     pub home: PathBuf,
-}
-
-fn claude() -> PathBuf {
-    "claude".into()
 }
 
 impl ClaudeCodeSettings {

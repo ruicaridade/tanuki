@@ -33,17 +33,22 @@ USER 65532:65532
 CMD ["tanuki"]
 
 
-FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS worker
-ARG CLAUDE_CODE_VERSION=2.1.358
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS codex
 ARG CODEX_VERSION=0.180.0
+RUN npm install --global --ignore-scripts --no-audit --no-fund "@openai/codex@$CODEX_VERSION" \
+  && cp "$(find "$(npm root --global)/@openai/codex" -path '*/vendor/*/bin/codex' -type f)" /usr/local/bin/codex
+ADD --chmod=644 --checksum=sha256:d17f227e4df5da1600391338865ce0f3055211760a36688f816941d58232d8dc \
+  https://raw.githubusercontent.com/openai/codex/rust-v$CODEX_VERSION/LICENSE /licenses/
+ADD --chmod=644 --checksum=sha256:9d71575ecfd9a843fc1677b0efb08053c6ba9fd686a0de1a6f5382fd3c220915 \
+  https://raw.githubusercontent.com/openai/codex/rust-v$CODEX_VERSION/NOTICE /licenses/
+
+
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS worker
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends ca-certificates \
-  && npm install --global --no-audit --no-fund \
-    "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" "@openai/codex@$CODEX_VERSION" \
-  && ln --symbolic --force \
-    "$(find "$(npm root --global)/@openai/codex" -path '*/vendor/*/bin/codex' -type f)" /usr/local/bin/codex \
-  && npm cache clean --force \
-  && rm --recursive --force /var/lib/apt/lists/* /root/.cache /tmp/*
+  && rm --recursive /var/lib/apt/lists/*
+COPY --from=codex /licenses/ /usr/share/doc/codex/
+COPY --from=codex /usr/local/bin/codex /usr/local/bin/
 COPY --from=binaries /binaries/tanuki-worker /usr/local/bin/
 USER 65532:65532
 CMD ["tanuki-worker"]
