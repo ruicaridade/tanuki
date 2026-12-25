@@ -51,6 +51,14 @@ impl Message {
     }
 }
 
+pub struct TeamEntry {
+    pub team_id: Uuid,
+    pub bot_id: Uuid,
+    pub asked: String,
+    pub answered: String,
+    pub created_at: DateTime<Utc>,
+}
+
 pub struct Reaction {
     pub message_id: Uuid,
     pub actor_id: String,

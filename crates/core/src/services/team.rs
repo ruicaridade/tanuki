@@ -3,7 +3,7 @@ use std::collections::{BTreeSet, HashMap};
 use serde_json::json;
 use tanuki::prelude::*;
 use tanuki::schema::bot::BotName;
-use tanuki::services::{Access, Bots};
+use tanuki::services::{Access, Bots, JoinedTeam, Teams};
 use tanuki::text;
 
 use crate::prompts::PROMPTS;
@@ -141,6 +141,7 @@ impl ReachableTeam {
 }
 
 #[derive(Service)]
+#[service(dyn Teams)]
 pub struct TeamService {
     events: EventSink,
     bots: Dep<dyn Bots>,
@@ -156,6 +157,14 @@ impl From<&User> for TeamEditor {
 impl From<&ToolContext> for TeamEditor {
     fn from(context: &ToolContext) -> Self {
         Self { user_id: context.initiator_user_id, participants: context.participants.all() }
+    }
+}
+
+#[async_trait]
+impl Teams for TeamService {
+    async fn list_joined(&self, bot: &Bot) -> Result<Vec<JoinedTeam>> {
+        let teams = queries::list_joined_teams(self.events.db(), bot.id).await?;
+        Ok(teams.into_iter().map(|team| JoinedTeam { id: team.id, name: team.name }).collect())
     }
 }
 

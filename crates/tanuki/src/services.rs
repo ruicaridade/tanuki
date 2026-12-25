@@ -250,6 +250,16 @@ pub trait Visibility: Send + Sync {
     async fn settle_actor(&self, conversation_key: &str, memory_actor_id: &str) -> Result<String>;
 }
 
+pub struct JoinedTeam {
+    pub id: Uuid,
+    pub name: String,
+}
+
+#[async_trait]
+pub trait Teams: Send + Sync {
+    async fn list_joined(&self, bot: &Bot) -> Result<Vec<JoinedTeam>>;
+}
+
 #[async_trait]
 pub trait Notices: Send + Sync {
     async fn find_home(&self, created: &Occurrence) -> Result<Option<Conversation>>;

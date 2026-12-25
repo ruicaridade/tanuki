@@ -93,6 +93,7 @@ async fn request_turn(
         delivery: subscription.delivery,
         initiator_user_id,
         task_id: None,
+        team_id: None,
     };
     let access = scope.get::<dyn Access>().await?;
 

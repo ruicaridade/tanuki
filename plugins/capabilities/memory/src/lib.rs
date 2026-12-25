@@ -7,6 +7,7 @@ mod routes;
 mod schema;
 mod service;
 mod snapshot;
+mod teams;
 mod tools;
 
 use std::sync::LazyLock;
@@ -23,7 +24,8 @@ use tanuki::services::Visibility;
 use crate::facts::FactService;
 use crate::service::MemoryService;
 use crate::snapshot::SnapshotReader;
-use crate::tools::MemoryTool;
+use crate::teams::TeamMemoryService;
+use crate::tools::{MemoryTool, TeamMemoryTool};
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
@@ -41,7 +43,7 @@ pub struct Memory;
 #[async_trait]
 impl Plugin for Memory {
     fn permissions(&self) -> Vec<ToolPermission> {
-        MemoryTool::permissions()
+        MemoryTool::permissions().into_iter().chain(TeamMemoryTool::permissions()).collect()
     }
 
     fn migrations(&self) -> Option<&'static Migrator> {
@@ -61,11 +63,19 @@ impl Plugin for Memory {
         let memory = scope.get::<MemoryService>().await?;
         let facts = scope.get::<FactService>().await?;
         let public = context.memory_actor_id == PUBLIC_MEMORY_ACTOR;
-        let instructions = json!({ "public": public, "known": facts.knows(context).await? });
+        let team_memory = scope.get::<TeamMemoryService>().await?;
+        let on_team = !team_memory.teams(context).await?.is_empty();
+        let instructions =
+            json!({ "public": public, "known": facts.knows(context).await?, "on_team": on_team });
         let context = context.clone();
 
-        Ok(PluginTurn::default()
-            .tool(Arc::new(MemoryTool::new(memory.clone(), facts)))
+        let mut turn = PluginTurn::default().tool(Arc::new(MemoryTool::new(memory.clone(), facts)));
+
+        if on_team {
+            turn = turn.tool(Arc::new(TeamMemoryTool::new(team_memory)));
+        }
+
+        Ok(turn
             .instructions(PROMPTS.render("memory.md.j2", instructions)?)
             .on_finish(async move |messages| memory.record(&context, &messages).await))
     }

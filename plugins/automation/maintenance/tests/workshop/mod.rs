@@ -134,6 +134,7 @@ impl Workshop {
                 delivery: TurnDelivery::Origin,
                 initiator_user_id: Some(self.admin.id),
                 task_id: None,
+                team_id: None,
             },
             background: false,
             isolated: false,

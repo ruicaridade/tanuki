@@ -2,7 +2,7 @@ use serde_json::Value;
 use sqlx::{query, query_as, query_scalar};
 use tanuki::prelude::*;
 
-use crate::models::{Fact, Message, Reaction};
+use crate::models::{Fact, Message, Reaction, TeamEntry};
 use crate::schema::{MemoryFilter, MemoryQuery, Speaker, TranscriptRead, TranscriptRole};
 
 pub struct MessageCreate {
@@ -12,6 +12,13 @@ pub struct MessageCreate {
     pub text: String,
     pub message: Value,
     pub reply_to_request_id: Option<Uuid>,
+    pub task: Option<TeamTurn>,
+}
+
+#[derive(Clone, Copy)]
+pub struct TeamTurn {
+    pub team_id: Uuid,
+    pub task_id: Uuid,
 }
 
 pub struct Transcript<'a> {
@@ -30,8 +37,8 @@ pub async fn create_message(db: &Db, transcript: &Transcript<'_>, message: Messa
     let query = query!(
         "INSERT INTO memory_messages
             (id, session_id, bot_id, memory_actor_id, conversation_key, position, role, said_by, text, message,
-            reply_to_request_id)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+            reply_to_request_id, team_id, task_id)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
         Uuid::now_v7(),
         transcript.session_id,
         transcript.bot_id,
@@ -42,7 +49,9 @@ pub async fn create_message(db: &Db, transcript: &Transcript<'_>, message: Messa
         message.said_by as _,
         message.text,
         message.message,
-        message.reply_to_request_id
+        message.reply_to_request_id,
+        message.task.map(|task| task.team_id),
+        message.task.map(|task| task.task_id)
     );
     query.execute(db).await?;
     Ok(())
@@ -186,6 +195,40 @@ pub async fn list_matches(
         )
         ORDER BY ts_rank(search, terms) DESC, created_at DESC LIMIT $4"#,
         bot_id,
+        actors,
+        words,
+        limit
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn list_team_entries(
+    db: &Db,
+    team_ids: &[Uuid],
+    bot_ids: &[Uuid],
+    actors: &[String],
+    words: Option<&str>,
+    limit: i64,
+) -> Result<Vec<TeamEntry>> {
+    let query = query_as!(
+        TeamEntry,
+        r#"SELECT asked.team_id AS "team_id!", asked.bot_id, asked.text AS asked, answered.text AS answered,
+            answered.created_at
+        FROM (
+            SELECT DISTINCT ON (task_id) task_id, team_id, bot_id, text, search FROM memory_messages
+            WHERE team_id = ANY($1) AND bot_id = ANY($2) AND memory_actor_id = ANY($3)
+            ORDER BY task_id, id
+        ) AS asked
+        CROSS JOIN LATERAL (
+            SELECT id, text, search, created_at FROM memory_messages
+            WHERE task_id = asked.task_id AND memory_actor_id = ANY($3) AND reply_to_request_id IS NOT NULL
+            ORDER BY id DESC LIMIT 1
+        ) AS answered
+        CROSS JOIN websearch_to_tsquery('english', coalesce($4, '')) AS terms
+        WHERE $4::text IS NULL OR (asked.search || answered.search) @@ terms
+        ORDER BY ts_rank(asked.search || answered.search, terms) DESC, answered.id DESC LIMIT $5"#,
+        team_ids,
+        bot_ids,
         actors,
         words,
         limit

@@ -1,0 +1,80 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT asked.team_id AS \"team_id!\", asked.bot_id, asked.text AS asked, answered.text AS answered,\n            answered.created_at\n        FROM (\n            SELECT DISTINCT ON (task_id) task_id, team_id, bot_id, text, search FROM memory_messages\n            WHERE team_id = ANY($1) AND bot_id = ANY($2) AND memory_actor_id = ANY($3)\n            ORDER BY task_id, id\n        ) AS asked\n        CROSS JOIN LATERAL (\n            SELECT id, text, search, created_at FROM memory_messages\n            WHERE task_id = asked.task_id AND memory_actor_id = ANY($3) AND reply_to_request_id IS NOT NULL\n            ORDER BY id DESC LIMIT 1\n        ) AS answered\n        CROSS JOIN websearch_to_tsquery('english', coalesce($4, '')) AS terms\n        WHERE $4::text IS NULL OR (asked.search || answered.search) @@ terms\n        ORDER BY ts_rank(asked.search || answered.search, terms) DESC, answered.id DESC LIMIT $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "asked",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "answered",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "memory_messages",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "TextArray",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "7031bc6a0ad979086012926968d2e9d3e2fd33f2d6efdc50314ce83bc8e16545"
+}
