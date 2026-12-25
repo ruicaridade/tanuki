@@ -118,5 +118,5 @@ spec:
         - protocol: TCP
           port: 53
     - to:
-        {{- include "tanuki.publicPeers" (dict "except" .Values.computers.egressExcept) | nindent 8 }}
+        {{- include "tanuki.publicPeers" (dict "except" (concat (include "tanuki.nodeRanges" . | fromJsonArray) .Values.computers.egressExcept | uniq)) | nindent 8 }}
 {{- end }}

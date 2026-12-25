@@ -15,15 +15,21 @@ Identify the host, target revision and requested outcome. For a plan, describe h
 
 ## Map requirements to the host
 
-Prefer the [published chart and images](../../../charts/tanuki/README.md#install) of a release, at a fixed version. Build [your own images](../../../charts/tanuki/README.md#build-your-own-images) only for a binary with other plugins or code that isn't released.
+For one server or a laptop without a cluster, use the [installer](../../../charts/tanuki/README.md#on-a-server). It sets up k3s or k3d, the chart, sign-in and HTTPS, and upgrades and restores what it installed. Pass `--email`, `--address`, `--version` and `--yes` to run it unattended, and `--context` for a cluster that exists. It publishes the dashboard behind the built-in sign-in's password, so ask before you run it on a public server. Pass anything else the deployment needs with `--values`, and never edit the release behind the installer's back.
+
+For any other cluster, prefer the [published chart and images](../../../charts/tanuki/README.md#install) of a release, at a fixed version. Build [your own images](../../../charts/tanuki/README.md#build-your-own-images) only for a binary with other plugins or code that isn't released.
 
 Identify what provides persistent storage, secrets, process supervision, migrations and traffic routing. `tanuki migrate` applies Core's migrations and every enabled plugin's. For a VM, check the service manager's restart behaviour. For a managed container, check scaling and replacement settings. For Kubernetes, compare the templates of the chart version you install with the target values.
 
-Bots run commands only on [computers](../../../charts/tanuki/README.md#computers) in Kubernetes. Check that the cluster enforces network policies, which RuntimeClasses it has and whether bots ask for more isolation than those give. Check where the storage class keeps its volumes, and that `awakeLimit` times the memory limit fits the nodes.
+Decide who signs people in: an identity provider the deployment already has, or the chart's [built-in sign-in](../../../charts/tanuki/README.md#sign-in) for a few people. The chart generates its secrets, worker tokens and passwords once and [keeps them across upgrades](../../../charts/tanuki/README.md#secrets), which needs a live cluster. For GitOps or `helm template`, supply them yourself.
+
+Bots run commands only on [computers](../../../charts/tanuki/README.md#computers) in Kubernetes. Check that the cluster enforces network policies, which RuntimeClasses it has and whether bots ask for more isolation than those give. Check where the storage class keeps its volumes, and that `awakeLimit` times the memory limit fits the nodes. List the nodes' public addresses in [`nodeAddresses`](../../../charts/tanuki/README.md#network), and check from inside a computer that it can't reach them.
 
 Derive required external routes from enabled integrations and their callback or ingress handlers. Keep other routes private unless explicitly requested. For a host on the internet, work through the [checklist](../../../charts/tanuki/README.md#exposing-tanuki-to-the-internet).
 
 ## Upgrade and verify
+
+For an installation made with the installer, run it again with the new `--version`. It saves the database first and prints the command that goes back. Otherwise [save the database](../../../charts/tanuki/README.md#back-up-and-restore) yourself.
 
 For upgrades, inspect new files in `crates/core/migrations` and in the `migrations` folder of each enabled plugin. Drain pending work before removing its queue or changing how in-flight writes are tracked. Stop the old Core replica before migrating. The startup probe fails only when a migration is missing, so before planning an image rollback, check that the previous release can work with the upgraded schema.
 

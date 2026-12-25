@@ -69,6 +69,52 @@ app.kubernetes.io/name: postgresql
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
+{{- define "tanuki.signIn.secretName" -}}
+{{- default (printf "%s-sign-in" (include "tanuki.fullname" .)) .Values.signIn.existingSecret -}}
+{{- end -}}
+
+{{- define "tanuki.signIn.issuer" -}}
+{{- $public := urlParse .Values.publicUrl -}}
+{{- if eq $public.scheme "https" -}}
+{{- printf "https://%s/sign-in" $public.host -}}
+{{- else if and (eq $public.scheme "http") (eq $public.hostname "localhost") -}}
+{{- printf "http://localhost:%d/sign-in" (.Values.signIn.port | int) -}}
+{{- else -}}
+{{- fail "signIn.enabled needs a publicUrl that starts with https:// or http://localhost" -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "tanuki.signIn.emails" -}}
+{{- $emails := default .Values.adminEmails .Values.signIn.emails -}}
+{{- if not $emails -}}
+{{- fail "signIn.enabled needs signIn.emails or adminEmails" -}}
+{{- end -}}
+{{- $lowered := list -}}
+{{- range $emails }}{{ $lowered = append $lowered (lower .) }}{{ end -}}
+{{- $lowered | uniq | toJson -}}
+{{- end -}}
+
+{{- define "tanuki.runtimes" -}}
+{{- $runtimes := list -}}
+{{- $named := false -}}
+{{- range .Values.workers -}}
+{{- if .secretName -}}
+{{- $named = true -}}
+{{- else -}}
+{{- $runtime := required "a worker without a secretName needs a runtimeName or a provider" (default .provider .runtimeName) -}}
+{{- $runtimes = append $runtimes (dict "worker" .name "runtime" $runtime) -}}
+{{- end -}}
+{{- end -}}
+{{- if and $named $runtimes -}}
+{{- fail "give every worker a secretName, or none of them" -}}
+{{- end -}}
+{{- $runtimes | toJson -}}
+{{- end -}}
+
+{{- define "tanuki.workers.secretName" -}}
+{{- printf "%s-workers" (include "tanuki.fullname" .) -}}
+{{- end -}}
+
 {{- define "tanuki.environment" -}}
 - name: TANUKI_HOST
   value: 0.0.0.0
@@ -98,6 +144,21 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- with .Values.adminEmails }}
 - name: TANUKI_ADMIN_EMAILS
   value: {{ join "," . | quote }}
+{{- end }}
+{{- with .Values.plugins }}
+- name: TANUKI_PLUGINS
+  value: {{ join "," . | quote }}
+{{- end }}
+{{- if .Values.signIn.enabled }}
+- name: TANUKI_SIGN_IN_ISSUER
+  value: {{ include "tanuki.signIn.issuer" . | quote }}
+{{- end }}
+{{- if include "tanuki.runtimes" . | fromJsonArray }}
+- name: TANUKI_RUNTIMES
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "tanuki.workers.secretName" . }}
+      key: runtimes.json
 {{- end }}
 {{- if .Values.postgresql.enabled }}
 - name: TANUKI_DATABASE_URL
@@ -149,7 +210,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 - name: TANUKI_COMPUTERS_TOLERATIONS
   value: {{ $computers.tolerations | toJson | quote }}
 - name: TANUKI_COMPUTERS_BLOCKED_ADDRESSES
-  value: {{ prepend $computers.blockedAddresses (printf "$(TANUKI_POD_ADDRESS):%d" (.Values.port | int)) | join "," | quote }}
+  value: {{ concat (list (printf "$(TANUKI_POD_ADDRESS):%d" (.Values.port | int))) (include "tanuki.nodePorts" . | fromJsonArray) $computers.blockedAddresses | join "," | quote }}
 {{- if $computers.allowOpenNetwork }}
 - name: TANUKI_COMPUTERS_ALLOW_OPEN_NETWORK
   value: "true"
@@ -158,6 +219,30 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- with .Values.env }}
 {{ toYaml . }}
 {{- end }}
+{{- end -}}
+
+{{- define "tanuki.nodePorts" -}}
+{{- $ports := list -}}
+{{- range $address := .Values.nodeAddresses -}}
+{{- if not (contains "/" $address) -}}
+{{- range list 22 443 6443 10250 -}}
+{{- $ports = append $ports (printf (ternary "[%s]:%d" "%s:%d" (contains ":" $address)) $address (int .)) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $ports | toJson -}}
+{{- end -}}
+
+{{- define "tanuki.nodeRanges" -}}
+{{- $ranges := list -}}
+{{- range .Values.nodeAddresses -}}
+{{- if contains "/" . -}}
+{{- $ranges = append $ranges . -}}
+{{- else -}}
+{{- $ranges = append $ranges (printf "%s/%s" . (ternary "128" "32" (contains ":" .))) -}}
+{{- end -}}
+{{- end -}}
+{{- $ranges | toJson -}}
 {{- end -}}
 
 {{- define "tanuki.computers.namespace" -}}
@@ -247,8 +332,8 @@ env:
   - name: TANUKI_WORKER_TOKEN
     valueFrom:
       secretKeyRef:
-        name: {{ required "worker token secret is required" $worker.secretName }}
-        key: token
+        name: {{ $worker.secretName | default (include "tanuki.workers.secretName" .root) }}
+        key: {{ ternary "token" $worker.name (not (empty $worker.secretName)) }}
   {{- with $worker.env }}
   {{- toYaml . | nindent 2 }}
   {{- end }}

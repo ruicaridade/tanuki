@@ -23,6 +23,10 @@ spec:
       ports:
         - protocol: TCP
           port: http
+        {{- if .Values.signIn.enabled }}
+        - protocol: TCP
+          port: sign-in
+        {{- end }}
 {{- if include "tanuki.separateWorkers" . }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -53,7 +57,7 @@ spec:
         - protocol: TCP
           port: {{ .Values.port }}
     - to:
-        {{- include "tanuki.publicPeers" (dict "except" .Values.networkPolicy.workerEgressExcept) | nindent 8 }}
+        {{- include "tanuki.publicPeers" (dict "except" (concat (include "tanuki.nodeRanges" . | fromJsonArray) .Values.networkPolicy.workerEgressExcept | uniq)) | nindent 8 }}
     {{- with .Values.networkPolicy.workerEgress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

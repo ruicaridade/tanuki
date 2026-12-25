@@ -19,6 +19,31 @@ apiDocs: false
 
 adminEmails: []
 
+plugins: []
+
+signIn:
+  enabled: false
+  emails: []
+  callbackPaths: []
+  existingSecret: ""
+  port: 5556
+  image:
+    repository: ghcr.io/dexidp/dex
+    tag: v2.46.1
+    digest: sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      cpu: 500m
+      memory: 128Mi
+
+service:
+  type: ClusterIP
+
+nodeAddresses: []
+
 ingress:
   enabled: false
   eventPlugins: []
@@ -48,7 +73,7 @@ computers:
     digest: ""
   imagePullSecrets: []
   isolation: [nitro, kata, gvisor, container]
-  awakeLimit: 4
+  awakeLimit: 2
   idleSeconds: 900
   backgroundSeconds: 21600
   startSeconds: 240
@@ -58,7 +83,7 @@ computers:
       memory: 512Mi
     limits:
       cpu: "2"
-      memory: 2Gi
+      memory: 1536Mi
   disk:
     gigabytes: 10
     storageClassName: ""
