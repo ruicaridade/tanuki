@@ -28,7 +28,7 @@ The chart sets these from its `computers` values. Each name starts with `TANUKI_
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `IMAGE` | required | The computer's image, built from the `computer` target of [`images/Dockerfile`](../../../images/Dockerfile) |
+| `IMAGE` | required | The computer's image, `ghcr.io/ruicaridade/tanuki-computer` or your own build of the `computer` target of [`images/Dockerfile`](../../../images/Dockerfile) |
 | `NAMESPACE` | `tanuki-computers` | Where the pods live. Use a namespace that holds nothing else |
 | `ISOLATION` | `nitro,kata,gvisor,container` | The levels to try, strongest first |
 | `AWAKE_LIMIT` | `4` | How many computers can be awake at once |

@@ -1,4 +1,5 @@
 image:
+  repository: tanuki
   pullPolicy: Never
 
 adminEmails: [admin@example.com]
@@ -53,6 +54,8 @@ workers:
 
 computers:
   awakeLimit: 2
+  image:
+    repository: tanuki-computer
 
 lifecycle:
   preStopSleepSeconds: 1

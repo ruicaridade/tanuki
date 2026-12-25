@@ -1,5 +1,5 @@
 image:
-  repository: tanuki
+  repository: ghcr.io/ruicaridade/tanuki
   tag: ""
   digest: ""
   pullPolicy: IfNotPresent
@@ -43,7 +43,7 @@ computers:
   namespace: ""
   createNamespace: true
   image:
-    repository: tanuki-computer
+    repository: ghcr.io/ruicaridade/tanuki-computer
     tag: ""
     digest: ""
   imagePullSecrets: []

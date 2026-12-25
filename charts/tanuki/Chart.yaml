@@ -5,3 +5,7 @@ type: application
 version: 0.2.0
 appVersion: "0.1.0"
 kubeVersion: ">=1.30.0-0"
+home: https://github.com/ruicaridade/tanuki
+sources: [https://github.com/ruicaridade/tanuki]
+annotations:
+  artifacthub.io/license: Apache-2.0

@@ -45,3 +45,5 @@ sequenceDiagram
 Core keeps the event history and checkpoints completed work. If a workflow is interrupted, it can resume from a checkpoint. If a write may already have reached another service, Tanuki flags it for review before retrying.
 
 [Get started](crates/core) · [Run workers](crates/worker) · [Explore plugins](plugins) · [Deploy](charts/tanuki) · [Releases](https://github.com/ruicaridade/tanuki/releases)
+
+Tanuki is available under the [Apache License 2.0](LICENSE).
