@@ -10,7 +10,9 @@ use tanuki::text;
 use crate::mcp::ToolLimit;
 use crate::prompts::PROMPTS;
 use crate::queries::task::{BotTask, TaskBatch, TaskCreate, TaskOutcome};
-use crate::queries::{control as controls, session as sessions, task as queries, team as teams};
+use crate::queries::{
+    control as controls, session as sessions, task as queries, team as teams, team_thread as threads,
+};
 use crate::services::control::ControlService;
 use crate::services::team::{ReachableTeam, TeamService};
 use crate::services::turn_runner::session_id;
@@ -68,6 +70,9 @@ pub enum TaskError {
     )]
     #[failure(status = CONFLICT, name = "TeammateWaitingError")]
     TeammateWaiting { name: String },
+    #[error("the message that started this turn is gone")]
+    #[failure(permanent)]
+    MessageMissing,
 }
 
 #[schema]
@@ -331,7 +336,15 @@ impl TaskService {
             }
         }
 
-        Ok(!batches.is_empty())
+        let messages = threads::list_unanswered_requests(db, bot.id, conversation_key).await?;
+
+        for request_id in &messages {
+            if let Some(request) = self.events.get_as::<BotTurnRequested>(*request_id).await? {
+                self.control.stop_turn(user, &request).await?;
+            }
+        }
+
+        Ok(!batches.is_empty() || !messages.is_empty())
     }
 
     pub async fn list_running(&self, bot: &Bot, conversation_key: &str) -> Result<Vec<RunningTask>> {
@@ -360,30 +373,52 @@ impl TaskService {
 
     pub async fn participants(&self, request: &BotTurnRequested) -> Result<Vec<Option<Uuid>>> {
         let db = self.events.db();
+
+        if let Some(message_id) = request.team_message_id {
+            let message = self.events.get_as::<TeamMessageReceived>(message_id).await?;
+            let message = message.ok_or(TaskError::MessageMissing)?;
+            return threads::list_people(db, message.bot_id, &message.conversation_key).await;
+        }
+
         let batch = match (request.turn.task_id, request.finished_batch_id) {
             (Some(task_id), _) => queries::find_task_batch(db, task_id).await?,
             (None, Some(batch_id)) => queries::find_batch(db, batch_id).await?,
             (None, None) => None,
         };
-        Ok(batch.map(|batch| batch.participants.0).unwrap_or_default())
+
+        match batch {
+            Some(batch) => self.people(&batch).await,
+            None => threads::list_writers(db, request.turn.bot_id, &request.turn.conversation_key).await,
+        }
     }
 
-    pub async fn limit(&self, bot: &Bot, task_id: Uuid) -> Result<ToolLimit> {
+    async fn people(&self, batch: &TaskBatch) -> Result<Vec<Option<Uuid>>> {
+        let writers = threads::list_writers(self.events.db(), batch.bot_id, &batch.conversation_key).await?;
+        let people: BTreeSet<_> = batch.participants.iter().copied().chain(writers).collect();
+        Ok(people.into_iter().collect())
+    }
+
+    pub async fn limit(&self, bot: &Bot, request: &BotTurnRequested) -> Result<Option<ToolLimit>> {
         let db = self.events.db();
+        let Some(task_id) = request.turn.task_id else {
+            let teammate = request.team_message_id.is_some() && request.turn.delivery == TurnDelivery::None;
+            return Ok(teammate.then_some(ToolLimit::Teammate));
+        };
         let task = queries::find_task(db, task_id).await?;
 
         if let Some(task) = task {
             if task.assignee_id.is_some() {
-                return Ok(ToolLimit::Teammate);
+                return Ok(Some(ToolLimit::Teammate));
             }
 
             if task.checks.is_some() {
-                return Ok(ToolLimit::Task { changes: false });
+                return Ok(Some(ToolLimit::Task { changes: false }));
             }
         }
 
         let control = controls::find_control(db, bot.id).await?;
-        Ok(ToolLimit::Task { changes: control.is_some_and(|control| control.tasks().allow_changes) })
+        let changes = control.is_some_and(|control| control.tasks().allow_changes);
+        Ok(Some(ToolLimit::Task { changes }))
     }
 
     pub async fn introduce(&self, bot: &Bot, task_id: Uuid) -> Result<Option<String>> {
@@ -410,8 +445,8 @@ impl TaskService {
             return Ok(None);
         };
 
-        for user_id in &batch.participants.0 {
-            if !self.access.allows(bot, *user_id, BotAccessLevel::Use).await? {
+        for user_id in self.people(&batch).await? {
+            if !self.access.allows(bot, user_id, BotAccessLevel::Use).await? {
                 return Ok(None);
             }
         }
@@ -590,7 +625,7 @@ impl TaskService {
         let asker = &parent.turn;
         let (bot_id, conversation_key) = match task.assignee_id {
             Some(assignee_id) => {
-                (assignee_id, format!("{}:{}:bot:{assignee_id}", batch.conversation_key, batch.bot_id))
+                (assignee_id, teammate_conversation(&batch.conversation_key, batch.bot_id, assignee_id))
             }
             None => (asker.bot_id, format!("{}:task:{}", asker.conversation_key, task.id)),
         };
@@ -616,6 +651,7 @@ impl TaskService {
             memory_actor_id: parent.memory_actor_id.clone(),
             instruction: None,
             finished_batch_id: None,
+            team_message_id: None,
         };
         let requested = self.events.emit(request.caused_by(&asked)).await?;
         queries::update_started_task(self.events.db(), task.id, requested.id).await
@@ -641,8 +677,11 @@ impl TaskService {
     async fn finish(&self, batch: &TaskBatch) -> Result<Option<Uuid>> {
         let follow_up = match self.events.get_as::<BotTurnRequested>(batch.request_id).await? {
             Some(parent) => {
-                let request =
-                    BotTurnRequested { finished_batch_id: Some(batch.id), ..parent.body().as_ref().clone() };
+                let request = BotTurnRequested {
+                    finished_batch_id: Some(batch.id),
+                    team_message_id: None,
+                    ..parent.body().as_ref().clone()
+                };
                 Some(self.events.emit(request.caused_by(parent.envelope())).await?.id)
             }
             None => None,
@@ -736,7 +775,11 @@ fn fair_length(tasks: &[BotTask], total: usize) -> usize {
     total
 }
 
-fn shortened(text: &str, limit: usize) -> String {
+pub fn teammate_conversation(conversation_key: &str, leader_id: Uuid, bot_id: Uuid) -> String {
+    format!("{conversation_key}:{leader_id}:bot:{bot_id}")
+}
+
+pub fn shortened(text: &str, limit: usize) -> String {
     if text.len() <= limit {
         return text.to_owned();
     }

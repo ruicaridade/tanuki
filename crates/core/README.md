@@ -112,6 +112,10 @@ A team has a name, a purpose, a leader and up to 50 members, each with a role th
 | `POST /teams` | Creates a team from `name`, `purpose`, `leader` and `members`, a list such as `[{"bot": "backend", "role": "Changes the API"}]`. |
 | `PATCH /teams/{name}` | Changes what you send. `members` adds bots or changes their roles, and `remove` lists the bots to take off the team. |
 | `DELETE /teams/{name}` | Deletes the team and keeps its bots. |
+| `GET /team-threads` | Lists the 100 [threads](#team-threads) with the latest activity that you take part in, across teams. |
+| `GET /teams/{name}/threads` | Lists the [threads](#team-threads) you can see, newest first. Send the last `id` as `before` for older ones. |
+| `GET /teams/{name}/threads/{thread_id}` | Returns the latest 50 entries of a thread, newest first, and the bots you can write to. `before` works here too. |
+| `POST /teams/{name}/threads/{thread_id}/messages` | Sends `text` to the bots it mentions, or to the leader. |
 
 Managing a team takes edit access to its leader, because the purpose and roles end up in what the leader reads, and use access to each bot that you add. Someone who can edit a member can always take it off the team. To keep a bot off teams altogether, turn off **Can join and lead teams** in its profile, or send `can_join_teams`. It has to leave its teams first. Built-in bots can't join any. A bot that leads a team can't be deleted until the team has another leader or is gone.
 
@@ -136,6 +140,19 @@ While a bot works on a task for a team, `ask_teammate` lets it ask another membe
 - **The same access.** Everyone who took part in the request needs access to the teammate, and only current members of the team can ask and be asked.
 
 Stopping a message stops the questions behind it too. Deny `ask_teammate` in a bot's permissions to keep it from asking. The tool is listed there once the bot is on a team.
+
+### Team threads
+
+A team has one thread for each conversation that its leader handed work out from. The thread shows the tasks, checks and questions with their results, what people wrote and what the bots replied. It reads like a group chat: a task is a message from the leader, and the result is a separate message from whoever did it. Open it from the team's page on the dashboard, or from Chat if you started the conversation or wrote in the thread. Tanuki puts it together from what it already stores each time someone reads it, so tasks leave it when they are [deleted](#retention).
+
+A person can write in the thread. A message goes to the members it mentions by handle, such as `@backend`, or to the leader when it mentions nobody. Core refuses one that mentions only bots that can't answer there.
+
+- **Who sees it.** A thread is never more visible than its conversation. You see the threads of your own chats and API sessions, and those of public channels when you can use the leader. Nobody sees the thread of a private channel or a direct message in a chat app here, because Core can't tell who is in it. Work by a bot that you can't use is left out.
+- **Writing means taking part.** Everyone who wrote in the thread counts as a participant from then on. The bots then do only what all of them have access to, including in later requests from the same conversation. A turn that is already running keeps the access it started with unless it reads the message.
+- **A message to a teammate** reaches it in the conversation it has with this leader. If it is working there, it reads the message before its next model request and its task's result is the answer. Otherwise it answers in the thread. The leader isn't told. A message isn't a task, so the leader's task limits don't count it, but the teammate's own spending limits do.
+- **A message to the leader** continues the original conversation. It can hand out more work, and its reply is posted where that conversation takes place. In a chat app this continues the last request that handed work to the team, so the limits per request keep counting.
+
+Stopping a message stops the teammates that are answering in its thread too. Bots have no tool for posting in a thread. They reach each other only through `delegate_tasks` and `ask_teammate`.
 
 ### Retention
 

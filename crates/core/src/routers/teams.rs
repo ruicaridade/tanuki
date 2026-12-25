@@ -1,10 +1,22 @@
-use tanuki::http::{CurrentUser, ErrorDetail, InvalidDetail, Json, OpenApiRouter, Path, StatusCode, routes};
+use tanuki::http::{
+    CurrentUser, ErrorDetail, InvalidDetail, Json, OpenApiRouter, Path, Query, StatusCode, routes,
+};
 use tanuki::prelude::*;
 
 use crate::services::team::{TeamCreate, TeamDetail, TeamEditor, TeamPatch, TeamService};
+use crate::services::team_thread::{
+    TeamMessageCreate, TeamMessageDetail, TeamThreadDetail, TeamThreadFilter, TeamThreadListItem,
+    TeamThreadService,
+};
 
 pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new().routes(routes!(list_teams, create_team)).routes(routes!(update_team, delete_team))
+    OpenApiRouter::new()
+        .routes(routes!(list_teams, create_team))
+        .routes(routes!(update_team, delete_team))
+        .routes(routes!(list_joined_threads))
+        .routes(routes!(list_threads))
+        .routes(routes!(read_thread))
+        .routes(routes!(send_message))
 }
 
 #[utoipa::path(
@@ -92,4 +104,83 @@ async fn delete_team(
     teams.delete(&name, &TeamEditor::from(&*user)).await?;
     db.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/team-threads",
+    tag = "teams",
+    responses((status = OK, body = Vec<TeamThreadListItem>), (status = UNAUTHORIZED, body = ErrorDetail))
+)]
+async fn list_joined_threads(
+    user: CurrentUser,
+    threads: Dep<TeamThreadService>,
+) -> Result<Json<Vec<TeamThreadListItem>>> {
+    Ok(Json(threads.list_joined(&user).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/teams/{name}/threads",
+    tag = "teams",
+    params(("name" = String, Path), TeamThreadFilter),
+    responses(
+        (status = OK, body = Vec<TeamThreadListItem>),
+        (status = UNAUTHORIZED, body = ErrorDetail),
+        (status = NOT_FOUND, body = ErrorDetail),
+    )
+)]
+async fn list_threads(
+    Path(name): Path<String>,
+    user: CurrentUser,
+    threads: Dep<TeamThreadService>,
+    Query(filter): Query<TeamThreadFilter>,
+) -> Result<Json<Vec<TeamThreadListItem>>> {
+    Ok(Json(threads.list(&name, filter.before, &user).await?))
+}
+
+#[utoipa::path(
+    get,
+    path = "/teams/{name}/threads/{thread_id}",
+    tag = "teams",
+    params(("name" = String, Path), ("thread_id" = Uuid, Path), TeamThreadFilter),
+    responses(
+        (status = OK, body = TeamThreadDetail),
+        (status = UNAUTHORIZED, body = ErrorDetail),
+        (status = NOT_FOUND, body = ErrorDetail),
+    )
+)]
+async fn read_thread(
+    Path((name, thread_id)): Path<(String, Uuid)>,
+    user: CurrentUser,
+    threads: Dep<TeamThreadService>,
+    Query(filter): Query<TeamThreadFilter>,
+) -> Result<Json<TeamThreadDetail>> {
+    Ok(Json(threads.read(&name, thread_id, filter.before, &user).await?))
+}
+
+#[utoipa::path(
+    post,
+    path = "/teams/{name}/threads/{thread_id}/messages",
+    tag = "teams",
+    params(("name" = String, Path), ("thread_id" = Uuid, Path)),
+    request_body = TeamMessageCreate,
+    responses(
+        (status = ACCEPTED, body = TeamMessageDetail),
+        (status = UNAUTHORIZED, body = ErrorDetail),
+        (status = NOT_FOUND, body = ErrorDetail),
+        (status = CONFLICT, body = ErrorDetail),
+        (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
+    )
+)]
+async fn send_message(
+    Path((name, thread_id)): Path<(String, Uuid)>,
+    user: CurrentUser,
+    threads: Dep<TeamThreadService>,
+    db: Db,
+    Json(message): Json<TeamMessageCreate>,
+) -> Result<(StatusCode, Json<TeamMessageDetail>)> {
+    let sent = threads.send(&name, thread_id, &message.text, &user).await?;
+    db.commit().await?;
+    Ok((StatusCode::ACCEPTED, Json(sent)))
 }

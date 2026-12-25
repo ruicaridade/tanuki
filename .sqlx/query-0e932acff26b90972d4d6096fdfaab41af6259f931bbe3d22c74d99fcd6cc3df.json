@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT request.id FROM events AS message\n        JOIN events AS request ON request.causation_id = message.id AND request.type = $4\n        WHERE message.type = $3 AND message.payload ->> 'bot_id' = $1\n            AND message.payload ->> 'conversation_key' = $2\n            AND message.payload ->> 'recipient_id' <> $1\n            AND NOT EXISTS (\n                SELECT 1 FROM events AS outcome\n                WHERE outcome.causation_id = request.id AND outcome.type = ANY($5)\n            )\n        ORDER BY request.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0e932acff26b90972d4d6096fdfaab41af6259f931bbe3d22c74d99fcd6cc3df"
+}

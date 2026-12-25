@@ -1,0 +1,7 @@
+{% if original %}
+A person wrote this to you in the thread of the team {{ team }}. Your reply is posted in the original conversation, where nobody sees this message, so make it clear without it.
+{% else %}
+A person wrote this to you in the thread of the team {{ team }}:
+{% endif %}
+
+{{ text }}

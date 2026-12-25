@@ -1,0 +1,107 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT message.id, message.occurred_at, (message.payload ->> 'message_id')::uuid AS \"message_id!\",\n            users.email AS \"email?\", (message.payload ->> 'recipient_id')::uuid AS \"bot_id!\",\n            message.payload ->> 'text' AS \"text!\", outcome.type AS \"outcome?\", outcome.reason, EXISTS (\n                SELECT 1 FROM tool_approvals AS approval\n                WHERE approval.request_id = request.id\n                    AND approval.approved IS NULL AND approval.expires_at > now()\n            ) AS \"awaiting_approval!\"\n        FROM events AS message\n        LEFT JOIN users ON users.id = (message.payload ->> 'user_id')::uuid\n        LEFT JOIN LATERAL (\n            SELECT id FROM events\n            WHERE causation_id = coalesce((message.payload ->> 'sent_as')::uuid, message.id) AND type = $5\n            ORDER BY id LIMIT 1\n        ) AS request ON true\n        LEFT JOIN LATERAL (\n            SELECT type, payload ->> 'reason' AS reason FROM events\n            WHERE causation_id = request.id AND type = ANY($6) ORDER BY occurred_at DESC, id DESC LIMIT 1\n        ) AS outcome ON true\n        WHERE message.type = $4 AND message.payload ->> 'bot_id' = $1::uuid::text\n            AND message.payload ->> 'conversation_key' = $2\n            AND message.payload ->> 'team_id' = $3::uuid::text\n            AND (message.payload ->> 'recipient_id')::uuid = ANY($7)\n            AND ($8::uuid IS NULL OR message.id < $8)\n        ORDER BY message.id DESC LIMIT $9",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "occurred_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "occurred_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "message_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "email?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "bot_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "text!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "outcome?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "reason",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "awaiting_approval!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "TextArray",
+        "UuidArray",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      null,
+      null,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "6f4042b41cb08a4ba70ace30ad659bc0317a0f3e2c37a4f1fd57ba002b5121fd"
+}

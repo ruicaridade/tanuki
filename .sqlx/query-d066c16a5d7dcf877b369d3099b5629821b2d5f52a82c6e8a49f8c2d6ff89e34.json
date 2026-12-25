@@ -1,0 +1,109 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT task.id, batch.created_at, coalesce(parent.assignee_id, batch.bot_id) AS \"asker_id!\",\n            coalesce(task.assignee_id, batch.bot_id) AS \"bot_id!\", task.checks,\n            batch.parent_task_id IS NOT NULL AS \"is_question!\", task.text, task.status AS \"status: _\",\n            EXISTS (\n                SELECT 1 FROM tool_approvals AS approval\n                WHERE approval.request_id = task.request_id\n                    AND approval.approved IS NULL AND approval.expires_at > now()\n            ) AS \"awaiting_approval!\"\n        FROM bot_task_batches AS batch\n        JOIN bot_tasks AS task ON task.batch_id = batch.id\n        LEFT JOIN bot_tasks AS parent ON parent.id = batch.parent_task_id\n        WHERE batch.bot_id = $1 AND batch.conversation_key = $2 AND batch.team_id = $3\n            AND (task.assignee_id IS NULL OR task.assignee_id = ANY($4))\n            AND (parent.assignee_id IS NULL OR parent.assignee_id = ANY($4))\n            AND ($5::uuid IS NULL OR task.id < $5)\n        ORDER BY task.id DESC LIMIT $6",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_tasks",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "bot_task_batches",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "asker_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "bot_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "checks",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "bot_tasks",
+            "name": "checks"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "is_question!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "text",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "bot_tasks",
+            "name": "text"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "status: _",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "bot_tasks",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "awaiting_approval!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "UuidArray",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      true,
+      null,
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "d066c16a5d7dcf877b369d3099b5629821b2d5f52a82c6e8a49f8c2d6ff89e34"
+}

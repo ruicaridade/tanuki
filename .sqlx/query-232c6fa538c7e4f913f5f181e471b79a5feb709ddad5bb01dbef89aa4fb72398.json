@@ -1,0 +1,72 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH messages AS (\n            SELECT id, payload FROM events\n            WHERE type = $4 AND payload ->> 'bot_id' = $1::uuid::text\n                AND payload ->> 'conversation_key' = $2 AND payload ->> 'team_id' = $3::uuid::text\n        ), origins AS (\n            SELECT origin_event_id::text AS id FROM bot_task_batches\n            WHERE bot_id = $1 AND conversation_key = $2 AND team_id = $3\n            UNION\n            SELECT payload ->> 'sent_as' FROM messages WHERE payload ->> 'sent_as' IS NOT NULL\n        ), replies AS (\n            SELECT id, occurred_at, payload, NULL::uuid AS reply_to FROM events\n            WHERE type = $5 AND payload ->> 'bot_id' = $1::uuid::text AND payload ->> 'conversation_key' = $2\n                AND payload ->> 'origin_event_id' IN (SELECT id FROM origins)\n            UNION ALL\n            SELECT reply.id, reply.occurred_at, reply.payload, messages.id\n            FROM messages JOIN events AS reply ON reply.type = $5\n                AND reply.payload ->> 'bot_id' = messages.payload ->> 'recipient_id'\n                AND reply.payload ->> 'conversation_key'\n                    = $2 || ':' || $1::uuid::text || ':bot:' || (messages.payload ->> 'recipient_id')\n                AND reply.payload ->> 'origin_event_id' = messages.id::text\n        )\n        SELECT id AS \"id!\", occurred_at AS \"occurred_at!\", (payload ->> 'bot_id')::uuid AS \"bot_id!\",\n            NULL::uuid AS asker_id, reply_to, payload ->> 'text' AS \"text!\", false AS \"failed!\"\n        FROM replies\n        WHERE payload ->> 'silent' = 'false' AND (payload ->> 'bot_id')::uuid = ANY($6)\n            AND ($7::uuid IS NULL OR id < $7)\n        ORDER BY id DESC LIMIT $8",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "occurred_at!",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "bot_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "asker_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "reply_to",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "text!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "failed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "UuidArray",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "232c6fa538c7e4f913f5f181e471b79a5feb709ddad5bb01dbef89aa4fb72398"
+}

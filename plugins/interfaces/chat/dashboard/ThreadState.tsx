@@ -14,7 +14,10 @@ const states = {
   [ThreadStatus.Failed]: { icon: CircleAlert, label: 'Failed', color: 'text-destructive' },
 }
 
-type Props = { thread: Thread; onAcknowledge?: () => void }
+type Props = {
+  thread: Pick<Thread, 'status' | 'awaiting_approval' | 'archived' | 'updated_at'>
+  onAcknowledge?: () => void
+}
 
 export const ThreadState = ({ thread, onAcknowledge }: Props) => {
   if (onAcknowledge && thread.archived) {

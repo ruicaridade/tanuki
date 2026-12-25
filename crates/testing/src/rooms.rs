@@ -31,6 +31,7 @@ impl RoomMessageReceived {
             memory_actor_id: self.memory_actor_id(),
             instruction: None,
             finished_batch_id: None,
+            team_message_id: None,
         }
     }
 }

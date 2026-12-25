@@ -17,6 +17,7 @@ import { CardSkeleton, ListSkeleton } from '../ui/Loading'
 import { Notice } from '../ui/Notice'
 import { SearchInput } from '../ui/SearchInput'
 import { TeamPanel } from './TeamPanel'
+import { TeamThread } from './TeamThread'
 import { teamLayout } from './TeamsSkeleton'
 import { teamsKey, type Team } from './teams'
 
@@ -88,8 +89,19 @@ export const Teams = ({ workspace, item, action }: Props) => {
           )}
         </DirectoryList>
       </Directory>
-      <Detail className="[scrollbar-gutter:stable]" aria-label="Team settings">
-        {creating || active ? (
+      <Detail
+        className={action && !creating ? undefined : '[scrollbar-gutter:stable]'}
+        aria-label={action && !creating ? 'Team thread' : 'Team settings'}
+      >
+        {active && action ? (
+          <TeamThread
+            key={active.name + action}
+            workspace={workspace}
+            team={active}
+            id={action}
+            back={href('teams', active.name)}
+          />
+        ) : creating || active ? (
           <TeamPanel
             key={active ? JSON.stringify(active) : 'create'}
             workspace={workspace}
