@@ -77,6 +77,7 @@ jobs:
     uses: $/.github/workflows/audit.yml
 
   build:
+    name: build (${{ matrix.architecture }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [check, audit]
     strategy:
@@ -118,6 +119,7 @@ jobs:
           retention-days: 7
 
   images:
+    name: ${{ matrix.image.name }} (${{ matrix.architecture }})
     needs: build
     strategy:
       matrix:
