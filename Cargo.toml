@@ -49,6 +49,7 @@ aws-config = { version = "1", default-features = false, features = ["behavior-ve
 aws-sdk-bedrockruntime = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 axum = { version = "0.8", features = ["macros"] }
+axum-server = { version = "0.9", default-features = false, features = ["tls-rustls-no-provider"] }
 backon = "1"
 base64 = "0.22"
 bytes = "1"
@@ -108,7 +109,7 @@ roxmltree = "0.21"
 rusqlite = { version = "0.39", features = ["bundled", "functions", "hooks", "limits"] }
 rust-embed = "8"
 rust_decimal = { version = "1", features = ["serde-with-str"] }
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["fs", "process"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 schemars = { version = "1.2", features = ["chrono04", "indexmap2", "uuid1", "rust_decimal1"] }
 secrecy = { version = "0.10", features = ["serde"] }
