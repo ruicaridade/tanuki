@@ -225,26 +225,30 @@ impl TurnWorkspace {
         let deadline = Instant::now() + WAKE_LIMIT;
 
         loop {
-            match computer.wake().await? {
-                ComputerReadiness::Ready => {
-                    let reply = match computer.send(request.clone()).await {
-                        Err(error) if matches!(error.find(), Some(WorkspaceError::Asleep)) => continue,
-                        reply => reply?,
-                    };
-                    if reply.status.is_success() {
-                        return Ok(reply.body);
+            let problem = match computer.wake().await? {
+                ComputerReadiness::Ready => match computer.send(request.clone()).await {
+                    Err(error) if matches!(error.find(), Some(WorkspaceError::Asleep)) => {
+                        "the computer doesn't answer"
                     }
-                    return Err(failed(String::from_utf8_lossy(&reply.body).into_owned()).into());
-                }
+                    reply => {
+                        let reply = reply?;
+                        if reply.status.is_success() {
+                            return Ok(reply.body);
+                        }
+                        return Err(failed(String::from_utf8_lossy(&reply.body).into_owned()).into());
+                    }
+                },
                 ComputerReadiness::Refused { reason } => {
                     return Err(WorkspaceError::Unavailable { reason }.into());
                 }
-                ComputerReadiness::Starting | ComputerReadiness::Waiting if Instant::now() > deadline => {
-                    let reason = "the computer is still starting; try again in a minute".to_owned();
-                    return Err(WorkspaceError::Unavailable { reason }.into());
-                }
-                ComputerReadiness::Starting | ComputerReadiness::Waiting => sleep(WAKE_PAUSE).await,
+                ComputerReadiness::Starting | ComputerReadiness::Waiting => "the computer is still starting",
+            };
+
+            if Instant::now() > deadline {
+                let reason = format!("{problem}; try again in a minute");
+                return Err(WorkspaceError::Unavailable { reason }.into());
             }
+            sleep(WAKE_PAUSE).await;
         }
     }
 }

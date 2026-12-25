@@ -162,17 +162,16 @@ impl Computer {
         request: impl Fn() -> RequestBuilder,
         repeatable: bool,
     ) -> Result<Reply, ComputerError> {
-        let (mut lost, mut asleep) = (0, false);
+        let (mut lost, mut deadline) = (0, None);
 
         loop {
             match attempt(request()).await? {
                 Attempt::Answered(reply) => return Ok(reply),
                 Attempt::Asleep => {
-                    if asleep {
+                    if deadline.is_some() {
                         sleep(PAUSE).await;
                     }
-                    asleep = true;
-                    self.wake().await?;
+                    self.wake(*deadline.get_or_insert_with(|| Instant::now() + WAKE_LIMIT)).await?;
                 }
                 Attempt::Lost => {
                     lost += 1;
@@ -185,9 +184,7 @@ impl Computer {
         }
     }
 
-    async fn wake(&self) -> Result<(), ComputerError> {
-        let deadline = Instant::now() + WAKE_LIMIT;
-
+    async fn wake(&self, deadline: Instant) -> Result<(), ComputerError> {
         while Instant::now() < deadline {
             let readiness = match attempt(self.channel.request(Method::POST, "computer")).await? {
                 Attempt::Answered(reply) => serde_json::from_slice(&reply.body)?,
