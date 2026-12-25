@@ -17,7 +17,8 @@ pub use inventory;
 pub use rig_core;
 pub use rust_decimal::Decimal;
 pub use tanuki_protocol::{
-    AccountKind, BotThinking, ModelAlternative, ModelChoice, SignInMethod, SignInStep, TurnUsage,
+    AccountKind, BotThinking, ModelAlternative, ModelChoice, OFFERED_MODELS, SignInMethod, SignInStep,
+    TurnUsage,
 };
 pub use uuid::Uuid;
 

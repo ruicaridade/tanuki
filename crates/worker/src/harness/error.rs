@@ -8,6 +8,7 @@ use crate::channel::ChannelError;
 use crate::skills::SkillError;
 
 const LONGEST_REASON: usize = 500;
+const LONGEST_MODEL: usize = 200;
 
 #[derive(Debug, Error)]
 pub enum AgentError {
@@ -55,6 +56,12 @@ impl AgentError {
     pub fn told(&self) -> Option<String> {
         match self {
             Self::Model(ModelError::Refused(reason)) => Some(reason.chars().take(LONGEST_REASON).collect()),
+            Self::Model(ModelError::Unknown(model)) => {
+                let model: String = model.chars().take(LONGEST_MODEL).collect();
+                Some(format!(
+                    "The model {model} isn't available from its provider, so choose another for this bot"
+                ))
+            }
             _ => None,
         }
     }

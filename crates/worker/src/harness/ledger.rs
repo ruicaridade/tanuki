@@ -46,7 +46,7 @@ impl Ledger {
         drop(spent);
 
         usage.tool_calls = reply.choice.iter().filter_map(AssistantContent::as_tool_call).count() as u64;
-        usage.cost_usd = self.model.cost(&usage);
+        usage.cost_usd = reply.usage.input_tokens.and_then(|_| self.model.cost(&usage));
         self.channel.send(Progress::UsageUpdated(usage)).await?;
         Ok(())
     }

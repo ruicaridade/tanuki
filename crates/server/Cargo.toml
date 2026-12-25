@@ -40,6 +40,7 @@ default = [
     "maintenance",
     "memory",
     "oidc",
+    "openai-compatible",
     "outcomes",
     "remote",
     "schedules",
@@ -68,6 +69,7 @@ linear = ["dep:tanuki-linear"]
 maintenance = ["dep:tanuki-maintenance"]
 memory = ["dep:tanuki-memory"]
 oidc = ["dep:tanuki-oidc"]
+openai-compatible = ["dep:tanuki-openai-compatible"]
 outcomes = ["dep:tanuki-outcomes"]
 remote = ["dep:tanuki-remote"]
 schedules = ["dep:tanuki-schedules"]
@@ -99,6 +101,7 @@ tanuki-linear = { workspace = true, optional = true }
 tanuki-maintenance = { workspace = true, optional = true }
 tanuki-memory = { workspace = true, optional = true }
 tanuki-oidc = { workspace = true, optional = true }
+tanuki-openai-compatible = { workspace = true, optional = true }
 tanuki-outcomes = { workspace = true, optional = true }
 tanuki-remote = { workspace = true, optional = true }
 tanuki-schedules = { workspace = true, optional = true }

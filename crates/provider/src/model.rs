@@ -32,6 +32,10 @@ pub enum ModelError {
 }
 
 impl ModelError {
+    pub fn is_overflow(&self) -> bool {
+        matches!(self, Self::Provider(error) if error.report().is_context_overflow())
+    }
+
     pub fn is_permanent(&self) -> bool {
         match self {
             Self::Provider(error) => {

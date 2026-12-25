@@ -4,7 +4,7 @@ use std::num::NonZeroUsize;
 use secrecy::{ExposeSecret, SecretString};
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer};
-use tanuki_protocol::{ModelChoice, is_runtime_name};
+use tanuki_protocol::{ModelChoice, OFFERED_MODELS, is_runtime_name};
 use thiserror::Error;
 use url::{Host, Url};
 
@@ -23,6 +23,10 @@ pub enum SettingsError {
     Name,
     #[error("the provider lists no models itself, so name them in TANUKI_WORKER_MODELS")]
     NoModels,
+    #[error(
+        "a worker offers at most {OFFERED_MODELS} models, not {0}, so name fewer in TANUKI_WORKER_MODELS"
+    )]
+    TooManyModels(usize),
     #[error("the model {0:?} needs an ID and a name, and shorter texts than these")]
     Model(String),
     #[error("name the model provider in TANUKI_WORKER_PROVIDER; this worker has {0}")]
@@ -70,6 +74,9 @@ impl WorkerSettings {
 
         if offered.is_empty() {
             return Err(SettingsError::NoModels);
+        }
+        if offered.len() > OFFERED_MODELS {
+            return Err(SettingsError::TooManyModels(offered.len()));
         }
         match offered.iter().find(|model| !model.is_valid()) {
             Some(invalid) => Err(SettingsError::Model(invalid.model_id.clone())),

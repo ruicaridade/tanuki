@@ -5,7 +5,7 @@ Each plugin is a crate in `plugins/<category>/<name>`. Enable the ones you want 
 | Category | Plugins |
 | --- | --- |
 | `harnesses` | [Worker pools](harnesses/remote/README.md) |
-| `models` | [Amazon Bedrock](models/bedrock/README.md), [Claude Code](models/claude_code/README.md) and [Codex](models/codex/README.md). [Model providers](#adding-a-model-provider) are linked into the worker instead of Core |
+| `models` | [Amazon Bedrock](models/bedrock/README.md), [Claude Code](models/claude_code/README.md), [Codex](models/codex/README.md) and [OpenAI-compatible services](models/openai_compatible/README.md). [Model providers](#adding-a-model-provider) are linked into the worker instead of Core |
 | `interfaces` | [Activity](interfaces/activity/README.md), [Agent access](interfaces/agent_access/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
 | `automation` | [Maintenance](automation/maintenance/README.md), [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
 | `capabilities` | [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
@@ -238,9 +238,9 @@ impl Provider for Example {
 }
 ```
 
-This is a whole provider for any service with OpenAI's chat API, such as Vercel's AI Gateway or a server of your own. It needs `rig-core` as a dependency with the features `reqwest` and `rustls`, which add the HTTP client.
+This is a whole provider for a service with OpenAI's chat API. The bundled [OpenAI-compatible provider](models/openai_compatible/README.md) already covers most of them, so write one only for what it can't do. The example needs `rig-core` as a dependency with the features `reqwest` and `rustls`, which add the HTTP client.
 
-`select` returns a `ChatModel` around any [Rig](https://github.com/0xPlaygrounds/rig) completion model, one of Rig's own or yours. Add what Rig doesn't know:
+`select` returns a `ChatModel` around any [Rig](https://github.com/0xPlaygrounds/rig) completion model, one of Rig's own or yours. To stream an answer, or to change a request or an error, implement `Chat` and pass it to `ChatModel::from_chat`, as the [OpenAI-compatible provider](models/openai_compatible/src/chat.rs) does. Add what Rig doesn't know:
 
 | Call | To set |
 | --- | --- |
@@ -250,7 +250,20 @@ This is a whole provider for any service with OpenAI's chat API, such as Vercel'
 | `with_price_catalogue`, `priced_like` | A provider in the [genai-prices](https://github.com/pydantic/genai-prices) catalogue, and a similar model to price a new one by |
 | `with_cache` | How long prompts are cached, `Short` by default |
 
-Return `ModelError::Unknown` for a model you don't have, and `ModelError::Refused` with a sentence for the person when trying again can't help. A failure from `from_environment` stops the worker with its message. `open_session` and `open_checkpoint` have defaults, so write them only to read conversations saved in another format.
+The worker calls `models` once, when it starts, and stops if that fails. Return at most `OFFERED_MODELS`, each with an ID and a name of up to 200 characters, and only models that can call tools. The summary is what people and bots choose by, so keep it short. An empty list means that the operator has to name the models in `TANUKI_WORKER_MODELS`, and `select` can be asked for one that `models` didn't list.
+
+The error decides what happens to the turn:
+
+| Return | For | What happens |
+| --- | --- | --- |
+| `ModelError::Provider` | An error from Rig | A rate limit, an outage or a dropped connection is tried again after 10 seconds, a minute and five minutes. When it says that the conversation is too long, the worker summarizes the conversation and asks once more. Any other refusal ends the turn |
+| `ModelError::Unknown` | A model you don't have | The person is told to choose another |
+| `ModelError::Refused` | Anything else that trying again can't help, such as a rejected key | The person reads your sentence |
+| `ModelError::Disconnected`, `ModelError::Answer` | A program that stopped, or an answer that can't be used | The turn is tried again |
+
+Write your own sentence in `Refused`, because the service's text can repeat the key. Send credentials to the configured address only: a client that follows redirects can carry them to another host.
+
+A failure from `from_environment` stops the worker with its message. `open_session` and `open_checkpoint` have defaults, so write them only to read conversations saved in another format.
 
 ### Accounts of single bots
 
