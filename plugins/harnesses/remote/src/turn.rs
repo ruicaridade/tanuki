@@ -2,9 +2,7 @@ use std::sync::Arc;
 
 use secrecy::ExposeSecret;
 use tanuki::prelude::*;
-use tanuki::protocol::{
-    Assignment, HarnessResult, Placement, Progress, Receipt, RuntimeEvent, TurnUsage, VERSION,
-};
+use tanuki::protocol::{Assignment, HarnessResult, Progress, Receipt, RuntimeEvent, TurnUsage, VERSION};
 use tanuki::queries::{activity as activities, control as controls};
 use tanuki::services::WorkspaceFiles;
 use tanuki::turn::{ControlStopped, HarnessTurn};
@@ -51,7 +49,7 @@ impl<'a> RemoteTurn<'a> {
 
     pub async fn run(mut self, claim: Claim, seconds: f64) -> Result<HarnessResult> {
         self.check_budget().await?;
-        let assignment = self.assignment(claim.placement, seconds)?;
+        let assignment = self.assignment(seconds)?;
         self.record.open().await?;
 
         if !self.record.state.is_null() {
@@ -87,14 +85,13 @@ impl<'a> RemoteTurn<'a> {
         Ok(())
     }
 
-    fn assignment(&self, placement: Placement, seconds: f64) -> Result<Assignment> {
+    fn assignment(&self, seconds: f64) -> Result<Assignment> {
         let turn = self.turn;
         let config = &turn.context.bot.config;
         let tools = config.builtin_tools.iter().filter(|_| !turn.isolated);
 
         Ok(Assignment {
             skills: bundle(&turn.skills)?,
-            placement,
             version: VERSION,
             runtime: self.dispatcher.settings.name().to_owned(),
             execution: turn.journal.request_id(),

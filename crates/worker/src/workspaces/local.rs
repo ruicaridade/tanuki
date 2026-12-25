@@ -7,7 +7,6 @@ use rig_agent::tool::RegisteredTool;
 use rig_tools::Shell;
 use rig_tools::process::Launcher;
 use rig_tools::workspace::Root;
-use tanuki_protocol::WorkspaceKind;
 
 use super::confined::Confined;
 use super::{Workspace, WorkspaceError, WorkspaceProvider};
@@ -36,10 +35,6 @@ impl LocalWorkspace {
 
 #[async_trait]
 impl WorkspaceProvider for LocalWorkspace {
-    fn kind(&self) -> WorkspaceKind {
-        WorkspaceKind::Local
-    }
-
     async fn open(&self, session: &str) -> Result<Arc<dyn Workspace>, WorkspaceError> {
         Ok(Arc::new(Confined {
             folder: directory(&self.root, session)?,

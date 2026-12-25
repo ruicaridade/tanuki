@@ -9,7 +9,6 @@ use strum::{Display, EnumString, IntoStaticStr};
 use uuid::Uuid;
 
 use crate::activity::TurnActivity;
-use crate::isolation::Placement;
 use crate::turns::{HarnessResult, TurnUsage};
 
 pub const VERSION: u8 = 7;
@@ -69,8 +68,6 @@ pub fn is_runtime_name(name: &str) -> bool {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Registration {
-    #[serde(default)]
-    pub placement: Placement,
     pub version: u8,
     pub worker: Uuid,
     pub runtime: String,
@@ -83,8 +80,6 @@ pub struct Registration {
 pub struct Assignment {
     #[serde(default)]
     pub skills: BTreeMap<String, String>,
-    #[serde(default)]
-    pub placement: Placement,
     pub version: u8,
     pub runtime: String,
     pub execution: Uuid,

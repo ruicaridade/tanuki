@@ -7,7 +7,6 @@ import { Notice } from '../ui/Notice'
 type Worker = {
   worker: string
   models: string[]
-  placement: { environment: string; workspace: string; offline: boolean }
   execution: string | null
   state: 'ready' | 'draining' | 'revoked'
   online: boolean
@@ -54,10 +53,6 @@ export const Workers = ({ runtime }: { runtime: string }) => {
               {row.execution && <span title={row.execution}>Turn {row.execution.slice(0, 8)}</span>}
             </div>
             <span>{row.models.join(', ')}</span>
-            <span className="text-muted-foreground">
-              {row.placement.environment} · {row.placement.workspace}
-              {row.placement.offline && ' · offline commands'}
-            </span>
           </div>
           {row.state !== 'revoked' && (
             <div className="flex gap-1">

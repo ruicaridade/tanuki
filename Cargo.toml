@@ -20,10 +20,8 @@ tanuki = { path = "crates/tanuki" }
 tanuki-activity = { path = "plugins/interfaces/activity" }
 tanuki-agent-access = { path = "plugins/interfaces/agent_access" }
 tanuki-archive = { path = "plugins/infrastructure/archive" }
-tanuki-browser = { path = "plugins/capabilities/browser" }
 tanuki-chat = { path = "plugins/interfaces/chat" }
 tanuki-cloudflare-access = { path = "plugins/identity/cloudflare_access" }
-tanuki-code-interpreter = { path = "plugins/infrastructure/code_interpreter" }
 tanuki-core = { path = "crates/core" }
 tanuki-dashboard = { path = "plugins/interfaces/dashboard" }
 tanuki-datadog = { path = "plugins/integrations/datadog" }
@@ -48,13 +46,8 @@ tanuki-workflows = { path = "plugins/automation/workflows" }
 
 async-trait = "0.1"
 aws-config = { version = "1", default-features = false, features = ["behavior-version-latest", "credentials-process", "default-https-client", "rt-tokio", "sso"] }
-aws-sdk-bedrockagentcore = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
-aws-sdk-bedrockagentcorecontrol = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-bedrockruntime = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
-aws-sigv4 = "1"
-aws-smithy-eventstream = "0.61"
-aws-smithy-types = "1"
 axum = { version = "0.8", features = ["macros"] }
 backon = "1"
 base64 = "0.22"
@@ -98,7 +91,6 @@ opentelemetry-otlp = "0.33"
 opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
 parse_link_header = "0.4"
 pdf_oxide = { version = "0.3", default-features = false }
-playwright-rs = { version = "0.22", default-features = false, features = ["aws-lc"] }
 quick-xml = "0.43"
 rand = "0.10"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }

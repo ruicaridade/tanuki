@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use secrecy::{ExposeSecret, SecretString};
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer};
-use tanuki_protocol::{EnvironmentKind, HarnessKind, Placement, is_runtime_name};
+use tanuki_protocol::{HarnessKind, is_runtime_name};
 use thiserror::Error;
 use url::{Host, Url};
 
@@ -24,12 +24,8 @@ pub enum SettingsError {
     Name,
     #[error("the worker needs at least one model")]
     NoModels,
-    #[error("Claude and Codex require a local environment and workspace")]
-    NativePlacement,
-    #[error("AgentCore requires a runtime ARN and local workers must omit it")]
-    RuntimeArn,
-    #[error("the worker's registration doesn't match its {0}")]
-    Registration(&'static str),
+    #[error("the settings name another harness than the one this worker runs")]
+    Harness,
     #[error("this worker was built without the `{0}` feature")]
     Feature(&'static str),
     #[error("a path the shell may use must be absolute")]
@@ -51,10 +47,8 @@ pub struct WorkerSettings {
     pub harness: HarnessKind,
     pub runtime: String,
     pub models: BTreeSet<String>,
-    pub placement: Placement,
     pub workspace_dir: PathBuf,
     pub shell_paths: ShellPaths,
-    pub runtime_arn: Option<String>,
 }
 
 impl WorkerSettings {
@@ -80,15 +74,12 @@ struct RawSettings {
     name: Option<String>,
     #[serde(deserialize_with = "json")]
     models: BTreeSet<String>,
-    #[serde(default, deserialize_with = "json")]
-    placement: Placement,
     #[serde(default = "workspaces")]
     workspace_dir: PathBuf,
     #[serde(default, deserialize_with = "json")]
     readable_paths: Vec<PathBuf>,
     #[serde(default, deserialize_with = "json")]
     writable_paths: Vec<PathBuf>,
-    runtime_arn: Option<String>,
 }
 
 const fn rig() -> HarnessKind {
@@ -113,7 +104,6 @@ impl TryFrom<RawSettings> for WorkerSettings {
 
     fn try_from(raw: RawSettings) -> Result<Self, Self::Error> {
         let runtime = raw.name.unwrap_or_else(|| raw.harness.default_runtime().to_owned());
-        let remote = raw.placement.environment == EnvironmentKind::AgentCore;
 
         if !is_safe(&raw.url) {
             return Err(SettingsError::Url);
@@ -127,12 +117,6 @@ impl TryFrom<RawSettings> for WorkerSettings {
         if raw.models.is_empty() {
             return Err(SettingsError::NoModels);
         }
-        if raw.harness != HarnessKind::Rig && raw.placement != Placement::default() {
-            return Err(SettingsError::NativePlacement);
-        }
-        if remote != raw.runtime_arn.as_deref().is_some_and(is_word) {
-            return Err(SettingsError::RuntimeArn);
-        }
 
         if raw.readable_paths.iter().chain(&raw.writable_paths).any(|path| path.is_relative()) {
             return Err(SettingsError::RelativePath);
@@ -144,16 +128,10 @@ impl TryFrom<RawSettings> for WorkerSettings {
             harness: raw.harness,
             runtime,
             models: raw.models,
-            placement: raw.placement,
             workspace_dir: raw.workspace_dir,
             shell_paths: ShellPaths { readable: raw.readable_paths, writable: raw.writable_paths },
-            runtime_arn: raw.runtime_arn,
         })
     }
-}
-
-fn is_word(text: &str) -> bool {
-    !text.is_empty() && !text.contains(char::is_whitespace)
 }
 
 fn is_safe(url: &Url) -> bool {

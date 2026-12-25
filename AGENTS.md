@@ -109,7 +109,7 @@ Core faces the internet, and bots read text that anyone may have written.
 
 ## Health probes
 
-- `/livez` checks nothing but the process. `/readyz` checks only infrastructure the service owns, never AgentCore or model providers. `/startupz` also checks that the database has every migration.
+- `/livez` checks nothing but the process. `/readyz` checks only infrastructure the service owns, never model providers. `/startupz` also checks that the database has every migration.
 
 ## Database
 

@@ -10,9 +10,9 @@ use tracing::{info, warn};
 use uuid::Uuid;
 
 use crate::channel::{Channel, ChannelError, exchange, http_client};
-use crate::environments::Environment;
 use crate::error::{Result, WorkerError};
-use crate::settings::WorkerSettings;
+use crate::harnesses::{Harness, run_monitored};
+use crate::settings::{SettingsError, WorkerSettings};
 
 const PAUSE: Duration = Duration::from_secs(2);
 
@@ -24,18 +24,19 @@ pub struct Shutdown {
 
 pub struct RuntimeWorker {
     settings: WorkerSettings,
-    environment: Arc<dyn Environment>,
+    harness: Arc<dyn Harness>,
     registration: Registration,
     client: Client,
 }
 
 impl RuntimeWorker {
-    pub fn new(settings: WorkerSettings, environment: Arc<dyn Environment>) -> Result<Self> {
-        environment.validate(&settings)?;
+    pub fn new(settings: WorkerSettings, harness: Arc<dyn Harness>) -> Result<Self> {
+        if settings.harness != harness.kind() {
+            return Err(SettingsError::Harness.into());
+        }
         hide_process();
 
         let registration = Registration {
-            placement: settings.placement,
             version: VERSION,
             worker: Uuid::new_v4(),
             runtime: settings.runtime.clone(),
@@ -43,7 +44,7 @@ impl RuntimeWorker {
             models: settings.models.clone(),
         };
 
-        Ok(Self { settings, environment, registration, client: http_client()? })
+        Ok(Self { settings, harness, registration, client: http_client()? })
     }
 
     pub async fn serve(&self, shutdown: &Shutdown) {
@@ -104,16 +105,13 @@ impl RuntimeWorker {
         if !self.registration.models.contains(&assignment.model) {
             return Err(WorkerError::Mismatch("registered models"));
         }
-        if assignment.placement != self.registration.placement {
-            return Err(WorkerError::Mismatch("registered placement"));
-        }
 
         Ok(())
     }
 
     async fn execute(&self, channel: &Channel, stopping: &CancellationToken) -> Result<HarnessResult> {
         let limit = time_limit(channel.assignment())?;
-        let turn = timeout(limit, self.environment.execute(channel));
+        let turn = timeout(limit, run_monitored(self.harness.as_ref(), channel));
 
         stopping
             .run_until_cancelled(turn)

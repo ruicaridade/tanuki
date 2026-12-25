@@ -4,10 +4,6 @@
 {{- if not (has $harness (list "pydantic-ai" "claude" "codex")) }}
 {{- fail "worker harness must be pydantic-ai, claude or codex" }}
 {{- end }}
-{{- $placement := default dict $worker.placement }}
-{{- if and (ne $harness "pydantic-ai") (or (ne (default "local" $placement.environment) "local") (ne (default "local" $placement.workspace) "local") $placement.offline) }}
-{{- fail "native harnesses require a local environment and workspace" }}
-{{- end }}
 {{- $replicas := dig "replicas" 1 $worker }}
 {{- if and (ne $harness "pydantic-ai") (gt (int $replicas) 1) }}
 {{- fail "native harnesses require one worker per account and persistent session directory" }}
@@ -70,8 +66,6 @@ spec:
             {{- end }}
             - name: TANUKI_WORKER_MODELS
               value: {{ required "worker models are required" $worker.models | toJson | quote }}
-            - name: TANUKI_WORKER_PLACEMENT
-              value: {{ $placement | toJson | quote }}
             - name: TANUKI_WORKER_TOKEN
               valueFrom:
                 secretKeyRef:

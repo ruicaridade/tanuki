@@ -26,9 +26,6 @@ pub enum WorkerError {
     #[cfg(feature = "bedrock")]
     #[error(transparent)]
     Workspace(#[from] crate::workspaces::WorkspaceError),
-    #[cfg(feature = "agentcore")]
-    #[error(transparent)]
-    AgentCore(#[from] crate::environments::agentcore::AgentCoreError),
     #[error("the assignment doesn't match the {0}")]
     Mismatch(&'static str),
     #[error("the turn ran out of time")]

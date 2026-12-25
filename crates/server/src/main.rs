@@ -7,14 +7,10 @@ use tanuki_activity as _;
 use tanuki_agent_access as _;
 #[cfg(feature = "archive")]
 use tanuki_archive as _;
-#[cfg(feature = "browser")]
-use tanuki_browser as _;
 #[cfg(feature = "chat")]
 use tanuki_chat as _;
 #[cfg(feature = "cloudflare-access")]
 use tanuki_cloudflare_access as _;
-#[cfg(feature = "code-interpreter")]
-use tanuki_code_interpreter as _;
 #[cfg(feature = "dashboard")]
 use tanuki_dashboard as _;
 #[cfg(feature = "datadog")]

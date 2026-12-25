@@ -7,10 +7,10 @@ Each plugin is a crate in `plugins/<category>/<name>`. Enable the ones you want 
 | `harnesses` | [Worker pools](harnesses/remote/README.md) |
 | `interfaces` | [Activity](interfaces/activity/README.md), [Agent access](interfaces/agent_access/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
 | `automation` | [Maintenance](automation/maintenance/README.md), [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
-| `capabilities` | [Browser](capabilities/browser/README.md), [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
+| `capabilities` | [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
 | `integrations` | [Datadog](integrations/datadog/README.md), [GitHub](integrations/github/README.md), [Google Drive](integrations/google_drive/README.md), [iMessage](integrations/imessage/README.md), [Linear](integrations/linear/README.md), [Sentry](integrations/sentry/README.md), [Slack](integrations/slack/README.md), [Telegram](integrations/telegram/README.md) |
 | `identity` | [Cloudflare Access](identity/cloudflare_access/README.md), [OpenID Connect](identity/oidc/README.md) |
-| `infrastructure` | [Archive](infrastructure/archive/README.md), [Code Interpreter](infrastructure/code_interpreter/README.md) |
+| `infrastructure` | [Archive](infrastructure/archive/README.md) |
 
 ## A plugin in one file
 

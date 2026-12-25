@@ -17,12 +17,12 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use rig_agent::tool::ToolSet;
-use tanuki_protocol::{HarnessKind, HarnessResult, Placement, Progress, TurnUsage};
+use tanuki_protocol::{HarnessKind, HarnessResult, Progress, TurnUsage};
 
 use crate::channel::Channel;
 use crate::error::Result;
 use crate::files::share;
-use crate::harnesses::{Harness, PortableHarness};
+use crate::harnesses::Harness;
 use crate::models::{Models, Pricing};
 use crate::workspaces::{Workspace, WorkspaceProvider};
 
@@ -111,10 +111,6 @@ impl Harness for RigHarness {
         HarnessKind::Rig
     }
 
-    fn supports(&self, placement: Placement) -> bool {
-        self.workspaces.supports(placement)
-    }
-
     async fn run(&self, channel: &Channel) -> Result<HarnessResult> {
         let job = channel.assignment();
         if !job.workspace {
@@ -127,8 +123,6 @@ impl Harness for RigHarness {
         result
     }
 }
-
-impl PortableHarness for RigHarness {}
 
 fn open(channel: &Channel) -> Result<(Turn, TurnUsage), AgentError> {
     let job = channel.assignment();

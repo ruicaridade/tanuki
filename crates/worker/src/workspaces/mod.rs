@@ -1,9 +1,7 @@
-pub mod code_interpreter;
 mod confined;
 pub mod local;
 mod protected;
 
-pub use code_interpreter::CodeInterpreter;
 pub use local::LocalWorkspace;
 
 use std::collections::BTreeSet;
@@ -13,7 +11,6 @@ use async_trait::async_trait;
 use rig_agent::tool::{RegisteredTool, ToolSet};
 use rig_tools::workspace::Root;
 use rig_tools::{Edit, List, Read, Search, Seen, Write};
-use tanuki_protocol::{Placement, WorkspaceKind};
 use thiserror::Error;
 
 use crate::directory::DirectoryError;
@@ -24,30 +21,10 @@ use crate::workspaces::protected::protected;
 pub enum WorkspaceError {
     #[error(transparent)]
     Directory(#[from] DirectoryError),
-    #[error("the sandbox session couldn't start: {0}")]
-    Start(String),
-    #[error("the sandbox call failed: {0}")]
-    Call(String),
-    #[error("the sandbox session is gone")]
-    Gone,
-    #[error("the sandbox returned no command result")]
-    NoResult,
-    #[error("the command ran longer than {0} seconds")]
-    TimedOut(u64),
 }
 
 #[async_trait]
 pub trait WorkspaceProvider: Send + Sync {
-    fn kind(&self) -> WorkspaceKind;
-
-    fn offline(&self) -> bool {
-        false
-    }
-
-    fn supports(&self, placement: Placement) -> bool {
-        placement.workspace == self.kind() && (!placement.offline || self.offline())
-    }
-
     async fn open(&self, session: &str) -> Result<Arc<dyn Workspace>, WorkspaceError>;
 }
 

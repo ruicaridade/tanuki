@@ -4,7 +4,6 @@ use std::time::Duration;
 use async_trait::async_trait;
 use tanuki_protocol::{Assignment, HarnessKind, HarnessResult, Progress, TurnUsage};
 use tanuki_worker::channel::Channel;
-use tanuki_worker::environments::local::LocalRuntime;
 use tanuki_worker::harnesses::Harness;
 use tanuki_worker::settings::WorkerSettings;
 use tanuki_worker::worker::{RuntimeWorker, Shutdown};
@@ -44,7 +43,7 @@ fn worker(core: &FakeCore, delay: Duration) -> Result<RuntimeWorker> {
             .map(|(name, value)| (name.to_owned(), value.to_owned())),
     )?;
 
-    RuntimeWorker::new(settings, Arc::new(LocalRuntime::new(Echo(delay))))
+    RuntimeWorker::new(settings, Arc::new(Echo(delay)))
 }
 
 async fn queued(change: impl FnOnce(&mut Assignment)) -> FakeCore {

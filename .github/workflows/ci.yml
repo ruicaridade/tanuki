@@ -14,7 +14,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  PLAYWRIGHT_SKIP_DRIVER_DOWNLOAD: 1
   SERVER: postgres://tanuki:tanuki@127.0.0.1:5432
 
 jobs:

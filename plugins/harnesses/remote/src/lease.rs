@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use secrecy::SecretString;
 use tanuki::prelude::*;
-use tanuki::protocol::{Assignment, IsolationPolicy, Placement, Receipt, RuntimeEvent};
+use tanuki::protocol::{Assignment, IsolationPolicy, Receipt, RuntimeEvent};
 use tanuki::schema::mcp::{McpRequest, McpResponse};
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot};
@@ -36,15 +36,14 @@ impl Requirements {
         limits.map(|seconds| Duration::from_secs(seconds.into())).fold(self.timeout, Duration::min)
     }
 
-    pub fn met_by<'a>(&self, models: impl IntoIterator<Item = &'a String>, placement: &Placement) -> bool {
+    pub fn met_by<'a>(&self, models: impl IntoIterator<Item = &'a String>) -> bool {
         models.into_iter().any(|model| *model == self.model)
-            && self.policies.iter().all(|policy| placement.satisfies(policy))
+            && self.policies.iter().all(IsolationPolicy::asks_for_nothing)
     }
 }
 
 pub struct Claim {
     pub worker: Uuid,
-    pub placement: Placement,
     pub assign: oneshot::Sender<Assignment>,
 }
 

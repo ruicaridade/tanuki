@@ -6,12 +6,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use tanuki_protocol::{Assignment, HarnessMessage, HarnessResult, MessageRole, Placement, TurnUsage};
+use tanuki_protocol::{Assignment, HarnessMessage, HarnessResult, MessageRole, TurnUsage};
 use thiserror::Error;
 
 use crate::channel::Channel;
 use crate::directory::directory;
-use crate::error::{Result, WorkerError};
+use crate::error::Result;
 use crate::files::{LocalFiles, Shared, WorkspaceFiles, share};
 use crate::skills::Skills;
 
@@ -38,10 +38,6 @@ pub struct Desk {
 impl Desk {
     pub async fn open(root: &Path, channel: &Channel) -> Result<Self> {
         let job = channel.assignment();
-        if job.placement != Placement::default() {
-            return Err(WorkerError::Mismatch("local environment and workspace"));
-        }
-
         let folder = directory(root, &job.session)?;
         let skills = Skills::materialize(&job.skills)?;
         let files =

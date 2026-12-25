@@ -64,7 +64,7 @@ impl Dispatcher {
     }
 
     pub fn offer(&self, execution: Uuid, requirements: Requirements) -> Result<Offer<'_>> {
-        if !self.settings.pools.iter().any(|pool| requirements.met_by(&pool.models, &pool.placement)) {
+        if !self.settings.pools.iter().any(|pool| requirements.met_by(&pool.models)) {
             return Err(DispatchError::Refused("No compatible worker pool").into());
         }
 
@@ -110,7 +110,6 @@ impl Dispatcher {
             .map(|(identifier, worker)| WorkerDetail {
                 worker: *identifier,
                 models: worker.registration.models.clone(),
-                placement: worker.registration.placement,
                 seen: worker.seen,
                 online: (now - worker.seen).to_std().unwrap_or_default() < SILENCE_LIMIT,
                 execution: board.execution_of(*identifier),
@@ -169,7 +168,6 @@ impl Dispatcher {
 
         if registration.runtime != self.settings.name()
             || registration.harness != self.settings.harness
-            || registration.placement != pool.placement
             || !registration.models.iter().all(|model| pool.models.contains(model))
         {
             return Err(WorkerError::Refused.into());
@@ -244,16 +242,14 @@ impl Board {
             WorkerState::Ready => {}
         }
 
-        let Registration { models, placement, .. } = &worker.registration;
+        let models = &worker.registration.models;
         let working = |lease: &&Lease| matches!(lease.holder, Holder::Worker(_));
         let busy: Vec<_> =
             self.leases.values().filter(working).map(|lease| lease.requirements.person).collect();
         let suited = self
             .leases
             .values_mut()
-            .filter(|lease| {
-                matches!(lease.holder, Holder::Awaited(_)) && lease.requirements.met_by(models, placement)
-            })
+            .filter(|lease| matches!(lease.holder, Holder::Awaited(_)) && lease.requirements.met_by(models))
             .min_by_key(|lease| busy.iter().filter(|person| **person == lease.requirements.person).count());
         let Some(lease) = suited else {
             return Ok(None);
@@ -261,7 +257,7 @@ impl Board {
         let (assign, assignment) = oneshot::channel();
 
         if let Holder::Awaited(claimed) = mem::replace(&mut lease.holder, Holder::Worker(identifier)) {
-            let _ = claimed.send(Claim { worker: identifier, placement: *placement, assign });
+            let _ = claimed.send(Claim { worker: identifier, assign });
         }
 
         Ok(Some(assignment))
@@ -301,7 +297,7 @@ impl Drop for Offer<'_> {
 #[cfg(test)]
 mod tests {
     use secrecy::SecretString;
-    use tanuki::protocol::{HarnessKind, IsolationPolicy, Placement, VERSION};
+    use tanuki::protocol::{HarnessKind, IsolationPolicy, VERSION};
 
     use super::*;
 
@@ -327,7 +323,6 @@ mod tests {
 
     fn register(dispatcher: &Dispatcher) -> Uuid {
         let registration = Registration {
-            placement: Placement::default(),
             version: VERSION,
             worker: Uuid::now_v7(),
             runtime: "bedrock".to_owned(),

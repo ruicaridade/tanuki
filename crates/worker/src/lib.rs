@@ -2,7 +2,6 @@ mod activity;
 mod boundary;
 pub mod channel;
 pub mod directory;
-pub mod environments;
 pub mod error;
 pub mod files;
 pub mod harnesses;
