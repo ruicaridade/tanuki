@@ -32,7 +32,7 @@ What it does:
 - **Closes the server to bots.** It finds the server's public addresses, on its interfaces and in DNS, and puts them in [`nodeAddresses`](#network). Behind a provider that translates addresses, the hostname tells it the public one.
 - **Creates a password** for the administrator, shows it once and keeps it only in a Kubernetes Secret.
 
-It stops without changing anything when the machine already has a cluster or something else uses a port it needs. Your kubeconfig is never changed. Use `sudo k3s kubectl` to look at the cluster.
+It stops without changing anything when the machine already has a cluster or something else uses a port it needs. Your kubeconfig is never changed. Use `sudo /usr/local/bin/k3s kubectl` to look at the cluster.
 
 A bot's computer on such a server is a hardened container that shares the server's kernel. That is weaker than gVisor and much weaker than a virtual machine: see [Isolation](#isolation) before you let people you don't trust write to your bots.
 
@@ -163,7 +163,7 @@ The installer never deletes backups. Remove old ones yourself, and copy recent o
 A backup doesn't hold the Secrets. Stored credentials in the database can only be opened with the secret key, so keep a copy of it apart from the backups, as in a password manager:
 
 ```sh
-sudo k3s kubectl get secret tanuki --namespace tanuki --output go-template='{{index .data "secret-key" | base64decode}}'
+sudo /usr/local/bin/k3s kubectl get secret tanuki --namespace tanuki --output go-template='{{index .data "secret-key" | base64decode}}'
 ```
 
 To move to a new server, create the namespace `tanuki` and in it a Secret with that key, [name it](#secrets) in `existingSecret`, install the version in the backup's `release` file, stop Core and load `database.dump` with `pg_restore`, as in [Moving from Docker](#moving-from-docker).

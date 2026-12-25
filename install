@@ -368,7 +368,7 @@ answers_on() {
 other_cluster() {
   [ ! -e "$k3s_config" ] || return 0
 
-  if command -v k3s > /dev/null || [ -e /etc/systemd/system/k3s.service ] || [ -e /etc/systemd/system/k3s-agent.service ] \
+  if command -v k3s > /dev/null || [ -e /usr/local/bin/k3s ] || [ -e /etc/systemd/system/k3s.service ] || [ -e /etc/systemd/system/k3s-agent.service ] \
     || [ -e /etc/rancher/k3s/k3s.yaml ] || [ -e /var/lib/rancher/k3s ]; then
     echo k3s
   elif [ -e /etc/rancher/rke2 ] || [ -e /var/lib/rancher/rke2 ]; then
@@ -911,7 +911,7 @@ $(cat "$work/render.log")"
 
 on_node() {
   case $mode in
-    server) as_root k3s "$@" ;;
+    server) as_root /usr/local/bin/k3s "$@" ;;
     local) docker exec "k3d-$cluster-server-0" "$@" ;;
   esac
 }
@@ -1122,7 +1122,7 @@ show_password() {
   local command
 
   case $mode in
-    server) command="sudo k3s kubectl" ;;
+    server) command="sudo /usr/local/bin/k3s kubectl" ;;
     local) command="$tools/kubectl --kubeconfig $kubeconfig" ;;
     context) command="kubectl --context $context" ;;
   esac
