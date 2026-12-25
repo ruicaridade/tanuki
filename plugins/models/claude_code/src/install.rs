@@ -90,8 +90,9 @@ pub async fn install(home: &Path) -> Result<PathBuf, InstallError> {
 
 async fn put(package: &Package, folder: &Path, installed: &Path) -> Result<(), InstallError> {
     fs::create_dir_all(folder).await?;
-    clear(folder, installed).await?;
-    if fs::try_exists(installed).await? {
+    let is_installed = fs::try_exists(installed.join(PROGRAM)).await?;
+    clear(folder, is_installed.then_some(installed)).await?;
+    if is_installed {
         return Ok(());
     }
 
@@ -106,10 +107,10 @@ async fn put(package: &Package, folder: &Path, installed: &Path) -> Result<(), I
     Ok(())
 }
 
-async fn clear(folder: &Path, kept: &Path) -> io::Result<()> {
+async fn clear(folder: &Path, kept: Option<&Path>) -> io::Result<()> {
     let mut entries = fs::read_dir(folder).await?;
     while let Some(entry) = entries.next_entry().await? {
-        if entry.path() != kept {
+        if Some(entry.path().as_path()) != kept {
             fs::remove_dir_all(entry.path()).await?;
         }
     }
