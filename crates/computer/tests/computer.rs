@@ -28,7 +28,9 @@ impl Computer {
     async fn with_disk(blocked: Option<&TcpListener>, disk_bytes: u64) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let home = folder.path().join("home");
+        let temporary = folder.path().join("tmp");
         std::fs::create_dir(&home).unwrap();
+        std::fs::create_dir(&temporary).unwrap();
         let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
         let own = generate_simple_self_signed(["localhost".to_owned()]).unwrap();
         let blocked = blocked.map(|listener| listener.local_addr().unwrap().to_string());
@@ -39,6 +41,7 @@ impl Computer {
             .env("TANUKI_COMPUTER_KEY", own.signing_key.serialize_pem())
             .env("TANUKI_COMPUTER_BLOCKED", blocked.unwrap_or_default())
             .env("TANUKI_COMPUTER_HOME", &home)
+            .env("TMPDIR", &temporary)
             .env("TANUKI_COMPUTER_DISK_BYTES", disk_bytes.to_string())
             .env("TANUKI_COMPUTER_RUN", folder.path().join("run"))
             .env("TANUKI_COMPUTER_PORT", port.to_string())
@@ -193,7 +196,11 @@ async fn commands_cannot_read_the_program_that_runs_them() {
     let read =
         computer.request(Method::GET, "files?path=/proc/self/environ&limit=100000").send().await.unwrap();
 
+    let call = json!({"turn": Uuid::new_v4(), "arguments": {"path": "/proc/self/environ"}});
+    let shown = computer.request(Method::POST, "tools/read").json(&call).send().await.unwrap();
+
     assert!(!own.contains("TANUKI_COMPUTER"));
+    assert!(!shown.text().await.unwrap().contains(TOKEN));
     assert!(all.is_empty());
     assert_ne!(read.status(), StatusCode::OK);
 }
@@ -212,6 +219,52 @@ async fn files_and_file_tools_share_the_home_folder() {
     let shown = computer.request(Method::POST, "tools/read").json(&call).send().await.unwrap();
     assert!(shown.text().await.unwrap().contains("one"));
     assert_eq!(std::fs::read(computer.folder.path().join("home/notes/a.txt")).unwrap(), b"one\n");
+}
+
+#[tokio::test]
+async fn files_outside_the_bots_folders_stay_closed() {
+    let computer = Computer::start(None).await;
+    let folder = computer.folder.path().display();
+    let secret = computer.folder.path().join("secret");
+    std::fs::write(&secret, "secret").unwrap();
+    let script = "ln -s ../secret link; ln -s .. up; ln -s /proc/self/environ own; mkfifo pipe; \
+                  mkdir real; ln -s real inside; echo one > real/a.txt; echo two > \"$TMPDIR/b.txt\"";
+    computer.shell(script).await;
+
+    let get = async |path: &str| {
+        let reply = computer.request(Method::GET, "files").query(&[("path", path), ("limit", "1000")]);
+        let reply = reply.send().await.unwrap();
+        (reply.status(), reply.text().await.unwrap())
+    };
+    let put = async |path: &str| {
+        let reply = computer.request(Method::PUT, "files").query(&[("path", path)]).body("changed");
+        reply.send().await.unwrap().status()
+    };
+
+    let refused = StatusCode::UNPROCESSABLE_ENTITY;
+    let above = format!("{folder}/home/../secret");
+    for path in ["../secret", &format!("{folder}/secret"), &above, "link", "up/secret", "own", "pipe"] {
+        assert_eq!(get(path).await.0, refused, "{path}");
+    }
+    for path in ["../secret", &format!("{folder}/secret"), &above, "up/secret", "up/new"] {
+        assert_eq!(put(path).await, refused, "{path}");
+    }
+    assert_eq!(std::fs::read(&secret).unwrap(), b"secret");
+    assert!(!computer.folder.path().join("new").exists());
+
+    assert_eq!(get("inside/a.txt").await.1, "one\n");
+    assert_eq!(get(&format!("{folder}/home/real/a.txt")).await.1, "one\n");
+    assert_eq!(get(&format!("{folder}/tmp/b.txt")).await.1, "two\n");
+    assert_eq!(put(&format!("{folder}/tmp/new/c.txt")).await, StatusCode::NO_CONTENT);
+    assert_eq!(get("missing").await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_command_cannot_swap_its_log_for_another_file() {
+    let computer = Computer::start(None).await;
+    let script = r#"echo out; log=$(echo ../run/logs/*.log); rm "$log"; mkfifo "$log"; echo more"#;
+
+    assert_eq!(computer.shell(script).await.1, "out\nmore\n");
 }
 
 #[tokio::test]

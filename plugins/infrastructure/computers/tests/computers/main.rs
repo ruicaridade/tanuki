@@ -1,5 +1,6 @@
 mod local_host;
 
+use std::os::unix::fs::symlink;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -201,7 +202,7 @@ async fn background_work_keeps_a_computer_when_another_bot_waits() {
 }
 
 fn run_kill(process: u32) {
-    let killed = std::process::Command::new("kill").args(["-9", &format!("-{process}")]).status();
+    let killed = std::process::Command::new("kill").args(["-KILL", "--", &format!("-{process}")]).status();
     assert!(killed.unwrap().success());
 }
 
@@ -350,7 +351,24 @@ async fn a_turn_reads_and_writes_files_on_a_computer_that_sleeps() {
     files.write("reports/summary.txt", Bytes::from_static(b"done")).await.unwrap();
     assert_eq!(files.read("reports/summary.txt", 100).await.unwrap(), "done");
     assert!(files.read("reports/summary.txt", 2).await.is_err());
-    assert!(files.read("../../etc/passwd", 10_000).await.is_err());
+
+    let home = office.host.home(&office.host.running().await[0]).await;
+    let outside = tempfile::tempdir().unwrap();
+    let secret = outside.path().join("secret");
+    std::fs::write(&secret, "secret").unwrap();
+    symlink(&secret, home.join("link")).unwrap();
+    symlink(outside.path(), home.join("folder")).unwrap();
+    let above = format!("../{}/secret", outside.path().file_name().unwrap().display());
+    assert_eq!(std::fs::read(home.join(&above)).unwrap(), b"secret");
+
+    for path in [above.as_str(), secret.to_str().unwrap(), "link", "folder/secret", "/proc/self/environ"] {
+        assert!(files.read(path, 10_000).await.is_err(), "{path} was read");
+    }
+    for path in [above.as_str(), secret.to_str().unwrap(), "folder/secret", "folder/new"] {
+        assert!(files.write(path, Bytes::from_static(b"changed")).await.is_err(), "{path} was written");
+    }
+    assert_eq!(std::fs::read(&secret).unwrap(), b"secret");
+    assert!(!outside.path().join("new").exists());
 
     office.close().await;
 }

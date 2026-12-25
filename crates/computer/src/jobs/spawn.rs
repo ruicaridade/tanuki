@@ -1,5 +1,5 @@
 use std::env;
-use std::fs::OpenOptions;
+use std::fs::File;
 use std::io;
 use std::path::Path;
 use std::process::Stdio;
@@ -18,13 +18,12 @@ use crate::error::{ComputerError, Result};
 use crate::processes::JOB_VARIABLE;
 use crate::settings::PRIVATE_VARIABLES;
 
-pub fn spawn(id: Uuid, start: &JobStart, home: &Path, run: &Path, log: Option<&Path>) -> Result<Child> {
+pub fn spawn(id: Uuid, start: &JobStart, home: &Path, run: &Path, log: Option<&File>) -> Result<Child> {
     let mut command = command(id, start, home, run)?;
 
     match log {
         Some(log) => {
-            let log = OpenOptions::new().create(true).append(true).open(log)?;
-            command.stdout(log.try_clone()?).stderr(log).stdin(Stdio::null());
+            command.stdout(log.try_clone()?).stderr(log.try_clone()?).stdin(Stdio::null());
         }
         None => {
             command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());

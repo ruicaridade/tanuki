@@ -18,6 +18,8 @@ The [chart](../../../charts/tanuki/README.md#computers) enables what the plugin 
 
 Programs don't survive sleep, and neither does `/tmp`. Files in the home folder do.
 
+Tools in Core that take or write a file, such as `send_message` with an attachment, reach only the home folder and `/tmp`. A link that leads elsewhere is refused, and so is a link with an absolute target.
+
 A bot's owner can restart or reset its computer on the bot's Computer tab. Both stop whatever runs there. A reset also deletes the disk. Admins see every computer, its isolation and its disk on the Computers page.
 
 ## Settings

@@ -12,6 +12,7 @@ use tanuki::axum::middleware::{Next, from_fn_with_state};
 use tanuki::axum::response::Response;
 use tanuki::prelude::*;
 use tanuki_computer::disk::Disk;
+use tanuki_computer::files::Files;
 use tanuki_computer::jobs::Jobs;
 use tanuki_computer::network::Guard;
 use tanuki_computer::routes::{Computer, router};
@@ -122,6 +123,7 @@ impl Host for LocalHost {
             guard: Guard::open(true),
             jobs: jobs.clone(),
             disk,
+            files: Files::open(&home, &run).unwrap(),
             tools: FileTools::new(home),
             skills: Skills(run.join("skills")),
         });

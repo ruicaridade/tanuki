@@ -57,6 +57,8 @@ base64 = "0.22"
 bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
+cap-std = "4"
+cap-tempfile = "4"
 clap = { version = "4", features = ["derive"] }
 croner = "4"
 csv = "1"

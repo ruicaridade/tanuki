@@ -6,6 +6,7 @@ use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use reqwest::Client;
 use tanuki_computer::disk::Disk;
+use tanuki_computer::files::Files;
 use tanuki_computer::jobs::Jobs;
 use tanuki_computer::network::Guard;
 use tanuki_computer::relay::listen as listen_for_tools;
@@ -42,6 +43,7 @@ impl FakeComputer {
             guard: Guard::open(true),
             jobs: jobs.clone(),
             disk,
+            files: Files::open(&home, &run).unwrap(),
             tools: FileTools::new(home),
             skills: Skills(run.join("skills")),
         };

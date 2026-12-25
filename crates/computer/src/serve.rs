@@ -1,3 +1,4 @@
+use std::env;
 use std::fs;
 use std::io;
 use std::net::{Ipv6Addr, SocketAddr};
@@ -8,6 +9,7 @@ use rustls::crypto::aws_lc_rs;
 use tokio::signal::unix::{SignalKind, signal};
 
 use crate::disk::Disk;
+use crate::files::Files;
 use crate::jobs::Jobs;
 use crate::network::Guard;
 use crate::processes::hide;
@@ -31,6 +33,7 @@ pub async fn run() -> io::Result<()> {
         guard: Guard::open(settings.allow_open_network),
         jobs: jobs.clone(),
         disk,
+        files: Files::open(&settings.home, &env::temp_dir())?,
         tools: FileTools::new(settings.home),
         skills: Skills(settings.run.join("skills")),
     });

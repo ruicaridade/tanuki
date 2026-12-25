@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use crate::disk::Disk;
 use crate::error::{ComputerError, Result};
-use crate::files;
+use crate::files::Files;
 use crate::jobs::Jobs;
 use crate::network::Guard;
 use crate::skills::Skills;
@@ -32,6 +32,7 @@ pub struct Computer {
     pub guard: Guard,
     pub jobs: Arc<Jobs>,
     pub disk: Arc<Disk>,
+    pub files: Files,
     pub tools: FileTools,
     pub skills: Skills,
 }
@@ -143,7 +144,7 @@ async fn call_tool(
 async fn read_file(State(computer): Here, Query(wanted): Query<FileRead>) -> Result<Bytes> {
     computer.jobs.touch();
     let limit = wanted.limit.min(LARGEST_FILE);
-    files::read(computer.jobs.home.clone(), FileRead { limit, ..wanted }).await
+    computer.files.read(FileRead { limit, ..wanted }).await
 }
 
 async fn write_file(
@@ -152,7 +153,7 @@ async fn write_file(
     content: Bytes,
 ) -> Result<StatusCode> {
     computer.jobs.touch();
-    files::write(computer.jobs.home.clone(), target, content).await?;
+    computer.files.write(target, content).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -1,6 +1,6 @@
-use std::fs;
-use std::io::{self, ErrorKind};
-use std::os::unix::fs::FileExt;
+use std::fs::{self, File, OpenOptions};
+use std::io;
+use std::os::unix::fs::{FileExt, OpenOptionsExt};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitStatus;
@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
+use rustix::fs::OFlags;
 use rustix::process::{Pid, Resource, Rlimit, Signal, prlimit};
 use tanuki_protocol::{
     DiskUse, JobKind, JobRead, JobStart, JobState, JobStatus, JobStream, JobWrite, LARGEST_READ,
@@ -50,7 +51,7 @@ pub struct Job {
 }
 
 enum Output {
-    Log(PathBuf),
+    Log { path: PathBuf, file: File },
     Buffer(Buffer),
 }
 
@@ -66,11 +67,18 @@ impl Job {
             JobKind::Command | JobKind::Background | JobKind::Upkeep => {
                 let logs = run.join("logs");
                 fs::create_dir_all(&logs)?;
-                Output::Log(logs.join(format!("{id}.log")))
+                let path = logs.join(format!("{id}.log"));
+                let file = OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .read(true)
+                    .custom_flags(OFlags::NOFOLLOW.bits().cast_signed())
+                    .open(&path)?;
+                Output::Log { path, file }
             }
         };
         let log = match &output {
-            Output::Log(path) => Some(path.as_path()),
+            Output::Log { file, .. } => Some(file),
             Output::Buffer(_) => None,
         };
 
@@ -125,7 +133,7 @@ impl Job {
 
     pub fn log_size(&self) -> u64 {
         match &self.output {
-            Output::Log(path) => fs::metadata(path).map_or(0, |details| details.len()),
+            Output::Log { file, .. } => file.metadata().map_or(0, |details| details.len()),
             Output::Buffer(_) => 0,
         }
     }
@@ -137,11 +145,11 @@ impl Job {
             state: self.state.borrow().clone(),
             process: self.process,
             size: match &self.output {
-                Output::Log(_) => self.log_size(),
+                Output::Log { .. } => self.log_size(),
                 Output::Buffer(buffer) => buffer.end(),
             },
             log: match &self.output {
-                Output::Log(path) => Some(path.to_string_lossy().into_owned()),
+                Output::Log { path, .. } => Some(path.to_string_lossy().into_owned()),
                 Output::Buffer(_) => None,
             },
             errors: String::from_utf8_lossy(&errors).into_owned(),
@@ -183,7 +191,7 @@ impl Job {
         let content = match (wanted.stream, &self.output) {
             (JobStream::Tools, _) => self.tools.calls.read(wanted.from, limit)?,
             (JobStream::Output, Output::Buffer(buffer)) => buffer.read(wanted.from, limit)?,
-            (JobStream::Output, Output::Log(path)) => read_log(path, wanted.from, limit)?,
+            (JobStream::Output, Output::Log { file, .. }) => read_log(file, wanted.from, limit)?,
         };
 
         self.ask();
@@ -237,7 +245,7 @@ impl Job {
             match (wanted.stream, &self.output) {
                 (JobStream::Tools, _) => self.tools.calls.wait_beyond(wanted.from).await,
                 (JobStream::Output, Output::Buffer(buffer)) => buffer.wait_beyond(wanted.from).await,
-                (JobStream::Output, Output::Log(_)) => {
+                (JobStream::Output, Output::Log { .. }) => {
                     while self.log_size() <= wanted.from {
                         sleep(LOG_CHECK).await;
                     }
@@ -313,11 +321,7 @@ fn unseen(content: &Bytes, at: u64, written: u64) -> Result<&[u8]> {
     Ok(&content[seen..])
 }
 
-fn read_log(path: &Path, from: u64, limit: usize) -> Result<Bytes> {
-    let log = match fs::File::open(path) {
-        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(Bytes::new()),
-        opened => opened?,
-    };
+fn read_log(log: &File, from: u64, limit: usize) -> Result<Bytes> {
     let left = log.metadata()?.len().saturating_sub(from);
 
     let mut content = vec![0; usize::try_from(left).unwrap_or(limit).min(limit)];

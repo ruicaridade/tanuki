@@ -1,11 +1,13 @@
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, Permissions};
+use std::io::{self, Write};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Component, Path, PathBuf};
 
 use base64::prelude::{BASE64_STANDARD, Engine};
 
 use crate::error::{ComputerError, Result};
-use crate::files::{blocking, replace};
+use crate::files::blocking;
 
 const SCRIPT: &[u8] = b"#!";
 
@@ -32,7 +34,7 @@ impl Skills {
                 let path = nested(name).ok_or_else(|| refused(name))?;
                 let content = BASE64_STANDARD.decode(encoded).map_err(|_| refused(name))?;
                 let mode = if content.starts_with(SCRIPT) { 0o755 } else { 0o644 };
-                replace(&partial.path().join(path), &content, mode)?;
+                create(&partial.path().join(path), &content, mode)?;
             }
 
             match fs::rename(partial.path(), &folder) {
@@ -48,6 +50,14 @@ impl Skills {
 
         if valid { Ok(self.0.join(digest)) } else { Err(refused(digest)) }
     }
+}
+
+fn create(path: &Path, content: &[u8], mode: u32) -> io::Result<()> {
+    fs::create_dir_all(path.parent().ok_or(io::ErrorKind::InvalidInput)?)?;
+
+    let mut file = fs::File::create_new(path)?;
+    file.write_all(content)?;
+    file.set_permissions(Permissions::from_mode(mode))
 }
 
 fn nested(name: &str) -> Option<&Path> {
