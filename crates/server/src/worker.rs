@@ -6,6 +6,8 @@ use tanuki_bedrock as _;
 use tanuki_claude_code as _;
 #[cfg(feature = "codex")]
 use tanuki_codex as _;
+#[cfg(feature = "openai-compatible")]
+use tanuki_openai_compatible as _;
 
 #[tokio::main]
 async fn main() -> ExitCode {

@@ -33,22 +33,22 @@ enum CompactionError {
 pub struct Compactor<'a> {
     pub model: &'a ChatModel,
     pub ledger: &'a Ledger,
+    pub instructions: &'a str,
+    pub tools: &'a str,
 }
 
 impl Compactor<'_> {
-    pub async fn compact(&self, turn: &mut Turn, instructions: &str, tools: &str) -> Result<(), AgentError> {
+    pub async fn compact(&self, turn: &mut Turn) -> Result<(), AgentError> {
         let Some(spec) = self.model.spec() else {
             return Ok(());
         };
-        let window = u64::from(spec.input_limit().unwrap_or(UNKNOWN_CONTEXT_WINDOW));
+        let window = window(&spec);
         let conversation = conversation(turn);
-        let tokens = request_tokens((Some(instructions), Some(tools)), conversation.messages(), None);
-        if tokens <= window * FULL_PERCENT / 100 {
+        if self.tokens(&conversation) <= window * FULL_PERCENT / 100 {
             return Ok(());
         }
 
-        let kept = KEPT_TOKENS.min(window / 4);
-        let Some(work) = prepare_compaction(&conversation, kept, false) else {
+        let Some(work) = prepare_compaction(&conversation, kept(window), false) else {
             return Ok(());
         };
 
@@ -60,6 +60,36 @@ impl Compactor<'_> {
                 Ok(())
             }
         }
+    }
+
+    pub async fn shorten(&self, turn: &mut Turn) -> Result<bool, AgentError> {
+        let Some(mut spec) = self.model.spec() else {
+            return Ok(false);
+        };
+        let conversation = conversation(turn);
+        let window = window(&spec).min(self.tokens(&conversation) * FULL_PERCENT / 100);
+        spec.context_window = u32::try_from(window).ok();
+
+        let Some(work) = prepare_compaction(&conversation, kept(window), true) else {
+            return Ok(false);
+        };
+
+        match self.summarize(&work, &spec).await {
+            Ok(summary) => {
+                turn.summarize(work.replaces.len(), summary)?;
+                Ok(true)
+            }
+            Err(CompactionError::Agent(error)) => Err(error),
+            Err(CompactionError::Model(error)) if !error.is_permanent() => Err(error.into()),
+            Err(error) => {
+                warn!(%error, "the conversation couldn't be compacted");
+                Ok(false)
+            }
+        }
+    }
+
+    fn tokens(&self, conversation: &Conversation) -> u64 {
+        request_tokens((Some(self.instructions), Some(self.tools)), conversation.messages(), None)
     }
 
     async fn summarize(
@@ -96,6 +126,14 @@ impl Compactor<'_> {
 
         Ok(summary_text(&reply, label)?)
     }
+}
+
+fn window(spec: &ModelSpec) -> u64 {
+    u64::from(spec.input_limit().unwrap_or(UNKNOWN_CONTEXT_WINDOW))
+}
+
+fn kept(window: u64) -> u64 {
+    KEPT_TOKENS.min(window / 4)
 }
 
 fn conversation(turn: &Turn) -> Conversation {

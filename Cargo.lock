@@ -4830,6 +4830,7 @@ dependencies = [
  "hyper-util",
  "js-sys",
  "log",
+ "mime_guess",
  "percent-encoding",
  "pin-project-lite",
  "quinn",
@@ -4966,6 +4967,7 @@ dependencies = [
  "http",
  "mime",
  "thiserror",
+ "tokio",
  "url",
 ]
 
@@ -4981,6 +4983,21 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror",
+]
+
+[[package]]
+name = "rig-reqwest"
+version = "0.47.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "696257bfd164df114a08bb023be5702a40afbd84d7bf22acfd9901e53855f503"
+dependencies = [
+ "bytes",
+ "futures",
+ "http",
+ "reqwest",
+ "rig-http",
+ "thiserror",
+ "url",
 ]
 
 [[package]]
@@ -6865,6 +6882,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-openai-compatible"
+version = "0.1.0"
+dependencies = [
+ "envy",
+ "reqwest",
+ "rig-reqwest",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "tanuki-provider",
+ "thiserror",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "tanuki-outcomes"
 version = "0.1.0"
 dependencies = [
@@ -7010,6 +7043,7 @@ dependencies = [
  "tanuki-maintenance",
  "tanuki-memory",
  "tanuki-oidc",
+ "tanuki-openai-compatible",
  "tanuki-outcomes",
  "tanuki-remote",
  "tanuki-schedules",

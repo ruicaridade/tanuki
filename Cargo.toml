@@ -40,6 +40,7 @@ tanuki-macros = { path = "crates/macros" }
 tanuki-maintenance = { path = "plugins/automation/maintenance" }
 tanuki-memory = { path = "plugins/capabilities/memory" }
 tanuki-oidc = { path = "plugins/identity/oidc" }
+tanuki-openai-compatible = { path = "plugins/models/openai_compatible" }
 tanuki-outcomes = { path = "plugins/automation/outcomes" }
 tanuki-protocol = { path = "crates/protocol" }
 tanuki-provider = { path = "crates/provider" }
@@ -115,6 +116,7 @@ rig-agent = { version = "0.47", default-features = false }
 rig-bedrock = "0.47"
 rig-core = { version = "0.47", default-features = false }
 rig-memory = "0.47"
+rig-reqwest = { version = "0.47", default-features = false }
 rig-rmcp = "0.47"
 rig-tools = "0.47"
 rmcp = { version = "3.9", default-features = false }

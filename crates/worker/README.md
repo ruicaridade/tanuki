@@ -26,7 +26,7 @@ Every turn runs on one agent loop, built on [Rig](https://github.com/0xPlaygroun
 | `TANUKI_WORKER_TURNS` | `1` | How many turns run at once |
 | `RUST_LOG` | `info` | Log levels |
 
-A provider reads its own settings. The bundled ones are [Bedrock](../../plugins/models/bedrock/README.md), [Claude Code](../../plugins/models/claude_code/README.md) and [Codex](../../plugins/models/codex/README.md).
+A provider reads its own settings. The bundled ones are [Bedrock](../../plugins/models/bedrock/README.md), [Claude Code](../../plugins/models/claude_code/README.md), [Codex](../../plugins/models/codex/README.md) and [OpenAI-compatible services](../../plugins/models/openai_compatible/README.md), such as OpenRouter and Ollama.
 
 On SIGTERM the worker finishes its current turn, claims nothing more and exits. On Ctrl-C it interrupts the turn. Core offers an interrupted turn to another worker.
 
@@ -47,7 +47,7 @@ An entry of `TANUKI_WORKER_MODELS` is a model ID, or a description that people a
 ]
 ```
 
-Set `deprecated` on a model that only existing bots should keep. An ID that the provider describes keeps that description. Leave the variable out to offer everything the provider lists.
+Set `deprecated` on a model that only existing bots should keep. An ID that the provider describes keeps that description. Leave the variable out to offer everything the provider lists. A worker offers at most 500 models.
 
 Core remembers what a pool offered, so its models stay listed while its workers are offline. The last worker to connect decides the list of its pool, so workers that share a token must offer the same models. Give others a pool of their own.
 
@@ -112,7 +112,7 @@ A provider can read an older format itself through `open_session` and `open_chec
 
 The worker sends Core a checkpoint before each model request and after each response that calls tools. Another worker can then continue the turn. On resume, it repeats an unfinished call to a Core tool with the same call ID, so Core can return the result it already has. Any other unfinished tool is reported to the model as interrupted. See [recovery](../../plugins/harnesses/remote/README.md#recovery) for Core's side. Core rejects a tool call without a checkpoint or a call ID.
 
-A conversation that fills 70% of the model's context window is summarized, and its latest messages are kept as they are.
+A conversation that fills 70% of the model's context window is summarized, and its latest messages are kept as they are. The same happens when the provider refuses a request as too long. If it still doesn't fit, the person is asked to start a new conversation or choose another model.
 
 ## Prices
 

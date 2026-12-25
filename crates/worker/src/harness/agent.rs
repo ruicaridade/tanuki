@@ -1,10 +1,11 @@
 use std::sync::Arc;
 
 use rig_agent::run::{AgentRunStep, PendingToolCall, ToolAnswer};
-use rig_core::completion::CompletionRequest;
+use rig_core::completion::{CompletionRequest, CompletionResponse};
 use rig_core::message::{AssistantContent, turn_delivered_no_answer};
 use rig_core::tool::{ToolOutput, ToolResult};
-use tanuki_provider::ChatModel;
+use tanuki_provider::{ChatModel, ModelError};
+use tracing::warn;
 
 use super::compaction::Compactor;
 use super::error::AgentError;
@@ -17,6 +18,8 @@ const INTERRUPTED: &str = "The worker was interrupted before this call finished,
                            repeated. It may have run partly or completely, including any tools it called \
                            itself. Check what already happened before you repeat any of it.";
 const NUDGE: &str = "Your last message was empty. Answer now, or call a tool.";
+const TOO_LONG: &str = "This conversation is too long for the model, even after summarizing it. Start a new \
+                        conversation, or choose a model with a larger context window";
 
 pub struct Agent {
     pub model: ChatModel,
@@ -71,12 +74,23 @@ impl Agent {
     }
 
     async fn ask(&self, turn: &mut Turn) -> Result<Vec<AssistantContent>, AgentError> {
-        let compactor = Compactor { model: &self.model, ledger: &self.ledger };
-        compactor.compact(turn, &self.instructions, self.toolbox.schema()).await?;
+        let compactor = Compactor {
+            model: &self.model,
+            ledger: &self.ledger,
+            instructions: &self.instructions,
+            tools: self.toolbox.schema(),
+        };
+        compactor.compact(turn).await?;
         self.checkpoint(turn).await?;
 
         self.ledger.request().await?;
-        let reply = self.model.ask(self.request(turn)?).await?;
+        let reply = match self.model.ask(self.request(turn)?).await {
+            Err(error) if error.is_overflow() => {
+                warn!(%error, "the conversation is too long for the model, so it's compacted");
+                self.ask_shortened(turn, &compactor).await?
+            }
+            reply => reply?,
+        };
         self.ledger.record(&reply).await?;
         turn.respond(&reply)?;
 
@@ -85,6 +99,23 @@ impl Agent {
         }
 
         Ok(reply.choice)
+    }
+
+    async fn ask_shortened(
+        &self,
+        turn: &mut Turn,
+        compactor: &Compactor<'_>,
+    ) -> Result<CompletionResponse, AgentError> {
+        if !compactor.shorten(turn).await? {
+            return Err(ModelError::Refused(TOO_LONG.to_owned()).into());
+        }
+        self.checkpoint(turn).await?;
+
+        self.ledger.request().await?;
+        match self.model.ask(self.request(turn)?).await {
+            Err(error) if error.is_overflow() => Err(ModelError::Refused(TOO_LONG.to_owned()).into()),
+            reply => Ok(reply?),
+        }
     }
 
     fn request(&self, turn: &Turn) -> Result<CompletionRequest, AgentError> {

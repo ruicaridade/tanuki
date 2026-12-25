@@ -400,6 +400,61 @@ workers:
 
 The worker's `name` labels the Kubernetes deployment. Set `runtimeName` to match the runtime's name in Core. For example, this worker accepts turns for `research:my-model-id`. When omitted, the worker uses the name of its provider.
 
+### A hosted service
+
+[OpenAI-compatible services](../../plugins/models/openai_compatible/README.md), such as OpenRouter, take an address and a key from an existing Secret:
+
+```yaml
+workers:
+  - name: openrouter
+    provider: openai_compatible
+    runtimeName: openrouter
+    secretName: openrouter-worker
+    models: ["example/large-model", "example/small-model"]
+    env:
+      - name: TANUKI_OPENAI_COMPATIBLE_BASE_URL
+        value: https://openrouter.ai/api/v1
+      - name: TANUKI_OPENAI_COMPATIBLE_API_KEY
+        valueFrom:
+          secretKeyRef:
+            name: openrouter
+            key: api-key
+```
+
+### A model server in the cluster
+
+A server such as Ollama usually speaks plain HTTP. Allow that explicitly, and only on a network you trust:
+
+```yaml
+workers:
+  - name: ollama
+    provider: openai_compatible
+    runtimeName: ollama
+    secretName: ollama-worker
+    env:
+      - name: TANUKI_OPENAI_COMPATIBLE_BASE_URL
+        value: http://ollama.models.svc.cluster.local:11434/v1
+      - name: TANUKI_OPENAI_COMPATIBLE_ALLOW_HTTP
+        value: "true"
+      - name: TANUKI_OPENAI_COMPATIBLE_CONTEXT_WINDOW
+        value: "32768"
+```
+
+A worker with a `url` has a network policy that closes private addresses, so also open the server to it:
+
+```yaml
+networkPolicy:
+  workerEgress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: models
+      ports:
+        - port: 11434
+```
+
+### Workers with a disk
+
 A provider that [keeps a login for each bot](../../crates/worker/README.md#providers-with-accounts) needs a disk. `storage` creates a volume, mounts it at `mountPath` and limits the worker to one replica. `helm uninstall` keeps the volume:
 
 ```yaml
@@ -416,6 +471,8 @@ workers:
 ```
 
 `storage.storageClassName` picks a class and `storage.existingClaim` a volume of your own. Anyone who can read the volume can use the accounts on it.
+
+### Running workers
 
 Set `command` for an image whose worker isn't called `tanuki-worker`. For a worker with a `url`, `nodeSelector`, `tolerations` and `affinity` choose its nodes. The values of the same name at the top level apply to Core only.
 
