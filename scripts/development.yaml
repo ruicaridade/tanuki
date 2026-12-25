@@ -91,7 +91,7 @@ extraManifests:
           - id: tanuki
             name: Tanuki
             public: true
-            redirectURIs: ["http://localhost:7434/"]
+            redirectURIs: ["http://localhost:7434/plugins/dashboard/"]
   - apiVersion: v1
     kind: Service
     metadata:

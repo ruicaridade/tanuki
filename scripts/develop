@@ -65,7 +65,7 @@ helm upgrade --install tanuki charts/tanuki \
 
 cat << EOF
 
-Tanuki runs on http://localhost:7434
+Tanuki runs on http://localhost:7434/plugins/dashboard/
 Sign in as admin@example.com with the password "password".
 Use the cluster with: export KUBECONFIG=$KUBECONFIG
 Delete it with: k3d cluster delete $cluster
