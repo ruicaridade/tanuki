@@ -7,10 +7,10 @@ Each plugin is a crate in `plugins/<category>/<name>`. Enable the ones you want 
 | `harnesses` | [Worker pools](harnesses/remote/README.md) |
 | `interfaces` | [Activity](interfaces/activity/README.md), [Agent access](interfaces/agent_access/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
 | `automation` | [Maintenance](automation/maintenance/README.md), [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
-| `capabilities` | [Browser](capabilities/browser/README.md), [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
+| `capabilities` | [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
 | `integrations` | [Datadog](integrations/datadog/README.md), [GitHub](integrations/github/README.md), [Google Drive](integrations/google_drive/README.md), [iMessage](integrations/imessage/README.md), [Linear](integrations/linear/README.md), [Sentry](integrations/sentry/README.md), [Slack](integrations/slack/README.md), [Telegram](integrations/telegram/README.md) |
 | `identity` | [Cloudflare Access](identity/cloudflare_access/README.md), [OpenID Connect](identity/oidc/README.md) |
-| `infrastructure` | [Archive](infrastructure/archive/README.md), [Code Interpreter](infrastructure/code_interpreter/README.md) |
+| `infrastructure` | [Archive](infrastructure/archive/README.md) |
 
 ## A plugin in one file
 
@@ -315,7 +315,7 @@ The plugin that asks checks `registry.handled(WorkflowReviewRequested::NAME)` wh
 
 ## Using the workspace
 
-The workspace belongs to the worker. A tool marked `requires_workspace` calls `context.files()?.read(path, limit)` and `.write(path, data)`, which use `tanuki::bytes::Bytes`. The content counts against Core's transfer budget until you drop it. Core asks the worker that holds the turn. The worker keeps every path inside the bot's workspace. A failure is a `WorkspaceError`. Bots without a file or shell tool have no workspace, and Core omits these tools for them. When only some calls of a tool need the workspace, leave the mark out: `context.files()` returns an error that says so.
+A bot's files are on [its computer](infrastructure/computers/README.md). A tool marked `requires_workspace` calls `context.files()?.read(path, limit)` and `.write(path, data)`, which use `tanuki::bytes::Bytes`. Paths are relative to the bot's home folder. The first call wakes the computer, which can take a while. Keep the bytes no longer than you need them, because they are held in Core's memory. A failure is a `WorkspaceError`. Bots without a file or shell tool have no computer, and neither has a deployment without a plugin that takes the role `Computers`. Core omits these tools for them. When only some calls of a tool need the workspace, leave the mark out: `context.files()` returns an error that says so.
 
 To put files in place before the model starts, set `PluginTurn::prepare` to a function that receives the workspace. It can return instructions, such as which files could not be saved. When a turn resumes, `prepare` runs again and keeps files that already exist. The [Slack plugin](integrations/slack) saves message attachments this way.
 
@@ -389,4 +389,4 @@ Prefer the official MCP tool when the upstream identity, scope and result fit. U
 | [Google Drive](https://developers.google.com/workspace/guides/mcp-server-tools) | File operations overlap. Check service-account support and shared drive scope before switching. | Drive restrictions, watches, change events and document processing. |
 | [AWS](https://docs.aws.amazon.com/agent-toolkit/latest/userguide/mcp-server.html) | An IAM-authenticated server could provide API operations. The existing plugin only assumes roles. | Role selection and credential lifetime. Remote shells receive no STS credentials from Core. |
 
-The browser plugin manages a browser session. Automation, memory and skills operate on Tanuki state. None of these plugins supplies an upstream MCP server.
+Automation, memory and skills operate on Tanuki state. None of these plugins supplies an upstream MCP server.

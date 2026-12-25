@@ -8,19 +8,21 @@ use chrono::{DateTime, TimeDelta, Utc};
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
 use tanuki::protocol::{Assignment, Registration};
+use tanuki::transfers::TransferBudget;
 use tokio::sync::{oneshot, watch};
 use tokio::time::timeout;
 
-use crate::budget::TransferBudget;
 use crate::credential::Credential;
 use crate::errors::{DispatchError, WorkerError};
-use crate::files::POLL_TIMEOUT;
 use crate::lease::{Access, Claim, Holder, Lease, Leased, Line, Requirements};
 use crate::receipts::FinalReceipts;
 use crate::schema::{WorkerDetail, WorkerState};
 use crate::settings::{RuntimePool, RuntimeSettings};
 
+pub const EVENT_LIMIT: usize = 32 * 1024 * 1024;
 pub const SILENCE_LIMIT: Duration = Duration::from_secs(45);
+const EVENT_BYTES: usize = 2 * EVENT_LIMIT;
+const POLL_TIMEOUT: Duration = Duration::from_secs(15);
 const FORGET_AFTER: TimeDelta = TimeDelta::hours(1);
 
 struct Worker {
@@ -39,8 +41,7 @@ struct Board {
 pub struct Dispatcher {
     pub settings: RuntimeSettings,
     pub finals: FinalReceipts,
-    pub budget: TransferBudget,
-    pub events: TransferBudget,
+    pub bodies: TransferBudget,
     board: Mutex<Board>,
     changed: watch::Sender<()>,
 }
@@ -52,23 +53,22 @@ pub struct Offer<'a> {
 }
 
 impl Dispatcher {
-    pub fn new(settings: RuntimeSettings, budget: TransferBudget) -> Self {
+    pub fn new(settings: RuntimeSettings) -> Self {
         Self {
             settings,
             finals: FinalReceipts::default(),
-            budget,
-            events: TransferBudget::for_events(),
+            bodies: TransferBudget::new(EVENT_BYTES),
             board: Mutex::default(),
             changed: watch::Sender::new(()),
         }
     }
 
     pub fn offer(&self, execution: Uuid, requirements: Requirements) -> Result<Offer<'_>> {
-        if !self.settings.pools.iter().any(|pool| requirements.met_by(&pool.models, &pool.placement)) {
+        if !self.settings.pools.iter().any(|pool| pool.models.contains(&requirements.model)) {
             return Err(DispatchError::Refused("No compatible worker pool").into());
         }
 
-        let (lease, leased) = Lease::open(requirements, self.budget.clone());
+        let (lease, leased) = Lease::open(requirements);
 
         self.change(|board| match board.leases.entry(execution) {
             Entry::Vacant(place) => {
@@ -110,7 +110,6 @@ impl Dispatcher {
             .map(|(identifier, worker)| WorkerDetail {
                 worker: *identifier,
                 models: worker.registration.models.clone(),
-                placement: worker.registration.placement,
                 seen: worker.seen,
                 online: (now - worker.seen).to_std().unwrap_or_default() < SILENCE_LIMIT,
                 execution: board.execution_of(*identifier),
@@ -169,7 +168,6 @@ impl Dispatcher {
 
         if registration.runtime != self.settings.name()
             || registration.harness != self.settings.harness
-            || registration.placement != pool.placement
             || !registration.models.iter().all(|model| pool.models.contains(model))
         {
             return Err(WorkerError::Refused.into());
@@ -244,24 +242,23 @@ impl Board {
             WorkerState::Ready => {}
         }
 
-        let Registration { models, placement, .. } = &worker.registration;
+        let models = &worker.registration.models;
         let working = |lease: &&Lease| matches!(lease.holder, Holder::Worker(_));
         let busy: Vec<_> =
             self.leases.values().filter(working).map(|lease| lease.requirements.person).collect();
         let suited = self
             .leases
             .values_mut()
-            .filter(|lease| {
-                matches!(lease.holder, Holder::Awaited(_)) && lease.requirements.met_by(models, placement)
-            })
+            .filter(|lease| matches!(lease.holder, Holder::Awaited { announced: true, .. }))
+            .filter(|lease| models.contains(&lease.requirements.model))
             .min_by_key(|lease| busy.iter().filter(|person| **person == lease.requirements.person).count());
         let Some(lease) = suited else {
             return Ok(None);
         };
         let (assign, assignment) = oneshot::channel();
 
-        if let Holder::Awaited(claimed) = mem::replace(&mut lease.holder, Holder::Worker(identifier)) {
-            let _ = claimed.send(Claim { worker: identifier, placement: *placement, assign });
+        if let Holder::Awaited { claim, .. } = mem::replace(&mut lease.holder, Holder::Worker(identifier)) {
+            let _ = claim.send(Claim { worker: identifier, assign });
         }
 
         Ok(Some(assignment))
@@ -269,15 +266,30 @@ impl Board {
 }
 
 impl Offer<'_> {
-    pub async fn claimed(&mut self) -> Result<Claim> {
-        let claimed = tokio::select! {
+    pub fn announce(&self) {
+        self.dispatcher.change(|board| {
+            board.leases.entry(self.execution).and_modify(Lease::announce);
+        });
+    }
+
+    pub async fn unless_revoked<T>(&self, work: impl Future<Output = T>) -> Result<T> {
+        tokio::select! {
             biased;
-            () = self.lease.revoked.cancelled() => {
-                return Err(DispatchError::Refused("Assignment revoked").into());
+            () = self.lease.revoked.cancelled() => Err(DispatchError::Refused("Assignment revoked").into()),
+            done = work => Ok(done),
+        }
+    }
+
+    pub async fn claimed(&mut self) -> Result<Claim> {
+        let revoked = self.lease.revoked.clone();
+
+        tokio::select! {
+            biased;
+            () = revoked.cancelled() => Err(DispatchError::Refused("Assignment revoked").into()),
+            claimed = &mut self.lease.claimed => {
+                Ok(claimed.map_err(|_| DispatchError::Interrupted("Worker stopped responding"))?)
             }
-            claimed = &mut self.lease.claimed => claimed,
-        };
-        Ok(claimed.map_err(|_| DispatchError::Interrupted("Worker stopped responding"))?)
+        }
     }
 
     pub fn saw(&self, worker: Uuid) {
@@ -301,7 +313,7 @@ impl Drop for Offer<'_> {
 #[cfg(test)]
 mod tests {
     use secrecy::SecretString;
-    use tanuki::protocol::{HarnessKind, IsolationPolicy, Placement, VERSION};
+    use tanuki::protocol::{HarnessKind, VERSION};
 
     use super::*;
 
@@ -309,16 +321,11 @@ mod tests {
 
     fn dispatcher() -> Dispatcher {
         let pool = RuntimePool::new(TOKEN, ["model"]);
-        Dispatcher::new(RuntimeSettings::new(HarnessKind::Rig, pool), TransferBudget::default())
+        Dispatcher::new(RuntimeSettings::new(HarnessKind::Rig, pool))
     }
 
     fn requirements() -> Requirements {
-        Requirements {
-            model: "model".to_owned(),
-            policies: [IsolationPolicy::default(); 2],
-            timeout: Duration::from_secs(60),
-            person: None,
-        }
+        Requirements { model: "model".to_owned(), person: None, computer: None }
     }
 
     fn credential(token: &SecretString) -> Credential {
@@ -327,7 +334,6 @@ mod tests {
 
     fn register(dispatcher: &Dispatcher) -> Uuid {
         let registration = Registration {
-            placement: Placement::default(),
             version: VERSION,
             worker: Uuid::now_v7(),
             runtime: "bedrock".to_owned(),
@@ -345,7 +351,10 @@ mod tests {
         let [busy, patient] = [Uuid::now_v7(), Uuid::now_v7()];
         let executions = [busy, busy, patient].map(|person| (Uuid::now_v7(), person));
         let _offers = executions.map(|(execution, person)| {
-            dispatcher.offer(execution, Requirements { person: Some(person), ..requirements() }).unwrap()
+            let wanted = Requirements { person: Some(person), ..requirements() };
+            let offer = dispatcher.offer(execution, wanted).unwrap();
+            offer.announce();
+            offer
         });
 
         for execution in [0, 2, 1].map(|index| executions[index].0) {
@@ -371,6 +380,7 @@ mod tests {
     async fn a_second_offer_leaves_the_worker_its_lease() {
         let (dispatcher, execution) = (dispatcher(), Uuid::now_v7());
         let mut offer = dispatcher.offer(execution, requirements()).unwrap();
+        offer.announce();
         let worker = register(&dispatcher);
         let _assignment = dispatcher.match_turn(worker).await.unwrap();
         assert_eq!(offer.claimed().await.unwrap().worker, worker);
@@ -382,21 +392,5 @@ mod tests {
 
         drop(offer);
         assert!(dispatcher.offer(execution, requirements()).is_ok());
-    }
-
-    #[tokio::test]
-    async fn a_received_file_is_no_larger_than_core_asked_for() {
-        use tanuki::services::WorkspaceFiles;
-
-        let (dispatcher, execution) = (dispatcher(), Uuid::now_v7());
-        let offer = dispatcher.offer(execution, requirements()).unwrap();
-        let files = offer.lease.files.clone();
-        let reading = tokio::spawn(async move { files.read("note.txt", 10).await });
-        let request = offer.lease.files.next_request(None).await.unwrap();
-
-        assert_eq!(offer.lease.files.size_limit(request.identifier).unwrap(), 10);
-
-        offer.lease.files.receive(request.identifier, "hello".into());
-        assert_eq!(reading.await.unwrap().unwrap(), "hello");
     }
 }

@@ -24,8 +24,8 @@ async fn main() -> ExitCode {
 
 async fn serve() -> tanuki_worker::Result<()> {
     let settings = WorkerSettings::from_environment()?;
-    let environment = select(&settings).await?;
-    let worker = RuntimeWorker::new(settings, environment)?;
+    let harness = select(&settings).await?;
+    let worker = RuntimeWorker::new(settings, harness)?;
 
     let shutdown = Shutdown::default();
     tokio::spawn(watch(shutdown.clone()));

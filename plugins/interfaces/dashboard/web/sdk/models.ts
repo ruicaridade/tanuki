@@ -13,10 +13,8 @@ export type Avatar = {
   extra: string | null
 }
 export type Isolation = {
-  harness?: 'isolated' | 'any'
-  workspace?: 'isolated' | 'any'
+  computer?: 'any' | 'sandbox' | 'vm'
   network?: 'offline' | 'any'
-  filesystem?: 'ephemeral' | 'any'
   timeout_seconds?: number | null
 }
 export type Bot = {

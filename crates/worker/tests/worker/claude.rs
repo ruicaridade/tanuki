@@ -1,6 +1,4 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
 
 use base64::prelude::{BASE64_STANDARD, Engine};
 use serde_json::{Value, json};
@@ -17,9 +15,6 @@ const FAKE: &str = r#"
 here=$(dirname "$0")
 printf '%s\n' "$@" > "$here/arguments"
 env > "$here/environment"
-for argument in "$@"; do
-  case $argument in --mcp-config=*) cp -p "${argument#--mcp-config=}" "$here/connections"; echo "$argument" > "$here/connections-path";; esac
-done
 read -r initialize; printf '%s' "$initialize" > "$here/initialize"
 echo '{"type":"control_response","response":{"subtype":"success","request_id":"initialize","response":{}}}'
 read -r question; printf '%s' "$question" > "$here/question"
@@ -48,10 +43,12 @@ impl Run {
         let program = script(folder.path(), "claude", &format!("{FAKE}{ending}"));
         let core = FakeCore::start().await;
         core.steer(&["And tomorrow?"]);
+        core.computer.keep_session(".claude/projects/-home-bot/s1.jsonl");
         let mut job = assignment("claude", &["read", "shell"]);
+        job.computer = true;
         change(&mut job);
 
-        let claude = Claude::new(folder.path().join("workspaces")).with_executable(program);
+        let claude = Claude::with_program(program.to_str().unwrap());
         let result = claude.run(&core.channel(job)).await;
         Self { core, folder, result }
     }
@@ -91,6 +88,10 @@ async fn a_turn_runs_steers_and_reports_usage() {
     assert!(context.ends_with("\n[\"And tomorrow?\"]"));
     assert_eq!(run.json("question")["message"]["content"], "What's the weather?");
     assert_eq!(run.json("initialize")["request"]["skills"], json!(["tanuki:forecasts"]));
+
+    let bundle = fs::read_dir(run.core.computer.skills()).unwrap().next().unwrap().unwrap().path();
+    assert!(bundle.join("skills/forecasts/SKILL.md").is_file());
+    assert!(bundle.join(".claude-plugin/plugin.json").is_file());
 }
 
 #[tokio::test]
@@ -111,14 +112,11 @@ async fn claude_gets_only_what_the_bot_may_use() {
     }
     assert!(!arguments.contains(LEASE) && !arguments.contains(TOOLS_TOKEN));
 
-    let server = &run.json("connections")["mcpServers"]["tanuki"];
-    assert_eq!(server["headers"]["Authorization"], format!("Bearer {TOOLS_TOKEN}"));
-    assert!(!run.file("connections").contains(LEASE));
-    let permissions = fs::metadata(run.folder.path().join("connections")).unwrap().permissions();
-    assert_eq!(permissions.mode() & 0o777, 0o600);
-    let written = run.file("connections-path");
-    assert!(!Path::new(written.trim().trim_start_matches("--mcp-config=")).exists());
-    assert!(!run.file("environment").contains("TANUKI_"));
+    let servers = arguments.lines().find_map(|line| line.strip_prefix("--mcp-config=")).unwrap();
+    let servers: Value = serde_json::from_str(servers).unwrap();
+    assert_eq!(servers["mcpServers"]["tanuki"], json!({"command": "tanuki-computer", "args": ["tools"]}));
+    let environment = run.file("environment");
+    assert!(!environment.contains(LEASE) && !environment.contains(TOOLS_TOKEN));
 }
 
 #[tokio::test]
@@ -130,7 +128,7 @@ async fn an_isolated_turn_has_no_tools_and_is_not_steered() {
     .await;
 
     assert!(!run.file("arguments").contains("--allowedTools"));
-    assert!(!Path::new(&run.folder.path().join("connections")).exists());
+    assert!(!run.file("arguments").contains("--mcp-config"));
     assert_eq!(run.json("initialize")["request"]["hooks"], json!({}));
 }
 
@@ -139,4 +137,33 @@ async fn a_failed_turn_says_why() {
     let run = Run::start(FAILURE, |_| {}).await;
 
     assert_eq!(run.result.unwrap_err().to_string(), "Claude's turn failed (error_during_execution)");
+}
+
+#[tokio::test]
+async fn a_lost_session_starts_over_and_says_so() {
+    let run = Run::start(SUCCESS, |job| job.state = "s0".into()).await;
+
+    let arguments = run.file("arguments");
+    assert!(run.result.is_ok());
+    assert!(!arguments.contains("--resume") && arguments.contains("Your earlier session"));
+}
+
+#[tokio::test]
+async fn an_agent_reaches_core_tools_without_a_token() {
+    const CALLING: &str = r#"
+python3 - "$TANUKI_TOOLS_SOCKET" > "$here/forecast" <<'PYTHON'
+import json, socket, sys
+line = socket.socket(socket.AF_UNIX)
+line.connect(sys.argv[1])
+call = {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "forecast", "arguments": {"city": "Porto"}}}
+line.sendall((json.dumps(call) + "\n").encode())
+print(line.makefile().readline())
+PYTHON
+"#;
+    let run = Run::start(&format!("{CALLING}{SUCCESS}"), |_| {}).await;
+
+    assert!(run.result.is_ok());
+    let answer = run.json("forecast");
+    assert_eq!((&answer["id"], &answer["result"]["structuredContent"]["rain"]), (&json!(7), &json!(0.5)));
+    assert_eq!(run.core.records().calls[0].arguments, json!({"city": "Porto"}));
 }

@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use axum::Router;
 use serde_json::Value;
-use tanuki_protocol::{Assignment, BotThinking, Placement, VERSION};
+use tanuki_protocol::{Assignment, BotThinking, VERSION};
 use tokio::net::TcpListener;
 use uuid::Uuid;
 
@@ -26,7 +26,6 @@ pub async fn listen(router: Router) -> String {
 pub fn assignment(runtime: &str, tools: &[&str]) -> Assignment {
     Assignment {
         skills: BTreeMap::new(),
-        placement: Placement::default(),
         version: VERSION,
         runtime: runtime.to_owned(),
         execution: Uuid::now_v7(),
@@ -42,8 +41,8 @@ pub fn assignment(runtime: &str, tools: &[&str]) -> Assignment {
         builtin_tools: tools.iter().map(|tool| (*tool).to_owned()).collect::<BTreeSet<_>>(),
         isolated: false,
         live: false,
-        workspace: false,
         sends_messages: false,
+        computer: false,
         output_schema: None,
         timeout: 20.0,
         request_limit: NonZeroU32::new(10).unwrap(),

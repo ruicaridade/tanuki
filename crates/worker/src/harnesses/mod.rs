@@ -5,29 +5,19 @@ pub mod native;
 pub mod rig;
 
 use async_trait::async_trait;
-use tanuki_protocol::{HarnessKind, HarnessResult, Placement, WorkspaceKind};
+use tanuki_protocol::{HarnessKind, HarnessResult};
 
 use crate::channel::Channel;
-use crate::error::{Result, WorkerError};
+use crate::error::Result;
 
 #[async_trait]
 pub trait Harness: Send + Sync {
     fn kind(&self) -> HarnessKind;
 
-    fn supports(&self, placement: Placement) -> bool {
-        placement.workspace == WorkspaceKind::Local
-    }
-
     async fn run(&self, channel: &Channel) -> Result<HarnessResult>;
 }
 
-pub trait PortableHarness: Harness {}
-
 pub async fn run_monitored(harness: &dyn Harness, channel: &Channel) -> Result<HarnessResult> {
-    if !harness.supports(channel.assignment().placement) {
-        return Err(WorkerError::Mismatch("harness's workspace"));
-    }
-
     tokio::select! {
         result = harness.run(channel) => result,
         error = channel.beat() => Err(error.into()),

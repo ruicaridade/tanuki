@@ -1,5 +1,4 @@
 use serde_json::{Value, json};
-use tokio::process::Command;
 
 use crate::harnesses::claude::PROGRAM;
 use crate::harnesses::claude::messages::{
@@ -24,8 +23,8 @@ pub struct Session {
 }
 
 impl Session {
-    pub async fn start(command: Command, skills: &[String], steerable: bool) -> Result<Self, NativeError> {
-        let mut session = Self { process: JsonLines::start(PROGRAM, command)? };
+    pub async fn start(process: JsonLines, skills: &[String], steerable: bool) -> Result<Self, NativeError> {
+        let mut session = Self { process };
         session.initialize(skills, steerable).await?;
 
         let farewell = control_request(INTERRUPT, json!({"subtype": INTERRUPT}));

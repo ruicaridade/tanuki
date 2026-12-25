@@ -14,9 +14,9 @@ pub enum WorkerError {
     #[error("the worker's state doesn't allow this")]
     #[failure(status = CONFLICT, name = "WorkerConflictError")]
     Conflict,
-    #[error("Core isn't waiting for this file")]
-    #[failure(status = NOT_FOUND, name = "TransferNotFoundError")]
-    TransferNotFound,
+    #[error("this turn has no computer, or the worker may not use it this way")]
+    #[failure(status = NOT_FOUND, name = "ComputerNotOfferedError")]
+    NoComputer,
     #[error("the message is out of order or differs from the one already received")]
     #[failure(status = CONFLICT, name = "MessageConflictError")]
     MessageConflict,
@@ -39,4 +39,7 @@ pub enum DispatchError {
     #[error("no worker claimed the turn in time")]
     #[failure(name = "TimeoutError")]
     Unclaimed,
+    #[error("the bot's computer wasn't ready in time")]
+    #[failure(name = "TimeoutError")]
+    Unprepared,
 }

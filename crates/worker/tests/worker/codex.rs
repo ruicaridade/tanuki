@@ -1,9 +1,8 @@
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
 use serde_json::Value;
-use tanuki_protocol::{Assignment, HarnessResult};
+use tanuki_protocol::{Assignment, COMPUTER_HOME, HarnessResult};
 use tanuki_worker::Result;
 use tanuki_worker::harnesses::Harness;
 use tanuki_worker::harnesses::codex::Codex;
@@ -56,15 +55,16 @@ impl Run {
     async fn prepare(turn: &str) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let program = script(folder.path(), "codex", &format!("{turn}{FAKE}"));
-        let codex = Codex::new(folder.path().join("workspaces"))
-            .with_executable(program)
-            .with_account(folder.path().join("account"));
+        let codex = Codex::with_program(program.to_str().unwrap());
+        let core = FakeCore::start().await;
+        core.computer.keep_session(".codex/sessions/2026/12/rollout-t1.jsonl");
 
-        Self { core: FakeCore::start().await, folder, codex }
+        Self { core, folder, codex }
     }
 
     async fn run(&self, change: impl FnOnce(&mut Assignment)) -> Result<HarnessResult> {
         let mut job = assignment("codex", &["read", "edit"]);
+        job.computer = true;
         change(&mut job);
         self.codex.run(&self.core.channel(job)).await
     }
@@ -99,41 +99,16 @@ async fn a_turn_runs_steers_and_reports_usage() {
     assert_eq!(run.core.usage().len(), 1);
 
     let thread = run.request("thread/start").unwrap();
-    assert_eq!(thread["sandbox"], "workspace-write");
+    assert_eq!(thread["sandbox"], "danger-full-access");
     assert_eq!(thread["config"]["features.shell_tool"], false);
     assert_eq!(thread["config"]["features.apps"], false);
     assert_eq!(thread["config"]["features.plugins"], false);
-    assert_eq!(
-        thread["config"]["mcp_servers.tanuki"]["http_headers"]["Authorization"],
-        format!("Bearer {TOOLS_TOKEN}")
-    );
+    assert_eq!(thread["config"]["mcp_servers.tanuki"]["command"], "tanuki-computer");
+    assert_eq!(thread["config"]["projects"][COMPUTER_HOME]["trust_level"], "untrusted");
     assert_eq!(run.request("turn/steer").unwrap()["input"][0]["text"], "And tomorrow?");
     assert!(run.received().iter().any(|message| message["error"]["message"] == "Request denied"));
     let environment = fs::read_to_string(run.folder.path().join("environment")).unwrap();
-    assert!(!environment.contains("TANUKI_"));
-}
-
-#[tokio::test]
-async fn codex_reads_the_login_but_no_other_settings() {
-    let run = Run::prepare(WORKING).await;
-    let account = run.folder.path().join("account");
-    fs::create_dir(&account).unwrap();
-    fs::write(account.join("auth.json"), "login").unwrap();
-    fs::write(account.join("config.toml"), "model = 'other'").unwrap();
-    run.core.steer(&["And tomorrow?"]);
-
-    run.run(|_| {}).await.unwrap();
-
-    let home = run.folder.path().join("workspaces/codex");
-    let environment = fs::read_to_string(run.folder.path().join("environment")).unwrap();
-    assert!(environment.lines().any(|line| line == format!("CODEX_HOME={}", home.display())));
-    assert_eq!(fs::read_to_string(home.join("auth.json")).unwrap(), "login");
-    assert!(home.join("sessions").is_dir() && !home.join("config.toml").exists());
-    assert_eq!(fs::metadata(&home).unwrap().permissions().mode() & 0o777, 0o700);
-
-    let thread = run.request("thread/start").unwrap();
-    let folder = thread["cwd"].as_str().unwrap();
-    assert_eq!(thread["config"]["projects"][folder]["trust_level"], "untrusted");
+    assert!(!environment.contains(TOOLS_TOKEN));
 }
 
 #[tokio::test]
@@ -151,7 +126,7 @@ async fn a_saved_thread_is_resumed() {
 async fn an_abandoned_turn_is_interrupted() {
     let run = Run::prepare(SILENT).await;
 
-    assert!(timeout(Duration::from_millis(500), run.run(|_| {})).await.is_err());
+    assert!(timeout(Duration::from_millis(1500), run.run(|_| {})).await.is_err());
 
     let interrupted = async {
         while run.request("turn/interrupt").is_none() {
@@ -159,4 +134,11 @@ async fn an_abandoned_turn_is_interrupted() {
         }
     };
     timeout(Duration::from_secs(5), interrupted).await.unwrap();
+
+    let stopped = async {
+        while run.core.computer.jobs.census().attended > 0 {
+            sleep(Duration::from_millis(10)).await;
+        }
+    };
+    timeout(Duration::from_secs(10), stopped).await.unwrap();
 }

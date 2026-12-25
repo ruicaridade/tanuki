@@ -1,18 +1,7 @@
 {{- range $worker := .Values.workers }}
 {{- $name := required "worker name is required" $worker.name }}
-{{- $harness := required "worker harness is required" $worker.harness }}
-{{- if not (has $harness (list "pydantic-ai" "claude" "codex")) }}
-{{- fail "worker harness must be pydantic-ai, claude or codex" }}
-{{- end }}
-{{- $placement := default dict $worker.placement }}
-{{- if and (ne $harness "pydantic-ai") (or (ne (default "local" $placement.environment) "local") (ne (default "local" $placement.workspace) "local") $placement.offline) }}
-{{- fail "native harnesses require a local environment and workspace" }}
-{{- end }}
-{{- $replicas := dig "replicas" 1 $worker }}
-{{- if and (ne $harness "pydantic-ai") (gt (int $replicas) 1) }}
-{{- fail "native harnesses require one worker per account and persistent session directory" }}
-{{- end }}
-{{- if not (hasPrefix "https://" (required "workers need a core URL" $worker.url)) }}
+{{- if $worker.url }}
+{{- if not (hasPrefix "https://" $worker.url) }}
 {{- fail "workers require an HTTPS core URL" }}
 {{- end }}
 ---
@@ -23,9 +12,7 @@ metadata:
   labels:
     {{- include "tanuki.commonLabels" $ | nindent 4 }}
 spec:
-  replicas: {{ $replicas }}
-  strategy:
-    type: {{ if eq $harness "pydantic-ai" }}RollingUpdate{{ else }}Recreate{{ end }}
+  replicas: {{ dig "replicas" 1 $worker }}
   selector:
     matchLabels:
       {{- include "tanuki.workerSelectorLabels" $ | nindent 6 }}
@@ -48,56 +35,10 @@ spec:
       {{- end }}
       containers:
         - name: worker
-          image: {{ required "worker image is required" $worker.image | quote }}
-          command: {{ $worker.command | default (list "tanuki-worker") | toJson }}
-          securityContext:
-            {{- toYaml $.Values.securityContext | nindent 12 }}
-          env:
-            - name: HOME
-              value: /home/worker
-            - name: TANUKI_WORKER_WORKSPACE_DIR
-              value: /home/worker/workspaces
-            - name: TANUKI_WORKER_URL
-              value: {{ $worker.url | quote }}
-            - name: TANUKI_WORKER_HARNESS
-              value: {{ $harness | quote }}
-            {{- if hasKey $worker "runtimeName" }}
-            {{- if not (regexMatch "^[a-z][a-z0-9_-]{0,62}$" $worker.runtimeName) }}
-            {{- fail "invalid worker runtimeName" }}
-            {{- end }}
-            - name: TANUKI_WORKER_NAME
-              value: {{ $worker.runtimeName | quote }}
-            {{- end }}
-            - name: TANUKI_WORKER_MODELS
-              value: {{ required "worker models are required" $worker.models | toJson | quote }}
-            - name: TANUKI_WORKER_PLACEMENT
-              value: {{ $placement | toJson | quote }}
-            - name: TANUKI_WORKER_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ required "worker token secret is required" $worker.secretName }}
-                  key: token
-            {{- with $worker.env }}
-            {{- toYaml . | nindent 12 }}
-            {{- end }}
-          resources: {{ $worker.resources | default $.Values.workerResources | toYaml | nindent 12 }}
-          volumeMounts:
-            - name: temporary
-              mountPath: /tmp
-            - name: home
-              mountPath: /home/worker
+          {{- include "tanuki.workerContainer" (dict "root" $ "worker" $worker) | nindent 10 }}
       volumes:
-        - name: temporary
+        - name: tmp
           emptyDir: {}
-        - name: home
-          {{- if $worker.claimName }}
-          persistentVolumeClaim:
-            claimName: {{ $worker.claimName }}
-          {{- else if eq $harness "pydantic-ai" }}
-          emptyDir: {}
-          {{- else }}
-          {{- fail "native harnesses require a dedicated claimName" }}
-          {{- end }}
       {{- with $worker.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -110,4 +51,5 @@ spec:
       affinity:
         {{- toYaml . | nindent 8 }}
       {{- end }}
+{{- end }}
 {{- end }}

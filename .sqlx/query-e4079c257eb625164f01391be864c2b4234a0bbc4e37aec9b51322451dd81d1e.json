@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE computers SET has_agents = true WHERE bot_id = $1 AND NOT has_agents",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e4079c257eb625164f01391be864c2b4234a0bbc4e37aec9b51322451dd81d1e"
+}

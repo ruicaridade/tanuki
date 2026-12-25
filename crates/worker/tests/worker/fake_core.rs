@@ -2,22 +2,21 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
+use crate::fake_computer::{FakeComputer, forward};
+use crate::fakes::{LEASE, TOKEN, TOOLS_TOKEN, listen};
 use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{get, post};
-use axum::{Json, Router};
+use axum::routing::{any, post};
+use axum::{Extension, Json, Router};
 use reqwest::Client;
 use serde_json::{Value, json};
 use tanuki_protocol::{
-    Assignment, CALL_ID_META, FileOutcome, FileRequest, HarnessResult, Progress, Receipt, Registration,
+    Assignment, CALL_ID_META, ComputerReadiness, HarnessResult, Progress, Receipt, Registration,
     RuntimeEvent, TurnUsage,
 };
 use tanuki_worker::channel::Channel;
-use uuid::Uuid;
-
-use crate::fakes::{LEASE, TOKEN, TOOLS_TOKEN, listen};
 
 const PHOTO: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
@@ -30,9 +29,8 @@ pub struct Records {
     pub events: Vec<Progress>,
     pub steering: VecDeque<Vec<String>>,
     pub calls: Vec<Call>,
-    pub requested_files: VecDeque<FileRequest>,
-    pub files: HashMap<Uuid, Vec<u8>>,
-    pub file_outcomes: Vec<FileOutcome>,
+    pub naps: VecDeque<ComputerReadiness>,
+    pub asleep: bool,
     pub refuses_calls: bool,
     pub loses_calls: bool,
     answered: HashMap<String, Value>,
@@ -48,23 +46,26 @@ pub struct Call {
 #[derive(Clone)]
 pub struct FakeCore {
     pub url: String,
+    pub computer: Arc<FakeComputer>,
     records: Arc<Mutex<Records>>,
 }
 
 impl FakeCore {
     pub async fn start() -> Self {
         let records = Arc::new(Mutex::new(Records::default()));
+        let computer = Arc::new(FakeComputer::start().await);
         let execution = Router::new()
             .route("/events", post(event))
-            .route("/files", post(next_file))
-            .route("/files/{identifier}", get(download).put(upload))
+            .route("/computer", post(wake))
+            .route("/computer/{*path}", any(use_computer))
             .route("/mcp", post(tools));
         let router = Router::new()
             .route("/plugins/{runtime}/claim", post(claim))
             .nest("/plugins/{runtime}/{execution}", execution)
+            .layer(Extension(computer.clone()))
             .with_state(records.clone());
 
-        Self { url: listen(router).await, records }
+        Self { computer, url: listen(router).await, records }
     }
 
     pub fn channel(&self, assignment: Assignment) -> Channel {
@@ -157,44 +158,34 @@ async fn event(State(records): Shared, headers: HeaderMap, Json(event): Json<Run
     Json(receipt).into_response()
 }
 
-async fn next_file(State(records): Shared, headers: HeaderMap, body: Bytes) -> Response {
+async fn wake(State(records): Shared, headers: HeaderMap) -> Response {
     if !authorized(&headers, LEASE) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
 
-    let request = {
-        let mut records = records.lock().unwrap();
-        if !body.is_empty() {
-            records.file_outcomes.push(serde_json::from_slice(&body).unwrap());
-        }
-        records.requested_files.pop_front()
-    };
-    match request {
-        Some(request) => Json(request).into_response(),
-        None => {
-            tokio::time::sleep(POLL).await;
-            StatusCode::NO_CONTENT.into_response()
-        }
-    }
+    let mut records = records.lock().unwrap();
+    let readiness = records.naps.pop_front().unwrap_or(ComputerReadiness::Ready);
+    records.asleep = readiness != ComputerReadiness::Ready;
+    Json(readiness).into_response()
 }
 
-async fn download(
+async fn use_computer(
     State(records): Shared,
-    Path((_, _, identifier)): Path<(String, String, Uuid)>,
-) -> Response {
-    match records.lock().unwrap().files.get(&identifier) {
-        Some(content) => content.clone().into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
-    }
-}
-
-async fn upload(
-    State(records): Shared,
-    Path((_, _, identifier)): Path<(String, String, Uuid)>,
+    Extension(computer): Extension<Arc<FakeComputer>>,
+    Path((_, _, path)): Path<(String, String, String)>,
+    method: Method,
+    uri: Uri,
+    headers: HeaderMap,
     body: Bytes,
-) -> StatusCode {
-    records.lock().unwrap().files.insert(identifier, body.to_vec());
-    StatusCode::NO_CONTENT
+) -> Response {
+    if !authorized(&headers, LEASE) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    if records.lock().unwrap().asleep {
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+
+    forward(&computer, method, &path, &uri, body).await
 }
 
 async fn tools(State(records): Shared, headers: HeaderMap, Json(message): Json<Value>) -> Response {

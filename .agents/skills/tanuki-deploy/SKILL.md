@@ -17,10 +17,12 @@ Identify the host, target revision and requested outcome. For a plan, describe h
 
 Identify what provides persistent storage, secrets, process supervision, migrations and traffic routing. `tanuki migrate` applies Core's migrations and every enabled plugin's. For a VM, check the service manager's restart behaviour. For a managed container, check scaling and replacement settings. For Kubernetes, compare `charts/tanuki/templates` with the target values.
 
+Bots run commands, and Claude Code and Codex, only on [computers](../../../charts/tanuki/README.md#computers) in Kubernetes. Check that the cluster enforces network policies, which RuntimeClasses it has and whether bots ask for more isolation than those give. Check where the storage class keeps its volumes, and that `awakeLimit` times the memory limit fits the nodes.
+
 Derive required external routes from enabled integrations and their callback or ingress handlers. Keep other routes private unless explicitly requested. For a host on the internet, work through the [checklist](../../../charts/tanuki/README.md#exposing-tanuki-to-the-internet).
 
 ## Upgrade and verify
 
 For upgrades, inspect new files in `crates/core/migrations` and in the `migrations` folder of each enabled plugin. Drain pending work before removing its queue or changing how in-flight writes are tracked. Stop the old Core replica before migrating. The startup probe fails only when a migration is missing, so before planning an image rollback, check that the previous release can work with the upgraded schema.
 
-For a live release, compare the running revision with the intended artifact. Run the probes defined in `crates/core/src/routers/health.rs` and interpret them using `crates/core/src/services/health.rs`. Report failures and unverified checks. Distinguish application health from any integration behaviour verified separately.
+For a live release, compare the running revision with the intended artifact. Run the probes defined in `crates/core/src/routers/health.rs` and interpret them using `crates/core/src/services/health.rs`. Have a bot run a command to prove that its computer starts, and look at the Computers page. Report failures and unverified checks. Distinguish application health from any integration behaviour verified separately.

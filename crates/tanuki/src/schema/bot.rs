@@ -26,10 +26,10 @@ const SOUL: &str = "Who the bot is, in the second person (You are ...): role, pe
 const MODEL: &str = "A model name from list_models";
 const TOOLS: &str = "Tool names from list_tools. Leave empty unless the bot needs them";
 const BUILTIN_TOOLS: &str = "Leave empty unless the bot needs them. \
-    shell: run commands in its workspace, to run code; \
-    read: read, list and search files in its workspace; \
-    write: create files and directories in its workspace; \
-    edit: edit files in its workspace; \
+    shell: run commands in its computer, to run code; \
+    read: read, list and search files in its computer; \
+    write: create files and directories in its computer; \
+    edit: edit files in its computer; \
     todo_write: keep a plan for long tasks; \
     subagent: hand a task to a copy of itself; \
     web_fetch: read web pages";

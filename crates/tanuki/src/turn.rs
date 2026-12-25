@@ -1,9 +1,10 @@
 use std::collections::HashMap;
 use std::num::NonZeroU32;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use axum::http::Method;
 use bytes::Bytes;
 use futures::future::BoxFuture;
 use rust_decimal::Decimal;
@@ -11,20 +12,25 @@ use secrecy::SecretString;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use tokio::time::{Instant, sleep};
+use url::form_urlencoded::Serializer;
 use uuid::Uuid;
 
 use crate::checkpoints::Journal;
 use crate::error::{Failure, Result};
 use crate::event::Occurrence;
 use crate::plugin::CatalogEntry;
-use crate::protocol::{HarnessMessage, TurnUsage};
+use crate::protocol::{ComputerReadiness, HarnessMessage, TurnUsage};
 use crate::schema::mcp::{McpRequest, McpResponse, McpResult};
 use crate::schema::permission::{ArgumentRule, EnforcedValue};
 use crate::schema::turn::OutputType;
 use crate::schema::{JsonObject, json_schema, parse};
-use crate::services::{WorkspaceError, WorkspaceFiles};
+use crate::services::{Computer, ComputerRequest, WorkspaceError, WorkspaceFiles};
 use crate::skills::SkillLibrary;
 use crate::tool::{ToolContext, Toolset};
+
+const WAKE_LIMIT: Duration = Duration::from_secs(90);
+const WAKE_PAUSE: Duration = Duration::from_secs(1);
 
 pub type Prepare =
     Arc<dyn for<'a> Fn(&'a dyn WorkspaceFiles) -> BoxFuture<'a, Result<Option<String>>> + Send + Sync>;
@@ -194,43 +200,83 @@ impl PluginTurn {
 }
 
 #[derive(Default)]
-pub struct TurnWorkspace {
-    files: Mutex<Option<Arc<dyn WorkspaceFiles>>>,
-}
+pub struct TurnWorkspace(OnceLock<Arc<dyn Computer>>);
 
-pub struct Attached<'a>(&'a TurnWorkspace);
+pub struct KeepingExisting<'a>(pub &'a TurnWorkspace);
 
 impl TurnWorkspace {
-    #[must_use]
-    pub fn attach(&self, files: Arc<dyn WorkspaceFiles>) -> Attached<'_> {
-        *self.slot() = Some(files);
-        Attached(self)
+    pub fn open(&self, computer: Arc<dyn Computer>) {
+        let _ = self.0.set(computer);
     }
 
-    fn slot(&self) -> MutexGuard<'_, Option<Arc<dyn WorkspaceFiles>>> {
-        self.files.lock().unwrap_or_else(PoisonError::into_inner)
+    async fn store(&self, path: &str, data: Bytes, keep: bool) -> Result {
+        let target = Serializer::for_suffix("files?".to_owned(), "files?".len())
+            .append_pair("path", path)
+            .append_pair("keep", if keep { "true" } else { "false" })
+            .finish();
+        let request = ComputerRequest { method: Method::PUT, path: target, body: data };
+        self.ask(path, request).await?;
+        Ok(())
     }
 
-    fn attached(&self, path: &str) -> Result<Arc<dyn WorkspaceFiles>> {
-        let reason = "no worker has opened it".to_owned();
-        Ok(self.slot().clone().ok_or_else(|| WorkspaceError::File { path: path.to_owned(), reason })?)
-    }
-}
+    async fn ask(&self, path: &str, request: ComputerRequest) -> Result<Bytes> {
+        let failed = |reason: String| WorkspaceError::File { path: path.to_owned(), reason };
+        let computer = self.0.get().ok_or_else(|| failed("no computer is open".to_owned()))?;
+        let deadline = Instant::now() + WAKE_LIMIT;
 
-impl Drop for Attached<'_> {
-    fn drop(&mut self) {
-        *self.0.slot() = None;
+        loop {
+            let problem = match computer.wake().await? {
+                ComputerReadiness::Ready => match computer.send(request.clone()).await {
+                    Err(error) if matches!(error.find(), Some(WorkspaceError::Asleep)) => {
+                        "the computer doesn't answer"
+                    }
+                    reply => {
+                        let reply = reply?;
+                        if reply.status.is_success() {
+                            return Ok(reply.body);
+                        }
+                        return Err(failed(String::from_utf8_lossy(&reply.body).into_owned()).into());
+                    }
+                },
+                ComputerReadiness::Refused { reason } => {
+                    return Err(WorkspaceError::Unavailable { reason }.into());
+                }
+                ComputerReadiness::Starting | ComputerReadiness::Waiting => "the computer is still starting",
+            };
+
+            if Instant::now() > deadline {
+                let reason = format!("{problem}; try again in a minute");
+                return Err(WorkspaceError::Unavailable { reason }.into());
+            }
+            sleep(WAKE_PAUSE).await;
+        }
     }
 }
 
 #[async_trait]
 impl WorkspaceFiles for TurnWorkspace {
     async fn read(&self, path: &str, limit: usize) -> Result<Bytes> {
-        self.attached(path)?.read(path, limit).await
+        let wanted = Serializer::for_suffix("files?".to_owned(), "files?".len())
+            .append_pair("path", path)
+            .append_pair("limit", &limit.to_string())
+            .finish();
+        let request = ComputerRequest { method: Method::GET, path: wanted, body: Bytes::new() };
+        self.ask(path, request).await
     }
 
     async fn write(&self, path: &str, data: Bytes) -> Result {
-        self.attached(path)?.write(path, data).await
+        self.store(path, data, false).await
+    }
+}
+
+#[async_trait]
+impl WorkspaceFiles for KeepingExisting<'_> {
+    async fn read(&self, path: &str, limit: usize) -> Result<Bytes> {
+        self.0.read(path, limit).await
+    }
+
+    async fn write(&self, path: &str, data: Bytes) -> Result {
+        self.0.store(path, data, true).await
     }
 }
 
@@ -283,6 +329,7 @@ impl UsageLedger {
 
 pub struct HarnessTurn {
     pub context: ToolContext,
+    pub computer: Option<Arc<dyn Computer>>,
     pub model: CatalogEntry,
     pub instructions: String,
     pub text: String,
@@ -317,6 +364,7 @@ impl HarnessTurn {
             isolated: self.isolated,
             live: self.live,
             sends_messages: self.sends_messages,
+            computer: self.computer.clone(),
             output: self.output.clone(),
             steer: self.steer.clone(),
             state,

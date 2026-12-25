@@ -11,14 +11,14 @@ use tanuki::error::Failure;
 use tanuki::event::On;
 use tanuki::events::{BotMessageRequested, MessageDestination};
 use tanuki::memory::PUBLIC_MEMORY_ACTOR;
-use tanuki::plugin::CatalogEntry;
-use tanuki::protocol::{HarnessMessage, HarnessResult, MessagePart, MessageRole, TurnUsage};
+use tanuki::plugin::{CatalogEntry, ComputerUse};
+use tanuki::protocol::{HarnessKind, HarnessMessage, HarnessResult, MessagePart, MessageRole, TurnUsage};
 use tanuki::schema::channel::address;
 use tanuki::schema::turn::{TurnInput, TurnReply};
 use tanuki::scope::{Dep, Service};
-use tanuki::services::ConnectionResolver;
+use tanuki::services::{Computer, ConnectionResolver};
 use tanuki::tool::ToolContext;
-use tanuki::turn::{HarnessTurn, Steer, UsageLedger};
+use tanuki::turn::{ControlStopped, HarnessTurn, Steer, UsageLedger};
 use uuid::Uuid;
 
 use crate::mcp::{ToolLimit, Toolbox, TurnToolServer};
@@ -38,6 +38,7 @@ use crate::turns::Addressed;
 const DELEGATE_TASKS: &str = "delegate_tasks";
 const OPEN_TEAM: &str = "open_team";
 const ASK_TEAMMATE: &str = "ask_teammate";
+const NO_COMPUTERS: &str = "I can't work because this deployment has no computers for bots";
 const HUMANIZER: &str = "humanizer";
 const UNSENT: &str = "unsent";
 const UNANSWERED: Reminder = Reminder {
@@ -116,7 +117,9 @@ impl BotTurnService {
         let model_id = request.input.model_id.as_ref().unwrap_or(&request.context.bot.model_id);
         let model = self.context.models.get(model_id)?.clone();
         let toolbox = self.tools.empty(request.context.clone());
+        let computer = self.open_computer(&request, &model)?;
         let turn = HarnessTurn {
+            computer,
             instructions: request.input.context.clone(),
             request_limit: ISOLATED_REQUESTS,
             isolated: true,
@@ -148,7 +151,9 @@ impl BotTurnService {
                 opened.instructions.extend(self.tasks.introduce_teammates(context).await?);
             }
 
+            let computer = self.open_computer(&request, &model)?;
             let turn = HarnessTurn {
+                computer,
                 instructions: self.instruct(&request, &opened.instructions, sends_messages)?,
                 steer: Some(turns::checkpointed(
                     steer,
@@ -245,6 +250,7 @@ impl BotTurnService {
 
         HarnessTurn {
             context: request.context.clone(),
+            computer: None,
             model,
             instructions: String::new(),
             text: request.input.text.clone(),
@@ -263,6 +269,35 @@ impl BotTurnService {
             prepare: Vec::new(),
             usage: UsageLedger::default(),
         }
+    }
+
+    fn open_computer(
+        &self,
+        request: &TurnRequest,
+        model: &CatalogEntry,
+    ) -> Result<Option<Arc<dyn Computer>>> {
+        let (runtime, context) = (model.runtime(), &request.context);
+        let login = runtime.worker_harness().and_then(HarnessKind::login);
+
+        if login.is_none() && context.workspace.is_none() {
+            return Ok(None);
+        }
+
+        let wanted = ComputerUse {
+            bot_id: context.bot.id,
+            turn_id: request.journal.request_id(),
+            policy: runtime.minimum().and(context.bot.config.isolation),
+            login,
+        };
+        let computers = self.context.registry.computers();
+        let shared = self.context.clone().into_inner();
+        let computer = computers.map(|computers| computers.open(&shared, wanted));
+        let computer = computer.ok_or_else(|| ControlStopped::new(NO_COMPUTERS))?;
+
+        if let Some(workspace) = &context.workspace {
+            workspace.open(computer.clone());
+        }
+        Ok(Some(computer))
     }
 
     fn instruct(&self, request: &TurnRequest, sections: &[String], replies: bool) -> Result<String> {

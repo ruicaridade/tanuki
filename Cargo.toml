@@ -20,10 +20,10 @@ tanuki = { path = "crates/tanuki" }
 tanuki-activity = { path = "plugins/interfaces/activity" }
 tanuki-agent-access = { path = "plugins/interfaces/agent_access" }
 tanuki-archive = { path = "plugins/infrastructure/archive" }
-tanuki-browser = { path = "plugins/capabilities/browser" }
 tanuki-chat = { path = "plugins/interfaces/chat" }
 tanuki-cloudflare-access = { path = "plugins/identity/cloudflare_access" }
-tanuki-code-interpreter = { path = "plugins/infrastructure/code_interpreter" }
+tanuki-computer = { path = "crates/computer" }
+tanuki-computers = { path = "plugins/infrastructure/computers" }
 tanuki-core = { path = "crates/core" }
 tanuki-dashboard = { path = "plugins/interfaces/dashboard" }
 tanuki-datadog = { path = "plugins/integrations/datadog" }
@@ -48,19 +48,17 @@ tanuki-workflows = { path = "plugins/automation/workflows" }
 
 async-trait = "0.1"
 aws-config = { version = "1", default-features = false, features = ["behavior-version-latest", "credentials-process", "default-https-client", "rt-tokio", "sso"] }
-aws-sdk-bedrockagentcore = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
-aws-sdk-bedrockagentcorecontrol = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-bedrockruntime = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
 aws-sdk-s3 = { version = "1", default-features = false, features = ["behavior-version-latest", "default-https-client", "rt-tokio"] }
-aws-sigv4 = "1"
-aws-smithy-eventstream = "0.61"
-aws-smithy-types = "1"
 axum = { version = "0.8", features = ["macros"] }
+axum-server = { version = "0.9", default-features = false, features = ["tls-rustls-no-provider"] }
 backon = "1"
 base64 = "0.22"
 bytes = "1"
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = "0.10"
+cap-std = "4"
+cap-tempfile = "4"
 clap = { version = "4", features = ["derive"] }
 croner = "4"
 csv = "1"
@@ -87,6 +85,8 @@ ip_network = "0.4"
 jiff = "0.2"
 jsonschema = { version = "0.63", default-features = false }
 jsonwebtoken = { version = "12", default-features = false, features = ["aws_lc_rs", "use_pem"] }
+k8s-openapi = { version = "0.29", features = ["earliest"] }
+kube = { version = "5", default-features = false, features = ["aws-lc-rs", "client", "rustls-tls"] }
 landlock = "0.4"
 memchr = "2"
 mime_guess = "2"
@@ -98,7 +98,6 @@ opentelemetry-otlp = "0.33"
 opentelemetry_sdk = { version = "0.33", features = ["rt-tokio"] }
 parse_link_header = "0.4"
 pdf_oxide = { version = "0.3", default-features = false }
-playwright-rs = { version = "0.22", default-features = false, features = ["aws-lc"] }
 quick-xml = "0.43"
 rand = "0.10"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
@@ -116,7 +115,7 @@ roxmltree = "0.21"
 rusqlite = { version = "0.39", features = ["bundled", "functions", "hooks", "limits"] }
 rust-embed = "8"
 rust_decimal = { version = "1", features = ["serde-with-str"] }
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["fs", "process"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 schemars = { version = "1.2", features = ["chrono04", "indexmap2", "uuid1", "rust_decimal1"] }
 secrecy = { version = "0.10", features = ["serde"] }
@@ -126,7 +125,6 @@ serde_norway = "0.9"
 serde_path_to_error = "0.1"
 serde_with = { version = "3", default-features = false, features = ["macros", "std"] }
 sha2 = "0.11"
-shlex = "2"
 slack-morphism = { version = "2", features = ["hyper-base"] }
 sqlx = { version = "0.9", default-features = false, features = ["chrono", "json", "macros", "migrate", "postgres", "runtime-tokio", "rust_decimal", "tls-rustls", "uuid"] }
 strum = { version = "0.28", features = ["derive"] }

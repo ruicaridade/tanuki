@@ -31,8 +31,8 @@ pub use integration::{ActiveConnection, ConnectedPlugin, Integration, Integratio
 pub use registry::PluginRegistry;
 pub use replies::{AnswersPeople, Replies, ReplyChannel};
 pub use roles::{
-    EventSource, IdentitySource, Ingress, Observer, Roles, RouterHost, Runtime, Sandbox, SkillProvider,
-    TurnSource,
+    ComputerUse, Computers, EventSource, IdentitySource, Ingress, Observer, Roles, RouterHost, Runtime,
+    Sandbox, SkillProvider, TurnSource,
 };
 pub use tanuki_macros::plugin;
 pub use workflow::{ActionInfo, WorkflowAction};

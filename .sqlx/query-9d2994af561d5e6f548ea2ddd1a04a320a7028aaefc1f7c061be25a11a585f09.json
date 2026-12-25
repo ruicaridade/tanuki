@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM computers_uses WHERE until < now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "9d2994af561d5e6f548ea2ddd1a04a320a7028aaefc1f7c061be25a11a585f09"
+}

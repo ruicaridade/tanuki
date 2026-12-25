@@ -153,7 +153,7 @@ impl TurnRunner {
             origin_plugin: request.turn.origin_plugin.clone(),
             connected: Arc::new(self.subscriptions.connected_plugins(&bot).await?),
             events: self.events.clone(),
-            workspace: (works_on_files(&bot) && !request.isolated)
+            workspace: (works_on_files(&self.context, &bot) && !request.isolated)
                 .then(|| Arc::new(TurnWorkspace::default())),
             operation_id: None,
             bot,
@@ -166,8 +166,9 @@ impl TurnRunner {
     }
 }
 
-pub fn works_on_files(bot: &Bot) -> bool {
-    bot.config.builtin_tools.iter().any(|tool| FILE_TOOLS.contains(&(*tool).into()))
+pub fn works_on_files(context: &Context, bot: &Bot) -> bool {
+    context.registry.computers().is_some()
+        && bot.config.builtin_tools.iter().any(|tool| FILE_TOOLS.contains(&(*tool).into()))
 }
 
 fn comes_from_outside(origin: &Occurrence) -> bool {

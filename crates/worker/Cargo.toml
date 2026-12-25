@@ -10,15 +10,12 @@ publish.workspace = true
 workspace = true
 
 [features]
-default = ["agentcore"]
+default = ["bedrock"]
 bedrock = [
     "dep:aws-config",
-    "dep:aws-sdk-bedrockagentcore",
     "dep:aws-sdk-bedrockruntime",
     "dep:genai-prices",
     "dep:htmd",
-    "dep:ignore",
-    "dep:regex",
     "dep:rig-agent",
     "dep:rig-bedrock",
     "dep:rig-core",
@@ -29,14 +26,11 @@ bedrock = [
     "dep:schemars",
     "dep:serde_norway",
 ]
-agentcore = ["bedrock", "dep:axum"]
 
 [dependencies]
 async-trait.workspace = true
 aws-config = { workspace = true, optional = true }
-aws-sdk-bedrockagentcore = { workspace = true, optional = true }
 aws-sdk-bedrockruntime = { workspace = true, optional = true }
-axum = { workspace = true, optional = true }
 base64.workspace = true
 bytes.workspace = true
 envy.workspace = true
@@ -44,8 +38,6 @@ futures.workspace = true
 genai-prices = { workspace = true, optional = true }
 hex.workspace = true
 htmd = { workspace = true, optional = true }
-ignore = { workspace = true, optional = true }
-regex = { workspace = true, optional = true }
 reqwest.workspace = true
 rig-agent = { workspace = true, optional = true }
 rig-bedrock = { workspace = true, optional = true }
@@ -62,7 +54,6 @@ serde_json.workspace = true
 serde_norway = { workspace = true, optional = true }
 sha2.workspace = true
 tanuki-protocol.workspace = true
-tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
@@ -71,11 +62,7 @@ tracing-subscriber.workspace = true
 url.workspace = true
 uuid.workspace = true
 
-[target.'cfg(target_os = "linux")'.dependencies]
-landlock.workspace = true
-rustix.workspace = true
-
 [dev-dependencies]
-aws-smithy-eventstream.workspace = true
-aws-smithy-types.workspace = true
 axum.workspace = true
+tanuki-computer.workspace = true
+tempfile.workspace = true

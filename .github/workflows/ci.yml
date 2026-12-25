@@ -14,7 +14,6 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  PLAYWRIGHT_SKIP_DRIVER_DOWNLOAD: 1
   SERVER: postgres://tanuki:tanuki@127.0.0.1:5432
 
 jobs:
@@ -91,7 +90,7 @@ jobs:
           base=$(cargo metadata --locked --no-deps --format-version 1 | jq --raw-output '.packages[] | select(.name == "tanuki") | .version')
           version="${base%.*}.$(git rev-list --first-parent --count "v$base..HEAD")"
           mkdir release
-          tar --create --gzip --file "release/tanuki-$version-linux-x86_64.tar.gz" --directory target/release tanuki tanuki-worker tanuki-acp
+          tar --create --gzip --file "release/tanuki-$version-linux-x86_64.tar.gz" --directory target/release tanuki tanuki-worker tanuki-computer tanuki-acp
           (cd release && sha256sum -- *.tar.gz > SHA256SUMS)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 

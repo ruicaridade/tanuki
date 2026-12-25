@@ -2,12 +2,15 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, JsonSchema, ToSchema,
+)]
 #[serde(rename_all = "snake_case")]
-pub enum Isolation {
+pub enum ComputerIsolation {
     #[default]
     Any,
-    Isolated,
+    Sandbox,
+    Vm,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
@@ -19,96 +22,22 @@ pub enum NetworkIsolation {
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum FilesystemIsolation {
-    #[default]
-    Any,
-    Ephemeral,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
 #[serde(deny_unknown_fields, default)]
 pub struct IsolationPolicy {
-    pub harness: Isolation,
-    pub workspace: Isolation,
+    pub computer: ComputerIsolation,
     pub network: NetworkIsolation,
-    pub filesystem: FilesystemIsolation,
     #[schemars(range(min = 1))]
     pub timeout_seconds: Option<u32>,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum EnvironmentKind {
-    #[default]
-    Local,
-    #[serde(rename = "agentcore")]
-    AgentCore,
-}
+impl IsolationPolicy {
+    pub fn and(self, other: Self) -> Self {
+        let offline = [self.network, other.network].contains(&NetworkIsolation::Offline);
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
-#[serde(rename_all = "snake_case")]
-pub enum WorkspaceKind {
-    #[default]
-    Local,
-    CodeInterpreter,
-}
-
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema, ToSchema)]
-#[serde(try_from = "RawPlacement")]
-pub struct Placement {
-    pub environment: EnvironmentKind,
-    pub workspace: WorkspaceKind,
-    pub offline: bool,
-}
-
-#[derive(Default, Deserialize, JsonSchema, ToSchema)]
-#[serde(deny_unknown_fields, default, rename = "Placement")]
-struct RawPlacement {
-    environment: EnvironmentKind,
-    workspace: WorkspaceKind,
-    offline: bool,
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("Offline commands require Code Interpreter")]
-pub struct OfflinePlacementError;
-
-impl TryFrom<RawPlacement> for Placement {
-    type Error = OfflinePlacementError;
-
-    fn try_from(raw: RawPlacement) -> Result<Self, Self::Error> {
-        if raw.offline && raw.workspace != WorkspaceKind::CodeInterpreter {
-            return Err(OfflinePlacementError);
+        Self {
+            computer: self.computer.max(other.computer),
+            network: if offline { NetworkIsolation::Offline } else { NetworkIsolation::Any },
+            timeout_seconds: self.timeout_seconds.into_iter().chain(other.timeout_seconds).min(),
         }
-
-        Ok(Self { environment: raw.environment, workspace: raw.workspace, offline: raw.offline })
     }
-}
-
-impl Placement {
-    pub fn satisfies(&self, policy: &IsolationPolicy) -> bool {
-        let sandboxed = self.workspace == WorkspaceKind::CodeInterpreter;
-
-        (policy.harness == Isolation::Any || self.environment == EnvironmentKind::AgentCore)
-            && (policy.workspace == Isolation::Any || sandboxed)
-            && (policy.network == NetworkIsolation::Any || self.offline)
-            && (policy.filesystem == FilesystemIsolation::Any || sandboxed)
-    }
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct WorkflowCommand {
-    pub command: Vec<String>,
-    pub timeout: u32,
-    pub offline: bool,
-}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub struct WorkflowOutput {
-    pub exit_code: i32,
-    pub stdout: String,
-    pub stderr: String,
 }

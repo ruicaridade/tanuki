@@ -1,18 +1,16 @@
 use std::sync::Arc;
-use std::time::Duration;
 
 use secrecy::SecretString;
 use tanuki::prelude::*;
-use tanuki::protocol::{Assignment, IsolationPolicy, Placement, Receipt, RuntimeEvent};
+use tanuki::protocol::{Assignment, Receipt, RuntimeEvent};
 use tanuki::schema::mcp::{McpRequest, McpResponse};
+use tanuki::services::Computer;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
-use crate::budget::TransferBudget;
 use crate::credential::{Credential, issue_token};
 use crate::errors::WorkerError;
-use crate::files::WorkerFiles;
 
 const INBOX_LIMIT: usize = 32;
 
@@ -25,31 +23,17 @@ pub enum Message {
 
 pub struct Requirements {
     pub model: String,
-    pub policies: [IsolationPolicy; 2],
-    pub timeout: Duration,
     pub person: Option<Uuid>,
-}
-
-impl Requirements {
-    pub fn time_limit(&self) -> Duration {
-        let limits = self.policies.iter().filter_map(|policy| policy.timeout_seconds);
-        limits.map(|seconds| Duration::from_secs(seconds.into())).fold(self.timeout, Duration::min)
-    }
-
-    pub fn met_by<'a>(&self, models: impl IntoIterator<Item = &'a String>, placement: &Placement) -> bool {
-        models.into_iter().any(|model| *model == self.model)
-            && self.policies.iter().all(|policy| placement.satisfies(policy))
-    }
+    pub computer: Option<Arc<dyn Computer>>,
 }
 
 pub struct Claim {
     pub worker: Uuid,
-    pub placement: Placement,
     pub assign: oneshot::Sender<Assignment>,
 }
 
 pub enum Holder {
-    Awaited(oneshot::Sender<Claim>),
+    Awaited { claim: oneshot::Sender<Claim>, announced: bool },
     Worker(Uuid),
 }
 
@@ -77,30 +61,34 @@ pub struct Lease {
 pub struct Leased {
     pub token: SecretString,
     pub tools_token: SecretString,
-    pub files: Arc<WorkerFiles>,
     pub revoked: CancellationToken,
     pub claimed: oneshot::Receiver<Claim>,
     pub inbox: mpsc::Receiver<Message>,
 }
 
 impl Lease {
-    pub fn open(requirements: Requirements, budget: TransferBudget) -> (Self, Leased) {
+    pub fn open(requirements: Requirements) -> (Self, Leased) {
         let (token, tools_token) = (issue_token(), issue_token());
         let revoked = CancellationToken::new();
-        let files = Arc::new(WorkerFiles::new(budget, revoked.clone()));
         let (claim, claimed) = oneshot::channel();
         let (sender, inbox) = mpsc::channel(INBOX_LIMIT);
         let lease = Self {
+            line: Line { inbox: sender, computer: requirements.computer.clone() },
             requirements,
-            holder: Holder::Awaited(claim),
-            line: Line { inbox: sender, files: files.clone() },
+            holder: Holder::Awaited { claim, announced: false },
             revoked: revoked.clone(),
             token: token.clone(),
             tools_token: tools_token.clone(),
             approval: None,
         };
 
-        (lease, Leased { token, tools_token, files, revoked, claimed, inbox })
+        (lease, Leased { token, tools_token, revoked, claimed, inbox })
+    }
+
+    pub fn announce(&mut self) {
+        if let Holder::Awaited { announced, .. } = &mut self.holder {
+            *announced = true;
+        }
     }
 
     pub fn admits(&self, credential: &Credential, access: Access) -> bool {
@@ -135,7 +123,7 @@ impl Lease {
 
 #[derive(Clone)]
 pub struct Line {
-    pub files: Arc<WorkerFiles>,
+    pub computer: Option<Arc<dyn Computer>>,
     inbox: mpsc::Sender<Message>,
 }
 

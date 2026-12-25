@@ -23,7 +23,7 @@ spec:
       ports:
         - protocol: TCP
           port: http
-{{- if .Values.workers }}
+{{- if include "tanuki.separateWorkers" . }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -39,12 +39,7 @@ spec:
   policyTypes: [Ingress, Egress]
   egress:
     - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: kube-system
-          podSelector:
-            matchLabels:
-              k8s-app: kube-dns
+        {{- include "tanuki.dnsPeers" (dict) | nindent 8 }}
       ports:
         - protocol: UDP
           port: 53
@@ -58,37 +53,7 @@ spec:
         - protocol: TCP
           port: {{ .Values.port }}
     - to:
-        - ipBlock:
-            cidr: 0.0.0.0/0
-            except:
-              - 10.0.0.0/8
-              - 100.64.0.0/10
-              - 168.63.129.16/32
-              - 169.254.0.0/16
-              - 172.16.0.0/12
-              - 192.0.0.0/24
-              - 192.168.0.0/16
-              - 198.18.0.0/15
-              - 224.0.0.0/3
-              {{- range .Values.networkPolicy.workerEgressExcept }}
-              {{- if not (contains ":" .) }}
-              - {{ . | quote }}
-              {{- end }}
-              {{- end }}
-        - ipBlock:
-            cidr: ::/0
-            except:
-              - 64:ff9b::/96
-              - 64:ff9b:1::/48
-              - 2002::/16
-              - fc00::/7
-              - fe80::/10
-              - ff00::/8
-              {{- range .Values.networkPolicy.workerEgressExcept }}
-              {{- if contains ":" . }}
-              - {{ . | quote }}
-              {{- end }}
-              {{- end }}
+        {{- include "tanuki.publicPeers" (dict "except" .Values.networkPolicy.workerEgressExcept) | nindent 8 }}
     {{- with .Values.networkPolicy.workerEgress }}
     {{- toYaml . | nindent 4 }}
     {{- end }}

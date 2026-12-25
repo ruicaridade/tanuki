@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE computers SET erasing = true, disk_used = NULL, disk_size = NULL WHERE bot_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "104efa507f51520c9bcf8282e21d7ca23e7cad51dd1ede69b11b742421666552"
+}

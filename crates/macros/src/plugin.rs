@@ -50,6 +50,7 @@ pub fn expand(arguments: Arguments, item: ItemStruct) -> syn::Result<TokenStream
             "SkillProvider" => ("skill_provider", quote!(SkillProvider)),
             "RouterHost" => ("router_host", quote!(RouterHost)),
             "IdentitySource" => ("identity_source", quote!(IdentitySource)),
+            "Computers" => ("computers", quote!(Computers)),
             "Sandbox" => ("sandbox", quote!(Sandbox)),
             "Runtime" => ("runtime", quote!(Runtime)),
             "HookSource" => ("hook_source", quote!(HookSource)),

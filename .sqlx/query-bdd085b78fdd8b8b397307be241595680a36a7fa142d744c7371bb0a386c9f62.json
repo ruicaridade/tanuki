@@ -1,0 +1,254 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT bot_id, state AS \"state: ComputerState\", changed_at, used_at, seen_at,\n                last_turn_id, policy AS \"policy: Json<IsolationPolicy>\", level AS \"level: IsolationLevel\",\n                image, address, token, certificate, problem, failed_at, erasing, disk_used, disk_size,\n                background, has_agents, updated_at\n            FROM computers ORDER BY bot_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "state: ComputerState",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "changed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "changed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "used_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "used_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "seen_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "seen_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "last_turn_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "last_turn_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "policy: Json<IsolationPolicy>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "policy"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "level: IsolationLevel",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "level"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "image",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "image"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "address",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "address"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "token",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "token"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "certificate",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "certificate"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "problem",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "problem"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "failed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "failed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "erasing",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "erasing"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "disk_used",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "disk_used"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "disk_size",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "disk_size"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "background",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "background"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "has_agents",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "has_agents"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "computers",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "bdd085b78fdd8b8b397307be241595680a36a7fa142d744c7371bb0a386c9f62"
+}

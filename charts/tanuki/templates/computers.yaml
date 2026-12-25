@@ -1,0 +1,122 @@
+{{- if .Values.computers.enabled }}
+{{- $namespace := include "tanuki.computers.namespace" . }}
+{{- if eq $namespace .Release.Namespace }}
+{{- fail "computers.namespace must differ from the release's namespace" }}
+{{- end }}
+{{- if .Values.computers.createNamespace }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ $namespace }}
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    helm.sh/resource-policy: keep
+---
+{{- end }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "tanuki.fullname" . }}-computers
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [create, delete, get, list]
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims]
+    verbs: [create, delete, get]
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "tanuki.fullname" . }}-computers
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "tanuki.fullname" . }}-computers
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "tanuki.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $namespace }}-runtimes
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+rules:
+  - apiGroups: [node.k8s.io]
+    resources: [runtimeclasses]
+    verbs: [list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ $namespace }}-runtimes
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $namespace }}-runtimes
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "tanuki.serviceAccountName" . }}
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tanuki.fullname" . }}-computers
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Release.Namespace }}
+          podSelector:
+            matchLabels:
+              {{- include "tanuki.selectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 7436
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tanuki.fullname" . }}-computers-public
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      tanuki.computer.network: public
+  policyTypes: [Egress]
+  egress:
+    - to:
+        {{- include "tanuki.dnsPeers" (dict "addresses" .Values.computers.dnsAddresses) | nindent 8 }}
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        {{- include "tanuki.publicPeers" (dict "except" .Values.computers.egressExcept) | nindent 8 }}
+{{- end }}

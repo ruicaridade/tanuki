@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH extended AS (\n            UPDATE computers_uses SET until = $2\n            WHERE turn_id = $1 AND until < $2::timestamptz - interval '1 minute'\n            RETURNING bot_id\n        )\n        UPDATE computers SET used_at = clock_timestamp() FROM extended WHERE computers.bot_id = extended.bot_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c0486e84449e2634cf5788449c2c4c1ff9a00f17cfe28d05bdd3fcf747da5ca8"
+}

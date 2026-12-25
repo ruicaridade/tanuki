@@ -1,0 +1,77 @@
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS dashboard
+WORKDIR /source
+COPY plugins/interfaces/dashboard/web/package.json plugins/interfaces/dashboard/web/package-lock.json plugins/interfaces/dashboard/web/
+RUN npm ci --ignore-scripts --no-audit --no-fund --prefix plugins/interfaces/dashboard/web
+COPY plugins plugins
+RUN npm run --prefix plugins/interfaces/dashboard/web build
+
+
+FROM rust:1.99.1-slim-trixie@sha256:f6c4a35d21dbb3c89d7a8d056c193e94fc09037f2b58dd858b09c39a47dd02d7 AS binaries
+ARG LTO=thin
+ARG OPTIMIZATION=3
+ENV SQLX_OFFLINE=true CARGO_PROFILE_RELEASE_LTO=$LTO CARGO_PROFILE_RELEASE_OPT_LEVEL=$OPTIMIZATION
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends cmake g++ make pkg-config \
+  && rm --recursive /var/lib/apt/lists/*
+WORKDIR /source
+COPY --from=dashboard /source/plugins plugins
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY .sqlx .sqlx
+COPY crates crates
+RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/source/target \
+  cargo build --release --locked --package tanuki-server --package tanuki-worker --package tanuki-computer \
+  && mkdir /binaries \
+  && cp target/release/tanuki target/release/tanuki-worker target/release/tanuki-computer /binaries/
+
+
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS tanuki
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends ca-certificates \
+  && rm --recursive /var/lib/apt/lists/*
+COPY --from=binaries /binaries/tanuki /binaries/tanuki-worker /usr/local/bin/
+USER 65532:65532
+CMD ["tanuki"]
+
+
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS tools
+ARG CLAUDE_CODE_VERSION=2.1.358
+ARG CODEX_VERSION=0.180.0
+ARG PLAYWRIGHT_VERSION=1.66.1
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends \
+    build-essential ca-certificates curl fd-find file fonts-liberation fonts-noto-cjk git gnupg \
+    imagemagick jq less openssh-client pandoc patch poppler-utils postgresql-client procps python3 \
+    python3-pip python3-venv ripgrep rsync sqlite3 tini tree unzip xz-utils zip \
+  && npm install --global --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION" \
+  && playwright install --with-deps --only-shell chromium \
+  && pip install --break-system-packages --no-cache-dir "playwright==$PLAYWRIGHT_VERSION" \
+    beautifulsoup4 lxml matplotlib openpyxl pandas pillow pypdf python-docx python-pptx requests \
+  && ln --symbolic --force "$(command -v node)" \
+    "$(python3 -c 'import playwright, os; print(os.path.dirname(playwright.__file__))')/driver/node" \
+  && npm install --prefix /opt/agents --no-audit --no-fund \
+    "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION" "@openai/codex@$CODEX_VERSION" \
+  && ln --symbolic "$(find /opt/browsers -name 'chrome-headless-shell' -type f)" /usr/local/bin/chromium \
+  && ln --symbolic /usr/bin/fdfind /usr/local/bin/fd \
+  && npm cache clean --force \
+  && rm --recursive --force /var/lib/apt/lists/* /root/.cache /tmp/*
+COPY --from=ghcr.io/astral-sh/uv:0.9@sha256:538e0b39736e7feae937a65983e49d2ab75e1559d35041f9878b7b7e51de91e4 /uv /uvx /usr/local/bin/
+
+
+FROM tools AS computer
+COPY images/computer/agent /usr/local/bin/claude
+COPY images/computer/agent /usr/local/bin/codex
+COPY images/computer/tanuki-update /usr/local/bin/
+COPY --from=binaries /binaries/tanuki-computer /usr/local/bin/
+RUN usermod --login bot --home /home/bot --move-home node && groupmod --new-name bot node
+ENV HOME=/home/bot \
+  PATH=/home/bot/.local/bin:/usr/local/bin:/usr/bin:/bin \
+  LANG=C.UTF-8 \
+  NODE_PATH=/usr/local/lib/node_modules \
+  NPM_CONFIG_PREFIX=/home/bot/.local \
+  NPM_CONFIG_UPDATE_NOTIFIER=false \
+  PIP_BREAK_SYSTEM_PACKAGES=1 \
+  PIP_USER=1
+WORKDIR /home/bot
+USER 1000:1000
+ENTRYPOINT ["tanuki-computer"]

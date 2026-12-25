@@ -1,10 +1,10 @@
 # Deploying Tanuki
 
-The chart runs Core, its PostgreSQL and any number of workers. Core and PostgreSQL run as one replica each. Every pod runs as a user without root, with a read-only root filesystem, no Linux capabilities, the default seccomp profile and no Kubernetes API token.
+The chart runs Core, its PostgreSQL, any number of workers and the bots' [computers](#computers). It installs on a plain k3s as well as on a managed cluster. Core and PostgreSQL run as one replica each. Every pod runs as a user without root, with a read-only root filesystem, no Linux capabilities and the default seccomp profile. Only the Core container gets a Kubernetes API token, and only while computers are enabled.
 
 The health probes use their own `healthPort`, which no Service or policy opens, so a flood of connections can't get a healthy Core restarted.
 
-[Secrets](#secrets) · [Images](#images) · [Ingress](#ingress) · [Network policies](#network-policies) · [Exposing Tanuki to the internet](#exposing-tanuki-to-the-internet) · [Workers](#workers)
+[Secrets](#secrets) · [Images](#images) · [Ingress](#ingress) · [Network policies](#network-policies) · [Exposing Tanuki to the internet](#exposing-tanuki-to-the-internet) · [Workers](#workers) · [Computers](#computers) · [Small machines](#small-machines) · [Moving from Docker](#moving-from-docker) · [Upgrading to bot computers](#upgrading-to-bot-computers)
 
 ## Secrets
 
@@ -20,6 +20,15 @@ A Secret that the chart generated earlier has the right keys and survives the sw
 With `postgresql.enabled: false`, set `TANUKI_DATABASE_URL` through `env` and add `?sslmode=verify-full` when the server offers TLS. The bundled PostgreSQL doesn't, so keep it on a trusted cluster network.
 
 ## Images
+
+Build both images from [`images/Dockerfile`](../../images/Dockerfile) and push them to your registry:
+
+```sh
+docker build --file images/Dockerfile --target tanuki --tag registry.example/tanuki:1 .
+docker build --file images/Dockerfile --target computer --tag registry.example/tanuki-computer:1 .
+```
+
+The first holds Core and the worker, 250 MB. The second is what a [computer](#computers) runs, 2.8 GB. Name them in `image` and `computers.image`. `computers.image.tag` follows `image.tag` when it is empty.
 
 Set `image.digest` and `postgresql.image.digest` to a `sha256:` digest to run exactly the image you checked. A tag can be moved. A worker's `image` is a full reference and takes a digest directly, as in `registry.example/tanuki-runtime@sha256:...`.
 
@@ -50,7 +59,7 @@ Your cluster's network plugin has to enforce network policies. The chart then al
 | PostgreSQL | Core | Everything |
 | Workers | Nothing | DNS in `kube-system`, Core and public addresses |
 
-A worker may run commands that a model chose, so private ranges and the cloud's metadata address are closed to it. Core's outgoing traffic stays open because its plugins and MCP servers may be anywhere. Restrict it with your own policy if you know the destinations.
+Private ranges and the cloud's metadata address are closed to workers with their own Deployment. Computers have [policies of their own](#network), which are always on. Core's outgoing traffic stays open because its plugins and MCP servers may be anywhere. Restrict it with your own policy if you know the destinations.
 
 `networkPolicy.workerEgress` adds egress rules for whatever else a worker needs:
 
@@ -81,13 +90,16 @@ The first rule is the EKS Pod Identity agent. The second stands for a private en
 
 An empty `to` in a rule opens every address.
 
-If your cluster gives pods or nodes public or global IPv6 addresses, list those ranges in `networkPolicy.workerEgressExcept` so workers can't reach them:
+The rules for public addresses also open your own. List the public addresses of your nodes and the public ranges of your pods, IPv4 and IPv6, in `networkPolicy.workerEgressExcept`. Otherwise a worker can reach the Kubernetes API, the kubelet and SSH there, and your provider's firewall never sees traffic that stays on the machine:
 
 ```yaml
 networkPolicy:
   workerEgressExcept:
-    - 2001:db8:1234::/48
+    - 203.0.113.7/32
+    - 2001:db8:1234::/64
 ```
+
+If workers use Core's public hostname and it points to such an address, add a rule for that address and port to `networkPolicy.workerEgress`. Workers that run beside Core, without a `url`, share its pod and its open outgoing traffic, so neither value applies to them.
 
 ## Exposing Tanuki to the internet
 
@@ -129,7 +141,12 @@ env:
         key: runtimes
 ```
 
-The Helm chart accepts independent worker deployments, each with a dedicated image, existing token Secret and optional service account. The Secret must have a `token` key matching that pool. Workers receive no core database configuration. Publish the worker routes over a trusted HTTPS path that supports long polling. Allow the worker to reach core through your ingress and [network policy](#network-policies).
+Then list the workers under `workers`. Each needs an existing Secret with a `token` key that matches its pool.
+
+- **Without `url`** a worker runs as a container next to Core and reaches it over loopback. This is the least to run and to secure. It restarts together with Core.
+- **With `url`** it gets a Deployment of its own, with `replicas`, a service account, nodes and a network policy. `url` is Core's HTTPS address, on a path that supports long polling. Allow the worker to reach it through your ingress and [network policy](#network-policies).
+
+Workers receive no database configuration. The commands of a bot run on its computer, never on a worker.
 
 ```yaml
 workers:
@@ -141,22 +158,164 @@ workers:
     url: https://core.example
     secretName: assistants-worker
     models: ["my-model-id"]
-    placement:
-      environment: local
-      workspace: code_interpreter
-      offline: true
 ```
 
 The worker's `name` labels the Kubernetes deployment. Set `runtimeName` to match the runtime's name in Core. For example, this worker accepts turns for `research:my-model-id`. When omitted, the worker uses `bedrock`, `claude` or `codex` according to its harness. Give each separately named runtime its own token Secret.
 
-Set `harness: pydantic-ai` and `placement.environment: agentcore` to connect the worker to AgentCore Runtime. Supply `TANUKI_WORKER_RUNTIME_ARN` through the worker's `env`. Deploy the [host](../../crates/worker/README.md#agentcore-runtime) separately with a portable harness and matching workspace. Claude and Codex require local execution and local workspaces.
+Set `command` for an image whose worker isn't called `tanuki-worker`. For a worker with a `url`, `nodeSelector`, `tolerations` and `affinity` choose its nodes. The values of the same name at the top level apply to Core only.
 
-Set `command` for an image whose worker isn't called `tanuki-worker`, and `nodeSelector`, `tolerations` or `affinity` to choose the worker's nodes. The values of the same name at the top level apply to Core only.
+Administrative controls are on the bot profile for the selected runtime. Each worker runs one turn at a time, so add workers or replicas to run more. Drain stops new claims and leaves the current turn running. Wait for it to finish before upgrading. SIGTERM also stops polling after the current request. Set `gracePeriod` above the longest turn plus the claim timeout.
 
-Build the worker image with the matching Cargo features. Use a separate existing volume named by `claimName` for each native account. Keep a single replica for native clients or persistent local directories. Scale independent `pydantic-ai` workers with disposable workspaces. Administrative controls are on the bot profile for the selected runtime. Each process has one slot. Drain stops new claims and leaves the current turn running. Wait for it to finish before upgrading. SIGTERM also stops polling after the current request. Set `gracePeriod` above the longest turn plus the claim timeout.
-
-Requests and limits have defaults. Core with twelve plugins used 13 MiB idle and 47 MiB under four growing conversations and constant dashboard requests. The browser's driver adds about 75 MiB once a bot opens a page. A worker used 4 MiB idle and 39 MiB during turns. PostgreSQL used about 200 MiB. The 1 GiB limits leave room for transfers, which are held in memory. In Core, files share a [budget](../../plugins/harnesses/remote/README.md) of 256 MiB, so raise its limit together with `TANUKI_RUNTIME_TRANSFER_BYTES`. There is no CPU limit, so a burst isn't throttled. Set `workers[].resources` to replace `workerResources` for one deployment. A worker with a local workspace also runs the bot's commands, so give it what they need.
+Requests and limits have defaults. Core with twelve plugins used 13 MiB idle and 47 MiB under four growing conversations and constant dashboard requests. A worker used 4 MiB idle and 39 MiB during turns. PostgreSQL used about 200 MiB. The 1 GiB limits leave room for files, which are held in memory on their way. There is no CPU limit, so a burst isn't throttled. Set `workers[].resources` to replace `workerResources` for one worker.
 
 On SIGTERM Core waits for claimed turns before it stops. Keep `lifecycle.terminationGracePeriodSeconds` at 600 or more. Workers must be able to reach the terminating pod during that time, so check that your ingress keeps routing to it. If they can't, `pydantic-ai` turns [resume](../../plugins/harnesses/remote/README.md#recovery) on the new pod, but Claude Code and Codex turns fail. Drain those workers before you replace Core.
 
-Worker registrations and controls are local to the running core process. Revoking a registration invalidates its live lease. To remove access permanently rotate that pool's secret and restart core after draining. For personal workers, keep access to the deployment and connected channels limited to the account owner. Never provision a personal login into a shared worker image.
+Worker registrations and controls are local to the running core process. Revoking a registration invalidates its live lease. To remove access permanently rotate that pool's secret and restart core after draining.
+
+## Computers
+
+`computers.enabled` gives every bot [a computer of its own](../../plugins/infrastructure/computers/README.md), a pod with a persistent disk. It is on by default. Add `computers` to `TANUKI_PLUGINS` as well. The chart creates:
+
+- A namespace that holds nothing else, `<release>-computers` unless `computers.namespace` names one. It enforces the `restricted` Pod Security level. `helm uninstall` keeps it, because deleting it would delete the bots' files.
+- A Role there with which Core creates, reads and deletes pods and disks, and creates and deletes Secrets. It can't read a Secret or run commands in a pod.
+- A ClusterRole that lists RuntimeClasses.
+- Network policies that close everything except DNS and public addresses.
+
+Set `computers.createNamespace: false` to create the namespace yourself.
+
+### Isolation
+
+Without further setup a computer is a hardened container, which shares the kernel of its node. Someone who breaks out of it reaches the node. The Computers page warns about this. Install a stronger runtime and Tanuki uses it at the next start of each computer:
+
+| Runtime | How to get it |
+| --- | --- |
+| AWS Nitro | EKS Auto Mode with Kubernetes 1.36 or later has the RuntimeClass `isolated-sandbox`. Outside Auto Mode it needs a custom AMI |
+| Kata Containers | Install it on nodes with hardware virtualization. It brings its own RuntimeClasses |
+| gVisor | Install `runsc` on the nodes and create a RuntimeClass named `gvisor` |
+
+`computers.isolation` sets the order and what is allowed. A bot whose profile asks for more than the cluster has is refused, and the person who wrote to it is told why.
+
+### Network
+
+Your cluster's network plugin has to enforce network policies. Each computer checks this before it runs anything, so on a cluster that ignores policies no computer starts and the reason names the address that was open.
+
+- **k3s** enforces them by default.
+- **EKS** doesn't until you turn it on. In Auto Mode, create the ConfigMap `amazon-vpc-cni` in `kube-system` with `enable-network-policy-controller: "true"`. With the managed add-on, set `enableNetworkPolicy` in its configuration.
+- **DNS outside the cluster's pods.** The policies allow DNS to pods in `kube-system`. EKS Auto Mode answers on each node instead, so set `computers.dnsAddresses` to the address of the cluster's DNS service, such as `172.20.0.10/32`. Do the same for a node-local cache.
+- **Your nodes' own public addresses, IPv4 and IPv6, go in `computers.egressExcept`**, and so do public ranges of your pods. The policies open all public addresses, and traffic from a computer to its own node never leaves the machine, so your provider's firewall doesn't stop it. A bot could reach the Kubernetes API on 6443, the kubelet on 10250, SSH and your ingress controller.
+
+  ```yaml
+  computers:
+    egressExcept:
+      - 203.0.113.7/32
+      - 2001:db8:1234::/64
+  ```
+
+  A provider that gives a machine one IPv6 address usually routes the whole `/64` to it, so exclude all of it.
+- **The check covers the addresses Kubernetes knows for the node**, on ports 22, 443, 6443 and 10250. `kubectl get nodes --output wide` lists them. When a node is registered with a private address and has a public one as well, the check can't know that address. Add it to `computers.egressExcept` all the same, and to the check with `computers.blockedAddresses`, as in `203.0.113.7:10250`.
+
+`computers.allowOpenNetwork` starts computers even when the check fails. A bot could then reach your private network.
+
+### Disk and memory
+
+Each computer gets a disk of `computers.disk.gigabytes` from `storageClassName`. Choose a class whose volumes can move between nodes, or keep all computers on one node with `nodeSelector`. With zones, use a class with `WaitForFirstConsumer`.
+
+k3s's `local-path` puts the files on the node's own disk and doesn't enforce the size. The computer then [measures itself](../../plugins/infrastructure/computers/README.md#the-disk), which stops accidents but not a determined program, so leave free space on the node or use another class.
+
+`computers.awakeLimit` says how many can be awake at once. When all are busy, the next turn waits and the person is told. Multiply it by `computers.resources.limits.memory` to see what they can use at most.
+
+## Small machines
+
+Measured on a single k3s node with its defaults:
+
+| State | Memory |
+| --- | --- |
+| At rest: k3s, PostgreSQL, Core and three workers | 1.4 GiB |
+| With one computer that runs Claude Code and Chromium | 2.0 GiB |
+
+Use a machine with 2 processors, 4 GB of memory and 40 GB of disk, and these values:
+
+```yaml
+computers:
+  awakeLimit: 1
+  resources:
+    limits:
+      cpu: "2"
+      memory: 1536Mi
+```
+
+`awakeLimit: 2` fits too when bots rarely use the browser at the same time.
+
+k3s has everything the chart needs: Traefik for the Ingress, `local-path` for disks and network policies. Install it with secrets encrypted at rest:
+
+```sh
+curl -sfL https://get.k3s.io | sh -s - --secrets-encryption
+```
+
+Without a registry, put both images in `/var/lib/rancher/k3s/agent/images` as archives from `docker save`, and set `image.pullPolicy: Never`. k3s loads them when it starts and never cleans them up. An image that you import by hand instead can disappear when the disk fills up, because no pod uses the computer's image while all computers sleep.
+
+A machine with a public address needs that address in `computers.egressExcept` before any bot can use its computer. List its IPv4 address and its IPv6 range, both shown by `ip address`:
+
+```yaml
+computers:
+  egressExcept:
+    - 203.0.113.7/32
+    - 2001:db8:1234::/64
+```
+
+[Network](#network) explains why. If you give workers their own Deployment with a `url` and turn on `networkPolicy`, add the same entries to `networkPolicy.workerEgressExcept`.
+
+## Moving from Docker
+
+Tanuki runs bots' commands only in Kubernetes. To move an installation that runs in Docker to k3s on the same machine or another:
+
+1. **Prepare.** Read [Upgrading to bot computers](#upgrading-to-bot-computers). Install k3s and get both images onto it. If the old proxy uses ports 80 and 443, k3s can't take them until it stops.
+2. **Stop** Core and the workers, and leave PostgreSQL running. Bots are offline from here.
+3. **Save the database** with the tools of its own version: `docker exec <postgres> pg_dump --username <user> --format custom <database> > tanuki.dump`. Keep a copy elsewhere.
+4. **Keep the secret key.** Every stored credential is sealed with it. Create the namespace and a Secret with the old value, and set `existingSecret: tanuki-key`:
+
+   ```sh
+   kubectl create namespace tanuki
+   kubectl create secret generic tanuki-key --namespace tanuki --from-file=secret-key=secret-key.txt
+   ```
+
+   The file must hold the key without a newline at the end.
+5. **Write the values.** Carry over each environment variable through `env`, taking secrets from Secrets. Add `computers` to `TANUKI_PLUGINS`, and list the old workers under `workers` without a `url`. If the machine has public addresses, put them in `computers.egressExcept`, such as `203.0.113.7/32` and `2001:db8:1234::/64`. Without them a computer could reach the machine's own Kubernetes API and SSH, so it refuses to start.
+6. **Restore before Core starts.** Install the chart with `replicaCount: 0`, so only PostgreSQL runs. Then load the dump and scale Core up:
+
+   ```sh
+   helm install tanuki charts/tanuki --namespace tanuki --values values.yaml --set replicaCount=0
+   kubectl exec --stdin --namespace tanuki tanuki-postgresql-0 -- \
+     pg_restore --username tanuki --dbname tanuki --no-owner --exit-on-error < tanuki.dump
+   helm upgrade tanuki charts/tanuki --namespace tanuki --values values.yaml
+   ```
+
+   The new PostgreSQL must be the same version or newer. Core migrates the database when it starts.
+7. **Move bot files if you need them.** Old workspaces hold one folder per conversation. Wake the bot by asking for a command, then copy what matters into its home folder. The pod is named `bot-` and the bot's ID without hyphens:
+
+   ```sh
+   tar --create --directory old-workspace . \
+     | kubectl exec --stdin --namespace tanuki-computers bot-<id> -- tar --extract --directory /home/bot
+   ```
+8. **Sign in again** to Claude Code and Codex on each bot's Computer tab. Don't copy the old `auth.json`, because a Codex login belongs to one machine.
+9. **Point the domain** at k3s, write to a bot and have it run a command. Keep the old installation stopped but in place until you are satisfied. Going back means starting it again with its own database, without anything that happened since.
+
+## Upgrading to bot computers
+
+This release replaces workspaces on the worker, Claude Code and Codex on the worker, and everything that ran on Amazon Bedrock AgentCore. Bedrock as a model provider stays. Back up the database first: the migration can't be undone.
+
+1. Let running turns finish, then stop Core and all workers. They must be upgraded together, because the worker protocol has a new version.
+2. Remove the settings that are gone: `TANUKI_WORKER_WORKSPACE_DIR`, `TANUKI_WORKER_READABLE_PATHS`, `TANUKI_WORKER_WRITABLE_PATHS`, `TANUKI_RUNTIME_TRANSFER_BYTES`, `workers[].claimName` and everything about AgentCore and the `browser` plugin. In `TANUKI_RUNTIMES`, `minimum` now takes `computer`, one of `any`, `sandbox` and `vm`, in place of `harness` and `workspace`.
+3. Build the `computer` image, set `computers.image` and add `computers` to `TANUKI_PLUGINS`. Without that plugin bots still answer, but have no shell or files.
+4. Upgrade, then open the Computers page. It names each bot that can't run on this cluster.
+5. Sign in to Claude Code and Codex on the Computer tab of each bot that uses them.
+
+What changes for bots:
+
+- **A bot that asked for isolation now asks for a virtual machine.** On a cluster without Nitro or Kata, such as plain k3s, its turns are refused until you install such a runtime or lower the isolation in its profile.
+- **A bot on an AgentCore runtime** needs another model.
+- **A bot that used the browser tool** needs the shell tool and runs Playwright itself.
+- **All conversations of a bot share one disk.** Files of old workspaces aren't moved.
+- **Code steps in workflows** run in a pod without network. A step that was saved with another policy has to be opened and saved again by an admin.
+
+The migration drops the tables `browser_sessions` and `tanuki_migrations_browser`, removes the browser tool from every bot and rewrites each bot's isolation setting.

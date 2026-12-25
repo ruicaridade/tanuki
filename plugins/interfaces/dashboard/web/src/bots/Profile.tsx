@@ -285,36 +285,42 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
           </section>
         )}
         {(runtime ||
-          bot?.config.isolation?.harness === 'isolated' ||
           !!draft?.isolation ||
           Object.values(isolation).some((value) => value && value !== 'any')) && (
           <section className={cn(profileSection, 'border-t pt-6')}>
             <div>
               <h3 className="font-semibold">Execution</h3>
               <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                A turn requires a worker that meets every selected condition. Deployment limits always
-                apply.
+                What the bot&apos;s computer must offer. A bot whose needs can&apos;t be met is refused
+                and never runs in something weaker. Deployment limits always apply.
               </p>
             </div>
             <div className="grid gap-3">
-              {(
-                [
-                  ['harness', 'isolated', 'Isolate the harness'],
-                  ['workspace', 'isolated', 'Run commands in a separate sandbox'],
-                  ['network', 'offline', 'Block network access for commands'],
-                  ['filesystem', 'ephemeral', 'Use a fresh command workspace'],
-                ] as const
-              ).map(([key, value, title]) => (
-                <Label key={key} className="flex gap-2 items-center">
-                  <Checkbox
-                    checked={isolation[key] === value}
-                    onCheckedChange={(checked) =>
-                      update({ isolation: { ...isolation, [key]: checked === true ? value : 'any' } })
-                    }
-                  />
-                  {title}
-                </Label>
-              ))}
+              <Label>
+                Computer
+                <SelectField
+                  aria-label="Computer"
+                  value={isolation.computer ?? 'any'}
+                  onValueChange={(value) =>
+                    update({ isolation: { ...isolation, computer: value as Isolation['computer'] } })
+                  }
+                >
+                  <SelectItem value="any">Strongest the cluster offers</SelectItem>
+                  <SelectItem value="sandbox">Sandbox or virtual machine</SelectItem>
+                  <SelectItem value="vm">Virtual machine only</SelectItem>
+                </SelectField>
+              </Label>
+              <Label className="flex gap-2 items-center">
+                <Checkbox
+                  checked={isolation.network === 'offline'}
+                  onCheckedChange={(checked) =>
+                    update({
+                      isolation: { ...isolation, network: checked === true ? 'offline' : 'any' },
+                    })
+                  }
+                />
+                Block network access for commands
+              </Label>
               <Label>
                 Time limit in seconds
                 <Input

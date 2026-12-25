@@ -6,7 +6,9 @@ use axum::http::request::Parts;
 use axum::response::Response;
 use secrecy::SecretString;
 use url::Url;
+use uuid::Uuid;
 
+use crate::context::Context;
 use crate::error::Result;
 use crate::event::Occurrence;
 use crate::hooks::{HookSource, Owner};
@@ -16,7 +18,7 @@ use crate::plugin::{
     AnswersPeople, Channels, ConnectedPlugin, DashboardFrontend, DashboardRoutes, ModelChoice, Plugin,
     WorkflowAction,
 };
-use crate::protocol::{HarnessKind, HarnessResult};
+use crate::protocol::{AgentLogin, HarnessKind, HarnessResult, IsolationPolicy};
 use crate::schema::access::TurnInitiator;
 use crate::schema::identity::VerifiedIdentity;
 use crate::schema::skill::SkillGroup;
@@ -24,7 +26,7 @@ use crate::schema::subscription::SubscriptionCreate;
 use crate::schema::turn::TurnInput;
 use crate::schema::workflow::WorkflowCodePolicy;
 use crate::scope::Scope;
-use crate::services::Commands;
+use crate::services::{Commands, Computer};
 use crate::turn::HarnessTurn;
 
 macro_rules! roles {
@@ -49,6 +51,7 @@ roles! {
     router_host -> RouterHost,
     identity_source -> IdentitySource,
     sandbox -> Sandbox,
+    computers -> Computers,
     runtime -> Runtime,
     hook_source -> HookSource,
     dashboard_routes -> DashboardRoutes,
@@ -141,10 +144,26 @@ pub trait Sandbox: Send + Sync {
     async fn workflow_workspace(&self, scope: &Scope) -> Result<Box<dyn Commands>>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ComputerUse {
+    pub bot_id: Uuid,
+    pub turn_id: Uuid,
+    pub policy: IsolationPolicy,
+    pub login: Option<AgentLogin>,
+}
+
+pub trait Computers: Send + Sync {
+    fn open(&self, context: &Arc<Context>, wanted: ComputerUse) -> Arc<dyn Computer>;
+}
+
 #[async_trait]
 pub trait Runtime: Owner {
     fn worker_harness(&self) -> Option<HarnessKind> {
         None
+    }
+
+    fn minimum(&self) -> IsolationPolicy {
+        IsolationPolicy::default()
     }
 
     fn worker_tokens(&self) -> Vec<SecretString> {

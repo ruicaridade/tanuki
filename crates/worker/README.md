@@ -1,6 +1,6 @@
 # Tanuki worker
 
-`tanuki-worker` claims bot turns from Core, runs them and reports back. It connects outbound to the [remote harness](../../plugins/harnesses/remote/README.md), so it needs no open port. Run the commands below from the repository root.
+`tanuki-worker` claims bot turns from Core, runs them and reports back. It connects outbound to the [remote harness](../../plugins/harnesses/remote/README.md), so it needs no open port. It keeps nothing on disk: files and commands live on [the bot's computer](../../plugins/infrastructure/computers/README.md). Run the commands below from the repository root.
 
 ## Start a worker
 
@@ -22,11 +22,6 @@ This runs the `pydantic-ai` harness on Bedrock. It is built on [Rig](https://git
 | `TANUKI_WORKER_MODELS` | required | A JSON array of model IDs, without the runtime name |
 | `TANUKI_WORKER_HARNESS` | `pydantic-ai` | `pydantic-ai`, `claude` or `codex` |
 | `TANUKI_WORKER_NAME` | set by the harness | The runtime name that routes turns here |
-| `TANUKI_WORKER_PLACEMENT` | local | JSON that matches the pool's placement |
-| `TANUKI_WORKER_WORKSPACE_DIR` | `workspaces` | Where local workspaces are kept |
-| `TANUKI_WORKER_READABLE_PATHS` | `[]` | A JSON array of absolute paths that the bot's shell may also read and run programs from |
-| `TANUKI_WORKER_WRITABLE_PATHS` | `[]` | A JSON array of absolute paths that the bot's shell may also change |
-| `TANUKI_WORKER_RUNTIME_ARN` | none | The AgentCore Runtime to invoke |
 | `TANUKI_BEDROCK_READ_TIMEOUT` | `900` | Seconds to wait for Bedrock |
 | `RUST_LOG` | `info` | Log levels |
 
@@ -36,71 +31,38 @@ On SIGTERM the worker finishes its current turn, claims nothing more and exits. 
 
 | Feature | Adds |
 | --- | --- |
-| `bedrock` | The `pydantic-ai` harness, Bedrock models and the Code Interpreter workspace |
-| `agentcore` | The AgentCore Runtime client and host. Includes `bedrock` and is on by default |
+| `bedrock` | The `pydantic-ai` harness and Bedrock models. On by default |
 
-A worker for Claude or Codex needs neither, so build it with `--no-default-features`.
+A worker for Claude or Codex doesn't need it, so build it with `--no-default-features`.
 
 ## Named runtimes
 
 A bot selects a runtime through its model ID, `<runtime>:<model>`. The names default to `bedrock` for the `pydantic-ai` harness, `claude` for Claude Code and `codex` for Codex. To change one, set the same name on the Core pool and in `TANUKI_WORKER_NAME`. Use up to 63 lowercase letters, digits, hyphens or underscores, starting with a letter.
 
-Two runtimes can offer the same model. Give each its own token and workspace directory.
+Two runtimes can offer the same model. Give each its own token.
 
 ```sh
-TANUKI_WORKER_NAME=research TANUKI_WORKER_TOKEN="$RESEARCH_TOKEN" TANUKI_WORKER_WORKSPACE_DIR=workspaces/research tanuki-worker
-TANUKI_WORKER_NAME=engineering TANUKI_WORKER_TOKEN="$ENGINEERING_TOKEN" TANUKI_WORKER_WORKSPACE_DIR=workspaces/engineering tanuki-worker
+TANUKI_WORKER_NAME=research TANUKI_WORKER_TOKEN="$RESEARCH_TOKEN" tanuki-worker
+TANUKI_WORKER_NAME=engineering TANUKI_WORKER_TOKEN="$ENGINEERING_TOKEN" tanuki-worker
 ```
 
-Only workers registered for the selected runtime can claim its turns. Replicas share a name and a token. Use separate names when bots need different accounts, regions or workspaces. The name only controls routing; `TANUKI_WORKER_HARNESS` picks the implementation.
+Only workers registered for the selected runtime can claim its turns. Replicas share a name and a token. Use separate names when bots need different accounts or regions. The name only controls routing; `TANUKI_WORKER_HARNESS` picks the implementation.
 
-## Isolation
+## Shell and file tools
 
-Core decides which placement a turn needs, and [refuses claims](../../plugins/harnesses/remote/README.md) that don't match the pool. Set the pool's exact placement on the worker:
+The `pydantic-ai` harness offers `shell`, `read`, `write`, `edit` and the search tools, which run on the bot's computer. The first one that a turn uses wakes it. Claude Code and Codex use their own tools there.
 
-```sh
-TANUKI_WORKER_PLACEMENT='{"environment":"agentcore","workspace":"code_interpreter","offline":true}'
-```
+- A command stops after 120 seconds unless the bot asks for more, up to an hour.
+- `background` starts a command that keeps running after the turn. The bot gets its process group and the file with its output, so it can look at it or stop it later, also from another conversation.
+- The model sees the first 10,000 and the last 20,000 characters of a long output, and the name of the file on the computer that has all of it.
+- The file tools can read `.git`, `.env` files, `*.pem`, `*.key` and anything named `secrets*`, but not change them. A bot with the shell can still do both.
+- Skills are copied to the computer for the turn, so the bot can read and run what they contain.
 
-The pool's token is the trust boundary, so give each placement its own. Offline and ephemeral requirements cover commands. Model and MCP connections still use the network.
-
-A local workspace is a folder that lasts between turns. The Code Interpreter workspace opens a fresh sandbox for each turn and stops it at the end.
-
-On Linux, [Landlock](https://docs.kernel.org/userspace-api/landlock.html) confines the shell and the file tools of a local workspace, and the files that Core reads and writes there:
-
-- It can change its conversation's folder and a temporary folder that lasts for the turn. `HOME` and `TMPDIR` point to the temporary folder.
-- It can read and run the system's programs and libraries, and read the few files in `/etc` that they need, such as certificates and `/etc/gitconfig`.
-- It can't open anything else. That includes other conversations, the worker's home folder, `/proc`, `/opt` and mounted secrets. `sudo` and other setuid programs don't work either.
-
-Add what your bots need, such as a toolchain in `/opt`, with `TANUKI_WORKER_READABLE_PATHS` and `TANUKI_WORKER_WRITABLE_PATHS`, or with `LocalWorkspace::with_shell_paths` in code. Every conversation shares those paths.
-
-Landlock needs Linux 5.13 or later, and a container's seccomp profile must allow it. Without it the shell can reach whatever the worker's account can. Older kernels also confine less:
-
-| Before Linux | A bot's command can |
-| --- | --- |
-| 6.2 | Empty any file that the worker may change |
-| 6.12 | Signal the worker's processes |
-| 7.1 | Connect to any Unix socket that the worker may use, such as a container runtime's |
-
-The worker logs a warning when it starts that names what its kernel leaves open. Don't mount sockets into a worker on an older kernel. There, prefer the Code Interpreter workspace for bots that don't trust each other.
-
-Landlock doesn't limit the network, memory or processor. Use a network policy to keep the shell from private services and from the cloud's metadata address, which hands out the worker's credentials. When bots need stronger isolation, use the Code Interpreter workspace.
-
-Other processes of the same account can't read the worker's memory or environment, so the worker leaves no core dumps. This doesn't hold against root, so run the worker as another user.
-
-The worker removes every `TANUKI_*` variable from the processes it starts. Shell commands in a local workspace inherit only `PATH`, `LANG`, `LC_ALL` and `LC_CTYPE`.
-
-The file tools can read `.git`, `.env` files, `*.pem`, `*.key` and anything named `secrets*`, but not change them. A bot with the shell can still do both.
+The worker itself runs no command for a bot. Other processes of its account can't read its memory or environment, so it leaves no core dumps. This doesn't hold against root, so run the worker as another user.
 
 ## Build your own worker
 
-Three traits are the seams, and each comes with implementations to use or copy.
-
-| Trait | Decides | Implementations |
-| --- | --- | --- |
-| `Environment` | Where the harness runs | `LocalRuntime`, `AgentCoreRuntime` |
-| `Harness` | How a turn runs | `RigHarness`, `Claude`, `Codex` |
-| `WorkspaceProvider` | Where files and commands live | `LocalWorkspace`, `CodeInterpreter` |
+The `Harness` trait decides how a turn runs. `RigHarness`, `Claude` and `Codex` implement it.
 
 Use the crate as a library to choose them yourself, for example to map thinking levels to a model's own request fields and to set prices.
 
@@ -109,14 +71,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rust_decimal::Decimal;
-use tanuki_worker::environments::local::LocalRuntime;
 use tanuki_worker::harnesses::rig::RigHarness;
 use tanuki_worker::models::{
     BedrockChoice, BedrockModels, Price, Pricing, ReasoningStyle, aws_configuration,
 };
 use tanuki_worker::settings::WorkerSettings;
 use tanuki_worker::worker::{RuntimeWorker, Shutdown};
-use tanuki_worker::workspaces::LocalWorkspace;
 
 #[tokio::main]
 async fn main() -> tanuki_worker::Result<()> {
@@ -131,18 +91,16 @@ async fn main() -> tanuki_worker::Result<()> {
         cache_write: Decimal::new(375, 2),
         output: Decimal::from(15),
     };
-    let workspace =
-        LocalWorkspace::new(&settings.workspace_dir).with_shell_paths(settings.shell_paths.clone());
-    let harness = RigHarness::new(models, workspace)
-        .with_pricing(Pricing::new([("example.model-v1".to_owned(), price)]));
+    let pricing = Pricing::new([("example.model-v1".to_owned(), price)]);
+    let harness = RigHarness::new(models).with_pricing(pricing);
 
-    let worker = RuntimeWorker::new(settings, Arc::new(LocalRuntime::new(harness)))?;
+    let worker = RuntimeWorker::new(settings, Arc::new(harness))?;
     worker.serve(&Shutdown::default()).await;
     Ok(())
 }
 ```
 
-Cancel `Shutdown::draining` to finish the current turn and stop, or `Shutdown::stopping` to interrupt it. The worker checks its harness and placement before it claims anything. For another model provider, implement `Models` and return a `ChatModel` around any [Rig](https://github.com/0xPlaygrounds/rig) completion model.
+Cancel `Shutdown::draining` to finish the current turn and stop, or `Shutdown::stopping` to interrupt it. The worker checks its harness before it claims anything. For another model provider, implement `Models` and return a `ChatModel` around any [Rig](https://github.com/0xPlaygrounds/rig) completion model.
 
 ### Models that are too new
 
@@ -170,58 +128,22 @@ A conversation that fills 70% of the model's context window is summarized, and i
 
 The `pydantic-ai` harness estimates each request's cost from the [genai-prices](https://github.com/pydantic/genai-prices) catalogue. Core uses the estimates for spending limits and the dashboard. A model the catalogue doesn't know has no price, which is common for new Bedrock models. Set one with `Pricing`, in dollars per million tokens, as above. The key is the model ID from the worker's list, and your price wins over the catalogue.
 
-## AgentCore Runtime
-
-The worker and the AgentCore host are separate processes. On the worker, set an AgentCore placement and `TANUKI_WORKER_RUNTIME_ARN`, and allow it to invoke that runtime. Keep the model credentials on the host.
-
-The host is an `axum` router that you serve on port 8080.
-
-```rust
-use std::time::Duration;
-
-use tanuki_worker::environments::agentcore::AgentCoreHost;
-use tanuki_worker::harnesses::rig::RigHarness;
-use tanuki_worker::models::{BedrockModels, aws_configuration};
-use tanuki_worker::workspaces::CodeInterpreter;
-
-#[tokio::main]
-async fn main() -> std::io::Result<()> {
-    let configuration = aws_configuration(Duration::from_secs(900)).await;
-    let harness = RigHarness::new(
-        BedrockModels::new(&configuration),
-        CodeInterpreter::new(&configuration),
-    );
-    let host = AgentCoreHost::new(harness, "https://core.example");
-
-    let listener = tokio::net::TcpListener::bind("0.0.0.0:8080").await?;
-    axum::serve(listener, host.application()).await
-}
-```
-
-Keep the host private, behind AgentCore Runtime's authenticated endpoint. It receives the turn's lease and refuses an assignment that doesn't fit its workspace. Only a `PortableHarness` can run there, which excludes Claude and Codex. To run offline workflow steps too, add `.with_workflow(CodeInterpreter::new(&configuration))` and turn on workflow code in Core's Code Interpreter plugin.
-
 ## Claude Code and Codex
 
-Register the Claude or Codex pool in Core with its own token and models, then sign in to the client on the worker's account and start the worker.
+Both clients run on the bot's computer, which has them installed. The worker only drives them, so it needs no login and no client of its own. Register the pool in Core with its own token and models, start the worker and [sign in on the bot's Computer tab](../../plugins/infrastructure/computers/README.md#claude-code-and-codex).
 
 ```sh
 TANUKI_WORKER_HARNESS=claude tanuki-worker
 TANUKI_WORKER_HARNESS=codex tanuki-worker
 ```
 
-`claude` or `codex` must be on `PATH`. Tanuki never needs a copy of a login token. Confirm the account and how it is billed, keep a personal subscription's worker for its owner, and use credentials meant for automation on shared hosts.
+Claude Code starts without its settings files. Codex starts without the apps and plugins of the ChatGPT account, so a bot can't reach services that its owner never connected in Tanuki. Both keep their session history on the computer's disk.
 
-The worker ignores the account's own settings for either client. Claude Code starts without its settings files. Codex gets a private `CODEX_HOME` in `codex` under `TANUKI_WORKER_WORKSPACE_DIR`, with links to `auth.json` and `sessions` in the account's `CODEX_HOME` or `~/.codex`. The rest of that folder, including `config.toml`, isn't read, and neither is a `.codex` folder in a conversation. Codex also starts without the apps and plugins of the ChatGPT account, so a bot can't reach services that its owner never connected in Tanuki.
-
-Both clients keep their session history on the machine, so run each account on one worker with persistent storage. They need a local environment and workspace.
-
-Landlock doesn't confine these clients. Claude Code writes its login and history in the account's home folder, and Codex runs commands in a sandbox of its own, which can't start inside Landlock. Their commands can read other conversations and the account's files, so use a trusted account or an isolated host.
-
-Each turn gets a temporary folder that only the worker's account can open, with its skills and the token for its tools. It is removed when the turn ends. The token opens only that turn's tools. Messages that arrive during a turn reach the client after its next tool call. Core's tools are offered over MCP, and the credentials behind them stay in Core.
+The clients call Core's tools through a socket on the computer. The calls travel back over the connection that drives the client, so no token for them is on the computer. Messages that arrive during a turn reach the client after its next tool call.
 
 ## Kubernetes
 
-See [deploying workers](../../charts/tanuki/README.md) for scaling, persistent sessions, draining and revocation.
+See [deploying workers](../../charts/tanuki/README.md) for scaling, draining and revocation.
 
 ## Telemetry
 

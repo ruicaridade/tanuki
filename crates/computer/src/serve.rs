@@ -1,0 +1,61 @@
+use std::env;
+use std::fs;
+use std::io;
+use std::net::{Ipv6Addr, SocketAddr};
+use std::sync::Arc;
+
+use axum_server::tls_rustls::RustlsConfig;
+use rustls::crypto::aws_lc_rs;
+use tokio::signal::unix::{SignalKind, signal};
+
+use crate::disk::Disk;
+use crate::files::Files;
+use crate::jobs::Jobs;
+use crate::network::Guard;
+use crate::processes::hide;
+use crate::relay::listen;
+use crate::routes::{Computer, router};
+use crate::settings::Settings;
+use crate::skills::Skills;
+use crate::tools::FileTools;
+
+pub async fn run() -> io::Result<()> {
+    hide();
+    aws_lc_rs::default_provider().install_default().ok();
+    let settings = Settings::from_env()?;
+    fs::create_dir_all(settings.run.join("logs"))?;
+
+    let tls = RustlsConfig::from_pem(settings.certificate.into(), settings.key.into()).await?;
+    let disk = Arc::new(Disk::new(settings.home.clone(), settings.disk_bytes));
+    let jobs = Arc::new(Jobs::new(settings.home.clone(), settings.run.clone(), disk.clone()));
+    let computer = Arc::new(Computer {
+        token: settings.token,
+        guard: Guard::open(settings.allow_open_network),
+        jobs: jobs.clone(),
+        disk,
+        files: Files::open(&settings.home, &env::temp_dir())?,
+        tools: FileTools::new(settings.home),
+        skills: Skills(settings.run.join("skills")),
+    });
+
+    let mut terminate = signal(SignalKind::terminate())?;
+    let address = SocketAddr::from((Ipv6Addr::UNSPECIFIED, settings.port));
+    let server = axum_server::bind_rustls(address, tls).serve(router(computer.clone()).into_make_service());
+    let guard = async {
+        if !settings.allow_open_network {
+            computer.guard.watch(&settings.blocked).await;
+        }
+        std::future::pending::<()>().await;
+    };
+
+    tokio::select! {
+        ended = server => ended,
+        ended = listen(settings.run.join("tools.sock"), jobs.clone()) => ended,
+        () = guard => Ok(()),
+        () = jobs.sweep() => Ok(()),
+        _ = terminate.recv() => {
+            jobs.stop_all().await;
+            Ok(())
+        }
+    }
+}

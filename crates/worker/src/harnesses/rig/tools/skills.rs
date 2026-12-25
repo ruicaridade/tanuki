@@ -13,7 +13,10 @@ const MANUAL: &str = "SKILL.md";
 const FENCE: &str = "---";
 
 #[derive(Clone, Default)]
-pub struct SkillLibrary(Arc<BTreeMap<String, Skill>>);
+pub struct SkillLibrary {
+    skills: Arc<BTreeMap<String, Skill>>,
+    folder: Option<String>,
+}
 
 #[derive(Default)]
 struct Skill {
@@ -35,7 +38,7 @@ pub struct SkillFile {
 }
 
 impl SkillLibrary {
-    pub fn open(files: &BTreeMap<String, String>) -> Result<Self, SkillError> {
+    pub fn open(files: &BTreeMap<String, String>, folder: Option<String>) -> Result<Self, SkillError> {
         let mut skills: BTreeMap<String, Skill> = BTreeMap::new();
 
         for (path, encoded) in files {
@@ -49,16 +52,16 @@ impl SkillLibrary {
             skill.files.insert(file.to_owned(), content);
         }
 
-        Ok(Self(Arc::new(skills)))
+        Ok(Self { skills: Arc::new(skills), folder })
     }
 
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.skills.is_empty()
     }
 
     pub fn catalogue(&self) -> String {
         let skills: Vec<String> =
-            self.0.iter().map(|(name, skill)| format!("- {name}: {}", skill.description)).collect();
+            self.skills.iter().map(|(name, skill)| format!("- {name}: {}", skill.description)).collect();
 
         format!(
             "\n\nThese skills hold instructions for particular tasks. Read a skill with `read_skill` before you \
@@ -92,7 +95,7 @@ impl Tool for SkillLibrary {
     }
 
     async fn call(&self, _: &mut ToolContext, wanted: SkillFile) -> Result<String, ToolExecutionError> {
-        let skill = self.0.get(&wanted.name).ok_or_else(|| {
+        let skill = self.skills.get(&wanted.name).ok_or_else(|| {
             ToolExecutionError::not_found(format!("There is no skill named {}", wanted.name))
         })?;
         let path = wanted.path.as_deref().unwrap_or(MANUAL);
@@ -108,6 +111,11 @@ impl Tool for SkillLibrary {
                 skill.files.keys().map(String::as_str).filter(|file| *file != MANUAL).collect();
             if !others.is_empty() {
                 text.push_str(&format!("\n\nOther files of this skill: {}", others.join(", ")));
+
+                if let Some(folder) = &self.folder {
+                    let name = &wanted.name;
+                    text.push_str(&format!("\nOn your computer they are in {folder}/{name}"));
+                }
             }
         }
 

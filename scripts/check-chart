@@ -68,3 +68,16 @@ workers=(--show-only templates/workers.yaml --set-json "$worker")
 contains 'command: ["tanuki-worker"]' "${workers[@]}"
 contains 'command: ["my-worker"]' "${workers[@]}" --set 'workers[0].command={my-worker}'
 contains "key: dedicated" "${workers[@]}" --set 'workers[0].tolerations[0].key=dedicated'
+
+refuses "must differ from the release's namespace" --namespace tanuki --set computers.namespace=tanuki
+refuses "workers require an HTTPS core URL" --set-json "${worker/https:/http:}"
+
+computers=(--namespace bots --show-only templates/computers.yaml)
+contains "name: bots-computers" "${computers[@]}"
+contains "kubernetes.io/metadata.name: bots" "${computers[@]}"
+contains 'cidr: "172.20.0.10/32"' "${computers[@]}" --set 'computers.dnsAddresses={172.20.0.10/32}'
+lacks "kind: Namespace" "${computers[@]}" --set computers.createNamespace=false
+lacks "TANUKI_COMPUTERS" --set computers.enabled=false
+lacks "/var/run/secrets/kubernetes.io" --set computers.enabled=false
+
+contains 'value: "http://127.0.0.1:7434"' --set-json 'workers=[{"name":"claude","harness":"claude","secretName":"claude","models":["model"]}]'

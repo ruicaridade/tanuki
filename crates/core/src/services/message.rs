@@ -93,7 +93,6 @@ pub struct SentMessage {
 
 pub struct AnsweredConversation {
     pub turn: Turn,
-    pub hops: u32,
     pub address: Option<String>,
     posting: Option<(String, Posting)>,
 }
@@ -154,7 +153,6 @@ impl MessageService {
 
         Some(AnsweredConversation {
             turn: turn.clone(),
-            hops: origin.envelope.hops + u32::from(origin.kind().counts_as_hop),
             address: target,
             posting: channels.map(|(host, channels)| (host.to_owned(), channels.posting())),
         })

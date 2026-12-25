@@ -8,7 +8,7 @@ use crate::event::{Kind, Registered};
 use crate::events::{Conversational, TimedTrigger};
 use crate::hooks::declared_by;
 use crate::plugin::{
-    ConnectedPlugin, IdentitySource, Observer, Plugin, PluginError, Runtime, Sandbox, TurnSource,
+    Computers, ConnectedPlugin, IdentitySource, Observer, Plugin, PluginError, Runtime, Sandbox, TurnSource,
 };
 use crate::schema::permission::ToolPermission;
 use crate::schema::skill::SkillScope;
@@ -49,13 +49,13 @@ impl PluginRegistry {
             return refuse(format!("a plugin named {name:?} is already registered"));
         }
 
-        if let (Some(_), Some(other)) =
-            (plugin.sandbox(), self.plugins.iter().find(|one| one.sandbox().is_some()))
-        {
-            return refuse(format!(
-                "plugin {name:?} provides a sandbox, but {:?} already does",
-                other.name()
-            ));
+        for (role, other) in [
+            ("a sandbox", plugin.sandbox().and_then(|_| self.having(|one| one.sandbox().is_some()))),
+            ("computers", plugin.computers().and_then(|_| self.having(|one| one.computers().is_some()))),
+        ] {
+            if let Some(other) = other {
+                return refuse(format!("plugin {name:?} provides {role}, but {other:?} already does"));
+            }
         }
 
         let tokens: Vec<_> = self
@@ -96,6 +96,10 @@ impl PluginRegistry {
 
         self.plugins.push(plugin);
         Ok(())
+    }
+
+    fn having(&self, role: impl Fn(&Arc<dyn Plugin>) -> bool) -> Option<&str> {
+        self.plugins.iter().find(|plugin| role(plugin)).map(|plugin| plugin.name())
     }
 
     fn add_events(&mut self, crate_name: &str, owner: Option<&str>) -> Result {
@@ -201,6 +205,10 @@ impl PluginRegistry {
 
     pub fn sandbox(&self) -> Option<&dyn Sandbox> {
         self.plugins.iter().find_map(|plugin| plugin.sandbox())
+    }
+
+    pub fn computers(&self) -> Option<&dyn Computers> {
+        self.plugins.iter().find_map(|plugin| plugin.computers())
     }
 
     pub fn identity_sources(&self) -> impl Iterator<Item = &dyn IdentitySource> {

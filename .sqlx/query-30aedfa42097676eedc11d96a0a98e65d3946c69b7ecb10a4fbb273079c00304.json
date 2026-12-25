@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE computers SET state = $2, changed_at = now(),\n            requested_at = CASE WHEN $2 = 'WAITING' THEN coalesce(requested_at, now()) ELSE requested_at END\n        WHERE bot_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "30aedfa42097676eedc11d96a0a98e65d3946c69b7ecb10a4fbb273079c00304"
+}
