@@ -1,7 +1,7 @@
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use tanuki_computer::{init, relay, serve};
+use tanuki_computer::{init, serve};
 use tracing::error;
 use tracing_subscriber::EnvFilter;
 
@@ -16,7 +16,6 @@ struct Arguments {
 enum Action {
     Init,
     Serve,
-    Tools,
 }
 
 #[tokio::main]
@@ -27,7 +26,6 @@ async fn main() -> ExitCode {
     let outcome = match Arguments::parse().command.unwrap_or(Action::Init) {
         Action::Init => init::run().await,
         Action::Serve => serve::run().await.map(|()| ExitCode::SUCCESS),
-        Action::Tools => relay::run().await.map(|()| ExitCode::SUCCESS),
     };
 
     outcome.unwrap_or_else(|failure| {

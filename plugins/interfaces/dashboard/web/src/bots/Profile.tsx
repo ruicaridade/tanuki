@@ -1,4 +1,5 @@
 import type { Isolation } from '../../sdk/models'
+import { Account } from './Account'
 import { Workers } from './Workers'
 import { profileSection } from './BotSkeleton'
 import { SoulSkeleton } from './EditorSkeleton'
@@ -391,6 +392,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
           </section>
         )}
       </fieldset>
+      {bot && runtime && <Account key={runtime} bot={bot} runtime={runtime} />}
       {workspace.user.admin && runtime && <Workers runtime={runtime} />}
       {!locked && bot?.level === Level.Owner && (
         <div className="flex items-center justify-between gap-4 border-t pt-5">

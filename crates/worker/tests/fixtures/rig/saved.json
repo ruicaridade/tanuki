@@ -15,33 +15,7 @@
         {
           "content": [
             {
-              "native": {
-                "blob_slot": "/reasoningContent/reasoningText/signature",
-                "fingerprint": "8c1a73b1130322a0",
-                "item": {
-                  "reasoningContent": {
-                    "reasoningText": {
-                      "signature": "c2lnbmF0dXJl",
-                      "text": "Look first."
-                    }
-                  }
-                }
-              },
               "text": "Look first.",
-              "type": "reasoning"
-            },
-            {
-              "native": {
-                "blob_slot": "/reasoningContent/redactedContent",
-                "fingerprint": "6624844a78f80c28",
-                "item": {
-                  "reasoningContent": {
-                    "redactedContent": "cmVkYWN0ZWQ="
-                  }
-                }
-              },
-              "redacted": true,
-              "text": "",
               "type": "reasoning"
             },
             {
@@ -59,30 +33,6 @@
               "id": {
                 "provider": "tooluse_1"
               },
-              "native": {
-                "baseline": [
-                  "s:v1",
-                  "s:call",
-                  "s:tooluse_1",
-                  "s:forecast",
-                  {
-                    "city": "s:Porto",
-                    "days": 2.5
-                  },
-                  null
-                ],
-                "fingerprint": "b952f671ec84fc6e",
-                "item": {
-                  "toolUse": {
-                    "input": {
-                      "city": "Porto",
-                      "days": 2.5
-                    },
-                    "name": "forecast",
-                    "toolUseId": "tooluse_1"
-                  }
-                }
-              },
               "type": "toolcall"
             },
             {
@@ -93,23 +43,13 @@
               "id": {
                 "provider": "tooluse_2"
               },
-              "native": {
-                "fingerprint": "cc6ff0970534a4b5",
-                "item": {
-                  "toolUse": {
-                    "input": {},
-                    "name": "photo",
-                    "toolUseId": "tooluse_2"
-                  }
-                }
-              },
               "type": "toolcall"
             }
           ],
           "origin": {
-            "api": "bedrock.converse",
-            "model": "eu.anthropic.claude-sonnet-5-v1:0",
-            "provider": "aws_bedrock"
+            "api": "mock.script",
+            "model": "mock-model",
+            "provider": "mock"
           },
           "role": "assistant",
           "stop": "tool_use"
@@ -141,33 +81,7 @@
       {
         "content": [
           {
-            "native": {
-              "blob_slot": "/reasoningContent/reasoningText/signature",
-              "fingerprint": "8c1a73b1130322a0",
-              "item": {
-                "reasoningContent": {
-                  "reasoningText": {
-                    "signature": "c2lnbmF0dXJl",
-                    "text": "Look first."
-                  }
-                }
-              }
-            },
             "text": "Look first.",
-            "type": "reasoning"
-          },
-          {
-            "native": {
-              "blob_slot": "/reasoningContent/redactedContent",
-              "fingerprint": "6624844a78f80c28",
-              "item": {
-                "reasoningContent": {
-                  "redactedContent": "cmVkYWN0ZWQ="
-                }
-              }
-            },
-            "redacted": true,
-            "text": "",
             "type": "reasoning"
           },
           {
@@ -185,30 +99,6 @@
             "id": {
               "provider": "tooluse_1"
             },
-            "native": {
-              "baseline": [
-                "s:v1",
-                "s:call",
-                "s:tooluse_1",
-                "s:forecast",
-                {
-                  "city": "s:Porto",
-                  "days": 2.5
-                },
-                null
-              ],
-              "fingerprint": "b952f671ec84fc6e",
-              "item": {
-                "toolUse": {
-                  "input": {
-                    "city": "Porto",
-                    "days": 2.5
-                  },
-                  "name": "forecast",
-                  "toolUseId": "tooluse_1"
-                }
-              }
-            },
             "type": "toolcall"
           },
           {
@@ -219,23 +109,13 @@
             "id": {
               "provider": "tooluse_2"
             },
-            "native": {
-              "fingerprint": "cc6ff0970534a4b5",
-              "item": {
-                "toolUse": {
-                  "input": {},
-                  "name": "photo",
-                  "toolUseId": "tooluse_2"
-                }
-              }
-            },
             "type": "toolcall"
           }
         ],
         "origin": {
-          "api": "bedrock.converse",
-          "model": "eu.anthropic.claude-sonnet-5-v1:0",
-          "provider": "aws_bedrock"
+          "api": "mock.script",
+          "model": "mock-model",
+          "provider": "mock"
         },
         "role": "assistant",
         "stop": "tool_use"
@@ -285,9 +165,9 @@
           }
         ],
         "origin": {
-          "api": "bedrock.converse",
-          "model": "eu.anthropic.claude-sonnet-5-v1:0",
-          "provider": "aws_bedrock"
+          "api": "mock.script",
+          "model": "mock-model",
+          "provider": "mock"
         },
         "role": "assistant",
         "stop": "stop"

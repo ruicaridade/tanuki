@@ -5,7 +5,7 @@ use base64::prelude::BASE64_STANDARD;
 use tanuki::avatars;
 use tanuki::prelude::*;
 use tanuki::schema::avatar::BotAvatar;
-use tanuki::services::{Access, Bots, Identities};
+use tanuki::services::{Access, Bots, Identities, Models};
 
 use crate::extensions::Extensions;
 use crate::queries;
@@ -19,6 +19,7 @@ pub struct DashboardService {
     bots: Dep<dyn Bots>,
     access: Dep<dyn Access>,
     identities: Dep<dyn Identities>,
+    models: Dep<dyn Models>,
 }
 
 impl DashboardService {
@@ -43,7 +44,7 @@ impl DashboardService {
 
     pub async fn workspace(&self, user: &User, logout_path: Option<String>) -> Result<WorkspaceDetail> {
         let registry = &self.context.registry;
-        let models = &self.context.models;
+        let models = self.models.catalog().await?;
         let user = self.identities.detail(user);
 
         let mut plugins: Vec<_> = registry.plugins().iter().map(|plugin| plugin.name().to_owned()).collect();
@@ -51,7 +52,8 @@ impl DashboardService {
 
         let offered = models.listed().map(|entry| ModelOption {
             id: entry.model_id.clone(),
-            worker_runtime: entry.runtime().worker_harness().map(|_| entry.plugin.name().to_owned()),
+            worker_runtime: (!entry.runtime().worker_tokens().is_empty())
+                .then(|| entry.plugin.name().to_owned()),
             name: entry.choice.name.clone(),
         });
 

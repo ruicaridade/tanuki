@@ -19,21 +19,10 @@ apiDocs: false
 
 adminEmails: []
 
-oidc:
-  issuer: ""
-  audience: ""
-  browserClientId: ""
-
 ingress:
   enabled: false
   eventPlugins: []
-  publicPaths:
-    - path: /events/slack
-      pathType: Exact
-    - path: /plugins/slack/oauth/callback
-      pathType: Exact
-    - path: /plugins/linear/avatars/
-      pathType: Prefix
+  publicPaths: []
   className: ""
   annotations: {}
   host: ""
@@ -133,8 +122,6 @@ postgresql:
 migrations:
   enabled: true
   command: [tanuki, migrate]
-
-archiveBucket: ""
 
 probes:
   startup:

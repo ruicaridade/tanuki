@@ -5,58 +5,16 @@ use std::num::NonZeroU32;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use strum::{Display, EnumString, IntoStaticStr};
 use uuid::Uuid;
 
+use crate::accounts::AccountKind;
 use crate::activity::TurnActivity;
-use crate::computer::AgentLogin;
+use crate::models::ModelChoice;
 use crate::turns::{HarnessResult, TurnUsage};
 
-pub const VERSION: u8 = 8;
+pub const VERSION: u8 = 9;
 pub const CALL_ID_META: &str = "tanuki/callId";
 pub const FILE_TOOLS: [&str; 4] = ["read", "write", "edit", "shell"];
-
-#[derive(
-    Clone,
-    Copy,
-    Debug,
-    PartialEq,
-    Eq,
-    Hash,
-    Serialize,
-    Deserialize,
-    JsonSchema,
-    Display,
-    EnumString,
-    IntoStaticStr,
-)]
-#[serde(rename_all = "kebab-case")]
-#[strum(serialize_all = "kebab-case")]
-pub enum HarnessKind {
-    #[serde(rename = "pydantic-ai")]
-    #[strum(serialize = "pydantic-ai")]
-    Rig,
-    Claude,
-    Codex,
-}
-
-impl HarnessKind {
-    pub const fn login(self) -> Option<AgentLogin> {
-        match self {
-            Self::Rig => None,
-            Self::Claude => Some(AgentLogin::Claude),
-            Self::Codex => Some(AgentLogin::Codex),
-        }
-    }
-
-    pub const fn default_runtime(self) -> &'static str {
-        match self {
-            Self::Rig => "bedrock",
-            Self::Claude => "claude",
-            Self::Codex => "codex",
-        }
-    }
-}
 
 #[derive(
     Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema, utoipa::ToSchema,
@@ -80,8 +38,9 @@ pub struct Registration {
     pub version: u8,
     pub worker: Uuid,
     pub runtime: String,
-    pub harness: HarnessKind,
-    pub models: BTreeSet<String>,
+    pub models: Vec<ModelChoice>,
+    #[serde(default)]
+    pub account: Option<AccountKind>,
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -92,6 +51,7 @@ pub struct Assignment {
     pub version: u8,
     pub runtime: String,
     pub execution: Uuid,
+    pub bot: Uuid,
     pub lease: String,
     pub tools_token: String,
     pub model: String,
@@ -137,7 +97,7 @@ pub enum Progress {
     Checkpoint(Value),
     Activity(TurnActivity),
     Heartbeat,
-    Failed,
+    Failed { reason: Option<String> },
     Interrupted,
     Completed(HarnessResult),
 }
@@ -162,6 +122,8 @@ struct RawRuntimeEvent {
     activity: Option<TurnActivity>,
     #[serde(default)]
     result: Option<HarnessResult>,
+    #[serde(default)]
+    reason: Option<String>,
 }
 
 #[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -191,6 +153,10 @@ impl TryFrom<RawRuntimeEvent> for RuntimeEvent {
     fn try_from(raw: RawRuntimeEvent) -> Result<Self, Self::Error> {
         let checkpoint = (!raw.checkpoint.is_null()).then_some(raw.checkpoint);
 
+        if raw.reason.is_some() && raw.kind != RawKind::Failed {
+            return Err(RuntimeEventError);
+        }
+
         let progress = match (raw.kind, raw.usage, checkpoint, raw.activity, raw.result) {
             (RawKind::UsageUpdated, Some(usage), None, None, None) => Progress::UsageUpdated(usage),
             (RawKind::Checkpoint, None, Some(state), None, None) => Progress::Checkpoint(state),
@@ -201,7 +167,7 @@ impl TryFrom<RawRuntimeEvent> for RuntimeEvent {
             (RawKind::Steer, None, None, None, None) => Progress::Steer,
             (RawKind::Request, None, None, None, None) => Progress::Request,
             (RawKind::Heartbeat, None, None, None, None) => Progress::Heartbeat,
-            (RawKind::Failed, None, None, None, None) => Progress::Failed,
+            (RawKind::Failed, None, None, None, None) => Progress::Failed { reason: raw.reason },
             (RawKind::Interrupted, None, None, None, None) => Progress::Interrupted,
             _ => return Err(RuntimeEventError),
         };
@@ -224,6 +190,7 @@ impl From<RuntimeEvent> for RawRuntimeEvent {
             checkpoint: Value::Null,
             activity: None,
             result: None,
+            reason: None,
         };
 
         match event.progress {
@@ -232,7 +199,7 @@ impl From<RuntimeEvent> for RawRuntimeEvent {
             Progress::Steer => bare(RawKind::Steer),
             Progress::Request => bare(RawKind::Request),
             Progress::Heartbeat => bare(RawKind::Heartbeat),
-            Progress::Failed => bare(RawKind::Failed),
+            Progress::Failed { reason } => Self { reason, ..bare(RawKind::Failed) },
             Progress::Interrupted => bare(RawKind::Interrupted),
             Progress::UsageUpdated(usage) => Self { usage: Some(usage), ..bare(RawKind::UsageUpdated) },
             Progress::Checkpoint(checkpoint) => Self { checkpoint, ..bare(RawKind::Checkpoint) },

@@ -4938,6 +4938,7 @@ dependencies = [
  "sha2 0.11.3",
  "thiserror",
  "tracing",
+ "tracing-subscriber",
  "url",
  "uuid",
  "web-time",
@@ -6425,6 +6426,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-bedrock"
+version = "0.1.0"
+dependencies = [
+ "aws-config",
+ "aws-sdk-bedrockruntime",
+ "axum",
+ "base64 0.22.1",
+ "envy",
+ "rig-bedrock",
+ "rig-memory",
+ "serde",
+ "serde_json",
+ "tanuki-provider",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "tanuki-chat"
 version = "0.1.0"
 dependencies = [
@@ -6438,6 +6457,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-claude-code"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "envy",
+ "futures",
+ "serde",
+ "serde_json",
+ "tanuki-provider",
+ "tempfile",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "tanuki-cloudflare-access"
 version = "0.1.0"
 dependencies = [
@@ -6447,6 +6481,21 @@ dependencies = [
  "serde_json",
  "tanuki",
  "thiserror",
+]
+
+[[package]]
+name = "tanuki-codex"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "envy",
+ "futures",
+ "serde",
+ "serde_json",
+ "tanuki-provider",
+ "tempfile",
+ "tokio",
 ]
 
 [[package]]
@@ -6800,10 +6849,31 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
- "strum 0.28.0",
  "thiserror",
  "url",
  "utoipa",
+ "uuid",
+]
+
+[[package]]
+name = "tanuki-provider"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "futures",
+ "genai-prices",
+ "inventory",
+ "rig-core",
+ "rust_decimal",
+ "rustix",
+ "serde",
+ "serde_json",
+ "tanuki-protocol",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
  "uuid",
 ]
 
@@ -6817,12 +6887,14 @@ dependencies = [
  "chrono",
  "futures",
  "garde",
+ "hex",
  "indexmap 2.15.0",
  "rand 0.10.5",
  "secrecy",
  "serde",
  "serde_json",
  "sha2 0.11.3",
+ "sqlx",
  "subtle",
  "tanuki",
  "thiserror",
@@ -6882,8 +6954,11 @@ dependencies = [
  "tanuki-activity",
  "tanuki-agent-access",
  "tanuki-archive",
+ "tanuki-bedrock",
  "tanuki-chat",
+ "tanuki-claude-code",
  "tanuki-cloudflare-access",
+ "tanuki-codex",
  "tanuki-computers",
  "tanuki-core",
  "tanuki-dashboard",
@@ -6902,6 +6977,7 @@ dependencies = [
  "tanuki-skill-packages",
  "tanuki-slack",
  "tanuki-telegram",
+ "tanuki-worker",
  "tanuki-workflows",
  "tokio",
 ]
@@ -7008,19 +7084,15 @@ name = "tanuki-worker"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "aws-config",
- "aws-sdk-bedrockruntime",
  "axum",
  "base64 0.22.1",
  "bytes",
  "envy",
  "futures",
- "genai-prices",
  "hex",
  "htmd",
  "reqwest",
  "rig-agent",
- "rig-bedrock",
  "rig-core",
  "rig-memory",
  "rig-rmcp",
@@ -7035,6 +7107,7 @@ dependencies = [
  "sha2 0.11.3",
  "tanuki-computer",
  "tanuki-protocol",
+ "tanuki-provider",
  "tempfile",
  "thiserror",
  "tokio",

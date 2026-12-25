@@ -2,7 +2,6 @@ use sqlx::types::Json;
 use sqlx::{query, query_as};
 use tanuki::Result;
 use tanuki::db::{Db, storable_json};
-use tanuki::protocol::runtime::HarnessKind;
 use tanuki::schema::schema;
 use tanuki::tool::ToolContext;
 use uuid::Uuid;
@@ -11,8 +10,7 @@ use uuid::Uuid;
 pub struct SessionContext {
     #[serde(default)]
     pub runtime: Option<String>,
-    #[schema(value_type = Option<String>)]
-    pub harness: Option<HarnessKind>,
+    pub harness: Option<String>,
     pub payload: serde_json::Value,
 }
 

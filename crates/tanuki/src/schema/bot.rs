@@ -1,7 +1,7 @@
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
-use crate::protocol::{BotThinking, IsolationPolicy};
+use crate::protocol::{BotThinking, IsolationPolicy, ModelAlternative};
 use crate::schema::avatar::BotAvatar;
 use crate::schema::schema;
 use crate::text;
@@ -224,12 +224,6 @@ pub struct BotBuilderListItem {
 }
 
 #[schema]
-pub struct BotModelAlternative {
-    pub name: String,
-    pub difference: String,
-}
-
-#[schema]
 pub struct BotToolListItem {
     pub name: String,
     pub description: String,
@@ -240,7 +234,7 @@ pub struct BotModelListItem {
     pub name: String,
     pub summary: String,
     pub best_for: String,
-    pub alternatives: Vec<BotModelAlternative>,
+    pub alternatives: Vec<ModelAlternative>,
     pub default: bool,
 }
 

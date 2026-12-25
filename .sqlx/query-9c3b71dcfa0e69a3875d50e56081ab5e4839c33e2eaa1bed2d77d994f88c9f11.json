@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT runtime, pool, models AS \"models: _\" FROM offered_models ORDER BY runtime, pool",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "runtime",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "offered_models",
+            "name": "runtime"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "pool",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "offered_models",
+            "name": "pool"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "models: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "offered_models",
+            "name": "models"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "9c3b71dcfa0e69a3875d50e56081ab5e4839c33e2eaa1bed2d77d994f88c9f11"
+}

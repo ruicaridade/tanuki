@@ -1,31 +1,17 @@
 use std::sync::Arc;
 
-use tanuki_protocol::HarnessKind;
+use tanuki_provider::{LinkedProvider, Provider};
 
 use crate::error::Result;
-use crate::harnesses::Harness;
-use crate::harnesses::claude::Claude;
-use crate::harnesses::codex::Codex;
-use crate::settings::WorkerSettings;
+use crate::settings::{SettingsError, WorkerSettings};
 
-pub async fn select(settings: &WorkerSettings) -> Result<Arc<dyn Harness>> {
-    match settings.harness {
-        HarnessKind::Claude => Ok(Arc::new(Claude::default())),
-        HarnessKind::Codex => Ok(Arc::new(Codex::default())),
-        HarnessKind::Rig => bedrock().await,
-    }
+pub async fn select(settings: &WorkerSettings) -> Result<Arc<dyn Provider>> {
+    Ok(linked(settings.provider.as_deref())?.connect().await?)
 }
 
-#[cfg(feature = "bedrock")]
-async fn bedrock() -> Result<Arc<dyn Harness>> {
-    use crate::harnesses::rig::RigHarness;
-    use crate::models::{BedrockModels, BedrockSettings, aws_configuration};
-
-    let configuration = aws_configuration(BedrockSettings::from_environment()?.read_timeout()).await;
-    Ok(Arc::new(RigHarness::new(BedrockModels::new(&configuration))))
-}
-
-#[cfg(not(feature = "bedrock"))]
-async fn bedrock() -> Result<Arc<dyn Harness>> {
-    Err(crate::settings::SettingsError::Feature("bedrock").into())
+fn linked(chosen: Option<&str>) -> Result<&'static LinkedProvider, SettingsError> {
+    LinkedProvider::all().find(|provider| Some(provider.name) == chosen).ok_or_else(|| {
+        let names: Vec<_> = LinkedProvider::all().map(|provider| provider.name).collect();
+        SettingsError::Provider(if names.is_empty() { "none".to_owned() } else { names.join(", ") })
+    })
 }

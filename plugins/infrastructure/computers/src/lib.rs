@@ -7,7 +7,6 @@ mod host;
 mod isolation;
 mod kubernetes;
 mod line;
-mod logins;
 mod models;
 mod open;
 mod overview;
@@ -17,7 +16,6 @@ mod schema;
 mod service;
 mod settings;
 
-use futures::future::join_all;
 use tanuki::http::OpenApiRouter;
 use tanuki::prelude::*;
 use tanuki::protocol::{ActivityEntry, TurnActivity};
@@ -29,14 +27,11 @@ use tanuki::tracing::warn;
 
 pub use crate::access::Access;
 pub use crate::errors::ComputerError;
-use crate::events::{
-    DiskFilled, LoginRequested, RoomRequested, SleepRequested, WakeDelayed, WakeRefused, WakeRequested,
-};
+use crate::events::{DiskFilled, RoomRequested, SleepRequested, WakeDelayed, WakeRefused, WakeRequested};
 use crate::fleet::{Condition, Fleet};
 pub use crate::host::{Host, Machine, MachineState, Purpose};
 pub use crate::isolation::{Choice, IsolationLevel, Preference};
 use crate::kubernetes::Kubernetes;
-use crate::logins::sign_in_to_codex;
 use crate::models::ComputerState;
 use crate::open::OpenComputer;
 pub use crate::service::ComputerService;
@@ -200,7 +195,7 @@ impl BotComputers {
         for candidate in computers.list_unused().await? {
             let condition = context.checkpoints()?.rest(async { Ok(fleet.condition(&candidate).await) });
             let busy = match condition.await? {
-                Condition::Healthy(health) => health.attended + health.background + health.upkeep > 0,
+                Condition::Healthy(health) => health.attended + health.background > 0,
                 Condition::Silent | Condition::Gone { .. } => false,
             };
 
@@ -223,20 +218,13 @@ impl BotComputers {
         let journal = context.checkpoints()?;
         let awake = computers.list_to_examine().await?;
         let examined = journal.rest(async { Ok(fleet.examine(awake).await) }).await?;
-        let mut outdated = Vec::new();
 
         for (computer, condition) in &examined {
-            if computers.settle(computer, condition).await? {
-                outdated.push(computer);
-            }
+            computers.settle(computer, condition).await?;
             journal.db().commit().await?;
         }
 
-        let upkeep = async {
-            join_all(outdated.into_iter().map(|computer| fleet.update_agents(computer))).await;
-            fleet.host.clean().await
-        };
-        journal.rest(upkeep).await
+        journal.rest(fleet.host.clean()).await
     }
 
     #[hook(when = |event| !event.occurrence().is::<BotTurnRequested>())]
@@ -262,28 +250,6 @@ impl BotComputers {
     #[hook]
     async fn erase_computer(&self, deleted: On<BotDeleted>, computers: Dep<ComputerService>) -> Result {
         computers.forget(deleted.bot_id).await
-    }
-
-    #[hook(checkpointed, partition = |event| format!("computers:login:{}", event.bot_id))]
-    async fn sign_in(
-        &self,
-        request: On<LoginRequested>,
-        context: HookContext,
-        plugin: Dep<Context>,
-        computers: Dep<ComputerService>,
-        fleet: Dep<Fleet>,
-    ) -> Result {
-        let wanted = ComputerUse {
-            bot_id: request.bot_id,
-            turn_id: request.id(),
-            policy: Default::default(),
-            login: None,
-        };
-        let open = OpenComputer { context: plugin.into_inner(), wanted };
-
-        sign_in_to_codex(&request, &context, &open, &fleet).await?;
-        computers.release(request.id()).await?;
-        Ok(())
     }
 
     #[hook]

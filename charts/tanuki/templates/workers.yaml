@@ -1,5 +1,29 @@
 {{- range $worker := .Values.workers }}
 {{- $name := required "worker name is required" $worker.name }}
+{{- with $worker.storage }}
+{{- if gt (dig "replicas" 1 $worker | int) 1 }}
+{{- fail "a worker with storage can only have one replica" }}
+{{- end }}
+{{- if not .existingClaim }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "tanuki.fullname" $ }}-worker-{{ $name }}
+  labels:
+    {{- include "tanuki.commonLabels" $ | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .size | default "1Gi" }}
+{{- end }}
+{{- end }}
 {{- if $worker.url }}
 {{- if not (hasPrefix "https://" $worker.url) }}
 {{- fail "workers require an HTTPS core URL" }}
@@ -13,6 +37,10 @@ metadata:
     {{- include "tanuki.commonLabels" $ | nindent 4 }}
 spec:
   replicas: {{ dig "replicas" 1 $worker }}
+  {{- if $worker.storage }}
+  strategy:
+    type: Recreate
+  {{- end }}
   selector:
     matchLabels:
       {{- include "tanuki.workerSelectorLabels" $ | nindent 6 }}
@@ -39,6 +67,9 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- if $worker.storage }}
+        {{- include "tanuki.workerVolume" (dict "root" $ "worker" $worker) | nindent 8 }}
+        {{- end }}
       {{- with $worker.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}

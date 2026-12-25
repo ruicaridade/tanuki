@@ -40,7 +40,7 @@ impl<'a> ToolCalls<'a> {
             };
         }
 
-        if record.resumable && (record.state.is_null() || call.call_id().is_none()) {
+        if record.state.is_null() || call.call_id().is_none() {
             return Err(DispatchError::Refused("A tool call needs a checkpoint and a call ID").into());
         }
 

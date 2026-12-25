@@ -1,25 +1,9 @@
 use chrono::{DateTime, Utc};
 use tanuki::prelude::*;
 use tanuki::protocol::ComputerIsolation;
-use tanuki::text;
 
 use crate::isolation::IsolationLevel;
-use crate::models::{ComputerState, LoginAgent};
-
-text!(pub ClaudeToken(20..=512) matching r"^[A-Za-z0-9_-]+$");
-
-#[schema]
-pub struct ClaudeLoginUpdate {
-    pub token: ClaudeToken,
-}
-
-#[schema]
-pub struct LoginDetail {
-    pub agent: LoginAgent,
-    pub signed_in: bool,
-    pub instructions: Option<String>,
-    pub changed_at: DateTime<Utc>,
-}
+use crate::models::ComputerState;
 
 #[schema]
 pub struct ComputerDetail {
@@ -34,7 +18,6 @@ pub struct ComputerDetail {
     pub disk_full: bool,
     pub background: i32,
     pub idle_seconds: u32,
-    pub logins: Vec<LoginDetail>,
     pub can_edit: bool,
 }
 

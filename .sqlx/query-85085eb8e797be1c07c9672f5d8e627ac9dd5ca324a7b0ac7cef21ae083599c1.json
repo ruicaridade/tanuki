@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO offered_models (runtime, pool, models) VALUES ($1, $2, $3)\n        ON CONFLICT (runtime, pool) DO UPDATE SET models = excluded.models, offered_at = now()\n        WHERE offered_models.models IS DISTINCT FROM excluded.models",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "85085eb8e797be1c07c9672f5d8e627ac9dd5ca324a7b0ac7cef21ae083599c1"
+}

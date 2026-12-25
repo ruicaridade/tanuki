@@ -11,8 +11,7 @@ use bytes::Bytes;
 use rustix::fs::OFlags;
 use rustix::process::{Pid, Resource, Rlimit, Signal, prlimit};
 use tanuki_protocol::{
-    DiskUse, JobKind, JobRead, JobStart, JobState, JobStatus, JobStream, JobWrite, LARGEST_READ,
-    LONGEST_WAIT_SECONDS,
+    DiskUse, JobKind, JobRead, JobStart, JobState, JobStatus, JobWrite, LARGEST_READ, LONGEST_WAIT_SECONDS,
 };
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWriteExt};
 use tokio::process::{Child, ChildStdin};
@@ -26,7 +25,6 @@ use super::spawn::spawn;
 use crate::disk::Disk;
 use crate::error::{ComputerError, Result};
 use crate::processes::{Processes, signal};
-use crate::relay::ToolLine;
 
 pub const LONGEST_SILENCE: Duration = Duration::from_secs(60);
 const LOG_CHECK: Duration = Duration::from_millis(100);
@@ -38,7 +36,6 @@ pub struct Job {
     pub id: Uuid,
     pub start: JobStart,
     pub process: u32,
-    pub tools: ToolLine,
     pub began: Instant,
     disk_before: OnceLock<u64>,
     output: Output,
@@ -46,7 +43,6 @@ pub struct Job {
     state: watch::Sender<JobState>,
     ending: OnceLock<JobState>,
     input: AsyncMutex<Input>,
-    answers: AsyncMutex<u64>,
     asked: Mutex<Instant>,
 }
 
@@ -63,8 +59,8 @@ struct Input {
 impl Job {
     pub fn start(id: Uuid, start: JobStart, home: &Path, run: &Path) -> Result<Arc<Self>> {
         let output = match start.kind {
-            JobKind::Agent => Output::Buffer(Buffer::default()),
-            JobKind::Command | JobKind::Background | JobKind::Upkeep => {
+            JobKind::Piped => Output::Buffer(Buffer::default()),
+            JobKind::Command | JobKind::Background => {
                 let logs = run.join("logs");
                 fs::create_dir_all(&logs)?;
                 let path = logs.join(format!("{id}.log"));
@@ -82,13 +78,12 @@ impl Job {
             Output::Buffer(_) => None,
         };
 
-        let mut child = spawn(id, &start, home, run, log)?;
+        let mut child = spawn(id, &start, home, log)?;
         let process = child.id().ok_or_else(|| io::Error::other("the job ended at once"))?;
         let job = Arc::new(Self {
             id,
             start,
             process,
-            tools: ToolLine::default(),
             began: Instant::now(),
             disk_before: OnceLock::new(),
             output,
@@ -96,7 +91,6 @@ impl Job {
             state: watch::Sender::new(JobState::Running),
             ending: OnceLock::new(),
             input: AsyncMutex::new(Input { pipe: child.stdin.take(), written: 0 }),
-            answers: AsyncMutex::default(),
             asked: Mutex::new(Instant::now()),
         });
 
@@ -188,10 +182,9 @@ impl Job {
         }
 
         let status = self.status();
-        let content = match (wanted.stream, &self.output) {
-            (JobStream::Tools, _) => self.tools.calls.read(wanted.from, limit)?,
-            (JobStream::Output, Output::Buffer(buffer)) => buffer.read(wanted.from, limit)?,
-            (JobStream::Output, Output::Log { file, .. }) => read_log(file, wanted.from, limit)?,
+        let content = match &self.output {
+            Output::Buffer(buffer) => buffer.read(wanted.from, limit)?,
+            Output::Log { file, .. } => read_log(file, wanted.from, limit)?,
         };
 
         self.ask();
@@ -199,13 +192,6 @@ impl Job {
     }
 
     pub async fn write(&self, target: &JobWrite, content: Bytes) -> Result<()> {
-        match target.stream {
-            JobStream::Output => self.write_input(target, content).await,
-            JobStream::Tools => self.write_answers(target, content).await,
-        }
-    }
-
-    async fn write_input(&self, target: &JobWrite, content: Bytes) -> Result<()> {
         let mut input = self.input.lock().await;
         let fresh = unseen(&content, target.at, input.written)?;
 
@@ -223,29 +209,14 @@ impl Job {
         Ok(())
     }
 
-    async fn write_answers(&self, target: &JobWrite, content: Bytes) -> Result<()> {
-        let mut written = self.answers.lock().await;
-        let fresh = unseen(&content, target.at, *written)?;
-
-        for line in fresh.split(|byte| *byte == b'\n').filter(|line| !line.is_empty()) {
-            let message = serde_json::from_slice(line)
-                .map_err(|error| ComputerError::Refused(format!("the answer can't be read: {error}")))?;
-            self.tools.answer(message).await;
-        }
-
-        *written += fresh.len() as u64;
-        Ok(())
-    }
-
     async fn news(&self, wanted: &JobRead) {
         let mut state = self.state.subscribe();
         let ended = state.wait_for(|state| *state != JobState::Running);
 
         let grown = async {
-            match (wanted.stream, &self.output) {
-                (JobStream::Tools, _) => self.tools.calls.wait_beyond(wanted.from).await,
-                (JobStream::Output, Output::Buffer(buffer)) => buffer.wait_beyond(wanted.from).await,
-                (JobStream::Output, Output::Log { .. }) => {
+            match &self.output {
+                Output::Buffer(buffer) => buffer.wait_beyond(wanted.from).await,
+                Output::Log { .. } => {
                     while self.log_size() <= wanted.from {
                         sleep(LOG_CHECK).await;
                     }
@@ -281,7 +252,6 @@ impl Job {
         if let Output::Buffer(buffer) = &self.output {
             buffer.close();
         }
-        self.tools.calls.close();
         self.input.lock().await.pipe = None;
 
         let ended = self.ending.get().cloned().unwrap_or_else(|| describe(status));

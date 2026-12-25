@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { CardSkeleton } from '@/ui/Loading'
 import { Notice } from '@/ui/Notice'
 import { change, disk, levels, states, useComputer } from './api'
-import { Logins } from './Logins'
 import { ResetDialog } from './ResetDialog'
 import { Warning } from './Warning'
 
@@ -91,7 +90,6 @@ export const ComputerPanel = ({ bot }: { bot: Bot }) => {
         )}
         {restart.error && <Notice error={restart.error} />}
       </section>
-      <Logins bot={bot} computer={computer} />
       {query.error && <Notice error={query.error} retry={() => void query.refetch()} />}
       {resetting && <ResetDialog bot={bot} close={() => setResetting(false)} />}
     </div>

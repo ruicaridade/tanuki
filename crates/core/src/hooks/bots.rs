@@ -16,4 +16,9 @@ impl BotHooks {
     async fn sync_builtins(&self, _started: On<TanukiStarted>, bots: Dep<dyn Bots>) -> Result {
         bots.sync_builtins().await
     }
+
+    #[hook(partition = |_| "bots:builtins".to_owned())]
+    async fn follow_default_model(&self, _changed: On<ModelsChanged>, bots: Dep<dyn Bots>) -> Result {
+        bots.sync_builtins().await
+    }
 }

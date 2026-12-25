@@ -2,7 +2,7 @@ use chrono::TimeDelta;
 use tanuki::clock::utc_now;
 use tanuki::plugin::ComputerUse;
 use tanuki::prelude::*;
-use tanuki::protocol::{AgentLogin, ComputerReadiness, NetworkIsolation};
+use tanuki::protocol::{ComputerReadiness, NetworkIsolation};
 use tanuki::services::WorkspaceError;
 
 use crate::access::Access;
@@ -14,13 +14,12 @@ use crate::events::{
 use crate::fleet::{Condition, Fleet};
 use crate::host::{Machine, Purpose};
 use crate::isolation::{Choice, choose, refusal};
-use crate::models::{Computer, ComputerState, LoginAgent};
+use crate::models::{Computer, ComputerState};
 use crate::queries::{self, Prepared};
 
 const USE_LASTS: TimeDelta = TimeDelta::minutes(10);
 const SILENCE_LIMIT: TimeDelta = TimeDelta::minutes(3);
 const STUCK_AFTER: TimeDelta = TimeDelta::minutes(10);
-const UPDATE_EVERY: TimeDelta = TimeDelta::hours(24);
 
 #[derive(Service)]
 pub struct ComputerService {
@@ -34,10 +33,6 @@ impl ComputerService {
     }
 
     pub async fn wake(&self, wanted: &ComputerUse) -> Result<ComputerReadiness> {
-        if let Some(reason) = self.find_obstacle(wanted).await? {
-            return Ok(ComputerReadiness::Refused { reason });
-        }
-
         queries::lock_computers(self.db()).await?;
         queries::save_wanted(self.db(), wanted.bot_id, &wanted.policy).await?;
         let since =
@@ -65,31 +60,9 @@ impl ComputerService {
         }
     }
 
-    async fn find_obstacle(&self, wanted: &ComputerUse) -> Result<Option<String>> {
-        let Some(login) = wanted.login else { return Ok(None) };
-        let (agent, name) = match login {
-            AgentLogin::Claude => (LoginAgent::Claude, "Claude Code"),
-            AgentLogin::Codex => (LoginAgent::Codex, "Codex"),
-        };
-
-        if wanted.policy.network == NetworkIsolation::Offline {
-            return Ok(Some(format!(
-                "{name} runs in my computer and needs the network, but I may only work offline"
-            )));
-        }
-
-        let login = queries::find_login(self.db(), wanted.bot_id, agent).await?;
-        let signed_in = login.is_some_and(|login| login.credential.is_some() || login.job_id.is_none());
-        let reason = || format!("I'm not signed in to {name}. My owner can do that on my Computer tab");
-        Ok((!signed_in).then(reason))
-    }
-
     async fn refuse(&self, wanted: &ComputerUse, reason: &str) -> Result<ComputerReadiness> {
-        if wanted.login.is_none() {
-            let refused = WakeRefused { bot_id: wanted.bot_id, reason: reason.to_owned() };
-            self.emit_about(wanted.turn_id, refused).await?;
-        }
-
+        let refused = WakeRefused { bot_id: wanted.bot_id, reason: reason.to_owned() };
+        self.emit_about(wanted.turn_id, refused).await?;
         Ok(ComputerReadiness::Refused { reason: reason.to_owned() })
     }
 
@@ -284,7 +257,6 @@ impl ComputerService {
 
         if erase {
             queries::update_erasing(self.db(), bot_id).await?;
-            queries::delete_login(self.db(), bot_id, LoginAgent::Codex).await?;
         }
 
         self.stop(bot_id).await
@@ -292,7 +264,6 @@ impl ComputerService {
 
     pub async fn forget(&self, bot_id: Uuid) -> Result {
         queries::lock_computers(self.db()).await?;
-        queries::delete_logins(self.db(), bot_id).await?;
 
         if queries::find_computer(self.db(), bot_id).await?.is_some() {
             queries::update_erasing(self.db(), bot_id).await?;
@@ -330,9 +301,9 @@ impl ComputerService {
         Ok(awake)
     }
 
-    pub async fn settle(&self, seen: &Computer, condition: &Condition) -> Result<bool> {
+    pub async fn settle(&self, seen: &Computer, condition: &Condition) -> Result {
         let current = self.find_in(seen.bot_id, ComputerState::Awake).await?;
-        let Some(current) = current.filter(|current| current.token == seen.token) else { return Ok(false) };
+        let Some(current) = current.filter(|current| current.token == seen.token) else { return Ok(()) };
         let bot_id = seen.bot_id;
 
         let health = match condition {
@@ -341,13 +312,12 @@ impl ComputerService {
                 if current.seen_at.is_none_or(|seen_at| utc_now() - seen_at > SILENCE_LIMIT) {
                     self.stop(bot_id).await?;
                 }
-                return Ok(false);
+                return Ok(());
             }
             Condition::Gone { reason } => {
                 queries::update_asleep(self.db(), bot_id, None).await?;
                 self.events.emit(ComputerLost { bot_id, reason: reason.clone() }).await?;
-                self.admit_waiting().await?;
-                return Ok(false);
+                return self.admit_waiting().await;
             }
         };
 
@@ -357,8 +327,8 @@ impl ComputerService {
         }
 
         let used = queries::count_uses(self.db(), bot_id, None).await? > 0;
-        if used || health.attended > 0 || health.upkeep > 0 || current.used_at > seen.used_at {
-            return Ok(false);
+        if used || health.attended > 0 || current.used_at > seen.used_at {
+            return Ok(());
         }
 
         let settings = &self.fleet.settings;
@@ -371,18 +341,7 @@ impl ComputerService {
             !outdated && quiet < settings.idle()
         };
 
-        if stays {
-            return Ok(false);
-        }
-
-        let updated = current.updated_at.is_some_and(|updated_at| utc_now() - updated_at < UPDATE_EVERY);
-        if current.has_agents && !updated && !outdated {
-            queries::update_updated(self.db(), bot_id).await?;
-            return Ok(true);
-        }
-
-        self.stop(bot_id).await?;
-        Ok(false)
+        if stays { Ok(()) } else { self.stop(bot_id).await }
     }
 
     async fn report_full_disk(&self, computer: &Computer, used: u64, size: u64) -> Result {

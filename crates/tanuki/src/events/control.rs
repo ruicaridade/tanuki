@@ -53,7 +53,6 @@ pub struct WorkerUpdated {
     pub worker: Uuid,
     #[serde(default)]
     pub runtime: Option<String>,
-    pub harness: String,
     pub user_id: Uuid,
     pub state: String,
 }

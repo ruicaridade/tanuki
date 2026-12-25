@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 
 use dbos::sysdb::migrations::runner;
 use sqlx::migrate::Migrator;
@@ -64,10 +64,12 @@ pub async fn migrate_engine(pool: &PgPool) -> Result {
 
 pub fn owned(plugins: &PluginRegistry) -> Vec<(String, Migrator)> {
     let core = (TABLE.to_owned(), &CORE);
+    let mut known = HashSet::new();
     let offered = plugins
         .plugins()
         .iter()
-        .filter_map(|plugin| Some((format!("{TABLE}_{}", plugin.name()), plugin.migrations()?)));
+        .filter_map(|plugin| Some((format!("{TABLE}_{}", plugin.schema_name()), plugin.migrations()?)))
+        .filter(|(table, _)| known.insert(table.clone()));
 
     [core]
         .into_iter()

@@ -12,16 +12,15 @@ enum Saved {
 }
 
 pub struct TurnRecord<'a> {
-    pub resumable: bool,
     pub state: Value,
     turn: &'a HarnessTurn,
     step: String,
 }
 
 impl<'a> TurnRecord<'a> {
-    pub fn new(turn: &'a HarnessTurn, runtime: &str, resumable: bool) -> Result<Self> {
+    pub fn new(turn: &'a HarnessTurn, runtime: &str) -> Result<Self> {
         let step = turn.journal.next_step(&format!("runtime:{runtime}"))?;
-        Ok(Self { resumable, state: Value::Null, turn, step })
+        Ok(Self { state: Value::Null, turn, step })
     }
 
     pub fn restore(&mut self) -> Result<Option<HarnessResult>> {
@@ -48,9 +47,7 @@ impl<'a> TurnRecord<'a> {
     pub async fn open(&self) -> Result {
         let journal = &self.turn.journal;
 
-        if !self.resumable {
-            journal.reserve(&self.step).await?;
-        } else if journal.recorded(&self.step).is_none() {
+        if journal.recorded(&self.step).is_none() {
             journal.save(&self.step, &self.running()?).await?;
         }
 

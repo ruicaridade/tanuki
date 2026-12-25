@@ -1,13 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
-use base64::prelude::{BASE64_STANDARD, Engine};
 use bytes::Bytes;
-use serde_json::json;
 use sha2::{Digest, Sha256};
 use tanuki_protocol::COMPUTER_SKILLS;
 use thiserror::Error;
-
-pub const PLUGIN: &str = "tanuki";
 
 #[derive(Debug, Error)]
 pub enum SkillError {
@@ -20,7 +16,6 @@ pub enum SkillError {
 }
 
 pub struct SkillBundle {
-    pub names: BTreeSet<String>,
     pub digest: String,
     pub content: Bytes,
 }
@@ -31,26 +26,20 @@ impl SkillBundle {
             return Ok(None);
         }
 
-        let mut names = BTreeSet::new();
         let mut packed = BTreeMap::new();
         for (path, content) in files {
-            let (name, _) = path.split_once('/').ok_or_else(|| SkillError::Path(path.clone()))?;
-            names.insert(name.to_owned());
+            if !path.contains('/') {
+                return Err(SkillError::Path(path.clone()));
+            }
             packed.insert(format!("skills/{path}"), content.clone());
         }
 
-        let manifest = BASE64_STANDARD.encode(json!({"name": PLUGIN}).to_string());
-        packed.insert(".claude-plugin/plugin.json".to_owned(), manifest);
         let content = serde_json::to_vec(&packed)?;
 
-        Ok(Some(Self { names, digest: hex::encode(Sha256::digest(&content)), content: content.into() }))
-    }
-
-    pub fn folder(&self) -> String {
-        format!("{COMPUTER_SKILLS}/{}", self.digest)
+        Ok(Some(Self { digest: hex::encode(Sha256::digest(&content)), content: content.into() }))
     }
 
     pub fn root(&self) -> String {
-        format!("{}/skills", self.folder())
+        format!("{COMPUTER_SKILLS}/{}/skills", self.digest)
     }
 }

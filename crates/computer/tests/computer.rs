@@ -5,7 +5,7 @@ use std::time::Duration;
 use rcgen::generate_simple_self_signed;
 use reqwest::{Certificate, Client, Method, RequestBuilder, StatusCode};
 use serde_json::{Value, json};
-use tanuki_protocol::{ComputerHealth, JOB_HEADER, JobState, JobStatus, ToolMessage};
+use tanuki_protocol::{ComputerHealth, JOB_HEADER, JobState, JobStatus};
 use tempfile::TempDir;
 use tokio::time::sleep;
 use uuid::Uuid;
@@ -160,29 +160,18 @@ async fn a_late_command_ends_and_a_turn_takes_its_commands_along() {
 }
 
 #[tokio::test]
-async fn an_agent_talks_and_calls_tools_over_the_same_line() {
+async fn a_piped_program_reads_its_input_once_and_keeps_its_errors_apart() {
     let computer = Computer::start(None).await;
     let job = Uuid::new_v4();
-    let script =
-        format!("read line; echo \"heard $line\"; echo '{{\"id\":1}}' | (cat; sleep 5) | {PROGRAM} tools");
+    let script = "read line; echo \"heard $line\"; echo apart >&2";
 
-    computer.start_job(job, json!({"arguments": ["bash", "-c", script], "kind": "agent"})).await;
+    computer.start_job(job, json!({"arguments": ["bash", "-c", script], "kind": "piped"})).await;
     computer.write(job, "at=0", "hello\n".to_owned()).await;
     computer.write(job, "at=0", "hello\n".to_owned()).await;
     assert_eq!(computer.read(job, "from=0&wait=10").await.1, "heard hello\n");
 
-    let (_, call) = computer.read(job, "stream=tools&from=0&wait=10").await;
-    let call: ToolMessage = serde_json::from_str(&call).unwrap();
-    assert_eq!(call.message, "{\"id\":1}");
-
-    let answer = ToolMessage { message: "{\"id\":1,\"result\":{}}".to_owned(), ..call };
-    computer.write(job, "stream=tools&at=0", json!(answer).to_string()).await;
-    assert_eq!(computer.read(job, "from=12&wait=10").await.1, "{\"id\":1,\"result\":{}}\n");
-
-    let (outsider, _) =
-        computer.shell(&format!("TANUKI_TOOLS_SOCKET=../run/tools.sock timeout 2 {PROGRAM} tools")).await;
-    assert_ne!(outsider.state, JobState::TimedOut);
-    assert_eq!(computer.read(job, "stream=tools&from=0").await.1.lines().count(), 1);
+    let (status, _) = computer.read(job, "from=12&wait=10").await;
+    assert_eq!((status.state, status.errors.as_str()), (JobState::Exited { code: 0 }, "apart\n"));
 }
 
 #[tokio::test]

@@ -42,7 +42,6 @@ pub struct Jobs {
 pub struct Census {
     pub attended: u32,
     pub background: u32,
-    pub upkeep: u32,
 }
 
 impl Jobs {
@@ -88,18 +87,6 @@ impl Jobs {
         self.all().get(&id).cloned().ok_or(ComputerError::UnknownJob)
     }
 
-    pub fn agent_of(&self, process: u32) -> Option<Arc<Job>> {
-        let agents: Vec<_> = self
-            .all()
-            .values()
-            .filter(|job| job.start.kind == JobKind::Agent && job.is_running())
-            .cloned()
-            .collect();
-
-        let processes = Processes::now();
-        agents.into_iter().find(|job| processes.is_within(process, job.process))
-    }
-
     pub fn end_turn(&self, turn: Uuid) {
         for job in self.all().values() {
             if job.start.turn == Some(turn) && job.start.kind.is_attended() {
@@ -109,17 +96,14 @@ impl Jobs {
     }
 
     pub fn census(&self) -> Census {
-        let mut census = Census { attended: 0, background: 0, upkeep: 0 };
+        let mut census = Census { attended: 0, background: 0 };
         let processes = Processes::now();
 
         for job in self.all().values() {
-            match job.start.kind {
-                JobKind::Upkeep if job.is_running() => census.upkeep += 1,
-                JobKind::Command | JobKind::Agent if job.is_running() => census.attended += 1,
-                JobKind::Background | JobKind::Command | JobKind::Agent if job.is_alive(&processes) => {
-                    census.background += 1;
-                }
-                _ => {}
+            if job.start.kind.is_attended() && job.is_running() {
+                census.attended += 1;
+            } else if job.is_alive(&processes) {
+                census.background += 1;
             }
         }
 
@@ -184,7 +168,7 @@ impl Jobs {
                 return true;
             }
 
-            let lingers = job.start.kind != JobKind::Upkeep && job.is_alive(&processes);
+            let lingers = job.is_alive(&processes);
             if lingers && job.is_late() {
                 job.signal(&processes, Signal::KILL);
             }

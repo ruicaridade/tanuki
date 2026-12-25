@@ -1,39 +1,42 @@
-use std::fs;
-use std::process::Stdio;
+use std::env;
+use std::process::{ExitCode, Stdio};
 use std::time::Duration;
 
+use tanuki_provider::SetupError;
 use tokio::process::Command;
 use tokio::time::{sleep, timeout};
 
 use crate::fake_core::FakeCore;
-use crate::fakes::{MODEL, TOKEN, assignment, script};
+use crate::fake_provider::FakeProvider;
+use crate::fakes::{TOKEN, assignment};
 
-const CLAUDE: &str = r#"
-env > "$(dirname "$0")/environment"
-read -r initialize
-echo '{"type":"control_response","response":{"subtype":"success","request_id":"initialize"}}'
-read -r question
-echo '{"type":"result","subtype":"success","is_error":false,"num_turns":1,"session_id":"s1","result":"Rain."}'
-"#;
+tanuki_provider::provider!("example", weather);
+
+async fn weather() -> Result<FakeProvider, SetupError> {
+    let provider = FakeProvider::default();
+    provider.says("Rain.");
+    Ok(provider)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn worker_process() {
+    if env::var_os("TANUKI_WORKER_URL").is_some() {
+        assert_eq!(tanuki_worker::run().await, ExitCode::SUCCESS);
+    }
+}
 
 #[tokio::test]
-async fn the_binary_serves_until_it_is_terminated() {
-    let folder = tempfile::tempdir().unwrap();
+async fn a_worker_process_serves_until_it_is_terminated() {
     let core = FakeCore::start().await;
-    let programs = core.computer.home().join("bin");
-    script(&programs, "claude", CLAUDE);
-    let mut job = assignment("claude", &[]);
-    job.computer = true;
-    core.records().assignments.push_back(job);
+    core.records().assignments.push_back(assignment("example", &[]));
 
-    let mut worker = Command::new(env!("CARGO_BIN_EXE_tanuki-worker"))
+    let mut worker = Command::new(env::current_exe().unwrap())
+        .args(["--exact", "binary::worker_process"])
         .env_clear()
         .env("PATH", "/usr/bin:/bin")
-        .env("HOME", folder.path())
         .env("TANUKI_WORKER_URL", &core.url)
         .env("TANUKI_WORKER_TOKEN", TOKEN)
-        .env("TANUKI_WORKER_HARNESS", "claude")
-        .env("TANUKI_WORKER_MODELS", format!("[\"{MODEL}\"]"))
+        .env("TANUKI_WORKER_PROVIDER", "example")
         .stdout(Stdio::null())
         .kill_on_drop(true)
         .spawn()
@@ -51,6 +54,4 @@ async fn the_binary_serves_until_it_is_terminated() {
 
     assert!(status.unwrap().success());
     assert_eq!(core.result().unwrap().output, "Rain.");
-    let environment = fs::read_to_string(programs.join("environment")).unwrap();
-    assert!(environment.contains("HOME=") && !environment.contains(TOKEN));
 }

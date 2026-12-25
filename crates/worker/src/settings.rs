@@ -1,10 +1,10 @@
-use std::collections::BTreeSet;
 use std::net::{Ipv4Addr, Ipv6Addr};
+use std::num::NonZeroUsize;
 
 use secrecy::{ExposeSecret, SecretString};
 use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer};
-use tanuki_protocol::{HarnessKind, is_runtime_name};
+use tanuki_protocol::{ModelChoice, is_runtime_name};
 use thiserror::Error;
 use url::{Host, Url};
 
@@ -21,23 +21,29 @@ pub enum SettingsError {
     ShortToken,
     #[error("the runtime name starts with a lowercase letter and holds only a-z, 0-9, `_` and `-`")]
     Name,
-    #[error("the worker needs at least one model")]
+    #[error("the provider lists no models itself, so name them in TANUKI_WORKER_MODELS")]
     NoModels,
-    #[error("the settings name another harness than the one this worker runs")]
-    Harness,
-    #[error("this worker was built without the `{0}` feature")]
-    Feature(&'static str),
-    #[error("{0} must be a positive number of seconds")]
-    Seconds(&'static str),
+    #[error("the model {0:?} needs an ID and a name, and shorter texts than these")]
+    Model(String),
+    #[error("name the model provider in TANUKI_WORKER_PROVIDER; this worker has {0}")]
+    Provider(String),
 }
 
 #[derive(Clone, Debug)]
 pub struct WorkerSettings {
     pub url: Url,
     pub token: SecretString,
-    pub harness: HarnessKind,
+    pub provider: Option<String>,
     pub runtime: String,
-    pub models: BTreeSet<String>,
+    pub models: Vec<ChosenModel>,
+    pub turns: NonZeroUsize,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub enum ChosenModel {
+    Named(String),
+    Described(ModelChoice),
 }
 
 impl WorkerSettings {
@@ -49,6 +55,28 @@ impl WorkerSettings {
         envy::from_iter::<_, RawSettings>(variables)?.try_into()
     }
 
+    pub fn offer(&self, provided: Vec<ModelChoice>) -> Result<Vec<ModelChoice>, SettingsError> {
+        let describe = |chosen: &ChosenModel| match chosen {
+            ChosenModel::Described(model) => model.clone(),
+            ChosenModel::Named(id) => {
+                let known = provided.iter().find(|model| model.model_id == *id);
+                known.cloned().unwrap_or_else(|| id.as_str().into())
+            }
+        };
+        let offered = match self.models.is_empty() {
+            true => provided,
+            false => self.models.iter().map(describe).collect(),
+        };
+
+        if offered.is_empty() {
+            return Err(SettingsError::NoModels);
+        }
+        match offered.iter().find(|model| !model.is_valid()) {
+            Some(invalid) => Err(SettingsError::Model(invalid.model_id.clone())),
+            None => Ok(offered),
+        }
+    }
+
     pub fn endpoint(&self) -> String {
         format!("{}/plugins/{}", self.url.as_str().trim_end_matches('/'), self.runtime)
     }
@@ -58,15 +86,16 @@ impl WorkerSettings {
 struct RawSettings {
     url: Url,
     token: SecretString,
-    #[serde(default = "rig")]
-    harness: HarnessKind,
+    provider: Option<String>,
     name: Option<String>,
-    #[serde(deserialize_with = "json")]
-    models: BTreeSet<String>,
+    #[serde(default, deserialize_with = "json")]
+    models: Vec<ChosenModel>,
+    #[serde(default = "one")]
+    turns: NonZeroUsize,
 }
 
-const fn rig() -> HarnessKind {
-    HarnessKind::Rig
+const fn one() -> NonZeroUsize {
+    NonZeroUsize::MIN
 }
 
 fn json<'de, Source, Value>(source: Source) -> Result<Value, Source::Error>
@@ -82,7 +111,7 @@ impl TryFrom<RawSettings> for WorkerSettings {
     type Error = SettingsError;
 
     fn try_from(raw: RawSettings) -> Result<Self, Self::Error> {
-        let runtime = raw.name.unwrap_or_else(|| raw.harness.default_runtime().to_owned());
+        let runtime = raw.name.or_else(|| raw.provider.clone()).unwrap_or_default();
 
         if !is_safe(&raw.url) {
             return Err(SettingsError::Url);
@@ -93,11 +122,15 @@ impl TryFrom<RawSettings> for WorkerSettings {
         if !is_runtime_name(&runtime) {
             return Err(SettingsError::Name);
         }
-        if raw.models.is_empty() {
-            return Err(SettingsError::NoModels);
-        }
 
-        Ok(Self { url: raw.url, token: raw.token, harness: raw.harness, runtime, models: raw.models })
+        Ok(Self {
+            url: raw.url,
+            token: raw.token,
+            provider: raw.provider,
+            runtime,
+            models: raw.models,
+            turns: raw.turns,
+        })
     }
 }
 

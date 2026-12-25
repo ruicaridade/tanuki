@@ -48,7 +48,7 @@ impl Processes {
             .collect()
     }
 
-    pub fn is_within(&self, number: u32, ancestor: u32) -> bool {
+    fn is_within(&self, number: u32, ancestor: u32) -> bool {
         let mut current = number;
 
         for _ in 0..=self.0.len() {

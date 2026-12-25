@@ -69,7 +69,7 @@ impl Office {
 
     async fn turn(&self, bot_id: Uuid) -> ComputerUse {
         let turn_id = emit(&self.running, fired("test.turn")).await;
-        ComputerUse { bot_id, turn_id, policy: IsolationPolicy::default(), login: None }
+        ComputerUse { bot_id, turn_id, policy: IsolationPolicy::default() }
     }
 
     fn computer(&self, wanted: ComputerUse) -> Arc<dyn Computer> {
@@ -259,7 +259,7 @@ async fn a_program_whose_turn_ended_with_core_is_stopped() {
     let office = Office::open(1, ROOMY).await;
     let turn = office.turn(Uuid::now_v7()).await;
     let computer = office.wake(turn).await;
-    let program = run(&*computer, turn.turn_id, JobKind::Agent, "sleep 300").await;
+    let program = run(&*computer, turn.turn_id, JobKind::Piped, "sleep 300").await;
     let server = run(&*computer, turn.turn_id, JobKind::Background, "sleep 300").await;
 
     let office = office.restart().await;

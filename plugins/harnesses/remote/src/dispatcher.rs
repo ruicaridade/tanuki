@@ -6,8 +6,9 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use tanuki::clock::utc_now;
+use tanuki::http::RequestError;
 use tanuki::prelude::*;
-use tanuki::protocol::{Assignment, Registration};
+use tanuki::protocol::{AccountKind, AccountWorker, Assignment, Registration, VERSION};
 use tanuki::transfers::TransferBudget;
 use tokio::sync::{oneshot, watch};
 use tokio::time::timeout;
@@ -29,6 +30,12 @@ struct Worker {
     registration: Registration,
     seen: DateTime<Utc>,
     state: WorkerState,
+}
+
+impl Worker {
+    fn model_ids(&self) -> impl Iterator<Item = &str> {
+        self.registration.models.iter().map(|model| model.model_id.as_str())
+    }
 }
 
 #[derive(Default)]
@@ -64,7 +71,7 @@ impl Dispatcher {
     }
 
     pub fn offer(&self, execution: Uuid, requirements: Requirements) -> Result<Offer<'_>> {
-        if !self.settings.pools.iter().any(|pool| pool.models.contains(&requirements.model)) {
+        if !self.settings.pools.iter().any(|pool| pool.allows(&requirements.model)) {
             return Err(DispatchError::Refused("No compatible worker pool").into());
         }
 
@@ -109,7 +116,7 @@ impl Dispatcher {
             .iter()
             .map(|(identifier, worker)| WorkerDetail {
                 worker: *identifier,
-                models: worker.registration.models.clone(),
+                models: worker.model_ids().map(str::to_owned).collect(),
                 seen: worker.seen,
                 online: (now - worker.seen).to_std().unwrap_or_default() < SILENCE_LIMIT,
                 execution: board.execution_of(*identifier),
@@ -153,25 +160,64 @@ impl Dispatcher {
     }
 
     pub async fn drain(&self) {
-        let resumable = self.settings.resumable();
         let mut changes = self.changed.subscribe();
         self.change(|board| board.draining = true);
 
-        while self.board().leases.values().any(|lease| lease.blocks_shutdown(resumable)) {
+        while self.board().leases.values().any(|lease| lease.blocks_shutdown()) {
             let _ = changes.changed().await;
         }
     }
 
-    fn register(&self, credential: &Credential, registration: Registration) -> Result {
-        let accepts = |pool: &&RuntimePool| credential.matches(&pool.token);
-        let pool = self.settings.pools.iter().find(accepts).ok_or(WorkerError::Credential)?;
+    pub fn admit(&self, credential: &Credential, registration: &Registration) -> Result<&RuntimePool> {
+        let pool = self.find_pool(credential)?;
 
-        if registration.runtime != self.settings.name()
-            || registration.harness != self.settings.harness
-            || !registration.models.iter().all(|model| pool.models.contains(model))
+        if registration.runtime != self.settings.name
+            || !registration.models.iter().all(|model| pool.allows(&model.model_id))
         {
             return Err(WorkerError::Refused.into());
         }
+
+        Ok(pool)
+    }
+
+    pub fn find_pool(&self, credential: &Credential) -> Result<&RuntimePool> {
+        let accepts = |pool: &&RuntimePool| credential.matches(&pool.token);
+        Ok(self.settings.pools.iter().find(accepts).ok_or(WorkerError::Credential)?)
+    }
+
+    pub fn check_account_worker(&self, credential: &Credential, worker: &AccountWorker) -> Result {
+        self.find_pool(credential)?;
+
+        if worker.version != VERSION {
+            let reason = format!("a worker needs protocol version {VERSION}");
+            return Err(RequestError::Malformed(reason).into());
+        }
+
+        let board = self.board();
+        let known: Vec<_> =
+            worker.workers.iter().filter_map(|identifier| board.workers.get(identifier)).collect();
+
+        if known.is_empty() {
+            return Err(WorkerError::Conflict.into());
+        }
+        if known.iter().any(|worker| worker.state == WorkerState::Revoked) {
+            return Err(WorkerError::Refused.into());
+        }
+        Ok(())
+    }
+
+    pub fn account(&self) -> Option<AccountKind> {
+        let board = self.board();
+        let trusted = board.workers.values().filter(|worker| worker.state != WorkerState::Revoked);
+        trusted.max_by_key(|worker| worker.seen)?.registration.account.clone()
+    }
+
+    pub fn knows(&self, worker: Uuid) -> bool {
+        self.board().workers.contains_key(&worker)
+    }
+
+    fn register(&self, credential: &Credential, registration: Registration) -> Result {
+        self.admit(credential, &registration)?;
 
         let (mut board, now) = (self.board(), utc_now());
 
@@ -242,7 +288,7 @@ impl Board {
             WorkerState::Ready => {}
         }
 
-        let models = &worker.registration.models;
+        let models: Vec<_> = worker.model_ids().collect();
         let working = |lease: &&Lease| matches!(lease.holder, Holder::Worker(_));
         let busy: Vec<_> =
             self.leases.values().filter(working).map(|lease| lease.requirements.person).collect();
@@ -250,7 +296,7 @@ impl Board {
             .leases
             .values_mut()
             .filter(|lease| matches!(lease.holder, Holder::Awaited { announced: true, .. }))
-            .filter(|lease| models.contains(&lease.requirements.model))
+            .filter(|lease| models.contains(&lease.requirements.model.as_str()))
             .min_by_key(|lease| busy.iter().filter(|person| **person == lease.requirements.person).count());
         let Some(lease) = suited else {
             return Ok(None);
@@ -313,15 +359,13 @@ impl Drop for Offer<'_> {
 #[cfg(test)]
 mod tests {
     use secrecy::SecretString;
-    use tanuki::protocol::{HarnessKind, VERSION};
 
     use super::*;
 
     const TOKEN: &str = "pool-token-with-at-least-32-characters";
 
     fn dispatcher() -> Dispatcher {
-        let pool = RuntimePool::new(TOKEN, ["model"]);
-        Dispatcher::new(RuntimeSettings::new(HarnessKind::Rig, pool))
+        Dispatcher::new(RuntimeSettings::new("example", RuntimePool::new(TOKEN)))
     }
 
     fn requirements() -> Requirements {
@@ -336,9 +380,9 @@ mod tests {
         let registration = Registration {
             version: VERSION,
             worker: Uuid::now_v7(),
-            runtime: "bedrock".to_owned(),
-            harness: HarnessKind::Rig,
-            models: ["model".to_owned()].into(),
+            runtime: "example".to_owned(),
+            models: vec!["model".into()],
+            account: None,
         };
         let worker = registration.worker;
         dispatcher.register(&credential(&TOKEN.into()), registration).unwrap();

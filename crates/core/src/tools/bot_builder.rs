@@ -5,7 +5,7 @@ use tanuki::schema::bot::{
     BotBuilderCreate, BotBuilderListItem, BotBuilderUpdate, BotCreate, BotDetail, BotModelId,
     BotModelListItem, BotPatch, BotToolListItem,
 };
-use tanuki::services::{Access, Bots};
+use tanuki::services::{Access, Bots, Models};
 
 use crate::tools::require_bot;
 
@@ -18,6 +18,7 @@ struct OwnerMissing;
 pub struct BotBuilderTool {
     bots: Dep<dyn Bots>,
     access: Dep<dyn Access>,
+    models: Dep<dyn Models>,
     context: Dep<Context>,
 }
 
@@ -34,8 +35,9 @@ impl BotBuilderTool {
             allowed = self.access.accessible(allowed, user_id).await?;
         }
 
+        let models = self.models.catalog().await?;
         let item = |bot: Bot| BotBuilderListItem {
-            model: self.context.models.name(&bot.model_id).to_owned(),
+            model: models.name(&bot.model_id).to_owned(),
             name: bot.name,
             display_name: bot.display_name,
             description: bot.description,
@@ -51,7 +53,7 @@ impl BotBuilderTool {
         "List the models a bot can use, by the name to show people, with a one-line summary and the default."
     )]
     async fn list_models(&self) -> Result<Vec<BotModelListItem>> {
-        let models = &self.context.models;
+        let models = self.models.catalog().await?;
         let listed = models.entries().iter().filter_map(|entry| {
             let default = entry.model_id == models.default_model_id;
 
@@ -89,7 +91,7 @@ impl BotBuilderTool {
             display_name: Some(draft.display_name),
             description: draft.description,
             soul: draft.soul,
-            model_id: Some(self.model_id(&draft.model)?),
+            model_id: Some(self.model_id(&draft.model).await?),
             tools: draft.tools,
             config: draft.config,
             avatar: Some(draft.avatar),
@@ -105,12 +107,16 @@ impl BotBuilderTool {
     )]
     async fn update_bot(&self, context: &ToolContext, update: BotBuilderUpdate) -> Result<BotDetail> {
         let bot = self.require(context, &update.bot, BotAccessLevel::Edit).await?;
+        let model_id = match &update.model {
+            Some(name) => Some(self.model_id(name).await?),
+            None => None,
+        };
         let changes = BotPatch {
             name: update.name,
             display_name: update.display_name,
             description: update.description,
             soul: update.soul,
-            model_id: update.model.map(|name| self.model_id(&name)).transpose()?,
+            model_id,
             tools: update.tools,
             config: update.config,
             avatar: update.avatar,
@@ -160,8 +166,9 @@ impl BotBuilderTool {
         require_bot(&*self.bots, &*self.access, context, name, level).await
     }
 
-    fn model_id(&self, name: &str) -> Result<BotModelId> {
-        let model_id = self.context.models.named(name)?;
+    async fn model_id(&self, name: &str) -> Result<BotModelId> {
+        let models = self.models.catalog().await?;
+        let model_id = models.named(name)?;
         Ok(model_id.parse().map_err(Unexpected::new)?)
     }
 }

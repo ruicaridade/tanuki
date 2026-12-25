@@ -5,7 +5,7 @@ use tanuki::prelude::*;
 use tanuki::protocol::{DiskUse, IsolationPolicy};
 
 use crate::isolation::IsolationLevel;
-use crate::models::{Computer, ComputerState, Login, LoginAgent};
+use crate::models::{Computer, ComputerState};
 
 const LOCK: i64 = 0x7461_6e75_6b69;
 
@@ -16,7 +16,7 @@ macro_rules! computers {
             r#"SELECT bot_id, state AS "state: ComputerState", changed_at, used_at, seen_at,
                 last_turn_id, policy AS "policy: Json<IsolationPolicy>", level AS "level: IsolationLevel",
                 image, address, token, certificate, problem, failed_at, erasing, disk_used, disk_size,
-                background, has_agents, updated_at
+                background
             FROM computers "# + $condition
             $(, $argument)*
         )
@@ -164,24 +164,8 @@ pub async fn update_erasing(db: &Db, bot_id: Uuid) -> Result {
     Ok(())
 }
 
-pub async fn update_has_agents(db: &Db, bot_id: Uuid) -> Result {
-    let query = query!("UPDATE computers SET has_agents = true WHERE bot_id = $1 AND NOT has_agents", bot_id);
-    query.execute(db).await?;
-    Ok(())
-}
-
-pub async fn update_updated(db: &Db, bot_id: Uuid) -> Result {
-    query!("UPDATE computers SET updated_at = now() WHERE bot_id = $1", bot_id).execute(db).await?;
-    Ok(())
-}
-
 pub async fn delete_computer(db: &Db, bot_id: Uuid) -> Result {
     query!("DELETE FROM computers WHERE bot_id = $1", bot_id).execute(db).await?;
-    Ok(())
-}
-
-pub async fn delete_logins(db: &Db, bot_id: Uuid) -> Result {
-    query!("DELETE FROM computers_logins WHERE bot_id = $1", bot_id).execute(db).await?;
     Ok(())
 }
 
@@ -249,50 +233,4 @@ pub async fn count_uses(db: &Db, bot_id: Uuid, besides: Option<Uuid>) -> Result<
         besides
     );
     Ok(query.fetch_one(db).await?)
-}
-
-pub async fn list_logins(db: &Db, bot_id: Uuid) -> Result<Vec<Login>> {
-    let query = query_as!(
-        Login,
-        r#"SELECT agent AS "agent: LoginAgent", credential, job_id, changed_at
-        FROM computers_logins WHERE bot_id = $1"#,
-        bot_id
-    );
-    Ok(query.fetch_all(db).await?)
-}
-
-pub async fn find_login(db: &Db, bot_id: Uuid, agent: LoginAgent) -> Result<Option<Login>> {
-    let query = query_as!(
-        Login,
-        r#"SELECT agent AS "agent: LoginAgent", credential, job_id, changed_at
-        FROM computers_logins WHERE bot_id = $1 AND agent = $2"#,
-        bot_id,
-        agent as _
-    );
-    Ok(query.fetch_optional(db).await?)
-}
-
-pub async fn save_login(
-    db: &Db,
-    bot_id: Uuid,
-    agent: LoginAgent,
-    credential: Option<&str>,
-    job_id: Option<Uuid>,
-) -> Result {
-    let query = query!(
-        "INSERT INTO computers_logins (bot_id, agent, credential, job_id) VALUES ($1, $2, $3, $4)
-        ON CONFLICT (bot_id, agent)
-        DO UPDATE SET credential = excluded.credential, job_id = excluded.job_id, changed_at = now()",
-        bot_id,
-        agent as _,
-        credential,
-        job_id
-    );
-    query.execute(db).await?;
-    Ok(())
-}
-
-pub async fn delete_login(db: &Db, bot_id: Uuid, agent: LoginAgent) -> Result<bool> {
-    let query = query!("DELETE FROM computers_logins WHERE bot_id = $1 AND agent = $2", bot_id, agent as _);
-    Ok(query.execute(db).await?.rows_affected() > 0)
 }

@@ -15,13 +15,7 @@ pub enum ComputerState {
     Stopping,
 }
 
-#[schema]
-pub enum LoginAgent {
-    Claude,
-    Codex,
-}
-
-stored_by_name!(ComputerState, LoginAgent);
+stored_by_name!(ComputerState);
 
 #[derive(Clone)]
 pub struct Computer {
@@ -43,8 +37,6 @@ pub struct Computer {
     pub disk_used: Option<i64>,
     pub disk_size: Option<i64>,
     pub background: i32,
-    pub has_agents: bool,
-    pub updated_at: Option<DateTime<Utc>>,
 }
 
 impl Computer {
@@ -60,11 +52,4 @@ impl Computer {
     pub fn is_full(&self) -> bool {
         matches!((self.disk_used, self.disk_size), (Some(used), Some(size)) if size > 0 && used >= size / 100 * 97)
     }
-}
-
-pub struct Login {
-    pub agent: LoginAgent,
-    pub credential: Option<String>,
-    pub job_id: Option<Uuid>,
-    pub changed_at: DateTime<Utc>,
 }

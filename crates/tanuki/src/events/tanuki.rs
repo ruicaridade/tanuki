@@ -9,6 +9,11 @@ pub struct TanukiStarted {
     pub version: String,
 }
 
+#[event("tanuki.models.changed", starts_workflows = false)]
+pub struct ModelsChanged {
+    pub runtime: String,
+}
+
 #[event("schedule.fired", starts_workflows = false, upgrade = rename_slot)]
 pub struct ScheduleFired {
     pub name: String,

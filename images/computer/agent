@@ -1,8 +1,0 @@
-#!/bin/sh
-set -eu
-
-name=$(basename "$0")
-program="$HOME/.tanuki/agents/$name/node_modules/.bin/$name"
-[ -x "$program" ] || program="/opt/agents/node_modules/.bin/$name"
-
-exec "$program" "$@"

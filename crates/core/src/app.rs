@@ -19,7 +19,7 @@ use tanuki::event::{Event, EventLog};
 use tanuki::events::TanukiStarted;
 use tanuki::hooks::Schedule;
 use tanuki::http::{CoreRoutes, header};
-use tanuki::plugin::{ModelCatalog, Plugin, PluginRegistry, Starting, load};
+use tanuki::plugin::{Plugin, PluginRegistry, Starting, load};
 use tanuki::quota::PersonQuota;
 use tanuki::scope::{Container, Scope};
 use tanuki::settings::Settings;
@@ -142,7 +142,6 @@ impl Tanuki {
 
         let context = Arc::new(Context {
             version: self.settings.version.clone().unwrap_or_else(development_version),
-            models: ModelCatalog::new(registry.plugins(), self.settings.default_model_id.as_deref())?,
             skills: GlobalSkills::load(&self.skills, registry.plugins()).await?,
             scheduler: Arc::new(CronScheduler::new(client.clone())),
             settings: self.settings,

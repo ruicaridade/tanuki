@@ -5,7 +5,6 @@ pub mod init;
 pub mod jobs;
 pub mod network;
 pub mod processes;
-pub mod relay;
 pub mod routes;
 pub mod serve;
 pub mod settings;

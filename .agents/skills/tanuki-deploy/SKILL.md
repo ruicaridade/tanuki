@@ -9,7 +9,7 @@ Identify the host, target revision and requested outcome. For a plan, describe h
 
 ## Derive the runtime requirements
 
-- Follow the consuming application's launch command to its binary. Check which plugins it links, which of them `TANUKI_PLUGINS` enables and which revision of the `tanuki-core` crate it builds. The default binary is `crates/server`, with one Cargo feature per plugin. For source builds, check the `Makefile` for the dashboard assets the binary embeds.
+- Follow the consuming application's launch command to its binary. Check which plugins it links, which of them `TANUKI_PLUGINS` enables and which revision of the `tanuki-core` crate it builds. The default binaries, `tanuki` and `tanuki-worker`, are in `crates/server`, with one Cargo feature per plugin. Check which model providers the worker links and which one `TANUKI_WORKER_PROVIDER` picks. For source builds, check the `Makefile` for the dashboard assets the binary embeds.
 - Read `crates/tanuki/src/settings.rs` and the settings each enabled plugin reads in `load` and `start`. Separate startup requirements from credentials needed only for specific features. `TANUKI_SECRET_KEY` seals stored credentials, as `crates/tanuki/src/secrets.rs` shows, and must survive replacement.
 - Trace Core's startup and shutdown through `crates/core/src/app.rs` and `crates/core/src/engine/execution.rs`. Check how many processes the host starts and whether old and new workers overlap during a rollout.
 
@@ -17,7 +17,7 @@ Identify the host, target revision and requested outcome. For a plan, describe h
 
 Identify what provides persistent storage, secrets, process supervision, migrations and traffic routing. `tanuki migrate` applies Core's migrations and every enabled plugin's. For a VM, check the service manager's restart behaviour. For a managed container, check scaling and replacement settings. For Kubernetes, compare `charts/tanuki/templates` with the target values.
 
-Bots run commands, and Claude Code and Codex, only on [computers](../../../charts/tanuki/README.md#computers) in Kubernetes. Check that the cluster enforces network policies, which RuntimeClasses it has and whether bots ask for more isolation than those give. Check where the storage class keeps its volumes, and that `awakeLimit` times the memory limit fits the nodes.
+Bots run commands only on [computers](../../../charts/tanuki/README.md#computers) in Kubernetes. Check that the cluster enforces network policies, which RuntimeClasses it has and whether bots ask for more isolation than those give. Check where the storage class keeps its volumes, and that `awakeLimit` times the memory limit fits the nodes.
 
 Derive required external routes from enabled integrations and their callback or ingress handlers. Keep other routes private unless explicitly requested. For a host on the internet, work through the [checklist](../../../charts/tanuki/README.md#exposing-tanuki-to-the-internet).
 

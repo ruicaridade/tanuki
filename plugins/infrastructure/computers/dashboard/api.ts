@@ -3,14 +3,6 @@ import { base, botPath, client, request, type Bot } from '@/api'
 
 export type ComputerState = 'asleep' | 'waiting' | 'starting' | 'awake' | 'stopping'
 export type IsolationLevel = 'container' | 'gvisor' | 'kata' | 'nitro'
-export type Agent = 'claude' | 'codex'
-
-export type Login = {
-  agent: Agent
-  signed_in: boolean
-  instructions: string | null
-  changed_at: string
-}
 
 export type Computer = {
   state: ComputerState
@@ -24,7 +16,6 @@ export type Computer = {
   disk_full: boolean
   background: number
   idle_seconds: number
-  logins: Login[]
   can_edit: boolean
 }
 
@@ -79,10 +70,7 @@ export const useComputer = (bot: Bot) =>
   useQuery({
     queryKey: [...queryKey, bot.name],
     queryFn: () => request<Computer>(root + botPath(bot)),
-    refetchInterval: ({ state: { data } }) =>
-      data && (changing.includes(data.state) || data.logins.some((login) => !login.signed_in))
-        ? 2_000
-        : 10_000,
+    refetchInterval: ({ state: { data } }) => (data && changing.includes(data.state) ? 2_000 : 10_000),
   })
 
 export const change = async (bot: Bot, path: string, method: string, body?: unknown) => {

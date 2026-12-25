@@ -1,25 +1,22 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::error::{Failure, Result};
-use crate::plugin::{Plugin, PluginError, Runtime};
-use crate::schema::bot::BotModelAlternative;
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct ModelChoice {
-    pub model_id: String,
-    pub name: String,
-    pub summary: String,
-    pub best_for: String,
-    pub alternatives: Vec<BotModelAlternative>,
-    pub deprecated: bool,
-}
+use crate::plugin::{Plugin, Runtime};
+use crate::protocol::{ModelAlternative, ModelChoice};
 
 #[derive(Debug, thiserror::Error, Failure)]
 #[error("'{model_id}' isn't one of the models bots can use; list the models first")]
 #[failure(status = UNPROCESSABLE_ENTITY, name = "BotModelError")]
 pub struct BotModelError {
     pub model_id: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct ModelOffer {
+    pub runtime: String,
+    pub pool: String,
+    pub models: Vec<ModelChoice>,
 }
 
 #[derive(Clone)]
@@ -41,10 +38,10 @@ pub struct ModelCatalog {
 }
 
 impl ModelCatalog {
-    pub fn new(plugins: &[Arc<dyn Plugin>], default_model_id: Option<&str>) -> Result<Self> {
+    pub fn new(plugins: &[Arc<dyn Plugin>], offers: &[ModelOffer], default_model_id: Option<&str>) -> Self {
         let offered: Vec<_> = plugins
             .iter()
-            .filter_map(|plugin| Some((plugin, plugin.runtime()?.models())))
+            .filter_map(|plugin| Some((plugin, choices(plugin.name(), plugin.runtime()?, offers))))
             .flat_map(|(plugin, choices)| choices.into_iter().map(move |choice| (plugin, choice)))
             .collect();
         let mut labels: HashMap<&str, Vec<String>> = HashMap::new();
@@ -53,40 +50,29 @@ impl ModelCatalog {
             labels.entry(&choice.name).or_default().push(format!("{} / {}", plugin.name(), choice.name));
         }
 
-        let mut entries: Vec<CatalogEntry> = Vec::new();
-
-        for (plugin, choice) in &offered {
+        let mut names = HashSet::new();
+        let entry = |(plugin, choice): &(&Arc<dyn Plugin>, ModelChoice)| {
             let runtime = plugin.name();
-            let model_id = format!("{runtime}:{}", choice.model_id);
-            let name = format!("{runtime} / {}", choice.name);
+            let named = format!("{runtime} / {}", choice.name);
+            let name = match names.insert(named.clone()) {
+                true => named,
+                false => format!("{named} ({})", choice.model_id),
+            };
+            let alternatives =
+                choice.alternatives.iter().filter_map(|other| qualify(other, runtime, &labels)).collect();
 
-            if entries.iter().any(|entry| entry.model_id == model_id) {
-                return Err(PluginError::registration(format!("model {model_id:?} is provided twice")).into());
+            CatalogEntry {
+                model_id: format!("{runtime}:{}", choice.model_id),
+                plugin: Arc::clone(plugin),
+                choice: ModelChoice { name, alternatives, ..choice.clone() },
             }
-
-            if entries.iter().any(|entry| entry.choice.name == name) {
-                return Err(PluginError::registration(format!("two models are named {name:?}")).into());
-            }
-
-            let alternatives = choice
-                .alternatives
-                .iter()
-                .map(|alternative| qualify(alternative, runtime, &labels))
-                .collect::<Result<_>>()?;
-            let choice = ModelChoice { name, alternatives, ..choice.clone() };
-            entries.push(CatalogEntry { model_id, plugin: Arc::clone(plugin), choice });
-        }
+        };
+        let entries: Vec<_> = offered.iter().map(entry).collect();
 
         let first = entries.first().map_or("unassigned", |entry| &entry.model_id);
-        let default = default_model_id.unwrap_or(first).to_owned();
-        let known = entries.iter().any(|entry| entry.model_id == default);
+        let default_model_id = default_model_id.unwrap_or(first).to_owned();
 
-        if !known && (!entries.is_empty() || default_model_id.is_some()) {
-            let reason = format!("the default model {default:?} isn't provided by any runtime");
-            return Err(PluginError::registration(reason).into());
-        }
-
-        Ok(Self { entries, default_model_id: default })
+        Self { entries, default_model_id }
     }
 
     pub fn entries(&self) -> &[CatalogEntry] {
@@ -117,23 +103,37 @@ impl ModelCatalog {
     }
 }
 
+fn choices(name: &str, runtime: &dyn Runtime, offers: &[ModelOffer]) -> Vec<ModelChoice> {
+    let offered = offers.iter().filter(|offer| offer.runtime == name).flat_map(|offer| {
+        offer.models.iter().filter(|model| runtime.allows_offer(&offer.pool, &model.model_id))
+    });
+    let mut choices = runtime.models();
+    let fixed = choices.len();
+
+    for model in offered {
+        match choices.iter().position(|known| known.model_id == model.model_id) {
+            Some(place) if place < fixed => choices[place] = model.clone(),
+            Some(_) => {}
+            None => choices.push(model.clone()),
+        }
+    }
+
+    choices
+}
+
 fn qualify(
-    alternative: &BotModelAlternative,
+    alternative: &ModelAlternative,
     runtime: &str,
     labels: &HashMap<&str, Vec<String>>,
-) -> Result<BotModelAlternative> {
-    let candidates = labels.get(alternative.name.as_str()).map(Vec::as_slice).unwrap_or_default();
+) -> Option<ModelAlternative> {
+    let candidates = labels.get(alternative.name.as_str())?;
     let own = format!("{runtime} / {}", alternative.name);
 
-    let name = match candidates {
+    let name = match candidates.as_slice() {
         _ if candidates.contains(&own) => own,
         [only] => only.clone(),
-        _ => {
-            let reason =
-                format!("runtime {runtime:?} suggests an unknown or ambiguous model {:?}", alternative.name);
-            return Err(PluginError::registration(reason).into());
-        }
+        _ => return None,
     };
 
-    Ok(BotModelAlternative { name, difference: alternative.difference.clone() })
+    Some(ModelAlternative { name, difference: alternative.difference.clone() })
 }

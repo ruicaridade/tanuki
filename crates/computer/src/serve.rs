@@ -13,7 +13,6 @@ use crate::files::Files;
 use crate::jobs::Jobs;
 use crate::network::Guard;
 use crate::processes::hide;
-use crate::relay::listen;
 use crate::routes::{Computer, router};
 use crate::settings::Settings;
 use crate::skills::Skills;
@@ -50,7 +49,6 @@ pub async fn run() -> io::Result<()> {
 
     tokio::select! {
         ended = server => ended,
-        ended = listen(settings.run.join("tools.sock"), jobs.clone()) => ended,
         () = guard => Ok(()),
         () = jobs.sweep() => Ok(()),
         _ = terminate.recv() => {

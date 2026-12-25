@@ -1,8 +1,6 @@
 use tanuki::events::BotEvent;
 use tanuki::prelude::*;
 
-use crate::models::LoginAgent;
-
 #[event("computers.wake.requested", is(BotEvent), starts_workflows = false)]
 pub struct WakeRequested {
     pub bot_id: Uuid,
@@ -65,18 +63,4 @@ pub struct ComputerRestarted {
     pub bot_id: Uuid,
     pub user_id: Uuid,
     pub erased: bool,
-}
-
-#[event("computers.login.requested", is(BotEvent), starts_workflows = false)]
-pub struct LoginRequested {
-    pub bot_id: Uuid,
-    pub user_id: Uuid,
-}
-
-#[event("computers.login.changed", is(BotEvent), trigger_fields(agent, signed_in), activity)]
-pub struct LoginChanged {
-    pub bot_id: Uuid,
-    pub user_id: Uuid,
-    pub agent: LoginAgent,
-    pub signed_in: bool,
 }

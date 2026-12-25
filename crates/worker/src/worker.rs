@@ -11,8 +11,8 @@ use uuid::Uuid;
 
 use crate::channel::{Channel, ChannelError, exchange, http_client};
 use crate::error::{Result, WorkerError};
-use crate::harnesses::{Harness, run_monitored};
-use crate::settings::{SettingsError, WorkerSettings};
+use crate::harness::{Harness, run_monitored};
+use crate::settings::WorkerSettings;
 
 const PAUSE: Duration = Duration::from_secs(2);
 
@@ -22,6 +22,7 @@ pub struct Shutdown {
     pub stopping: CancellationToken,
 }
 
+#[derive(Clone)]
 pub struct RuntimeWorker {
     settings: WorkerSettings,
     harness: Arc<dyn Harness>,
@@ -30,20 +31,25 @@ pub struct RuntimeWorker {
 }
 
 impl RuntimeWorker {
-    pub fn new(settings: WorkerSettings, harness: Arc<dyn Harness>) -> Result<Self> {
-        if settings.harness != harness.kind() {
-            return Err(SettingsError::Harness.into());
-        }
-
+    pub async fn new(settings: WorkerSettings, harness: Arc<dyn Harness>) -> Result<Self> {
         let registration = Registration {
             version: VERSION,
             worker: Uuid::new_v4(),
             runtime: settings.runtime.clone(),
-            harness: settings.harness,
-            models: settings.models.clone(),
+            models: settings.offer(harness.models().await?)?,
+            account: harness.account(),
         };
 
         Ok(Self { settings, harness, registration, client: http_client()? })
+    }
+
+    pub fn identifier(&self) -> Uuid {
+        self.registration.worker
+    }
+
+    pub fn twin(&self) -> Self {
+        let registration = Registration { worker: Uuid::new_v4(), ..self.registration.clone() };
+        Self { registration, ..self.clone() }
     }
 
     pub async fn serve(&self, shutdown: &Shutdown) {
@@ -101,7 +107,7 @@ impl RuntimeWorker {
         if assignment.runtime != self.registration.runtime {
             return Err(WorkerError::Mismatch("registered runtime"));
         }
-        if !self.registration.models.contains(&assignment.model) {
+        if !self.registration.models.iter().any(|model| model.model_id == assignment.model) {
             return Err(WorkerError::Mismatch("registered models"));
         }
 

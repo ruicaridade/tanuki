@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE remote_accounts SET link = $2, code = $3, wants_code = $4 AND answer IS NULL,\n            seen_at = now()\n        WHERE id = $1 RETURNING answer",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "answer",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "remote_accounts",
+            "name": "answer"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "1b47aa07c8484fd42d121b2b11e823b6b2fce9b667f7ca459897fed7104aaae3"
+}

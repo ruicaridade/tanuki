@@ -105,6 +105,11 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        {{- range $worker := .Values.workers }}
+        {{- if and $worker.storage (not $worker.url) }}
+        {{- include "tanuki.workerVolume" (dict "root" $ "worker" $worker) | nindent 8 }}
+        {{- end }}
+        {{- end }}
         {{- if .Values.computers.enabled }}
         - name: kubernetes
           projected:

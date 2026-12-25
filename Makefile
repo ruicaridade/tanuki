@@ -1,4 +1,4 @@
-.PHONY: setup develop database dashboard build migrate prepare format lint test audit check
+.PHONY: setup develop database dashboard build migrate prepare format lint test test-programs audit check
 
 DASHBOARD := plugins/interfaces/dashboard/web
 SERVER := postgres://tanuki:tanuki@127.0.0.1:5432
@@ -38,6 +38,9 @@ lint:
 
 test:
 	cargo test --workspace --all-features --locked
+
+test-programs:
+	cargo test --package tanuki-claude-code --package tanuki-codex --locked -- --ignored
 
 audit:
 	cargo deny --locked check advisories licenses sources

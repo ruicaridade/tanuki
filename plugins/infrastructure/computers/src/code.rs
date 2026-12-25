@@ -73,7 +73,7 @@ impl Commands for CodeComputer {
         let start = JobStart {
             arguments: command.arguments,
             environment: command.environment.into_iter().collect(),
-            kind: JobKind::Agent,
+            kind: JobKind::Piped,
             limit_seconds: Some(limit.as_secs().try_into().unwrap_or(CODE_SECONDS)),
             ..JobStart::default()
         };

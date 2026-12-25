@@ -10,6 +10,7 @@ mod health;
 pub mod identity;
 pub mod message;
 mod message_file;
+mod model;
 mod notice;
 pub mod subscription;
 pub mod subscription_matcher;

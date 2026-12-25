@@ -9,7 +9,7 @@ use landlock::{
     AccessFs, CompatLevel, Compatible, Ruleset, RulesetAttr, RulesetCreatedAttr, RulesetError,
     path_beneath_rules,
 };
-use tanuki_protocol::{JobKind, JobStart, TOOLS_SOCKET_VARIABLE};
+use tanuki_protocol::JobStart;
 use tokio::process::{Child, Command};
 use tokio::runtime::Handle;
 use uuid::Uuid;
@@ -18,8 +18,8 @@ use crate::error::{ComputerError, Result};
 use crate::processes::JOB_VARIABLE;
 use crate::settings::PRIVATE_VARIABLES;
 
-pub fn spawn(id: Uuid, start: &JobStart, home: &Path, run: &Path, log: Option<&File>) -> Result<Child> {
-    let mut command = command(id, start, home, run)?;
+pub fn spawn(id: Uuid, start: &JobStart, home: &Path, log: Option<&File>) -> Result<Child> {
+    let mut command = command(id, start, home)?;
 
     match log {
         Some(log) => {
@@ -42,7 +42,7 @@ pub fn spawn(id: Uuid, start: &JobStart, home: &Path, run: &Path, log: Option<&F
         .map_err(|error| ComputerError::Refused(format!("`{}` couldn't start: {error}", start.arguments[0])))
 }
 
-fn command(id: Uuid, start: &JobStart, home: &Path, run: &Path) -> Result<Command> {
+fn command(id: Uuid, start: &JobStart, home: &Path) -> Result<Command> {
     let (program, arguments) = start
         .arguments
         .split_first()
@@ -68,9 +68,6 @@ fn command(id: Uuid, start: &JobStart, home: &Path, run: &Path) -> Result<Comman
         .env(JOB_VARIABLE, id.to_string())
         .current_dir(&folder)
         .process_group(0);
-    if start.kind == JobKind::Agent {
-        command.env(TOOLS_SOCKET_VARIABLE, run.join("tools.sock"));
-    }
 
     Ok(command)
 }

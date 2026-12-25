@@ -11,8 +11,8 @@ export const ResetDialog = ({ bot, close }: { bot: Bot; close: () => void }) => 
     <Dialog title="Reset computer" onClose={close}>
       <div className="grid gap-5 text-sm leading-relaxed">
         <p>
-          This erases every file on {bot.display_name}&apos;s computer, stops what it is running and
-          signs Codex out. The next command starts with an empty disk. It can&apos;t be undone.
+          This erases every file on {bot.display_name}&apos;s computer and stops what it is running. The
+          next command starts with an empty disk. It can&apos;t be undone.
         </p>
         {reset.error && <Notice error={reset.error} />}
         <div className="flex justify-end gap-2">

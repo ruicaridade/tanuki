@@ -1,8 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{self, Permissions};
+use std::fs;
 use std::num::NonZeroU32;
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use axum::Router;
 use serde_json::Value;
@@ -13,7 +12,7 @@ use uuid::Uuid;
 pub const TOKEN: &str = "pool-token-with-at-least-32-characters";
 pub const LEASE: &str = "lease-of-this-turn";
 pub const TOOLS_TOKEN: &str = "tools-token-of-this-turn";
-pub const MODEL: &str = "eu.anthropic.claude-sonnet-5-v1:0";
+pub const MODEL: &str = "example-model";
 
 pub async fn listen(router: Router) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -29,6 +28,7 @@ pub fn assignment(runtime: &str, tools: &[&str]) -> Assignment {
         version: VERSION,
         runtime: runtime.to_owned(),
         execution: Uuid::now_v7(),
+        bot: Uuid::now_v7(),
         lease: LEASE.to_owned(),
         tools_token: TOOLS_TOKEN.to_owned(),
         model: MODEL.to_owned(),
@@ -49,10 +49,7 @@ pub fn assignment(runtime: &str, tools: &[&str]) -> Assignment {
     }
 }
 
-pub fn script(folder: &Path, name: &str, body: &str) -> PathBuf {
-    let path = folder.join(name);
-    fs::write(&path, format!("#!/bin/sh\n{body}")).unwrap();
-    fs::set_permissions(&path, Permissions::from_mode(0o755)).unwrap();
-
-    path
+pub fn fixture(name: &str) -> Value {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rig").join(name);
+    serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }

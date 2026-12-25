@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE remote_accounts SET answer = $2, wants_code = false\n        WHERE id = $1 AND state = 'WORKING' AND answer IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f487c38d60f185c9d808521a4a54243b3316a140afd63b4160c1626281a34a42"
+}
