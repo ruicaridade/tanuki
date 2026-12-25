@@ -136,10 +136,10 @@ impl Tool for Shell {
     type Error = ToolExecutionError;
 
     fn description(&self) -> String {
-        "Run a command on your own computer, starting in your home folder. Files there stay between turns \
-         and conversations. Each call is a fresh shell without input, and returns the output and exit code. \
-         Long output is cut in the middle, and the result names the file that holds all of it. Set \
-         `background` for servers and for work that takes longer than you want to wait."
+        "Run a command on your own computer, starting in your home folder. Each call is a fresh shell without \
+         input, and returns the output and exit code. Long output is cut in the middle, and the result names \
+         the file that holds all of it. Set `background` for servers and for work that takes longer than you \
+         want to wait."
             .to_owned()
     }
 

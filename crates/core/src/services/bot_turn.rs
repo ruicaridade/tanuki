@@ -39,7 +39,6 @@ const DELEGATE_TASKS: &str = "delegate_tasks";
 const OPEN_TEAM: &str = "open_team";
 const ASK_TEAMMATE: &str = "ask_teammate";
 const NO_COMPUTERS: &str = "I can't work because this deployment has no computers for bots";
-const HUMANIZER: &str = "humanizer";
 const UNSENT: &str = "unsent";
 const UNANSWERED: Reminder = Reminder {
     nudge: "This is from Tanuki, not from a person. You ended your turn without sending a message here, so \
@@ -302,7 +301,6 @@ impl BotTurnService {
 
     fn instruct(&self, request: &TurnRequest, sections: &[String], replies: bool) -> Result<String> {
         let bot = &request.context.bot;
-        let humanizer = self.context.skills.names.contains(HUMANIZER).then_some(HUMANIZER);
 
         PROMPTS.render(
             "bot.md.j2",
@@ -314,9 +312,9 @@ impl BotTurnService {
                     "soul": bot.soul,
                 },
                 "context": request.input.context,
-                "humanizer": humanizer,
                 "plugins": sections,
                 "replies": replies,
+                "computer": request.context.workspace.is_some(),
             }),
         )
     }

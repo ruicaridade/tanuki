@@ -1,4 +1,5 @@
-pub const INSTRUCTIONS: &str = "When you cannot proceed without the user's answer or decision, send a clear \
+pub const INSTRUCTIONS: &str = "## Asking for input\n\
+    When you cannot proceed without the user's answer or decision, send a clear \
     question as your last message and put [NEEDS_INPUT] on a line by itself at the very end of it. \
     Omit the marker for completed work and optional follow-up questions.";
 const MARKER: &str = "[NEEDS_INPUT]";
