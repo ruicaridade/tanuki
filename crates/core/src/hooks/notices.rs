@@ -7,7 +7,6 @@ use tanuki::events::{
     BotTurnSkipped, HookFailed, OperationBlocked, TurnDelivery, TurnSkipReason,
 };
 use tanuki::hooks::{Owner, hooks};
-use tanuki::schema::channel::address;
 use tanuki::scope::Dep;
 use tanuki::services::{Access, Bots, Notices};
 use uuid::Uuid;
@@ -15,6 +14,7 @@ use uuid::Uuid;
 use crate::engine::HookRegistry;
 use crate::queries::user as users;
 use crate::services::NoticeService;
+use crate::services::message::MessageService;
 
 const FAILED: &str = "failed";
 const NOT_STARTED: &str = "Sorry, I couldn't start on that. Something went wrong on my side.";
@@ -25,6 +25,7 @@ const REPLY_UNCONFIRMED: &str =
 const CREATOR_REFUSED: &str = "A run didn't start, because the person who set it up can no longer edit me.";
 const TOO_MANY_WAITING: &str =
     "You have 100 requests waiting already. Please ask again once some of them are done.";
+const ANOTHER_CHANNEL: &str = "another channel";
 const PAUSED: &str = "I'm paused, so I couldn't finish this.";
 const APPROVAL_TIME: &str = "an hour";
 const ADMINS: &str = "a Tanuki admin";
@@ -83,8 +84,13 @@ impl NoticeHooks {
     }
 
     #[hook]
-    async fn report_lost_message(&self, lost: On<BotMessageFailed>, notices: Dep<dyn Notices>) -> Result {
-        let place = address(&lost.plugin, &lost.target);
+    async fn report_lost_message(
+        &self,
+        lost: On<BotMessageFailed>,
+        messages: Dep<MessageService>,
+        notices: Dep<dyn Notices>,
+    ) -> Result {
+        let place = messages.find_label(&lost).await?.unwrap_or_else(|| ANOTHER_CHANNEL.to_owned());
         let text = if lost.uncertain {
             format!("I sent a message to {place}, but nothing confirmed that it arrived. Please check there.")
         } else {

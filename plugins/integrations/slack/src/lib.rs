@@ -197,6 +197,13 @@ impl Channels for Slack {
         scope.get::<ChannelDirectory>().await?.list(bot).await
     }
 
+    async fn describe_channel(&self, scope: &Scope, bot: &Bot, target: &str) -> Result<Option<Channel>> {
+        match Target::read(target, None) {
+            Some(target) => scope.get::<ChannelDirectory>().await?.describe(bot, target).await,
+            None => Ok(None),
+        }
+    }
+
     async fn open_channel(
         &self,
         scope: &Scope,

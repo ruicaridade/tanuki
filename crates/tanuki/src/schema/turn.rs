@@ -57,8 +57,8 @@ impl TurnReply {
         Self { text: text.into(), silent: false, delivered: false, usage }
     }
 
-    pub fn sent(messages: &[&str], usage: TurnUsage) -> Self {
-        let said: Vec<_> = messages.iter().copied().filter(|text| !text.is_empty()).collect();
+    pub fn sent(messages: &[String], usage: TurnUsage) -> Self {
+        let said: Vec<_> = messages.iter().map(String::as_str).filter(|text| !text.is_empty()).collect();
         Self { text: said.join("\n\n"), silent: messages.is_empty(), delivered: true, usage }
     }
 }

@@ -92,6 +92,11 @@ pub trait DeclaredTools {
     }
 }
 
+pub struct FurtherCheck {
+    pub delivery: DeliveryCheck,
+    pub refusal: String,
+}
+
 #[async_trait]
 pub trait Toolset: Send + Sync {
     fn plugin(&self) -> &'static str;
@@ -107,7 +112,7 @@ pub trait Toolset: Send + Sync {
         _context: &ToolContext,
         _name: &str,
         _arguments: Value,
-    ) -> Result<Vec<DeliveryCheck>> {
+    ) -> Result<Vec<FurtherCheck>> {
         Ok(Vec::new())
     }
 }

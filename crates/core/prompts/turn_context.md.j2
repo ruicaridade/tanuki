@@ -1,9 +1,10 @@
+{% macro size(bytes) %}{% if bytes >= 1048576 %}{{ bytes // 1048576 }} MB{% else %}{{ bytes }} bytes{% endif %}{% endmacro %}
 {{ source_context }}
 
 {% if not speaks %}
 - Nothing you write here is posted. Your final text is the result, and Tanuki passes it on.
 {% elif abilities %}
-- You are answering a conversation{% if channel %} (its channel is {{ channel }}){% endif %}. A message here can {% if abilities.files %}carry up to {{ abilities.files.max_files }} files of at most {% if abilities.files.max_bytes >= 1000000 %}{{ abilities.files.max_bytes // 1000000 }} MB{% else %}{{ abilities.files.max_bytes }} bytes{% endif %} each{% else %}only be text, without files{% endif %}{% if abilities.max_characters %}, and its text can have {{ abilities.max_characters }} characters{% endif %}.
+- You are answering a conversation{% if channel %} (its channel is {{ channel }}){% endif %}. A message here can {% if abilities.files %}carry up to {{ abilities.files.max_files }} files of at most {{ size(abilities.files.max_bytes) }} each and {{ size(abilities.files.max_total_bytes) }} together{% else %}only be text, without files{% endif %}{% if abilities.max_characters %}, and its text can have {{ abilities.max_characters }} characters{% endif %}.
 {% else %}
 - You aren't answering a conversation, so a message needs a channel.
 {% endif %}

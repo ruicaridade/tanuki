@@ -18,6 +18,8 @@ pub fn address(plugin: &str, target: &str) -> String {
 pub struct FileAbility {
     #[schemars(description = "The largest file it takes, in bytes")]
     pub max_bytes: u64,
+    #[schemars(description = "The largest size of all files in one message together, in bytes")]
+    pub max_total_bytes: u64,
     #[schemars(description = "How many files one message can carry")]
     pub max_files: usize,
 }

@@ -187,7 +187,7 @@ pub struct ChannelInfo {
     pub channel: Channel,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct Channel {
     pub name: Option<String>,
     #[serde(default)]

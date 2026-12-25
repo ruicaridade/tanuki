@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use sqlx::{query, query_scalar};
+use sqlx::{query, query_as, query_scalar};
 use tanuki::Result;
 use tanuki::db::Db;
 use tanuki::events::MessageFile;
@@ -16,6 +16,21 @@ pub async fn create_message_file(db: &Db, bot_id: Uuid, file: &MessageFile, cont
     .execute(db)
     .await?;
     Ok(())
+}
+
+pub struct WaitingFiles {
+    pub count: i64,
+    pub bytes: i64,
+}
+
+pub async fn get_waiting_files(db: &Db, bot_id: Uuid) -> Result<WaitingFiles> {
+    let query = query_as!(
+        WaitingFiles,
+        r#"SELECT count(*) AS "count!", coalesce(sum(octet_length(content)), 0)::bigint AS "bytes!"
+        FROM message_files WHERE bot_id = $1"#,
+        bot_id
+    );
+    Ok(query.fetch_one(db).await?)
 }
 
 pub async fn find_message_file(db: &Db, file_id: Uuid) -> Result<Option<Vec<u8>>> {

@@ -156,7 +156,7 @@ Stopping a message stops the teammates that are answering in its thread too. Bot
 
 ### Retention
 
-Every hour Core deletes the execution records of hooks that finished more than 7 days ago. It also drops tasks that ended more than 90 days ago, hook failures that nobody retried or resolved for 90 days, and the deduplication keys of events that were [archived](../../plugins/infrastructure/archive/README.md) and are older than 90 days. The events themselves stay until they are archived.
+Every hour Core deletes the execution records of hooks that finished more than 7 days ago. Files of a message that was never posted go after 7 days too. It also drops tasks that ended more than 90 days ago, hook failures that nobody retried or resolved for 90 days, and the deduplication keys of events that were [archived](../../plugins/infrastructure/archive/README.md) and are older than 90 days. The events themselves stay until they are archived.
 
 ## Move from the Python release
 

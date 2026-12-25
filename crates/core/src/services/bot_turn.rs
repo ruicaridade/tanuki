@@ -169,7 +169,7 @@ impl BotTurnService {
             let said: Vec<_> = sent
                 .iter()
                 .filter(|message| !answers || message.answered().is_some())
-                .map(|message| message.text.as_str())
+                .map(|message| written(message))
                 .collect();
             Ok(TurnReply::sent(&said, result.usage))
         };
@@ -327,10 +327,14 @@ fn remembered(messages: Vec<HarnessMessage>, sent: &[On<BotMessageRequested>]) -
     kept.chain(sent.iter().map(|message| said(message))).collect()
 }
 
-fn said(message: &BotMessageRequested) -> HarnessMessage {
+fn written(message: &BotMessageRequested) -> String {
     let files = message.files.iter().map(|file| format!("[file: {}]", file.name));
     let text = [message.text.clone()].into_iter().filter(|text| !text.is_empty()).chain(files);
-    let text = text.collect::<Vec<_>>().join("\n");
+    text.collect::<Vec<_>>().join("\n")
+}
+
+fn said(message: &BotMessageRequested) -> HarnessMessage {
+    let text = written(message);
 
     match &message.destination {
         MessageDestination::Conversation(_) => HarnessMessage::text(MessageRole::Response, text),

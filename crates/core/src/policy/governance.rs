@@ -68,6 +68,14 @@ pub fn enforced(permission: &ToolPermission, requirements: &ToolRequirements) ->
         .collect()
 }
 
+pub async fn decide(db: &Db, bot_id: Uuid, plugin: &str, permission: &str) -> Result<Decision> {
+    let control = control::find_control(db, bot_id).await?;
+    let connected = connection::find_bot_connection(db, bot_id, plugin).await?;
+    let binding = connected.map(|connected| connected.version());
+    let policy = control.map(|control| control.policy()).unwrap_or_default();
+    Ok(policy.decision(Some(plugin), permission, binding.as_ref()))
+}
+
 impl<'a> ToolUse<'a> {
     pub fn of(check: &'a DeliveryCheck, origin: Option<&'a Occurrence>) -> Self {
         Self {

@@ -35,9 +35,9 @@ If Slack will never delete the app, for example because the configuration token'
 A bot answers where it was asked without a grant. Two permissions start denied, and an owner grants them under **Permissions**:
 
 - `send_slack_message` lets it write in another channel or thread, when it has a subscription to that channel. Rules can limit `team_id`, `channel_id`, `thread_ts` and `text`.
-- `send_slack_file` lets it share files from its workspace, up to 10 in a message and 25 MB each. Rules can limit `path` and `text`. To share a file elsewhere, a bot needs both.
+- `send_slack_file` lets it share files from its workspace, up to 10 in a message, 25 MB each and 50 MB together. Rules can limit `path` and `text`. To share a file elsewhere, a bot needs both.
 
-`list_channels` shows a bot the public channels it's subscribed to by ID, with their names. It needs the `channels:read` scope, so an app that was installed before Tanuki asked for it shows as outdated until someone installs it again. Until then its other channels stay off the list, and it can still write to one whose address it was given.
+`list_channels` shows a bot the public channels it's subscribed to by ID, with their names. Tanuki remembers a channel's name and privacy for a minute. A channel that becomes private leaves the list at once, and one that Slack won't describe counts as private. The list needs the `channels:read` scope, so an app that was installed before Tanuki asked for it shows as outdated until someone installs it again. Until then its other channels stay off the list, and it can still write to one whose address it was given.
 
 Slack doesn't say which message a file ended up in. Reactions to a message with files therefore don't reach [Outcomes](../../automation/outcomes/README.md), and another bot that answers it can do so only once.
 

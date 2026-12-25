@@ -1,6 +1,6 @@
 use tanuki::prelude::*;
 use tanuki::schema::channel::ChannelListItem;
-use tanuki::services::DeliveryCheck;
+use tanuki::tool::FurtherCheck;
 
 use crate::services::message::{MessageCreate, MessageService, SentMessage};
 
@@ -33,7 +33,7 @@ impl MessageTool {
 }
 
 impl MessageTool {
-    async fn check_message(&self, context: &ToolContext, draft: MessageCreate) -> Result<Vec<DeliveryCheck>> {
+    async fn check_message(&self, context: &ToolContext, draft: MessageCreate) -> Result<Vec<FurtherCheck>> {
         self.messages.check(context, &draft).await
     }
 }

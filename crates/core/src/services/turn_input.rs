@@ -2,16 +2,19 @@ use serde_json::json;
 use tanuki::Result;
 use tanuki::context::Context;
 use tanuki::event::Occurrence;
-use tanuki::events::{ApiMessageReceived, BotTaskRequested, BotTurnRequested, Conversational, TeamMessageReceived};
+use tanuki::events::{
+    ApiMessageReceived, BotTaskRequested, BotTurnRequested, Conversational, TeamMessageReceived,
+};
 use tanuki::models::Bot;
 use tanuki::schema::turn::TurnInput;
 use tanuki::scope::{Dep, Scope, Service};
 
 use crate::prompts::PROMPTS;
 use crate::services::TurnError;
-use crate::services::message::{AnsweredConversation, MessageService};
+use crate::services::message::MessageService;
 use crate::services::task::TaskService;
 use crate::services::team_thread::TeamThreadService;
+use crate::services::turn_runner::works_on_files;
 
 const PLUGIN_MISSING: &str = "the plugin that started this turn is gone";
 
@@ -76,7 +79,7 @@ impl TurnInputService {
         }
 
         if let Some(message) = origin.on::<ApiMessageReceived>() {
-            let context = self.describe(request, origin, "").await?;
+            let context = self.describe(request, origin, bot, "").await?;
             return Ok(Some(TurnInput { addressed: true, ..TurnInput::new(context, message.text.clone()) }));
         }
 
@@ -99,7 +102,7 @@ impl TurnInputService {
         let Some(turn) = source.compose_turn(&self.scope, &origin, bot).await? else {
             return Ok(None);
         };
-        let context = self.describe(request, &origin, &turn.context).await?;
+        let context = self.describe(request, &origin, bot, &turn.context).await?;
         Ok(Some(TurnInput { context, ..turn }))
     }
 
@@ -107,6 +110,7 @@ impl TurnInputService {
         &self,
         request: &BotTurnRequested,
         origin: &Occurrence,
+        bot: &Bot,
         source: &str,
     ) -> Result<String> {
         if request.isolated {
@@ -116,7 +120,10 @@ impl TurnInputService {
 
         let speaks = self.messages.speaks(request).await?;
         let answered = self.messages.answered(&request.turn, origin).filter(|_| speaks);
-        let abilities = answered.as_ref().map(AnsweredConversation::abilities);
+        let abilities = match &answered {
+            Some(here) => Some(self.messages.abilities(here, works_on_files(bot)).await?),
+            None => None,
+        };
 
         PROMPTS.render(
             "turn_context.md.j2",

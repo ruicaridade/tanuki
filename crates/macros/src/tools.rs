@@ -202,7 +202,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
                 context: &::tanuki::tool::ToolContext,
                 name: &str,
                 arguments: ::tanuki::serde_json::Value,
-            ) -> ::tanuki::Result<Vec<::tanuki::services::DeliveryCheck>> {
+            ) -> ::tanuki::Result<Vec<::tanuki::tool::FurtherCheck>> {
                 match name {
                     #(#checks)*
                     _ => Ok(Vec::new()),

@@ -13,7 +13,7 @@ use tanuki::schema::mcp::{McpDefinition, McpResult};
 use tanuki::schema::permission::{Decision, ToolPermission};
 use tanuki::scope::Dep;
 use tanuki::services::{Access, DeliveryCheck};
-use tanuki::tool::{ToolContext, ToolOutput, Toolset};
+use tanuki::tool::{FurtherCheck, ToolContext, ToolOutput, Toolset};
 use tanuki::tracing::field::Empty;
 use tanuki::tracing::{Instrument, info_span};
 use tanuki::turn::{McpServer, ToolRequirements};
@@ -302,7 +302,7 @@ impl BoundTool {
         &self,
         context: &ToolContext,
         arguments: JsonObject,
-    ) -> Result<Vec<DeliveryCheck>> {
+    ) -> Result<Vec<FurtherCheck>> {
         match &self.target {
             Target::Local(toolset) => {
                 toolset.further_checks(context, &self.definition.name, arguments.into()).await

@@ -1,10 +1,11 @@
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use tanuki::error::Failure;
 use tanuki::events::{BotToolCalled, ToolOutcome};
 use tanuki::hooks::{HookError, HookWaiting};
 use tanuki::schema::JsonObject;
 use tanuki::schema::mcp::{CallId, McpContent, McpResult};
-use tanuki::tool::ToolOutput;
+use tanuki::tool::{FurtherCheck, ToolOutput};
 use tanuki::turn::ControlStopped;
 use tanuki::{Error, Result};
 use uuid::Uuid;
@@ -16,6 +17,12 @@ use crate::policy::{Approver, ToolUse, Verdict, enforced};
 const DENIED: &str = "Arguments denied by tool policy";
 const UNCONFIRMABLE: &str =
     "A person has to confirm this tool in a conversation with the bot, so it can't be called here";
+
+#[derive(Debug, thiserror::Error, Failure)]
+#[error("{refusal}")]
+struct RefusedCheck {
+    refusal: String,
+}
 
 pub struct ToolRun<'a> {
     pub tool: &'a BoundTool,
@@ -77,14 +84,22 @@ impl ToolRun<'_> {
         };
 
         for check in self.tool.further_checks(context, arguments.clone()).await? {
-            if !toolbox.permits(&check) {
-                return Ok(Verdict::Denied);
+            let FurtherCheck { delivery, refusal } = check;
+
+            if !toolbox.permits(&delivery) {
+                return Err(RefusedCheck { refusal }.into());
             }
 
-            toolbox.require_access(check.permission.level).await?;
+            toolbox.require_access(delivery.permission.level).await?;
 
-            let use_elsewhere = ToolUse::of(&check, context.origin.as_ref());
-            verdict = verdict.joined(use_elsewhere.judge(db, check.arguments.clone()).await?);
+            let further =
+                ToolUse::of(&delivery, context.origin.as_ref()).judge(db, delivery.arguments.clone()).await?;
+
+            if further == Verdict::Denied {
+                return Err(RefusedCheck { refusal }.into());
+            }
+
+            verdict = verdict.joined(further);
         }
 
         Ok(verdict)

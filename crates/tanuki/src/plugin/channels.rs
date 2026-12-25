@@ -65,6 +65,10 @@ pub trait Channels: ActionInfo {
         Ok(Vec::new())
     }
 
+    async fn describe_channel(&self, _scope: &Scope, _bot: &Bot, _target: &str) -> Result<Option<Channel>> {
+        Ok(None)
+    }
+
     async fn open_channel(
         &self,
         scope: &Scope,

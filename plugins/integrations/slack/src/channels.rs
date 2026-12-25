@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::fmt::{self, Display};
 use std::sync::LazyLock;
 
+use futures::{StreamExt, future, stream};
 use regex::Regex;
 use serde_json::json;
 use tanuki::memory::PUBLIC_MEMORY_ACTOR;
@@ -18,12 +19,14 @@ use crate::conversations::equal;
 use crate::defaults::{CHANNEL_FIELD, TEAM_FIELD};
 use crate::events::{Place, SlackMessageReceived, channel_actor, channel_prefix};
 use crate::files::FILE_LIMIT;
-use crate::installations::Installations;
+use crate::installations::{Installation, Installations};
 use crate::queries;
 
 const MESSAGE_CHARACTERS: usize = 12_000;
 const MESSAGE_FILES: usize = 10;
+const MESSAGE_BYTES: u64 = 2 * FILE_LIMIT;
 const LISTED_CHANNELS: usize = 40;
+const LOOKUPS: usize = 5;
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Target {
@@ -100,7 +103,11 @@ pub fn posting() -> Posting {
         max_characters: Some(MESSAGE_CHARACTERS),
         files: Some(FilePosting {
             permission: file.arguments(["path", "text"]),
-            ability: FileAbility { max_bytes: FILE_LIMIT, max_files: MESSAGE_FILES },
+            ability: FileAbility {
+                max_bytes: FILE_LIMIT,
+                max_total_bytes: MESSAGE_BYTES,
+                max_files: MESSAGE_FILES,
+            },
         }),
     }
 }
@@ -155,20 +162,27 @@ impl ChannelDirectory {
         let mut found = Vec::new();
 
         for target in targets.into_iter().take(LISTED_CHANNELS) {
-            found.extend(self.describe(bot, target).await?);
+            if let Some(installed) = self.installations.find(bot.id, &target.team_id).await? {
+                found.push((installed, target));
+            }
         }
 
-        Ok(found)
+        let described = stream::iter(found).map(|(installed, target)| self.look_up(installed, target));
+        Ok(described.buffered(LOOKUPS).filter_map(future::ready).collect().await)
     }
 
-    async fn describe(&self, bot: &Bot, target: Target) -> Result<Option<Channel>> {
-        let Target { team_id, channel_id, .. } = &target;
-        let Some(installed) = self.installations.find(bot.id, team_id).await? else {
-            return Ok(None);
-        };
+    pub async fn describe(&self, bot: &Bot, target: Target) -> Result<Option<Channel>> {
+        match self.installations.find(bot.id, &target.team_id).await? {
+            Some(installed) => Ok(self.look_up(installed, target).await),
+            None => Ok(None),
+        }
+    }
 
-        let details = match self.api.read_channel(&installed.token, channel_id).await {
-            Ok(details) if details.is_archived => return Ok(None),
+    async fn look_up(&self, installed: Installation, target: Target) -> Option<Channel> {
+        let Target { team_id, channel_id, .. } = &target;
+
+        let details = match self.api.read_channel(&installed, channel_id).await {
+            Ok(details) if details.is_archived => return None,
             Ok(details) => Some(details),
             Err(error) => {
                 warn!(app_id = installed.app_id, %error, "slack channel lookup failed");
@@ -178,7 +192,7 @@ impl ChannelDirectory {
         let public = details.as_ref().is_some_and(|details| details.is_public());
         let name = details.and_then(|details| details.name);
 
-        Ok(Some(Channel {
+        Some(Channel {
             label: name
                 .map_or_else(|| format!("Slack channel {channel_id}"), |name| format!("#{name} in Slack")),
             conversation_key: channel_prefix(team_id, channel_id),
@@ -188,6 +202,6 @@ impl ChannelDirectory {
                 channel_actor(team_id, channel_id)
             },
             target: target.to_string(),
-        }))
+        })
     }
 }

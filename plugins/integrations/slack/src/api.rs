@@ -5,6 +5,7 @@ use axum::http::header;
 use backon::{ExponentialBuilder, Retryable};
 use hyper_rustls::HttpsConnectorBuilder;
 use hyper_util::client::legacy::connect::HttpConnector;
+use moka::future::Cache;
 use regex::Regex;
 use reqwest::Url;
 use serde::Serialize;
@@ -27,6 +28,7 @@ use tokio::time::timeout;
 use crate::errors::{SlackApiError, answered};
 use crate::events::Place;
 use crate::files::{FILE_LIMIT, describe_size};
+use crate::installations::Installation;
 use crate::manifest::Manifest;
 use crate::wire::{
     Acknowledged, AppCreation, Channel, ChannelInfo, File, FileInfo, ManifestUpdate, Member, MemberInfo,
@@ -38,6 +40,8 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 const LONGEST_PAUSE: Duration = Duration::from_secs(30);
 const RETRIES: usize = 2;
+const CHANNEL_LIFETIME: Duration = Duration::from_secs(60);
+const KNOWN_CHANNELS: u64 = 10_000;
 const REPLIES_PAGE_SIZE: &str = "200";
 const REPLIES_PAGE_LIMIT: usize = 10;
 const FILE_HOST: &str = "slack.com";
@@ -62,6 +66,7 @@ enum Call {
 pub struct SlackApi {
     client: SlackHyperClient,
     downloads: reqwest::Client,
+    channels: Cache<(Uuid, String), Channel>,
 }
 
 impl SlackApi {
@@ -84,6 +89,7 @@ impl SlackApi {
         Ok(Self {
             client: SlackClient::new(connector.with_slack_api_url(address)),
             downloads: reqwest::Client::builder().timeout(DOWNLOAD_TIMEOUT).build()?,
+            channels: Cache::builder().max_capacity(KNOWN_CHANNELS).time_to_live(CHANNEL_LIFETIME).build(),
         })
     }
 
@@ -271,9 +277,16 @@ impl SlackApi {
         Ok(())
     }
 
-    pub async fn read_channel(&self, token: &SlackApiToken, channel_id: &str) -> Answer<Channel> {
+    pub async fn read_channel(&self, installed: &Installation, channel_id: &str) -> Answer<Channel> {
+        let key = (installed.bot_id, channel_id.to_owned());
+
+        if let Some(known) = self.channels.get(&key).await {
+            return Ok(known);
+        }
+
         let found: ChannelInfo =
-            self.get(token, "conversations.info", [("channel", Some(channel_id))]).await?;
+            self.get(&installed.token, "conversations.info", [("channel", Some(channel_id))]).await?;
+        self.channels.insert(key, found.channel.clone()).await;
         Ok(found.channel)
     }
 
