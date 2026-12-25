@@ -19,14 +19,14 @@ The dashboard's pages are built with Node.js before Cargo embeds them, so a Git 
 
 `plugin` registers a plugin, `skills` adds a folder of skills for every bot and `migrate` brings the database up to date instead of starting the server. The [plugin guide](../../plugins/README.md) shows how to write a plugin and set up its crate. Register [third-party MCP integrations](../../plugins/README.md#third-party-mcp-integrations) through `TANUKI_MCP_SERVERS` and grant each bot the tools it needs.
 
-Each [release](https://github.com/ruicaridade/tanuki/releases) has the `tanuki`, `tanuki-worker` and [`tanuki-acp`](../acp/README.md) binaries for Linux x64. Check a download against its checksum and the record of the workflow that built it:
+Each [release](https://github.com/ruicaridade/tanuki/releases) has the `tanuki`, `tanuki-worker`, `tanuki-computer` and [`tanuki-acp`](../acp/README.md) binaries for Linux x64. Check a download against its checksum and the record of the workflow that built it:
 
 ```sh
 sha256sum --check SHA256SUMS
 gh attestation verify tanuki-*-linux-x86_64.tar.gz --repo ruicaridade/tanuki
 ```
 
-Run one Core replica. Stop it before applying migrations. Deploy workers separately and keep model credentials on the workers. See the [Helm chart](../../charts/tanuki) for Kubernetes.
+Run one Core replica. Stop it before applying migrations. Deploy workers separately and keep model credentials on the workers. Deploy with the [Helm chart](../../charts/tanuki), on anything from k3s on one machine to a managed cluster. Outside Kubernetes bots still answer, but have no [computers](../../plugins/infrastructure/computers/README.md), so no shell, no files and no Claude Code or Codex.
 
 ## Settings
 
@@ -56,7 +56,6 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_CONNECTION_LIMIT` | How many connections may be open at once. 2048 by default. |
 | `TANUKI_API_DOCS` | `true` serves the API reference at `/docs` and `/openapi.json` to anyone who can reach Core. Off by default. |
 | `TANUKI_RUNTIMES` | A JSON array of the [runtimes and worker pools](../../plugins/harnesses/remote/README.md) that run bots. |
-| `TANUKI_RUNTIME_TRANSFER_BYTES` | The memory that workspace files may use at once. Defaults to 256 MiB. |
 | `TANUKI_MCP_SERVERS` | A JSON array of [third-party MCP servers](../../plugins/README.md#third-party-mcp-integrations). |
 | `TANUKI_MCP_GRANTS` | A JSON array of [direct client grants](#direct-mcp-clients). |
 
@@ -88,7 +87,7 @@ An owner of the bot that hands out the work sets its limits under **Delegated wo
 | `allow_changes` | `false` | Whether copies of the bot can use tools that change something. |
 | `require_checks` | `false` | Whether every task needs a check. Otherwise the bot can skip one when it gives a reason. |
 
-Unless changes are allowed, a copy gets only the allowed plugin tools marked `read_only`. It never gets Core's own tools, so it can't start tasks, and it can't use the `subagent` tool. Its shell and file tools work in its own workspace. A bot can go through 10 rounds of tasks and results for one request, and the limits count all of them together. It can do so only in a conversation it answers, so workflow steps and schedules can't. Deny `delegate_tasks` in the bot's permissions to turn this off, or set it to ask for approval.
+Unless changes are allowed, a copy gets only the allowed plugin tools marked `read_only`. It never gets Core's own tools, so it can't start tasks, and it can't use the `subagent` tool. Its shell and file tools work on the bot's one computer, which the copies share, so tell each to use its own folder when they change files. A bot can go through 10 rounds of tasks and results for one request, and the limits count all of them together. It can do so only in a conversation it answers, so workflow steps and schedules can't. Deny `delegate_tasks` in the bot's permissions to turn this off, or set it to ask for approval.
 
 Stopping a message stops its tasks too. In a chat app, ask the bot to stop them.
 
@@ -208,7 +207,9 @@ A deployment without a model provider can serve tools. Its new built-in bot need
 
 ## Development
 
-Install Rust, Node.js 24, Docker, [Helm](https://helm.sh), the PostgreSQL client `psql`, [prek](https://prek.j178.dev) and the sqlx command line:
+To try Tanuki, install Docker, [k3d](https://k3d.io), `kubectl` and [Helm](https://helm.sh), and run `make develop`. It creates a cluster named `tanuki` with a kubeconfig of its own under `data/`, builds both images, installs the chart with a local sign-in and prints how to open it. Run it again after a change. Set `TANUKI_CLUSTER` for a second cluster, and pass Helm options to `scripts/develop`.
+
+To work on the code, also install Rust, Node.js 24, the PostgreSQL client `psql`, [prek](https://prek.j178.dev) and the sqlx command line:
 
 ```sh
 cargo install sqlx-cli --no-default-features --features postgres,rustls

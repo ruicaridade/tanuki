@@ -20,7 +20,7 @@ flowchart LR
 
 ## Inside a bot turn
 
-**Workers** run the model and manage its workspace. A worker claims a turn that matches its models and isolation settings. They talk to Core over HTTP, so they can run on other machines.
+**Workers** run the model. Each bot has a computer of its own, an isolated pod with a disk that keeps its files. A worker claims a turn that matches its models and isolation settings. They talk to Core over HTTP, so they can run on other machines.
 
 ```mermaid
 sequenceDiagram
