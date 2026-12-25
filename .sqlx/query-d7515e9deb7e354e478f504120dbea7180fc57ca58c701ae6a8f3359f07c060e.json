@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM computers_control WHERE bot_id = $1 AND returned",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d7515e9deb7e354e478f504120dbea7180fc57ca58c701ae6a8f3359f07c060e"
+}

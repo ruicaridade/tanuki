@@ -18,6 +18,7 @@ bytes.workspace = true
 cap-std.workspace = true
 cap-tempfile.workspace = true
 clap.workspace = true
+command-fds.workspace = true
 futures.workspace = true
 ignore.workspace = true
 landlock.workspace = true
@@ -26,14 +27,17 @@ rig-core.workspace = true
 rig-tools.workspace = true
 rustix.workspace = true
 rustls.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 subtle.workspace = true
 tanuki-protocol.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]

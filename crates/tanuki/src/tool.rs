@@ -213,6 +213,7 @@ pub struct ToolContext {
     pub events: EventSink,
     pub workspace: Option<Arc<TurnWorkspace>>,
     pub operation_id: Option<Uuid>,
+    pub workflow_id: Option<String>,
 }
 
 impl ToolContext {

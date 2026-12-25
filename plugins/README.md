@@ -428,6 +428,33 @@ Tanuki's own tools, such as the ones `geppetto` builds bots with, are listed und
 
 Add `read_only` to a tool that changes nothing, in Tanuki or outside, on its method or for all tools of a `#[tools]` block. For an upstream tool call `ToolPermission::read_only()`, and in `TANUKI_MCP_SERVERS` set `"read_only": true`. The [tasks](../crates/core/README.md#delegated-work) that a bot hands to copies of itself can use only these tools unless its owner lets copies change things. `external_write = false` says less: such a tool may still change rows in Tanuki.
 
+### Waiting for something
+
+A tool that needs something from a person can pause its turn, which survives a restart. Store what it waits for with `context.events.db()`, together with `context.workflow_id`, emit an event that tells the person, and return the error `HookWaiting { topic }`. Core keeps the rows and events of a tool that waits, lets the worker go after two minutes and calls the tool again with the same arguments when the wait is over. The tool then finds its row and returns the outcome.
+
+The wait ends with an event of yours that is a `WaitEnded` and names the same workflow and topic:
+
+```rust
+#[event("doors.visit.settled", is(BotEvent, WaitEnded), starts_workflows = false)]
+pub struct VisitSettled {
+    pub bot_id: Uuid,
+    pub visit_id: Uuid,
+    pub workflow_id: String,
+}
+
+impl WaitEnded for VisitSettled {
+    fn workflow_id(&self) -> &str {
+        &self.workflow_id
+    }
+
+    fn topic(&self) -> String {
+        format!("visit:{}", self.visit_id)
+    }
+}
+```
+
+`workflow_id` is empty where nothing can wait, as in a direct call over MCP. Give every wait an end of its own, for example with a `Schedule`, and post a notice when nobody came. A chat in the dashboard shows no notices while a turn waits, so store the text as the turn's activity too, with `update_turn_activity` and `TurnActivity::told`. Delete the row when the turn ends. To link to your tab on the bot's page, ask `registry.bot_tab_path(bot, plugin)`, which a dashboard answers with `RouterHost::bot_tab_path`. [Computers](infrastructure/computers/src/browser/help.rs) waits this way for an owner.
+
 ### Confirming a tool
 
 Add `confirm` to a tool that hands out power, such as one that shares access or connects a service.

@@ -170,8 +170,8 @@ impl Runtime for RemoteHarness {
 #[hooks]
 impl RemoteHarness {
     #[hook]
-    async fn resume_worker(&self, decision: On<ApprovalDecided>) -> Result {
-        self.dispatcher.settle_approval(&decision.approval_id.to_string());
+    async fn resume_worker(&self, ended: On<dyn WaitEnded>) -> Result {
+        self.dispatcher.end_wait(&ended.topic());
         Ok(())
     }
 

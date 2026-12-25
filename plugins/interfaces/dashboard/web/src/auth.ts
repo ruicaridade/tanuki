@@ -21,7 +21,8 @@ const manager = (o: Options) =>
     stateStore: new WebStorageStateStore({ store: sessionStorage }),
     userStore: new WebStorageStateStore({ store: new InMemoryWebStorage() }),
   })
-export const login = (o: Options) => manager(o).signinRedirect({ nonce: crypto.randomUUID() })
+export const login = (o: Options) =>
+  manager(o).signinRedirect({ nonce: crypto.randomUUID(), state: location.hash })
 export const complete = async () => {
   const options = await settings()
   if (!options) {
@@ -31,7 +32,8 @@ export const complete = async () => {
   const user = await provider.signinRedirectCallback()
   session = provider
   setToken(user.access_token)
-  history.replaceState(null, '', location.pathname)
+  const page = typeof user.state === 'string' && user.state.startsWith('#/') ? user.state : ''
+  history.replaceState(null, '', location.pathname + page)
 }
 export const endProviderSession = async () => {
   if (!session || !(await session.metadataService.getEndSessionEndpoint())) {

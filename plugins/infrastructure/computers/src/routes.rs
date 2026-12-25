@@ -1,6 +1,7 @@
 use tanuki::http::{AdminUser, CurrentUser, Json, OpenApiRouter, OwnedBot, StatusCode, UsableBot, routes};
 use tanuki::prelude::*;
 
+use crate::browser;
 use crate::events::ComputerRestarted;
 use crate::overview::Overview;
 use crate::schema::{ComputerDetail, FleetDetail};
@@ -12,6 +13,7 @@ pub fn router() -> OpenApiRouter {
         .routes(routes!(read_computer))
         .routes(routes!(restart))
         .routes(routes!(reset))
+        .merge(browser::routes::router())
 }
 
 #[utoipa::path(get, path = "/", tag = "computers", responses((status = OK, body = FleetDetail)))]

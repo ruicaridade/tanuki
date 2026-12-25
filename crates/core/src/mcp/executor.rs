@@ -184,7 +184,13 @@ impl ToolRun<'_> {
         let operation_id = if permission.external_write { Some(journal.reserve(&step).await?) } else { None };
         journal.db().commit().await?;
 
-        let result = match journal.db().nested(self.invoke(arguments, operation_id)).await {
+        let invoked = async {
+            match self.invoke(arguments, operation_id).await {
+                Err(error) if error.is::<HookWaiting>() => Ok(Err(error)),
+                answered => answered.map(Ok),
+            }
+        };
+        let result = match journal.db().nested(invoked).await.flatten() {
             Ok(result) => result,
             Err(error) if stops_turn(&error) || error.is::<McpToolError>() => return Err(error),
             Err(error) => McpResult::failure(error.to_string()),

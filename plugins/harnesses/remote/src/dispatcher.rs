@@ -155,8 +155,8 @@ impl Dispatcher {
         }
     }
 
-    pub fn settle_approval(&self, topic: &str) {
-        self.change(|board| board.leases.values_mut().for_each(|lease| lease.settle_approval(topic)));
+    pub fn end_wait(&self, topic: &str) {
+        self.change(|board| board.leases.values_mut().for_each(|lease| lease.end_wait(topic)));
     }
 
     pub async fn drain(&self) {
@@ -344,9 +344,9 @@ impl Offer<'_> {
         }
     }
 
-    pub fn wait_for_approval(&self, topic: String) -> Option<oneshot::Receiver<()>> {
+    pub fn wait_for(&self, topic: String) -> Option<oneshot::Receiver<()>> {
         self.dispatcher
-            .change(|board| board.leases.get_mut(&self.execution).map(|lease| lease.wait_for_approval(topic)))
+            .change(|board| board.leases.get_mut(&self.execution).map(|lease| lease.wait_for(topic)))
     }
 }
 

@@ -35,6 +35,11 @@ export type Fleet = {
   refused: { bot: string; display_name: string; needs: 'any' | 'sandbox' | 'vm' }[]
 }
 
+export type BrowserDetail = {
+  help: { id: string; reason: string; created_at: string }[]
+  controlled: boolean
+}
+
 export const states: Record<ComputerState, string> = {
   asleep: 'Asleep',
   waiting: 'Waiting for room',
@@ -50,7 +55,7 @@ export const levels: Record<IsolationLevel, string> = {
   nitro: 'Nitro virtual machine',
 }
 
-const root = base + '/computers'
+export const root = base + '/computers'
 const queryKey = ['computers']
 const changing: ComputerState[] = ['waiting', 'starting', 'stopping']
 
@@ -71,6 +76,13 @@ export const useComputer = (bot: Bot) =>
     queryKey: [...queryKey, bot.name],
     queryFn: () => request<Computer>(root + botPath(bot)),
     refetchInterval: ({ state: { data } }) => (data && changing.includes(data.state) ? 2_000 : 10_000),
+  })
+
+export const useBrowser = (bot: Bot) =>
+  useQuery({
+    queryKey: [...queryKey, bot.name, 'browser'],
+    queryFn: () => request<BrowserDetail>(root + botPath(bot) + '/browser'),
+    refetchInterval: 5_000,
   })
 
 export const change = async (bot: Bot, path: string, method: string, body?: unknown) => {

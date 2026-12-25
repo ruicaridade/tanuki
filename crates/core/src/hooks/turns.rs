@@ -1,6 +1,6 @@
 use tanuki::Result;
 use tanuki::event::{EventSink, On};
-use tanuki::events::{ApprovalDecided, BotTurnRequested, HookFailed, TURN_OUTCOMES};
+use tanuki::events::{BotTurnRequested, HookFailed, TURN_OUTCOMES, WaitEnded};
 use tanuki::hooks::{HookContext, Owner, hooks};
 use tanuki::scope::Dep;
 
@@ -41,10 +41,9 @@ impl TurnHooks {
         runner.run(&request, context.checkpoints()?).await
     }
 
-    #[hook]
-    async fn resume_approval(&self, decided: On<ApprovalDecided>, events: EventSink) -> Result {
-        let topic = decided.approval_id.to_string();
-        events.log().resume(&decided.workflow_id, &topic, &decided.id().to_string()).await
+    #[hook(name = "resume_approval")]
+    async fn resume_waiting(&self, ended: On<dyn WaitEnded>, events: EventSink) -> Result {
+        events.log().resume(ended.workflow_id(), &ended.topic(), &ended.id().to_string()).await
     }
 
     #[hook(when = |failure| failure.hook == RUN_TURN)]

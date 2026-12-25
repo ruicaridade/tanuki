@@ -17,6 +17,39 @@ pub enum ComputerError {
     #[error("This bot has no computer yet.")]
     #[failure(status = NOT_FOUND, name = "ComputerNotFoundError")]
     NotFound,
+    #[error("you can't watch this browser")]
+    #[failure(status = NOT_FOUND, name = "BrowserViewNotFoundError")]
+    NoSuchView,
+    #[error("this browser is being watched in too many places already")]
+    #[failure(status = TOO_MANY_REQUESTS, name = "BrowserViewersError")]
+    TooManyViewers,
+    #[error(
+        "a person is using the browser right now, so this step wasn't done; ask_owner_for_help waits \
+        until they hand it back"
+    )]
+    #[failure(name = "BrowserHeldError")]
+    Held,
+    #[error("a person used the browser since your last step; look again, or read the page first")]
+    #[failure(name = "BrowserChangedError")]
+    Changed,
+    #[error("{0}")]
+    #[failure(name = "BrowserActionError")]
+    Browser(String),
+    #[error("the browser's answer couldn't be read")]
+    #[failure(name = "BrowserAnswerError")]
+    Unreadable,
+    #[error("the browser sent no picture")]
+    #[failure(name = "BrowserPictureError")]
+    NoPicture,
+    #[error("the browser stopped answering")]
+    #[failure(name = "BrowserSilentError")]
+    Silent,
+    #[error("you can only wait for your owner in a conversation or an automation")]
+    #[failure(name = "BrowserHelpError")]
+    CannotWait,
+    #[error("the browser can't be shown: {0}")]
+    #[failure(name = "BrowserViewError")]
+    View(String),
     #[error("computers need TANUKI_SECRET_KEY to protect the access to them")]
     #[failure(permanent, name = "ComputerSecretKeyError")]
     NoSecretKey,

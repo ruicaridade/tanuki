@@ -25,7 +25,7 @@ use crate::schema::mcp::{McpRequest, McpResponse, McpResult};
 use crate::schema::permission::{ArgumentRule, EnforcedValue};
 use crate::schema::turn::OutputType;
 use crate::schema::{JsonObject, json_schema, parse};
-use crate::services::{Computer, ComputerRequest, WorkspaceError, WorkspaceFiles};
+use crate::services::{Computer, ComputerReply, ComputerRequest, WorkspaceError, WorkspaceFiles};
 use crate::skills::SkillLibrary;
 use crate::tool::{ToolContext, Toolset};
 
@@ -220,8 +220,18 @@ impl TurnWorkspace {
     }
 
     async fn ask(&self, path: &str, request: ComputerRequest) -> Result<Bytes> {
-        let failed = |reason: String| WorkspaceError::File { path: path.to_owned(), reason };
-        let computer = self.0.get().ok_or_else(|| failed("no computer is open".to_owned()))?;
+        let reply = self.send(request).await?;
+
+        if !reply.status.is_success() {
+            let reason = String::from_utf8_lossy(&reply.body).into_owned();
+            return Err(WorkspaceError::File { path: path.to_owned(), reason }.into());
+        }
+
+        Ok(reply.body)
+    }
+
+    pub async fn send(&self, request: ComputerRequest) -> Result<ComputerReply> {
+        let computer = self.0.get().ok_or(WorkspaceError::Missing)?;
         let deadline = Instant::now() + WAKE_LIMIT;
 
         loop {
@@ -230,13 +240,7 @@ impl TurnWorkspace {
                     Err(error) if matches!(error.find(), Some(WorkspaceError::Asleep)) => {
                         "the computer doesn't answer"
                     }
-                    reply => {
-                        let reply = reply?;
-                        if reply.status.is_success() {
-                            return Ok(reply.body);
-                        }
-                        return Err(failed(String::from_utf8_lossy(&reply.body).into_owned()).into());
-                    }
+                    reply => return reply,
                 },
                 ComputerReadiness::Refused { reason } => {
                     return Err(WorkspaceError::Unavailable { reason }.into());

@@ -156,6 +156,7 @@ impl TurnRunner {
             workspace: (works_on_files(&self.context, &bot) && !request.isolated)
                 .then(|| Arc::new(TurnWorkspace::default())),
             operation_id: None,
+            workflow_id: dbos::workflow_id(),
             bot,
         })
     }

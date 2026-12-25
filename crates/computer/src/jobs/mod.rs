@@ -4,6 +4,7 @@ mod spawn;
 
 pub use buffer::Buffer;
 pub use job::Job;
+pub use spawn::{shared_environment, spawn_apart};
 
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;

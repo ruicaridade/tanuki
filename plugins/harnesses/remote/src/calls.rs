@@ -1,11 +1,16 @@
+use std::time::Duration;
+
 use tanuki::hooks::HookWaiting;
 use tanuki::prelude::*;
 use tanuki::schema::mcp::{McpCall, McpRequest, McpResponse};
 use tanuki::turn::{ControlStopped, HarnessTurn};
+use tokio::time::sleep;
 
 use crate::dispatcher::Offer;
 use crate::errors::{DispatchError, WorkerError};
 use crate::record::TurnRecord;
+
+const HOLD_LIMIT: Duration = Duration::from_secs(120);
 
 pub struct ToolCalls<'a> {
     turn: &'a HarnessTurn,
@@ -58,7 +63,7 @@ impl<'a> ToolCalls<'a> {
             answered => return answered,
         };
         let topic = error.find::<HookWaiting>().map(|waiting| waiting.topic.clone());
-        let Some(settled) = topic.and_then(|topic| offer.wait_for_approval(topic)) else {
+        let Some(ended) = topic.and_then(|topic| offer.wait_for(topic)) else {
             return Err(error);
         };
 
@@ -69,7 +74,8 @@ impl<'a> ToolCalls<'a> {
             () = offer.lease.revoked.cancelled() => {
                 return Err(ControlStopped::new("Worker registration revoked").into());
             }
-            _ = settled => {}
+            _ = ended => {}
+            () = sleep(HOLD_LIMIT) => return Err(error),
         }
 
         journal.rewind(before);

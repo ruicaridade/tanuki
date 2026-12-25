@@ -205,6 +205,13 @@ impl PluginRegistry {
         })
     }
 
+    pub fn bot_tab_path(&self, bot: &str, owner: &str) -> Option<String> {
+        self.plugins.iter().find_map(|plugin| {
+            let page = plugin.router_host()?.bot_tab_path(bot, owner)?;
+            Some(format!("/plugins/{}/{page}", plugin.name()))
+        })
+    }
+
     pub fn bot_tools(&self) -> &BTreeMap<&'static str, &'static str> {
         &self.bot_tools
     }

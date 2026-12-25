@@ -21,7 +21,6 @@ futures.workspace = true
 garde.workspace = true
 hex.workspace = true
 hyper-util.workspace = true
-hyper.workspace = true
 include_dir.workspace = true
 opentelemetry-otlp.workspace = true
 opentelemetry.workspace = true

@@ -11,6 +11,12 @@ pub trait BotEvent: Send + Sync {
     fn bot_id(&self) -> Uuid;
 }
 
+pub trait WaitEnded: Send + Sync {
+    fn workflow_id(&self) -> &str;
+
+    fn topic(&self) -> String;
+}
+
 pub trait PersonalEvent: Send + Sync {
     fn user_id(&self) -> Uuid;
 }

@@ -4,15 +4,21 @@ use std::time::Duration;
 use bytes::Bytes;
 use futures::StreamExt;
 use moka::future::Cache;
-use reqwest::{Certificate, Client, Response};
+use reqwest::header::{CONNECTION, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_VERSION, UPGRADE};
+use reqwest::{Certificate, Client, Response, StatusCode, Upgraded};
 use tanuki::Result;
 use tanuki::protocol::{
     COMPUTER_VERSION, ComputerHealth, JOB_HEADER, JobEnd, JobRead, JobStart, JobStatus, LARGEST_FILE,
-    LARGEST_READ, LONGEST_WAIT_SECONDS,
+    LARGEST_FRAME, LARGEST_READ, LONGEST_WAIT_SECONDS,
 };
 use tanuki::services::{ComputerReply, ComputerRequest};
 use tanuki::transfers::{TransferBudget, reserved};
 use tanuki::uuid::Uuid;
+use tokio::time::timeout;
+use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::handshake::client::generate_key;
+use tokio_tungstenite::tungstenite::handshake::derive_accept_key;
+use tokio_tungstenite::tungstenite::protocol::{Role, WebSocketConfig};
 
 use crate::access::SERVER_NAME;
 use crate::errors::ComputerError;
@@ -25,9 +31,12 @@ const LINES_KEPT: u64 = 256;
 const LARGEST_ANSWER: usize = 64 * 1024;
 const LARGEST_READ_ANSWER: usize = LARGEST_READ + LARGEST_ANSWER;
 
+pub type View = WebSocketStream<Upgraded>;
+
 #[derive(Clone)]
 pub struct Line {
     client: Client,
+    viewing: Client,
     base: String,
     token: String,
     transfers: TransferBudget,
@@ -64,18 +73,18 @@ impl Line {
         let certificate =
             Certificate::from_pem(certificate.as_bytes()).map_err(ComputerError::Unreachable)?;
 
-        let client = Client::builder()
-            .no_proxy()
-            .https_only(true)
-            .tls_certs_only([certificate])
-            .resolve(SERVER_NAME, address)
-            .connect_timeout(CONNECT_LIMIT)
-            .timeout(REQUEST_LIMIT)
-            .build()
-            .map_err(ComputerError::Unreachable)?;
+        let trusting = || {
+            Client::builder()
+                .no_proxy()
+                .https_only(true)
+                .tls_certs_only([certificate.clone()])
+                .resolve(SERVER_NAME, address)
+                .connect_timeout(CONNECT_LIMIT)
+        };
 
         Ok(Self {
-            client,
+            client: trusting().timeout(REQUEST_LIMIT).build().map_err(ComputerError::Unreachable)?,
+            viewing: trusting().http1_only().build().map_err(ComputerError::Unreachable)?,
             base: format!("https://{SERVER_NAME}:{}", address.port()),
             token,
             transfers: TransferBudget::default(),
@@ -118,6 +127,33 @@ impl Line {
         let content = take(reply, limit).await?;
         let body = if content.len() > LARGEST_READ { reserved(content, reservation) } else { content };
         Ok(ComputerReply { status, job, body })
+    }
+
+    pub async fn view(&self) -> Result<View> {
+        let key = generate_key();
+        let request = self
+            .viewing
+            .get(self.url("browser/view"))
+            .bearer_auth(&self.token)
+            .header(CONNECTION, "upgrade")
+            .header(UPGRADE, "websocket")
+            .header(SEC_WEBSOCKET_VERSION, "13")
+            .header(SEC_WEBSOCKET_KEY, &key);
+        let late = |_| ComputerError::View("it took too long to answer".to_owned());
+        let reply = timeout(HEALTH_LIMIT, request.send()).await.map_err(late)?.map_err(unreachable)?;
+
+        let accepted = reply.headers().get(SEC_WEBSOCKET_ACCEPT).map(|accepted| accepted.as_bytes());
+        if reply.status() != StatusCode::SWITCHING_PROTOCOLS
+            || accepted != Some(derive_accept_key(key.as_bytes()).as_bytes())
+        {
+            return Err(ComputerError::View(format!("the computer answered {}", reply.status())).into());
+        }
+
+        let limits = WebSocketConfig::default()
+            .max_message_size(Some(LARGEST_FRAME))
+            .max_frame_size(Some(LARGEST_FRAME));
+        let stream = reply.upgrade().await.map_err(unreachable)?;
+        Ok(WebSocketStream::from_raw_socket(stream, Role::Client, Some(limits)).await)
     }
 
     pub async fn end_turn(&self, turn: Uuid) -> Result {

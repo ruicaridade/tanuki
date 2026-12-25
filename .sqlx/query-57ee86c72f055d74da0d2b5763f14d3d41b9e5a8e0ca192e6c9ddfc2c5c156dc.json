@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE computers_control SET until = $2 WHERE viewer_id = $1 AND NOT returned AND until > now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "57ee86c72f055d74da0d2b5763f14d3d41b9e5a8e0ca192e6c9ddfc2c5c156dc"
+}

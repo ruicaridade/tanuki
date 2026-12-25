@@ -4,6 +4,8 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use thiserror::Error;
 
+use crate::browser::BrowserError;
+
 pub type Result<T, E = ComputerError> = std::result::Result<T, E>;
 
 #[derive(Debug, Error)]
@@ -30,6 +32,10 @@ pub enum ComputerError {
     Offset(u64),
     #[error("the computer's disk is full")]
     DiskFull,
+    #[error("a person has control of the browser")]
+    Held,
+    #[error("{0}")]
+    Browser(#[from] BrowserError),
     #[error("{0}")]
     Io(#[from] io::Error),
 }
@@ -43,6 +49,8 @@ impl ComputerError {
             Self::Busy => StatusCode::TOO_MANY_REQUESTS,
             Self::Unguarded(_) | Self::Checking | Self::Leaving => StatusCode::SERVICE_UNAVAILABLE,
             Self::Offset(_) => StatusCode::CONFLICT,
+            Self::Held => StatusCode::LOCKED,
+            Self::Browser(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::DiskFull => StatusCode::INSUFFICIENT_STORAGE,
             Self::Io(_) => StatusCode::INTERNAL_SERVER_ERROR,
         }
