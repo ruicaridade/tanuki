@@ -96,7 +96,7 @@ TANUKI_WORKER_MODELS='["example/large-model", "example/small-model"]'
 TANUKI_OPENAI_COMPATIBLE_BASE_URL=https://openrouter.ai/api/v1
 ```
 
-A worker reaches Core and public addresses, and no private address. For a model server on the same machine or network, open exactly that one:
+A worker reaches Core and public addresses, and no private address. Docker still looks up names for it when your DNS server has a private address, but the worker can't reach that server itself. For a model server on the same machine or network, open exactly that one:
 
 ```sh
 TANUKI_WORKER_PROVIDER=openai_compatible
