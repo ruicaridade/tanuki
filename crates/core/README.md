@@ -4,7 +4,7 @@ Core runs the API, event processing and workflow engine in one process. A binary
 
 ## Run
 
-The [server](../server) crate builds `tanuki`, the default binary, with every bundled plugin. Set `TANUKI_PLUGINS` to the ones you want, as in `TANUKI_PLUGINS=memory,slack`. To add your own plugins or configure one in code, write your own `main`:
+The [server](../server) crate builds `tanuki`, the default binary, with every bundled plugin. Set `TANUKI_PLUGINS` to the ones you want, as in `TANUKI_PLUGINS=memory,slack`. [A folder of your own](../../examples/folder/README.md) adds skills, MCP servers and plugins to it. To configure a plugin in code, write your own `main`:
 
 ```rust
 use tanuki_core::Tanuki;
@@ -16,6 +16,8 @@ async fn main() -> tanuki::Result {
 ```
 
 The dashboard's pages are built with Node.js before Cargo embeds them, so a Git dependency on Tanuki has none. To serve the dashboard from your own binary, check Tanuki out at a fixed commit, depend on its crates by `path` and run `npm ci --ignore-scripts` and `npm run build` in `plugins/interfaces/dashboard/web` before `cargo build`. Tanuki's repository uses SHA-256 hashes, so Git can't add it as a submodule to a SHA-1 repository.
+
+`tanuki check` reads the settings and the folder, says what is wrong and changes nothing.
 
 `plugin` registers a plugin, `skills` adds a folder of skills for every bot and `migrate` brings the database up to date instead of starting the server. The [plugin guide](../../plugins/README.md) shows how to write a plugin and set up its crate. Register [third-party MCP integrations](../../plugins/README.md#third-party-mcp-integrations) through `TANUKI_MCP_SERVERS` and grant each bot the tools it needs.
 
@@ -39,6 +41,8 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_PUBLIC_URL` | The address people and services use to reach Core. |
 | `TANUKI_ADMIN_EMAILS` | The admins' email addresses, separated by commas. |
 | `TANUKI_PLUGINS` | The linked plugins to enable, separated by commas. |
+| `TANUKI_MORE_PLUGINS` | More of them, for a deployment that already sets a default list. |
+| `TANUKI_FOLDER` | A folder with [`skills` and `mcp.json`](../../examples/folder/README.md#skills-and-mcp-servers) of your own. Core reads it when it starts, and doesn't start when something in it is wrong. |
 | `TANUKI_DEFAULT_MODEL_ID` | The model for built-in bots and new bots that name none, as `<runtime>:<model>`. The first registered model by default. |
 | `TANUKI_HOST`, `TANUKI_PORT` | Where Core listens, `127.0.0.1` and `7434` by default. |
 | `TANUKI_HEALTH_PORT` | A second port that serves only the health probes, so a full connection limit can't make a healthy Core look dead. Unset by default. |

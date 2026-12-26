@@ -96,8 +96,23 @@ lacks "serviceAccountToken" --show-only templates/deployment.yaml
 contains "TANUKI_KUBERNETES_IMAGE" "${computers[@]}"
 contains "app.kubernetes.io/name: tanuki-computers" "${computers[@]}"
 refuses "needs computers.adapter.existingSecret" --set computers.adapter.url=https://computers.example
-elsewhere=(--set computers.adapter.url=https://computers.example,computers.adapter.existingSecret=elsewhere)
+elsewhere=(--set "computers.adapter.url=https://computers.example,computers.adapter.existingSecret=elsewhere")
 contains 'value: "https://computers.example"' "${elsewhere[@]}"
 lacks "tanuki-kubernetes" "${elsewhere[@]}"
+
+own=0123456789ab
+contains 'tanuki:0.2.0-'"$own" --show-only templates/deployment.yaml --set "image.tag=0.2.0-$own"
+contains 'tanuki-computer:0.2.0"' "${computers[@]}" --set "image.tag=0.2.0-$own"
+contains 'tanuki-kubernetes:0.2.0"' "${computers[@]}" --set "image.tag=0.2.0-$own"
+
+folder=(--show-only templates/deployment.yaml)
+lacks "TANUKI_FOLDER" "${folder[@]}"
+skill=(--set-file "folder.skills.release-notes.SKILL\.md=examples/folder/skills/release-notes/SKILL.md")
+contains 'path: "folder/skills/release-notes/SKILL.md"' "${folder[@]}" "${skill[@]}"
+contains "checksum/folder" "${folder[@]}" "${skill[@]}"
+contains "# Release notes" --show-only templates/folder.yaml "${skill[@]}"
+contains "claimName: mine" "${folder[@]}" --set folder.volume.persistentVolumeClaim.claimName=mine
+refuses "has no SKILL.md" --set 'folder.skills.broken.notes\.md=text'
+refuses "folder.volume replaces" "${skill[@]}" --set folder.volume.persistentVolumeClaim.claimName=mine
 
 contains 'value: "http://127.0.0.1:7434"' --set-json 'workers=[{"name":"two","provider":"example","secretName":"two","storage":{"size":"1Gi"}}]'

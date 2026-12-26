@@ -1,0 +1,10 @@
+[
+  {
+    "name": "library",
+    "url": "https://mcp.example.com/mcp",
+    "tools": [
+      { "name": "search_books", "description": "Find books by title or author.", "read_only": true },
+      { "name": "reserve_book", "description": "Reserve a book for someone." }
+    ]
+  }
+]

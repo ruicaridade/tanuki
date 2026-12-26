@@ -61,6 +61,8 @@ struct Arguments {
 enum Command {
     #[command(about = "Bring the database up to date")]
     Migrate,
+    #[command(about = "Read the settings and the folder, and say what is wrong with them")]
+    Check,
 }
 
 #[tokio::main]
@@ -70,6 +72,7 @@ async fn main() -> tanuki::Result {
 
     match arguments.command {
         Some(Command::Migrate) => tanuki.migrate().await,
+        Some(Command::Check) => tanuki.check().await,
         None => tanuki.run().await,
     }
 }

@@ -21,6 +21,12 @@ adminEmails: []
 
 plugins: []
 
+folder:
+  skills: {}
+  mcpServers: []
+  volume: {}
+  subPath: ""
+
 signIn:
   enabled: false
   emails: []

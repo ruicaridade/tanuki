@@ -1,0 +1,10 @@
+{{- if include "tanuki.folder.isInline" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "tanuki.folder.name" . }}
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+data:
+  {{- include "tanuki.folder.data" . | fromJson | toYaml | nindent 2 }}
+{{- end }}

@@ -10,7 +10,7 @@ The health probes use their own `healthPort`, which no Service or policy opens, 
 
 On one server or a laptop without a cluster, [Docker](../../compose/README.md) needs much less memory than Kubernetes, and the installer sets it up. This chart is for a cluster you have, a plain k3s included.
 
-`./install --context <name>` installs into a cluster from your kubeconfig, after you confirm, with the values of [Install with Helm](#install-with-helm). It leaves publishing the address to [you](#ingress). `./install --help` lists every option. Pass more [values](values.yaml) with `--values <file>`. They are kept, so give them once. Lists such as `plugins`, `workers` and `env` are replaced as a whole.
+`./install --context <name>` installs into a cluster from your kubeconfig, after you confirm, with the values of [Install with Helm](#install-with-helm). It leaves publishing the address to [you](#ingress). `--folder` takes [your skills and MCP servers](../../examples/folder/README.md#in-a-cluster). `./install --help` lists every option. Pass more [values](values.yaml) with `--values <file>`. They are kept, so give them once. Lists such as `plugins`, `workers` and `env` are replaced as a whole.
 
 With a mirror, name it with `--registry registry.example/tanuki`. It has to hold `charts/tanuki`, `tanuki`, `tanuki-worker`, `tanuki-kubernetes` and `tanuki-computer`, or `tanuki-computer-slim` when you turn the [browser](#browser) off. `--chart` takes the chart from elsewhere, such as a folder, and `--version` picks the release.
 
@@ -115,7 +115,7 @@ Helm prints how to read the password. The chart in a checkout has no images of i
 
 ## Upgrade
 
-Run the installer again with the same `--context`. It backs up the database and then upgrades. When nothing would change, it does nothing. It refuses a release older than the one you run. It keeps your values, Secrets and disks.
+Run the installer again with the same `--context`. It backs up the database and then upgrades. When nothing would change, it does nothing. It refuses a release older than the one you run, and [images of your own](../../examples/folder/README.md#upgrade) that were built for another one. It keeps your values, Secrets and disks.
 
 Tanuki is offline while it restarts, and first finishes the turns that are running, for up to ten minutes.
 
@@ -231,9 +231,13 @@ No published image holds the `claude` program, because its licence doesn't allow
 - **When npm can't be reached,** the worker logs the reason and keeps trying. It takes no turns until the program is there.
 - **Without access to npm,** put the program in an image of your own and name it in [`TANUKI_CLAUDE_CODE_PROGRAM`](../../plugins/models/claude_code/README.md).
 
+### Your own skills, MCP servers and plugins
+
+[A folder of your own](../../examples/folder/README.md#in-a-cluster) holds what you write yourself. `folder` gives Core your skills and third-party MCP servers without a build. Plugins and model providers in Rust are built into images on top of a release, which you name in `image` and `workerImage`.
+
 ### Build your own images
 
-Build them from [`images/Dockerfile`](../../images/Dockerfile) and push them to your registry:
+To change Tanuki itself, build the images from [`images/Dockerfile`](../../images/Dockerfile) and push them to your registry:
 
 ```sh
 docker build --file images/Dockerfile --target tanuki --tag registry.example/tanuki:1 .

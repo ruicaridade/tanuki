@@ -52,6 +52,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- include "tanuki.imageReference" (dict "repository" .Values.workerImage.repository "tag" $tag "digest" .Values.workerImage.digest) -}}
 {{- end -}}
 
+{{- define "tanuki.releaseTag" -}}
+{{- regexReplaceAll "^([0-9.]+)-[a-f0-9]{12}$" (default .Chart.AppVersion .Values.image.tag) "${1}" -}}
+{{- end -}}
+
 {{- define "tanuki.secretName" -}}
 {{- default (include "tanuki.fullname" .) .Values.existingSecret -}}
 {{- end -}}
@@ -115,6 +119,89 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s-workers" (include "tanuki.fullname" .) -}}
 {{- end -}}
 
+{{- define "tanuki.folder.name" -}}
+{{- printf "%s-folder" (include "tanuki.fullname" . | trunc 56 | trimSuffix "-") -}}
+{{- end -}}
+
+{{- define "tanuki.folder.isInline" -}}
+{{- $folder := .Values.folder -}}
+{{- if or $folder.skills $folder.mcpServers -}}
+{{- if $folder.volume -}}
+{{- fail "folder.volume replaces folder.skills and folder.mcpServers, so put them in that volume" -}}
+{{- end -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{- define "tanuki.folder.key" -}}
+{{- printf "skill-%s" (sha256sum . | trunc 40) -}}
+{{- end -}}
+
+{{- define "tanuki.folder.data" -}}
+{{- $data := dict -}}
+{{- $size := 0 -}}
+{{- with .Values.folder.mcpServers -}}
+{{- $_ := set $data "mcp.json" (toJson .) -}}
+{{- end -}}
+{{- range $name, $files := .Values.folder.skills -}}
+{{- if not (kindIs "map" $files) -}}
+{{- fail (printf "folder.skills.%s must hold its files by name, such as SKILL.md" $name) -}}
+{{- end -}}
+{{- if not (hasKey $files "SKILL.md") -}}
+{{- fail (printf "folder.skills.%s has no SKILL.md" $name) -}}
+{{- end -}}
+{{- range $path, $content := $files -}}
+{{- if not (kindIs "string" $content) -}}
+{{- fail (printf "folder.skills.%s: %s isn't text. Escape the dots of a file name in --set-file with a backslash" $name $path) -}}
+{{- end -}}
+{{- $_ := set $data (include "tanuki.folder.key" (printf "%s/%s" $name $path)) $content -}}
+{{- end -}}
+{{- end -}}
+{{- range $data -}}
+{{- $size = add $size (len .) -}}
+{{- end -}}
+{{- if gt $size 1000000 -}}
+{{- fail (printf "folder holds %d bytes, and a ConfigMap has room for 1000000. Use folder.volume" $size) -}}
+{{- end -}}
+{{- $data | toJson -}}
+{{- end -}}
+
+{{- define "tanuki.folder.isMounted" -}}
+{{- if or .Values.folder.volume (include "tanuki.folder.isInline" .) }}true{{ end -}}
+{{- end -}}
+
+{{- define "tanuki.folder.volume" -}}
+- name: folder
+{{- if .Values.folder.volume }}
+  {{- toYaml .Values.folder.volume | nindent 2 }}
+{{- else }}
+  configMap:
+    name: {{ include "tanuki.folder.name" . }}
+    items:
+      {{- with .Values.folder.mcpServers }}
+      - key: mcp.json
+        path: folder/mcp.json
+      {{- end }}
+      {{- range $name, $files := .Values.folder.skills }}
+      {{- range $path, $_ := $files }}
+      - key: {{ include "tanuki.folder.key" (printf "%s/%s" $name $path) }}
+        path: {{ printf "folder/skills/%s/%s" $name $path | quote }}
+      {{- end }}
+      {{- end }}
+{{- end }}
+{{- end -}}
+
+{{- define "tanuki.folder.mount" -}}
+- name: folder
+  mountPath: /etc/tanuki
+  readOnly: true
+  {{- if include "tanuki.folder.isInline" . }}
+  subPath: folder
+  {{- else if .Values.folder.subPath }}
+  subPath: {{ .Values.folder.subPath | quote }}
+  {{- end }}
+{{- end -}}
+
 {{- define "tanuki.environment" -}}
 - name: TANUKI_HOST
   value: 0.0.0.0
@@ -148,6 +235,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- with .Values.plugins }}
 - name: TANUKI_PLUGINS
   value: {{ join "," . | quote }}
+{{- end }}
+{{- if include "tanuki.folder.isMounted" . }}
+- name: TANUKI_FOLDER
+  value: /etc/tanuki
 {{- end }}
 {{- if .Values.signIn.enabled }}
 - name: TANUKI_SIGN_IN_ISSUER

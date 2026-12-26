@@ -193,7 +193,7 @@ spec:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
         - name: adapter
-          image: {{ include "tanuki.imageReference" (dict "repository" $computers.adapter.image.repository "tag" (default (default .Chart.AppVersion .Values.image.tag) $computers.adapter.image.tag) "digest" $computers.adapter.image.digest) | quote }}
+          image: {{ include "tanuki.imageReference" (dict "repository" $computers.adapter.image.repository "tag" (default (include "tanuki.releaseTag" $) $computers.adapter.image.tag) "digest" $computers.adapter.image.digest) | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
             - name: https
@@ -221,7 +221,7 @@ spec:
             - name: TANUKI_KUBERNETES_NAMESPACE
               value: {{ $namespace | quote }}
             - name: TANUKI_KUBERNETES_IMAGE
-              value: {{ include "tanuki.imageReference" (dict "repository" $computers.image.repository "tag" (default (default .Chart.AppVersion .Values.image.tag) $computers.image.tag) "digest" $computers.image.digest) | quote }}
+              value: {{ include "tanuki.imageReference" (dict "repository" $computers.image.repository "tag" (default (include "tanuki.releaseTag" $) $computers.image.tag) "digest" $computers.image.digest) | quote }}
             - name: TANUKI_KUBERNETES_ISOLATION
               value: {{ join "," $computers.isolation | quote }}
             - name: TANUKI_KUBERNETES_CPU
