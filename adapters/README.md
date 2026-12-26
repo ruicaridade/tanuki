@@ -86,7 +86,7 @@ A refusal is `{"problem": "...", "reason": "..."}`, where the problem is one of 
 
 Core never connects to a computer itself. It opens a WebSocket to the adapter, which carries bytes to that one computer in binary messages of at most 64 KiB, and nothing else. Core speaks TLS through it and accepts only the certificate it made for that start. The adapter doesn't see what passes, can't change it, and doesn't need the computer's token.
 
-`tanuki-adapter` allows 128 passages at once and 16 for each computer, closes one that is idle for five minutes, and reads no faster than the other side takes.
+`tanuki-adapter` allows 128 passages at once and 16 for each computer, closes one that carries nothing for five minutes, and reads no faster than the other side takes. While somebody watches a browser, Core sends something every 30 seconds, so a still page doesn't end the view.
 
 ## Settings of every adapter
 
@@ -117,7 +117,7 @@ With Docker there, [the installer](../compose/README.md#on-another-machine) does
    }
    ```
 
-   Let only Core's address through the firewall to that port if you can. Instead of a proxy, the adapter can serve HTTPS itself with `TANUKI_ADAPTER_CERTIFICATE` and `TANUKI_ADAPTER_KEY`. For a certificate that no public authority signed, give Core the same certificate in `TANUKI_COMPUTERS_ADAPTER_CERTIFICATE`.
+   Let only Core's address through the firewall to that port if you can. A port that Docker publishes isn't covered by `ufw` or `firewalld`: see [what works](../compose/README.md#close-the-port-to-everyone-else). Instead of a proxy, the adapter can serve HTTPS itself with `TANUKI_ADAPTER_CERTIFICATE` and `TANUKI_ADAPTER_KEY`. For a certificate that no public authority signed, give Core the same certificate in `TANUKI_COMPUTERS_ADAPTER_CERTIFICATE`.
 2. Set `TANUKI_COMPUTERS_ADAPTER_URL=https://computers.example.com` and the same token in Core.
 
 A private network between the machines, such as WireGuard, works too. Computers themselves are never reachable from outside, and they can't reach the adapter.
