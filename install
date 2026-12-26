@@ -62,12 +62,13 @@ With Docker:
   --behind-proxy         Your own proxy has the certificate and passes requests to a local port
   --port <port>          The local port, 7434 by default
   --browser <on|off>     Whether bots can use a browser, which needs more disk and memory. Off by default
-  --folder <folder>      Your settings, skills and plugins, ~/tanuki by default
+  --folder <folder>      Your settings, skills, MCP servers and plugins, ~/tanuki by default
   --name <name>          The name of the installation, tanuki by default
   --acme-server <url>    Another certificate authority than Let's Encrypt
 
 With --context:
   --chart <chart>        Another chart: a folder, an archive or an oci:// address
+  --folder <folder>      Take skills and mcp.json from this folder
   --values <file>        More values for the chart. Can be repeated
   --timeout <duration>   How long to wait for Tanuki to start, 15m by default
 
@@ -211,7 +212,7 @@ check_arguments() {
   fi
 
   if [ "$mode" = context ]; then
-    [ "$behind_proxy$port$browser$folder$acme_server" = false ] || fail "With --context, give settings as values of the chart: $chart_guide"
+    [ "$behind_proxy$port$browser$acme_server" = false ] || fail "With --context, give settings as values of the chart: $chart_guide"
   else
     [ -z "$chart" ] && [ "${#extra_values[@]}" = 0 ] || fail "--chart and --values need --context."
   fi
@@ -412,8 +413,13 @@ write_overrides() {
   if [ -n "$chart" ]; then
     tag=$version
   fi
-  write_image image tanuki "$tag"
-  write_image workerImage tanuki-worker ""
+  if ! has_own_build "$(image_in_use)"; then
+    write_image image tanuki "$tag"
+    write_image workerImage tanuki-worker ""
+  fi
+  if [ -n "$folder" ]; then
+    printf '%s\n' "folder:" "  mcpServers: []"
+  fi
   echo "computers:"
   write_image image tanuki-computer "" | sed 's/^/  /'
   echo "  adapter:"
@@ -476,6 +482,9 @@ collect_values() {
 
   if [ "$installed" = true ]; then
     run_helm get values tanuki --output yaml > "$work/values.yaml"
+    if [ -n "$folder" ]; then
+      forget_skills
+    fi
   else
     write_defaults > "$work/values.yaml"
   fi
@@ -485,6 +494,49 @@ collect_values() {
   for file in ${extra_values[@]+"${extra_values[@]}"}; do
     values+=(--values "$file")
   done
+  if [ -n "$folder" ]; then
+    collect_folder
+  fi
+}
+
+forget_skills() {
+  awk '
+    /^[^ ]/ { in_folder = ($0 == "folder:"); in_skills = 0 }
+    in_folder && /^  [^ ]/ { in_skills = ($1 == "skills:") }
+    !in_skills
+  ' "$work/values.yaml" > "$work/kept.yaml"
+  mv "$work/kept.yaml" "$work/values.yaml"
+}
+
+collect_folder() {
+  local file name
+
+  [ -d "$folder" ] || fail "There is no folder $folder."
+  if [ -e "$folder/mcp.json" ]; then
+    values+=(--set-json "folder.mcpServers=$(cat "$(readable "$folder/mcp.json")")")
+  fi
+  while read -r file; do
+    name=$(printf '%s' "${file#"$folder/skills/"}" | sed 's/[].,=[\\]/\\&/g')
+    [[ $name == */* ]] || fail "$file: each skill is a folder with a SKILL.md."
+    values+=(--set-file "folder.skills.${name%%/*}.${name#*/}=$file")
+  done < <(find -L "$folder/skills" -type f ! -name '.*' 2> /dev/null | LC_ALL=C sort)
+}
+
+image_in_use() {
+  kube get deployment tanuki --output 'jsonpath={.spec.template.spec.containers[?(@.name=="tanuki")].image}' 2> /dev/null || true
+}
+
+has_own_build() {
+  [[ $1 =~ :[0-9.]+-[a-f0-9]{12}(@|$) ]]
+}
+
+check_own_build() {
+  local image
+
+  image=$(sed -n 's/^ *image: "\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$work/manifest.yaml" | grep -E ':[0-9.]+-[a-f0-9]{12}(@|$)' | grep -v ":$chart_version-" | head -n 1 || true)
+  [ -z "$image" ] || fail "$image has plugins of your own and wasn't built for Tanuki $chart_version. I changed nothing.
+Build your images for $chart_version and name them in a file that you give with --values:
+  $repository/blob/main/examples/folder/README.md#upgrade"
 }
 
 render() {
@@ -604,8 +656,9 @@ is_current() {
 
 registry_in_use() {
   local image
-  image=$(kube get deployment tanuki --output 'jsonpath={.spec.template.spec.containers[?(@.name=="tanuki")].image}' 2> /dev/null || true)
-  if [[ $image =~ ^(.+)/tanuki[:@] ]]; then
+
+  image=$(image_in_use)
+  if ! has_own_build "$image" && [[ $image =~ ^(.+)/tanuki[:@] ]]; then
     echo "${BASH_REMATCH[1]}"
   fi
 }
@@ -621,6 +674,7 @@ deploy_chart() {
 
   collect_values
   render
+  check_own_build
 
   if is_current; then
     step "Tanuki is already up to date"
@@ -829,6 +883,26 @@ write_setting() {
   cat "$work/setting" > "$file"
 }
 
+check_own_images() {
+  local variable image built
+
+  if [ -n "$(ls "$home/images" 2> /dev/null)" ] && [ ! -f "$home/images/$version" ]; then
+    fail "Your Tanuki has plugins of your own, and they aren't built for $version yet. I changed nothing.
+Build them first, while Tanuki keeps running, and then run this again:
+  $home/tanuki build $version
+To go on without them, delete $home/images."
+  fi
+
+  for variable in TANUKI_IMAGE TANUKI_WORKER_IMAGE; do
+    image=$(sed -n "s/^$variable=//p" "$folder/tanuki.env" 2> /dev/null | tail -n 1)
+    [ -n "$image" ] || continue
+    docker image inspect "$image" > /dev/null 2>&1 || docker pull --quiet "$image" > /dev/null < /dev/null || fail "I can't get $image."
+    built=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")
+    [ "$built" = "$version" ] || fail "$variable in $folder/tanuki.env names an image built for ${built:-an unknown version} of Tanuki, not for $version. I changed nothing.
+Build your images for $version, put their names in $folder/tanuki.env and run this again."
+  done
+}
+
 find_version() {
   [ -z "$version" ] || return 0
   version=$(curl --fail --silent --head --output /dev/null --write-out '%{redirect_url}' "$repository/releases/latest" < /dev/null || true)
@@ -930,7 +1004,7 @@ write_folder() {
     return 0
   fi
 
-  mkdir -p "$folder/workers" "$folder/skills"
+  mkdir -p "$folder/workers" "$folder/skills" "$folder/plugins"
   (
     umask 022
     if [ ! -e "$folder/tanuki.env" ]; then
@@ -944,7 +1018,7 @@ write_folder() {
     [ -e "$folder/.gitignore" ] || printf '%s\n' '*secrets.env' > "$folder/.gitignore"
   )
   [ -e "$folder/secrets.env" ] || : > "$folder/secrets.env"
-  chmod 755 "$folder" "$folder/workers" "$folder/skills"
+  chmod 755 "$folder" "$folder/workers" "$folder/skills" "$folder/plugins"
 }
 
 write_settings() {
@@ -1053,6 +1127,7 @@ deploy_docker() {
     ! is_older "$version" "$current" \
       || fail "Tanuki $current is installed, and $version is older. An older release can't use a newer database. Use --restore to go back to a backup."
     if [ "$version" != "$current" ]; then
+      [ "$mode" = computers ] || check_own_images
       upgrading=true
       say "This will upgrade Tanuki in $home from $current to $version."
       say "It keeps your settings in $folder, the secrets and all data, and saves a backup first."

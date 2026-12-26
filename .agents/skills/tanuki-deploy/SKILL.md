@@ -9,7 +9,7 @@ Identify the host, target revision and requested outcome. For a plan, describe h
 
 ## Derive the runtime requirements
 
-- Follow the consuming application's launch command to its binary. Check which plugins it links, which of them `TANUKI_PLUGINS` enables and which revision of the `tanuki-core` crate it builds. The default binaries, `tanuki` and `tanuki-worker`, are in `crates/server`, with one Cargo feature per plugin. Check which model providers the worker links and which one `TANUKI_WORKER_PROVIDER` picks. For source builds, check the `Makefile` for the dashboard assets the binary embeds.
+- Follow the consuming application's launch command to its binary. Check which plugins it links, which of them `TANUKI_PLUGINS` and `TANUKI_MORE_PLUGINS` enable and which revision of the `tanuki-core` crate it builds. The default binaries, `tanuki` and `tanuki-worker`, are in `crates/server`, with one Cargo feature per plugin. Check which model providers the worker links and which one `TANUKI_WORKER_PROVIDER` picks. For source builds, check the `Makefile` for the dashboard assets the binary embeds.
 - Read `crates/tanuki/src/settings.rs` and the settings each enabled plugin reads in `load` and `start`. Separate startup requirements from credentials needed only for specific features. `TANUKI_SECRET_KEY` seals stored credentials, as `crates/tanuki/src/secrets.rs` shows, and must survive replacement.
 - Trace Core's startup and shutdown through `crates/core/src/app.rs` and `crates/core/src/engine/execution.rs`. Check how many processes the host starts and whether old and new workers overlap during a rollout.
 
@@ -17,7 +17,9 @@ Identify the host, target revision and requested outcome. For a plan, describe h
 
 For one server or a laptop without a cluster, use the [installer](../../../compose/README.md). It runs everything with Docker Compose, with sign-in and HTTPS, and upgrades and restores what it installed. Pass `--email`, `--address`, `--version` and `--yes` to run it unattended, and `--behind-proxy` when something already uses ports 80 and 443. It publishes the dashboard behind the built-in sign-in's password, so ask before you run it on a public server. Put everything the deployment needs in [the person's own folder](../../../compose/README.md#your-folder) and run `tanuki apply`. Never edit the files beside that program. If it finds an installation in k3s from an earlier installer, it stops. Ask whether to [keep it there](../../../charts/tanuki/README.md#from-an-earlier-installer) or [move it](../../../compose/README.md#move-from-k3s).
 
-For any other cluster, prefer the [published chart and images](../../../charts/tanuki/README.md#install) of a release, at a fixed version. Build [your own images](../../../charts/tanuki/README.md#build-your-own-images) only for a binary with other plugins or code that isn't released.
+For any other cluster, prefer the [published chart and images](../../../charts/tanuki/README.md#install) of a release, at a fixed version. Build [your own images](../../../charts/tanuki/README.md#build-your-own-images) only for code of Tanuki that isn't released.
+
+On both, skills, MCP servers, plugins and model providers that someone wrote for this deployment go into [a folder of their own](../../../examples/folder/README.md), never into this repository or a fork. Skills and MCP servers need no build. Plugins do, and have to be built again before each upgrade.
 
 Identify what provides persistent storage, secrets, process supervision, migrations and traffic routing. `tanuki migrate` applies Core's migrations and every enabled plugin's. For a VM, check the service manager's restart behaviour. For a managed container, check scaling and replacement settings. For Kubernetes, compare the templates of the chart version you install with the target values.
 

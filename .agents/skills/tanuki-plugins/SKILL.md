@@ -13,7 +13,7 @@ Read the relevant roles in `crates/tanuki/src/plugin`. A plugin depends on the `
 
 ## Follow one working path
 
-Start from the closest example. Copy Memory for tools and storage, Datadog for a connected service and the [pager example](../../../crates/testing/examples/pager.rs) for a chat service. Read the matching section of the [plugin guide](../../../plugins/README.md) before the code.
+Start from the closest example. [`notes`](../../../examples/folder/plugins/notes) is the smallest with a table, tools, a route and a page. Copy Memory for tools and storage, Datadog for a connected service and the [pager example](../../../crates/testing/examples/pager.rs) for a chat service. Read the matching section of the [plugin guide](../../../plugins/README.md) before the code.
 
 Trace a comparable plugin from its `#[plugin]` declaration through its dependencies to one observable result. Follow each applicable role.
 
@@ -26,7 +26,7 @@ Trace a comparable plugin from its `#[plugin]` declaration through its dependenc
 - **Skills.** Follow `Plugin::skills` through `GlobalSkills` in `crates/tanuki/src/skills.rs`. Compare Workflows with Google Drive to choose which bots should see each folder. For skills loaded from storage, trace `SkillProvider` on Skill packages. Check that the bot's Skills tab agrees with its next turn with and without a connection.
 - **Dashboard.** Follow a bundled page such as Workflows through `web/src/extensions/registry.ts`, or `DashboardFrontend` on Memory through `src/extensions.rs`, both in `plugins/interfaces/dashboard`. Build pages outside this repository with the [SDK](../../../plugins/interfaces/dashboard/web/sdk/README.md). Trace the feature's API with the dashboard disabled, then check the UI with the feature enabled and disabled. Keep authorization on the owning API.
 
-Link a bundled plugin in `crates/server`. A plugin outside this repository is linked by the consuming application's own `main`. Enable it when that is in scope. Otherwise, report the change the consumer needs. Verify where the new capability appears when enabled and what happens when its plugin or required access is absent.
+Link a bundled plugin in `crates/server`. A plugin outside this repository belongs in the `plugins` of [the user's own folder](../../../examples/folder/README.md#plugins-and-model-providers), whose build links it, or is linked by the consuming application's own `main`. Enable it when that is in scope. Otherwise, report the change the consumer needs. Verify where the new capability appears when enabled and what happens when its plugin or required access is absent.
 
 ## Run it
 

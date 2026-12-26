@@ -45,6 +45,7 @@ The images come from `ghcr.io/ruicaridade` in the version you install. `--regist
 | --- | --- |
 | `tanuki apply` | Reads [your folder](#your-folder) again and restarts what changed |
 | `tanuki password` | Shows who can sign in, with their passwords |
+| `tanuki build` | Builds images with [plugins of your own](../examples/folder/README.md#plugins-and-model-providers) |
 | `tanuki backup`, `tanuki restore <folder>` | [Saves and goes back](#back-up-and-restore) |
 | `tanuki remove` | [Removes it](#remove) |
 
@@ -59,16 +60,19 @@ Everything else goes to `docker compose` with the right files, such as `tanuki p
 | `tanuki.env` | Settings of Core and its plugins, one `NAME=value` on each line |
 | `secrets.env` | The same, for secrets |
 | `workers/<name>.env` | One [worker](#workers) for each file, with secrets in `workers/<name>.secrets.env` |
+| `skills/<name>/`, `mcp.json` | [Skills for every bot and third-party MCP servers](../examples/folder/README.md#skills-and-mcp-servers) |
+| `plugins/<name>/` | [Plugins and model providers](../examples/folder/README.md#plugins-and-model-providers) that you wrote in Rust |
 | `compose.yaml` | Optional. Merged over the shipped [Compose files](.), for anything else |
 
-Run `tanuki apply` after a change. Put a value with a `$` in single quotes. These settings matter most:
+Run `tanuki apply` after a change. It first checks the settings, skills and servers, and restarts nothing when something is wrong with them. Put a value with a `$` in single quotes. These settings matter most:
 
 | Setting | Meaning |
 | --- | --- |
 | `TANUKI_PUBLIC_URL` | The address people use |
 | `TANUKI_ADMIN_EMAILS` | Administrators, separated by commas. Each gets a password |
 | `TANUKI_SIGN_IN_EMAILS` | Other people who get a password |
-| `TANUKI_PLUGINS` | Every plugin to enable, separated by commas. It replaces the [default list](defaults.env) |
+| `TANUKI_MORE_PLUGINS` | Plugins to enable besides the [default ones](defaults.env), separated by commas, such as `slack,notes` |
+| `TANUKI_PLUGINS` | Every plugin to enable. It replaces the default list |
 | `TANUKI_PUBLIC_PATHS` | [More paths](#the-way-in) to publish |
 | `TANUKI_COMPUTERS_BROWSER` | `true` gives bots a browser |
 | `TANUKI_COMPUTERS_AWAKE_LIMIT` | How many computers can be awake at once |
@@ -166,11 +170,13 @@ It installs only the adapter, with a certificate and a token of its own, and pri
 
 Run the installer again. It backs up, gets the new images and restarts what changed. It refuses a release older than the one you run. Tanuki is offline for a moment, and first finishes the turns that are running, for up to ten minutes. A computer that is awake keeps running.
 
+With plugins of your own, [build them for the new release](../examples/folder/README.md#upgrade) first. The installer says so if you forget.
+
 If the upgrade fails, the installer shows the last log lines and prints the command that goes back.
 
 ## Back up and restore
 
-`tanuki backup`, and every upgrade, saves a folder in `~/.tanuki/tanuki/backups` with the database, the installation with its secrets, and a copy of your folder without its `plugins`. Go back with:
+`tanuki backup`, and every upgrade, saves a folder in `~/.tanuki/tanuki/backups` with the database, the installation with its secrets, and a copy of your folder. Go back with:
 
 ```sh
 ~/.tanuki/tanuki/tanuki restore ~/.tanuki/tanuki/backups/<folder>

@@ -14,6 +14,7 @@ Looks after an installation of Tanuki.
 
   tanuki apply                    Reads your folder again and restarts what changed
   tanuki password                 Shows who can sign in, with their passwords
+  tanuki build [version]          Builds images with the plugins in your folder
   tanuki backup                   Saves the database, the settings and the secrets
   tanuki restore <folder>         Goes back to a backup
   tanuki remove [--everything]    Removes the containers, and with --everything all data too
@@ -98,8 +99,11 @@ has_computers() {
 }
 
 compose() {
-  local files=()
+  local files=() environment=(--env-file "$folder/tanuki.env" --env-file "$home/.env")
 
+  if [ -f "$(own_images)" ]; then
+    environment+=(--env-file "$(own_images)")
+  fi
   if runs_only_computers; then
     files=(--file "$home/computers.yaml" --file "$home/remote.yaml")
   else
@@ -112,7 +116,74 @@ compose() {
   fi
 
   docker compose --project-directory "$home" --project-name "$(saved COMPOSE_PROJECT_NAME)" \
-    --env-file "$folder/tanuki.env" --env-file "$home/.env" "${files[@]}" "$@"
+    "${environment[@]}" "${files[@]}" "$@"
+}
+
+own_images() {
+  printf '%s' "$home/images/$(saved TANUKI_VERSION)"
+}
+
+build_own() {
+  local version=${1:-$(saved TANUKI_VERSION)} registry build
+
+  ! runs_only_computers || fail "This machine only runs computers."
+  if ! compgen -G "$folder/plugins/*/Cargo.toml" > /dev/null; then
+    rm -rf "$home/images"
+    say "There is no plugin in $folder/plugins, so Tanuki runs without one after: $home/tanuki apply"
+    return 0
+  fi
+
+  registry=$(saved TANUKI_REGISTRY)
+  mkdir -p "$home/images"
+  "$home/build" "$folder" --version "$version" --name "$(saved COMPOSE_PROJECT_NAME)-own" --registry "${registry:-ghcr.io/ruicaridade}" \
+    > "$home/images.new" || { rm -f "$home/images.new" && exit 1; }
+  build=$(sed -n 's/^TANUKI_IMAGE=.*://p' "$home/images.new")
+  echo "TANUKI_BUILD=$build" >> "$home/images.new"
+  mv "$home/images.new" "$home/images/$version"
+
+  if [ "$version" = "$(saved TANUKI_VERSION)" ]; then
+    say "To use them: $home/tanuki apply"
+  else
+    say "Tanuki uses them once you upgrade it to $version."
+  fi
+}
+
+take_folder() {
+  local copy=$home/folders/new revision
+
+  rm -rf "$copy"
+  mkdir -p "$copy"
+  if [ -e "$folder/skills" ]; then
+    cp -RL "$folder/skills" "$copy/" || fail "I can't read all of $folder/skills. Nothing was restarted."
+  fi
+  if [ -e "$folder/mcp.json" ]; then
+    cp -L "$folder/mcp.json" "$copy/" || fail "I can't read $folder/mcp.json. Nothing was restarted."
+  fi
+  chmod -R u+w,a+rX "$copy"
+
+  revision=$(cd "$copy" && find . -type f | LC_ALL=C sort | while read -r file; do
+    printf '%s\n' "$file"
+    checksum < "$file"
+  done | checksum | cut -c 1-16)
+  if [ -d "$home/folders/$revision" ]; then
+    rm -rf "$copy"
+  else
+    mv "$copy" "$home/folders/$revision"
+  fi
+  save TANUKI_FOLDER_REVISION "$revision"
+}
+
+check_settings() {
+  local log
+
+  log=$(compose --progress quiet run --rm --no-deps --no-TTY migrate tanuki check < /dev/null 2>&1) && return 0
+  [ -z "$1" ] || save TANUKI_FOLDER_REVISION "$1"
+  fail "Tanuki can't start with these settings. Nothing was restarted.
+${log//\/etc\/tanuki/$folder}"
+}
+
+forget_folders() {
+  find "$home/folders" -mindepth 1 -maxdepth 1 ! -name "$(saved TANUKI_FOLDER_REVISION)" -exec rm -rf {} +
 }
 
 worker_names() {
@@ -249,6 +320,7 @@ prepare() {
   done
   chmod 644 "$home/Caddyfile"
   write_workers
+  take_folder
 
   if has_accounts; then
     [ -n "$(people)" ] || fail "$folder/tanuki.env needs TANUKI_ADMIN_EMAILS."
@@ -270,7 +342,8 @@ pull() {
     ! docker image inspect "$image" > /dev/null 2>&1 || continue
     say "$image"
     log=$(docker pull --quiet "$image" 2>&1 < /dev/null) || fail "I can't get $image.
-$log"
+$log
+$([ ! -f "$(own_images)" ] || echo "If it is your own, build it again: $home/tanuki build")"
   done
 }
 
@@ -285,10 +358,15 @@ computer_image() {
 }
 
 apply() {
+  local previous
+
+  previous=$(saved TANUKI_FOLDER_REVISION)
   prepare
   pull
+  runs_only_computers || check_settings "$previous"
   step "Starting Tanuki"
   compose --progress quiet up --detach --remove-orphans --wait --wait-timeout 900 || explain_failure
+  runs_only_computers || forget_folders
   report_restarts
 }
 
@@ -334,7 +412,7 @@ back_up() {
     || fail "The backup can't be read. Tanuki still runs as before."
 
   tar -czf "$backup/installation.tar.gz" -C "$home" --exclude ./backups . || fail "The backup failed. Tanuki still runs as before."
-  tar -czf "$backup/folder.tar.gz" -C "$folder" --exclude ./plugins --exclude ./.git . || fail "I can't read all of $folder."
+  tar -czf "$backup/folder.tar.gz" -C "$folder" --exclude ./.git --exclude './plugins/*/target' --exclude './plugins/*/node_modules' . || fail "I can't read all of $folder."
   chmod 600 "$backup"/*
   saved TANUKI_VERSION > "$backup/version"
   printf '%s' "$backup"
@@ -422,6 +500,7 @@ folder=$(saved TANUKI_FOLDER)
 
 case ${1:-help} in
   apply) apply ;;
+  build) build_own "${2:-}" ;;
   backup) say "Saved in $(back_up)" ;;
   password) show_password ;;
   restore)

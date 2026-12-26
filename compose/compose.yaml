@@ -20,16 +20,18 @@ x-core: &core
   image: ${TANUKI_IMAGE:-${TANUKI_REGISTRY:-ghcr.io/ruicaridade}/tanuki:${TANUKI_VERSION:?}}
   user: "65532:65532"
   tmpfs: ["/tmp:size=256m,mode=1777"]
+  volumes: ["./folders/${TANUKI_FOLDER_REVISION:?}:/etc/tanuki:ro"]
   env_file:
     - path: defaults.env
     - path: ${TANUKI_FOLDER:?}/tanuki.env
     - path: ${TANUKI_FOLDER:?}/secrets.env
       required: false
   environment:
+    TANUKI_FOLDER: /etc/tanuki
     TANUKI_HOST: 0.0.0.0
     TANUKI_PORT: "7434"
     TANUKI_HEALTH_PORT: "7435"
-    TANUKI_VERSION: ${TANUKI_VERSION:?}
+    TANUKI_VERSION: ${TANUKI_BUILD:-${TANUKI_VERSION:?}}
     TANUKI_SECRET_KEY: ${TANUKI_SECRET_KEY:?}
     TANUKI_DATABASE_URL: postgres://tanuki:${TANUKI_DATABASE_PASSWORD:?}@postgres:5432/tanuki
     TANUKI_PUBLIC_URL: ${TANUKI_PUBLIC_URL:?}
