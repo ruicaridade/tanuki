@@ -4,6 +4,7 @@ An adapter runs the [computers](../plugins/infrastructure/computers/README.md) o
 
 | Adapter | Runs computers as |
 | --- | --- |
+| [`docker`](docker/README.md) | Containers on one Linux server |
 | [`kubernetes`](kubernetes/README.md) | Pods |
 
 One installation uses one adapter. Which one is only a setting of the [`computers` plugin](../plugins/infrastructure/computers/README.md#settings).
@@ -105,6 +106,8 @@ Computers often need more memory than Core, or a machine that may be switched of
 ```
 Core ──HTTPS──▶ proxy on the other machine ──▶ adapter ──▶ computers
 ```
+
+With Docker there, [the installer](../compose/README.md#on-another-machine) does all of this. By hand:
 
 1. Put something in front of the adapter that ends HTTPS for a name you own, such as Caddy. It has to pass WebSockets through and must not close them within five minutes. For Caddy this is the whole configuration:
 

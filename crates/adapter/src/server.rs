@@ -18,6 +18,7 @@ use crate::settings::ServingSettings;
 
 const HEADER_LIMIT: Duration = Duration::from_secs(10);
 const CLEAN_EVERY: Duration = Duration::from_secs(60);
+const CLEAN_AGAIN: Duration = Duration::from_secs(5);
 const CLEAN_LIMIT: Duration = Duration::from_secs(300);
 
 pub fn log_to_stderr() {
@@ -65,7 +66,10 @@ async fn clean(adapter: &dyn Adapter) {
 
         match timeout(CLEAN_LIMIT, adapter.clean()).await {
             Ok(Ok(())) => {}
-            Ok(Err(error)) => warn!(%error, "what is left of old computers couldn't be removed"),
+            Ok(Err(error)) => {
+                warn!(%error, "what is left of old computers couldn't be removed");
+                ticks.reset_after(CLEAN_AGAIN);
+            }
             Err(_) => warn!("removing what is left of old computers took too long"),
         }
     }
