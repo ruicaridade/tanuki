@@ -166,9 +166,9 @@ pub fn load(names: &[String]) -> Result<Vec<Arc<dyn Plugin>>> {
         .iter()
         .map(|name| {
             let mut offered = inventory::iter::<Discovered>().filter(|found| found.name == name);
-            let found = offered
-                .next()
-                .ok_or_else(|| PluginError::registration(format!("no bundled plugin named {name:?}")))?;
+            let found = offered.next().ok_or_else(|| {
+                PluginError::registration(format!("this program has no plugin named {name:?}"))
+            })?;
 
             if offered.next().is_some() {
                 return Err(PluginError::registration(format!("two plugins are named {name:?}")).into());

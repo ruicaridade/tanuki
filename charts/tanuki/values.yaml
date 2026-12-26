@@ -21,6 +21,12 @@ adminEmails: []
 
 plugins: []
 
+folder:
+  skills: {}
+  mcpServers: []
+  volume: {}
+  subPath: ""
+
 signIn:
   enabled: false
   emails: []
@@ -65,6 +71,22 @@ networkPolicy:
 
 computers:
   enabled: true
+  browser:
+    enabled: true
+    idleSeconds: 120
+  adapter:
+    url: ""
+    existingSecret: ""
+    image:
+      repository: ghcr.io/ruicaridade/tanuki-kubernetes
+      tag: ""
+      digest: ""
+    resources:
+      requests:
+        cpu: 10m
+        memory: 16Mi
+      limits:
+        memory: 128Mi
   namespace: ""
   createNamespace: true
   image:

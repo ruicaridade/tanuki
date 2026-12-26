@@ -1,12 +1,12 @@
 use std::collections::HashMap;
 
 use tanuki::prelude::*;
-use tanuki::protocol::ComputerIsolation;
+use tanuki::protocol::{ComputerIsolation, IsolationLevel, IsolationOffer};
 use tanuki::services::{Access, Bots};
 use tanuki::tracing::warn;
 
 use crate::fleet::Fleet;
-use crate::isolation::{Choice, IsolationLevel, choose, refusal};
+use crate::isolation::{choose, refusal};
 use crate::models::{Computer, ComputerState};
 use crate::queries;
 use crate::schema::{ComputerDetail, ComputerListItem, FleetDetail, RefusedBot};
@@ -25,21 +25,22 @@ impl Overview {
         let can_edit = self.access.allows(bot, Some(user.id), BotAccessLevel::Owner).await?;
         self.db.commit().await?;
 
-        let available = self.choices().await;
+        let available = self.offers().await;
         let wanted = bot.config.isolation.computer;
-        let chosen = choose(available.as_deref().unwrap_or_default(), wanted).map(|choice| choice.level);
+        let chosen = choose(available.as_deref().unwrap_or_default(), wanted).cloned();
         let awake = computer.as_ref().filter(|computer| computer.state == ComputerState::Awake);
-        let level = awake.and_then(|computer| computer.level).or(chosen);
+        let offered = chosen.is_some();
+        let isolation = awake.and_then(|computer| computer.isolation.as_deref().cloned()).or(chosen);
 
         Ok(ComputerDetail {
             state: computer.as_ref().map_or(ComputerState::Asleep, |computer| computer.state),
             changed_at: computer.as_ref().map(|computer| computer.changed_at),
-            level,
-            weak: level == Some(IsolationLevel::Container),
+            weak: isolation.as_ref().is_some_and(|isolation| isolation.level == IsolationLevel::Container),
+            isolation: isolation.map(|isolation| isolation.name),
             refusal: available
                 .as_deref()
                 .ok()
-                .filter(|_| chosen.is_none())
+                .filter(|_| !offered)
                 .map(|available| refusal(available, wanted)),
             disk_full: computer.as_ref().is_some_and(Computer::is_full),
             disk_used: computer.as_ref().and_then(|computer| computer.disk_used),
@@ -47,6 +48,7 @@ impl Overview {
             background: computer.as_ref().map_or(0, |computer| computer.background),
             problem: computer.and_then(|computer| computer.problem),
             idle_seconds: self.fleet.settings.idle_seconds,
+            browser: self.fleet.settings.browser,
             can_edit,
         })
     }
@@ -58,7 +60,7 @@ impl Overview {
         let waiting = queries::count_state(&self.db, ComputerState::Waiting).await?;
         self.db.commit().await?;
 
-        let available = self.choices().await;
+        let available = self.offers().await;
         let problem = available.as_ref().err().cloned();
         let available = available.unwrap_or_default();
         let mut refused: Vec<_> = bots
@@ -76,8 +78,8 @@ impl Overview {
 
         Ok(FleetDetail {
             weak: choose(&available, ComputerIsolation::Any)
-                .is_some_and(|choice| choice.level == IsolationLevel::Container),
-            levels: available.into_iter().map(|choice| choice.level).collect(),
+                .is_some_and(|offer| offer.level == IsolationLevel::Container),
+            isolation: available.into_iter().map(|offer| offer.name).collect(),
             problem,
             awake,
             waiting,
@@ -87,11 +89,12 @@ impl Overview {
         })
     }
 
-    async fn choices(&self) -> std::result::Result<Vec<Choice>, String> {
-        self.fleet.host.choices().await.map_err(|error| {
-            warn!(%error, "the cluster's isolation levels couldn't be read");
+    async fn offers(&self) -> std::result::Result<Vec<IsolationOffer>, String> {
+        let offer = self.fleet.adapter.offer().await.map_err(|error| {
+            warn!(%error, "what runs the computers didn't say what it offers");
             error.to_string()
-        })
+        })?;
+        Ok(offer.isolation)
     }
 }
 
@@ -108,7 +111,7 @@ fn list_item(bot: &Bot, computer: Computer) -> ComputerListItem {
         bot: bot.name.clone(),
         display_name: bot.display_name.clone(),
         state: computer.state,
-        level: computer.level,
+        isolation: computer.isolation.map(|isolation| isolation.0.name),
         disk_used: computer.disk_used,
         disk_size: computer.disk_size,
         background: computer.background,

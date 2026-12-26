@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE computers SET problem = $2, failed_at = clock_timestamp() WHERE bot_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9021db7f0737cccfbc4fe9b48a12814ea892f76aed50a16c496406150471bc2b"
+}

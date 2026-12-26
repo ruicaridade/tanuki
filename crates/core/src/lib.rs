@@ -2,6 +2,7 @@ mod app;
 pub mod builtins;
 mod edge;
 pub mod engine;
+mod folder;
 mod hooks;
 mod mcp;
 pub mod migrations;

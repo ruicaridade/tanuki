@@ -2,9 +2,8 @@ use chrono::{DateTime, Utc};
 use sqlx::types::Json;
 use sqlx::{query, query_as, query_scalar};
 use tanuki::prelude::*;
-use tanuki::protocol::{DiskUse, IsolationPolicy};
+use tanuki::protocol::{DiskUse, IsolationOffer, IsolationPolicy};
 
-use crate::isolation::IsolationLevel;
 use crate::models::{Computer, ComputerState};
 
 const LOCK: i64 = 0x7461_6e75_6b69;
@@ -14,9 +13,9 @@ macro_rules! computers {
         query_as!(
             Computer,
             r#"SELECT bot_id, state AS "state: ComputerState", changed_at, used_at, seen_at,
-                last_turn_id, policy AS "policy: Json<IsolationPolicy>", level AS "level: IsolationLevel",
-                image, address, token, certificate, problem, failed_at, erasing, disk_used, disk_size,
-                background
+                last_turn_id, policy AS "policy: Json<IsolationPolicy>",
+                isolation AS "isolation: Json<IsolationOffer>", revision, token, certificate, problem,
+                failed_at, erasing, disk_used, disk_size, background
             FROM computers "# + $condition
             $(, $argument)*
         )
@@ -92,8 +91,8 @@ pub async fn update_state(db: &Db, bot_id: Uuid, state: ComputerState) -> Result
 
 pub struct Prepared<'a> {
     pub policy: &'a IsolationPolicy,
-    pub level: IsolationLevel,
-    pub image: &'a str,
+    pub isolation: &'a IsolationOffer,
+    pub revision: &'a str,
     pub token: &'a str,
     pub certificate: &'a str,
 }
@@ -101,12 +100,12 @@ pub struct Prepared<'a> {
 pub async fn update_prepared(db: &Db, bot_id: Uuid, prepared: &Prepared<'_>) -> Result {
     let query = query!(
         "UPDATE computers
-        SET policy = $2, level = $3, image = $4, token = $5, certificate = $6, address = NULL
+        SET policy = $2, isolation = $3, revision = $4, token = $5, certificate = $6
         WHERE bot_id = $1",
         bot_id,
         Json(prepared.policy) as _,
-        prepared.level as _,
-        prepared.image,
+        Json(prepared.isolation) as _,
+        prepared.revision,
         prepared.token,
         prepared.certificate
     );
@@ -114,14 +113,13 @@ pub async fn update_prepared(db: &Db, bot_id: Uuid, prepared: &Prepared<'_>) -> 
     Ok(())
 }
 
-pub async fn update_awake(db: &Db, bot_id: Uuid, address: &str) -> Result {
+pub async fn update_awake(db: &Db, bot_id: Uuid) -> Result {
     let query = query!(
         "UPDATE computers
         SET state = 'AWAKE', changed_at = now(), used_at = now(), seen_at = now(), requested_at = NULL,
-            address = $2, problem = NULL, failed_at = NULL, background = 0
+            problem = NULL, failed_at = NULL, background = 0
         WHERE bot_id = $1",
-        bot_id,
-        address
+        bot_id
     );
     query.execute(db).await?;
     Ok(())
@@ -130,10 +128,25 @@ pub async fn update_awake(db: &Db, bot_id: Uuid, address: &str) -> Result {
 pub async fn update_asleep(db: &Db, bot_id: Uuid, problem: Option<&str>) -> Result {
     let query = query!(
         "UPDATE computers
-        SET state = 'ASLEEP', changed_at = now(), requested_at = NULL, address = NULL, token = NULL,
-            certificate = NULL, background = 0, erasing = false, problem = $2,
+        SET state = 'ASLEEP', changed_at = now(), requested_at = NULL, token = NULL, certificate = NULL,
+            background = 0, erasing = false, problem = $2,
             failed_at = CASE WHEN $2::text IS NULL THEN NULL ELSE clock_timestamp() END
         WHERE bot_id = $1",
+        bot_id,
+        problem
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_unknown(db: &Db, bot_id: Uuid) -> Result {
+    query!("UPDATE computers SET seen_at = now() WHERE bot_id = $1", bot_id).execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_problem(db: &Db, bot_id: Uuid, problem: &str) -> Result {
+    let query = query!(
+        "UPDATE computers SET problem = $2, failed_at = clock_timestamp() WHERE bot_id = $1",
         bot_id,
         problem
     );
@@ -144,7 +157,7 @@ pub async fn update_asleep(db: &Db, bot_id: Uuid, problem: Option<&str>) -> Resu
 pub async fn update_seen(db: &Db, bot_id: Uuid, disk: DiskUse, background: u32) -> Result {
     let query = query!(
         "UPDATE computers
-        SET seen_at = now(), disk_used = $2, disk_size = $3, background = $4
+        SET seen_at = now(), disk_used = $2, disk_size = $3, background = $4, problem = NULL, failed_at = NULL
         WHERE bot_id = $1 AND state = 'AWAKE'",
         bot_id,
         i64::try_from(disk.used).unwrap_or(i64::MAX),

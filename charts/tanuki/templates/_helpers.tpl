@@ -52,6 +52,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- include "tanuki.imageReference" (dict "repository" .Values.workerImage.repository "tag" $tag "digest" .Values.workerImage.digest) -}}
 {{- end -}}
 
+{{- define "tanuki.releaseTag" -}}
+{{- regexReplaceAll "^([0-9.]+)-[a-f0-9]{12}$" (default .Chart.AppVersion .Values.image.tag) "${1}" -}}
+{{- end -}}
+
 {{- define "tanuki.secretName" -}}
 {{- default (include "tanuki.fullname" .) .Values.existingSecret -}}
 {{- end -}}
@@ -115,6 +119,89 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- printf "%s-workers" (include "tanuki.fullname" .) -}}
 {{- end -}}
 
+{{- define "tanuki.folder.name" -}}
+{{- printf "%s-folder" (include "tanuki.fullname" . | trunc 56 | trimSuffix "-") -}}
+{{- end -}}
+
+{{- define "tanuki.folder.isInline" -}}
+{{- $folder := .Values.folder -}}
+{{- if or $folder.skills $folder.mcpServers -}}
+{{- if $folder.volume -}}
+{{- fail "folder.volume replaces folder.skills and folder.mcpServers, so put them in that volume" -}}
+{{- end -}}
+true
+{{- end -}}
+{{- end -}}
+
+{{- define "tanuki.folder.key" -}}
+{{- printf "skill-%s" (sha256sum . | trunc 40) -}}
+{{- end -}}
+
+{{- define "tanuki.folder.data" -}}
+{{- $data := dict -}}
+{{- $size := 0 -}}
+{{- with .Values.folder.mcpServers -}}
+{{- $_ := set $data "mcp.json" (toJson .) -}}
+{{- end -}}
+{{- range $name, $files := .Values.folder.skills -}}
+{{- if not (kindIs "map" $files) -}}
+{{- fail (printf "folder.skills.%s must hold its files by name, such as SKILL.md" $name) -}}
+{{- end -}}
+{{- if not (hasKey $files "SKILL.md") -}}
+{{- fail (printf "folder.skills.%s has no SKILL.md" $name) -}}
+{{- end -}}
+{{- range $path, $content := $files -}}
+{{- if not (kindIs "string" $content) -}}
+{{- fail (printf "folder.skills.%s: %s isn't text. Escape the dots of a file name in --set-file with a backslash" $name $path) -}}
+{{- end -}}
+{{- $_ := set $data (include "tanuki.folder.key" (printf "%s/%s" $name $path)) $content -}}
+{{- end -}}
+{{- end -}}
+{{- range $data -}}
+{{- $size = add $size (len .) -}}
+{{- end -}}
+{{- if gt $size 1000000 -}}
+{{- fail (printf "folder holds %d bytes, and a ConfigMap has room for 1000000. Use folder.volume" $size) -}}
+{{- end -}}
+{{- $data | toJson -}}
+{{- end -}}
+
+{{- define "tanuki.folder.isMounted" -}}
+{{- if or .Values.folder.volume (include "tanuki.folder.isInline" .) }}true{{ end -}}
+{{- end -}}
+
+{{- define "tanuki.folder.volume" -}}
+- name: folder
+{{- if .Values.folder.volume }}
+  {{- toYaml .Values.folder.volume | nindent 2 }}
+{{- else }}
+  configMap:
+    name: {{ include "tanuki.folder.name" . }}
+    items:
+      {{- with .Values.folder.mcpServers }}
+      - key: mcp.json
+        path: folder/mcp.json
+      {{- end }}
+      {{- range $name, $files := .Values.folder.skills }}
+      {{- range $path, $_ := $files }}
+      - key: {{ include "tanuki.folder.key" (printf "%s/%s" $name $path) }}
+        path: {{ printf "folder/skills/%s/%s" $name $path | quote }}
+      {{- end }}
+      {{- end }}
+{{- end }}
+{{- end -}}
+
+{{- define "tanuki.folder.mount" -}}
+- name: folder
+  mountPath: /etc/tanuki
+  readOnly: true
+  {{- if include "tanuki.folder.isInline" . }}
+  subPath: folder
+  {{- else if .Values.folder.subPath }}
+  subPath: {{ .Values.folder.subPath | quote }}
+  {{- end }}
+{{- end -}}
+
 {{- define "tanuki.environment" -}}
 - name: TANUKI_HOST
   value: 0.0.0.0
@@ -149,6 +236,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 - name: TANUKI_PLUGINS
   value: {{ join "," . | quote }}
 {{- end }}
+{{- if include "tanuki.folder.isMounted" . }}
+- name: TANUKI_FOLDER
+  value: /etc/tanuki
+{{- end }}
 {{- if .Values.signIn.enabled }}
 - name: TANUKI_SIGN_IN_ISSUER
   value: {{ include "tanuki.signIn.issuer" . | quote }}
@@ -169,16 +260,23 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 {{- if .Values.computers.enabled }}
 {{- $computers := .Values.computers }}
-- name: TANUKI_POD_ADDRESS
+- name: TANUKI_COMPUTERS_ADAPTER_URL
+  value: {{ include "tanuki.adapter.url" . | quote }}
+- name: TANUKI_COMPUTERS_ADAPTER_TOKEN
   valueFrom:
-    fieldRef:
-      fieldPath: status.podIP
-- name: TANUKI_COMPUTERS_NAMESPACE
-  value: {{ include "tanuki.computers.namespace" . | quote }}
-- name: TANUKI_COMPUTERS_IMAGE
-  value: {{ include "tanuki.imageReference" (dict "repository" $computers.image.repository "tag" (default (default .Chart.AppVersion .Values.image.tag) $computers.image.tag) "digest" $computers.image.digest) | quote }}
-- name: TANUKI_COMPUTERS_ISOLATION
-  value: {{ join "," $computers.isolation | quote }}
+    secretKeyRef:
+      name: {{ include "tanuki.adapter.secretName" . }}
+      key: token
+- name: TANUKI_COMPUTERS_ADAPTER_CERTIFICATE
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "tanuki.adapter.secretName" . }}
+      key: certificate
+      optional: true
+- name: TANUKI_COMPUTERS_BROWSER
+  value: {{ $computers.browser.enabled | quote }}
+- name: TANUKI_COMPUTERS_BROWSER_IDLE_SECONDS
+  value: {{ $computers.browser.idleSeconds | int | quote }}
 - name: TANUKI_COMPUTERS_AWAKE_LIMIT
   value: {{ $computers.awakeLimit | int | quote }}
 - name: TANUKI_COMPUTERS_IDLE_SECONDS
@@ -187,34 +285,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
   value: {{ $computers.backgroundSeconds | int | quote }}
 - name: TANUKI_COMPUTERS_START_SECONDS
   value: {{ $computers.startSeconds | int | quote }}
-- name: TANUKI_COMPUTERS_CPU
-  value: {{ $computers.resources.limits.cpu | quote }}
-- name: TANUKI_COMPUTERS_CPU_REQUEST
-  value: {{ $computers.resources.requests.cpu | quote }}
-- name: TANUKI_COMPUTERS_MEMORY
-  value: {{ $computers.resources.limits.memory | quote }}
-- name: TANUKI_COMPUTERS_MEMORY_REQUEST
-  value: {{ $computers.resources.requests.memory | quote }}
-- name: TANUKI_COMPUTERS_DISK_GIGABYTES
-  value: {{ $computers.disk.gigabytes | int | quote }}
-{{- with $computers.disk.storageClassName }}
-- name: TANUKI_COMPUTERS_STORAGE_CLASS
-  value: {{ . | quote }}
-{{- end }}
-{{- with $computers.imagePullSecrets }}
-- name: TANUKI_COMPUTERS_IMAGE_PULL_SECRETS
-  value: {{ join "," . | quote }}
-{{- end }}
-- name: TANUKI_COMPUTERS_NODE_SELECTOR
-  value: {{ $computers.nodeSelector | toJson | quote }}
-- name: TANUKI_COMPUTERS_TOLERATIONS
-  value: {{ $computers.tolerations | toJson | quote }}
-- name: TANUKI_COMPUTERS_BLOCKED_ADDRESSES
-  value: {{ concat (list (printf "$(TANUKI_POD_ADDRESS):%d" (.Values.port | int))) (include "tanuki.nodePorts" . | fromJsonArray) $computers.blockedAddresses | join "," | quote }}
-{{- if $computers.allowOpenNetwork }}
-- name: TANUKI_COMPUTERS_ALLOW_OPEN_NETWORK
-  value: "true"
-{{- end }}
 {{- end }}
 {{- with .Values.env }}
 {{ toYaml . }}
@@ -247,6 +317,30 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{- define "tanuki.computers.namespace" -}}
 {{- default (printf "%s-computers" .Release.Namespace) .Values.computers.namespace -}}
+{{- end -}}
+
+{{- define "tanuki.adapter.fullname" -}}
+{{- printf "%s-computers" (include "tanuki.fullname" . | trunc 53 | trimSuffix "-") -}}
+{{- end -}}
+
+{{- define "tanuki.adapter.secretName" -}}
+{{- default (include "tanuki.adapter.fullname" .) .Values.computers.adapter.existingSecret -}}
+{{- end -}}
+
+{{- define "tanuki.adapter.url" -}}
+{{- if .Values.computers.adapter.url -}}
+{{- if not .Values.computers.adapter.existingSecret -}}
+{{- fail "computers.adapter.url needs computers.adapter.existingSecret with the token of that adapter" -}}
+{{- end -}}
+{{- .Values.computers.adapter.url -}}
+{{- else -}}
+{{- printf "https://%s:7437" (include "tanuki.adapter.fullname" .) -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "tanuki.adapter.selectorLabels" -}}
+app.kubernetes.io/name: tanuki-computers
+app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{- define "tanuki.separateWorkers" -}}

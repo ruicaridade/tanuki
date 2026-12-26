@@ -6,6 +6,8 @@ For browser sign-in, set `TANUKI_OIDC_BROWSER_CLIENT_ID`. The dashboard can then
 
 The issuer must use `https`. A provider on `localhost` or another loopback address may use `http`. Tanuki doesn't follow redirects from the provider.
 
+When Core can't reach the issuer at its public address, for example because both run behind the same proxy, set `TANUKI_OIDC_INTERNAL_URL` to an address that stands for the issuer, such as `http://sign-in:5556/sign-in`. Core then reads the provider's documents and keys there. Whoever can answer at that address can sign in as anyone, so use plain HTTP only on a private container network.
+
 Someone's email address counts only when the provider says it is verified, with `email_verified` in the token or in the userinfo response. If your provider never sends `email_verified` and you trust its addresses, set `TANUKI_OIDC_TRUST_UNVERIFIED_EMAILS=true`. An address the provider marks as unverified is refused either way.
 
 Tanuki verifies each token against the provider's published signing keys. It accepts RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384 and EdDSA. A token stays valid until it expires, so issue short-lived ones.

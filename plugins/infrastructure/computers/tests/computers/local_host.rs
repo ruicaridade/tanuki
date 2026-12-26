@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::PathBuf;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use axum_server::Handle;
 use axum_server::tls_rustls::RustlsConfig;
@@ -10,7 +11,8 @@ use rustls::crypto::aws_lc_rs;
 use tanuki::axum::extract::{Request, State};
 use tanuki::axum::middleware::{Next, from_fn_with_state};
 use tanuki::axum::response::Response;
-use tanuki::prelude::*;
+use tanuki_adapter::protocol::{IsolationLevel, IsolationOffer, MachineName, MachineStart, MachineState};
+use tanuki_adapter::{Adapter, AdapterError, Connection, Result, async_trait};
 use tanuki_computer::browser::Browser;
 use tanuki_computer::disk::Disk;
 use tanuki_computer::files::Files;
@@ -19,10 +21,12 @@ use tanuki_computer::network::Guard;
 use tanuki_computer::routes::{Computer, router};
 use tanuki_computer::skills::Skills;
 use tanuki_computer::tools::FileTools;
-use tanuki_computers::{Choice, Host, IsolationLevel, Machine, MachineState};
 use tempfile::TempDir;
+use tokio::net::TcpStream;
 use tokio::sync::{Mutex, watch};
 use tokio::task::JoinHandle;
+
+pub const TOKEN: &str = "a-token-that-only-the-tests-may-use";
 
 struct Pod {
     address: SocketAddr,
@@ -48,6 +52,7 @@ struct Shelf {
 }
 
 pub struct LocalHost {
+    address: OnceLock<SocketAddr>,
     disk_bytes: u64,
     shelf: Mutex<Shelf>,
     pub examinations: watch::Sender<bool>,
@@ -57,13 +62,23 @@ pub struct LocalHost {
 type Gate = (watch::Receiver<bool>, Arc<AtomicUsize>);
 
 impl LocalHost {
-    pub fn new(disk_bytes: u64) -> Arc<Self> {
-        Arc::new(Self {
+    pub async fn start(disk_bytes: u64) -> Arc<Self> {
+        let host = Arc::new(Self {
+            address: OnceLock::new(),
             disk_bytes,
             shelf: Mutex::default(),
             examinations: watch::Sender::new(true),
             examined: Arc::default(),
-        })
+        });
+
+        let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+        host.address.set(listener.local_addr().unwrap()).unwrap();
+        tokio::spawn(axum::serve(listener, tanuki_adapter::router(host.clone(), TOKEN)).into_future());
+        host
+    }
+
+    pub fn url(&self) -> String {
+        format!("http://{}", self.address.get().unwrap())
     }
 
     pub fn examined(&self) -> usize {
@@ -101,26 +116,30 @@ async fn pause_examination(
 }
 
 #[async_trait]
-impl Host for LocalHost {
-    async fn choices(&self) -> Result<Vec<Choice>> {
-        Ok(vec![Choice { level: IsolationLevel::Container, class: None }])
+impl Adapter for LocalHost {
+    async fn isolation(&self) -> Result<Vec<IsolationOffer>> {
+        Ok(vec![IsolationOffer { level: IsolationLevel::Container, name: "process".to_owned() }])
     }
 
-    async fn start(&self, machine: &Machine) -> Result {
+    fn revision(&self, _browser: bool) -> String {
+        "local".to_owned()
+    }
+
+    async fn start(&self, name: &MachineName, machine: MachineStart) -> Result {
         let mut shelf = self.shelf.lock().await;
         if let Some(reason) = shelf.refusal.clone() {
-            shelf.ended.insert(machine.name.clone(), reason);
+            shelf.ended.insert(name.to_string(), reason);
             return Ok(());
         }
 
-        let disk = shelf.disks.entry(machine.name.clone()).or_insert_with(|| tempfile::tempdir().unwrap());
+        let disk = shelf.disks.entry(name.to_string()).or_insert_with(|| tempfile::tempdir().unwrap());
         let (home, run) = (disk.path().to_owned(), disk.path().join(".run"));
         std::fs::create_dir_all(run.join("logs")).unwrap();
 
         let disk = Arc::new(Disk::new(home.clone(), self.disk_bytes));
         let jobs = Arc::new(Jobs::new(home.clone(), run.clone(), disk.clone()));
         let computer = Arc::new(Computer {
-            browser: Arc::new(Browser::new("chromium".into(), home.clone())),
+            browser: Arc::new(Browser::new("chromium".into(), home.clone(), Duration::from_secs(120))),
             token: machine.access.token.clone(),
             guard: Guard::open(true),
             jobs: jobs.clone(),
@@ -144,32 +163,38 @@ impl Host for LocalHost {
 
         let swept = jobs.clone();
         let sweeping = tokio::spawn(async move { swept.sweep().await });
-        shelf.pods.insert(machine.name.clone(), Pod { address, jobs, server, sweeping });
+        shelf.pods.insert(name.to_string(), Pod { address, jobs, server, sweeping });
         Ok(())
     }
 
-    async fn state(&self, name: &str) -> Result<MachineState> {
+    async fn state(&self, name: &MachineName) -> Result<MachineState> {
         let shelf = self.shelf.lock().await;
 
-        Ok(match (shelf.pods.get(name), shelf.ended.get(name)) {
-            (Some(pod), _) => MachineState::Running { address: pod.address.to_string() },
+        Ok(match (shelf.pods.get(&**name), shelf.ended.get(&**name)) {
+            (Some(_), _) => MachineState::Running,
             (None, Some(reason)) => MachineState::Ended { reason: reason.clone() },
             (None, None) => MachineState::Missing,
         })
     }
 
-    async fn stop(&self, name: &str) -> Result {
+    async fn stop(&self, name: &MachineName) -> Result {
         let mut shelf = self.shelf.lock().await;
-        shelf.ended.remove(name);
+        shelf.ended.remove(&**name);
 
-        if let Some(pod) = shelf.pods.remove(name) {
+        if let Some(pod) = shelf.pods.remove(&**name) {
             pod.stop().await;
         }
         Ok(())
     }
 
-    async fn erase(&self, name: &str) -> Result {
-        self.shelf.lock().await.disks.remove(name);
+    async fn connect(&self, name: &MachineName) -> Result<Box<dyn Connection>> {
+        let address = self.shelf.lock().await.pods.get(&**name).map(|pod| pod.address);
+        let connection = TcpStream::connect(address.ok_or(AdapterError::NotRunning)?).await;
+        Ok(Box::new(connection.map_err(|_| AdapterError::NotRunning)?))
+    }
+
+    async fn erase(&self, name: &MachineName) -> Result {
+        self.shelf.lock().await.disks.remove(&**name);
         Ok(())
     }
 

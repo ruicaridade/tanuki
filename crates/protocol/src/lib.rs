@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod activity;
+pub mod adapter;
 pub mod addresses;
 pub mod browser;
 pub mod computer;
@@ -10,6 +11,7 @@ pub mod turns;
 
 pub use accounts::*;
 pub use activity::*;
+pub use adapter::*;
 pub use addresses::*;
 pub use browser::*;
 pub use computer::*;

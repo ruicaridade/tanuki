@@ -1,4 +1,5 @@
 use std::num::NonZeroU32;
+use std::path::PathBuf;
 
 use axum::http::HeaderName;
 use garde::Validate;
@@ -25,6 +26,10 @@ pub struct Settings {
     pub mcp_grants: Vec<McpGrant>,
     #[serde(default, deserialize_with = "names")]
     pub plugins: Vec<String>,
+    #[serde(default, deserialize_with = "names")]
+    pub more_plugins: Vec<String>,
+    #[serde(default)]
+    pub folder: Option<PathBuf>,
     #[serde(default, deserialize_with = "names")]
     pub admin_emails: Vec<String>,
     #[serde(default)]

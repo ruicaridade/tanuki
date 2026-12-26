@@ -37,6 +37,7 @@ use uuid::Uuid;
 
 use crate::engine::store::unexpected;
 use crate::engine::{APPLICATION, Capacity, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
+use crate::folder::Folder;
 use crate::mcp::McpIntegration;
 use crate::telemetry::{Telemetry, answer_panic, log_access};
 use crate::{edge, hooks, migrations, routers, server};
@@ -59,7 +60,9 @@ pub struct Tanuki {
 
 impl Tanuki {
     pub fn new(settings: Settings) -> Result<Self> {
-        let mut plugins = load(&settings.plugins)?;
+        let more = settings.more_plugins.iter().filter(|name| !settings.plugins.contains(name));
+        let names: Vec<_> = settings.plugins.iter().chain(more).cloned().collect();
+        let mut plugins = load(&names)?;
 
         for deployment in &settings.mcp_servers {
             plugins.push(Arc::new(McpIntegration::new(deployment.clone())));
@@ -82,9 +85,28 @@ impl Tanuki {
         self
     }
 
+    pub async fn check(self) -> Result {
+        self.assemble().await.map(|_| ())
+    }
+
     pub async fn migrate(self) -> Result {
-        let pool = connect(&self.settings).await?;
-        migrations::migrate(&pool, &PluginRegistry::new(self.plugins)?).await
+        let (settings, registry, _) = self.assemble().await?;
+        migrations::migrate(&connect(&settings).await?, &registry).await
+    }
+
+    async fn assemble(mut self) -> Result<(Settings, PluginRegistry, GlobalSkills)> {
+        if let Some(root) = &self.settings.folder {
+            let folder = Folder::read(root).await?;
+            self.skills.extend(folder.skills);
+
+            for deployment in folder.mcp_servers {
+                self.plugins.push(Arc::new(McpIntegration::new(deployment)));
+            }
+        }
+
+        let registry = PluginRegistry::new(self.plugins)?;
+        let skills = GlobalSkills::load(&self.skills, registry.plugins()).await?;
+        Ok((self.settings, registry, skills))
     }
 
     pub async fn run(mut self) -> Result {
@@ -124,16 +146,17 @@ impl Tanuki {
     }
 
     pub async fn start(self) -> Result<Running> {
-        let pool = connect(&self.settings).await?;
+        let (settings, registry, skills) = self.assemble().await?;
+        let registry = Arc::new(registry);
+        let pool = connect(&settings).await?;
         migrations::migrate_engine(&pool).await?;
 
         let client = Client::connect(ClientConfig {
             app_name: Some(APPLICATION.to_owned()),
-            ..ClientConfig::new(&self.settings.database_url)
+            ..ClientConfig::new(&settings.database_url)
         })
         .await
         .map_err(unexpected)?;
-        let registry = Arc::new(PluginRegistry::new(self.plugins)?);
         let hooks =
             Arc::new(HookRegistry::new(hooks::owners(), hooks::sources(&registry), registry.clone())?);
         let store = Arc::new(EventStore::new(registry.clone(), hooks.clone(), client.clone()));
@@ -141,10 +164,10 @@ impl Tanuki {
         migrations::check_applied(Scope::open(container.clone(), None).db(), &registry).await?;
 
         let context = Arc::new(Context {
-            version: self.settings.version.clone().unwrap_or_else(development_version),
-            skills: GlobalSkills::load(&self.skills, registry.plugins()).await?,
+            version: settings.version.clone().unwrap_or_else(development_version),
+            skills,
             scheduler: Arc::new(CronScheduler::new(client.clone())),
-            settings: self.settings,
+            settings,
             registry,
             container: container.clone(),
         });

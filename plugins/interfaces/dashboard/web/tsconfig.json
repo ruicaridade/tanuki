@@ -23,5 +23,5 @@
     "verbatimModuleSyntax": true,
     "types": ["vite/client", "node"]
   },
-  "include": ["src", "vite.config.ts", "../../../*/*/dashboard/**/*"]
+  "include": ["src", "vite.config.ts", "../../../*/*/dashboard/**/*", "../../../../examples/*/plugins/*/dashboard/**/*"]
 }

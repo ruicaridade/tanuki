@@ -8,6 +8,7 @@ use tanuki::services::{Computer, ComputerReply, ComputerRequest, WorkspaceError}
 
 use crate::errors::ComputerError;
 use crate::fleet::Fleet;
+use crate::models::ComputerState;
 use crate::service::ComputerService;
 
 pub struct OpenComputer {
@@ -32,19 +33,25 @@ impl Computer for OpenComputer {
         let computer = computers.touch(&self.wanted).await?;
 
         scope.db().commit().await?;
-        let sent = fleet.line(&computer).await?.send(request).await;
+        let sent = fleet.send(&computer, request).await;
         let failure = match &sent {
             Ok(reply) if reply.status == StatusCode::UNAUTHORIZED => WorkspaceError::Unanswered,
             Err(error) => match error.find() {
-                Some(ComputerError::Unreachable(error)) if error.is_connect() => WorkspaceError::Asleep,
-                Some(ComputerError::Unreachable(_)) => WorkspaceError::Unanswered,
+                Some(ComputerError::AdapterUnreachable) => {
+                    let problem = ComputerError::AdapterUnreachable.to_string();
+                    computers.report_problem(computer.bot_id, ComputerState::Awake, &problem).await?;
+                    scope.db().commit().await?;
+                    return Err(WorkspaceError::Asleep.into());
+                }
+                Some(ComputerError::NotRunning) => WorkspaceError::Asleep,
+                Some(ComputerError::Unanswered(_)) => WorkspaceError::Unanswered,
                 _ => return sent,
             },
             Ok(_) => return sent,
         };
 
         let condition = fleet.condition(&computer).await;
-        computers.settle(&computer, &condition).await?;
+        computers.settle(&computer, &condition, None).await?;
         scope.db().commit().await?;
         Err(failure.into())
     }

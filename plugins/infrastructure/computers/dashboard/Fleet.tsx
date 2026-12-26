@@ -2,7 +2,7 @@ import { Badge } from '@/components/ui/badge'
 import { Card } from '@/components/ui/card'
 import { href } from '@/navigation'
 import { Notice } from '@/ui/Notice'
-import { disk, levels, states, useFleet } from './api'
+import { disk, states, useFleet } from './api'
 import { PageSkeleton } from './PageSkeleton'
 import { Warning } from './Warning'
 
@@ -24,21 +24,21 @@ export const Fleet = () => {
       <p className="text-muted-foreground">
         {fleet.awake} of {fleet.awake_limit} awake
         {fleet.waiting > 0 && `, ${fleet.waiting} waiting for room`}
-        {fleet.levels[0] && ` · New computers run in: ${levels[fleet.levels[0]]}`}
+        {fleet.isolation[0] && ` · New computers run in: ${fleet.isolation[0]}`}
       </p>
-      {fleet.problem && <Warning>The cluster can&apos;t be read: {fleet.problem}</Warning>}
+      {fleet.problem && <Warning>Bots can&apos;t use computers: {fleet.problem}</Warning>}
       {fleet.weak && (
         <Warning>
-          This cluster has no gVisor, Kata or Nitro runtime, so computers are hardened containers that
-          share the host&apos;s kernel. Install one of them to separate bots from the host.
+          This installation has no sandbox or virtual machines, so computers are hardened containers that
+          share the host&apos;s kernel. Add one of them to separate bots from the host.
         </Warning>
       )}
       {fleet.refused.length > 0 && (
         <section className="grid gap-3">
           <h2 className="font-semibold">Can&apos;t use a computer here</h2>
           <p className="text-sm text-muted-foreground">
-            These bots require stronger isolation than this cluster offers. Add a runtime, or lower the
-            requirement in the bot&apos;s profile.
+            These bots require stronger isolation than this installation offers. Add a runtime, or lower
+            the requirement in the bot&apos;s profile.
           </p>
           <Card className="gap-0 divide-y py-0 shadow-xs">
             {fleet.refused.map((bot) => (
@@ -68,7 +68,7 @@ export const Fleet = () => {
                 <span className="text-xs text-muted-foreground wrap-anywhere">
                   {computer.problem ??
                     [
-                      computer.level && levels[computer.level],
+                      computer.isolation,
                       disk(computer),
                       computer.background > 0 && computer.background + ' in the background',
                     ]

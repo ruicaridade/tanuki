@@ -59,6 +59,9 @@ workers:
 computers:
   image:
     repository: tanuki-computer
+  adapter:
+    image:
+      repository: tanuki-kubernetes
 
 lifecycle:
   preStopSleepSeconds: 1

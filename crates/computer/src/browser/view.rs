@@ -17,10 +17,11 @@ use crate::browser::{Browser, BrowserError};
 const SEND_LIMIT: Duration = Duration::from_secs(10);
 
 pub async fn view(browser: Arc<Browser>, socket: WebSocket) {
-    let session = match browser.session().await {
-        Ok(session) => session,
+    let watched = match browser.watch().await {
+        Ok(watched) => watched,
         Err(error) => return warn!(%error, "nobody can watch the browser"),
     };
+    let session = &watched.session;
     let viewer = Uuid::new_v4();
     let (sender, receiver) = socket.split();
     let (state, frames) = session.watch();
@@ -31,7 +32,7 @@ pub async fn view(browser: Arc<Browser>, socket: WebSocket) {
 
     tokio::select! {
         () = show(sender, state, frames) => {}
-        _ = obey(&browser, &session, viewer, receiver) => {}
+        _ = obey(&browser, session, viewer, receiver) => {}
         () = session.ended.cancelled() => {}
     }
 

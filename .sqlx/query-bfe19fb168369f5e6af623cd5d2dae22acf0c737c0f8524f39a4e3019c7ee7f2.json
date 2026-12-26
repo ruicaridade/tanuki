@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE computers SET seen_at = now() WHERE bot_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bfe19fb168369f5e6af623cd5d2dae22acf0c737c0f8524f39a4e3019c7ee7f2"
+}

@@ -7,13 +7,14 @@ use crate::overview::Overview;
 use crate::schema::{ComputerDetail, FleetDetail};
 use crate::service::ComputerService;
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new()
+pub fn router(browser: bool) -> OpenApiRouter {
+    let router = OpenApiRouter::new()
         .routes(routes!(read_fleet))
         .routes(routes!(read_computer))
         .routes(routes!(restart))
-        .routes(routes!(reset))
-        .merge(browser::routes::router())
+        .routes(routes!(reset));
+
+    if browser { router.merge(browser::routes::router()) } else { router }
 }
 
 #[utoipa::path(get, path = "/", tag = "computers", responses((status = OK, body = FleetDetail)))]

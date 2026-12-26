@@ -2,12 +2,11 @@ import { useQuery } from '@tanstack/react-query'
 import { base, botPath, client, request, type Bot } from '@/api'
 
 export type ComputerState = 'asleep' | 'waiting' | 'starting' | 'awake' | 'stopping'
-export type IsolationLevel = 'container' | 'gvisor' | 'kata' | 'nitro'
 
 export type Computer = {
   state: ComputerState
   changed_at: string | null
-  level: IsolationLevel | null
+  isolation: string | null
   weak: boolean
   refusal: string | null
   problem: string | null
@@ -16,16 +15,17 @@ export type Computer = {
   disk_full: boolean
   background: number
   idle_seconds: number
+  browser: boolean
   can_edit: boolean
 }
 
 export type FleetComputer = Pick<
   Computer,
-  'state' | 'level' | 'disk_used' | 'disk_size' | 'background' | 'problem'
+  'state' | 'isolation' | 'disk_used' | 'disk_size' | 'background' | 'problem'
 > & { bot: string; display_name: string }
 
 export type Fleet = {
-  levels: IsolationLevel[]
+  isolation: string[]
   weak: boolean
   problem: string | null
   awake: number
@@ -46,13 +46,6 @@ export const states: Record<ComputerState, string> = {
   starting: 'Starting',
   awake: 'Awake',
   stopping: 'Going to sleep',
-}
-
-export const levels: Record<IsolationLevel, string> = {
-  container: 'Container',
-  gvisor: 'gVisor sandbox',
-  kata: 'Kata virtual machine',
-  nitro: 'Nitro virtual machine',
 }
 
 export const root = base + '/computers'

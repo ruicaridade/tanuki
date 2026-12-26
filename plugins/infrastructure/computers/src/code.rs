@@ -2,14 +2,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tanuki::prelude::*;
-use tanuki::protocol::{ComputerIsolation, JobKind, JobStart, JobState, JobStatus};
+use tanuki::protocol::{
+    ComputerIsolation, JobKind, JobStart, JobState, JobStatus, MachineName, MachineNetwork, MachinePurpose,
+    MachineStart,
+};
 use tanuki::services::{Command, CommandOutput, Commands, WorkspaceError};
 use tanuki::tracing::warn;
 use tokio::time::timeout;
 
-use crate::access::Access;
-use crate::fleet::Fleet;
-use crate::host::{Machine, Purpose};
+use crate::access::new_access;
+use crate::fleet::{Fleet, Machine};
 use crate::isolation::choose;
 use crate::line::Line;
 
@@ -19,29 +21,34 @@ const GRACE: Duration = Duration::from_secs(30);
 
 pub struct CodeComputer {
     fleet: Arc<Fleet>,
-    name: String,
+    name: MachineName,
     line: Line,
 }
 
 impl CodeComputer {
     pub async fn start(fleet: Arc<Fleet>) -> Result<Self> {
-        let available = fleet.host.choices().await?;
-        let choice = choose(&available, ComputerIsolation::Any).cloned();
+        let offer = fleet.adapter.offer().await?;
+        let chosen = choose(&offer.isolation, ComputerIsolation::Any);
         let unavailable = |reason| WorkspaceError::Unavailable { reason };
-        let choice = choice.ok_or_else(|| unavailable("no isolation level is available".to_owned()))?;
+        let chosen = chosen.ok_or_else(|| unavailable("no isolation level is available".to_owned()))?;
 
         let machine = Machine {
-            name: format!("code-{}", Uuid::new_v4().simple()),
-            purpose: Purpose::Code,
-            choice,
-            offline: true,
-            access: Access::new()?,
+            name: MachineName::unique("code", Uuid::new_v4()),
+            start: MachineStart {
+                purpose: MachinePurpose::Code,
+                isolation: chosen.level,
+                network: MachineNetwork::Offline,
+                browser: None,
+                access: new_access()?,
+            },
         };
 
         match fleet.start(&machine).await {
-            Ok(started) => Ok(Self { fleet, name: machine.name, line: started.line }),
+            Ok(line) => Ok(Self { fleet, name: machine.name, line }),
             Err(reason) => {
-                fleet.host.stop(&machine.name).await?;
+                if let Err(error) = fleet.adapter.stop(&machine.name).await {
+                    warn!(%error, "a computer for code that didn't start couldn't be removed");
+                }
                 Err(unavailable(reason).into())
             }
         }
@@ -104,6 +111,6 @@ impl Commands for CodeComputer {
     }
 
     async fn close(&self) -> Result {
-        self.fleet.host.stop(&self.name).await
+        self.fleet.adapter.stop(&self.name).await
     }
 }

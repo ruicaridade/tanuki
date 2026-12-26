@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+postgres=/postgres/usr/lib/postgresql/19/bin
+data=/tmp/database
+own=()
+
+as_postgres() {
+  LD_LIBRARY_PATH=$(echo /postgres/usr/lib/*-linux-gnu) setpriv --reuid=65534 --regid=65534 --clear-groups "$@"
+}
+
+install --directory --owner=65534 "$data"
+as_postgres "$postgres/initdb" --pgdata "$data" --username tanuki --auth trust --locale C --encoding UTF8 --no-sync > /dev/null
+as_postgres "$postgres/pg_ctl" --pgdata "$data" --options "-c listen_addresses=127.0.0.1 -c unix_socket_directories= -c fsync=off -c jit=off" \
+  --log /tmp/database.log --wait start > /dev/null || { cat /tmp/database.log >&2 && exit 1; }
+trap 'as_postgres "$postgres/pg_ctl" --pgdata "$data" --mode immediate stop > /dev/null' EXIT
+
+export DATABASE_URL=postgres://tanuki@127.0.0.1:5432/postgres
+for file in plugins/own/*/migrations/*.sql; do
+  [ -f "$file" ] || continue
+  as_postgres "$postgres/psql" "$DATABASE_URL" --quiet --set ON_ERROR_STOP=1 --file - < "$file" > /dev/null \
+    || { echo "error: $file can't be applied." >&2 && exit 1; }
+done
+
+for folder in plugins/own/*/; do
+  echo "DATABASE_URL=$DATABASE_URL" > "$folder/.env"
+  own+=(--package "$(sed --quiet '/^\[package\]/,/^\[[^p]/s/^name *= *"\(.*\)".*/\1/p' "$folder/Cargo.toml")")
+done
+unset DATABASE_URL SQLX_OFFLINE
+
+cargo clean --release "${own[@]}" 2> /dev/null
+cargo build --release --locked --package tanuki-server
+mkdir --parents /binaries
+cp target/release/tanuki target/release/tanuki-worker /binaries/

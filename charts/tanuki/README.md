@@ -1,54 +1,29 @@
 # Deploying Tanuki
 
-The chart runs Core, its PostgreSQL, any number of workers and the bots' [computers](#computers). It installs on a plain k3s as well as on a managed cluster. Core and PostgreSQL run as one replica each. Every pod runs as a user without root, with a read-only root filesystem, no Linux capabilities and the default seccomp profile. Only the Core container gets a Kubernetes API token, and only while computers are enabled.
+The chart runs Core, its PostgreSQL, any number of workers and the bots' [computers](#computers). It installs on a plain k3s as well as on a managed cluster. Core and PostgreSQL run as one replica each. Every pod runs as a user without root, with a read-only root filesystem, no Linux capabilities and the default seccomp profile. Only the [adapter](#computers) that runs computers gets a Kubernetes API token.
 
 The health probes use their own `healthPort`, which no Service or policy opens, so a flood of connections can't get a healthy Core restarted.
 
-[Install](#install) · [Upgrade](#upgrade) · [Back up and restore](#back-up-and-restore) · [Remove](#remove) · [Sign-in](#sign-in) · [Secrets](#secrets) · [Images](#images) · [Ingress](#ingress) · [Network policies](#network-policies) · [Exposing Tanuki to the internet](#exposing-tanuki-to-the-internet) · [Workers](#workers) · [Computers](#computers) · [Small machines](#small-machines) · [Moving from Docker](#moving-from-docker) · [Upgrading to bot computers](#upgrading-to-bot-computers) · [Upgrading to model providers](#upgrading-to-model-providers)
+[Install](#install) · [Upgrade](#upgrade) · [Back up and restore](#back-up-and-restore) · [Remove](#remove) · [Sign-in](#sign-in) · [Secrets](#secrets) · [Images](#images) · [Ingress](#ingress) · [Network policies](#network-policies) · [Exposing Tanuki to the internet](#exposing-tanuki-to-the-internet) · [Workers](#workers) · [Computers](#computers) · [Small machines](#small-machines) · [Moving from Docker to Kubernetes](#moving-from-docker-to-kubernetes) · [Upgrading to bot computers](#upgrading-to-bot-computers) · [Upgrading to model providers](#upgrading-to-model-providers)
 
 ## Install
 
-[`install`](../../install) sets up everything on a machine that has no cluster. If you have one, [use Helm](#install-with-helm).
+On one server or a laptop without a cluster, [Docker](../../compose/README.md) needs much less memory than Kubernetes, and the installer sets it up. This chart is for a cluster you have, a plain k3s included.
 
-### On a server
+`./install --context <name>` installs into a cluster from your kubeconfig, after you confirm, with the values of [Install with Helm](#install-with-helm). It leaves publishing the address to [you](#ingress). `--folder` takes [your skills and MCP servers](../../examples/folder/README.md#in-a-cluster). `./install --help` lists every option. Pass more [values](values.yaml) with `--values <file>`. They are kept, so give them once. Lists such as `plugins`, `workers` and `env` are replaced as a whole.
 
-You need Linux with systemd on x64 or ARM64, 2 processors, 4 GB of memory, 40 GB of disk, free ports 80 and 443, and a hostname whose DNS record of type A points to the server.
+With a mirror, name it with `--registry registry.example/tanuki`. It has to hold `charts/tanuki`, `tanuki`, `tanuki-worker`, `tanuki-kubernetes` and `tanuki-computer`, or `tanuki-computer-slim` when you turn the [browser](#browser) off. `--chart` takes the chart from elsewhere, such as a folder, and `--version` picks the release.
 
-```sh
-curl -fsSL https://github.com/ruicaridade/tanuki/releases/latest/download/install | bash
-```
+### From an earlier installer
 
-It asks for the administrator's email address and the hostname, lists what it will change, and waits for your answer. To run it unattended:
+Earlier installers set up k3s on a server or k3d on a laptop. That installation keeps working. Upgrade it in place:
 
 ```sh
-./install --email ada@example.com --address bots.example.com --yes
+sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml ./install --context default
+KUBECONFIG=~/.tanuki/tanuki-local.kubeconfig ./install --context k3d-tanuki-local
 ```
 
-What it does:
-
-- **Installs k3s**, pinned to a version and a checksum. This is the only part that needs root. It writes `/etc/rancher/k3s/config.yaml.d/tanuki.yaml` and a drop-in for k3s's systemd unit.
-- **Keeps internal ports private.** The Kubernetes API and the kubelet listen on `10.255.255.1`, an address inside the machine that the internet can't route to. Another machine on the same network segment could, and would still need credentials. PostgreSQL and Core have no port on the machine at all. Only 80 and 443 are open, and they lead to k3s's Traefik, which publishes the dashboard and the sign-in. Anyone can reach these two, and the password is all that protects them. For more, put an identity-aware proxy in front, as the [checklist](#exposing-tanuki-to-the-internet) says.
-- **Gets a certificate** from Let's Encrypt and renews it. `--acme-server` names another authority. Port 80 only redirects to HTTPS.
-- **Closes the server to bots.** It finds the server's public addresses, on its interfaces and in DNS, and puts them in [`nodeAddresses`](#network). Behind a provider that translates addresses, the hostname tells it the public one.
-- **Creates a password** for the administrator, shows it once and keeps it only in a Kubernetes Secret.
-
-It stops without changing anything when the machine already has a cluster or something else uses a port it needs. Your kubeconfig is never changed. Use `sudo /usr/local/bin/k3s kubectl` to look at the cluster.
-
-A bot's computer on such a server is a hardened container that shares the server's kernel. That is weaker than gVisor and much weaker than a virtual machine: see [Isolation](#isolation) before you let people you don't trust write to your bots.
-
-### On a laptop
-
-With Docker on Linux or macOS, `./install --local` does the same in a k3d cluster named `tanuki-local`. It answers on `http://localhost:7434`, only to your own machine. Choose other ports with `--port` and `--sign-in-port`, and another name with `--name`.
-
-### Settings
-
-`./install --help` lists every option. Pass more [values](values.yaml) for the chart with `--values <file>`. They are kept, so give them once. Lists such as `plugins`, `workers` and `env` are replaced as a whole. To see what is set now, run `sudo ~/.tanuki/bin/helm get values tanuki --namespace tanuki --kubeconfig /etc/rancher/k3s/k3s.yaml`.
-
-To receive events from a service, list its plugin in `ingress.eventPlugins` and `plugins`.
-
-With a mirror, name it with `--registry registry.example/tanuki`. It has to hold `charts/tanuki`, `tanuki`, `tanuki-worker` and `tanuki-computer`. `--chart` takes the chart from elsewhere, such as a folder, and `--version` picks the release. `--registries` gives a new cluster a [`registries.yaml`](https://docs.k3s.io/installation/private-registry) with your mirrors and logins.
-
-`./install --context <name>` installs into a cluster from your kubeconfig, after you confirm. It leaves publishing the address to [you](#ingress).
+The first line is for a server and the second for a laptop. k3s itself stays at the version it has. [Upgrade it](https://docs.k3s.io/upgrades/manual) yourself, one minor version at a time. You can also [move to Docker](../../compose/README.md#move-from-k3s).
 
 ### Check the script first
 
@@ -140,7 +115,7 @@ Helm prints how to read the password. The chart in a checkout has no images of i
 
 ## Upgrade
 
-Run the installer again. It gets the new images while Tanuki still runs, backs up the database, and then upgrades. When nothing would change, it does nothing. It refuses a release older than the one you run. It keeps your values, Secrets and disks, and leaves k3s at the version it installed. [Upgrade k3s](https://docs.k3s.io/upgrades/manual) yourself, one minor version at a time.
+Run the installer again with the same `--context`. It backs up the database and then upgrades. When nothing would change, it does nothing. It refuses a release older than the one you run, and [images of your own](../../examples/folder/README.md#upgrade) that were built for another one. It keeps your values, Secrets and disks.
 
 Tanuki is offline while it restarts, and first finishes the turns that are running, for up to ten minutes.
 
@@ -153,7 +128,7 @@ With Helm, back up the database and run `helm upgrade` with a newer version. Goi
 An upgrade with the installer saves a folder under `~/.tanuki/backups` that holds the database, your values and the release it belongs to. Go back to it with:
 
 ```sh
-./install --restore ~/.tanuki/backups/<folder>
+./install --context <name> --restore ~/.tanuki/backups/<folder>
 ```
 
 This stops Tanuki, restores the database next to the current one, swaps the two and rolls the release back. What happened since the backup is set aside in the database `tanuki_replaced` until the next restore. Files on the bots' computers stay as they are.
@@ -163,14 +138,20 @@ The installer never deletes backups. Remove old ones yourself, and copy recent o
 A backup doesn't hold the Secrets. Stored credentials in the database can only be opened with the secret key, so keep a copy of it apart from the backups, as in a password manager:
 
 ```sh
-sudo /usr/local/bin/k3s kubectl get secret tanuki --namespace tanuki --output go-template='{{index .data "secret-key" | base64decode}}'
+kubectl get secret tanuki --namespace tanuki --output go-template='{{index .data "secret-key" | base64decode}}'
 ```
 
-To move to a new server, create the namespace `tanuki` and in it a Secret with that key, [name it](#secrets) in `existingSecret`, install the version in the backup's `release` file, stop Core and load `database.dump` with `pg_restore`, as in [Moving from Docker](#moving-from-docker).
+To move to a new cluster, create the namespace `tanuki` and in it a Secret with that key, [name it](#secrets) in `existingSecret`, install the version in the backup's `release` file, stop Core and load `database.dump` with `pg_restore`, as in [Moving from Docker to Kubernetes](#moving-from-docker-to-kubernetes).
 
 ## Remove
 
-This deletes Tanuki with its database and the files of all bots. On a server:
+```sh
+helm uninstall tanuki --namespace tanuki
+```
+
+This keeps the Secrets, the database and the files of bots. To delete those too, delete the namespaces `tanuki` and `tanuki-computers`.
+
+If an earlier installer set up the cluster itself, this deletes everything on a server:
 
 ```sh
 sudo /usr/local/bin/k3s-uninstall.sh
@@ -178,7 +159,7 @@ sudo rm --recursive --force /etc/systemd/system/k3s.service.d
 sudo ip address delete 10.255.255.1/32 dev lo
 ```
 
-On a laptop:
+And on a laptop:
 
 ```sh
 ~/.tanuki/bin/k3d cluster delete tanuki-local
@@ -224,18 +205,22 @@ The published chart runs the published images of its own version, for Linux on x
 | --- | --- | --- |
 | `ghcr.io/ruicaridade/tanuki` | Core and the worker | 250 MB |
 | `ghcr.io/ruicaridade/tanuki-worker` | The worker and the `codex` program | 440 MB |
-| `ghcr.io/ruicaridade/tanuki-computer` | What a [computer](#computers) runs | 2.8 GB |
+| `ghcr.io/ruicaridade/tanuki-kubernetes` | The [adapter](#computers) that runs computers | 95 MB |
+| `ghcr.io/ruicaridade/tanuki-computer` | What a [computer](#computers) runs, with Chromium and Playwright | 2.0 GB |
+| `ghcr.io/ruicaridade/tanuki-computer-slim` | The same without a browser | 1.4 GB |
 
 Check that the release workflow built what you run:
 
 ```sh
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki-worker:<version> --repo ruicaridade/tanuki
+gh attestation verify oci://ghcr.io/ruicaridade/tanuki-kubernetes:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki-computer:<version> --repo ruicaridade/tanuki
+gh attestation verify oci://ghcr.io/ruicaridade/tanuki-computer-slim:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/charts/tanuki:<version> --repo ruicaridade/tanuki
 ```
 
-Set `image.digest`, `workerImage.digest`, `computers.image.digest` and `postgresql.image.digest` to a `sha256:` digest to run exactly the image you checked. A tag can be moved. A worker's `image` is a full reference and takes a digest directly, as in `registry.example/tanuki-runtime@sha256:...`.
+Set `image.digest`, `workerImage.digest`, `computers.image.digest`, `computers.adapter.image.digest` and `postgresql.image.digest` to a `sha256:` digest to run exactly the image you checked. A tag can be moved. A worker's `image` is a full reference and takes a digest directly, as in `registry.example/tanuki-runtime@sha256:...`.
 
 ### Claude Code is downloaded
 
@@ -246,17 +231,23 @@ No published image holds the `claude` program, because its licence doesn't allow
 - **When npm can't be reached,** the worker logs the reason and keeps trying. It takes no turns until the program is there.
 - **Without access to npm,** put the program in an image of your own and name it in [`TANUKI_CLAUDE_CODE_PROGRAM`](../../plugins/models/claude_code/README.md).
 
+### Your own skills, MCP servers and plugins
+
+[A folder of your own](../../examples/folder/README.md#in-a-cluster) holds what you write yourself. `folder` gives Core your skills and third-party MCP servers without a build. Plugins and model providers in Rust are built into images on top of a release, which you name in `image` and `workerImage`.
+
 ### Build your own images
 
-Build them from [`images/Dockerfile`](../../images/Dockerfile) and push them to your registry:
+To change Tanuki itself, build the images from [`images/Dockerfile`](../../images/Dockerfile) and push them to your registry:
 
 ```sh
 docker build --file images/Dockerfile --target tanuki --tag registry.example/tanuki:1 .
 docker build --file images/Dockerfile --target computer --tag registry.example/tanuki-computer:1 .
+docker build --file images/Dockerfile --target computer-slim --tag registry.example/tanuki-computer-slim:1 .
 docker build --file images/Dockerfile --target worker --tag registry.example/tanuki-worker:1 .
+docker build --file images/Dockerfile --target kubernetes --tag registry.example/tanuki-kubernetes:1 .
 ```
 
-Name them in `image`, `computers.image` and `workerImage`, or name an image for one worker in its own `image`. `computers.image` and `workerImage` follow `image.tag` when their own tag is empty:
+Name them in `image`, `computers.image`, `computers.adapter.image` and `workerImage`, or name an image for one worker in its own `image`. All of them follow `image.tag` when their own tag is empty:
 
 ```yaml
 image:
@@ -267,6 +258,9 @@ workerImage:
 computers:
   image:
     repository: registry.example/tanuki-computer
+  adapter:
+    image:
+      repository: registry.example/tanuki-kubernetes
 ```
 
 ## Ingress
@@ -295,6 +289,7 @@ Your cluster's network plugin has to enforce network policies. The chart then al
 | Core | `networkPolicy.from` and the workers | Everything |
 | PostgreSQL | Core | Everything |
 | Workers | Nothing | DNS in `kube-system`, Core and public addresses |
+| The computers' adapter | Core | Everything |
 
 Private ranges and the cloud's metadata address are closed to workers with their own Deployment. Computers have [policies of their own](#network), which are always on. Core's outgoing traffic stays open because its plugins and MCP servers may be anywhere. Restrict it with your own policy if you know the destinations.
 
@@ -489,11 +484,28 @@ Worker registrations and controls are local to the running core process. Revokin
 `computers.enabled` gives every bot [a computer of its own](../../plugins/infrastructure/computers/README.md), a pod with a persistent disk. It is on by default. Add `computers` to `TANUKI_PLUGINS` as well. The chart creates:
 
 - A namespace that holds nothing else, `<release>-computers` unless `computers.namespace` names one. It enforces the `restricted` Pod Security level. `helm uninstall` keeps it, because deleting it would delete the bots' files.
-- A Role there with which Core creates, reads and deletes pods and disks, and creates and deletes Secrets. It can't read a Secret or run commands in a pod.
-- A ClusterRole that lists RuntimeClasses.
-- Network policies that close everything except DNS and public addresses.
+- The [adapter](../../adapters/kubernetes/README.md) that runs the pods, as a Deployment named `<release>-computers`. Core reaches computers only through it.
+- A service account for the adapter. In that namespace it creates, reads and deletes its own pods and disks, and creates and deletes its own Secrets. It can't read a Secret or run commands in a pod. A ClusterRole lets it list RuntimeClasses. No other pod of the chart has access to the Kubernetes API.
+- A Secret with the token and the certificate between Core and the adapter, kept across upgrades.
+- Network policies that close everything except DNS and public addresses to computers, let only the adapter connect to them, and let only Core connect to the adapter.
 
 Set `computers.createNamespace: false` to create the namespace yourself.
+
+To run computers somewhere else, such as on another server, set `computers.adapter.url` to the address of [an adapter there](../../adapters/README.md#core-and-computers-on-different-machines) and `computers.adapter.existingSecret` to a Secret with its `token`, and `certificate` if no public authority signed its certificate. The chart then creates none of the above.
+
+### Browser
+
+Bots can use a browser on their computers. To leave it out:
+
+```yaml
+computers:
+  browser:
+    enabled: false
+```
+
+The browser's tools, their permissions and the live view then disappear, and computers run a smaller image, whose name is `computers.image.repository` with `-slim` at the end. If you set `computers.image.digest`, take the digest of that image.
+
+Chromium closes after `computers.browser.idleSeconds`, two minutes by default, when nobody uses or watches it. The [plugin's README](../../plugins/infrastructure/computers/README.md#browser) says what the bot notices.
 
 ### Isolation
 
@@ -548,7 +560,7 @@ Measured on a single k3s node with its defaults:
 
 Use a machine with 2 processors, 4 GB of memory and 40 GB of disk. The chart's defaults fit it: two computers awake at once, with 1536 MiB each at most. Set `computers.awakeLimit: 1` when bots often use the browser at the same time.
 
-[The installer](#on-a-server) sets this up, with as many computers awake as the memory allows. To do it by hand, k3s has everything the chart needs: Traefik for the Ingress, `local-path` for disks and network policies. Install it with secrets encrypted at rest:
+[Docker Compose](../../compose/README.md#memory-and-disk) needs about a tenth of that at rest. If you prefer k3s, it has everything the chart needs: Traefik for the Ingress, `local-path` for disks and network policies. Install it with secrets encrypted at rest:
 
 ```sh
 curl -sfL https://get.k3s.io | sh -s - --secrets-encryption
@@ -558,11 +570,11 @@ By default k3s opens the Kubernetes API on 6443 and the kubelet on 10250 on ever
 
 Without access to a registry, put the images in `/var/lib/rancher/k3s/agent/images` as archives from `docker save`, and set `image.pullPolicy: Never`. k3s loads them when it starts and never cleans them up. An image that you import by hand instead can disappear when the disk fills up, because no pod uses the computer's image while all computers sleep.
 
-## Moving from Docker
+## Moving from Docker to Kubernetes
 
-Tanuki runs bots' commands only in Kubernetes. To move an installation that runs in Docker to k3s on the same machine or another:
+To move an installation that runs in Docker to a cluster:
 
-1. **Prepare.** Read [Upgrading to bot computers](#upgrading-to-bot-computers). Install k3s. If the old proxy uses ports 80 and 443, k3s can't take them until it stops.
+1. **Prepare.** Read [Upgrading to bot computers](#upgrading-to-bot-computers). If the cluster runs on the same machine, its ingress can't take ports 80 and 443 until the old proxy stops.
 2. **Stop** Core and the workers, and leave PostgreSQL running. Bots are offline from here.
 3. **Save the database** with the tools of its own version: `docker exec <postgres> pg_dump --username <user> --format custom <database> > tanuki.dump`. Keep a copy elsewhere.
 4. **Keep the secret key.** Every stored credential is sealed with it. Create the namespace and a Secret with the old value, and set `existingSecret: tanuki-key`:
@@ -586,14 +598,14 @@ Tanuki runs bots' commands only in Kubernetes. To move an installation that runs
    ```
 
    The new PostgreSQL must be the same version or newer. Core migrates the database when it starts.
-7. **Move bot files if you need them.** Old workspaces hold one folder per conversation. Wake the bot by asking for a command, then copy what matters into its home folder. The pod is named `bot-` and the bot's ID without hyphens:
+7. **Move bot files if you need them.** Wake the bot by asking for a command, then copy what matters into its home folder. The pod is named `bot-` and the bot's ID without hyphens:
 
    ```sh
    tar --create --directory old-workspace . \
      | kubectl exec --stdin --namespace tanuki-computers bot-<id> -- tar --extract --directory /home/bot
    ```
 8. **Sign in again** on the profile of each bot that uses an account of its own. Don't copy old logins, because they belong to one machine.
-9. **Point the domain** at k3s, write to a bot and have it run a command. Keep the old installation stopped but in place until you are satisfied. Going back means starting it again with its own database, without anything that happened since.
+9. **Point the domain** at the cluster, write to a bot and have it run a command. Keep the old installation stopped but in place until you are satisfied. Going back means starting it again with its own database, without anything that happened since.
 
 ## Upgrading to bot computers
 

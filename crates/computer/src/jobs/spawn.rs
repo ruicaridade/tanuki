@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::error::{ComputerError, Result};
 use crate::processes::JOB_VARIABLE;
-use crate::settings::PRIVATE_VARIABLES;
+use crate::settings::is_private_variable;
 
 pub fn spawn(id: Uuid, start: &JobStart, home: &Path, log: Option<&File>) -> Result<Child> {
     let mut command = command(id, start, home)?;
@@ -48,10 +48,7 @@ pub fn spawn_apart(mut command: Command) -> io::Result<Child> {
 }
 
 pub fn shared_environment() -> impl Iterator<Item = (OsString, OsString)> {
-    env::vars_os().filter(|(name, _)| {
-        let name = name.to_string_lossy();
-        !PRIVATE_VARIABLES.iter().any(|private| name.starts_with(private))
-    })
+    env::vars_os().filter(|(name, _)| !is_private_variable(&name.to_string_lossy()))
 }
 
 fn command(id: Uuid, start: &JobStart, home: &Path) -> Result<Command> {

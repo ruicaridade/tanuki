@@ -3,30 +3,27 @@ set -euo pipefail
 
 release=""
 
-k3s_version=v1.37.4+k3s1
-k3s_script_checksum=ed01f89fd977bf20ac1516bbebf8370bf3ddbaa55dac8aba610956a4c78cc00b
-k3s_image=rancher/k3s:v1.37.4-k3s1@sha256:df13d70f3ae9f8b4fc60516ef6c78d6f7da7367e41016611ed9a7f2e9b804f9a
-k3d_version=v5.9.0
 helm_version=v3.22.2
 kubectl_version=v1.37.4
 
-node_address=10.255.255.1
-k3s_config=/etc/rancher/k3s/config.yaml.d/tanuki.yaml
-k3s_unit=/etc/systemd/system/k3s.service.d/tanuki.conf
-guide=https://github.com/ruicaridade/tanuki/blob/main/charts/tanuki/README.md
-download=https://github.com/ruicaridade/tanuki/releases/latest/download/install
+repository=https://github.com/ruicaridade/tanuki
+chart_guide=$repository/blob/main/charts/tanuki/README.md
+compose_guide=$repository/blob/main/compose/README.md
+download=$repository/releases/latest/download/install
 
 mode=server
 context=""
-cluster=tanuki-local
+name=tanuki
+folder=""
+behind_proxy=false
 port=""
-sign_in_port=""
+listen=""
+browser=""
 email=${TANUKI_EMAIL:-}
 address=${TANUKI_ADDRESS:-}
 version=${TANUKI_VERSION:-$release}
 registry=${TANUKI_REGISTRY:-}
 chart=""
-registries=""
 acme_server=""
 restore=""
 timeout=15m
@@ -37,8 +34,8 @@ extra_values=()
 state=${TANUKI_STATE:-$HOME/.tanuki}
 tools=$state/bin
 work=""
+home=""
 kubeconfig=""
-asked=false
 installed=false
 upgrading=false
 backup=""
@@ -47,9 +44,10 @@ usage() {
   cat << 'END'
 Installs or upgrades Tanuki.
 
-  ./install                    On a Linux server. Sets up k3s if the machine has no cluster
-  ./install --local            On a laptop, in a k3d cluster. Needs Docker
-  ./install --context <name>   In a cluster that your kubeconfig names
+  ./install                    On a Linux server, with Docker
+  ./install --local            On a laptop, with Docker, for you alone
+  ./install --context <name>   In a Kubernetes cluster that your kubeconfig names
+  ./install --computers        Only the computers of bots, for a Tanuki on another machine. With Docker
   ./install --restore <folder> Goes back to a backup that an upgrade made
 
 What it asks for:
@@ -59,17 +57,24 @@ What it asks for:
 
 What it installs:
   --version <version>    A release of Tanuki, or TANUKI_VERSION
-  --registry <registry>  Where the chart and the images are, or TANUKI_REGISTRY
-  --chart <chart>        Another chart: a folder, an archive or an oci:// address
-  --values <file>        More values for the chart. Can be repeated
-  --registries <file>    A registries.yaml for a new k3s or k3d cluster
+  --registry <registry>  Where the images and the chart are, or TANUKI_REGISTRY
+
+With Docker:
+  --behind-proxy         Your own proxy has the certificate and passes requests to a local port
+  --port <port>          The local port, 7434 by default
+  --listen <address>     With --computers, the only address of this machine to answer on, such as a VPN's
+  --browser <on|off>     Whether bots can use a browser, which needs more disk and memory. Off by default
+  --folder <folder>      Your settings, skills, MCP servers and plugins, ~/tanuki by default
+  --name <name>          The name of the installation, tanuki by default
   --acme-server <url>    Another certificate authority than Let's Encrypt
 
-Other options:
-  --name <name>          The k3d cluster's name, tanuki-local by default
-  --port <port>          The local port, 7434 by default
-  --sign-in-port <port>  The local port for signing in, 5556 by default
+With --context:
+  --chart <chart>        Another chart: a folder, an archive or an oci:// address
+  --folder <folder>      Take skills and mcp.json from this folder
+  --values <file>        More values for the chart. Can be repeated
   --timeout <duration>   How long to wait for Tanuki to start, 15m by default
+
+Other options:
   --no-backup            Upgrade without a backup of the database
 
 Run it again to upgrade. It keeps your settings, secrets and disks.
@@ -87,14 +92,6 @@ say() {
 
 step() {
   printf '\n==> %s\n' "$*"
-}
-
-as_root() {
-  if [ "$(id -u)" = 0 ]; then
-    "$@"
-  else
-    sudo "$@"
-  fi
 }
 
 kube() {
@@ -136,8 +133,8 @@ again() {
   esac
 
   case $mode in
-    local) printf ' --local --name %s' "$cluster" ;;
     context) printf ' --context %s' "$context" ;;
+    *) [ "$name" = tanuki ] || printf ' --name %s' "$name" ;;
   esac
 }
 
@@ -145,13 +142,15 @@ read_arguments() {
   while [ $# -gt 0 ]; do
     case $1 in
       --local) mode=local ;;
+      --computers) mode=computers ;;
+      --behind-proxy) behind_proxy=true ;;
       --yes) confirmed=1 ;;
       --no-backup) backs_up=false ;;
       --help | -h)
         usage
         exit 0
         ;;
-      --context | --email | --address | --version | --registry | --chart | --values | --registries | --acme-server | --name | --port | --sign-in-port | --timeout | --restore)
+      --context | --email | --address | --version | --registry | --chart | --values | --acme-server | --name | --folder | --browser | --port | --listen | --timeout | --restore)
         [ $# -gt 1 ] && [ -n "$2" ] || fail "$1 needs a value."
         read_option "$1" "$2"
         shift
@@ -174,23 +173,19 @@ read_option() {
     --registry) registry=${2%/} ;;
     --chart) chart=$2 ;;
     --values) extra_values+=("$(readable "$2")") ;;
-    --registries) registries=$(readable "$2") ;;
     --acme-server) acme_server=$2 ;;
-    --name) cluster=$2 ;;
+    --name) name=$2 ;;
+    --folder) folder=$2 ;;
+    --browser) browser=$2 ;;
     --port) port=$2 ;;
-    --sign-in-port) sign_in_port=$2 ;;
+    --listen) listen=$2 ;;
     --timeout) timeout=$2 ;;
     --restore) restore=$2 ;;
   esac
 }
 
-readable() {
-  [ -f "$1" ] && [ -r "$1" ] || fail "I can't read $1."
-  printf '%s' "$1"
-}
-
 check_arguments() {
-  local name='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
+  local part='[a-z0-9]([a-z0-9-]*[a-z0-9])?'
 
   version=${version#v}
   address=${address#https://}
@@ -202,7 +197,8 @@ check_arguments() {
 
   if [ -n "$address" ]; then
     [ "$mode" != local ] || fail "--address is for a server. A local installation answers on localhost."
-    [[ $address =~ ^$name(\.$name)+$ && ! $address =~ ^[0-9.]+$ ]] \
+    [ "$mode" != computers ] || part='[a-z0-9-]+'
+    [[ $address =~ ^$part(\.$part)+$ && ( $mode = computers || ! $address =~ ^[0-9.]+$ ) ]] \
       || fail "$address isn't a hostname. Give one in lowercase without a path, such as bots.example.com."
   fi
 
@@ -218,18 +214,32 @@ check_arguments() {
     [[ $acme_server =~ ^https://[A-Za-z0-9.:/_-]+$ ]] || fail "--acme-server needs an https:// address."
   fi
 
-  [[ $cluster =~ ^$name$ ]] || fail "$cluster isn't a name for a k3d cluster."
-  [[ $port$sign_in_port =~ ^[0-9]*$ ]] || fail "A port is a number."
+  if [ "$mode" = context ]; then
+    [ "$behind_proxy$port$browser$acme_server" = false ] || fail "With --context, give settings as values of the chart: $chart_guide"
+  else
+    [ -z "$chart" ] && [ "${#extra_values[@]}" = 0 ] || fail "--chart and --values need --context."
+  fi
+
+  case $browser in
+    "" | on | off) ;;
+    *) fail "--browser is on or off." ;;
+  esac
+  [[ $name =~ ^$part$ && $name != bin && $name != backups ]] || fail "$name isn't a name for an installation."
+  if [ -n "$listen" ]; then
+    [ "$mode" = computers ] || fail "--listen is for --computers."
+    [[ $listen =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ || $listen =~ ^\[[0-9a-f:]+\]$ ]] \
+      || fail "$listen isn't an address of this machine. Give one such as 10.0.0.2 or [fd00::2]."
+  fi
+  [[ $port =~ ^[0-9]*$ ]] || fail "A port is a number."
+}
+
+readable() {
+  [ -f "$1" ] && [ -r "$1" ] || fail "I can't read $1."
+  printf '%s' "$1"
 }
 
 checksum_of() {
   case $1 in
-    k3s-linux-amd64) echo ad6b0a993104a25431e33689048daa021c446e0dbe084da22ab3efe4cea65107 ;;
-    k3s-linux-arm64) echo 01b36617b995c4f796072a711c52eb82631cb7340e0de07884b80ff6125118f0 ;;
-    k3d-linux-amd64) echo 06d8f25bc3a971c4eb29e0ff08429b180402db0f4dec838c9eac427e296800a0 ;;
-    k3d-linux-arm64) echo 03cde5cf23e6e8e67de5a039ecf26e5b85aca82fba3e5d13dadf904cd218a250 ;;
-    k3d-darwin-amd64) echo b4aabc37534f95b9c764e7823f2df923f50d57600837aa60a06266cce47db732 ;;
-    k3d-darwin-arm64) echo fe106541d5d0a3f18debcd4d432a16f8c0ce3e6ddc06f8fbb6f696a122313e00 ;;
     helm-linux-amd64) echo ceb5ab7ba9f8e973a79c23fe68b5932dbf4f943cb2de0679aaf54e68794a9ffd ;;
     helm-linux-arm64) echo 1206981b10ab2ec836a94c9b9041712baf465d58bf89841d57366d4e04c80e7d ;;
     helm-darwin-amd64) echo 207f2af3587941c4556e78ed8ef00ec6cefd0c4bb9e467aed7e468c2038b7896 ;;
@@ -242,14 +252,9 @@ checksum_of() {
 }
 
 address_of() {
-  local system=$1 machine=$2 suffix=""
+  local system=$1 machine=$2
 
   case $3 in
-    k3s)
-      [ "$machine" = amd64 ] || suffix=-$machine
-      echo "https://github.com/k3s-io/k3s/releases/download/${k3s_version/+/%2B}/k3s$suffix"
-      ;;
-    k3d) echo "https://github.com/k3d-io/k3d/releases/download/$k3d_version/k3d-$system-$machine" ;;
     helm) echo "https://get.helm.sh/helm-$helm_version-$system-$machine.tar.gz" ;;
     kubectl) echo "https://dl.k8s.io/release/$kubectl_version/bin/$system/$machine/kubectl" ;;
   esac
@@ -308,344 +313,6 @@ fetch_tool() {
   echo "$checksum" > "$tools/$tool.checksum"
 }
 
-is_private() {
-  case $1 in
-    10.* | 127.* | 169.254.* | 192.168.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[01].*) return 0 ;;
-    100.6[4-9].* | 100.[7-9][0-9].* | 100.1[01][0-9].* | 100.12[0-7].*) return 0 ;;
-    ::* | fc* | fd* | fe* | FC* | FD* | FE*) return 0 ;;
-    *) return 1 ;;
-  esac
-}
-
-own_addresses() {
-  command -v ip > /dev/null || return 0
-
-  {
-    ip -o address show scope global | grep -v ' temporary ' | awk '{ print $4 }' | cut -d / -f 1
-    ip -6 route show 2> /dev/null | awk '$1 ~ /^[23].*\// { print $1 }' || true
-  } | while read -r found; do
-    is_private "$found" || echo "$found"
-  done | sort -u
-}
-
-addresses_of() {
-  getent ahosts "$1" < /dev/null | awk '{ print $1 }' | sort -u
-}
-
-all_addresses() {
-  {
-    if [ "$mode" = server ]; then
-      own_addresses
-      addresses_of "${address:-$(public_url | sed 's|^https://||')}" || true
-    else
-      own_addresses | grep -v : || true
-    fi
-  } | while read -r found; do
-    is_private "$found" || echo "$found"
-  done | sort -u
-}
-
-node_values() {
-  local found
-
-  found=$({
-    all_addresses
-    awk '/^nodeAddresses:/ { listed = 1; next } /^- / && listed { print $2; next } { listed = 0 }' "$work/values.yaml" | tr -d "\"'"
-  } | sort -u | sed 's/.*/"&"/' | paste -s -d , -)
-  [ -z "$found" ] || echo "nodeAddresses: [$found]"
-}
-
-listens_on() {
-  local wanted
-  wanted=$(printf ':%04X' "$1")
-  cat /proc/net/tcp /proc/net/tcp6 2> /dev/null | awk -v port="$wanted" '$4 == "0A" && $2 ~ port "$" { found = 1 } END { exit !found }'
-}
-
-answers_on() {
-  (exec 3<> "/dev/tcp/127.0.0.1/$1") 2> /dev/null
-}
-
-other_cluster() {
-  [ ! -e "$k3s_config" ] || return 0
-
-  if command -v k3s > /dev/null || [ -e /usr/local/bin/k3s ] || [ -e /etc/systemd/system/k3s.service ] || [ -e /etc/systemd/system/k3s-agent.service ] \
-    || [ -e /etc/rancher/k3s/k3s.yaml ] || [ -e /var/lib/rancher/k3s ]; then
-    echo k3s
-  elif [ -e /etc/rancher/rke2 ] || [ -e /var/lib/rancher/rke2 ]; then
-    echo RKE2
-  elif [ -e /var/snap/microk8s ]; then
-    echo MicroK8s
-  elif [ -e /var/lib/k0s ]; then
-    echo k0s
-  elif [ -e /etc/kubernetes/kubelet.conf ] || [ -e /var/lib/kubelet/config.yaml ]; then
-    echo Kubernetes
-  fi
-}
-
-check_server() {
-  local found busy="" taken memory free
-
-  [ "$(uname -s)" = Linux ] || fail "A server needs Linux. To try Tanuki on this machine, run it with --local."
-  platform > /dev/null
-
-  found=$(other_cluster)
-  [ -z "$found" ] || fail "This machine already has $found, and I leave it alone.
-To install Tanuki into it, name its context from your kubeconfig: --context <name>
-Or use Helm: $guide#install"
-
-  [ ! -e "$k3s_config" ] || return 0
-
-  [ -d /run/systemd/system ] || fail "k3s needs systemd here. Use a cluster of your own instead: $guide#install"
-  for found in awk curl getent ip sed tar; do
-    command -v "$found" > /dev/null || fail "Install $found first."
-  done
-  [ "$(id -u)" = 0 ] || command -v sudo > /dev/null || fail "Run this as root, or install sudo."
-
-  for taken in 80 443 6443 6444 10250; do
-    ! listens_on "$taken" || busy="$busy $taken"
-  done
-  [ -z "$busy" ] || fail "Something already uses these ports:$busy. Tanuki needs 80 and 443, and k3s the others.
-See what it is with: sudo ss --listening --tcp --numeric --processes"
-
-  found=$(ip -4 route show | awk '$1 ~ /^10\.(42|43)\./ { print $1; exit }')
-  [ -z "$found" ] || fail "This machine is on the network $found, which k3s uses for its pods and services."
-
-  if command -v getenforce > /dev/null && [ "$(getenforce)" = Enforcing ] && ! rpm --query --quiet k3s-selinux; then
-    fail "SELinux is on. Install the package k3s-selinux first: https://docs.k3s.io/advanced#selinux-support"
-  fi
-
-  memory=$(awk '/^MemTotal/ { print int($2 / 1024) }' /proc/meminfo)
-  free=$(df -Pk /var | awk 'NR == 2 { print int($4 / 1048576) }')
-  [ "$memory" -ge 3500 ] || say "warning: this machine has $memory MB of memory. Tanuki needs 4 GB."
-  [ "$free" -ge 25 ] || say "warning: /var has $free GB free. Tanuki needs about 25 GB."
-
-  if grep -qs '^ENABLED=yes' /etc/ufw/ufw.conf || systemctl is-active --quiet firewalld; then
-    say "warning: this machine's firewall is on. Open ports 80 and 443, and let pods through: https://docs.k3s.io/installation/requirements#networking"
-  fi
-}
-
-ask_server() {
-  local resolved
-
-  asked=true
-  if [ -z "$email" ]; then
-    ask "The administrator's email address:" --email
-    email=$answer
-  fi
-  if [ -z "$address" ]; then
-    ask "The public address, such as bots.example.com:" --address
-    address=$answer
-  fi
-  [ -n "$email" ] && [ -n "$address" ] || fail "I need an email address and a public address."
-  check_arguments
-
-  resolved=$(addresses_of "$address" || true)
-  [ -n "$resolved" ] || fail "$address doesn't exist yet. Point it at this server first with a DNS record of type A.
-This server's own addresses: $(own_addresses | grep -v / | paste -s -d ' ' -)"
-
-  if ! grep -qxF "$resolved" <<< "$(own_addresses)"; then
-    say "warning: $address points to $(paste -s -d ' ' - <<< "$resolved"), which this machine doesn't know as its own."
-    say "That is fine if your provider translates addresses. Otherwise correct the DNS record first."
-  fi
-  if grep -q : <<< "$resolved"; then
-    say "warning: $address also has an IPv6 address, and Tanuki answers on IPv4 only. Remove its DNS record of type AAAA."
-  fi
-}
-
-plan_server() {
-  say
-  say "This will change this machine:"
-  say "  - Install k3s $k3s_version, a small Kubernetes, as a system service. This needs root."
-  say "  - Write $k3s_config and $k3s_unit"
-  if [ -n "$registries" ]; then
-    say "  - Copy $registries to /etc/rancher/k3s/registries.yaml"
-  fi
-  say "  - Publish ports 80 and 443. The Kubernetes API stays on $node_address, inside this machine."
-  say "  - Get a certificate for $address from ${acme_server:-"Let's Encrypt, whose terms you accept"}"
-  say "  - Install Tanuki${version:+ $version} for $email"
-  say "  - Keep tools and backups in $state"
-  say "Your own kubeconfig and other clusters stay as they are."
-  say "To remove it later: $guide#remove"
-}
-
-install_k3s() {
-  local interface token
-
-  step "Installing k3s"
-  interface=$(ip -4 route show default | awk '{ for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit } }')
-  [ -n "$interface" ] || fail "This machine has no default route."
-
-  fetch_tool k3s
-  token=${k3s_version/+/%2B}
-  fetch "https://raw.githubusercontent.com/k3s-io/k3s/$token/install.sh" "$k3s_script_checksum" "$work/k3s-install.sh"
-
-  cat > "$work/config.yaml" << END
-node-ip: $node_address
-bind-address: $node_address
-flannel-backend: host-gw
-flannel-iface: $interface
-disable: [metrics-server, servicelb]
-secrets-encryption: true
-kubelet-arg: [address=$node_address]
-END
-  cat > "$work/unit.conf" << END
-[Service]
-ExecStartPre=/bin/sh -c 'exec ip address replace $node_address/32 dev lo'
-END
-
-  as_root install -D -m 644 "$work/config.yaml" "$k3s_config"
-  as_root install -D -m 644 "$work/unit.conf" "$k3s_unit"
-  if [ -n "$registries" ]; then
-    as_root install -m 600 "$registries" /etc/rancher/k3s/registries.yaml
-  fi
-  as_root install -m 755 "$tools/k3s" /usr/local/bin/k3s
-  as_root env INSTALL_K3S_SKIP_DOWNLOAD=true INSTALL_K3S_SYMLINK=skip sh "$work/k3s-install.sh" < /dev/null > "$work/k3s.log" 2>&1 \
-    || fail "k3s didn't start. See: sudo journalctl --unit k3s
-$(tail -n 5 "$work/k3s.log")"
-}
-
-configure_traefik() {
-  local waited=0 authority=""
-
-  ! kube get helmchartconfig traefik --namespace kube-system > /dev/null 2>&1 || return 0
-  if [ -n "$acme_server" ]; then
-    authority="caServer: $acme_server"
-  fi
-
-  cat > "$work/traefik.yaml" << END
-apiVersion: helm.cattle.io/v1
-kind: HelmChartConfig
-metadata:
-  name: traefik
-  namespace: kube-system
-spec:
-  valuesContent: |
-    persistence:
-      enabled: true
-    updateStrategy:
-      type: Recreate
-      rollingUpdate: null
-    certificatesResolvers:
-      public:
-        acme:
-          storage: /data/acme.json
-          tlsChallenge: true
-          $authority
-    ports:
-      web:
-        hostPort: 80
-        http:
-          redirections:
-            entryPoint:
-              to: websecure
-              scheme: https
-              permanent: true
-      websecure:
-        hostPort: 443
-    service:
-      spec:
-        type: ClusterIP
-END
-
-  until kube apply --namespace kube-system --filename "$work/traefik.yaml" > /dev/null 2> "$work/traefik.log"; do
-    waited=$((waited + 1))
-    [ "$waited" -lt 60 ] || fail "k3s didn't accept the settings for certificates: $(cat "$work/traefik.log")"
-    sleep 2
-  done
-}
-
-prepare_server() {
-  check_server
-
-  if [ ! -e "$k3s_config" ]; then
-    [ -z "$restore" ] || fail "Tanuki isn't installed on this machine."
-    ask_server
-    plan_server
-    confirm
-  fi
-
-  prepare_tools
-  if [ "$(id -u)" != 0 ]; then
-    say "Root is needed for k3s."
-    sudo -v
-  fi
-  if ! systemctl is-active --quiet k3s; then
-    install_k3s
-  fi
-
-  kubeconfig=$work/kubeconfig
-  as_root cat /etc/rancher/k3s/k3s.yaml > "$kubeconfig"
-  if [ "$asked" = false ] && ! is_installed; then
-    [ -z "$restore" ] || fail "Tanuki isn't installed on this machine."
-    ask_server
-  fi
-  configure_traefik
-}
-
-prepare_local() {
-  local running
-
-  command -v docker > /dev/null || fail "Install Docker first: https://docs.docker.com/get-started/get-docker/"
-  docker info > /dev/null 2>&1 || fail "Docker isn't running, or you may not use it."
-  prepare_tools
-  fetch_tool k3d
-
-  if running=$(docker inspect "k3d-$cluster-server-0" --format '{{.State.Running}} {{index .Config.Labels "tanuki.installer"}}' 2> /dev/null); then
-    [ "${running#* }" = true ] \
-      || fail "A k3d cluster named $cluster exists, and this didn't make it. Choose another name with --name."
-    [ -z "$port$sign_in_port" ] || fail "The cluster $cluster exists, and its ports can't change. Remove --port and --sign-in-port."
-    if [ "${running%% *}" != true ]; then
-      "$tools/k3d" cluster start "$cluster" > /dev/null 2>&1 || fail "The cluster $cluster doesn't start."
-    fi
-  else
-    [ -z "$restore" ] || fail "There is no cluster named $cluster."
-    ! "$tools/k3d" cluster get "$cluster" > /dev/null 2>&1 \
-      || fail "A k3d cluster named $cluster exists, and this didn't make it. Choose another name with --name."
-    create_local
-  fi
-
-  kubeconfig=$state/$cluster.kubeconfig
-  "$tools/k3d" kubeconfig get "$cluster" > "$kubeconfig" || fail "I can't reach the cluster $cluster."
-}
-
-create_local() {
-  local options=()
-
-  port=${port:-7434}
-  sign_in_port=${sign_in_port:-5556}
-  email=${email:-admin@example.com}
-  [ "$port" != "$sign_in_port" ] || fail "--port and --sign-in-port must differ."
-  ! answers_on "$port" || fail "Something already uses port $port. Choose another with --port."
-  ! answers_on "$sign_in_port" || fail "Something already uses port $sign_in_port. Choose another with --sign-in-port."
-
-  say
-  say "This will create a k3d cluster named $cluster in Docker and install Tanuki${version:+ $version} in it."
-  say "It listens on ports $port and $sign_in_port of this machine only. Tools and backups go to $state."
-  say "Your own kubeconfig and other clusters stay as they are."
-  confirm
-
-  if [ -n "$registries" ]; then
-    options=(--registry-config "$registries")
-  fi
-
-  step "Creating the cluster"
-  "$tools/k3d" cluster create "$cluster" \
-    --image "$k3s_image" \
-    --api-port 127.0.0.1:random \
-    --port "127.0.0.1:$port:7434@loadbalancer" \
-    --port "127.0.0.1:$sign_in_port:$sign_in_port@loadbalancer" \
-    --k3s-arg "--disable=traefik@server:0" \
-    --k3s-arg "--disable=metrics-server@server:0" \
-    --k3s-arg "--secrets-encryption@server:0" \
-    --k3s-arg "--kubelet-arg=image-gc-high-threshold=100@server:0" \
-    --runtime-label "tanuki.installer=true@server:0" \
-    --kubeconfig-update-default=false \
-    --kubeconfig-switch-context=false \
-    ${options[@]+"${options[@]}"} \
-    --wait > "$work/k3d.log" 2>&1 < /dev/null || fail "k3d couldn't create the cluster:
-$(tail -n 5 "$work/k3d.log")"
-}
-
 prepare_context() {
   prepare_tools
   kubeconfig=$work/kubeconfig
@@ -690,22 +357,6 @@ is_installed() {
 
 release_detail() {
   run_helm get metadata tanuki --output yaml | sed -n "s/^$1: *//p" | tr -d '"'
-}
-
-awake_limit() {
-  local memory limit
-
-  if [ "$mode" = local ]; then
-    memory=$(docker info --format '{{.MemTotal}}')
-    memory=$((memory / 1073741824))
-  else
-    memory=$(awk '/^MemTotal/ { print int($2 / 1048576 + 0.5) }' /proc/meminfo)
-  fi
-
-  limit=$(((memory - 2) / 2))
-  [ "$limit" -ge 1 ] || limit=1
-  [ "$limit" -le 8 ] || limit=8
-  echo "$limit"
 }
 
 write_defaults() {
@@ -755,55 +406,6 @@ workers:
       - name: TANUKI_CODEX_HOME
         value: /data
 END
-
-  case $mode in
-    server)
-      cat << END
-
-computers:
-  awakeLimit: $(awake_limit)
-  startSeconds: 600
-
-clientAddressHeader: x-forwarded-for
-
-ingress:
-  enabled: true
-  className: traefik
-  annotations:
-    traefik.ingress.kubernetes.io/router.entrypoints: websecure
-    traefik.ingress.kubernetes.io/router.tls: "true"
-    traefik.ingress.kubernetes.io/router.tls.certresolver: public
-  publicPaths:
-    - path: /plugins/dashboard
-      pathType: Prefix
-    - path: /plugins/oidc/browser
-      pathType: Exact
-
-networkPolicy:
-  enabled: true
-  from:
-    - namespaceSelector:
-        matchLabels:
-          kubernetes.io/metadata.name: kube-system
-      podSelector:
-        matchLabels:
-          app.kubernetes.io/name: traefik
-END
-      ;;
-    local)
-      cat << END
-
-publicUrl: http://localhost:$port
-
-computers:
-  awakeLimit: $(awake_limit)
-  startSeconds: 600
-
-service:
-  type: LoadBalancer
-END
-      ;;
-  esac
 }
 
 write_overrides() {
@@ -815,20 +417,21 @@ write_overrides() {
   if [ -n "$address" ]; then
     echo "publicUrl: https://$address"
   fi
-  if [ "$mode" != context ]; then
-    node_values
-  fi
-  if [ -n "$sign_in_port" ]; then
-    printf 'signIn:\n  port: %s\n' "$sign_in_port"
-  fi
 
   if [ -n "$chart" ]; then
     tag=$version
   fi
-  write_image image tanuki "$tag"
-  write_image workerImage tanuki-worker ""
+  if ! has_own_build "$(image_in_use)"; then
+    write_image image tanuki "$tag"
+    write_image workerImage tanuki-worker ""
+  fi
+  if [ -n "$folder" ]; then
+    printf '%s\n' "folder:" "  mcpServers: []"
+  fi
   echo "computers:"
   write_image image tanuki-computer "" | sed 's/^/  /'
+  echo "  adapter:"
+  write_image image tanuki-kubernetes "" | sed 's/^/    /'
 }
 
 write_image() {
@@ -887,6 +490,9 @@ collect_values() {
 
   if [ "$installed" = true ]; then
     run_helm get values tanuki --output yaml > "$work/values.yaml"
+    if [ -n "$folder" ]; then
+      forget_skills
+    fi
   else
     write_defaults > "$work/values.yaml"
   fi
@@ -896,6 +502,49 @@ collect_values() {
   for file in ${extra_values[@]+"${extra_values[@]}"}; do
     values+=(--values "$file")
   done
+  if [ -n "$folder" ]; then
+    collect_folder
+  fi
+}
+
+forget_skills() {
+  awk '
+    /^[^ ]/ { in_folder = ($0 == "folder:"); in_skills = 0 }
+    in_folder && /^  [^ ]/ { in_skills = ($1 == "skills:") }
+    !in_skills
+  ' "$work/values.yaml" > "$work/kept.yaml"
+  mv "$work/kept.yaml" "$work/values.yaml"
+}
+
+collect_folder() {
+  local file name
+
+  [ -d "$folder" ] || fail "There is no folder $folder."
+  if [ -e "$folder/mcp.json" ]; then
+    values+=(--set-json "folder.mcpServers=$(cat "$(readable "$folder/mcp.json")")")
+  fi
+  while read -r file; do
+    name=$(printf '%s' "${file#"$folder/skills/"}" | sed 's/[].,=[\\]/\\&/g')
+    [[ $name == */* ]] || fail "$file: each skill is a folder with a SKILL.md."
+    values+=(--set-file "folder.skills.${name%%/*}.${name#*/}=$file")
+  done < <(find -L "$folder/skills" -type f ! -name '.*' 2> /dev/null | LC_ALL=C sort)
+}
+
+image_in_use() {
+  kube get deployment tanuki --output 'jsonpath={.spec.template.spec.containers[?(@.name=="tanuki")].image}' 2> /dev/null || true
+}
+
+has_own_build() {
+  [[ $1 =~ :[0-9.]+-[a-f0-9]{12}(@|$) ]]
+}
+
+check_own_build() {
+  local image
+
+  image=$(sed -n 's/^ *image: "\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$work/manifest.yaml" | grep -E ':[0-9.]+-[a-f0-9]{12}(@|$)' | grep -v ":$chart_version-" | head -n 1 || true)
+  [ -z "$image" ] || fail "$image has plugins of your own and wasn't built for Tanuki $chart_version. I changed nothing.
+Build your images for $chart_version and name them in a file that you give with --values:
+  $repository/blob/main/examples/folder/README.md#upgrade"
 }
 
 render() {
@@ -907,36 +556,6 @@ render() {
   run_helm template tanuki "$chart_file" "${values[@]}" ${options[@]+"${options[@]}"} --dry-run=server > "$work/manifest.yaml" 2> "$work/render.log" \
     || fail "The chart refused these settings:
 $(cat "$work/render.log")"
-}
-
-on_node() {
-  case $mode in
-    server) as_root /usr/local/bin/k3s "$@" ;;
-    local) docker exec "k3d-$cluster-server-0" "$@" ;;
-  esac
-}
-
-pull_images() {
-  local image images
-
-  [ "$mode" != context ] || return 0
-  ! grep -q 'imagePullSecrets:' "$work/manifest.yaml" || return 0
-
-  images=$({
-    sed -n 's/^ *image: *//p' "$work/manifest.yaml"
-    grep -A 1 'name: TANUKI_COMPUTERS_IMAGE$' "$work/manifest.yaml" | sed -n 's/^ *value: *//p'
-  } | tr -d '"' | sort -u)
-
-  step "Getting the images. The largest one takes a few minutes."
-  for image in $images; do
-    if on_node crictl inspecti --quiet "$image" < /dev/null > /dev/null 2>&1; then
-      continue
-    fi
-    say "$image"
-    on_node crictl pull "$image" < /dev/null > /dev/null 2> "$work/pull.log" || fail "I can't get $image.
-$(tail -n 1 "$work/pull.log")
-$(if [ "$upgrading" = true ]; then echo "Tanuki still runs as before."; fi)"
-  done
 }
 
 has_database() {
@@ -962,7 +581,7 @@ back_up() {
 
   in_database "exec pg_dump --username \"\$POSTGRES_USER\" --dbname \"\$POSTGRES_DB\" --format custom" < /dev/null > "$backup/database.dump" \
     || fail "The backup failed. Tanuki still runs as before."
-  in_database 'exec pg_restore --list' < "$backup/database.dump" > /dev/null \
+  in_database 'readable=true; pg_restore --list || readable=false; cat > /dev/null; $readable' < "$backup/database.dump" > /dev/null \
     || fail "The backup can't be read. Tanuki still runs as before."
 
   run_helm get values tanuki --output yaml > "$backup/values.yaml"
@@ -991,7 +610,7 @@ cluster_id() {
   kube get namespace tanuki --output 'jsonpath={.metadata.uid}'
 }
 
-explain_failure() {
+explain_chart_failure() {
   printf '\nerror: Tanuki didn'"'"'t start.\n' >&2
   tail -n 3 "$work/helm.log" >&2
   printf '\n' >&2
@@ -1045,13 +664,14 @@ is_current() {
 
 registry_in_use() {
   local image
-  image=$(kube get deployment tanuki --output 'jsonpath={.spec.template.spec.containers[?(@.name=="tanuki")].image}' 2> /dev/null || true)
-  if [[ $image =~ ^(.+)/tanuki[:@] ]]; then
+
+  image=$(image_in_use)
+  if ! has_own_build "$image" && [[ $image =~ ^(.+)/tanuki[:@] ]]; then
     echo "${BASH_REMATCH[1]}"
   fi
 }
 
-deploy() {
+deploy_chart() {
   check_release
   registry=${registry:-$(registry_in_use)}
   find_chart
@@ -1062,13 +682,13 @@ deploy() {
 
   collect_values
   render
+  check_own_build
 
   if is_current; then
     step "Tanuki is already up to date"
     return 0
   fi
 
-  pull_images
   if [ "$upgrading" = true ]; then
     back_up
     step "Upgrading Tanuki. It is offline for a moment, and first finishes what its bots are doing."
@@ -1077,96 +697,15 @@ deploy() {
   fi
 
   run_helm upgrade --install tanuki "$chart_file" "${values[@]}" --create-namespace \
-    --history-max 20 --wait --timeout "$timeout" > "$work/helm.log" 2>&1 < /dev/null || explain_failure
+    --history-max 20 --wait --timeout "$timeout" > "$work/helm.log" 2>&1 < /dev/null || explain_chart_failure
 }
 
 public_url() {
   kube get deployment tanuki --output 'jsonpath={.spec.template.spec.containers[?(@.name=="tanuki")].env[?(@.name=="TANUKI_PUBLIC_URL")].value}'
 }
 
-wait_for_answer() {
-  local url=$1 waited=0
-
-  step "Waiting for $url"
-  until curl --fail --silent --show-error --max-time 10 --output /dev/null "$url/plugins/dashboard/" 2> "$work/answer.log" < /dev/null \
-    && { ! signs_in || curl --fail --silent --show-error --max-time 10 --output /dev/null "$(issuer)/.well-known/openid-configuration" 2> "$work/answer.log" < /dev/null; }; do
-    waited=$((waited + 1))
-    [ "$waited" -lt 60 ] || explain_silence "$url"
-    sleep 5
-  done
-}
-
 signs_in() {
   kube get secret tanuki-sign-in > /dev/null 2>&1
-}
-
-issuer() {
-  kube get deployment tanuki --output 'jsonpath={.spec.template.spec.containers[?(@.name=="tanuki")].env[?(@.name=="TANUKI_SIGN_IN_ISSUER")].value}'
-}
-
-explain_silence() {
-  printf '\nerror: Tanuki runs, but %s doesn'"'"'t answer: %s\n' "$1" "$(tail -n 1 "$work/answer.log")" >&2
-
-  if [ "$mode" = server ]; then
-    kube logs deployment/traefik --namespace kube-system --tail 200 2> /dev/null | grep -i acme | tail -n 2 >&2 || true
-    cat >&2 << 'END'
-
-Check that the name points to this server, and that your provider's firewall lets ports 80 and 443
-through. Then run the installer again.
-END
-  fi
-  exit 1
-}
-
-show_password() {
-  local command
-
-  case $mode in
-    server) command="sudo /usr/local/bin/k3s kubectl" ;;
-    local) command="$tools/kubectl --kubeconfig $kubeconfig" ;;
-    context) command="kubectl --context $context" ;;
-  esac
-  command="$command get secret tanuki-sign-in --namespace tanuki --output go-template='{{.data.passwords | base64decode}}'"
-
-  if [ "$upgrading" = false ] && [ -t 1 ]; then
-    say "Sign in with this email address and password. It is shown only now:"
-    say
-    kube get secret tanuki-sign-in --output 'go-template={{.data.passwords | base64decode}}' | sed 's/^/  /'
-    say
-    say "To read it again: $command"
-  else
-    say "Read the email address and password to sign in with:"
-    say "  $command"
-  fi
-}
-
-finish() {
-  local url
-
-  url=$(public_url)
-  if [ "$mode" != context ]; then
-    wait_for_answer "$url"
-  fi
-
-  step "Tanuki runs"
-  say "Open $url/plugins/dashboard/"
-  if signs_in; then
-    show_password
-  fi
-  [ "$upgrading" = false ] || return 0
-
-  say
-  say "Next:"
-  if [ "$mode" = context ]; then
-    say "  0. Publish Tanuki through your ingress controller: $guide#ingress"
-  fi
-  say "  1. Connect a model. Open Bots, choose Geppetto and sign in to Claude or ChatGPT on its profile."
-  say "  2. Open Chat, write to Geppetto and describe the bot you want."
-  say
-  if [ "$mode" != context ]; then
-    say "Bots run commands in containers that share this machine's kernel: $guide#isolation"
-  fi
-  say "Run this again to upgrade."
 }
 
 restore_commands() {
@@ -1182,7 +721,7 @@ psql --dbname postgres --quiet --single-transaction --set ON_ERROR_STOP=1 \
 END
 }
 
-restore_backup() {
+restore_chart() {
   local cluster_uid revision saved_version waited=0
 
   restore=${restore%/}
@@ -1194,9 +733,9 @@ restore_backup() {
 
   is_installed || fail "Tanuki isn't installed here."
   has_database || fail "Tanuki uses a database of your own. Restore it with your own tools."
-  [ "$cluster_uid" = "$(cluster_id)" ] || fail "This backup is from another installation: $guide#back-up-and-restore"
+  [ "$cluster_uid" = "$(cluster_id)" ] || fail "This backup is from another installation: $chart_guide#back-up-and-restore"
   run_helm get values tanuki --revision "$revision" > /dev/null 2>&1 \
-    || fail "The cluster no longer knows revision $revision: $guide#back-up-and-restore"
+    || fail "The cluster no longer knows revision $revision: $chart_guide#back-up-and-restore"
 
   say
   say "This will go back to Tanuki $saved_version with the database saved in $restore."
@@ -1222,32 +761,530 @@ $(tail -n 3 "$work/restore.log")"
   run_helm rollback tanuki "$revision" --wait --timeout "$timeout" > "$work/helm.log" 2>&1 < /dev/null || {
     backup=""
     upgrading=true
-    explain_failure
+    explain_chart_failure
   }
   say "The database as it was before is kept as tanuki_replaced until the next restore."
   upgrading=true
 }
 
+finish_chart() {
+  local command
+
+  step "Tanuki runs"
+  say "Its address is $(public_url)/plugins/dashboard/"
+  if signs_in; then
+    command="kubectl --context $context get secret tanuki-sign-in --namespace tanuki --output go-template='{{.data.passwords | base64decode}}'"
+
+    if [ "$upgrading" = false ] && [ -t 1 ]; then
+      say "Sign in with this email address and password. It is shown only now:"
+      say
+      kube get secret tanuki-sign-in --output 'go-template={{.data.passwords | base64decode}}' | sed 's/^/  /'
+      say
+      say "To read it again: $command"
+    else
+      say "Read the email address and password to sign in with:"
+      say "  $command"
+    fi
+  fi
+  [ "$upgrading" = false ] || return 0
+
+  say
+  say "Next:"
+  say "  0. Publish Tanuki through your ingress controller: $chart_guide#ingress"
+  explain_first_steps
+}
+
+explain_first_steps() {
+  say "  1. Connect a model. Open Bots, choose Geppetto and sign in to Claude or ChatGPT on its profile."
+  say "  2. Open Chat, write to Geppetto and describe the bot you want."
+  say
+  say "Run this again to upgrade."
+}
+
+look_for_earlier() {
+  if [ "$mode" = server ] && [ -e /etc/rancher/k3s/config.yaml.d/tanuki.yaml ]; then
+    fail "An earlier installer put Tanuki in k3s on this machine. It still works, and I changed nothing. You can:
+  - Keep it in k3s and upgrade it there, as root:
+      KUBECONFIG=/etc/rancher/k3s/k3s.yaml ./install --context default
+  - Move it to Docker, which needs much less memory: $compose_guide#move-from-k3s"
+  fi
+
+  if [ "$mode" = local ] && [ "$name" = tanuki ]; then
+    local cluster
+    cluster=$(docker ps --all --filter label=tanuki.installer=true --format '{{.Names}}' 2> /dev/null | head -n 1 || true)
+    cluster=${cluster%-server-0}
+    [ -z "$cluster" ] || fail "An earlier installer put Tanuki in the k3d cluster ${cluster#k3d-}. It still works, and I changed nothing. You can:
+  - Keep it there and upgrade it:
+      KUBECONFIG=$state/${cluster#k3d-}.kubeconfig ./install --context $cluster
+  - Move it to Docker, which needs much less memory: $compose_guide#move-from-k3s
+  - Install another one beside it: ./install --local --name another --port 7435"
+  fi
+}
+
+check_docker() {
+  local found
+
+  command -v docker > /dev/null || fail "Tanuki needs Docker, and this machine doesn't have it. I don't install it for you.
+Follow https://docs.docker.com/engine/install/ and run this again."
+  docker info > /dev/null 2>&1 || fail "Docker doesn't answer. Start it, or run this as a user who may use it, such as root."
+
+  found=$(docker version --format '{{.Server.Version}}')
+  [ "${found%%.*}" -ge 28 ] || fail "Tanuki needs Docker 28 or newer, and this is $found: https://docs.docker.com/engine/install/"
+  found=$(docker compose version --short 2> /dev/null || true)
+  found=${found#v}
+  is_at_least "${found:-0.0}" 2 30 || fail "Tanuki needs Docker Compose 2.30 or newer: https://docs.docker.com/compose/install/linux/"
+  [[ $(docker info --format '{{.SecurityOptions}}') != *rootless* ]] \
+    || fail "This Docker runs without root, which can't keep the computers of bots off your network. Use Docker with root."
+}
+
+is_at_least() {
+  local major=${1%%.*} minor=${1#*.}
+
+  minor=${minor%%.*}
+  [ "$major" -gt "$2" ] || { [ "$major" -eq "$2" ] && [ "$minor" -ge "$3" ]; }
+}
+
+warn_about_room() {
+  local memory free
+
+  memory=$(($(docker info --format '{{.MemTotal}}') / 1048576))
+  [ "$memory" -ge 1800 ] || say "warning: Docker has $memory MB of memory. Tanuki needs 2 GB."
+
+  if free=$(df -Pk "$(docker info --format '{{.DockerRootDir}}')" 2> /dev/null | awk 'NR == 2 { print int($4 / 1048576) }') && [ -n "$free" ]; then
+    [ "$free" -ge 8 ] || say "warning: Docker has $free GB of disk left. Tanuki needs about 8 GB."
+  fi
+}
+
+awake_limit() {
+  local limit
+
+  limit=$((($(docker info --format '{{.MemTotal}}') / 1073741824 - 1) / 2))
+  [ "$limit" -ge 1 ] || limit=1
+  [ "$limit" -le 8 ] || limit=8
+  echo "$limit"
+}
+
+answers_on() {
+  (exec 3<> "/dev/tcp/127.0.0.1/$1") 2> /dev/null
+}
+
+listens_on() {
+  local wanted
+  wanted=$(printf ':%04X' "$1")
+  cat /proc/net/tcp /proc/net/tcp6 2> /dev/null | awk -v port="$wanted" '$4 == "0A" && $2 ~ port "$" { found = 1 } END { exit !found }'
+}
+
+saved() {
+  [ -f "$home/.env" ] || return 0
+  sed -n "s/^$1=//p" "$home/.env" | tail -n 1
+}
+
+save() {
+  write_setting "$home/.env" "$1" "$2"
+}
+
+write_setting() {
+  local file=$1 rest
+
+  rest=$(grep -v "^$2=" "$file" 2> /dev/null || true)
+  printf '%s\n' "$rest" "$2=$3" | sed '/./,$!d' > "$work/setting"
+  cat "$work/setting" > "$file"
+}
+
+check_own_images() {
+  local variable image built
+
+  if [ -n "$(ls "$home/images" 2> /dev/null)" ] && [ ! -f "$home/images/$version" ]; then
+    fail "Your Tanuki has plugins of your own, and they aren't built for $version yet. I changed nothing.
+Build them first, while Tanuki keeps running, and then run this again:
+  $home/tanuki build $version
+To go on without them, delete $home/images."
+  fi
+
+  for variable in TANUKI_IMAGE TANUKI_WORKER_IMAGE; do
+    image=$(sed -n "s/^$variable=//p" "$folder/tanuki.env" 2> /dev/null | tail -n 1)
+    [ -n "$image" ] || continue
+    docker image inspect "$image" > /dev/null 2>&1 || docker pull --quiet "$image" > /dev/null < /dev/null || fail "I can't get $image."
+    built=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$image")
+    [ "$built" = "$version" ] || fail "$variable in $folder/tanuki.env names an image built for ${built:-an unknown version} of Tanuki, not for $version. I changed nothing.
+Build your images for $version, put their names in $folder/tanuki.env and run this again."
+  done
+}
+
+find_version() {
+  [ -z "$version" ] || return 0
+  version=$(curl --fail --silent --head --output /dev/null --write-out '%{redirect_url}' "$repository/releases/latest" < /dev/null || true)
+  version=${version##*/v}
+  [[ $version =~ ^[0-9.]+$ ]] || fail "I can't find the latest release. Name one with --version."
+}
+
+fetch_release() {
+  local image=${registry:-ghcr.io/ruicaridade}/tanuki-docker:$version container log
+
+  if ! docker image inspect "$image" > /dev/null 2>&1; then
+    log=$(docker pull --quiet "$image" 2>&1 < /dev/null) || fail "I can't get $image.
+$log"
+  fi
+  container=$(docker create "$image")
+  docker cp --quiet "$container:/compose" "$work/release" || fail "$image isn't a release that Docker Compose can run."
+  docker rm "$container" > /dev/null
+}
+
+ask_docker() {
+  if [ "$mode" = computers ]; then
+    if [ -z "$address" ]; then
+      ask "The name or address at which Tanuki reaches this machine:" --address
+      address=$answer
+    fi
+    check_arguments
+    [ -n "$address" ] || fail "I need the address of this machine."
+    command -v openssl > /dev/null || fail "Install openssl first."
+    return 0
+  fi
+
+  if [ -z "$email" ] && [ "$mode" = local ]; then
+    email=admin@example.com
+  fi
+  if [ -z "$email" ]; then
+    ask "The administrator's email address:" --email
+    email=$answer
+  fi
+  if [ -z "$address" ] && [ "$mode" = server ]; then
+    ask "The public address, such as bots.example.com:" --address
+    address=$answer
+  fi
+  check_arguments
+  [ -n "$email" ] && [ "$mode$address" != server ] || fail "I need an email address and a public address."
+}
+
+check_ports() {
+  local taken busy=""
+
+  if [ "$mode" = computers ]; then
+    ! listens_on "${port:-7437}" || fail "Something already uses port ${port:-7437}. Choose another with --port."
+    return 0
+  fi
+
+  if [ "$mode" = server ] && [ "$behind_proxy" = false ]; then
+    [ "$(uname -s)" = Linux ] || fail "A server needs Linux. To try Tanuki on this machine, run it with --local."
+    for taken in 80 443; do
+      ! listens_on "$taken" || busy="$busy $taken"
+    done
+    [ -z "$busy" ] || fail "Something already uses these ports:$busy. I changed nothing.
+If it is your own proxy, keep it: run this with --behind-proxy, and I'll say what the proxy needs.
+See what it is with: sudo ss --listening --tcp --numeric --processes"
+    command -v getent > /dev/null && ! getent ahosts "$address" > /dev/null < /dev/null \
+      && fail "$address doesn't exist yet. Point it at this server first with a DNS record."
+    return 0
+  fi
+
+  ! answers_on "${port:-7434}" || fail "Something already uses port ${port:-7434}. Choose another with --port."
+}
+
+plan_docker() {
+  say
+  say "This will install Tanuki $version with Docker:"
+  say "  - Containers, networks and volumes whose names start with $name"
+  if [ "$mode" = computers ]; then
+    say "  - Only what runs computers. It answers on ${listen:+$listen, }port ${port:-7437}, with a certificate and a token of its own"
+  elif [ "$mode" = local ]; then
+    say "  - It answers on http://localhost:${port:-7434}, for this machine only"
+  elif [ "$behind_proxy" = true ]; then
+    say "  - It answers on 127.0.0.1:${port:-7434}, and your own proxy publishes it as https://$address"
+  else
+    say "  - It publishes ports 80 and 443, and gets a certificate for $address from ${acme_server:-"Let's Encrypt, whose terms you accept"}"
+  fi
+  [ "$mode" = computers ] || say "  - $email administers it"
+  if [ -e "$folder/tanuki.env" ]; then
+    say "  - Your settings in $folder are used"
+  else
+    say "  - Your settings go to $folder"
+  fi
+  say "  - Secrets, the files of the release and backups go to $home"
+  say "It leaves Docker's own settings, your firewall and your other containers as they are."
+  say "To remove it later: $home/tanuki remove"
+}
+
+write_folder() {
+  if [ "$mode" = computers ]; then
+    mkdir -p "$folder"
+    [ -e "$folder/tanuki.env" ] || (umask 022 && : > "$folder/tanuki.env")
+    return 0
+  fi
+
+  mkdir -p "$folder/workers" "$folder/skills" "$folder/plugins"
+  (
+    umask 022
+    if [ ! -e "$folder/tanuki.env" ]; then
+      printf '%s\n' "TANUKI_COMPUTERS_AWAKE_LIMIT=$(awake_limit)" "TANUKI_DOCKER_MOST_COMPUTERS=$(($(awake_limit) + 2))" > "$folder/tanuki.env"
+      if [ "$mode" = local ]; then
+        printf '%s\n' 'TANUKI_PUBLIC_PATHS=/*' >> "$folder/tanuki.env"
+      fi
+      printf '%s\n' TANUKI_WORKER_PROVIDER=claude_code TANUKI_WORKER_TURNS=4 TANUKI_CLAUDE_CODE_HOME=/data > "$folder/workers/claude.env"
+      printf '%s\n' TANUKI_WORKER_PROVIDER=codex TANUKI_WORKER_TURNS=4 TANUKI_CODEX_HOME=/data > "$folder/workers/codex.env"
+    fi
+    [ -e "$folder/.gitignore" ] || printf '%s\n' '*secrets.env' > "$folder/.gitignore"
+  )
+  [ -e "$folder/secrets.env" ] || : > "$folder/secrets.env"
+  chmod 755 "$folder" "$folder/workers" "$folder/skills" "$folder/plugins"
+}
+
+write_settings() {
+  local url=""
+
+  [ "$mode" != computers ] || return 0
+  if [ -n "$email" ]; then
+    write_setting "$folder/tanuki.env" TANUKI_ADMIN_EMAILS "$email"
+  fi
+  if [ -n "$address" ]; then
+    url=https://$address
+  elif [ "$mode" = local ] && [ "$installed" = false ]; then
+    url=http://localhost:${port:-7434}
+  fi
+  if [ -n "$url" ]; then
+    write_setting "$folder/tanuki.env" TANUKI_PUBLIC_URL "$url"
+  fi
+  case $browser in
+    on) write_setting "$folder/tanuki.env" TANUKI_COMPUTERS_BROWSER true ;;
+    off) write_setting "$folder/tanuki.env" TANUKI_COMPUTERS_BROWSER false ;;
+  esac
+}
+
+write_door() {
+  if [ "$installed" = false ] && [ "$mode" = computers ]; then
+    write_certificate
+    save TANUKI_DOOR remote
+    save TANUKI_LISTEN "${listen:+$listen:}${port:-7437}"
+    save COMPOSE_PROJECT_NAME "$name"
+  elif [ "$installed" = false ]; then
+    if [ "$mode" = server ] && [ "$behind_proxy" = false ]; then
+      save TANUKI_DOOR public
+      save TANUKI_SITE "$address"
+    else
+      save TANUKI_DOOR loopback
+      save TANUKI_SITE :80
+      save TANUKI_TRUSTED_PROXIES private_ranges
+      save TANUKI_LISTEN "127.0.0.1:${port:-7434}"
+    fi
+    save COMPOSE_PROJECT_NAME "$name"
+  elif [ -n "$address" ] && [ "$(saved TANUKI_DOOR)" = public ]; then
+    save TANUKI_SITE "$address"
+  fi
+
+  if [ -n "$acme_server" ]; then
+    save TANUKI_ACME_SERVER "$acme_server"
+  fi
+  if [ -n "$registry" ]; then
+    save TANUKI_REGISTRY "$registry"
+  fi
+  save TANUKI_FOLDER "$folder"
+  save TANUKI_VERSION "$version"
+}
+
+keeps_the_door() {
+  local door
+
+  door=$(saved TANUKI_LISTEN)
+  [ "$behind_proxy" = false ] || [ "$(saved TANUKI_DOOR)" = loopback ] || return 1
+  [ -z "$listen" ] || [ "${door%:*}" = "$listen" ] || return 1
+  [ -z "$port" ] || [ "${door##*:}" = "$port" ]
+}
+
+write_certificate() {
+  local kind=DNS
+
+  [[ ! $address =~ ^[0-9.]+$ ]] || kind=IP
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj "/CN=$address" \
+    -addext "subjectAltName=$kind:$address" -addext basicConstraints=critical,CA:FALSE \
+    -keyout "$work/key.pem" -out "$work/certificate.pem" 2> "$work/openssl.log" || fail "openssl can't make a certificate:
+$(tail -n 2 "$work/openssl.log")"
+
+  save TANUKI_ADAPTER_CERTIFICATE "\"$(on_one_line "$work/certificate.pem")\""
+  save TANUKI_ADAPTER_KEY "\"$(on_one_line "$work/key.pem")\""
+  save TANUKI_COMPUTERS_ADAPTER_TOKEN "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
+  save TANUKI_COMPUTERS_ADAPTER_URL "https://$address:${port:-7437}"
+}
+
+on_one_line() {
+  awk '{ printf "%s\\n", $0 }' "$1"
+}
+
+deploy_docker() {
+  local current
+
+  current=$(saved TANUKI_VERSION)
+  if [ -n "$current" ]; then
+    installed=true
+    if [ "$(saved TANUKI_DOOR)" = remote ]; then
+      mode=computers
+      backs_up=false
+    fi
+    folder=${folder:-$(saved TANUKI_FOLDER)}
+    registry=${registry:-$(saved TANUKI_REGISTRY)}
+    keeps_the_door || fail "--behind-proxy, --port and --listen are for a new installation. To change them later: $compose_guide#the-way-in"
+  fi
+
+  folder=${folder:-$HOME/tanuki}
+  case $folder in
+    /*) ;;
+    *) folder=$PWD/$folder ;;
+  esac
+  [ "$folder" != "$home" ] || fail "--folder is for your own files. Choose another one than $home."
+  find_version
+
+  if [ "$installed" = true ]; then
+    ! is_older "$version" "$current" \
+      || fail "Tanuki $current is installed, and $version is older. An older release can't use a newer database. Use --restore to go back to a backup."
+    if [ "$version" != "$current" ]; then
+      [ "$mode" = computers ] || check_own_images
+      upgrading=true
+      say "This will upgrade Tanuki in $home from $current to $version."
+      say "It keeps your settings in $folder, the secrets and all data, and saves a backup first."
+    fi
+  else
+    ask_docker
+    check_ports
+    warn_about_room
+    plan_docker
+    confirm
+  fi
+
+  fetch_release
+  if [ "$upgrading" = true ] && [ "$backs_up" = true ]; then
+    step "Backing up"
+    backup=$("$home/tanuki" backup | sed -n 's/^Saved in //p')
+    [ -n "$backup" ] || fail "The backup failed. Tanuki still runs as before."
+    say "Saved in $backup"
+  fi
+
+  mkdir -p "$home"
+  write_folder
+  write_settings
+  cp -R "$work/release/." "$home/"
+  write_door
+
+  "$home/tanuki" apply || explain_failure
+}
+
+explain_failure() {
+  if [ -n "$backup" ]; then
+    cat >&2 << END
+
+The upgrade failed, and Tanuki may be offline. Your data is safe: nothing was deleted, and the
+database was saved before the upgrade. To go back to how it was:
+
+  $home/tanuki restore $backup
+
+Or correct the problem and run the installer again.
+END
+  else
+    printf '\nCorrect the problem and run the installer again. To follow what happens: %s/tanuki logs\n' "$home" >&2
+  fi
+  exit 1
+}
+
+wait_for_answer() {
+  local waited=0 url=$1
+
+  [ "$(saved TANUKI_DOOR)" = public ] || url=http://$(saved TANUKI_LISTEN)
+  step "Waiting for $url"
+  until curl --fail --silent --show-error --max-time 10 --output /dev/null "$url/plugins/dashboard/" 2> "$work/answer.log" < /dev/null; do
+    waited=$((waited + 1))
+    [ "$waited" -lt 60 ] || fail "Tanuki runs, but $url doesn't answer: $(tail -n 1 "$work/answer.log")
+Check that the name points to this server, and that your provider's firewall lets ports 80 and 443
+through. The proxy says why it has no certificate: $home/tanuki logs proxy"
+    sleep 5
+  done
+}
+
+finish_computers() {
+  step "This machine is ready to run computers"
+  if [[ $(saved TANUKI_LISTEN) == *:* ]]; then
+    say "It answers only on $(saved TANUKI_LISTEN)."
+  else
+    say "Port $(saved TANUKI_LISTEN) is open on every address of this machine, and ufw and firewalld don't close it, because"
+    say "Docker's own rules come first. Let only the machine with Tanuki reach it: $compose_guide#close-the-port-to-everyone-else"
+  fi
+  say "There, put the first line in tanuki.env and the others in secrets.env, and run: tanuki apply"
+  say
+  if [ ! -t 1 ]; then
+    say "To see them: grep ADAPTER $home/.env"
+    return 0
+  fi
+  say "TANUKI_COMPUTERS_ADAPTER_URL=$(saved TANUKI_COMPUTERS_ADAPTER_URL)"
+  say "TANUKI_COMPUTERS_ADAPTER_TOKEN=$(saved TANUKI_COMPUTERS_ADAPTER_TOKEN)"
+  say "TANUKI_COMPUTERS_ADAPTER_CERTIFICATE=$(saved TANUKI_ADAPTER_CERTIFICATE)"
+}
+
+finish_docker() {
+  local url
+
+  if [ "$mode" = computers ]; then
+    finish_computers
+    return 0
+  fi
+
+  url=$(sed -n 's/^TANUKI_PUBLIC_URL=//p' "$folder/tanuki.env" | tail -n 1)
+  wait_for_answer "$url"
+
+  step "Tanuki $version runs"
+  say "Open $url/plugins/dashboard/"
+  if [ "$behind_proxy" = true ]; then
+    say
+    say "First tell your own proxy about it:"
+    say "  - Pass everything for https://$address to http://$(saved TANUKI_LISTEN), WebSockets included"
+    say "  - Send the headers Host and X-Forwarded-For, and don't buffer answers"
+    say "Examples: $compose_guide#behind-your-own-proxy"
+  fi
+  [ "$installed" = false ] || return 0
+
+  if [ -t 1 ]; then
+    say
+    say "Sign in with this email address and password:"
+    say
+    "$home/tanuki" password | sed 's/^/  /'
+    say
+  fi
+  say "To read the password: $home/tanuki password"
+  say
+  say "Next:"
+  explain_first_steps
+  say "To see what else there is: $home/tanuki help"
+}
+
 main() {
   read_arguments "$@"
   check_arguments
+  platform > /dev/null
 
+  if [ "$mode" != context ]; then
+    look_for_earlier
+    check_docker
+  fi
   umask 077
   mkdir -p "$state"
   state=$(cd "$state" && pwd)
   tools=$state/bin
+  home=$state/$name
   work=$(mktemp -d "$state/work.XXXXXX")
   trap 'rm -rf "$work"' EXIT
 
-  "prepare_$mode"
-  unset KUBECONFIG HELM_KUBECONTEXT HELM_KUBEAPISERVER HELM_KUBETOKEN HELM_NAMESPACE HELM_DRIVER
-
-  if [ -n "$restore" ]; then
-    restore_backup
+  if [ "$mode" = context ]; then
+    prepare_context
+    unset KUBECONFIG HELM_KUBECONTEXT HELM_KUBEAPISERVER HELM_KUBETOKEN HELM_NAMESPACE HELM_DRIVER
+    if [ -n "$restore" ]; then
+      restore_chart
+    else
+      deploy_chart
+    fi
+    finish_chart
+  elif [ -n "$restore" ]; then
+    [ -x "$home/tanuki" ] || fail "Tanuki isn't installed in $home."
+    TANUKI_YES=$confirmed "$home/tanuki" restore "$restore"
   else
-    deploy
+    deploy_docker
+    finish_docker
   fi
-  finish
 }
 
 main "$@"

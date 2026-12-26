@@ -1,0 +1,21 @@
+services:
+  worker:
+    image: ${TANUKI_WORKER_IMAGE:-${TANUKI_REGISTRY:-ghcr.io/ruicaridade}/tanuki-worker:${TANUKI_VERSION:?}}
+    entrypoint: [confined]
+    command: [tanuki-worker]
+    user: "0:0"
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, SETGID, SETPCAP, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    environment:
+      TANUKI_WORKER_URL: http://tanuki:7434
+      TANUKI_WORKER_ALLOW_HTTP: "true"
+      HOME: /data
+    tmpfs: ["/tmp:size=256m,mode=1777"]
+    stop_grace_period: 1m
+    mem_limit: ${TANUKI_WORKER_MEMORY_LIMIT:-768m}
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }

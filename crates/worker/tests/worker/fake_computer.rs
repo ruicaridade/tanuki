@@ -1,5 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::body::Bytes;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
@@ -37,7 +38,7 @@ impl FakeComputer {
         let sweeping = jobs.clone();
         tokio::spawn(async move { sweeping.sweep().await });
         let computer = Computer {
-            browser: Arc::new(Browser::new("chromium".into(), home.clone())),
+            browser: Arc::new(Browser::new("chromium".into(), home.clone(), Duration::from_secs(120))),
             token: TOKEN.to_owned(),
             guard: Guard::open(true),
             jobs,

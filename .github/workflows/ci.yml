@@ -14,7 +14,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  IMAGES: tanuki tanuki-worker tanuki-computer
+  IMAGES: tanuki tanuki-worker tanuki-computer tanuki-computer-slim tanuki-kubernetes tanuki-docker
   SERVER: postgres://tanuki:tanuki@127.0.0.1:5432
 
 jobs:
@@ -71,13 +71,23 @@ jobs:
         env:
           DATABASE_URL: ${{ env.SERVER }}/tanuki
 
+  own-folder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - run: scripts/check-own-folder
+
   audit:
     uses: $/.github/workflows/audit.yml
 
   build:
     name: build (${{ matrix.architecture }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, audit]
+    needs: [check, own-folder, audit]
     strategy:
       matrix:
         include:
@@ -105,7 +115,7 @@ jobs:
           base=$(cargo metadata --locked --no-deps --format-version 1 | jq --raw-output '.packages[] | select(.name == "tanuki") | .version')
           version="${base%.*}.$(git rev-list --first-parent --count "v$base..HEAD")"
           mkdir release
-          tar --create --gzip --file "release/tanuki-$version-linux-$(uname --machine).tar.gz" LICENSE --directory target/release tanuki tanuki-worker tanuki-computer tanuki-acp
+          tar --create --gzip --file "release/tanuki-$version-linux-$(uname --machine).tar.gz" LICENSE --directory target/release tanuki tanuki-worker tanuki-computer tanuki-kubernetes tanuki-docker tanuki-acp
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -135,7 +145,16 @@ jobs:
               && test -s /usr/share/doc/codex/NOTICE
           - name: tanuki-computer
             target: computer
-            test: tanuki-computer --version && chromium --version
+            test: tanuki-computer --version && chromium --version && python3 -c 'import playwright'
+          - name: tanuki-computer-slim
+            target: computer-slim
+            test: tanuki-computer --version && ! command -v chromium && ! python3 -c 'import playwright'
+          - name: tanuki-kubernetes
+            target: kubernetes
+            test: tanuki-kubernetes --version
+          - name: tanuki-docker
+            target: docker
+            test: tanuki-docker --version && nft --version && test -x /compose/tanuki
     runs-on: ${{ matrix.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:
@@ -295,13 +314,16 @@ jobs:
           path: release
           merge-multiple: true
 
-      - name: Pin the installer to this release
+      - name: Pin the scripts to this release
         run: |
-          sed "s/^release=\"\"$/release=$VERSION/" install > release/install
-          chmod 755 release/install
-          grep --quiet --line-regexp "release=$VERSION" release/install
+          for script in install compose/build; do
+            pinned=release/$(basename "$script")
+            sed "s/^release=\"\"$/release=$VERSION/" "$script" > "$pinned"
+            chmod 755 "$pinned"
+            grep --quiet --line-regexp "release=$VERSION" "$pinned"
+          done
 
-      - run: sha256sum -- *.tar.gz install > SHA256SUMS
+      - run: sha256sum -- *.tar.gz build install > SHA256SUMS
         working-directory: release
 
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6

@@ -3,11 +3,11 @@ use std::io;
 use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::str::FromStr;
+use std::time::Duration;
 
-use tanuki_protocol::{COMPUTER_HOME, COMPUTER_PORT};
+use tanuki_protocol::{BROWSER_IDLE_SECONDS, COMPUTER_HOME, COMPUTER_PORT};
 
-pub const PRIVATE_VARIABLES: [&str; 2] = ["TANUKI_COMPUTER_", "KUBERNETES_"];
-const NODE_PORTS: [u16; 4] = [22, 443, 6443, 10250];
+const PRIVATE_VARIABLES: &str = "TANUKI_COMPUTER_";
 
 #[derive(Clone)]
 pub struct Settings {
@@ -19,6 +19,7 @@ pub struct Settings {
     pub home: PathBuf,
     pub run: PathBuf,
     pub browser: PathBuf,
+    pub browser_idle: Duration,
     pub disk_bytes: u64,
     pub port: u16,
 }
@@ -26,8 +27,9 @@ pub struct Settings {
 impl Settings {
     pub fn from_env() -> io::Result<Self> {
         let mut blocked: Vec<SocketAddr> = list("BLOCKED")?;
-        for address in list::<IpAddr>("NODE_ADDRESSES")? {
-            blocked.extend(NODE_PORTS.map(|port| SocketAddr::new(address, port)));
+        let ports: Vec<u16> = list("HOST_PORTS")?;
+        for address in list::<IpAddr>("HOST_ADDRESSES")? {
+            blocked.extend(ports.iter().map(|port| SocketAddr::new(address, *port)));
         }
 
         Ok(Self {
@@ -39,10 +41,19 @@ impl Settings {
             home: optional("HOME").unwrap_or_else(|| COMPUTER_HOME.to_owned()).into(),
             run: optional("RUN").unwrap_or_else(|| "/tmp/tanuki".to_owned()).into(),
             browser: optional("BROWSER").unwrap_or_else(|| "chromium".to_owned()).into(),
+            browser_idle: Duration::from_secs(
+                number("BROWSER_IDLE_SECONDS")?.unwrap_or(BROWSER_IDLE_SECONDS.into()),
+            ),
             disk_bytes: number("DISK_BYTES")?.unwrap_or(u64::MAX),
             port: number("PORT")?.unwrap_or(COMPUTER_PORT),
         })
     }
+}
+
+pub fn is_private_variable(name: &str) -> bool {
+    let hidden = optional("HIDDEN").unwrap_or_default();
+    let hidden = hidden.split(',').filter(|prefix| !prefix.is_empty());
+    hidden.chain([PRIVATE_VARIABLES]).any(|prefix| name.starts_with(prefix))
 }
 
 fn number<Number: FromStr>(name: &str) -> io::Result<Option<Number>> {

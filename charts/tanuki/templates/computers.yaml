@@ -1,4 +1,5 @@
-{{- if .Values.computers.enabled }}
+{{- if and .Values.computers.enabled (not .Values.computers.adapter.url) }}
+{{- $computers := .Values.computers }}
 {{- $namespace := include "tanuki.computers.namespace" . }}
 {{- if eq $namespace .Release.Namespace }}
 {{- fail "computers.namespace must differ from the release's namespace" }}
@@ -25,13 +26,13 @@ metadata:
 rules:
   - apiGroups: [""]
     resources: [pods]
-    verbs: [create, delete, get, list]
+    verbs: [create, deletecollection, get, list]
   - apiGroups: [""]
     resources: [persistentvolumeclaims]
-    verbs: [create, delete, get]
+    verbs: [create, deletecollection, list]
   - apiGroups: [""]
     resources: [secrets]
-    verbs: [create, delete]
+    verbs: [create, deletecollection]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
@@ -46,7 +47,7 @@ roleRef:
   name: {{ include "tanuki.fullname" . }}-computers
 subjects:
   - kind: ServiceAccount
-    name: {{ include "tanuki.serviceAccountName" . }}
+    name: {{ include "tanuki.adapter.fullname" . }}
     namespace: {{ .Release.Namespace }}
 ---
 apiVersion: rbac.authorization.k8s.io/v1
@@ -72,7 +73,7 @@ roleRef:
   name: {{ $namespace }}-runtimes
 subjects:
   - kind: ServiceAccount
-    name: {{ include "tanuki.serviceAccountName" . }}
+    name: {{ include "tanuki.adapter.fullname" . }}
     namespace: {{ .Release.Namespace }}
 ---
 apiVersion: networking.k8s.io/v1
@@ -92,7 +93,7 @@ spec:
               kubernetes.io/metadata.name: {{ .Release.Namespace }}
           podSelector:
             matchLabels:
-              {{- include "tanuki.selectorLabels" . | nindent 14 }}
+              {{- include "tanuki.adapter.selectorLabels" . | nindent 14 }}
       ports:
         - protocol: TCP
           port: 7436
@@ -119,4 +120,164 @@ spec:
           port: 53
     - to:
         {{- include "tanuki.publicPeers" (dict "except" (concat (include "tanuki.nodeRanges" . | fromJsonArray) .Values.computers.egressExcept | uniq)) | nindent 8 }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "tanuki.adapter.fullname" . }}
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "tanuki.adapter.fullname" . }}
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+    {{- include "tanuki.adapter.selectorLabels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "tanuki.adapter.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: https
+      port: 7437
+      targetPort: https
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "tanuki.adapter.fullname" . }}-adapter
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "tanuki.adapter.selectorLabels" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "tanuki.selectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: https
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "tanuki.adapter.fullname" . }}
+  labels:
+    {{- include "tanuki.commonLabels" . | nindent 4 }}
+    {{- include "tanuki.adapter.selectorLabels" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "tanuki.adapter.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "tanuki.commonLabels" . | nindent 8 }}
+        {{- include "tanuki.adapter.selectorLabels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "tanuki.adapter.fullname" . }}
+      automountServiceAccountToken: true
+      terminationGracePeriodSeconds: 10
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: adapter
+          image: {{ include "tanuki.imageReference" (dict "repository" $computers.adapter.image.repository "tag" (default (include "tanuki.releaseTag" $) $computers.adapter.image.tag) "digest" $computers.adapter.image.digest) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: https
+              containerPort: 7437
+          env:
+            - name: TANUKI_ADAPTER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tanuki.adapter.secretName" . }}
+                  key: token
+            - name: TANUKI_ADAPTER_CERTIFICATE
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tanuki.adapter.secretName" . }}
+                  key: certificate
+            - name: TANUKI_ADAPTER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tanuki.adapter.secretName" . }}
+                  key: key
+            - name: TANUKI_POD_ADDRESS
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.podIP
+            - name: TANUKI_KUBERNETES_NAMESPACE
+              value: {{ $namespace | quote }}
+            - name: TANUKI_KUBERNETES_IMAGE
+              value: {{ include "tanuki.imageReference" (dict "repository" $computers.image.repository "tag" (default (include "tanuki.releaseTag" $) $computers.image.tag) "digest" $computers.image.digest) | quote }}
+            - name: TANUKI_KUBERNETES_ISOLATION
+              value: {{ join "," $computers.isolation | quote }}
+            - name: TANUKI_KUBERNETES_CPU
+              value: {{ $computers.resources.limits.cpu | quote }}
+            - name: TANUKI_KUBERNETES_CPU_REQUEST
+              value: {{ $computers.resources.requests.cpu | quote }}
+            - name: TANUKI_KUBERNETES_MEMORY
+              value: {{ $computers.resources.limits.memory | quote }}
+            - name: TANUKI_KUBERNETES_MEMORY_REQUEST
+              value: {{ $computers.resources.requests.memory | quote }}
+            - name: TANUKI_KUBERNETES_DISK_GIGABYTES
+              value: {{ $computers.disk.gigabytes | int | quote }}
+            {{- with $computers.disk.storageClassName }}
+            - name: TANUKI_KUBERNETES_STORAGE_CLASS
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with $computers.imagePullSecrets }}
+            - name: TANUKI_KUBERNETES_IMAGE_PULL_SECRETS
+              value: {{ join "," . | quote }}
+            {{- end }}
+            - name: TANUKI_KUBERNETES_NODE_SELECTOR
+              value: {{ $computers.nodeSelector | toJson | quote }}
+            - name: TANUKI_KUBERNETES_TOLERATIONS
+              value: {{ $computers.tolerations | toJson | quote }}
+            - name: TANUKI_KUBERNETES_BLOCKED_ADDRESSES
+              value: {{ concat (list "$(TANUKI_POD_ADDRESS):7437" (printf "%s:%d" (include "tanuki.fullname" .) (int .Values.port))) (include "tanuki.nodePorts" . | fromJsonArray) $computers.blockedAddresses | join "," | quote }}
+            {{- if $computers.allowOpenNetwork }}
+            - name: TANUKI_KUBERNETES_ALLOW_OPEN_NETWORK
+              value: "true"
+            {{- end }}
+          startupProbe:
+            httpGet:
+              path: /livez
+              port: https
+              scheme: HTTPS
+            {{- toYaml .Values.probes.startup | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /livez
+              port: https
+              scheme: HTTPS
+            {{- toYaml .Values.probes.liveness | nindent 12 }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml $computers.adapter.resources | nindent 12 }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
 {{- end }}

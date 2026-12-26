@@ -1,0 +1,23 @@
+[package]
+name = "tanuki-kubernetes"
+description = "Runs the computers of Tanuki's bots as pods in a Kubernetes cluster"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+chrono.workspace = true
+clap.workspace = true
+envy.workspace = true
+k8s-openapi.workspace = true
+kube.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tanuki-adapter.workspace = true
+thiserror.workspace = true
+tokio.workspace = true

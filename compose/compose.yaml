@@ -1,0 +1,127 @@
+name: tanuki
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+x-confined: &confined
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: *logging
+
+x-inside: &inside
+  internal: true
+  driver_opts:
+    com.docker.network.bridge.gateway_mode_ipv4: isolated
+
+x-core: &core
+  <<: *confined
+  image: ${TANUKI_IMAGE:-${TANUKI_REGISTRY:-ghcr.io/ruicaridade}/tanuki:${TANUKI_VERSION:?}}
+  user: "65532:65532"
+  tmpfs: ["/tmp:size=256m,mode=1777"]
+  volumes: ["./folders/${TANUKI_FOLDER_REVISION:?}:/etc/tanuki:ro"]
+  env_file:
+    - path: defaults.env
+    - path: ${TANUKI_FOLDER:?}/tanuki.env
+    - path: ${TANUKI_FOLDER:?}/secrets.env
+      required: false
+  environment:
+    TANUKI_FOLDER: /etc/tanuki
+    TANUKI_HOST: 0.0.0.0
+    TANUKI_PORT: "7434"
+    TANUKI_HEALTH_PORT: "7435"
+    TANUKI_VERSION: ${TANUKI_BUILD:-${TANUKI_VERSION:?}}
+    TANUKI_SECRET_KEY: ${TANUKI_SECRET_KEY:?}
+    TANUKI_DATABASE_URL: postgres://tanuki:${TANUKI_DATABASE_PASSWORD:?}@postgres:5432/tanuki
+    TANUKI_PUBLIC_URL: ${TANUKI_PUBLIC_URL:?}
+    TANUKI_CLIENT_ADDRESS_HEADER: x-forwarded-for
+    TANUKI_RUNTIMES: ${TANUKI_RUNTIMES:?}
+
+services:
+  postgres:
+    <<: *confined
+    image: postgres:19-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8
+    user: "70:70"
+    restart: unless-stopped
+    command:
+      [postgres, -c, shared_buffers=64MB, -c, max_connections=60, -c, max_parallel_workers=2, -c, jit=off]
+    environment:
+      POSTGRES_USER: tanuki
+      POSTGRES_PASSWORD: ${TANUKI_DATABASE_PASSWORD:?}
+      POSTGRES_DB: tanuki
+    volumes: ["database:/var/lib/postgresql"]
+    tmpfs: ["/tmp:size=64m", "/var/run/postgresql:size=1m,uid=70,gid=70"]
+    networks: [database]
+    healthcheck:
+      test: [CMD, pg_isready, --username, tanuki, --dbname, tanuki, --host, 127.0.0.1]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+      start_interval: 1s
+    mem_limit: 512m
+    shm_size: 128m
+
+  migrate:
+    <<: *core
+    command: [tanuki, migrate]
+    restart: "no"
+    networks: [database]
+    depends_on:
+      postgres: { condition: service_healthy }
+    mem_limit: 256m
+
+  tanuki:
+    <<: *core
+    restart: unless-stopped
+    networks: [database, front, workers, tanuki-outside]
+    depends_on:
+      postgres: { condition: service_healthy }
+      migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -c
+        - exec 3<>/dev/tcp/127.0.0.1/7435 && printf 'GET /readyz HTTP/1.0\r\n\r\n' >&3 && grep --quiet ' 200 ' <&3
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 120s
+      start_interval: 1s
+    stop_grace_period: 10m
+    mem_limit: ${TANUKI_MEMORY_LIMIT:-512m}
+
+  proxy:
+    <<: *confined
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    cap_add: [NET_BIND_SERVICE]
+    labels:
+      tanuki.configuration: ${TANUKI_VERSION}
+    environment:
+      TANUKI_SITE: ${TANUKI_SITE:?}
+      TANUKI_ACME_SERVER: ${TANUKI_ACME_SERVER:-https://acme-v02.api.letsencrypt.org/directory}
+      TANUKI_TRUSTED_PROXIES: ${TANUKI_TRUSTED_PROXIES:-127.0.0.1/32}
+      TANUKI_PUBLIC_PATHS: ${TANUKI_PUBLIC_PATHS:-}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certificates:/data
+    tmpfs: ["/config:size=8m"]
+    networks: [front, proxy-outside]
+    mem_limit: 128m
+
+networks:
+  database: *inside
+  front: *inside
+  workers: *inside
+  tanuki-outside:
+  workers-outside:
+    driver_opts:
+      com.docker.network.bridge.enable_icc: "false"
+  proxy-outside:
+
+volumes:
+  database:
+  certificates:

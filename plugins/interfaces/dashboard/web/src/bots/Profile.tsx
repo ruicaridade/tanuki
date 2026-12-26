@@ -306,7 +306,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                     update({ isolation: { ...isolation, computer: value as Isolation['computer'] } })
                   }
                 >
-                  <SelectItem value="any">Strongest the cluster offers</SelectItem>
+                  <SelectItem value="any">Strongest there is</SelectItem>
                   <SelectItem value="sandbox">Sandbox or virtual machine</SelectItem>
                   <SelectItem value="vm">Virtual machine only</SelectItem>
                 </SelectField>

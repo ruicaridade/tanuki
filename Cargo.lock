@@ -996,6 +996,49 @@ dependencies = [
 ]
 
 [[package]]
+name = "bollard"
+version = "0.22.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "15e55379e4474f36e3dae9b8521923f1ccdb14c54c473d373d8232bff36b4e55"
+dependencies = [
+ "base64 0.23.1",
+ "bollard-stubs",
+ "bytes",
+ "futures-core",
+ "futures-util",
+ "hex",
+ "http",
+ "http-body-util",
+ "hyper",
+ "hyper-named-pipe",
+ "hyper-util",
+ "hyperlocal",
+ "log",
+ "percent-encoding",
+ "pin-project-lite",
+ "serde",
+ "serde_derive",
+ "serde_json",
+ "serde_urlencoded",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tower-service",
+ "url",
+]
+
+[[package]]
+name = "bollard-stubs"
+version = "1.57.0-rc.29.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4edd6528266409ad65492caf727ef923b58159296bbae0d95907a978d418b102"
+dependencies = [
+ "serde",
+ "serde_json",
+ "serde_repr",
+]
+
+[[package]]
 name = "borrow-or-share"
 version = "0.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2720,6 +2763,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "hyper-named-pipe"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fab3637d6b04a8037af8a266fdf6cf92ea957e8c53981a2bf6136572531025bf"
+dependencies = [
+ "hex",
+ "hyper",
+ "hyper-util",
+ "pin-project-lite",
+ "tokio",
+ "tower-service",
+]
+
+[[package]]
 name = "hyper-rustls"
 version = "0.27.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2772,6 +2829,21 @@ dependencies = [
  "tokio",
  "tower-service",
  "tracing",
+]
+
+[[package]]
+name = "hyperlocal"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "986c5ce3b994526b3cd75578e62554abd09f0899d6206de48b3e96ab34ccc8c7"
+dependencies = [
+ "hex",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "pin-project-lite",
+ "tokio",
+ "tower-service",
 ]
 
 [[package]]
@@ -3070,6 +3142,9 @@ name = "ipnet"
 version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
+dependencies = [
+ "serde",
+]
 
 [[package]]
 name = "is_terminal_polyfill"
@@ -3771,6 +3846,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "notes"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "garde",
+ "rust-embed",
+ "sqlx",
+ "tanuki",
+ "utoipa",
+]
+
+[[package]]
 name = "notify"
 version = "8.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4137,6 +4225,14 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "parrot"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tanuki-provider",
 ]
 
 [[package]]
@@ -5587,6 +5683,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "serde_repr"
+version = "0.1.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8d3b1629de253c70a0508c3899572da79ca359fdab27c7920ff00406df418906"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "serde_urlencoded"
 version = "0.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6429,6 +6536,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-adapter"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "axum-server",
+ "bytes",
+ "envy",
+ "futures",
+ "hyper-util",
+ "rustls",
+ "serde",
+ "subtle",
+ "tanuki-protocol",
+ "thiserror",
+ "tokio",
+ "tower",
+ "tower-http 0.7.1",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "tanuki-agent-access"
 version = "0.1.0"
 dependencies = [
@@ -6615,24 +6745,31 @@ dependencies = [
  "chrono",
  "futures",
  "garde",
- "k8s-openapi",
- "kube",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
  "moka",
  "rand 0.10.5",
  "rcgen",
  "reqwest",
  "rustls",
+ "secrecy",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "sqlx",
  "tanuki",
+ "tanuki-adapter",
  "tanuki-computer",
  "tanuki-testing",
  "tempfile",
  "thiserror",
  "tokio",
  "tokio-tungstenite 0.29.0",
+ "tokio-util",
+ "tower",
+ "url",
  "utoipa",
 ]
 
@@ -6722,6 +6859,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-docker"
+version = "0.1.0"
+dependencies = [
+ "bollard",
+ "chrono",
+ "clap",
+ "envy",
+ "futures",
+ "ipnet",
+ "serde",
+ "serde_json",
+ "tanuki-adapter",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "tanuki-github"
 version = "0.1.0"
 dependencies = [
@@ -6802,6 +6957,22 @@ dependencies = [
  "thiserror",
  "url",
  "utoipa",
+]
+
+[[package]]
+name = "tanuki-kubernetes"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "envy",
+ "k8s-openapi",
+ "kube",
+ "serde",
+ "serde_json",
+ "tanuki-adapter",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]

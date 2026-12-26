@@ -1,0 +1,3 @@
+services:
+  proxy:
+    ports: ["${TANUKI_LISTEN:-127.0.0.1:7434}:80"]

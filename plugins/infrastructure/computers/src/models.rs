@@ -1,10 +1,8 @@
 use chrono::{DateTime, Utc};
 use sqlx::types::Json;
 use tanuki::prelude::*;
-use tanuki::protocol::IsolationPolicy;
+use tanuki::protocol::{IsolationOffer, IsolationPolicy, MachineName};
 use tanuki::stored_by_name;
-
-use crate::isolation::IsolationLevel;
 
 #[schema]
 pub enum ComputerState {
@@ -26,9 +24,8 @@ pub struct Computer {
     pub seen_at: Option<DateTime<Utc>>,
     pub last_turn_id: Option<Uuid>,
     pub policy: Json<IsolationPolicy>,
-    pub level: Option<IsolationLevel>,
-    pub image: Option<String>,
-    pub address: Option<String>,
+    pub isolation: Option<Json<IsolationOffer>>,
+    pub revision: Option<String>,
     pub token: Option<String>,
     pub certificate: Option<String>,
     pub problem: Option<String>,
@@ -40,12 +37,12 @@ pub struct Computer {
 }
 
 impl Computer {
-    pub fn name(bot_id: Uuid) -> String {
-        format!("bot-{}", bot_id.simple())
+    pub fn name(bot_id: Uuid) -> MachineName {
+        MachineName::unique("bot", bot_id)
     }
 
     pub fn meets(&self, wanted: &IsolationPolicy) -> bool {
-        self.level.is_some_and(|level| level.satisfies(wanted.computer))
+        self.isolation.as_ref().is_some_and(|isolation| isolation.level.satisfies(wanted.computer))
             && self.policy.network == wanted.network
     }
 

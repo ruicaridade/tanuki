@@ -1,0 +1,11 @@
+services:
+  computers:
+    environment:
+      TANUKI_ADAPTER_ALLOW_HTTP: "false"
+      TANUKI_ADAPTER_CERTIFICATE: ${TANUKI_ADAPTER_CERTIFICATE:?}
+      TANUKI_ADAPTER_KEY: ${TANUKI_ADAPTER_KEY:?}
+    ports: ["${TANUKI_LISTEN:?}:7437"]
+    networks: [computers-outside]
+
+networks:
+  computers-outside:

@@ -29,6 +29,8 @@ const SEND_LIMIT: Duration = Duration::from_secs(10);
 const CHECK_PAUSE: Duration = Duration::from_secs(5);
 const FRAME_PAUSE: Duration = Duration::from_millis(40);
 const IDLE_LIMIT: Duration = Duration::from_secs(300);
+const PULSE: Duration = Duration::from_secs(30);
+const SILENCE_LIMIT: Duration = Duration::from_secs(90);
 const VIEW_LIMIT: Duration = Duration::from_secs(3600);
 
 type Client = SplitSink<WebSocket, Message>;
@@ -97,6 +99,7 @@ impl Relay {
         tokio::select! {
             () = receive(screen, states, frames) => Ok(Ending::Lost),
             () = self.forward(client, shown_states, shown_frames) => Ok(Ending::Closed),
+            () = beat(&hand) => Ok(Ending::Lost),
             obeyed = self.obey(inputs, &hand) => obeyed.map(|()| Ending::Closed),
             checked = self.check(&hand) => checked.map(|()| Ending::Refused),
         }
@@ -254,7 +257,7 @@ async fn receive(
     states: watch::Sender<Option<BrowserState>>,
     frames: watch::Sender<Option<Bytes>>,
 ) {
-    while let Some(Ok(message)) = screen.next().await {
+    while let Ok(Some(Ok(message))) = timeout(SILENCE_LIMIT, screen.next()).await {
         match message {
             Sent::Binary(frame) if is_frame(&frame) => {
                 frames.send_replace(Some(frame));
@@ -266,6 +269,18 @@ async fn receive(
                 }
             }
             _ => {}
+        }
+    }
+}
+
+async fn beat(hand: &Hand) {
+    let mut pulse = interval(PULSE);
+
+    loop {
+        pulse.tick().await;
+        let ping = async { hand.lock().await.send(Sent::Ping(Bytes::new())).await };
+        if !matches!(timeout(SEND_LIMIT, ping).await, Ok(Ok(()))) {
+            return;
         }
     }
 }

@@ -7,7 +7,7 @@
     "build": "tsc --noEmit && npm run extensions && vite build",
     "extensions": "node build-extensions.mjs",
     "predev": "npm run extensions",
-    "check": "prettier --config .prettierrc --check src sdk build-extensions.mjs vite.config.ts '../../../*/*/dashboard/**/*.{ts,tsx}' && tsc --noEmit && cd ../../.. && interfaces/dashboard/web/node_modules/.bin/eslint --config interfaces/dashboard/web/eslint.config.js interfaces/dashboard/web/src '*/*/dashboard/**/*.{ts,tsx}'",
+    "check": "prettier --config .prettierrc --check src sdk build-extensions.mjs vite.config.ts '../../../*/*/dashboard/**/*.{ts,tsx}' '../../../../examples/*/plugins/*/dashboard/**/*.{ts,tsx}' && tsc --noEmit && cd ../../../.. && plugins/interfaces/dashboard/web/node_modules/.bin/eslint --config plugins/interfaces/dashboard/web/eslint.config.js plugins/interfaces/dashboard/web/src 'plugins/*/*/dashboard/**/*.{ts,tsx}' 'examples/*/plugins/*/dashboard/**/*.{ts,tsx}'",
     "dev": "vite"
   },
   "dependencies": {

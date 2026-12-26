@@ -2,7 +2,14 @@
 !.sqlx
 !Cargo.lock
 !Cargo.toml
+!adapters
+!compose
 !crates
+!examples
+!images/build-own-plugins
+!images/confined
+!images/distrust-cache
+!images/link-own-plugins
 !plugins
 !rust-toolchain.toml
 **/dist
