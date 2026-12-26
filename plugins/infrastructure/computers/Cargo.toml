@@ -1,6 +1,6 @@
 [package]
 name = "tanuki-computers"
-description = "Gives every bot its own computer on Kubernetes"
+description = "Gives every bot its own computer through an adapter"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,25 +17,32 @@ bytes.workspace = true
 chrono.workspace = true
 futures.workspace = true
 garde.workspace = true
-k8s-openapi.workspace = true
-kube.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-rustls.workspace = true
+hyper-util.workspace = true
 moka.workspace = true
 rand.workspace = true
 rcgen.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+rustls.workspace = true
+secrecy.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
 tanuki.workspace = true
 thiserror.workspace = true
 tokio-tungstenite.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
+tower.workspace = true
+url.workspace = true
 utoipa.workspace = true
 
 [dev-dependencies]
 axum-server.workspace = true
-rustls.workspace = true
+tanuki-adapter.workspace = true
 tanuki-computer.workspace = true
 tanuki-testing.workspace = true
 tempfile.workspace = true

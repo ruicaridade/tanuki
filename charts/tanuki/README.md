@@ -46,7 +46,7 @@ With Docker on Linux or macOS, `./install --local` does the same in a k3d cluste
 
 To receive events from a service, list its plugin in `ingress.eventPlugins` and `plugins`.
 
-With a mirror, name it with `--registry registry.example/tanuki`. It has to hold `charts/tanuki`, `tanuki`, `tanuki-worker` and `tanuki-computer`, or `tanuki-computer-slim` when you turn the [browser](#browser) off. `--chart` takes the chart from elsewhere, such as a folder, and `--version` picks the release. `--registries` gives a new cluster a [`registries.yaml`](https://docs.k3s.io/installation/private-registry) with your mirrors and logins.
+With a mirror, name it with `--registry registry.example/tanuki`. It has to hold `charts/tanuki`, `tanuki`, `tanuki-worker`, `tanuki-kubernetes` and `tanuki-computer`, or `tanuki-computer-slim` when you turn the [browser](#browser) off. `--chart` takes the chart from elsewhere, such as a folder, and `--version` picks the release. `--registries` gives a new cluster a [`registries.yaml`](https://docs.k3s.io/installation/private-registry) with your mirrors and logins.
 
 `./install --context <name>` installs into a cluster from your kubeconfig, after you confirm. It leaves publishing the address to [you](#ingress).
 
@@ -224,6 +224,7 @@ The published chart runs the published images of its own version, for Linux on x
 | --- | --- | --- |
 | `ghcr.io/ruicaridade/tanuki` | Core and the worker | 250 MB |
 | `ghcr.io/ruicaridade/tanuki-worker` | The worker and the `codex` program | 440 MB |
+| `ghcr.io/ruicaridade/tanuki-kubernetes` | The [adapter](#computers) that runs computers | 95 MB |
 | `ghcr.io/ruicaridade/tanuki-computer` | What a [computer](#computers) runs, with Chromium and Playwright | 2.0 GB |
 | `ghcr.io/ruicaridade/tanuki-computer-slim` | The same without a browser | 1.4 GB |
 
@@ -232,12 +233,13 @@ Check that the release workflow built what you run:
 ```sh
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki-worker:<version> --repo ruicaridade/tanuki
+gh attestation verify oci://ghcr.io/ruicaridade/tanuki-kubernetes:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki-computer:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki-computer-slim:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/charts/tanuki:<version> --repo ruicaridade/tanuki
 ```
 
-Set `image.digest`, `workerImage.digest`, `computers.image.digest` and `postgresql.image.digest` to a `sha256:` digest to run exactly the image you checked. A tag can be moved. A worker's `image` is a full reference and takes a digest directly, as in `registry.example/tanuki-runtime@sha256:...`.
+Set `image.digest`, `workerImage.digest`, `computers.image.digest`, `computers.adapter.image.digest` and `postgresql.image.digest` to a `sha256:` digest to run exactly the image you checked. A tag can be moved. A worker's `image` is a full reference and takes a digest directly, as in `registry.example/tanuki-runtime@sha256:...`.
 
 ### Claude Code is downloaded
 
@@ -257,9 +259,10 @@ docker build --file images/Dockerfile --target tanuki --tag registry.example/tan
 docker build --file images/Dockerfile --target computer --tag registry.example/tanuki-computer:1 .
 docker build --file images/Dockerfile --target computer-slim --tag registry.example/tanuki-computer-slim:1 .
 docker build --file images/Dockerfile --target worker --tag registry.example/tanuki-worker:1 .
+docker build --file images/Dockerfile --target kubernetes --tag registry.example/tanuki-kubernetes:1 .
 ```
 
-Name them in `image`, `computers.image` and `workerImage`, or name an image for one worker in its own `image`. `computers.image` and `workerImage` follow `image.tag` when their own tag is empty:
+Name them in `image`, `computers.image`, `computers.adapter.image` and `workerImage`, or name an image for one worker in its own `image`. All of them follow `image.tag` when their own tag is empty:
 
 ```yaml
 image:
@@ -270,6 +273,9 @@ workerImage:
 computers:
   image:
     repository: registry.example/tanuki-computer
+  adapter:
+    image:
+      repository: registry.example/tanuki-kubernetes
 ```
 
 ## Ingress
@@ -298,6 +304,7 @@ Your cluster's network plugin has to enforce network policies. The chart then al
 | Core | `networkPolicy.from` and the workers | Everything |
 | PostgreSQL | Core | Everything |
 | Workers | Nothing | DNS in `kube-system`, Core and public addresses |
+| The computers' adapter | Core | Everything |
 
 Private ranges and the cloud's metadata address are closed to workers with their own Deployment. Computers have [policies of their own](#network), which are always on. Core's outgoing traffic stays open because its plugins and MCP servers may be anywhere. Restrict it with your own policy if you know the destinations.
 
@@ -492,11 +499,14 @@ Worker registrations and controls are local to the running core process. Revokin
 `computers.enabled` gives every bot [a computer of its own](../../plugins/infrastructure/computers/README.md), a pod with a persistent disk. It is on by default. Add `computers` to `TANUKI_PLUGINS` as well. The chart creates:
 
 - A namespace that holds nothing else, `<release>-computers` unless `computers.namespace` names one. It enforces the `restricted` Pod Security level. `helm uninstall` keeps it, because deleting it would delete the bots' files.
-- A Role there with which Core creates, reads and deletes pods and disks, and creates and deletes Secrets. It can't read a Secret or run commands in a pod.
-- A ClusterRole that lists RuntimeClasses.
-- Network policies that close everything except DNS and public addresses.
+- The [adapter](../../adapters/kubernetes/README.md) that runs the pods, as a Deployment named `<release>-computers`. Core reaches computers only through it.
+- A service account for the adapter. In that namespace it creates, reads and deletes its own pods and disks, and creates and deletes its own Secrets. It can't read a Secret or run commands in a pod. A ClusterRole lets it list RuntimeClasses. No other pod of the chart has access to the Kubernetes API.
+- A Secret with the token and the certificate between Core and the adapter, kept across upgrades.
+- Network policies that close everything except DNS and public addresses to computers, let only the adapter connect to them, and let only Core connect to the adapter.
 
 Set `computers.createNamespace: false` to create the namespace yourself.
+
+To run computers somewhere else, such as on another server, set `computers.adapter.url` to the address of [an adapter there](../../adapters/README.md#core-and-computers-on-different-machines) and `computers.adapter.existingSecret` to a Secret with its `token`, and `certificate` if no public authority signed its certificate. The chart then creates none of the above.
 
 ### Browser
 

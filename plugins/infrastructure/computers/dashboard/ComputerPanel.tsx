@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { CardSkeleton } from '@/ui/Loading'
 import { Notice } from '@/ui/Notice'
 import { BrowserPanel } from './BrowserPanel'
-import { change, disk, levels, states, useComputer } from './api'
+import { change, disk, states, useComputer } from './api'
 import { ResetDialog } from './ResetDialog'
 import { Warning } from './Warning'
 
@@ -26,7 +26,7 @@ export const ComputerPanel = ({ bot }: { bot: Bot }) => {
   }
 
   const facts = [
-    ['Runs in', computer.level && levels[computer.level]],
+    ['Runs in', computer.isolation],
     ['Disk', disk(computer)],
     ['Commands in the background', computer.background || undefined],
     ['Sleeps after', Math.ceil(computer.idle_seconds / 60) + ' min without use'],
@@ -59,8 +59,8 @@ export const ComputerPanel = ({ bot }: { bot: Bot }) => {
         )}
         {computer.weak && !computer.refusal && (
           <Warning>
-            This cluster has no sandbox or virtual machines, so the computer is a hardened container that
-            shares the host&apos;s kernel.
+            This installation has no sandbox or virtual machines, so the computer is a hardened container
+            that shares the host&apos;s kernel.
           </Warning>
         )}
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">

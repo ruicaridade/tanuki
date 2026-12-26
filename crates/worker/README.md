@@ -124,7 +124,7 @@ Some providers use an account that belongs to one bot instead of credentials of 
 
 Such a runtime needs exactly one worker, with storage that outlives it, because the logins are on its disk. Set `TANUKI_WORKER_TURNS` to run several turns at once.
 
-## Kubernetes
+## Deploying
 
 See [deploying workers](../../charts/tanuki/README.md) for scaling, draining and revocation.
 

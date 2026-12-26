@@ -2,23 +2,26 @@ use chrono::TimeDelta;
 use tanuki::clock::utc_now;
 use tanuki::plugin::ComputerUse;
 use tanuki::prelude::*;
-use tanuki::protocol::{ComputerReadiness, NetworkIsolation};
+use tanuki::protocol::{
+    AdapterOffer, ComputerReadiness, MachineBrowser, MachineNetwork, MachinePurpose, MachineStart,
+    NetworkIsolation,
+};
 use tanuki::services::WorkspaceError;
 
-use crate::access::Access;
+use crate::access::new_access;
 use crate::errors::ComputerError;
 use crate::events::{
     ComputerLost, ComputerSlept, ComputerWoken, DiskFilled, RoomRequested, SleepRequested, WakeDelayed,
     WakeFailed, WakeRefused, WakeRequested,
 };
-use crate::fleet::{Condition, Fleet};
-use crate::host::{Machine, Purpose};
-use crate::isolation::{Choice, choose, refusal};
+use crate::fleet::{Condition, Fleet, Machine};
+use crate::isolation::{choose, refusal};
 use crate::models::{Computer, ComputerState};
 use crate::queries::{self, Prepared};
 
 const USE_LASTS: TimeDelta = TimeDelta::minutes(10);
 const SILENCE_LIMIT: TimeDelta = TimeDelta::minutes(3);
+const STOP_AGAIN_AFTER: TimeDelta = TimeDelta::minutes(3);
 const STUCK_AFTER: TimeDelta = TimeDelta::minutes(10);
 
 #[derive(Service)]
@@ -139,18 +142,18 @@ impl ComputerService {
     pub async fn prepare(
         &self,
         computer: &Computer,
-        available: &[Choice],
+        offer: &AdapterOffer,
     ) -> Result<std::result::Result<Machine, String>> {
         let policy = computer.policy.0;
-        let Some(choice) = choose(available, policy.computer) else {
-            return Ok(Err(refusal(available, policy.computer)));
+        let Some(isolation) = choose(&offer.isolation, policy.computer) else {
+            return Ok(Err(refusal(&offer.isolation, policy.computer)));
         };
-        let access = Access::new()?;
+        let access = new_access()?;
 
         let prepared = Prepared {
             policy: &policy,
-            level: choice.level,
-            image: &self.fleet.settings.chosen_image(),
+            isolation,
+            revision: &offer.revision,
             token: &self.fleet.seal.seal(&access.token)?,
             certificate: &access.certificate,
         };
@@ -158,30 +161,53 @@ impl ComputerService {
 
         Ok(Ok(Machine {
             name: Computer::name(computer.bot_id),
-            purpose: Purpose::Bot,
-            choice: choice.clone(),
-            offline: policy.network == NetworkIsolation::Offline,
-            access,
+            start: MachineStart {
+                purpose: MachinePurpose::Bot,
+                isolation: isolation.level,
+                network: match policy.network {
+                    NetworkIsolation::Any => MachineNetwork::Public,
+                    NetworkIsolation::Offline => MachineNetwork::Offline,
+                },
+                browser: self.browser(),
+                access,
+            },
         }))
     }
 
-    pub async fn mark_awake(&self, bot_id: Uuid, address: &str) -> Result {
+    fn browser(&self) -> Option<MachineBrowser> {
+        let settings = &self.fleet.settings;
+        settings.browser.then_some(MachineBrowser { idle_seconds: settings.browser_idle_seconds })
+    }
+
+    pub async fn mark_awake(&self, bot_id: Uuid) -> Result {
         let Some(computer) = self.find_in(bot_id, ComputerState::Starting).await? else { return Ok(()) };
 
-        queries::update_awake(self.db(), bot_id, address).await?;
-        let level = computer.level.map(|level| level.to_string()).unwrap_or_default();
+        queries::update_awake(self.db(), bot_id).await?;
+        let level = computer.isolation.map(|isolation| isolation.0.name).unwrap_or_default();
         self.events.emit(ComputerWoken { bot_id, level }).await?;
         Ok(())
     }
 
-    pub async fn mark_failed(&self, bot_id: Uuid, reason: String) -> Result {
+    pub async fn mark_failed(&self, bot_id: Uuid, reason: String, removed: bool) -> Result {
         if self.find_in(bot_id, ComputerState::Starting).await?.is_none() {
             return Ok(());
         }
 
         queries::update_asleep(self.db(), bot_id, Some(&reason)).await?;
         self.events.emit(WakeFailed { bot_id, reason }).await?;
+
+        if !removed {
+            return self.stop(bot_id).await;
+        }
         self.admit_waiting().await
+    }
+
+    pub async fn report_problem(&self, bot_id: Uuid, state: ComputerState, problem: &str) -> Result {
+        if self.find_in(bot_id, state).await?.is_some() {
+            queries::update_problem(self.db(), bot_id, problem).await?;
+        }
+
+        Ok(())
     }
 
     pub async fn mark_asleep(&self, bot_id: Uuid, bot_exists: bool) -> Result {
@@ -288,7 +314,9 @@ impl ComputerService {
             match computer.state {
                 ComputerState::Awake => awake.push(computer),
                 ComputerState::Starting if stuck => self.begin(computer.bot_id).await?,
-                ComputerState::Stopping if stuck => self.stop(computer.bot_id).await?,
+                ComputerState::Stopping if utc_now() - computer.changed_at > STOP_AGAIN_AFTER => {
+                    self.stop(computer.bot_id).await?
+                }
                 ComputerState::Waiting
                     if queries::count_uses(self.db(), computer.bot_id, None).await? == 0 =>
                 {
@@ -305,7 +333,7 @@ impl ComputerService {
         Ok(awake)
     }
 
-    pub async fn settle(&self, seen: &Computer, condition: &Condition) -> Result {
+    pub async fn settle(&self, seen: &Computer, condition: &Condition, revision: Option<&str>) -> Result {
         let current = self.find_in(seen.bot_id, ComputerState::Awake).await?;
         let Some(current) = current.filter(|current| current.token == seen.token) else { return Ok(()) };
         let bot_id = seen.bot_id;
@@ -318,6 +346,7 @@ impl ComputerService {
                 }
                 return Ok(());
             }
+            Condition::Unknown => return queries::update_unknown(self.db(), bot_id).await,
             Condition::Gone { reason } => {
                 queries::update_asleep(self.db(), bot_id, None).await?;
                 self.events.emit(ComputerLost { bot_id, reason: reason.clone() }).await?;
@@ -338,7 +367,7 @@ impl ComputerService {
         let settings = &self.fleet.settings;
         let quiet = current.used_at.map(|used_at| utc_now() - used_at).and_then(|quiet| quiet.to_std().ok());
         let quiet = quiet.unwrap_or_default();
-        let outdated = current.image.as_deref() != Some(&settings.chosen_image());
+        let outdated = revision.is_some_and(|revision| current.revision.as_deref() != Some(revision));
         let stays = if health.background > 0 {
             quiet < settings.background()
         } else {

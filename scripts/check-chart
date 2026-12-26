@@ -58,7 +58,7 @@ contains "cidr: 10.1.2.3/32" "${policies[@]}" --set-json 'networkPolicy.workerEg
 contains "cidr: 0.0.0.0/0" "${policies[@]}"
 contains '- "2001:db8::/32"' "${policies[@]}" --set-json 'networkPolicy.workerEgressExcept=["203.0.113.0/24","2001:db8::/32"]'
 
-lacks "kind: Secret" --set existingSecret=mine,postgresql.existingSecret=theirs
+lacks "kind: Secret" --set existingSecret=mine,postgresql.existingSecret=theirs,computers.adapter.existingSecret=ours
 contains "name: mine" --set existingSecret=mine,postgresql.existingSecret=theirs
 contains "name: theirs" --set existingSecret=mine,postgresql.existingSecret=theirs
 
@@ -92,6 +92,12 @@ contains 'cidr: "172.20.0.10/32"' "${computers[@]}" --set 'computers.dnsAddresse
 lacks "kind: Namespace" "${computers[@]}" --set computers.createNamespace=false
 contains 'name: TANUKI_COMPUTERS_BROWSER' --show-only templates/deployment.yaml
 lacks "TANUKI_COMPUTERS" --set computers.enabled=false
-lacks "/var/run/secrets/kubernetes.io" --set computers.enabled=false
+lacks "serviceAccountToken" --show-only templates/deployment.yaml
+contains "TANUKI_KUBERNETES_IMAGE" "${computers[@]}"
+contains "app.kubernetes.io/name: tanuki-computers" "${computers[@]}"
+refuses "needs computers.adapter.existingSecret" --set computers.adapter.url=https://computers.example
+elsewhere=(--set computers.adapter.url=https://computers.example,computers.adapter.existingSecret=elsewhere)
+contains 'value: "https://computers.example"' "${elsewhere[@]}"
+lacks "tanuki-kubernetes" "${elsewhere[@]}"
 
 contains 'value: "http://127.0.0.1:7434"' --set-json 'workers=[{"name":"two","provider":"example","secretName":"two","storage":{"size":"1Gi"}}]'

@@ -6429,6 +6429,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "tanuki-adapter"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "axum-server",
+ "bytes",
+ "envy",
+ "futures",
+ "hyper-util",
+ "rustls",
+ "serde",
+ "subtle",
+ "tanuki-protocol",
+ "thiserror",
+ "tokio",
+ "tower",
+ "tower-http 0.7.1",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "tanuki-agent-access"
 version = "0.1.0"
 dependencies = [
@@ -6615,24 +6638,31 @@ dependencies = [
  "chrono",
  "futures",
  "garde",
- "k8s-openapi",
- "kube",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
  "moka",
  "rand 0.10.5",
  "rcgen",
  "reqwest",
  "rustls",
+ "secrecy",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "sqlx",
  "tanuki",
+ "tanuki-adapter",
  "tanuki-computer",
  "tanuki-testing",
  "tempfile",
  "thiserror",
  "tokio",
  "tokio-tungstenite 0.29.0",
+ "tokio-util",
+ "tower",
+ "url",
  "utoipa",
 ]
 
@@ -6802,6 +6832,22 @@ dependencies = [
  "thiserror",
  "url",
  "utoipa",
+]
+
+[[package]]
+name = "tanuki-kubernetes"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "clap",
+ "envy",
+ "k8s-openapi",
+ "kube",
+ "serde",
+ "serde_json",
+ "tanuki-adapter",
+ "thiserror",
+ "tokio",
 ]
 
 [[package]]

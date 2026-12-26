@@ -23,7 +23,7 @@ use tanuki_testing::rooms::RoomMessageReceived;
 use tanuki_testing::{Database, Running, Shutdown, Tanuki, emit, scope, settings};
 use tokio::time::{sleep, timeout};
 
-use crate::local_host::LocalHost;
+use crate::local_host::{LocalHost, TOKEN};
 
 const PATIENCE: Duration = Duration::from_secs(20);
 const PAUSE: Duration = Duration::from_millis(50);
@@ -37,9 +37,9 @@ struct Office {
 }
 
 fn plugin(host: &Arc<LocalHost>, awake_limit: u32) -> BotComputers {
-    let settings = json!({ "image": "computer:1", "awake_limit": awake_limit, "disk_gigabytes": 1 });
+    let settings = json!({ "adapter_url": host.url(), "adapter_token": TOKEN, "awake_limit": awake_limit });
     let settings: ComputersSettings = serde_json::from_value(settings).unwrap();
-    BotComputers::on(settings, host.clone())
+    BotComputers::new(settings)
 }
 
 async fn start(database: &Database, host: &Arc<LocalHost>, awake_limit: u32) -> Running {
@@ -55,7 +55,7 @@ async fn start(database: &Database, host: &Arc<LocalHost>, awake_limit: u32) -> 
 impl Office {
     async fn open(awake_limit: u32, disk_bytes: u64) -> Self {
         let database = Database::create().await;
-        let host = LocalHost::new(disk_bytes);
+        let host = LocalHost::start(disk_bytes).await;
         let running = start(&database, &host, awake_limit).await;
         Self { running, host, database, awake_limit }
     }

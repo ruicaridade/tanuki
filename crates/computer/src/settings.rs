@@ -7,8 +7,7 @@ use std::time::Duration;
 
 use tanuki_protocol::{BROWSER_IDLE_SECONDS, COMPUTER_HOME, COMPUTER_PORT};
 
-pub const PRIVATE_VARIABLES: [&str; 2] = ["TANUKI_COMPUTER_", "KUBERNETES_"];
-const NODE_PORTS: [u16; 4] = [22, 443, 6443, 10250];
+const PRIVATE_VARIABLES: &str = "TANUKI_COMPUTER_";
 
 #[derive(Clone)]
 pub struct Settings {
@@ -28,8 +27,9 @@ pub struct Settings {
 impl Settings {
     pub fn from_env() -> io::Result<Self> {
         let mut blocked: Vec<SocketAddr> = list("BLOCKED")?;
-        for address in list::<IpAddr>("NODE_ADDRESSES")? {
-            blocked.extend(NODE_PORTS.map(|port| SocketAddr::new(address, port)));
+        let ports: Vec<u16> = list("HOST_PORTS")?;
+        for address in list::<IpAddr>("HOST_ADDRESSES")? {
+            blocked.extend(ports.iter().map(|port| SocketAddr::new(address, *port)));
         }
 
         Ok(Self {
@@ -48,6 +48,12 @@ impl Settings {
             port: number("PORT")?.unwrap_or(COMPUTER_PORT),
         })
     }
+}
+
+pub fn is_private_variable(name: &str) -> bool {
+    let hidden = optional("HIDDEN").unwrap_or_default();
+    let hidden = hidden.split(',').filter(|prefix| !prefix.is_empty());
+    hidden.chain([PRIVATE_VARIABLES]).any(|prefix| name.starts_with(prefix))
 }
 
 fn number<Number: FromStr>(name: &str) -> io::Result<Option<Number>> {

@@ -25,9 +25,9 @@ impl Guard {
             let passed = reachable.is_empty();
 
             if passed {
-                info!("the network policy holds");
+                info!("every address that has to be closed is closed");
             } else {
-                warn!(?reachable, "the network policy doesn't hold yet");
+                warn!(?reachable, "addresses that have to be closed are still open");
             }
 
             self.0.send_replace(Some(reachable));

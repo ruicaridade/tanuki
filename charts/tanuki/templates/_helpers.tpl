@@ -169,20 +169,23 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end }}
 {{- if .Values.computers.enabled }}
 {{- $computers := .Values.computers }}
-- name: TANUKI_POD_ADDRESS
+- name: TANUKI_COMPUTERS_ADAPTER_URL
+  value: {{ include "tanuki.adapter.url" . | quote }}
+- name: TANUKI_COMPUTERS_ADAPTER_TOKEN
   valueFrom:
-    fieldRef:
-      fieldPath: status.podIP
-- name: TANUKI_COMPUTERS_NAMESPACE
-  value: {{ include "tanuki.computers.namespace" . | quote }}
-- name: TANUKI_COMPUTERS_IMAGE
-  value: {{ include "tanuki.imageReference" (dict "repository" $computers.image.repository "tag" (default (default .Chart.AppVersion .Values.image.tag) $computers.image.tag) "digest" $computers.image.digest) | quote }}
+    secretKeyRef:
+      name: {{ include "tanuki.adapter.secretName" . }}
+      key: token
+- name: TANUKI_COMPUTERS_ADAPTER_CERTIFICATE
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "tanuki.adapter.secretName" . }}
+      key: certificate
+      optional: true
 - name: TANUKI_COMPUTERS_BROWSER
   value: {{ $computers.browser.enabled | quote }}
 - name: TANUKI_COMPUTERS_BROWSER_IDLE_SECONDS
   value: {{ $computers.browser.idleSeconds | int | quote }}
-- name: TANUKI_COMPUTERS_ISOLATION
-  value: {{ join "," $computers.isolation | quote }}
 - name: TANUKI_COMPUTERS_AWAKE_LIMIT
   value: {{ $computers.awakeLimit | int | quote }}
 - name: TANUKI_COMPUTERS_IDLE_SECONDS
@@ -191,34 +194,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
   value: {{ $computers.backgroundSeconds | int | quote }}
 - name: TANUKI_COMPUTERS_START_SECONDS
   value: {{ $computers.startSeconds | int | quote }}
-- name: TANUKI_COMPUTERS_CPU
-  value: {{ $computers.resources.limits.cpu | quote }}
-- name: TANUKI_COMPUTERS_CPU_REQUEST
-  value: {{ $computers.resources.requests.cpu | quote }}
-- name: TANUKI_COMPUTERS_MEMORY
-  value: {{ $computers.resources.limits.memory | quote }}
-- name: TANUKI_COMPUTERS_MEMORY_REQUEST
-  value: {{ $computers.resources.requests.memory | quote }}
-- name: TANUKI_COMPUTERS_DISK_GIGABYTES
-  value: {{ $computers.disk.gigabytes | int | quote }}
-{{- with $computers.disk.storageClassName }}
-- name: TANUKI_COMPUTERS_STORAGE_CLASS
-  value: {{ . | quote }}
-{{- end }}
-{{- with $computers.imagePullSecrets }}
-- name: TANUKI_COMPUTERS_IMAGE_PULL_SECRETS
-  value: {{ join "," . | quote }}
-{{- end }}
-- name: TANUKI_COMPUTERS_NODE_SELECTOR
-  value: {{ $computers.nodeSelector | toJson | quote }}
-- name: TANUKI_COMPUTERS_TOLERATIONS
-  value: {{ $computers.tolerations | toJson | quote }}
-- name: TANUKI_COMPUTERS_BLOCKED_ADDRESSES
-  value: {{ concat (list (printf "$(TANUKI_POD_ADDRESS):%d" (.Values.port | int))) (include "tanuki.nodePorts" . | fromJsonArray) $computers.blockedAddresses | join "," | quote }}
-{{- if $computers.allowOpenNetwork }}
-- name: TANUKI_COMPUTERS_ALLOW_OPEN_NETWORK
-  value: "true"
-{{- end }}
 {{- end }}
 {{- with .Values.env }}
 {{ toYaml . }}
@@ -251,6 +226,30 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{- define "tanuki.computers.namespace" -}}
 {{- default (printf "%s-computers" .Release.Namespace) .Values.computers.namespace -}}
+{{- end -}}
+
+{{- define "tanuki.adapter.fullname" -}}
+{{- printf "%s-computers" (include "tanuki.fullname" . | trunc 53 | trimSuffix "-") -}}
+{{- end -}}
+
+{{- define "tanuki.adapter.secretName" -}}
+{{- default (include "tanuki.adapter.fullname" .) .Values.computers.adapter.existingSecret -}}
+{{- end -}}
+
+{{- define "tanuki.adapter.url" -}}
+{{- if .Values.computers.adapter.url -}}
+{{- if not .Values.computers.adapter.existingSecret -}}
+{{- fail "computers.adapter.url needs computers.adapter.existingSecret with the token of that adapter" -}}
+{{- end -}}
+{{- .Values.computers.adapter.url -}}
+{{- else -}}
+{{- printf "https://%s:7437" (include "tanuki.adapter.fullname" .) -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "tanuki.adapter.selectorLabels" -}}
+app.kubernetes.io/name: tanuki-computers
+app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{- define "tanuki.separateWorkers" -}}

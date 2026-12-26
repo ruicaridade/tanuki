@@ -1,30 +1,39 @@
-use std::net::SocketAddr;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
 use garde::Validate;
-use serde::de::Error as _;
-use serde::{Deserialize, Deserializer};
-use serde_json::{Map, Value};
+use secrecy::{ExposeSecret, SecretString};
+use serde::Deserialize;
 use tanuki::Result;
-use tanuki::protocol::{BROWSER_IDLE_SECONDS, computer_image};
-use tanuki::settings::{from_env, json, names};
+use tanuki::protocol::{BROWSER_IDLE_SECONDS, SHORTEST_ADAPTER_TOKEN};
+use tanuki::settings::from_env;
+use url::{Host, Url};
 
-use crate::isolation::Preference;
+use crate::errors::ComputerError;
+
+const ADDRESS: &str = "TANUKI_COMPUTERS_ADAPTER_URL must be an HTTP address without credentials, a query or a \
+                       fragment";
+const SHORT_TOKEN: &str = "TANUKI_COMPUTERS_ADAPTER_TOKEN needs at least 32 characters";
+const PLAIN_HTTP: &str = "TANUKI_COMPUTERS_ADAPTER_URL must use HTTPS, because plain HTTP shows the token to \
+                          the network. Set TANUKI_COMPUTERS_ADAPTER_ALLOW_HTTP=true only for a private \
+                          container network that nobody else is on";
+
+const _: () = assert!(SHORTEST_ADAPTER_TOKEN == 32);
 
 #[derive(Clone, Deserialize, Validate)]
 #[garde(allow_unvalidated)]
 pub struct ComputersSettings {
-    #[serde(default = "ComputersSettings::namespace")]
-    pub namespace: String,
-    pub image: String,
+    pub adapter_url: Url,
+    adapter_token: SecretString,
+    #[serde(default)]
+    adapter_certificate: Option<String>,
+    #[serde(default)]
+    pub adapter_allow_http: bool,
     #[serde(default = "ComputersSettings::browser")]
     pub browser: bool,
     #[serde(default = "ComputersSettings::browser_idle_seconds")]
     #[garde(range(min = 10))]
     pub browser_idle_seconds: u32,
-    #[serde(default, deserialize_with = "preference")]
-    pub isolation: Preference,
     #[serde(default = "ComputersSettings::awake_limit")]
     pub awake_limit: NonZeroU32,
     #[serde(default = "ComputersSettings::idle_seconds")]
@@ -35,28 +44,6 @@ pub struct ComputersSettings {
     #[serde(default = "ComputersSettings::start_seconds")]
     #[garde(range(min = 10))]
     pub start_seconds: u32,
-    #[serde(default = "ComputersSettings::cpu")]
-    pub cpu: String,
-    #[serde(default = "ComputersSettings::cpu_request")]
-    pub cpu_request: String,
-    #[serde(default = "ComputersSettings::memory")]
-    pub memory: String,
-    #[serde(default = "ComputersSettings::memory_request")]
-    pub memory_request: String,
-    #[serde(default = "ComputersSettings::disk_gigabytes")]
-    pub disk_gigabytes: NonZeroU32,
-    #[serde(default)]
-    pub storage_class: Option<String>,
-    #[serde(default, deserialize_with = "names")]
-    pub image_pull_secrets: Vec<String>,
-    #[serde(default, deserialize_with = "json")]
-    pub node_selector: Map<String, Value>,
-    #[serde(default, deserialize_with = "json")]
-    pub tolerations: Vec<Value>,
-    #[serde(default, deserialize_with = "addresses")]
-    pub blocked_addresses: Vec<SocketAddr>,
-    #[serde(default)]
-    pub allow_open_network: bool,
 }
 
 impl ComputersSettings {
@@ -64,8 +51,32 @@ impl ComputersSettings {
         from_env("TANUKI_COMPUTERS_")
     }
 
-    pub fn chosen_image(&self) -> String {
-        computer_image(&self.image, self.browser)
+    pub fn checked(self) -> Result<Self> {
+        let url = &self.adapter_url;
+        let plain = url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none();
+
+        if !plain || url.host().is_none() || !matches!(url.scheme(), "http" | "https") {
+            return Err(ComputerError::Settings(ADDRESS).into());
+        }
+        if self.adapter_token().len() < SHORTEST_ADAPTER_TOKEN {
+            return Err(ComputerError::Settings(SHORT_TOKEN).into());
+        }
+        if url.scheme() == "http" && !self.is_loopback() && !self.adapter_allow_http {
+            return Err(ComputerError::Settings(PLAIN_HTTP).into());
+        }
+
+        Ok(self)
+    }
+
+    pub fn adapter_token(&self) -> &str {
+        self.adapter_token.expose_secret().trim()
+    }
+
+    pub fn trusted_certificate(&self) -> Option<&str> {
+        self.adapter_certificate.as_deref().filter(|text| !text.trim().is_empty())
     }
 
     pub fn idle(&self) -> Duration {
@@ -80,12 +91,13 @@ impl ComputersSettings {
         Duration::from_secs(self.start_seconds.into())
     }
 
-    pub fn disk_bytes(&self) -> u64 {
-        u64::from(self.disk_gigabytes.get()) << 30
-    }
-
-    fn namespace() -> String {
-        "tanuki-computers".to_owned()
+    fn is_loopback(&self) -> bool {
+        match self.adapter_url.host() {
+            Some(Host::Domain(name)) => name == "localhost",
+            Some(Host::Ipv4(address)) => address.is_loopback(),
+            Some(Host::Ipv6(address)) => address.is_loopback(),
+            None => false,
+        }
     }
 
     fn browser() -> bool {
@@ -111,34 +123,4 @@ impl ComputersSettings {
     fn start_seconds() -> u32 {
         240
     }
-
-    fn cpu() -> String {
-        "2".to_owned()
-    }
-
-    fn cpu_request() -> String {
-        "100m".to_owned()
-    }
-
-    fn memory() -> String {
-        "2Gi".to_owned()
-    }
-
-    fn memory_request() -> String {
-        "512Mi".to_owned()
-    }
-
-    fn disk_gigabytes() -> NonZeroU32 {
-        const { NonZeroU32::new(10).expect("10 is not zero") }
-    }
-}
-
-fn preference<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Preference, D::Error> {
-    let text = String::deserialize(deserializer)?;
-    let expected = "expected levels such as nitro,kata=my-class,gvisor,container";
-    Preference::parse(&text).ok_or_else(|| D::Error::custom(expected))
-}
-
-fn addresses<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Vec<SocketAddr>, D::Error> {
-    names(deserializer)?.iter().map(|address| address.parse().map_err(D::Error::custom)).collect()
 }

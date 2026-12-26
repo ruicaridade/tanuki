@@ -4,10 +4,28 @@ use tanuki::prelude::*;
 pub enum ComputerError {
     #[error("{0}")]
     #[failure(name = "ComputerHostError")]
-    Host(String),
+    Computer(String),
+    #[error("what runs the computers can't be reached right now")]
+    #[failure(name = "ComputerAdapterUnreachableError")]
+    AdapterUnreachable,
+    #[error("what runs the computers answered: {0}")]
+    #[failure(name = "ComputerAdapterError")]
+    Adapter(String),
+    #[error("{0}")]
+    #[failure(permanent, name = "ComputerSettingsError")]
+    Settings(&'static str),
+    #[error("the client for what runs the computers can't start: {0}")]
+    #[failure(permanent, name = "ComputerClientError")]
+    Client(#[source] reqwest::Error),
+    #[error("the computer isn't running")]
+    #[failure(name = "ComputerNotRunningError")]
+    NotRunning,
     #[error("the computer didn't answer: {0}")]
     #[failure(name = "ComputerUnreachableError")]
-    Unreachable(#[source] reqwest::Error),
+    Unanswered(String),
+    #[error("the request to the computer isn't valid: {0}")]
+    #[failure(name = "ComputerRequestError")]
+    Request(#[source] axum::http::Error),
     #[error("the computer answered {status}: {reason}")]
     #[failure(name = "ComputerRefusedError")]
     Refused { status: u16, reason: String },

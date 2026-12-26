@@ -17,11 +17,12 @@ WORKDIR /source
 COPY --from=dashboard /source/plugins plugins
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .sqlx .sqlx
+COPY adapters adapters
 COPY crates crates
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/source/target \
-  cargo build --release --locked --package tanuki-server --package tanuki-computer \
+  cargo build --release --locked --package tanuki-server --package tanuki-computer --package tanuki-kubernetes \
   && mkdir /binaries \
-  && cp target/release/tanuki target/release/tanuki-worker target/release/tanuki-computer /binaries/
+  && cp target/release/tanuki target/release/tanuki-worker target/release/tanuki-computer target/release/tanuki-kubernetes /binaries/
 
 
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS tanuki
@@ -31,6 +32,12 @@ RUN apt-get update \
 COPY --from=binaries /binaries/tanuki /binaries/tanuki-worker /usr/local/bin/
 USER 65532:65532
 CMD ["tanuki"]
+
+
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS kubernetes
+COPY --from=binaries /binaries/tanuki-kubernetes /usr/local/bin/
+USER 65532:65532
+CMD ["tanuki-kubernetes"]
 
 
 FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS codex

@@ -22,7 +22,7 @@ pub enum ComputerError {
     Missing,
     #[error("too many commands are running on this computer")]
     Busy,
-    #[error("the computer can still reach {0}, which its network policy must block")]
+    #[error("the computer can still reach {0}, which has to be closed to computers")]
     Unguarded(String),
     #[error("the computer hasn't finished checking its network")]
     Checking,

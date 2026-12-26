@@ -2,14 +2,13 @@ use chrono::{DateTime, Utc};
 use tanuki::prelude::*;
 use tanuki::protocol::ComputerIsolation;
 
-use crate::isolation::IsolationLevel;
 use crate::models::ComputerState;
 
 #[schema]
 pub struct ComputerDetail {
     pub state: ComputerState,
     pub changed_at: Option<DateTime<Utc>>,
-    pub level: Option<IsolationLevel>,
+    pub isolation: Option<String>,
     pub weak: bool,
     pub refusal: Option<String>,
     pub problem: Option<String>,
@@ -27,7 +26,7 @@ pub struct ComputerListItem {
     pub bot: String,
     pub display_name: String,
     pub state: ComputerState,
-    pub level: Option<IsolationLevel>,
+    pub isolation: Option<String>,
     pub disk_used: Option<i64>,
     pub disk_size: Option<i64>,
     pub background: i32,
@@ -43,7 +42,7 @@ pub struct RefusedBot {
 
 #[schema]
 pub struct FleetDetail {
-    pub levels: Vec<IsolationLevel>,
+    pub isolation: Vec<String>,
     pub weak: bool,
     pub problem: Option<String>,
     pub awake: i64,

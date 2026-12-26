@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE computers\n        SET policy = $2, isolation = $3, revision = $4, token = $5, certificate = $6\n        WHERE bot_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Jsonb",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2fc98bbb082b1244dd5ab7747b465d33920028811ddc6e360c0048d2b461d609"
+}

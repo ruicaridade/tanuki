@@ -2,6 +2,7 @@
 !.sqlx
 !Cargo.lock
 !Cargo.toml
+!adapters
 !crates
 !plugins
 !rust-toolchain.toml

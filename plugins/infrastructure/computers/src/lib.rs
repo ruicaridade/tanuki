@@ -1,12 +1,12 @@
 mod access;
+mod adapter;
 mod browser;
 mod code;
+mod dial;
 mod errors;
 mod events;
 mod fleet;
-mod host;
 mod isolation;
-mod kubernetes;
 mod line;
 mod models;
 mod open;
@@ -26,7 +26,7 @@ use tanuki::secrets::SecretSeal;
 use tanuki::services::{Bots, Commands, Computer, Notices};
 use tanuki::tracing::warn;
 
-pub use crate::access::Access;
+use crate::adapter::Adapter;
 use crate::browser::{BrowserTool, ControlService, HelpService};
 pub use crate::errors::ComputerError;
 use crate::events::{
@@ -34,9 +34,6 @@ use crate::events::{
     WakeRequested,
 };
 use crate::fleet::{Condition, Fleet};
-pub use crate::host::{Host, Machine, MachineState, Purpose};
-pub use crate::isolation::{Choice, IsolationLevel, Preference};
-use crate::kubernetes::Kubernetes;
 use crate::models::ComputerState;
 use crate::open::OpenComputer;
 pub use crate::service::ComputerService;
@@ -51,16 +48,11 @@ static MIGRATIONS: Migrator = sqlx::migrate!();
 #[plugin("computers", roles(Computers, Sandbox, DashboardRoutes))]
 pub struct BotComputers {
     settings: ComputersSettings,
-    host: Option<Arc<dyn Host>>,
 }
 
 impl BotComputers {
     pub fn new(settings: ComputersSettings) -> Self {
-        Self { settings, host: None }
-    }
-
-    pub fn on(settings: ComputersSettings, host: Arc<dyn Host>) -> Self {
-        Self { host: Some(host), ..Self::new(settings) }
+        Self { settings }
     }
 }
 
@@ -90,11 +82,9 @@ impl Plugin for BotComputers {
             return Err(ComputerError::NoSecretKey.into());
         }
 
-        let host = match &self.host {
-            Some(host) => host.clone(),
-            None => Arc::new(Kubernetes::connect(&self.settings).await?),
-        };
-        let fleet = Arc::new(Fleet::new(self.settings.clone(), host, seal));
+        let settings = self.settings.clone().checked()?;
+        let adapter = Adapter::new(&settings)?;
+        let fleet = Arc::new(Fleet::new(settings, adapter, seal));
 
         starting.supply(fleet);
         Ok(())
@@ -149,26 +139,27 @@ impl BotComputers {
         computers: Dep<ComputerService>,
     ) -> Result {
         let journal = context.checkpoints()?;
-        let available = journal.rest(async { Ok(fleet.host.choices().await) }).await?;
+        let offer = journal.rest(async { Ok(fleet.offer().await) }).await?;
         let bot_id = request.bot_id;
 
         let Some(computer) = computers.find_in(bot_id, ComputerState::Starting).await? else {
             return Ok(());
         };
-        let machine = match available {
-            Ok(available) => computers.prepare(&computer, &available).await?,
+        let machine = match offer {
+            Ok(offer) => computers.prepare(&computer, &offer).await?,
             Err(error) => Err(error.to_string()),
         };
         let machine = match machine {
             Ok(machine) => machine,
-            Err(reason) => return computers.mark_failed(bot_id, reason).await,
+            Err(reason) => return computers.mark_failed(bot_id, reason, true).await,
         };
 
         match journal.rest(async { Ok(fleet.start(&machine).await) }).await? {
-            Ok(started) => computers.mark_awake(bot_id, &started.address).await,
+            Ok(_) => computers.mark_awake(bot_id).await,
             Err(reason) => {
-                journal.rest(fleet.host.stop(&machine.name)).await?;
-                computers.mark_failed(bot_id, format!("My computer couldn't start: {reason}")).await
+                let removed = journal.rest(async { Ok(fleet.adapter.stop(&machine.name).await) }).await?;
+                let reason = format!("My computer couldn't start: {reason}");
+                computers.mark_failed(bot_id, reason, removed.is_ok()).await
             }
         }
     }
@@ -190,9 +181,17 @@ impl BotComputers {
 
         let stopped = async {
             fleet.stop(&name).await?;
-            if computer.erasing { fleet.host.erase(&name).await } else { Ok(()) }
+            if computer.erasing { fleet.adapter.erase(&name).await } else { Ok(()) }
         };
-        context.checkpoints()?.rest(stopped).await?;
+        let stopped = context.checkpoints()?.rest(async { Ok(stopped.await) }).await?;
+
+        if let Err(error) = stopped {
+            if matches!(error.find(), Some(ComputerError::AdapterUnreachable)) {
+                let problem = error.to_string();
+                return computers.report_problem(bot_id, ComputerState::Stopping, &problem).await;
+            }
+            return Err(error);
+        }
 
         let bot_exists = bots.find(bot_id).await?.is_some();
         computers.mark_asleep(bot_id, bot_exists).await
@@ -214,6 +213,7 @@ impl BotComputers {
             let condition = context.checkpoints()?.rest(async { Ok(fleet.condition(&candidate).await) });
             let busy = match condition.await? {
                 Condition::Healthy(health) => health.attended + health.background > 0,
+                Condition::Unknown => true,
                 Condition::Silent | Condition::Gone { .. } => false,
             };
 
@@ -235,14 +235,20 @@ impl BotComputers {
     ) -> Result {
         let journal = context.checkpoints()?;
         let awake = computers.list_to_examine().await?;
-        let examined = journal.rest(async { Ok(fleet.examine(awake).await) }).await?;
+        if awake.is_empty() {
+            return Ok(());
+        }
+
+        let examining = async { Ok((fleet.adapter.offer().await, fleet.examine(awake).await)) };
+        let (offer, examined) = journal.rest(examining).await?;
+        let revision = offer.as_ref().ok().map(|offer| offer.revision.as_str());
 
         for (computer, condition) in &examined {
-            computers.settle(computer, condition).await?;
+            computers.settle(computer, condition, revision).await?;
             journal.db().commit().await?;
         }
 
-        journal.rest(fleet.host.clean()).await
+        Ok(())
     }
 
     #[hook(when = |event| !event.occurrence().is::<BotTurnRequested>())]

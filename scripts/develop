@@ -45,11 +45,12 @@ echo "Building the images. The first time takes several minutes."
 tag=$(build_image tanuki tanuki)
 worker_tag=$(build_image worker tanuki-worker)
 computer_tag=$(build_image computer tanuki-computer)
+adapter_tag=$(build_image kubernetes tanuki-kubernetes)
 
 helm upgrade --install tanuki charts/tanuki \
   --namespace tanuki --create-namespace \
   --values scripts/development.yaml \
-  --set-string "image.tag=$tag,workerImage.tag=$worker_tag,computers.image.tag=$computer_tag" \
+  --set-string "image.tag=$tag,workerImage.tag=$worker_tag,computers.image.tag=$computer_tag,computers.adapter.image.tag=$adapter_tag" \
   --wait --timeout 5m "$@"
 
 cat << EOF

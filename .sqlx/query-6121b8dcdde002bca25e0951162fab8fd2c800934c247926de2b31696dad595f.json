@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT bot_id, state AS \"state: ComputerState\", changed_at, used_at, seen_at,\n                last_turn_id, policy AS \"policy: Json<IsolationPolicy>\", level AS \"level: IsolationLevel\",\n                image, address, token, certificate, problem, failed_at, erasing, disk_used, disk_size,\n                background\n            FROM computers ORDER BY bot_id",
+  "query": "SELECT bot_id, state AS \"state: ComputerState\", changed_at, used_at, seen_at,\n                last_turn_id, policy AS \"policy: Json<IsolationPolicy>\",\n                isolation AS \"isolation: Json<IsolationOffer>\", revision, token, certificate, problem,\n                failed_at, erasing, disk_used, disk_size, background\n            FROM computers WHERE state = 'AWAKE' AND NOT EXISTS (\n            SELECT FROM computers_uses AS active WHERE active.bot_id = computers.bot_id AND active.until > now()\n        ) ORDER BY used_at NULLS FIRST",
   "describe": {
     "columns": [
       {
@@ -82,39 +82,28 @@
       },
       {
         "ordinal": 7,
-        "name": "level: IsolationLevel",
-        "type_info": "Text",
+        "name": "isolation: Json<IsolationOffer>",
+        "type_info": "Jsonb",
         "origin": {
           "Table": {
             "table": "computers",
-            "name": "level"
+            "name": "isolation"
           }
         }
       },
       {
         "ordinal": 8,
-        "name": "image",
+        "name": "revision",
         "type_info": "Text",
         "origin": {
           "Table": {
             "table": "computers",
-            "name": "image"
+            "name": "revision"
           }
         }
       },
       {
         "ordinal": 9,
-        "name": "address",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "computers",
-            "name": "address"
-          }
-        }
-      },
-      {
-        "ordinal": 10,
         "name": "token",
         "type_info": "Text",
         "origin": {
@@ -125,7 +114,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 10,
         "name": "certificate",
         "type_info": "Text",
         "origin": {
@@ -136,7 +125,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 11,
         "name": "problem",
         "type_info": "Text",
         "origin": {
@@ -147,7 +136,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 12,
         "name": "failed_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -158,7 +147,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 13,
         "name": "erasing",
         "type_info": "Bool",
         "origin": {
@@ -169,7 +158,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 14,
         "name": "disk_used",
         "type_info": "Int8",
         "origin": {
@@ -180,7 +169,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 15,
         "name": "disk_size",
         "type_info": "Int8",
         "origin": {
@@ -191,7 +180,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 16,
         "name": "background",
         "type_info": "Int4",
         "origin": {
@@ -219,12 +208,11 @@
       true,
       true,
       true,
-      true,
       false,
       true,
       true,
       false
     ]
   },
-  "hash": "b8685f9bed1fa488b4903e1b41f3adcdd432795bd1809f7596c952586e28be02"
+  "hash": "6121b8dcdde002bca25e0951162fab8fd2c800934c247926de2b31696dad595f"
 }
