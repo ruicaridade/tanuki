@@ -19,6 +19,7 @@ Every turn runs on one agent loop, built on [Rig](https://github.com/0xPlaygroun
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TANUKI_WORKER_URL` | required | Core's origin, over HTTPS or loopback |
+| `TANUKI_WORKER_ALLOW_HTTP` | `false` | Allow plain HTTP to another address. Only for a private container network that nobody else is on |
 | `TANUKI_WORKER_TOKEN` | required | The pool's secret, at least 32 characters |
 | `TANUKI_WORKER_PROVIDER` | required | The name of a model provider linked into this binary |
 | `TANUKI_WORKER_MODELS` | the provider's own list | A JSON array of [models to offer](#models) |

@@ -1,0 +1,77 @@
+name: tanuki
+
+x-confined: &confined
+  image: ${TANUKI_DOCKER_IMAGE:-${TANUKI_REGISTRY:-ghcr.io/ruicaridade}/tanuki-docker:${TANUKI_VERSION:?}}
+  user: "0:0"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  logging: &logging
+    driver: json-file
+    options: { max-size: 10m, max-file: "2" }
+
+services:
+  computers:
+    <<: *confined
+    command: [serve]
+    environment:
+      TANUKI_ADAPTER_TOKEN: ${TANUKI_COMPUTERS_ADAPTER_TOKEN:?}
+      TANUKI_ADAPTER_ALLOW_HTTP: "true"
+      TANUKI_DOCKER_INSTALLATION: ${COMPOSE_PROJECT_NAME}
+      TANUKI_DOCKER_GATEWAY: ${COMPOSE_PROJECT_NAME}-gateway
+      TANUKI_DOCKER_LINK_IMAGE: ${TANUKI_DOCKER_IMAGE:-${TANUKI_REGISTRY:-ghcr.io/ruicaridade}/tanuki-docker:${TANUKI_VERSION:?}}
+      TANUKI_DOCKER_IMAGE: ${TANUKI_COMPUTER_IMAGE:-${TANUKI_REGISTRY:-ghcr.io/ruicaridade}/tanuki-computer:${TANUKI_VERSION:?}}
+      TANUKI_DOCKER_ISOLATION: ${TANUKI_DOCKER_ISOLATION:-}
+      TANUKI_DOCKER_MOST_COMPUTERS: ${TANUKI_DOCKER_MOST_COMPUTERS:-}
+      TANUKI_DOCKER_CPUS: ${TANUKI_DOCKER_CPUS:-}
+      TANUKI_DOCKER_MEMORY_MEGABYTES: ${TANUKI_DOCKER_MEMORY_MEGABYTES:-}
+      TANUKI_DOCKER_TEMPORARY_MEGABYTES: ${TANUKI_DOCKER_TEMPORARY_MEGABYTES:-}
+      TANUKI_DOCKER_PROCESSES: ${TANUKI_DOCKER_PROCESSES:-}
+      TANUKI_DOCKER_DISK_GIGABYTES: ${TANUKI_DOCKER_DISK_GIGABYTES:-}
+      TANUKI_DOCKER_BLOCKED_ADDRESSES: ${TANUKI_DOCKER_BLOCKED_ADDRESSES:-}
+    volumes:
+      - ${TANUKI_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
+      - host:/run/tanuki/host:ro
+      - gateway:/run/tanuki/gateway:ro
+    networks: [adapter]
+    mem_limit: 64m
+    pids_limit: 128
+
+  gateway:
+    <<: *confined
+    container_name: ${COMPOSE_PROJECT_NAME}-gateway
+    command: [gateway]
+    cap_add: [NET_ADMIN]
+    sysctls:
+      net.ipv4.ip_forward: "1"
+      net.ipv6.conf.all.disable_ipv6: "1"
+      net.ipv6.conf.default.disable_ipv6: "1"
+    environment:
+      TANUKI_DOCKER_BLOCKED_NETWORKS: ${TANUKI_DOCKER_BLOCKED_NETWORKS:-}
+    volumes:
+      - host:/run/tanuki/host:ro
+      - gateway:/run/tanuki/gateway
+    networks: [outside]
+    mem_limit: 64m
+    pids_limit: 128
+
+  scout:
+    <<: *confined
+    command: [scout]
+    network_mode: host
+    volumes:
+      - host:/run/tanuki/host
+    mem_limit: 32m
+    pids_limit: 32
+
+networks:
+  adapter:
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+  outside:
+
+volumes:
+  host:
+  gateway:

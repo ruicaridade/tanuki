@@ -24,7 +24,8 @@ Tanuki turns messages, schedules and changes in connected services into durable 
 - **`crates/worker`** runs workers. A worker claims a turn that fits its models and runs the agent loop on Rig, the only harness. It calls authorized tools through Core over MCP and reports progress, usage, session state and the result. It runs no command for a bot, and names no model provider.
 - **`crates/computer`** is the program inside a bot's computer. It runs commands, serves files and keeps the bot's browser. Core connects to it through an adapter, never the other way round, and everything it answers is untrusted.
 - **`crates/adapter`** is what an [adapter](adapters/README.md) is built from: the trait to implement, and the server with its token check, limits and passage to computers.
-- **`adapters/<name>`** is one program per place that computers can run, such as `adapters/kubernetes`. Only an adapter holds a platform's client or credentials, and Core depends on none.
+- **`adapters/<name>`** is one program per place that computers can run, such as `adapters/kubernetes` and `adapters/docker`. Only an adapter holds a platform's client or credentials, and Core depends on none.
+- **`compose`** runs everything on one machine with Docker, and **`charts/tanuki`** runs it in a cluster. `compose/tanuki` looks after an installation. It ships with the Compose files in the image of `adapters/docker`, and `install` copies them out.
 - **`crates/protocol`** defines the messages between Core, workers, computers and adapters, and which web addresses count as public. It has no application logic or storage dependencies. Core and the worker never depend on each other.
 - **`crates/macros`** holds the attributes that `crates/tanuki` re-exports. Never depend on it directly.
 - **`crates/server`** holds the default binaries, `tanuki` and `tanuki-worker`, with one Cargo feature per plugin. A deployment that adds its own plugins writes its own `main`.

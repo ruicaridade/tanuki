@@ -3,7 +3,9 @@
 !Cargo.lock
 !Cargo.toml
 !adapters
+!compose
 !crates
+!images/confined
 !plugins
 !rust-toolchain.toml
 **/dist

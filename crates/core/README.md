@@ -26,7 +26,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 gh attestation verify "tanuki-<version>-linux-$(uname --machine).tar.gz" --repo ruicaridade/tanuki
 ```
 
-Run one Core replica. Stop it before applying migrations. Deploy workers separately and keep model credentials on the workers. Deploy with the [Helm chart](../../charts/tanuki), which each release publishes together with its images, on anything from k3s on one machine to a managed cluster. Without an [adapter](../../adapters/README.md) for their [computers](../../plugins/infrastructure/computers/README.md) bots still answer, but have no shell and no files.
+Run one Core replica. Stop it before applying migrations. Deploy workers separately and keep model credentials on the workers. Deploy with [Docker Compose](../../compose) on one server, or with the [Helm chart](../../charts/tanuki) in a cluster. Each release publishes both together with their images. Without an [adapter](../../adapters/README.md) for their [computers](../../plugins/infrastructure/computers/README.md) bots still answer, but have no shell and no files.
 
 ## Settings
 

@@ -4,19 +4,19 @@ Tanuki is a Rust framework for building AI bots that respond to messages, react 
 
 ## Install
 
-On a Linux server with 2 processors, 4 GB of memory and 40 GB of disk, and a domain name that points to it:
+On a Linux server with Docker, 2 GB of free memory, 10 GB of free disk and a domain name that points to it:
 
 ```sh
 curl -fsSL https://github.com/ruicaridade/tanuki/releases/latest/download/install | bash
 ```
 
-It sets up k3s, a small Kubernetes, gets a certificate and tells you how to sign in. It shows what it will change and asks first. To try Tanuki on a laptop with Docker, add `-s -- --local`:
+It runs Tanuki in containers, gets a certificate and tells you how to sign in. It shows what it will change and asks first. If you already have a proxy on that server, add `-s -- --behind-proxy`. To try Tanuki on a laptop, add `-s -- --local`:
 
 ```sh
 curl -fsSL https://github.com/ruicaridade/tanuki/releases/latest/download/install | bash -s -- --local
 ```
 
-Run the same command again to upgrade. You can [check the script first](charts/tanuki/README.md#check-the-script-first), or [use Helm](charts/tanuki/README.md#install-with-helm) on a cluster you already have.
+Run the same command again to upgrade. You can [check the script first](charts/tanuki/README.md#check-the-script-first), read [what it sets up](compose), or [use Helm](charts/tanuki/README.md#install-with-helm) on a Kubernetes cluster.
 
 ## How it works
 
@@ -36,7 +36,7 @@ flowchart LR
 
 ## Inside a bot turn
 
-**Workers** run the model. Each bot has a computer of its own, an isolated pod with a disk that keeps its files. A worker claims a turn that matches its models and isolation settings. They talk to Core over HTTP, so they can run on other machines.
+**Workers** run the model. Each bot has a computer of its own, an isolated container with a disk that keeps its files. A worker claims a turn that matches its models and isolation settings. They talk to Core over HTTP, so they can run on other machines.
 
 ```mermaid
 sequenceDiagram
@@ -60,6 +60,6 @@ sequenceDiagram
 
 Core keeps the event history and checkpoints completed work. If a workflow is interrupted, it can resume from a checkpoint. If a write may already have reached another service, Tanuki flags it for review before retrying.
 
-[Get started](crates/core) · [Run workers](crates/worker) · [Explore plugins](plugins) · [Deploy](charts/tanuki) · [Releases](https://github.com/ruicaridade/tanuki/releases)
+[Get started](crates/core) · [Run workers](crates/worker) · [Explore plugins](plugins) · [Deploy with Docker](compose) or [Kubernetes](charts/tanuki) · [Releases](https://github.com/ruicaridade/tanuki/releases)
 
 Tanuki is available under the [Apache License 2.0](LICENSE).

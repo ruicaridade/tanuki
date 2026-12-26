@@ -1,0 +1,39 @@
+x-accounts: &accounts
+  environment:
+    TANUKI_OIDC_ISSUER: ${TANUKI_PUBLIC_URL:?}/sign-in
+    TANUKI_OIDC_INTERNAL_URL: http://sign-in:5556/sign-in
+    TANUKI_OIDC_AUDIENCE: tanuki
+    TANUKI_OIDC_BROWSER_CLIENT_ID: tanuki
+
+services:
+  migrate: *accounts
+  tanuki: *accounts
+
+  sign-in:
+    image: ghcr.io/dexidp/dex:v2.46.1@sha256:65b72ca0f4b0bf6d4ada84ec21da8851782563404ac7b8f926923d27ceced9ab
+    restart: unless-stopped
+    entrypoint: [dex]
+    command: [serve, /etc/dex/config.yaml]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    labels:
+      tanuki.configuration: ${TANUKI_ACCOUNTS_REVISION:?}
+    volumes:
+      - ./dex.yaml:/etc/dex/config.yaml:ro
+      - sign-in:/var/dex
+    networks: [front]
+    healthcheck:
+      test: [CMD, wget, --quiet, --output-document=/dev/null, http://127.0.0.1:5556/sign-in/healthz]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 1s
+    mem_limit: 128m
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "3" }
+
+volumes:
+  sign-in:

@@ -16,6 +16,9 @@ text!(pub ClientId(1..=200, trim));
 pub struct OidcSettings {
     #[garde(custom(trusted_issuer))]
     pub issuer: IssuerAddress,
+    #[serde(default)]
+    #[garde(custom(plain_internal_url))]
+    pub internal_url: Option<IssuerAddress>,
     pub audience: Audience,
     #[serde(default)]
     pub browser_client_id: Option<ClientId>,
@@ -90,16 +93,31 @@ fn trusted_issuer(issuer: &IssuerAddress, (): &()) -> garde::Result {
         return Err(garde::Error::new("the issuer must use https; only a loopback address may use http"));
     }
 
-    let bare = address.username().is_empty()
-        && address.password().is_none()
-        && address.query().is_none()
-        && address.fragment().is_none();
-
-    if bare {
+    if is_bare(&address) {
         Ok(())
     } else {
         Err(garde::Error::new("the issuer can't carry credentials, a query or a fragment"))
     }
+}
+
+fn plain_internal_url(internal: &Option<IssuerAddress>, (): &()) -> garde::Result {
+    let Some(internal) = internal else { return Ok(()) };
+    let address = Url::parse(internal.as_str());
+
+    if address.is_ok_and(|address| matches!(address.scheme(), "http" | "https") && is_bare(&address)) {
+        Ok(())
+    } else {
+        Err(garde::Error::new(
+            "the internal URL is an HTTP address without credentials, a query or a fragment",
+        ))
+    }
+}
+
+fn is_bare(address: &Url) -> bool {
+    address.username().is_empty()
+        && address.password().is_none()
+        && address.query().is_none()
+        && address.fragment().is_none()
 }
 
 fn seconds<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Duration, D::Error> {

@@ -1,0 +1,27 @@
+{
+	admin off
+	acme_ca {$TANUKI_ACME_SERVER}
+	servers {
+		trusted_proxies static {$TANUKI_TRUSTED_PROXIES}
+		trusted_proxies_strict
+	}
+}
+
+{$TANUKI_SITE} {
+	encode
+
+	handle /sign-in* {
+		reverse_proxy sign-in:5556
+	}
+
+	@public path /plugins/dashboard /plugins/dashboard/* /plugins/oidc/browser {$TANUKI_PUBLIC_PATHS}
+	handle @public {
+		reverse_proxy tanuki:7434 {
+			header_up X-Forwarded-For {client_ip}
+		}
+	}
+
+	handle {
+		respond 404
+	}
+}

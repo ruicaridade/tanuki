@@ -1,0 +1,434 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+home=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+confirmed=${TANUKI_YES:-}
+
+for variable in $(compgen -e | grep -E '^(TANUKI|COMPOSE)_' || true); do
+  unset "$variable"
+done
+
+usage() {
+  cat << 'END'
+Looks after an installation of Tanuki.
+
+  tanuki apply                    Reads your folder again and restarts what changed
+  tanuki password                 Shows who can sign in, with their passwords
+  tanuki backup                   Saves the database, the settings and the secrets
+  tanuki restore <folder>         Goes back to a backup
+  tanuki remove [--everything]    Removes the containers, and with --everything all data too
+
+Everything else goes to docker compose, such as:
+
+  tanuki ps
+  tanuki logs --follow tanuki
+  tanuki stop
+END
+}
+
+fail() {
+  printf '\nerror: %s\n' "$1" >&2
+  exit 1
+}
+
+say() {
+  printf '%s\n' "$*"
+}
+
+step() {
+  printf '\n==> %s\n' "$*"
+}
+
+confirm() {
+  local answer
+
+  [ -z "$confirmed" ] || return 0
+  { : < /dev/tty; } 2> /dev/null || fail "Nothing was changed. Run this with TANUKI_YES=1 to go ahead."
+  printf '\nContinue? [y/N] ' > /dev/tty
+  read -r answer < /dev/tty
+
+  case $answer in
+    y | Y | yes) ;;
+    *) fail "Nothing was changed." ;;
+  esac
+}
+
+read_value() {
+  local value
+
+  [ -f "$1" ] || return 0
+  value=$(sed -n "s/^[[:space:]]*\(export[[:space:]]\{1,\}\)\{0,1\}$2=//p" "$1" | tail -n 1)
+  case $value in
+    \"*\" | \'*\') value=${value#?} && value=${value%?} ;;
+  esac
+  printf '%s' "$value"
+}
+
+saved() {
+  read_value "$home/.env" "$1"
+}
+
+save() {
+  local rest
+
+  rest=$(grep -v "^$1=" "$home/.env" 2> /dev/null || true)
+  printf '%s\n%s=%s\n' "$rest" "$1" "$2" | sed '/^$/d' > "$home/.env.new"
+  chmod 600 "$home/.env.new"
+  mv "$home/.env.new" "$home/.env"
+}
+
+setting() {
+  read_value "$folder/tanuki.env" "$1"
+}
+
+random() {
+  od -An -N24 -tx1 /dev/urandom | tr -d ' \n'
+}
+
+has_accounts() {
+  [ -z "$(setting TANUKI_OIDC_ISSUER)" ]
+}
+
+runs_only_computers() {
+  [ "$(saved TANUKI_DOOR)" = remote ]
+}
+
+has_computers() {
+  runs_only_computers || [ -z "$(setting TANUKI_COMPUTERS_ADAPTER_URL)" ]
+}
+
+compose() {
+  local files=()
+
+  if runs_only_computers; then
+    files=(--file "$home/computers.yaml" --file "$home/remote.yaml")
+  else
+    files=(--file "$home/compose.yaml" --file "$home/workers.yaml" --file "$home/$(saved TANUKI_DOOR).yaml")
+    ! has_accounts || files+=(--file "$home/accounts.yaml")
+    ! has_computers || files+=(--file "$home/computers.yaml" --file "$home/together.yaml")
+  fi
+  if [ -f "$folder/compose.yaml" ]; then
+    files+=(--file "$folder/compose.yaml")
+  fi
+
+  docker compose --project-directory "$home" --project-name "$(saved COMPOSE_PROJECT_NAME)" \
+    --env-file "$folder/tanuki.env" --env-file "$home/.env" "${files[@]}" "$@"
+}
+
+worker_names() {
+  local file name
+
+  for file in "$folder"/workers/*.env; do
+    [ -f "$file" ] || continue
+    name=$(basename "$file" .env)
+    case $name in
+      *.secrets) continue ;;
+    esac
+    [[ $name =~ ^[a-z]([a-z0-9_-]*[a-z0-9])?$ ]] || fail "$file: name a worker with lowercase letters, digits and dashes."
+    printf '%s\n' "$name"
+  done
+}
+
+write_workers() {
+  local name variable token runtimes="" volumes="" file=$home/workers.yaml
+
+  echo "services:" > "$file"
+  for name in $(worker_names); do
+    variable=TANUKI_WORKER_TOKEN_$(printf '%s' "$name" | tr '[:lower:]-' '[:upper:]_')
+    token=$(saved "$variable")
+    if [ -z "$token" ]; then
+      token=$(random)
+      save "$variable" "$token"
+    fi
+    runtimes="$runtimes${runtimes:+,}{\"name\":\"$name\",\"pools\":[{\"token\":\"$token\"}]}"
+    volumes="$volumes  worker-$name:
+"
+    cat >> "$file" << END
+  worker-$name:
+    extends: { file: worker.yaml, service: worker }
+    env_file:
+      - path: \${TANUKI_FOLDER}/workers/$name.env
+      - path: \${TANUKI_FOLDER}/workers/$name.secrets.env
+        required: false
+    environment:
+      TANUKI_WORKER_NAME: $name
+      TANUKI_WORKER_TOKEN: \${$variable:?}
+    volumes: ["worker-$name:/data"]
+    networks: [workers, workers-outside]
+END
+  done
+
+  if [ -z "$volumes" ]; then
+    echo "services: {}" > "$file"
+  else
+    printf 'volumes:\n%s' "$volumes" >> "$file"
+  fi
+  save TANUKI_RUNTIMES "'[$runtimes]'"
+}
+
+people() {
+  printf '%s,%s' "$(setting TANUKI_ADMIN_EMAILS)" "$(setting TANUKI_SIGN_IN_EMAILS)" | tr -d '[]" ' | tr ',' '\n' | sed '/^$/d' | sort -u
+}
+
+write_accounts() {
+  local email password hash identifier public file=$home/dex.yaml
+
+  public=$(setting TANUKI_PUBLIC_URL)
+  touch "$home/accounts"
+  chmod 600 "$home/accounts"
+
+  cat > "$file" << END
+issuer: $public/sign-in
+storage:
+  type: sqlite3
+  config:
+    file: /var/dex/dex.db
+web:
+  http: 0.0.0.0:5556
+  allowedOrigins: ["$public"]
+frontend:
+  issuer: Tanuki
+oauth2:
+  skipApprovalScreen: true
+expiry:
+  idTokens: 8h
+enablePasswordDB: true
+staticClients:
+  - id: tanuki
+    name: Tanuki
+    public: true
+    redirectURIs: ["$public/plugins/dashboard/"]
+staticPasswords:
+END
+
+  for email in $(people); do
+    if ! awk -v email="$email" '$1 == email { found = 1 } END { exit !found }' "$home/accounts"; then
+      password=$(random | cut -c 1-24)
+      hash=$(printf '%s\n' "$password" | docker run --rm --interactive --network none "$(proxy_image)" caddy hash-password --algorithm bcrypt --bcrypt-cost 10) \
+        || fail "I can't prepare a password for $email."
+      printf '%s %s %s\n' "$email" "$hash" "$password" >> "$home/accounts"
+    fi
+    hash=$(awk -v email="$email" '$1 == email { print $2 }' "$home/accounts")
+    identifier=$(printf '%s' "$email" | checksum | cut -c 1-32)
+    cat >> "$file" << END
+  - email: $email
+    username: $email
+    userID: $identifier
+    hash: $hash
+END
+  done
+
+  chmod 644 "$file"
+  save TANUKI_ACCOUNTS_REVISION "$(checksum < "$file" | cut -c 1-16)"
+}
+
+proxy_image() {
+  sed -n 's/^ *image: *\(caddy:.*\)$/\1/p' "$home/compose.yaml"
+}
+
+checksum() {
+  if command -v sha256sum > /dev/null; then
+    sha256sum
+  else
+    shasum -a 256
+  fi | cut -d ' ' -f 1
+}
+
+prepare() {
+  local name
+
+  [ -f "$folder/tanuki.env" ] || fail "$folder/tanuki.env is missing."
+  if runs_only_computers; then
+    compose config --quiet || fail "Docker Compose refused these settings. Nothing was restarted."
+    return 0
+  fi
+  [ -n "$(setting TANUKI_PUBLIC_URL)" ] || fail "$folder/tanuki.env needs TANUKI_PUBLIC_URL."
+
+  for name in TANUKI_SECRET_KEY TANUKI_DATABASE_PASSWORD TANUKI_COMPUTERS_ADAPTER_TOKEN; do
+    [ -n "$(saved "$name")" ] || save "$name" "$(random)"
+  done
+  chmod 644 "$home/Caddyfile"
+  write_workers
+
+  if has_accounts; then
+    [ -n "$(people)" ] || fail "$folder/tanuki.env needs TANUKI_ADMIN_EMAILS."
+    write_accounts
+  fi
+  compose config --quiet || fail "Docker Compose refused these settings. Nothing was restarted."
+}
+
+pull() {
+  local image images log
+
+  images=$(compose config --format json | sed -n 's/^ *"image": "\(.*\)",*$/\1/p' | sort -u)
+  if has_computers; then
+    images="$images $(computer_image)"
+  fi
+
+  step "Getting the images"
+  for image in $images; do
+    ! docker image inspect "$image" > /dev/null 2>&1 || continue
+    say "$image"
+    log=$(docker pull --quiet "$image" 2>&1 < /dev/null) || fail "I can't get $image.
+$log"
+  done
+}
+
+computer_image() {
+  local image
+
+  image=$(compose config --format json | sed -n 's/^ *"TANUKI_DOCKER_IMAGE": "\(.*\)",*$/\1/p' | head -n 1)
+  case $(setting TANUKI_COMPUTERS_BROWSER) in
+    true) printf '%s' "$image" ;;
+    *) printf '%s' "$image" | sed 's/\(:[^:/]*\)$/-slim\1/' ;;
+  esac
+}
+
+apply() {
+  prepare
+  pull
+  step "Starting Tanuki"
+  compose --progress quiet up --detach --remove-orphans --wait --wait-timeout 900 || explain_failure
+  report_restarts
+}
+
+report_restarts() {
+  local service
+
+  sleep 3
+  for service in $(compose ps --all --format '{{.Service}} {{.State}}' | awk '$2 == "restarting" { print $1 }'); do
+    say "warning: $service keeps stopping. It last said:"
+    compose logs --no-log-prefix --tail 2 "$service" | sed 's/^/  /'
+  done
+}
+
+explain_failure() {
+  printf '\nerror: Tanuki didn'"'"'t start.\n\n' >&2
+  compose ps --all --format 'table {{.Service}}\t{{.Status}}' >&2 || true
+  compose logs --no-log-prefix --tail 8 migrate tanuki >&2 || true
+  exit 1
+}
+
+show_password() {
+  ! runs_only_computers || fail "Nobody signs in here. This machine only runs computers."
+  has_accounts || fail "People sign in with $(setting TANUKI_OIDC_ISSUER)."
+  awk '{ print $1 "  " $3 }' "$home/accounts"
+}
+
+in_database() {
+  compose exec --no-TTY postgres sh -ec "$1"
+}
+
+back_up() {
+  local backup
+
+  ! runs_only_computers || fail "There is no database here. This machine only runs computers."
+  backup=$home/backups/$(date +%Y%m%d-%H%M%S)
+  mkdir -p "$backup"
+  chmod 700 "$home/backups" "$backup"
+
+  compose up --detach --no-recreate --wait postgres > /dev/null 2>&1 || fail "The database doesn't start, so there is no backup."
+  in_database 'exec pg_dump --username tanuki --dbname tanuki --format custom' < /dev/null > "$backup/database.dump" \
+    || fail "The backup failed. Tanuki still runs as before."
+  in_database 'exec pg_restore --list' < "$backup/database.dump" > /dev/null \
+    || fail "The backup can't be read. Tanuki still runs as before."
+
+  tar -czf "$backup/installation.tar.gz" -C "$home" --exclude ./backups . || fail "The backup failed. Tanuki still runs as before."
+  tar -czf "$backup/folder.tar.gz" -C "$folder" --exclude ./plugins --exclude ./.git . || fail "I can't read all of $folder."
+  chmod 600 "$backup"/*
+  saved TANUKI_VERSION > "$backup/version"
+  printf '%s' "$backup"
+}
+
+restore_commands() {
+  cat << 'END'
+export PGUSER=tanuki
+dropdb --maintenance-db postgres --if-exists --force tanuki_restoring
+createdb --maintenance-db postgres tanuki_restoring
+pg_restore --dbname tanuki_restoring --exit-on-error
+dropdb --maintenance-db postgres --if-exists --force tanuki_replaced
+psql --dbname postgres --quiet --single-transaction --set ON_ERROR_STOP=1 \
+  --command "ALTER DATABASE tanuki RENAME TO tanuki_replaced" \
+  --command "ALTER DATABASE tanuki_restoring RENAME TO tanuki"
+END
+}
+
+restore() {
+  local backup=${1%/} file log project
+
+  for file in database.dump installation.tar.gz version; do
+    [ -r "$backup/$file" ] || fail "I can't read $backup/$file."
+  done
+  backup=$(cd "$backup" && pwd)
+  project=$(tar -xzOf "$backup/installation.tar.gz" ./.env | sed -n 's/^COMPOSE_PROJECT_NAME=//p')
+  [ "$project" = "$(saved COMPOSE_PROJECT_NAME)" ] || fail "This backup is from the installation $project."
+
+  say "This will go back to Tanuki $(cat "$backup/version") with the database saved in $backup."
+  say "What happened in Tanuki since then is set aside. The files of bots and $folder stay as they are."
+  confirm
+
+  step "Stopping Tanuki. It first finishes what its bots are doing."
+  compose --progress quiet stop tanuki
+  compose up --detach --no-recreate --wait postgres > /dev/null 2>&1 || fail "The database doesn't start."
+
+  step "Restoring the database"
+  if ! log=$(in_database "$(restore_commands)" < "$backup/database.dump" 2>&1); then
+    compose start tanuki || true
+    fail "The database couldn't be restored, and is as it was before.
+$log"
+  fi
+
+  find "$home" -mindepth 1 -maxdepth 1 ! -name backups ! -name tanuki -exec rm -rf {} +
+  tar -xzf "$backup/installation.tar.gz" -C "$home" --exclude ./tanuki
+  tar -xzOf "$backup/installation.tar.gz" ./tanuki > "$home/tanuki.new"
+  chmod 755 "$home/tanuki.new"
+  mv "$home/tanuki.new" "$home/tanuki"
+
+  say "The database as it was before is kept as tanuki_replaced until the next restore."
+  exec "$home/tanuki" apply
+}
+
+remove() {
+  local everything=${1:-} disks=() volumes=()
+
+  case $everything in
+    "") say "This removes the containers of Tanuki and its bots. Their data stays, and tanuki apply brings all of it back." ;;
+    --everything)
+      say "This removes Tanuki with its database, the files of every bot and all sign-ins. Backups in $home/backups and $folder stay."
+      disks=(--disks)
+      volumes=(--volumes)
+      ;;
+    *) fail "I don't know $everything." ;;
+  esac
+  confirm
+
+  runs_only_computers || compose --progress quiet stop tanuki
+  if has_computers; then
+    compose --progress quiet run --rm --no-deps --no-TTY computers remove ${disks[@]+"${disks[@]}"} < /dev/null
+  fi
+  compose --progress quiet down --remove-orphans ${volumes[@]+"${volumes[@]}"}
+
+  if [ -n "$everything" ]; then
+    docker volume ls --quiet --filter "label=com.docker.compose.project=$(saved COMPOSE_PROJECT_NAME)" | while read -r volume; do
+      docker volume rm "$volume" > /dev/null
+    done
+    find "$home" -mindepth 1 -maxdepth 1 ! -name backups -exec rm -rf {} +
+    say "Everything is gone except $home/backups and $folder."
+  fi
+}
+
+folder=$(saved TANUKI_FOLDER)
+[ -n "$folder" ] || fail "Nothing is installed in $home."
+
+case ${1:-help} in
+  apply) apply ;;
+  backup) say "Saved in $(back_up)" ;;
+  password) show_password ;;
+  restore)
+    [ $# = 2 ] || fail "Name the folder of a backup. They are in $home/backups."
+    restore "$2"
+    ;;
+  remove) remove "${2:-}" ;;
+  help | --help | -h) usage ;;
+  *) compose "$@" ;;
+esac

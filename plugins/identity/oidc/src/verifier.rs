@@ -177,8 +177,8 @@ impl OidcVerifier {
 
     async fn discover(&self) -> Result<Arc<Discovery>, String> {
         let issuer = self.settings.issuer.as_str().trim_end_matches('/');
-        let document = read_document(&self.client, &format!("{issuer}{DISCOVERY_PATH}")).await?;
-        let found: Discovery = serde_json::from_slice(&document)
+        let document = read_document(&self.client, &self.reach(&format!("{issuer}{DISCOVERY_PATH}"))).await?;
+        let mut found: Discovery = serde_json::from_slice(&document)
             .map_err(|_| "the discovery document couldn't be read".to_owned())?;
 
         if found.issuer.trim_end_matches('/') != issuer {
@@ -192,7 +192,19 @@ impl OidcVerifier {
             return Err("the discovery document names an address that isn't https".to_owned());
         }
 
+        found.jwks_uri = self.reach(&found.jwks_uri);
+        found.userinfo_endpoint = found.userinfo_endpoint.map(|endpoint| self.reach(&endpoint));
         Ok(Arc::new(found))
+    }
+
+    fn reach(&self, address: &str) -> String {
+        let issuer = self.settings.issuer.as_str().trim_end_matches('/');
+        let internal = self.settings.internal_url.as_ref().map(|url| url.as_str().trim_end_matches('/'));
+
+        match (internal, address.strip_prefix(issuer)) {
+            (Some(internal), Some(path)) if path.starts_with('/') => format!("{internal}{path}"),
+            _ => address.to_owned(),
+        }
     }
 }
 

@@ -20,9 +20,10 @@ COPY .sqlx .sqlx
 COPY adapters adapters
 COPY crates crates
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/source/target \
-  cargo build --release --locked --package tanuki-server --package tanuki-computer --package tanuki-kubernetes \
+  cargo build --release --locked --package tanuki-server --package tanuki-computer --package tanuki-kubernetes --package tanuki-docker \
   && mkdir /binaries \
-  && cp target/release/tanuki target/release/tanuki-worker target/release/tanuki-computer target/release/tanuki-kubernetes /binaries/
+  && cp target/release/tanuki target/release/tanuki-worker target/release/tanuki-computer target/release/tanuki-kubernetes \
+    target/release/tanuki-docker /binaries/
 
 
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS tanuki
@@ -40,6 +41,15 @@ USER 65532:65532
 CMD ["tanuki-kubernetes"]
 
 
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS docker
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends iproute2 nftables \
+  && rm --recursive /var/lib/apt/lists/*
+COPY compose /compose
+COPY --from=binaries /binaries/tanuki-docker /usr/local/bin/
+ENTRYPOINT ["tanuki-docker"]
+
+
 FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS codex
 ARG CODEX_VERSION=0.180.0
 RUN npm install --global --ignore-scripts --no-audit --no-fund "@openai/codex@$CODEX_VERSION" \
@@ -52,11 +62,13 @@ ADD --chmod=644 --checksum=sha256:9d71575ecfd9a843fc1677b0efb08053c6ba9fd686a0de
 
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS worker
 RUN apt-get update \
-  && apt-get install --yes --no-install-recommends ca-certificates \
+  && apt-get install --yes --no-install-recommends ca-certificates nftables \
   && rm --recursive /var/lib/apt/lists/*
 COPY --from=codex /licenses/ /usr/share/doc/codex/
 COPY --from=codex /usr/local/bin/codex /usr/local/bin/
+COPY images/confined /usr/local/bin/
 COPY --from=binaries /binaries/tanuki-worker /usr/local/bin/
+RUN install --directory --owner=65532 --group=65532 --mode=700 /data
 USER 65532:65532
 CMD ["tanuki-worker"]
 

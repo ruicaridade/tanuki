@@ -1,0 +1,33 @@
+#!/bin/sh
+set -eu
+
+outside=$(awk '$2 == "00000000" { print $1; exit }' /proc/net/route)
+allowed=""
+for address in $(echo "${TANUKI_WORKER_ALLOWED_ADDRESSES:-}" | tr ',' ' '); do
+  allowed="$allowed    ip daddr ${address%:*} tcp dport ${address##*:} accept
+"
+done
+
+nft --file - << END
+table inet tanuki {
+  chain input {
+    type filter hook input priority 0; policy drop;
+    iifname "lo" accept
+    ct state established,related accept
+  }
+  chain output {
+    type filter hook output priority 0; policy drop;
+    oifname "lo" accept
+    ct state established,related accept
+    meta nfproto ipv6 drop
+    oifname != "${outside:-none}" accept
+$allowed    ip daddr {
+      0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 168.63.129.16/32, 169.254.0.0/16, 172.16.0.0/12,
+      192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/3
+    } drop
+    accept
+  }
+}
+END
+
+exec setpriv --reuid=65532 --regid=65532 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs "$@"

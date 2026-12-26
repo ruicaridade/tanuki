@@ -1,0 +1,11 @@
+x-computers: &computers
+  environment:
+    TANUKI_COMPUTERS_ADAPTER_URL: http://computers:7437
+    TANUKI_COMPUTERS_ADAPTER_TOKEN: ${TANUKI_COMPUTERS_ADAPTER_TOKEN:?}
+    TANUKI_COMPUTERS_ADAPTER_ALLOW_HTTP: "true"
+
+services:
+  migrate: *computers
+  tanuki:
+    <<: *computers
+    networks: [adapter]

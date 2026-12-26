@@ -15,7 +15,10 @@ const SHORTEST_TOKEN: usize = 32;
 pub enum SettingsError {
     #[error("{0}")]
     Unreadable(#[from] envy::Error),
-    #[error("the worker connects over HTTPS or loopback, without credentials, a query or a fragment")]
+    #[error(
+        "the worker connects over HTTPS or loopback, without credentials, a query or a fragment. \
+         Set {PREFIX}ALLOW_HTTP=true only for a private container network"
+    )]
     Url,
     #[error("the token needs at least {SHORTEST_TOKEN} characters")]
     ShortToken,
@@ -92,6 +95,8 @@ impl WorkerSettings {
 #[derive(Deserialize)]
 struct RawSettings {
     url: Url,
+    #[serde(default)]
+    allow_http: bool,
     token: SecretString,
     provider: Option<String>,
     name: Option<String>,
@@ -120,7 +125,7 @@ impl TryFrom<RawSettings> for WorkerSettings {
     fn try_from(raw: RawSettings) -> Result<Self, Self::Error> {
         let runtime = raw.name.or_else(|| raw.provider.clone()).unwrap_or_default();
 
-        if !is_safe(&raw.url) {
+        if !is_safe(&raw.url, raw.allow_http) {
             return Err(SettingsError::Url);
         }
         if raw.token.expose_secret().chars().count() < SHORTEST_TOKEN {
@@ -141,7 +146,7 @@ impl TryFrom<RawSettings> for WorkerSettings {
     }
 }
 
-fn is_safe(url: &Url) -> bool {
+fn is_safe(url: &Url, allow_http: bool) -> bool {
     let loopback = match url.host() {
         Some(Host::Domain(name)) => name == "localhost",
         Some(Host::Ipv4(address)) => address == Ipv4Addr::LOCALHOST,
@@ -153,5 +158,5 @@ fn is_safe(url: &Url) -> bool {
         && url.query().is_none()
         && url.fragment().is_none();
 
-    plain && (url.scheme() == "https" || (url.scheme() == "http" && loopback))
+    plain && (url.scheme() == "https" || (url.scheme() == "http" && (loopback || allow_http)))
 }
