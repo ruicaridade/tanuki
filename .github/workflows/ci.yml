@@ -71,13 +71,23 @@ jobs:
         env:
           DATABASE_URL: ${{ env.SERVER }}/tanuki
 
+  own-folder:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - run: scripts/check-own-folder
+
   audit:
     uses: $/.github/workflows/audit.yml
 
   build:
     name: build (${{ matrix.architecture }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, audit]
+    needs: [check, own-folder, audit]
     strategy:
       matrix:
         include:
@@ -304,13 +314,16 @@ jobs:
           path: release
           merge-multiple: true
 
-      - name: Pin the installer to this release
+      - name: Pin the scripts to this release
         run: |
-          sed "s/^release=\"\"$/release=$VERSION/" install > release/install
-          chmod 755 release/install
-          grep --quiet --line-regexp "release=$VERSION" release/install
+          for script in install compose/build; do
+            pinned=release/$(basename "$script")
+            sed "s/^release=\"\"$/release=$VERSION/" "$script" > "$pinned"
+            chmod 755 "$pinned"
+            grep --quiet --line-regexp "release=$VERSION" "$pinned"
+          done
 
-      - run: sha256sum -- *.tar.gz install > SHA256SUMS
+      - run: sha256sum -- *.tar.gz build install > SHA256SUMS
         working-directory: release
 
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6

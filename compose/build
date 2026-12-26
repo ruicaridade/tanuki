@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+release=""
+source=https://github.com/ruicaridade/tanuki/archive
+
+registry=ghcr.io/ruicaridade
+version=""
+name=""
+platform=""
+context=""
+source_checksum=""
+push=false
+folder=""
+arguments=()
+
+usage() {
+  cat << 'END'
+Builds Tanuki with plugins and model providers of your own. It needs only Docker,
+curl and tar.
+
+  build [options] [folder]
+
+The folder is your own, and each folder in its plugins is a crate. The images are made on top of
+a release, and their names are the last two lines of the output. plugins/tanuki.lock remembers the
+release and its checksums, and plugins/Cargo.lock the version of each dependency.
+
+  --version <version>     The release to build for. Without it, the one in plugins/tanuki.lock
+  --name <name>           The name of the images, such as registry.example.com/me/tanuki
+  --push                  Push the images instead of keeping them in Docker
+  --platform <list>       Build for these platforms, such as linux/amd64,linux/arm64
+  --registry <registry>   Take the release from a mirror of ghcr.io/ruicaridade
+  --source <folder>       Take the source of Tanuki from this folder instead of downloading it
+END
+}
+
+fail() {
+  printf '\nerror: %s\n' "$1" >&2
+  exit 1
+}
+
+step() {
+  printf '\n==> %s\n' "$*" >&2
+}
+
+locked() {
+  [ ! -f "$folder/plugins/tanuki.lock" ] || sed -n "s/^$1=//p" "$folder/plugins/tanuki.lock"
+}
+
+read_arguments() {
+  while [ $# -gt 0 ]; do
+    case $1 in
+      --help | -h) usage && exit 0 ;;
+      --push) push=true && shift && continue ;;
+      --version | --name | --platform | --registry | --source)
+        [ $# -ge 2 ] || fail "$1 needs a value."
+        ;;
+      -*) fail "I don't know $1. See --help." ;;
+      *)
+        [ -z "$folder" ] || fail "Name one folder."
+        folder=$1 && shift && continue
+        ;;
+    esac
+    case $1 in
+      --version) version=$2 ;;
+      --name) name=$2 ;;
+      --platform) platform=$2 ;;
+      --registry) registry=$2 ;;
+      --source) context=$2 ;;
+    esac
+    shift 2
+  done
+}
+
+find_release() {
+  local image=$registry/$1:$version digest log
+
+  digest=$(locked "$1")
+  if [ "$(locked version)" = "$version" ] && [ -n "$digest" ]; then
+    image=$image@$digest
+  fi
+  if ! docker image inspect "$image" > /dev/null 2>&1; then
+    log=$(docker pull --quiet "$image" 2>&1 < /dev/null) || fail "I can't get $image.
+$log"
+  fi
+  if [[ $image != *@* ]]; then
+    digest=$(docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$image" | sed -n "s|^$registry/$1@||p" | head -n 1)
+    image=$image${digest:+@$digest}
+  fi
+  printf '%s' "$image"
+}
+
+fingerprint() {
+  local program=(shasum -a 256)
+
+  if command -v sha256sum > /dev/null; then
+    program=(sha256sum)
+  fi
+  (
+    cd "$1"
+    find . \( -name target -o -name node_modules -o -name dist -o -name .git \) -prune -o -type f ! -name tanuki.lock -print0 \
+      | xargs -0 "${program[@]}" | LC_ALL=C sort | "${program[@]}" | cut -d ' ' -f 1
+  )
+}
+
+download_source() {
+  local work
+
+  [[ $revision =~ ^[a-f0-9]{40,64}$ ]] || fail "$tanuki doesn't say which source it was built from. Name a folder with --source."
+  work=$(mktemp -d)
+  trap 'rm -rf "'"$work"'"' EXIT
+  curl --fail --silent --show-error --location "$source/$revision.tar.gz" | tar -xz --strip-components 1 -C "$work" \
+    || fail "I can't get the source of Tanuki $version from $source."
+  context=$work
+  source_checksum=sha256:$(fingerprint "$context")
+  if [ "$(locked version)" = "$version" ] && [ -n "$(locked source)" ] && [ "$(locked source)" != "$source_checksum" ]; then
+    fail "The source of Tanuki $version isn't what it was before. A release never changes, so don't use it."
+  fi
+}
+
+build() {
+  local target=$1
+  shift
+  docker buildx build --progress "${BUILD_PROGRESS:-auto}" --file "$context/images/Dockerfile" --target "$target" \
+    --build-context "own=$folder/plugins" --build-arg "RELEASE=$version" "$@" "$context" >&2 \
+    || fail "The build failed, and nothing else changed. The first error above says why."
+}
+
+read_arguments "$@"
+
+folder=$(cd "${folder:-.}" 2> /dev/null && pwd) || fail "There is no folder $folder."
+[ -d "$folder/plugins" ] || fail "$folder has no plugins."
+command -v docker > /dev/null || fail "This needs Docker: https://docs.docker.com/engine/install/"
+docker buildx version > /dev/null 2>&1 || fail "This needs Docker Buildx: https://docs.docker.com/build/install-buildx/"
+
+version=${version:-$(locked version)}
+version=${version:-$release}
+[ -n "$version" ] || fail "Name a release with --version."
+name=${name:-tanuki-own}
+
+step "Getting Tanuki $version"
+tanuki=$(find_release tanuki)
+worker=$(find_release tanuki-worker)
+revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$tanuki")
+
+if [ "$(locked version)" = "$version" ] && [ "$(locked revision)" != "$revision" ]; then
+  fail "Tanuki $version was built from $(locked revision) before and now from $revision. A release never changes, so don't use it."
+fi
+[ -n "$context" ] || download_source
+
+step "Choosing the versions of dependencies"
+build own-lock --output "type=local,dest=$folder/plugins"
+printf '%s\n' "version=$version" "revision=$revision" "source=$source_checksum" "tanuki=${tanuki#*@}" "tanuki-worker=${worker#*@}" \
+  | grep -v -e "=$registry/" -e '=$' > "$folder/plugins/tanuki.lock"
+
+step "Building. The first time takes several minutes."
+tag=$version-$(fingerprint "$folder/plugins" | cut -c 1-12)
+arguments=(--build-arg "RELEASED_TANUKI=$tanuki" --build-arg "RELEASED_WORKER=$worker")
+[ -z "$platform" ] || arguments+=(--platform "$platform")
+if [ "$push" = true ]; then arguments+=(--push); else arguments+=(--load); fi
+build own-tanuki "${arguments[@]}" --tag "$name:$tag"
+build own-worker "${arguments[@]}" --tag "$name-worker:$tag"
+
+step "Built for Tanuki $version"
+printf '%s\n' "TANUKI_IMAGE=$name:$tag" "TANUKI_WORKER_IMAGE=$name-worker:$tag"

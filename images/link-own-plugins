@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+folder=plugins/own
+found=
+
+fail() {
+  echo "error: $1" >&2
+  exit 1
+}
+
+depends_on() {
+  grep --quiet --extended-regexp "^(\[dependencies\.)?$1 *[].=]" "$folder/$crate/Cargo.toml"
+}
+
+keep_saved_versions() {
+  awk '
+    BEGIN { RS = ""; ORS = "\n\n" }
+    /^\[\[package\]\]/ {
+      split($0, lines, "\n")
+      package = lines[2] lines[3]
+    }
+    FNR == NR { known[package] = 1; print; next }
+    /^\[\[package\]\]/ && !(package in known)
+  ' Cargo.lock "$1" > Cargo.lock.merged
+  mv Cargo.lock.merged Cargo.lock
+}
+
+rm --recursive examples
+sed --in-place 's|"examples/[^"]*", ||' Cargo.toml
+
+[ ! -f "$folder/Cargo.lock" ] || keep_saved_versions "$folder/Cargo.lock"
+
+for path in "$folder"/* "$folder"/.[!.]*; do
+  crate=$(basename "$path")
+
+  if [ ! -f "$path/Cargo.toml" ]; then
+    rm --recursive --force "$path"
+    continue
+  fi
+  rm --recursive --force "$path/target" "$path/node_modules" "$path/dist" "$path/.env" "$path/.cargo"
+
+  name=$(sed --quiet '/^\[package\]/,/^\[[^p]/s/^name *= *"\(.*\)".*/\1/p' "$path/Cargo.toml")
+  [ -n "$name" ] || fail "$crate/Cargo.toml has no name."
+  ! grep --quiet 'github.com/ruicaridade/tanuki"' "$path/Cargo.toml" \
+    || fail "$crate/Cargo.toml names a release of Tanuki. Write tanuki.workspace = true instead, so it always fits the one you build for."
+
+  programs=()
+  ! depends_on tanuki || programs+=(main)
+  ! depends_on tanuki-provider || programs+=(worker)
+  if [ ${#programs[@]} = 0 ]; then
+    echo "$crate is built only if another crate uses it, because it depends on neither tanuki nor tanuki-provider."
+    continue
+  fi
+
+  sed --in-place "s|^\[dependencies\]$|&\n$name = { path = \"../../$folder/$crate\" }|" crates/server/Cargo.toml
+  for program in "${programs[@]}"; do
+    echo "use ${name//-/_} as _;" >> "crates/server/src/$program.rs"
+  done
+  found=1
+done
+
+[ -n "$found" ] || fail "There is no plugin to build. Each one is a folder with a Cargo.toml."
+cargo metadata --format-version 1 > /dev/null

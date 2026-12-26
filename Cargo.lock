@@ -3846,6 +3846,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "notes"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "chrono",
+ "garde",
+ "rust-embed",
+ "sqlx",
+ "tanuki",
+ "utoipa",
+]
+
+[[package]]
 name = "notify"
 version = "8.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4212,6 +4225,14 @@ dependencies = [
  "redox_syscall",
  "smallvec",
  "windows-link 0.2.1",
+]
+
+[[package]]
+name = "parrot"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "tanuki-provider",
 ]
 
 [[package]]

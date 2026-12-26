@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["adapters/*", "crates/*", "plugins/*/*", "plugins/interfaces/agent_access/acp"]
+members = ["adapters/*", "crates/*", "examples/*/plugins/*", "plugins/*/*", "plugins/interfaces/agent_access/acp"]
 
 [workspace.package]
 version = "0.1.0"

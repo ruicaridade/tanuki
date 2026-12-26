@@ -97,14 +97,28 @@ Copy the bundled plugin closest to yours.
 3. Keep one file per concern: `schema.rs`, `events.rs`, `errors.rs`, `models.rs`, `queries.rs`, `service.rs`, `tools.rs`, `routes.rs`. Leave out what you don't need. `lib.rs` holds the plugin itself and reads as its summary.
 4. Put templates in `prompts/`, skills in `skills/<name>/`, dashboard pages in `dashboard/` and SQL in `migrations/`.
 
-A plugin can live in any repository. Create a crate anywhere, skip step 2 and depend on `tanuki` from this repository, pinned to the release that your Core runs:
+### A plugin of your own
+
+A plugin can live in any repository. Put the crate in [a folder of your own](../examples/folder/README.md#plugins-and-model-providers) and build it into Tanuki with one command. You write no `main`, change nothing here and need only Docker. [`notes`](../examples/folder/plugins/notes) is a plugin to copy, and [`parrot`](../examples/folder/plugins/parrot) a model provider.
+
+For an editor and tests, check out the release you build for and link your crates into it. They then belong to its workspace:
+
+```sh
+git clone --branch v<version> https://github.com/ruicaridade/tanuki && cd tanuki
+ln --symbolic ~/tanuki/plugins plugins/own
+cargo test --package <name>
+```
+
+### An application of your own
+
+To configure a plugin in code, or to leave bundled ones out, write the binary yourself. Depend on `tanuki` and `tanuki-core` from this repository, pinned to a release:
 
 ```toml
 [dependencies]
 tanuki = { git = "https://github.com/ruicaridade/tanuki", tag = "<release>" }
 ```
 
-Its application writes a `main` that links it:
+The `main` links each plugin:
 
 ```rust
 use tanuki_core::Tanuki;
@@ -116,7 +130,7 @@ async fn main() -> tanuki::Result {
 }
 ```
 
-Plugins listed in `TANUKI_PLUGINS` load by name. Pass one that needs configuration in code to `Tanuki::plugin`. Plugin crates run with Core's privileges, including its database and secrets, so link only code you trust.
+Plugins listed in `TANUKI_PLUGINS` or `TANUKI_MORE_PLUGINS` load by name. Pass one that needs configuration in code to `Tanuki::plugin`. Plugin crates run with Core's privileges, including its database and secrets, so link only code you trust.
 
 ## Trying it out
 
@@ -287,7 +301,7 @@ The worker's disk holds every bot's login, and text from a chat or a web page re
 
 ### Running it
 
-Link the crate into a [worker binary](../crates/worker/README.md#model-providers) and start it with `TANUKI_WORKER_PROVIDER=example`. Core needs no change and no rebuild: register a runtime named `example` in [`TANUKI_RUNTIMES`](harnesses/remote/README.md).
+[Build it into a worker](../examples/folder/README.md#plugins-and-model-providers), or link the crate into a [worker binary](../crates/worker/README.md#model-providers) of your own, and start it with `TANUKI_WORKER_PROVIDER=example`. Core needs no change and no rebuild: register a runtime named `example` in [`TANUKI_RUNTIMES`](harnesses/remote/README.md).
 
 ## Replying to events
 
@@ -498,7 +512,7 @@ Omitting `constraints` preserves existing limits. An empty list clears the owner
 
 ## Third-party MCP integrations
 
-Run code you don't trust outside Core. Set `TANUKI_MCP_SERVERS` in the deployment to a JSON array of approved HTTPS endpoints and their tool declarations. Use a unique plugin name and upstream tool names without the server prefix.
+Run code you don't trust outside Core. List approved HTTPS endpoints and their tool declarations in `mcp.json` in [your own folder](../examples/folder/README.md#skills-and-mcp-servers), or as the same JSON in `TANUKI_MCP_SERVERS`. Use a unique plugin name and upstream tool names without the server prefix.
 
 ```json
 [

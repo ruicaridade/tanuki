@@ -1,26 +1,43 @@
-FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS dashboard
+ARG RELEASED_TANUKI=tanuki
+ARG RELEASED_WORKER=worker
+
+
+FROM scratch AS own
+
+
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS dashboard-tools
 WORKDIR /source
 COPY plugins/interfaces/dashboard/web/package.json plugins/interfaces/dashboard/web/package-lock.json plugins/interfaces/dashboard/web/
 RUN npm ci --ignore-scripts --no-audit --no-fund --prefix plugins/interfaces/dashboard/web
 COPY plugins plugins
+
+
+FROM dashboard-tools AS dashboard
 RUN npm run --prefix plugins/interfaces/dashboard/web build
 
 
-FROM rust:1.99.1-slim-trixie@sha256:f6c4a35d21dbb3c89d7a8d056c193e94fc09037f2b58dd858b09c39a47dd02d7 AS binaries
+FROM rust:1.99.1-slim-trixie@sha256:f6c4a35d21dbb3c89d7a8d056c193e94fc09037f2b58dd858b09c39a47dd02d7 AS sources
 ARG LTO=thin
 ARG OPTIMIZATION=3
-ENV SQLX_OFFLINE=true CARGO_PROFILE_RELEASE_LTO=$LTO CARGO_PROFILE_RELEASE_OPT_LEVEL=$OPTIMIZATION
+ENV CARGO_PROFILE_RELEASE_LTO=$LTO CARGO_PROFILE_RELEASE_OPT_LEVEL=$OPTIMIZATION
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends cmake g++ make pkg-config \
   && rm --recursive /var/lib/apt/lists/*
 WORKDIR /source
-COPY --from=dashboard /source/plugins plugins
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .sqlx .sqlx
 COPY adapters adapters
 COPY crates crates
-RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/source/target \
-  cargo build --release --locked --package tanuki-server --package tanuki-computer --package tanuki-kubernetes --package tanuki-docker \
+COPY examples examples
+COPY images/distrust-cache /usr/local/bin/
+
+
+FROM sources AS binaries
+ENV SQLX_OFFLINE=true
+COPY --from=dashboard /source/plugins plugins
+RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/source/target,sharing=locked \
+  distrust-cache \
+  && cargo build --release --locked --package tanuki-server --package tanuki-computer --package tanuki-kubernetes --package tanuki-docker \
   && mkdir /binaries \
   && cp target/release/tanuki target/release/tanuki-worker target/release/tanuki-computer target/release/tanuki-kubernetes \
     target/release/tanuki-docker /binaries/
@@ -120,3 +137,47 @@ USER 1000:1000
 FROM tools-with-browser AS computer
 COPY --from=binaries /binaries/tanuki-computer /usr/local/bin/
 USER 1000:1000
+
+
+FROM sources AS own-sources
+COPY plugins plugins
+COPY --from=own / plugins/own/
+COPY images/link-own-plugins /usr/local/bin/
+RUN --mount=type=cache,target=/usr/local/cargo/registry link-own-plugins
+
+
+FROM scratch AS own-lock
+COPY --from=own-sources /source/Cargo.lock /
+
+
+FROM dashboard-tools AS own-dashboard
+COPY --from=own-sources /source/plugins/own plugins/own
+RUN for lock in plugins/own/*/package-lock.json; do \
+    test ! -f "$lock" || npm ci --ignore-scripts --no-audit --no-fund --prefix "$(dirname "$lock")" || exit 1; \
+  done \
+  && npm run --prefix plugins/interfaces/dashboard/web build \
+  && rm -rf plugins/own/*/node_modules
+
+
+FROM postgres:19-trixie@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e9b3c7257e5f03e8 AS own-database
+
+
+FROM own-sources AS own-binaries
+ENV CARGO_PROFILE_RELEASE_LTO=off
+COPY --from=own-dashboard /source/plugins plugins
+COPY images/build-own-plugins /usr/local/bin/
+RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,id=tanuki-own,target=/source/target,sharing=locked \
+  --mount=type=bind,from=own-database,target=/postgres \
+  distrust-cache && build-own-plugins
+
+
+FROM $RELEASED_TANUKI AS own-tanuki
+ARG RELEASE
+LABEL org.opencontainers.image.version=$RELEASE
+COPY --from=own-binaries /binaries/ /usr/local/bin/
+
+
+FROM $RELEASED_WORKER AS own-worker
+ARG RELEASE
+LABEL org.opencontainers.image.version=$RELEASE
+COPY --from=own-binaries /binaries/tanuki-worker /usr/local/bin/

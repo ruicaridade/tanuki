@@ -1,0 +1,10 @@
+[package]
+name = "parrot"
+description = "A model that repeats what people say, without any service behind it"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+tanuki-provider.workspace = true

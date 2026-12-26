@@ -1,0 +1,15 @@
+[package]
+name = "notes"
+description = "Lets a bot keep notes and shows them on its profile"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+axum.workspace = true
+chrono.workspace = true
+garde.workspace = true
+rust-embed.workspace = true
+sqlx.workspace = true
+tanuki.workspace = true
+utoipa.workspace = true

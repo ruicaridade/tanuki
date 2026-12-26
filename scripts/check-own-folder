@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+version=${1:-}
+registry=${2:-ghcr.io/ruicaridade}
+source=${3:-$PWD}
+name=tanuki-check-$$
+work=$(mktemp -d)
+trap 'docker rm --force --volumes "$name" > /dev/null 2>&1 || true; docker network rm "$name" > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
+
+fail() {
+  echo "error: $1" >&2
+  exit 1
+}
+
+run() {
+  docker run --rm --network "$name" --volume "$work/folder:/etc/tanuki:ro" --env TANUKI_FOLDER=/etc/tanuki \
+    --env-file "$work/folder/tanuki.env" --env TANUKI_DATABASE_URL="postgres://postgres:check@$name:5432/postgres" "$@"
+}
+
+if [ -z "$version" ]; then
+  version=$(curl --fail --silent --show-error --head --output /dev/null --write-out '%{redirect_url}' https://github.com/ruicaridade/tanuki/releases/latest)
+  version=${version##*/v}
+fi
+
+cp -R examples/folder "$work/folder"
+compose/build "$work/folder" --version "$version" --registry "$registry" --name "$name" --source "$source" > "$work/images"
+core=$(sed -n 's/^TANUKI_IMAGE=//p' "$work/images")
+worker=$(sed -n 's/^TANUKI_WORKER_IMAGE=//p' "$work/images")
+grep --quiet "^version=$version$" "$work/folder/plugins/tanuki.lock"
+grep --quiet '^name = "parrot"$' "$work/folder/plugins/Cargo.lock"
+chmod -R a+rX "$work"
+
+docker network create --internal "$name" > /dev/null
+docker run --detach --name "$name" --network "$name" --env POSTGRES_PASSWORD=check \
+  "$(sed -n 's/^ *image: *\(postgres:.*\)$/\1/p' compose/compose.yaml)" > /dev/null
+until docker exec "$name" pg_isready --quiet --host 127.0.0.1 --username postgres; do sleep 1; done
+
+run "$core" tanuki check
+run "$core" tanuki migrate
+docker exec "$name" psql --username postgres --quiet --set ON_ERROR_STOP=1 --command 'SELECT count(*) FROM notes' > /dev/null
+
+if output=$(run --env TANUKI_WORKER_URL=http://127.0.0.1:1 --env TANUKI_WORKER_TOKEN="$(printf 'x%.0s' {1..40})" \
+  --env TANUKI_WORKER_PROVIDER=nobody "$worker" tanuki-worker 2>&1); then
+  fail "a worker without a provider should stop"
+fi
+grep --quiet parrot <<< "$output" || fail "the worker doesn't know the example's provider: $output"
+
+echo "[{" > "$work/folder/mcp.json"
+if output=$(run "$core" tanuki check 2>&1); then
+  fail "a broken mcp.json should be refused"
+fi
+grep --quiet "/etc/tanuki/mcp.json can't be used" <<< "$output" || fail "$output"
+
+docker image rm "$core" "$worker" > /dev/null
+echo "The example folder works."

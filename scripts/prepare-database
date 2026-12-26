@@ -3,7 +3,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-for folder in crates/core/migrations plugins/*/*/migrations; do
+for folder in crates/core/migrations plugins/*/*/migrations examples/*/plugins/*/migrations; do
+  [ -d "$folder" ] || continue
   for file in "$folder"/*.sql; do
     psql "$DATABASE_URL" --quiet --set ON_ERROR_STOP=1 --file "$file" > /dev/null
   done
