@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 
+worker=65532
 outside=$(awk '$2 == "00000000" { print $1; exit }' /proc/net/route)
 allowed=""
 for address in $(echo "${TANUKI_WORKER_ALLOWED_ADDRESSES:-}" | tr ',' ' '); do
@@ -21,6 +22,7 @@ table inet tanuki {
     ct state established,related accept
     meta nfproto ipv6 drop
     oifname != "${outside:-none}" accept
+    meta skuid != $worker meta l4proto { tcp, udp } th dport 53 accept
 $allowed    ip daddr {
       0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 168.63.129.16/32, 169.254.0.0/16, 172.16.0.0/12,
       192.0.0.0/24, 192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/3
@@ -30,4 +32,4 @@ $allowed    ip daddr {
 }
 END
 
-exec setpriv --reuid=65532 --regid=65532 --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs "$@"
+exec setpriv --reuid=$worker --regid=$worker --clear-groups --bounding-set=-all --inh-caps=-all --no-new-privs "$@"
