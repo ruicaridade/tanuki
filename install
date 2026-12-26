@@ -17,6 +17,7 @@ name=tanuki
 folder=""
 behind_proxy=false
 port=""
+listen=""
 browser=""
 email=${TANUKI_EMAIL:-}
 address=${TANUKI_ADDRESS:-}
@@ -61,6 +62,7 @@ What it installs:
 With Docker:
   --behind-proxy         Your own proxy has the certificate and passes requests to a local port
   --port <port>          The local port, 7434 by default
+  --listen <address>     With --computers, the only address of this machine to answer on, such as a VPN's
   --browser <on|off>     Whether bots can use a browser, which needs more disk and memory. Off by default
   --folder <folder>      Your settings, skills, MCP servers and plugins, ~/tanuki by default
   --name <name>          The name of the installation, tanuki by default
@@ -148,7 +150,7 @@ read_arguments() {
         usage
         exit 0
         ;;
-      --context | --email | --address | --version | --registry | --chart | --values | --acme-server | --name | --folder | --browser | --port | --timeout | --restore)
+      --context | --email | --address | --version | --registry | --chart | --values | --acme-server | --name | --folder | --browser | --port | --listen | --timeout | --restore)
         [ $# -gt 1 ] && [ -n "$2" ] || fail "$1 needs a value."
         read_option "$1" "$2"
         shift
@@ -176,6 +178,7 @@ read_option() {
     --folder) folder=$2 ;;
     --browser) browser=$2 ;;
     --port) port=$2 ;;
+    --listen) listen=$2 ;;
     --timeout) timeout=$2 ;;
     --restore) restore=$2 ;;
   esac
@@ -222,6 +225,11 @@ check_arguments() {
     *) fail "--browser is on or off." ;;
   esac
   [[ $name =~ ^$part$ && $name != bin && $name != backups ]] || fail "$name isn't a name for an installation."
+  if [ -n "$listen" ]; then
+    [ "$mode" = computers ] || fail "--listen is for --computers."
+    [[ $listen =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ || $listen =~ ^\[[0-9a-f:]+\]$ ]] \
+      || fail "$listen isn't an address of this machine. Give one such as 10.0.0.2 or [fd00::2]."
+  fi
   [[ $port =~ ^[0-9]*$ ]] || fail "A port is a number."
 }
 
@@ -978,7 +986,7 @@ plan_docker() {
   say "This will install Tanuki $version with Docker:"
   say "  - Containers, networks and volumes whose names start with $name"
   if [ "$mode" = computers ]; then
-    say "  - Only what runs computers. It answers on port ${port:-7437}, with a certificate and a token of its own"
+    say "  - Only what runs computers. It answers on ${listen:+$listen, }port ${port:-7437}, with a certificate and a token of its own"
   elif [ "$mode" = local ]; then
     say "  - It answers on http://localhost:${port:-7434}, for this machine only"
   elif [ "$behind_proxy" = true ]; then
@@ -1046,7 +1054,7 @@ write_door() {
   if [ "$installed" = false ] && [ "$mode" = computers ]; then
     write_certificate
     save TANUKI_DOOR remote
-    save TANUKI_LISTEN "${port:-7437}"
+    save TANUKI_LISTEN "${listen:+$listen:}${port:-7437}"
     save COMPOSE_PROJECT_NAME "$name"
   elif [ "$installed" = false ]; then
     if [ "$mode" = server ] && [ "$behind_proxy" = false ]; then
@@ -1074,11 +1082,12 @@ write_door() {
 }
 
 keeps_the_door() {
-  local listen
+  local door
 
-  listen=$(saved TANUKI_LISTEN)
+  door=$(saved TANUKI_LISTEN)
   [ "$behind_proxy" = false ] || [ "$(saved TANUKI_DOOR)" = loopback ] || return 1
-  [ -z "$port" ] || [ "${listen##*:}" = "$port" ]
+  [ -z "$listen" ] || [ "${door%:*}" = "$listen" ] || return 1
+  [ -z "$port" ] || [ "${door##*:}" = "$port" ]
 }
 
 write_certificate() {
@@ -1112,7 +1121,7 @@ deploy_docker() {
     fi
     folder=${folder:-$(saved TANUKI_FOLDER)}
     registry=${registry:-$(saved TANUKI_REGISTRY)}
-    keeps_the_door || fail "--behind-proxy and --port are for a new installation. To change them later: $compose_guide#the-way-in"
+    keeps_the_door || fail "--behind-proxy, --port and --listen are for a new installation. To change them later: $compose_guide#the-way-in"
   fi
 
   folder=${folder:-$HOME/tanuki}
@@ -1190,7 +1199,12 @@ through. The proxy says why it has no certificate: $home/tanuki logs proxy"
 
 finish_computers() {
   step "This machine is ready to run computers"
-  say "Let only the machine with Tanuki reach port $(saved TANUKI_LISTEN) through your firewall."
+  if [[ $(saved TANUKI_LISTEN) == *:* ]]; then
+    say "It answers only on $(saved TANUKI_LISTEN)."
+  else
+    say "Port $(saved TANUKI_LISTEN) is open on every address of this machine, and ufw and firewalld don't close it, because"
+    say "Docker's own rules come first. Let only the machine with Tanuki reach it: $compose_guide#close-the-port-to-everyone-else"
+  fi
   say "There, put the first line in tanuki.env and the others in secrets.env, and run: tanuki apply"
   say
   if [ ! -t 1 ]; then

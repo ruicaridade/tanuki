@@ -164,7 +164,35 @@ Computers can run elsewhere, such as on a machine at home with more memory. On t
 ./install --computers --address computers.example.com
 ```
 
-It installs only the adapter, with a certificate and a token of its own, and prints three settings. Put the address in `tanuki.env` and the other two in `secrets.env` on the server with Tanuki, and apply. The server needs to reach port 7437 there. Nobody else should, so limit it in your firewall. While that machine is off, bots still answer and say why they can't use their computers.
+It installs only the adapter, with a certificate and a token of its own, and prints three settings. Put the address in `tanuki.env` and the other two in `secrets.env` on the server with Tanuki, and apply. While that machine is off, bots still answer and say why they can't use their computers.
+
+#### Close the port to everyone else
+
+The server with Tanuki needs to reach port 7437 there, and nobody else should. **`ufw` and `firewalld` don't close it.** Docker publishes a port with rules of its own, which come before theirs, so the port stays open even when they say it is denied. One of these does work:
+
+- **A private address.** With WireGuard or another private network between the two machines, answer only there:
+
+  ```sh
+  ./install --computers --address 10.0.0.2 --listen 10.0.0.2
+  ```
+
+  On a machine that is already set up, change `TANUKI_LISTEN=7437` to `TANUKI_LISTEN=10.0.0.2:7437` in `~/.tanuki/tanuki/.env` and run `tanuki apply`. Docker can't publish on an address that doesn't exist yet, so let it start after the network. For WireGuard's `wg0`, run `sudo systemctl edit docker` and add:
+
+  ```ini
+  [Unit]
+  After=wg-quick@wg0.service
+  Wants=wg-quick@wg0.service
+  ```
+- **Your provider's firewall**, in front of the machine. Allow port 7437 from the server with Tanuki only.
+- **Docker's own chain, `DOCKER-USER`**, which comes first. `eth0` is the interface to the internet and `203.0.113.10` the server with Tanuki:
+
+  ```sh
+  sudo iptables -I DOCKER-USER -i eth0 -p tcp -m conntrack --ctorigdstport 7437 ! -s 203.0.113.10 -j DROP
+  ```
+
+  This covers IPv4. IPv6 reaches the port through the machine itself, where `ufw` does close it. The rule is gone after a restart unless you save it, for example with `iptables-persistent`.
+
+Check it from a third machine: `curl -k https://computers.example.com:7437` has to time out or be refused. Whoever reaches the port still needs the token.
 
 ## Upgrade
 
