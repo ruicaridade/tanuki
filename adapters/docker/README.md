@@ -50,7 +50,7 @@ With Compose, put these in `tanuki.env`. Each name starts with `TANUKI_DOCKER_`.
 | `MOST_COMPUTERS` | `4` | How many computers can exist at once, those for workflow code included |
 | `MOST_DISKS` | `100` | How many volumes it keeps at most |
 | `MEMORY_MEGABYTES` | `1536` | The memory of one computer, `/tmp` included. There is no swap |
-| `CPUS` | `2` | Its processors |
+| `CPUS` | `2` | Its processors, or all of them on a server that has fewer |
 | `PROCESSES` | `1024` | Its processes and threads |
 | `TEMPORARY_MEGABYTES` | `512` | The size of `/tmp` |
 | `DISK_GIGABYTES` | `10` | The size of its disk, which the computer [enforces itself](../../plugins/infrastructure/computers/README.md#the-disk) |

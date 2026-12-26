@@ -196,6 +196,12 @@ impl Host {
         Ok(self.settings.isolation.available(&runtimes))
     }
 
+    async fn processors(&self) -> Result<f64> {
+        let host = self.client.info().await.map_err(unanswered)?;
+        let count = host.ncpu.and_then(|count| u32::try_from(count).ok()).filter(|count| *count > 0);
+        Ok(count.map_or(self.settings.cpus, |count| self.settings.cpus.min(count.into())))
+    }
+
     async fn check_room(&self, name: &MachineName, machine: &MachineStart) -> Result {
         let mut names: Vec<String> = self
             .containers(&[(ROLE, COMPUTER)])
@@ -253,6 +259,7 @@ impl Host {
             name,
             machine,
             isolation,
+            processors: self.processors().await?,
             place: Place { network: machine.network, number: *NUMBERS.start() },
             blocked: &blocked,
             host_addresses: &joined(&facts.addresses),
