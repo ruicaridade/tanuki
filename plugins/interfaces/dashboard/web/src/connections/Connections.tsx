@@ -1,23 +1,16 @@
 import { ExtensionSlot } from '@/extensions/ExtensionSlot'
 import { ListSkeleton } from '@/ui/Loading'
-import { PageSkeleton } from '@/PageSkeleton'
-import { ConnectionSkeleton, connectionLayout } from './ConnectionSkeleton'
+import { ConnectionPageSkeleton, ConnectionSkeleton, connectionLayout } from './ConnectionSkeleton'
 import { useState } from 'react'
 import { useMutation, useQueries } from '@tanstack/react-query'
-import { ArrowLeft, Check, ChevronRight, Plus, Radio, Trash2 } from 'lucide-react'
+import { Cable, Check, ChevronRight, Plus, Radio, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Dialog } from '@/ui/Dialog'
-import {
-  Detail,
-  Directory,
-  DirectoryBack,
-  DirectoryHeader,
-  DirectoryList,
-  DirectoryItem,
-  SplitView,
-} from '@/ui/Directory'
 import { Notice } from '@/ui/Notice'
+import { PageActions, PageCrumb, PageToolbar } from '@/ui/PageHeader'
+import { Row, RowGroup, RowMeta } from '@/ui/Rows'
+import { SettingsCard, SettingsRow, SettingsSection } from '@/ui/Settings'
 import { SearchInput } from '@/ui/SearchInput'
 import { dateTime, label, request, type Workspace } from '../api'
 import { go, href } from '../navigation'
@@ -80,7 +73,7 @@ const Settings = ({
       <div className="flex flex-wrap items-center gap-4">
         <ConnectionIcon plugin={provider.plugin} />
         <div className="min-w-0 flex-1">
-          <h2 className="truncate">{name}</h2>
+          <h2 className="truncate text-xl">{name}</h2>
           <p className="text-sm text-muted-foreground">
             {label(provider.plugin)} · Updated {dateTime(connection.updated_at)}
           </p>
@@ -116,7 +109,7 @@ const Settings = ({
               check.reset()
             }}
           />
-          <section className="flex flex-wrap items-center justify-between gap-3 border-t pt-5">
+          <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4">
             <p className="text-sm text-muted-foreground">
               {connection.bots.length
                 ? 'Disconnect all bots before deleting.'
@@ -172,7 +165,7 @@ export const Connections = ({ workspace, plugin, name }: PageProps) => {
     return error ? (
       <Notice error={error} retry={() => void refresh()} />
     ) : (
-      <PageSkeleton page="connections" item={plugin} />
+      <ConnectionPageSkeleton item={plugin} />
     )
   }
   const rows = [
@@ -189,132 +182,132 @@ export const Connections = ({ workspace, plugin, name }: PageProps) => {
   const visible = rows.filter((row) =>
     (row.name + ' ' + row.subtitle).toLowerCase().includes(search.trim().toLowerCase()),
   )
-  const current = plugin ? rows.find((row) => row.plugin === plugin && row.name === name) : rows[0]
-  const adding = plugin === 'new' || (!plugin && !rows.length)
-  const provider = providers.data.find((item) => item.plugin === (adding ? name : current?.plugin))
-  const source = custom.find((entry) => entry.plugin === (adding ? name : current?.plugin))
+  const adding = plugin === 'new'
+  const current = plugin ? rows.find((row) => row.plugin === plugin && row.name === name) : undefined
+  const target = adding ? name : current?.plugin
+  const provider = providers.data.find((item) => item.plugin === target)
+  const source = custom.find((entry) => entry.plugin === target)
   const Create = source?.create
   const DetailPanel = source?.detail
   const choices = [
     ...providers.data.map((item) => ({ plugin: item.plugin, description: item.description })),
     ...custom,
   ].sort((a, b) => label(a.plugin).localeCompare(label(b.plugin)))
-  return (
-    <SplitView showDetail={!!plugin || !rows.length}>
-      <Directory aria-label="Connection directory">
-        <DirectoryHeader>
-          <div className="flex items-center justify-between gap-3">
-            <h1>Connections</h1>
-            <Button size="icon-sm" asChild>
-              <a href={href('connections', 'new')} aria-label="Add connection">
-                <Plus />
-              </a>
-            </Button>
-          </div>
+  if (!plugin) {
+    return (
+      <>
+        <PageActions>
+          <Button size="sm" asChild>
+            <a href={href('connections', 'new')}>
+              <Plus />
+              Add connection
+            </a>
+          </Button>
+        </PageActions>
+        <PageToolbar>
           <SearchInput
+            className="max-w-64"
             placeholder="Search connections…"
             aria-label="Search connections"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(event) => setSearch(event.target.value)}
           />
-        </DirectoryHeader>
-        <DirectoryList>
-          {visible.map((row) => (
-            <DirectoryItem
-              key={row.plugin + '/' + row.name}
-              aria-current={current === row ? 'page' : undefined}
-              href={href('connections', row.plugin, row.name)}
-            >
-              <ConnectionIcon plugin={row.plugin} />
-              <div className="min-w-0">
-                <strong>{row.name}</strong>
-                <small>{row.subtitle}</small>
-              </div>
-            </DirectoryItem>
-          ))}
-          {!visible.length && (
-            <Notice>{rows.length ? 'No matches.' : 'No saved connections yet.'}</Notice>
-          )}
-        </DirectoryList>
-      </Directory>
-      <Detail
-        key={[plugin, name, current?.name].join('/')}
-        className="[scrollbar-gutter:stable]"
-        aria-label="Connection details"
-      >
-        <div className={connectionLayout}>
-          {(rows.length > 0 || name) && (
-            <DirectoryBack
-              className={adding && name ? 'mb-0 min-[900px]:inline-flex' : undefined}
-              href={href('connections', ...(adding && name ? ['new'] : []))}
-            >
-              <ArrowLeft className="size-4" />
-              {adding && name ? 'Choose integration' : 'All connections'}
-            </DirectoryBack>
-          )}
-          {error && <Notice error={error} />}
-          {adding ? (
-            name ? (
-              <>
-                <div className="flex gap-3 items-center">
-                  <ConnectionIcon plugin={name} />
-                  <h2>Connect {label(name)}</h2>
-                </div>
-                {Create ? (
-                  <Create onSaved={(id) => go('connections', name, id)} />
-                ) : provider ? (
-                  <ConnectionForm
-                    workspace={workspace}
-                    provider={provider}
-                    onSaved={(next) => go('connections', next.plugin, next.name)}
-                  />
-                ) : (
-                  <Notice>Integration unavailable.</Notice>
-                )}
-              </>
-            ) : (
-              <>
-                <header className="grid gap-2">
-                  <h2>Add a connection</h2>
-                  <p className="text-sm text-muted-foreground">
-                    Choose a service, then decide which bots can use it.
-                  </p>
-                </header>
-                <div className="grid gap-3">
-                  {choices.map((item) => (
-                    <a
-                      key={item.plugin}
-                      href={href('connections', 'new', item.plugin)}
-                      className="flex items-start gap-4 rounded-xl border bg-card p-4 transition-colors hover:border-primary/50 hover:bg-muted/50"
-                    >
-                      <ConnectionIcon plugin={item.plugin} />
-                      <div className="min-w-0 flex-1">
-                        <strong>{label(item.plugin)}</strong>
-                        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                          {item.description}
-                        </p>
-                      </div>
-                      <ChevronRight className="mt-2 size-4 shrink-0 text-muted-foreground" />
-                    </a>
-                  ))}
-                </div>
-              </>
-            )
-          ) : current && DetailPanel ? (
+        </PageToolbar>
+        {error && <Notice error={error} retry={() => void refresh()} />}
+        {visible.length > 0 && (
+          <RowGroup title="Connected" count={visible.length}>
+            {visible.map((row) => (
+              <Row key={row.plugin + '/' + row.name} href={href('connections', row.plugin, row.name)}>
+                <ConnectionIcon plugin={row.plugin} small />
+                <span className="min-w-0 truncate font-medium">{row.name}</span>
+                <RowMeta className="ml-auto">{row.subtitle}</RowMeta>
+              </Row>
+            ))}
+          </RowGroup>
+        )}
+        {!visible.length && (
+          <Notice>
+            <Cable aria-hidden className="size-7 stroke-[1.5]" />
+            {rows.length ? 'No matches.' : 'Connect a service, then decide which bots can use it.'}
+          </Notice>
+        )}
+      </>
+    )
+  }
+  return (
+    <>
+      <PageCrumb>
+        {adding && name ? (
+          <>
+            <a className="text-muted-foreground hover:text-foreground" href={href('connections', 'new')}>
+              Add
+            </a>
+            <ChevronRight aria-hidden className="size-3.5 text-muted-foreground/60" />
+            {label(name)}
+          </>
+        ) : (
+          <span className="truncate">{adding ? 'Add connection' : name}</span>
+        )}
+      </PageCrumb>
+      <div key={[plugin, name].join('/')} className={connectionLayout}>
+        {error && <Notice error={error} />}
+        {adding ? (
+          name ? (
             <>
-              <DetailPanel name={current.name} workspace={workspace} />
-              <Panels
-                workspace={workspace}
-                connection={{ plugin: current.plugin, name: current.name, bots: [] }}
-              />
+              <div className="flex items-center gap-3">
+                <ConnectionIcon plugin={name} />
+                <h2 className="text-xl">Connect {label(name)}</h2>
+              </div>
+              {Create ? (
+                <Create onSaved={(id) => go('connections', name, id)} />
+              ) : provider ? (
+                <ConnectionForm
+                  workspace={workspace}
+                  provider={provider}
+                  onSaved={(next) => go('connections', next.plugin, next.name)}
+                />
+              ) : (
+                <Notice>Integration unavailable.</Notice>
+              )}
             </>
-          ) : current && provider ? (
-            <Settings provider={provider} name={current.name} workspace={workspace} />
           ) : (
-            <Notice>Connection unavailable.</Notice>
-          )}
-        </div>
-      </Detail>
-    </SplitView>
+            <SettingsSection
+              title="Add a connection"
+              description="Choose a service, then decide which bots can use it."
+            >
+              <SettingsCard className="overflow-hidden">
+                {choices.map((item) => (
+                  <a
+                    key={item.plugin}
+                    href={href('connections', 'new', item.plugin)}
+                    className="transition-colors duration-75 hover:bg-muted/60 focus-visible:-outline-offset-2"
+                  >
+                    <SettingsRow
+                      icon={<ConnectionIcon plugin={item.plugin} />}
+                      title={label(item.plugin)}
+                      description={item.description}
+                    >
+                      <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
+                    </SettingsRow>
+                  </a>
+                ))}
+              </SettingsCard>
+            </SettingsSection>
+          )
+        ) : current && DetailPanel ? (
+          <>
+            <DetailPanel name={current.name} workspace={workspace} />
+            <Panels
+              workspace={workspace}
+              connection={{ plugin: current.plugin, name: current.name, bots: [] }}
+            />
+          </>
+        ) : current && provider ? (
+          <Settings provider={provider} name={current.name} workspace={workspace} />
+        ) : (
+          <Notice>Connection unavailable.</Notice>
+        )}
+      </div>
+    </>
   )
 }

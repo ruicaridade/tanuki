@@ -15,7 +15,7 @@ export const Facts = ({ bot }: { bot: Bot }) => {
   return (
     <section className="grid gap-3">
       <div>
-        <h3 className="font-semibold">What {bot.display_name} knows about you</h3>
+        <h3 className="text-base">What {bot.display_name} knows about you</h3>
         <p className="mt-1 text-muted-foreground">
           Only you see this list. In public conversations, {bot.display_name} uses only what it learned
           in public.
@@ -36,7 +36,7 @@ export const Facts = ({ bot }: { bot: Bot }) => {
               <span className="flex-1 wrap-anywhere">{fact.text}</span>
               <span className="text-xs text-muted-foreground">{dateTime(fact.learned_at)}</span>
               <Button
-                size="icon"
+                size="icon-sm"
                 variant="ghost"
                 aria-label={'Forget: ' + fact.text}
                 title="Forget"

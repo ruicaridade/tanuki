@@ -37,7 +37,7 @@ export const ComputerPanel = ({ bot }: { bot: Bot }) => {
     <div className="grid gap-6">
       <section className="grid gap-4">
         <div className="flex flex-wrap items-center gap-3">
-          <h3 className="font-semibold">Computer</h3>
+          <h3 className="text-base">Computer</h3>
           <Badge variant={computer.state === 'awake' ? 'default' : 'secondary'}>
             {states[computer.state]}
           </Badge>

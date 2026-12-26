@@ -12,6 +12,7 @@ import { go, href } from '@/navigation'
 import { DirectoryBack } from '@/ui/Directory'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/ui/Notice'
+import { Character, characterStyle } from '@/ui/Character'
 import { Portrait } from '@/ui/Portrait'
 import { Approvals } from './Approvals'
 import { Exchange } from './Exchange'
@@ -84,6 +85,8 @@ export const Conversation = ({ bot, workspace, threadId, draft, onDraft, onOpenI
     }
   }, [latest?.id, latest?.outcome, send.isPending])
   const loading = !!threadId && history.isPending
+  const fresh = !threadId && !send.isPending
+  const perched = waiting || send.isPending || thread?.status === ThreadStatus.NeedsInput
   useEffect(() => {
     const view = transcript.current
     if (!view) {
@@ -128,11 +131,17 @@ export const Conversation = ({ bot, workspace, threadId, draft, onDraft, onOpenI
   }
   return (
     <>
-      <header className="flex items-center gap-2 border-b p-3 @lg:gap-3 @lg:px-6">
+      <div
+        aria-hidden
+        data-visible={fresh}
+        className="character-glow pointer-events-none absolute inset-0 opacity-0 transition-opacity duration-500 data-[visible=true]:opacity-100"
+        style={characterStyle(bot.avatar)}
+      />
+      <header className="flex min-h-11 items-center gap-2 border-b px-3 py-1.5 @lg:gap-2.5 @lg:px-4">
         <DirectoryBack className="mb-0 py-2" aria-label="Back to threads" href={href('chat')}>
           <ArrowLeft size={18} />
         </DirectoryBack>
-        <Portrait bot={bot} size={32} />
+        <Portrait bot={bot} size={20} />
         {renaming && thread ? (
           <form
             className="flex-1 flex min-w-0 gap-1 items-center"
@@ -176,11 +185,14 @@ export const Conversation = ({ bot, workspace, threadId, draft, onDraft, onOpenI
           </form>
         ) : (
           <>
-            <div className="min-w-0 flex-1">
-              <h2 className="truncate text-sm @lg:text-base">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5 @max-lg:grid @max-lg:gap-0">
+              <h2 className="truncate font-medium">
                 {thread?.title ?? (loading ? 'Opening thread…' : 'New thread')}
               </h2>
-              <div aria-live="polite" className="flex items-center gap-2 text-xs text-muted-foreground">
+              <div
+                aria-live="polite"
+                className="flex shrink-0 items-center gap-2.5 text-xs text-muted-foreground"
+              >
                 <a className="truncate hover:underline" href={href('bots', bot.name)}>
                   {bot.display_name}
                 </a>
@@ -237,15 +249,12 @@ export const Conversation = ({ bot, workspace, threadId, draft, onDraft, onOpenI
         {loading ? (
           <MessagesSkeleton />
         ) : !thread && !send.isPending ? (
-          <div className="mx-auto flex h-full min-h-60 max-w-md flex-col items-center justify-center text-center">
-            <Portrait bot={bot} size={96} />
-            <h2 className="mt-5 text-2xl @lg:text-3xl">{bot.display_name}</h2>
-            <p className="mt-2 text-base wrap-anywhere leading-relaxed text-muted-foreground">
-              {bot.description}
-            </p>
+          <div className="mx-auto flex h-full min-h-40 max-w-md flex-col items-center justify-end pb-34 text-center">
+            <h2 className="font-display text-3xl font-bold">{bot.display_name}</h2>
+            <p className="mt-1 wrap-anywhere leading-relaxed text-muted-foreground">{bot.description}</p>
           </div>
         ) : (
-          <div className="mx-auto max-w-3xl" ref={column} role="log" aria-label="Thread messages">
+          <div className="mx-auto max-w-[44rem]" ref={column} role="log" aria-label="Thread messages">
             {history.hasNextPage && (
               <Button
                 className="block mx-auto"
@@ -285,7 +294,7 @@ export const Conversation = ({ bot, workspace, threadId, draft, onDraft, onOpenI
           </div>
         )}
       </div>
-      <div className="px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] @lg:px-8 @lg:pb-8 [&>[role=alert]]:mx-auto [&>[role=alert]]:mb-2 [&>[role=alert]]:max-w-3xl">
+      <div className="px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] @lg:px-8 @lg:pb-6 [&>[role=alert]]:mx-auto [&>[role=alert]]:mb-2 [&>[role=alert]]:max-w-[44rem]">
         {send.error && <Notice error={send.error} />}
         {stop.error && <Notice error={stop.error} />}
         {thread?.archived ? (
@@ -299,19 +308,32 @@ export const Conversation = ({ bot, workspace, threadId, draft, onDraft, onOpenI
             Restore to reply
           </Button>
         ) : (
-          <Composer
-            bot={bot}
-            workspace={workspace}
-            draft={draft}
-            onDraft={onDraft}
-            loading={loading}
-            sending={send.isPending}
-            waiting={waiting}
-            stopping={stop.isPending}
-            onStop={() => stop.mutate()}
-            needsInput={thread?.status === ThreadStatus.NeedsInput}
-            onSend={() => send.mutate({ text: draft.trim(), route: location.hash })}
-          />
+          <div className="relative isolate">
+            <div
+              aria-hidden
+              data-place={fresh ? 'stage' : perched ? 'perch' : 'hidden'}
+              className="absolute bottom-full left-1/2 -z-10 -mb-3 -translate-x-1/2 transition-[left,translate,opacity] duration-500 ease-[cubic-bezier(0.3,1.4,0.5,1)] data-[place=hidden]:translate-y-full data-[place=hidden]:opacity-0 data-[place=perch]:left-[max(2.75rem,calc(50%-19rem))]"
+            >
+              <Character
+                bot={bot}
+                size={fresh ? 120 : 54}
+                className={waiting ? 'animate-perch' : undefined}
+              />
+            </div>
+            <Composer
+              bot={bot}
+              workspace={workspace}
+              draft={draft}
+              onDraft={onDraft}
+              loading={loading}
+              sending={send.isPending}
+              waiting={waiting}
+              stopping={stop.isPending}
+              onStop={() => stop.mutate()}
+              needsInput={thread?.status === ThreadStatus.NeedsInput}
+              onSend={() => send.mutate({ text: draft.trim(), route: location.hash })}
+            />
+          </div>
         )}
       </div>
     </>

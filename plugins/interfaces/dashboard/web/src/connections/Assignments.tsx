@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { SelectItem } from '@/components/ui/select'
 import { Dialog } from '@/ui/Dialog'
 import { SelectField } from '@/ui/SelectField'
+import { SettingsCard } from '@/ui/Settings'
 import { Notice } from '@/ui/Notice'
 import { Portrait } from '@/ui/Portrait'
 import { label, request, type Workspace, type Bot } from '../api'
@@ -262,7 +263,10 @@ export const AssignedBots = ({
   return (
     <section className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="font-semibold">Assigned bots · {connection.bots.length}</h3>
+        <h2>
+          Assigned bots{' '}
+          <span className="font-normal text-muted-foreground">{connection.bots.length}</span>
+        </h2>
         {assignable.length > 0 && (
           <SelectField
             aria-label="Assign a bot"
@@ -284,20 +288,22 @@ export const AssignedBots = ({
           No bot has access yet. Assign a bot to choose its permissions.
         </p>
       )}
-      {connection.bots.map((name) => {
-        const bot = workspace.bots.find((b) => b.name === name)
-        return (
-          <div key={name} className="flex items-center gap-3">
-            {bot && <Portrait bot={bot} size={36} />}
-            <span className="min-w-0 truncate">{bot?.display_name ?? name}</span>
-            {bot && (
-              <Button size="sm" variant="outline" className="ml-auto" onClick={() => setEditing(bot)}>
-                <Settings2 /> Access
-              </Button>
-            )}
-          </div>
-        )
-      })}
+      <SettingsCard className="empty:hidden">
+        {connection.bots.map((name) => {
+          const bot = workspace.bots.find((b) => b.name === name)
+          return (
+            <div key={name} className="flex h-13 items-center gap-3 px-4">
+              {bot && <Portrait bot={bot} size={24} />}
+              <span className="min-w-0 truncate">{bot?.display_name ?? name}</span>
+              {bot && (
+                <Button size="sm" variant="outline" className="ml-auto" onClick={() => setEditing(bot)}>
+                  <Settings2 /> Access
+                </Button>
+              )}
+            </div>
+          )
+        })}
+      </SettingsCard>
       {editing && (
         <ConnectBot
           workspace={workspace}

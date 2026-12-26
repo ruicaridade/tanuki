@@ -1,7 +1,9 @@
 import { Skeleton } from '@/components/ui/skeleton'
+import { ListPageSkeleton } from '@/PageSkeleton'
 import { Loading } from '@/ui/Loading'
 
-export const connectionLayout = 'mx-auto grid max-w-3xl min-w-0 gap-6 px-5 py-6 @lg:px-10 @lg:py-10'
+export const connectionLayout =
+  '@container mx-auto grid max-w-3xl min-w-0 grid-cols-1 gap-6 px-4 py-6 md:px-8 md:py-8'
 
 export const ConnectionSkeleton = () => (
   <div className="grid gap-6">
@@ -13,9 +15,9 @@ export const ConnectionSkeleton = () => (
       </div>
       <Skeleton className="h-8 w-28 @lg:w-36" />
     </div>
-    <div className="flex h-11 items-center gap-6 border-b">
-      <Skeleton className="h-3.5 w-20" />
-      <Skeleton className="h-3.5 w-16" />
+    <div className="flex items-center gap-1">
+      <Skeleton className="h-7 w-22 rounded-full" />
+      <Skeleton className="h-7 w-18 rounded-full" />
     </div>
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -32,3 +34,12 @@ export const ConnectionSkeleton = () => (
     </div>
   </div>
 )
+
+export const ConnectionPageSkeleton = ({ item }: { item?: string }) =>
+  item ? (
+    <div className={connectionLayout}>
+      <ConnectionSkeleton />
+    </div>
+  ) : (
+    <ListPageSkeleton label="connections" />
+  )

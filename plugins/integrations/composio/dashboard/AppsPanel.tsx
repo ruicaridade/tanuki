@@ -36,7 +36,7 @@ export const AppsPanel = ({ bot }: { bot: Bot }) => {
   return (
     <div className="grid gap-4">
       <div>
-        <h3 className="font-semibold">Apps</h3>
+        <h3 className="text-base">Apps</h3>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
           {bot.display_name} can use the apps you add here, under the accounts connected in Composio.
           Every other app stays off.

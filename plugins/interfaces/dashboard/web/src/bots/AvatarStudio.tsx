@@ -73,14 +73,11 @@ export const AvatarStudio = ({ initial, layers, error, retry, onApply, onClose }
             <Tabs defaultValue="Animal" className="min-h-0 min-w-0 gap-0">
               <TabsList
                 aria-label="Avatar options"
-                className="mx-3 mt-3 w-auto shrink-0 sm:mx-5 sm:mt-5"
+                variant="line"
+                className="mx-3 mt-3 shrink-0 sm:mx-5 sm:mt-4"
               >
                 {groups.map(({ title }) => (
-                  <TabsTrigger
-                    key={title}
-                    value={title}
-                    className="px-0.5 text-[11px] min-[380px]:text-xs sm:px-2 sm:text-sm"
-                  >
+                  <TabsTrigger key={title} value={title}>
                     {title}
                   </TabsTrigger>
                 ))}

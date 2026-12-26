@@ -2,6 +2,8 @@ import { lazy } from 'react'
 import type { DashboardExtension } from '@/extensions/types'
 import { PageSkeleton } from './PageSkeleton'
 import { BookOpen } from 'lucide-react'
+const load = () => import('./SystemSkills').then((m) => ({ default: m.SystemSkills }))
+
 export default {
   visible: (workspace) => workspace.user.admin,
   pages: [
@@ -10,7 +12,9 @@ export default {
       title: 'Skills',
       order: 60,
       icon: BookOpen,
-      component: lazy(() => import('./SystemSkills').then((m) => ({ default: m.SystemSkills }))),
+      section: 'manage',
+      component: lazy(load),
+      preload: load,
       skeleton: PageSkeleton,
     },
   ],

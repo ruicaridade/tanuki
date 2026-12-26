@@ -100,7 +100,7 @@ export const Composer = ({
 
   return (
     <form
-      className="mx-auto grid max-w-3xl gap-2 rounded-3xl border bg-card p-2.5 shadow-lg shadow-foreground/5 transition-colors focus-within:border-ring/50 dark:bg-muted"
+      className="mx-auto grid max-w-[44rem] gap-1 rounded-2xl border border-input bg-card p-2 shadow-panel transition-colors focus-within:border-muted-foreground/50"
       onSubmit={(event) => {
         event.preventDefault()
         if (!disabled) {
@@ -111,10 +111,11 @@ export const Composer = ({
     >
       <Textarea
         className={cn(
-          'field-sizing-content max-h-[30dvh] min-h-14 resize-none border-0 px-2.5 py-1.5 leading-relaxed shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent',
+          'field-sizing-content max-h-[30dvh] min-h-14 resize-none border-0 bg-transparent px-2 py-1.5 disabled:bg-transparent md:text-base',
           expanded && 'h-[50dvh] max-h-none',
         )}
         ref={editor}
+        data-captures-typing
         rows={2}
         aria-label="Message"
         placeholder={(needsInput ? 'Reply to ' : 'Message ') + bot.display_name + '…'}
@@ -153,7 +154,7 @@ export const Composer = ({
               type="button"
               variant="ghost"
               size="sm"
-              className="ml-auto min-w-0 shrink gap-1.5 rounded-full text-xs @md:text-sm"
+              className="ml-auto min-w-0 shrink gap-1.5"
               aria-label={model + ', ' + thinking + ' thinking'}
             >
               <span className="truncate">{model}</span>
@@ -167,7 +168,7 @@ export const Composer = ({
             align="end"
             collisionPadding={12}
             aria-label="Bot settings"
-            className="grid gap-3 rounded-2xl text-sm"
+            className="grid gap-3 text-sm"
           >
             <strong className="truncate">{bot.display_name}</strong>
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
@@ -188,8 +189,7 @@ export const Composer = ({
           <Button
             key="stop"
             type="button"
-            className="rounded-full"
-            size="icon"
+            size="icon-sm"
             aria-label={'Stop ' + bot.display_name}
             title={'Stop ' + bot.display_name}
             disabled={stopping}
@@ -200,13 +200,13 @@ export const Composer = ({
         ) : (
           <Button
             key="send"
-            className="rounded-full disabled:bg-secondary disabled:text-muted-foreground"
-            size="icon"
+            className="disabled:bg-secondary disabled:text-muted-foreground"
+            size="icon-sm"
             aria-label="Send message"
             title="Send message (Enter)"
             disabled={disabled}
           >
-            <ArrowUp className="size-5" />
+            <ArrowUp className="size-4" />
           </Button>
         )}
       </div>

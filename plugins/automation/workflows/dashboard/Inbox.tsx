@@ -25,11 +25,13 @@ export const Inbox = ({ workspace }: { workspace: Workspace }) => {
         className="relative text-muted-foreground"
         aria-label={unread ? 'Notifications, new results' : 'Notifications'}
         variant="ghost"
-        size="icon"
+        size="icon-sm"
         onClick={() => setOpen(true)}
       >
-        <Bell className="size-4.5" />
-        {unread && <span className="absolute top-1 right-1 size-2 rounded-full bg-primary" />}
+        <Bell />
+        {unread && (
+          <span className="absolute top-1 right-1 size-1.75 ring-2 ring-sidebar rounded-full bg-primary" />
+        )}
       </Button>
       {open && (
         <Suspense
@@ -61,10 +63,10 @@ export const Inbox = ({ workspace }: { workspace: Workspace }) => {
                 return (
                   <article
                     key={item.id}
-                    className="grid gap-3 border-b py-4 wrap-anywhere first:pt-0 last:border-0"
+                    className="grid gap-2 border-b py-4 wrap-anywhere first:pt-0 last:border-0"
                   >
                     <div className="flex items-center gap-3">
-                      {bot && <Portrait bot={bot} size={36} />}
+                      {bot && <Portrait bot={bot} size={24} />}
                       <div>
                         <h2>{item.title}</h2>
                         <small>

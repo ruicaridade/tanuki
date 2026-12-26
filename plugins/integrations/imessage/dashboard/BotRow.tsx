@@ -9,7 +9,7 @@ export const BotRow = ({ bot }: { bot: ImessageBot }) => {
   const [handle, setHandle] = useState('')
   const link = useMutation({ mutationFn: () => createLink(bot.name, handle.trim()) })
   return (
-    <div className="grid gap-3 p-4 sm:px-5">
+    <div className="grid gap-3 px-4 py-3">
       <h3 className="text-sm font-medium wrap-anywhere">{bot.display_name}</h3>
       {bot.problem && <p className="text-sm text-destructive">Not working: {bot.problem}</p>}
       {bot.ready && !link.data && (

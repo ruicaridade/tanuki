@@ -4,7 +4,10 @@ import { PageSkeleton } from './PageSkeleton'
 import { Button } from '@/components/ui/button'
 import { href } from '@/navigation'
 import { MessagesSquare, MessageSquarePlus } from 'lucide-react'
-const Chat = lazy(() => import('./Chat').then((m) => ({ default: m.Chat })))
+
+const load = () => import('./Chat').then((m) => ({ default: m.Chat }))
+const Chat = lazy(load)
+
 export default {
   pages: [
     {
@@ -13,6 +16,7 @@ export default {
       icon: MessagesSquare,
       order: 20,
       layout: 'split',
+      preload: load,
       component: ({ workspace, item, action }) => (
         <Chat workspace={workspace} name={item} threadId={action} />
       ),
@@ -33,7 +37,7 @@ export default {
   contributions: {
     'bots.profile.actions': {
       component: ({ bot }) => (
-        <Button asChild>
+        <Button size="sm" asChild>
           <a href={href('chat', bot.name)}>
             <MessageSquarePlus />
             Chat

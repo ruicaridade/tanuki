@@ -28,19 +28,19 @@ export const AvatarEditor = ({ bot, avatar, onChange }: Props) => {
       <PawPrint className="size-7 text-primary" />
     )
   return (
-    <div className="relative grid size-18 shrink-0 place-items-center rounded-[28%] bg-muted ring-4 ring-background @lg:size-23">
+    <div className="relative grid size-18 shrink-0 place-items-center rounded-[28%] bg-muted ring-4 ring-background">
       {onChange ? (
         <Button
           type="button"
           variant="ghost"
           size="icon"
-          className="size-full rounded-[inherit] hover:ring-2 hover:ring-ring/60"
+          className="size-full rounded-[inherit] pointer-coarse:size-full hover:ring-2 hover:ring-ring/60"
           aria-label="Edit avatar"
           title="Edit avatar"
           onClick={() => setOpen(true)}
         >
           {image}
-          <span className="absolute -right-1.5 -bottom-1 grid size-7 place-items-center rounded-full border bg-card text-foreground shadow-sm">
+          <span className="absolute -right-1.5 -bottom-1.5 grid size-6 place-items-center rounded-full border bg-card text-foreground shadow-panel">
             <Pencil className="size-3" />
           </span>
         </Button>

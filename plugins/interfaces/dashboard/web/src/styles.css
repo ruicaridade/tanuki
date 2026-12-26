@@ -6,7 +6,24 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: Geist, system-ui, sans-serif;
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', var(--font-sans);
+  --animate-perch: perch 1.6s ease-in-out infinite;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.4;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.5;
+  --text-base: 0.9375rem;
+  --text-base--line-height: 1.6;
+  --text-lg: 1.0625rem;
+  --text-lg--line-height: 1.45;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.35;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.3;
+  --font-weight-semibold: 580;
+  --shadow-elevated: var(--elevated);
+  --shadow-panel: var(--panel);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -46,18 +63,75 @@
   --color-sidebar-ring: var(--sidebar-ring);
 }
 @font-face {
-  font-family: Geist;
-  src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2');
+  font-family: 'Inter Variable';
+  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
   font-display: swap;
   font-weight: 100 900;
+}
+
+@font-face {
+  font-family: 'Bricolage Grotesque Variable';
+  src: url('@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2')
+    format('woff2');
+  font-display: swap;
+  font-weight: 200 800;
+}
+@keyframes perch {
+  0%,
+  100% {
+    translate: 0 0;
+    rotate: -1.5deg;
+  }
+  50% {
+    translate: 0 -5px;
+    rotate: 1.5deg;
+  }
+}
+@utility dusk {
+  background:
+    radial-gradient(
+      70% 90% at 78% 110%,
+      color-mix(in oklab, var(--primary) 38%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      60% 80% at 15% 115%,
+      color-mix(in oklab, oklch(0.62 0.17 320) 26%, transparent),
+      transparent
+    ),
+    linear-gradient(
+      color-mix(in oklab, var(--primary) 4%, var(--background)),
+      color-mix(in oklab, var(--primary) 16%, var(--background))
+    );
+}
+
+@utility character-cover {
+  background:
+    url('./sparkles.svg') 0 0 / 180px,
+    linear-gradient(
+      100deg,
+      color-mix(in oklab, var(--character) 34%, var(--background)),
+      color-mix(in oklab, var(--character) 16%, var(--background))
+    );
+}
+@utility character-glow {
+  background: radial-gradient(
+    55% 45% at 50% 100%,
+    color-mix(in oklab, var(--character) 20%, transparent),
+    transparent
+  );
 }
 
 @layer base {
   * {
     @apply border-border outline-ring/50;
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
   }
   body {
-    @apply bg-background text-foreground text-sm antialiased;
+    @apply bg-sidebar text-foreground text-sm antialiased;
+    font-synthesis: none;
+    -webkit-tap-highlight-color: transparent;
   }
   button:enabled,
   summary {
@@ -67,14 +141,17 @@
   summary:focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
   }
-  h1 {
-    @apply text-2xl md:text-3xl font-semibold tracking-tight;
-  }
-  h2 {
-    @apply text-base font-semibold tracking-tight;
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply text-sm font-semibold;
   }
   small {
     @apply text-xs font-normal text-muted-foreground;
+  }
+  kbd {
+    @apply inline-grid h-4.5 min-w-4.5 place-items-center rounded border bg-muted px-1 font-sans text-[0.6875rem] leading-none text-muted-foreground;
   }
 }
 @media (prefers-reduced-motion: reduce) {

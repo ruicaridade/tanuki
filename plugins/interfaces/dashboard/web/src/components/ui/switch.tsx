@@ -6,14 +6,14 @@ export const Switch = ({ className, ...props }: ComponentProps<typeof SwitchPrim
   <SwitchPrimitive.Root
     data-slot="switch"
     className={cn(
-      'peer inline-flex h-5 w-9 shrink-0 items-center rounded-full border-2 border-transparent shadow-xs outline-none transition-colors focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=unchecked]:bg-muted-foreground/50',
+      'peer inline-flex h-4.5 w-7.5 shrink-0 items-center rounded-full border-2 border-transparent outline-none transition-colors focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-primary data-[state=unchecked]:bg-muted-foreground/40',
       className,
     )}
     {...props}
   >
     <SwitchPrimitive.Thumb
       data-slot="switch-thumb"
-      className="pointer-events-none block size-4 rounded-full bg-background shadow-sm transition-transform data-[state=checked]:translate-x-full data-[state=checked]:bg-primary-foreground motion-reduce:transition-none"
+      className="pointer-events-none block size-3.5 rounded-full bg-white shadow-sm transition-transform data-[state=checked]:translate-x-3 motion-reduce:transition-none"
     />
   </SwitchPrimitive.Root>
 )

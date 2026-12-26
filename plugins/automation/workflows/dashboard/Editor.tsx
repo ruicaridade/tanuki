@@ -288,7 +288,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
   const props = { workspace, draft, update, add, full, editConnection }
   return (
     <>
-      <div className="flex flex-wrap items-center gap-1 border-b bg-card p-2 sm:gap-2 sm:p-3 md:px-6">
+      <div className="flex min-h-12 shrink-0 flex-wrap items-center gap-1.5 border-b px-2 py-1.5 md:min-h-11 md:px-3">
         <Button
           size="icon-sm"
           variant="ghost"
@@ -303,14 +303,14 @@ export const Editor = ({ workspace, workflow }: Props) => {
         </Button>
         <h1 className="sr-only">Workflow editor</h1>
         <Input
-          className="min-w-0 flex-1 max-sm:px-1 border-transparent font-semibold shadow-none hover:border-input md:text-base dark:bg-transparent"
+          className="h-7 min-w-0 flex-1 border-transparent bg-transparent px-2 font-medium shadow-none hover:bg-muted focus-visible:bg-transparent"
           maxLength={90}
           aria-label="Workflow name"
           value={draft.title}
           onFocus={(e) => e.target.select()}
           onChange={(e) => update({ title: e.target.value })}
         />
-        <div className="order-last flex w-full flex-wrap items-center gap-1 max-sm:[&_button]:px-1.5 rounded-lg border bg-sidebar p-0.5 lg:order-none lg:w-auto">
+        <div className="order-last flex w-full flex-wrap items-center gap-0.5 max-sm:[&_button]:px-1.5 lg:order-none lg:w-auto">
           <Button size="sm" variant="ghost" disabled={full} onClick={() => add('agent')}>
             <Bot className="text-chart-2" />
             Add agent
@@ -340,8 +340,8 @@ export const Editor = ({ workspace, workflow }: Props) => {
             </Button>
           )}
         </div>
-        <div className="ml-auto flex items-center gap-1 sm:gap-2 max-sm:[&_button]:px-2">
-          <small className="mr-2 hidden xl:inline">
+        <div className="ml-auto flex items-center gap-1.5 max-sm:w-full max-sm:justify-end max-sm:[&_button]:px-2">
+          <small className="mr-1 hidden xl:inline">
             {full ? 'Step limit reached' : draft.steps.length + ' steps'}
             {dirty ? ' · Unsaved' : ''}
           </small>
@@ -399,7 +399,7 @@ export const Editor = ({ workspace, workflow }: Props) => {
       </div>
       {workspace.maintenance && (
         <details
-          className="max-h-64 shrink-0 overflow-auto border-b bg-card px-5 py-2 text-sm"
+          className="max-h-64 shrink-0 overflow-auto border-b px-5 py-2.5 text-sm"
           open={automatic && (!original?.maintenance_goal || original.bot_id !== maintainer)}
         >
           <summary className="cursor-pointer font-medium">
@@ -469,13 +469,13 @@ export const Editor = ({ workspace, workflow }: Props) => {
         />
       )}
       {list ? (
-        <div className="grid grid-cols-1 [&>[data-slot=card]]:w-full [&>[data-slot=card]]:max-w-xl [&_.grip]:cursor-default [&_.grip>svg]:hidden [&_.grip>button]:ml-auto content-start justify-items-center gap-5 overflow-auto bg-sidebar p-4">
+        <div className="grid grid-cols-1 [&>[data-slot=card]]:w-full [&>[data-slot=card]]:max-w-xl [&_.grip]:cursor-default [&_.grip>svg]:hidden [&_.grip>button]:ml-auto content-start justify-items-center gap-5 overflow-auto p-4">
           {draft.steps.map((step) => (
             <Step key={step.id} step={step} {...props} />
           ))}
         </div>
       ) : (
-        <div className="canvas min-h-72 flex-1 bg-sidebar">
+        <div className="canvas min-h-72 flex-1">
           <Suspense fallback={<CanvasSkeleton />}>
             <Canvas {...props} revision={revision} />
           </Suspense>

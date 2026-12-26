@@ -32,8 +32,8 @@ export const Members = ({ workspace, team, draft, disabled, onChange }: Props) =
     })
   }
   return (
-    <div className="grid gap-3">
-      <ul className="grid gap-3">
+    <div className="grid min-w-0 grid-cols-1 gap-3">
+      <ul className="divide-y rounded-xl border bg-card empty:hidden">
         {draft.members.map((member) => {
           const bot = findBot(member.bot)
           const saved = team?.members.find(({ bot: name }) => name === member.bot)
@@ -41,11 +41,11 @@ export const Members = ({ workspace, team, draft, disabled, onChange }: Props) =
           const leads = member.bot === draft.leader
           const removable = !leads && (!saved || saved.removable)
           return (
-            <li key={member.bot} className="grid gap-3 rounded-xl border bg-card p-3">
+            <li key={member.bot} className="grid grid-cols-1 gap-2.5 p-3 pl-4">
               <div className="flex items-center gap-3">
-                {bot && <Portrait bot={bot} size={36} />}
+                {bot && <Portrait bot={bot} size={28} />}
                 <div className="min-w-0 flex-1">
-                  <strong className="block truncate font-semibold">{title}</strong>
+                  <strong className="block truncate font-medium">{title}</strong>
                   <small className="block truncate">{bot?.description ?? saved?.description}</small>
                 </div>
                 {leads && <Badge variant="secondary">Leader</Badge>}

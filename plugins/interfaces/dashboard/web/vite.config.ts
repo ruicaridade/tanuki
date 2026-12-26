@@ -94,7 +94,7 @@ export default defineConfig({
       allow: [fileURLToPath(new URL('.', import.meta.url)), ...pageFolders],
     },
     proxy: {
-      '^/(bots|users|plugins/(?!dashboard/)|plugins/dashboard/(?!assets/|@|src/|node_modules/|$))':
+      '^/(bots|users|teams|team-threads|plugins/(?!dashboard/)|plugins/dashboard/(?!assets/|@|src/|sdk/|node_modules/|$))':
         'http://127.0.0.1:7434',
     },
   },

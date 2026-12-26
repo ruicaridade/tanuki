@@ -1,7 +1,8 @@
 import { ListSkeleton } from '@/ui/Loading'
+import { SettingsCard, SettingsSection } from '@/ui/Settings'
 import { Notice } from '@/ui/Notice'
 import { Badge } from '@/components/ui/badge'
-import { ArrowUpRight } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { href } from '@/navigation'
 import { extensionFor } from '@/extensions/registry'
 import type { ConnectionProps } from '@/extensions/types'
@@ -27,13 +28,14 @@ export default function Uses({ workspace, connection }: ConnectionProps) {
     )
   })
   return (
-    <section className="grid gap-3">
-      <h3 className="font-semibold">Workflow triggers and outputs</h3>
-      <p className="text-xs text-muted-foreground">
-        {match
+    <SettingsSection
+      title="Workflow triggers and outputs"
+      description={
+        match
           ? 'Only workflows that name this workspace are shown.'
-          : 'Agents can also use this connection while running other tasks.'}
-      </p>
+          : 'Agents can also use this connection while running other tasks.'
+      }
+    >
       {!matches ? (
         flows.error ? (
           <Notice error={flows.error} retry={() => void flows.refetch()} />
@@ -41,25 +43,28 @@ export default function Uses({ workspace, connection }: ConnectionProps) {
           <ListSkeleton label="workflows" count={1} />
         )
       ) : matches.length ? (
-        matches.map((flow) => (
-          <a
-            key={flow.subscription.id}
-            className="flex items-center gap-3 rounded-lg border p-3 text-sm hover:bg-muted"
-            href={href('workflows', flow.subscription.id)}
-          >
-            <span className="truncate">
-              {workspace.bots.find((bot) => bot.id === flow.bot_id)?.display_name} · {titleOf(flow)}
-            </span>
-            {flow.subscription.origin === WorkflowOrigin.System && (
-              <Badge variant="secondary">System · Read only</Badge>
-            )}
-            {flow.draft && <Badge variant="secondary">Draft</Badge>}
-            <ArrowUpRight className="ml-auto size-4" />
-          </a>
-        ))
+        <SettingsCard className="overflow-hidden">
+          {matches.map((flow) => (
+            <a
+              key={flow.subscription.id}
+              className="flex min-h-11 items-center gap-3 px-4 text-sm transition-colors duration-75 hover:bg-muted/70 focus-visible:-outline-offset-2"
+              href={href('workflows', flow.subscription.id)}
+            >
+              <span className="truncate font-medium">{titleOf(flow)}</span>
+              <span className="truncate text-muted-foreground">
+                {workspace.bots.find((bot) => bot.id === flow.bot_id)?.display_name}
+              </span>
+              {flow.subscription.origin === WorkflowOrigin.System && (
+                <Badge variant="secondary">System · Read only</Badge>
+              )}
+              {flow.draft && <Badge variant="secondary">Draft</Badge>}
+              <ChevronRight className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
+            </a>
+          ))}
+        </SettingsCard>
       ) : (
         <p className="text-sm text-muted-foreground">No matching workflows.</p>
       )}
-    </section>
+    </SettingsSection>
   )
 }

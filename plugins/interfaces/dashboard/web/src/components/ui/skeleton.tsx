@@ -5,7 +5,7 @@ export const Skeleton = ({ className, ...props }: ComponentProps<'div'>) => (
   <div
     data-slot="skeleton"
     aria-hidden
-    className={cn('rounded-md bg-foreground/10 motion-safe:animate-pulse', className)}
+    className={cn('rounded-md bg-foreground/7 motion-safe:animate-pulse', className)}
     {...props}
   />
 )

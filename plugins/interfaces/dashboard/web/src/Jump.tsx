@@ -1,6 +1,6 @@
 import { safely } from '@/extensions/loader'
 import { Command } from 'cmdk'
-import { ArrowUpRight, Plus, Search, type LucideIcon } from 'lucide-react'
+import { Plus, type LucideIcon } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
 import { extensionsFor } from './extensions/registry'
 import { type Workspace } from './api'
@@ -10,10 +10,11 @@ import { Portrait } from './ui/Portrait'
 type Props = {
   workspace: Workspace
   routes: { key: string; title: string; icon: LucideIcon }[]
+  letters: Map<string, string>
   onClose: () => void
 }
 
-export const Jump = ({ workspace, routes, onClose }: Props) => {
+export const Jump = ({ workspace, routes, letters, onClose }: Props) => {
   const open = (...path: string[]) => {
     onClose()
     if (window.dispatchEvent(new Event('tanuki:jump', { cancelable: true }))) {
@@ -22,29 +23,34 @@ export const Jump = ({ workspace, routes, onClose }: Props) => {
   }
   return (
     <Dialog open onOpenChange={onClose}>
-      <DialogContent aria-describedby={undefined} className="overflow-hidden p-0">
+      <DialogContent
+        aria-describedby={undefined}
+        showCloseButton={false}
+        className="overflow-hidden p-0 sm:max-w-[44rem]"
+      >
         <DialogTitle className="sr-only">Quick search</DialogTitle>
         <Command
           loop
-          className="[&_[cmdk-item]]:flex [&_[cmdk-item]]:cursor-pointer [&_[cmdk-item]]:items-center [&_[cmdk-item]]:gap-3 [&_[cmdk-item]]:rounded-md [&_[cmdk-item]]:px-3 [&_[cmdk-item]]:py-2.5 [&_[cmdk-item][data-selected=true]]:bg-accent [&_svg]:size-4 [&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:py-2 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted-foreground"
+          className="[&_[cmdk-group-heading]]:px-3 [&_[cmdk-group-heading]]:pt-3 [&_[cmdk-group-heading]]:pb-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-item]]:flex [&_[cmdk-item]]:h-10 [&_[cmdk-item]]:cursor-pointer [&_[cmdk-item]]:items-center [&_[cmdk-item]]:gap-3 [&_[cmdk-item]]:rounded-lg [&_[cmdk-item]]:px-3 [&_[cmdk-item][data-selected=true]]:bg-accent [&_[cmdk-item]>svg]:size-4 [&_[cmdk-item]>svg]:shrink-0 [&_[cmdk-item]>svg]:text-muted-foreground"
         >
-          <div className="flex items-center gap-3 border-b px-5">
-            <Search aria-hidden />
-            <Command.Input
-              placeholder="Find a bot or jump to a page…"
-              className="h-14 flex-1 pr-6 outline-none"
-            />
-          </div>
-          <Command.List className="max-h-[60dvh] overflow-auto p-2">
+          <Command.Input
+            placeholder="Search bots and pages, or run a command…"
+            className="h-14 w-full border-b bg-transparent px-5 text-[1rem] outline-none placeholder:text-muted-foreground/70 md:text-base"
+          />
+          <Command.List className="max-h-[min(60dvh,26rem)] overflow-auto p-1.5 pt-0">
             <Command.Empty className="p-6 text-center text-muted-foreground">
               No results found.
             </Command.Empty>
-            <Command.Group heading="Workspace">
+            <Command.Group heading="Go to">
               {routes.map(({ title, key, icon: Icon }) => (
                 <Command.Item key={key} value={title} onSelect={() => open(key)}>
                   <Icon />
                   {title}
-                  <ArrowUpRight className="ml-auto text-muted-foreground" />
+                  {letters.has(key) && (
+                    <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
+                      <kbd>G</kbd> then <kbd>{letters.get(key)}</kbd>
+                    </span>
+                  )}
                 </Command.Item>
               ))}
               <Command.Item onSelect={() => open('bots', 'new', 'create')}>
@@ -59,9 +65,9 @@ export const Jump = ({ workspace, routes, onClose }: Props) => {
                   value={'profile ' + bot.display_name + ' ' + bot.name}
                   onSelect={() => open('bots', bot.name)}
                 >
-                  <Portrait bot={bot} size={28} />
+                  <Portrait bot={bot} size={20} />
                   <span className="truncate">{bot.display_name}</span>
-                  <small className="truncate">@{bot.name}</small>
+                  <small className="ml-auto truncate">@{bot.name}</small>
                 </Command.Item>
               ))}
             </Command.Group>

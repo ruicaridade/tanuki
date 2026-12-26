@@ -1,20 +1,15 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, UsersRound } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { useWideLayout } from '@/hooks/useWideLayout'
 import { request, type Workspace } from '../api'
 import { href } from '../navigation'
-import {
-  Detail,
-  Directory,
-  DirectoryHeader,
-  DirectoryItem,
-  DirectoryList,
-  SplitView,
-} from '../ui/Directory'
-import { CardSkeleton, ListSkeleton } from '../ui/Loading'
+import { CardSkeleton } from '../ui/Loading'
 import { Notice } from '../ui/Notice'
+import { PageActions, PageCrumb, PageToolbar } from '../ui/PageHeader'
+import { Portrait } from '../ui/Portrait'
+import { Row, RowGroup, RowMeta, RowsSkeleton } from '../ui/Rows'
 import { SearchInput } from '../ui/SearchInput'
 import { TeamPanel } from './TeamPanel'
 import { TeamThread } from './TeamThread'
@@ -23,76 +18,33 @@ import { teamsKey, type Team } from './teams'
 
 type Props = { workspace: Workspace; item?: string; action?: string }
 export const Teams = ({ workspace, item, action }: Props) => {
-  const sideBySide = useWideLayout()
   const [search, setSearch] = useState('')
   const teams = useQuery({ queryKey: teamsKey, queryFn: () => request<Team[]>('/teams') })
   const found = teams.data ?? []
-  const term = search.trim().toLowerCase()
-  const shown = found.filter((team) => (team.name + ' ' + team.purpose).toLowerCase().includes(term))
-  const creating = action === 'create'
-  const active = creating
-    ? undefined
-    : item
-      ? found.find((team) => team.name === item)
-      : sideBySide
-        ? found[0]
-        : undefined
-  return (
-    <SplitView showDetail={!!item}>
-      <Directory aria-label="Team directory">
-        <DirectoryHeader>
-          <div className="flex items-center justify-between gap-2">
-            <h1>
-              Teams{' '}
-              <span className="ml-1 align-middle text-sm font-medium text-muted-foreground">
-                {found.length}
-              </span>
-            </h1>
-            <Button size="sm" asChild>
-              <a href={href('teams', 'new', 'create')}>
-                <Plus />
-                New team
-              </a>
-            </Button>
-          </div>
-          <SearchInput
-            aria-label="Search teams"
-            placeholder="Search teams…"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </DirectoryHeader>
-        <DirectoryList>
-          {teams.isPending && <ListSkeleton label="teams" />}
-          {teams.error && <Notice error={teams.error} retry={() => void teams.refetch()} />}
-          {shown.map((team) => (
-            <DirectoryItem
-              key={team.name}
-              href={href('teams', team.name)}
-              aria-current={active === team ? 'page' : undefined}
+  if (action === 'create') {
+    return (
+      <>
+        <PageCrumb>New team</PageCrumb>
+        <TeamPanel key="create" workspace={workspace} />
+      </>
+    )
+  }
+  if (item) {
+    const active = found.find((team) => team.name === item)
+    return (
+      <>
+        <PageCrumb>
+          {action ? (
+            <a
+              className="truncate text-muted-foreground hover:text-foreground"
+              href={href('teams', item)}
             >
-              <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
-                <UsersRound size={18} aria-hidden />
-              </span>
-              <div className="min-w-0 flex-1">
-                <strong>{team.name}</strong>
-                <small>{team.purpose}</small>
-              </div>
-            </DirectoryItem>
-          ))}
-          {teams.data && !shown.length && (
-            <Notice>
-              {found.length
-                ? 'No matching teams.'
-                : 'Create a team so one bot can hand work to the others.'}
-            </Notice>
+              {item}
+            </a>
+          ) : (
+            <span className="truncate">{item}</span>
           )}
-        </DirectoryList>
-      </Directory>
-      <Detail
-        className={action && !creating ? undefined : '[scrollbar-gutter:stable]'}
-        aria-label={action && !creating ? 'Team thread' : 'Team settings'}
-      >
+        </PageCrumb>
         {active && action ? (
           <TeamThread
             key={active.name + action}
@@ -101,23 +53,74 @@ export const Teams = ({ workspace, item, action }: Props) => {
             id={action}
             back={href('teams', active.name)}
           />
-        ) : creating || active ? (
-          <TeamPanel
-            key={active ? JSON.stringify(active) : 'create'}
-            workspace={workspace}
-            team={active}
-          />
+        ) : active ? (
+          <TeamPanel key={JSON.stringify(active)} workspace={workspace} team={active} />
+        ) : teams.isPending ? (
+          <div className={teamLayout}>
+            <CardSkeleton label="team" />
+          </div>
+        ) : teams.error ? (
+          <Notice error={teams.error} retry={() => void teams.refetch()} />
         ) : (
-          item &&
-          (teams.isPending ? (
-            <div className={teamLayout}>
-              <CardSkeleton label="team" />
-            </div>
-          ) : (
-            <Notice>You don’t have access to this team, or it has been removed.</Notice>
-          ))
+          <Notice>You don’t have access to this team, or it has been removed.</Notice>
         )}
-      </Detail>
-    </SplitView>
+      </>
+    )
+  }
+
+  const term = search.trim().toLowerCase()
+  const shown = found.filter((team) => (team.name + ' ' + team.purpose).toLowerCase().includes(term))
+  return (
+    <>
+      <PageActions>
+        <Button size="sm" asChild>
+          <a href={href('teams', 'new', 'create')}>
+            <Plus />
+            New team
+          </a>
+        </Button>
+      </PageActions>
+      <PageToolbar>
+        <SearchInput
+          className="max-w-64"
+          aria-label="Search teams"
+          placeholder="Search teams…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+      </PageToolbar>
+      {teams.isPending && <RowsSkeleton label="teams" />}
+      {teams.error && <Notice error={teams.error} retry={() => void teams.refetch()} />}
+      {shown.length > 0 && (
+        <RowGroup title="Teams" count={shown.length}>
+          {shown.map((team) => (
+            <Row key={team.name} href={href('teams', team.name)}>
+              <UsersRound aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+              <span className="max-w-[45%] shrink-0 truncate font-medium">{team.name}</span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{team.purpose}</span>
+              <Badge variant="secondary" className="max-sm:hidden">
+                {team.members.find((member) => member.bot === team.leader)?.display_name ?? 'Leader'}{' '}
+                leads
+              </Badge>
+              <span aria-hidden className="flex -space-x-1.5 max-sm:hidden">
+                {team.members.slice(0, 4).map((member) => {
+                  const bot = workspace.bots.find(({ name }) => name === member.bot)
+                  return bot && <Portrait key={bot.id} bot={bot} size={20} />
+                })}
+              </span>
+              <RowMeta className="w-6 text-right" title="Members">
+                {team.members.length + team.hidden_members}
+              </RowMeta>
+            </Row>
+          ))}
+        </RowGroup>
+      )}
+      {teams.data && !shown.length && (
+        <Notice>
+          <UsersRound aria-hidden className="size-7 stroke-[1.5]" />
+          {found.length ? 'No matching teams.' : 'Create a team so one bot can hand work to the others.'}
+        </Notice>
+      )}
+    </>
   )
 }

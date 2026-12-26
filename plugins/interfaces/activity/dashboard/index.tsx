@@ -4,6 +4,8 @@ import { PageSkeleton } from './PageSkeleton'
 import { Button } from '@/components/ui/button'
 import { href } from '@/navigation'
 import { Activity } from 'lucide-react'
+const load = () => import('./Activity').then((m) => ({ default: m.Activity }))
+
 export default {
   pages: [
     {
@@ -11,7 +13,9 @@ export default {
       title: 'Activity',
       icon: Activity,
       order: 40,
-      component: lazy(() => import('./Activity').then((m) => ({ default: m.Activity }))),
+      layout: 'full',
+      component: lazy(load),
+      preload: load,
       skeleton: PageSkeleton,
     },
   ],
@@ -25,7 +29,7 @@ export default {
     },
     'bots.profile.actions': {
       component: ({ bot }) => (
-        <Button variant="outline" className="hidden @lg:inline-flex" asChild>
+        <Button variant="ghost" size="sm" className="hidden @lg:inline-flex" asChild>
           <a href={href('activity', 'turns', bot.id)}>
             <Activity />
             Activity

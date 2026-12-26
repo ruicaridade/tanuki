@@ -1,13 +1,16 @@
 import type { Isolation } from '../../sdk/models'
 import { Account } from './Account'
 import { Workers } from './Workers'
-import { profileSection } from './BotSkeleton'
+import { accessLevels } from './accessLevels'
+import { AvatarEditor } from './AvatarEditor'
+import { profileLayout, railLayout } from './BotSkeleton'
 import { SoulSkeleton } from './EditorSkeleton'
 import { cn } from '@/lib/utils'
 import { Badge } from '@/components/ui/badge'
 import { Label } from '@/components/ui/label'
 import { SelectItem } from '@/components/ui/select'
 import { SelectField } from '@/ui/SelectField'
+import { Property, PropertyGroup, propertyControl } from '@/ui/Properties'
 import { Textarea } from '@/components/ui/textarea'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -30,11 +33,14 @@ import {
 } from '../api'
 import { go } from '../navigation'
 import { Button } from '@/components/ui/button'
+import { characterStyle } from '../ui/Character'
 import { Notice } from '../ui/Notice'
 
 const SoulEditor = lazy(() => import('./SoulEditor').then((module) => ({ default: module.SoulEditor })))
 const Dialog = lazy(() => import('../ui/Dialog').then((m) => ({ default: m.Dialog })))
 const soulLimit = 20_000
+const inlineField =
+  '-mx-2.5 w-[calc(100%+1.25rem)] border-transparent bg-transparent hover:border-transparent hover:bg-muted/60 focus-visible:border-transparent focus-visible:bg-muted/60 disabled:bg-transparent disabled:text-foreground disabled:opacity-100'
 type SavedProfile = { name: string; soul: string; updated_at: string }
 const handle = z.string().check(z.regex(/^[a-z][a-z0-9_]{0,31}$/))
 export type ProfileDraft = {
@@ -132,9 +138,10 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
   }
   const loading = !!bot && !profile.data
   const disabled = locked || loading || save.isPending
+  const editing = !locked && !loading
   return (
     <form
-      className="grid gap-5 pb-6 has-[footer]:pb-0"
+      className="@container relative grid min-h-full grid-cols-1 grid-rows-[1fr_auto]"
       onSubmit={(event) => {
         event.preventDefault()
         if (!disabled && !soulError) {
@@ -142,77 +149,59 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
         }
       }}
     >
-      <fieldset
-        className="grid gap-6 min-w-0 [&_input]:font-normal [&_textarea]:font-normal"
-        disabled={disabled}
-      >
-        <section className={profileSection}>
-          <div>
-            <h3 className="font-semibold">Identity</h3>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-              How people find and recognize this bot.
-            </p>
-          </div>
-          <div className="grid min-w-0 gap-4">
-            <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
-              <Label>
-                Display name
-                <Input
-                  name="display_name"
-                  required
-                  maxLength={35}
-                  value={name}
-                  placeholder="Morning Scout"
-                  onChange={(event) => update({ display_name: event.target.value })}
-                />
-              </Label>
-              <Label>
-                Handle
-                <Input
-                  disabled={!!bot}
-                  name="name"
-                  required
-                  maxLength={32}
-                  placeholder="morning_scout"
-                  value={slug}
-                  onChange={(event) => update({ name: event.target.value })}
-                />
-              </Label>
+      <div
+        aria-hidden
+        className="character-cover absolute inset-x-0 top-0 h-22"
+        style={characterStyle(draft?.avatar ?? bot?.avatar)}
+      />
+      <div className={profileLayout}>
+        <div className="min-w-0">
+          <fieldset disabled={disabled} className="grid min-w-0 grid-cols-1">
+            <AvatarEditor
+              bot={bot}
+              avatar={draft?.avatar}
+              onChange={locked ? undefined : (avatar) => update({ avatar })}
+            />
+            <Input
+              name="display_name"
+              aria-label="Display name"
+              required
+              maxLength={35}
+              value={name}
+              placeholder="Bot name"
+              className={cn(inlineField, 'mt-4 h-10 font-display text-3xl font-bold md:text-3xl')}
+              onChange={(event) => update({ display_name: event.target.value })}
+            />
+            <Textarea
+              name="description"
+              aria-label="Description"
+              required
+              rows={1}
+              maxLength={500}
+              placeholder="What can people ask this bot to do?"
+              value={draft?.description ?? bot?.description ?? ''}
+              className={cn(
+                inlineField,
+                'field-sizing-content min-h-8 resize-none py-1 text-muted-foreground md:text-base',
+              )}
+              onChange={(event) => update({ description: event.target.value })}
+            />
+          </fieldset>
+          <section className="mt-7 grid min-w-0 gap-3 border-t pt-6">
+            <div>
+              <h2>Soul</h2>
+              <p className="text-muted-foreground">Set the bot’s role, tone and boundaries.</p>
             </div>
-            <Label>
-              Description
-              <Textarea
-                name="description"
-                required
-                rows={2}
-                maxLength={500}
-                placeholder="What can people ask this bot to do?"
-                value={draft?.description ?? bot?.description ?? ''}
-                onChange={(event) => update({ description: event.target.value })}
-              />
-            </Label>
-          </div>
-        </section>
-        <section className={cn(profileSection, 'border-t pt-6')}>
-          <div>
-            <h3 className="font-semibold">Soul</h3>
-            <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-              Set the bot’s role, tone and boundaries.
-            </p>
-          </div>
-          <div className="grid min-w-0 gap-4">
             {locked ? (
-              <Label>
-                Instructions
-                <Textarea
-                  name="soul"
-                  rows={8}
-                  readOnly
-                  value={instructions}
-                  aria-busy={loading}
-                  className="aria-busy:motion-safe:animate-pulse aria-busy:bg-muted"
-                />
-              </Label>
+              <Textarea
+                name="soul"
+                aria-label="Instructions"
+                rows={14}
+                readOnly
+                value={instructions}
+                aria-busy={loading}
+                className="resize-none aria-busy:bg-muted aria-busy:motion-safe:animate-pulse"
+              />
             ) : loading ? (
               <SoulSkeleton />
             ) : (
@@ -227,10 +216,40 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                 />
               </Suspense>
             )}
-            <div className="grid grid-cols-1 gap-4 @lg:grid-cols-2">
-              <Label>
-                Model
+          </section>
+          {bot && runtime && <Account key={runtime} bot={bot} runtime={runtime} />}
+          {workspace.user.admin && runtime && <Workers runtime={runtime} />}
+        </div>
+        <aside aria-label="Properties" className={railLayout}>
+          <fieldset disabled={disabled} className="min-w-0">
+            <PropertyGroup title="Properties">
+              <Property name="Handle">
+                {bot ? (
+                  <span className="block truncate font-medium">@{bot.name}</span>
+                ) : (
+                  <Input
+                    name="name"
+                    aria-label="Handle"
+                    required
+                    maxLength={32}
+                    placeholder="morning_scout"
+                    value={slug}
+                    className="h-7"
+                    onChange={(event) => update({ name: event.target.value })}
+                  />
+                )}
+              </Property>
+              {bot && (
+                <Property name="Your access">
+                  <span className="font-medium">
+                    {bot.builtin ? 'Built in' : accessLevels[bot.level]}
+                  </span>
+                </Property>
+              )}
+              <Property name="Model">
                 <SelectField
+                  aria-label="Model"
+                  className={propertyControl}
                   disabled={disabled}
                   name="model_id"
                   value={modelId}
@@ -246,10 +265,11 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                     <SelectItem value={bot.model_id}>{bot.model_id}</SelectItem>
                   )}
                 </SelectField>
-              </Label>
-              <Label>
-                Thinking
+              </Property>
+              <Property name="Thinking">
                 <SelectField
+                  aria-label="Thinking"
+                  className={propertyControl}
                   disabled={disabled}
                   name="thinking"
                   value={draft?.thinking ?? bot?.config.thinking ?? 'fast'}
@@ -258,183 +278,150 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                   <SelectItem value="fast">Fast</SelectItem>
                   <SelectItem value="deep">Deep</SelectItem>
                 </SelectField>
-              </Label>
-            </div>
-          </div>
-        </section>
-        {!bot?.builtin && (
-          <section className={cn(profileSection, 'border-t pt-6')}>
-            <div>
-              <h3 className="font-semibold">Teams</h3>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                Bots on a team can get work from its leader.
-              </p>
-            </div>
-            <Label className="flex items-start gap-3">
-              <Switch
-                checked={draft?.can_join_teams ?? bot?.can_join_teams ?? true}
-                onCheckedChange={(checked) => update({ can_join_teams: checked })}
-              />
-              <span className="grid gap-1">
-                Can join and lead teams
-                <span className="font-normal leading-relaxed text-muted-foreground">
-                  Anyone who can use this bot can add it to a team they manage. Take it off its teams
-                  before you turn this off.
-                </span>
-              </span>
-            </Label>
-          </section>
-        )}
-        {(runtime ||
-          !!draft?.isolation ||
-          Object.values(isolation).some((value) => value && value !== 'any')) && (
-          <section className={cn(profileSection, 'border-t pt-6')}>
-            <div>
-              <h3 className="font-semibold">Execution</h3>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                What the bot&apos;s computer must offer. A bot whose needs can&apos;t be met is refused
-                and never runs in something weaker. Deployment limits always apply.
-              </p>
-            </div>
-            <div className="grid gap-3">
-              <Label>
-                Computer
-                <SelectField
-                  aria-label="Computer"
-                  value={isolation.computer ?? 'any'}
-                  onValueChange={(value) =>
-                    update({ isolation: { ...isolation, computer: value as Isolation['computer'] } })
-                  }
-                >
-                  <SelectItem value="any">Strongest there is</SelectItem>
-                  <SelectItem value="sandbox">Sandbox or virtual machine</SelectItem>
-                  <SelectItem value="vm">Virtual machine only</SelectItem>
-                </SelectField>
-              </Label>
-              <Label className="flex gap-2 items-center">
-                <Checkbox
-                  checked={isolation.network === 'offline'}
-                  onCheckedChange={(checked) =>
-                    update({
-                      isolation: { ...isolation, network: checked === true ? 'offline' : 'any' },
-                    })
-                  }
-                />
-                Block network access for commands
-              </Label>
-              <Label>
-                Time limit in seconds
-                <Input
-                  type="number"
-                  min={1}
-                  placeholder="Deployment default"
-                  value={isolation.timeout_seconds ?? ''}
-                  onChange={(event) =>
-                    update({
-                      isolation: {
-                        ...isolation,
-                        timeout_seconds: event.target.value ? Number(event.target.value) : null,
-                      },
-                    })
-                  }
-                />
-              </Label>
-            </div>
-          </section>
-        )}
-        {(workspace.tools.length > 0 || !!bot?.connections.length) && (
-          <section className={cn(profileSection, 'border-t pt-6')}>
-            <div>
-              <h3 className="font-semibold">Capabilities</h3>
-              <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                Tools and services this bot can use.
-              </p>
-            </div>
-            <div className="grid gap-4">
-              {workspace.tools.length > 0 && (
-                <fieldset>
-                  <legend className="mb-2 font-medium">Optional tools</legend>
-                  <div className="flex gap-3 flex-wrap">
-                    {workspace.tools.map((tool) => (
-                      <Label key={tool} className="flex cursor-pointer items-center gap-2">
-                        <Checkbox
-                          name="tools"
-                          value={tool}
-                          checked={tools.includes(tool)}
-                          onCheckedChange={(checked) =>
-                            update({
-                              tools:
-                                checked === true
-                                  ? [...tools, tool]
-                                  : tools.filter((item) => item !== tool),
-                            })
-                          }
-                        />
-                        {label(tool)}
-                      </Label>
-                    ))}
-                  </div>
-                </fieldset>
-              )}
-              {bot && bot.connections.length > 0 && (
-                <div>
-                  <h3 className="mb-2">Connections</h3>
-                  <div className="flex flex-wrap gap-2">
-                    {bot.connections.map((connection) => (
-                      <Badge key={connection} variant="secondary">
-                        {label(connection)}
-                      </Badge>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-          </section>
-        )}
-      </fieldset>
-      {bot && runtime && <Account key={runtime} bot={bot} runtime={runtime} />}
-      {workspace.user.admin && runtime && <Workers runtime={runtime} />}
-      {!locked && bot?.level === Level.Owner && (
-        <div className="flex items-center justify-between gap-4 border-t pt-5">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-destructive hover:text-destructive"
-            disabled={disabled}
-            onClick={() => setDeleting(true)}
-          >
-            <Trash2 />
-            Delete bot
-          </Button>
-          {deleting && (
-            <Suspense fallback={null}>
-              <Dialog title={'Delete ' + bot.display_name + '?'} onClose={() => setDeleting(false)}>
-                <p className="text-muted-foreground">
-                  This permanently removes the bot and its saved settings. You can’t undo this.
+              </Property>
+            </PropertyGroup>
+            {!bot?.builtin && (
+              <PropertyGroup title="Teams">
+                <Label className="flex items-center justify-between gap-3">
+                  Can join and lead teams
+                  <Switch
+                    checked={draft?.can_join_teams ?? bot?.can_join_teams ?? true}
+                    onCheckedChange={(checked) => update({ can_join_teams: checked })}
+                  />
+                </Label>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Bots on a team can get work from its leader. Anyone who can use this bot can add it to
+                  a team they manage. Take it off its teams before you turn this off.
                 </p>
-                <div className="mt-6 flex justify-end gap-2">
-                  <Button type="button" variant="outline" onClick={() => setDeleting(false)}>
-                    Cancel
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="destructive"
-                    onClick={() => {
-                      setDeleting(false)
-                      save.mutate('delete')
-                    }}
+              </PropertyGroup>
+            )}
+            {(runtime ||
+              !!draft?.isolation ||
+              Object.values(isolation).some((value) => value && value !== 'any')) && (
+              <PropertyGroup title="Execution">
+                <Property name="Computer">
+                  <SelectField
+                    aria-label="Computer"
+                    className={propertyControl}
+                    disabled={disabled}
+                    value={isolation.computer ?? 'any'}
+                    onValueChange={(value) =>
+                      update({ isolation: { ...isolation, computer: value as Isolation['computer'] } })
+                    }
                   >
-                    Delete bot
-                  </Button>
+                    <SelectItem value="any">Strongest there is</SelectItem>
+                    <SelectItem value="sandbox">Sandbox or virtual machine</SelectItem>
+                    <SelectItem value="vm">Virtual machine only</SelectItem>
+                  </SelectField>
+                </Property>
+                <Property name="Time limit">
+                  <Input
+                    type="number"
+                    aria-label="Time limit in seconds"
+                    min={1}
+                    placeholder="Default, in seconds"
+                    className="h-7"
+                    value={isolation.timeout_seconds ?? ''}
+                    onChange={(event) =>
+                      update({
+                        isolation: {
+                          ...isolation,
+                          timeout_seconds: event.target.value ? Number(event.target.value) : null,
+                        },
+                      })
+                    }
+                  />
+                </Property>
+                <Label className="flex min-h-7 items-center justify-between gap-3">
+                  Block network for commands
+                  <Switch
+                    checked={isolation.network === 'offline'}
+                    onCheckedChange={(checked) =>
+                      update({ isolation: { ...isolation, network: checked ? 'offline' : 'any' } })
+                    }
+                  />
+                </Label>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  What the bot&apos;s computer must offer. A bot whose needs can&apos;t be met is refused
+                  and never runs in something weaker. Deployment limits always apply.
+                </p>
+              </PropertyGroup>
+            )}
+            {workspace.tools.length > 0 && (
+              <PropertyGroup title="Optional tools">
+                {workspace.tools.map((tool) => (
+                  <Label key={tool} className="flex min-h-7 cursor-pointer items-center gap-2.5">
+                    <Checkbox
+                      name="tools"
+                      value={tool}
+                      checked={tools.includes(tool)}
+                      onCheckedChange={(checked) =>
+                        update({
+                          tools:
+                            checked === true ? [...tools, tool] : tools.filter((item) => item !== tool),
+                        })
+                      }
+                    />
+                    {label(tool)}
+                  </Label>
+                ))}
+              </PropertyGroup>
+            )}
+            {bot && bot.connections.length > 0 && (
+              <PropertyGroup title="Connections">
+                <div className="flex flex-wrap gap-1.5">
+                  {bot.connections.map((connection) => (
+                    <Badge key={connection} variant="secondary">
+                      {label(connection)}
+                    </Badge>
+                  ))}
                 </div>
-              </Dialog>
-            </Suspense>
+              </PropertyGroup>
+            )}
+          </fieldset>
+          {editing && bot?.level === Level.Owner && (
+            <div className="border-t pt-3">
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="-ml-2 text-destructive hover:text-destructive"
+                disabled={disabled}
+                onClick={() => setDeleting(true)}
+              >
+                <Trash2 />
+                Delete bot
+              </Button>
+              {deleting && (
+                <Suspense fallback={null}>
+                  <Dialog title={'Delete ' + bot.display_name + '?'} onClose={() => setDeleting(false)}>
+                    <p className="text-muted-foreground">
+                      This permanently removes the bot and its saved settings. You can’t undo this.
+                    </p>
+                    <div className="mt-6 flex justify-end gap-2">
+                      <Button type="button" variant="outline" onClick={() => setDeleting(false)}>
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        onClick={() => {
+                          setDeleting(false)
+                          save.mutate('delete')
+                        }}
+                      >
+                        Delete bot
+                      </Button>
+                    </div>
+                  </Dialog>
+                </Suspense>
+              )}
+            </div>
           )}
-        </div>
-      )}
+        </aside>
+      </div>
       {!locked && (draft || !bot || save.isPending || save.error || save.isSuccess) && (
-        <footer className="sticky bottom-0 z-10 grid gap-2 border-t bg-background py-3">
+        <footer className="sticky bottom-3 z-10 mx-auto mb-3 grid w-[min(44rem,calc(100%-1.5rem))] gap-2 rounded-xl border border-input bg-popover p-2 pl-4 shadow-elevated">
           {soulError && draft?.soul !== undefined && (
             <p role="alert" className="text-sm text-destructive">
               {soulError}
@@ -446,7 +433,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
               <span className="hidden text-sm text-muted-foreground @lg:block">Unsaved changes</span>
             )}
             {save.isSuccess && !draft && (
-              <span className="ml-auto flex items-center gap-2 py-2 text-sm text-success" role="status">
+              <span className="flex items-center gap-2 py-1.5 text-sm text-success" role="status">
                 <Check size={16} />
                 Changes saved
               </span>

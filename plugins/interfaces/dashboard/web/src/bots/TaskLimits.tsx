@@ -45,7 +45,7 @@ const Form = ({
     next.require_checks !== limits.require_checks
   return (
     <form
-      className="grid gap-4"
+      className="grid gap-5 rounded-xl border bg-card p-4"
       onSubmit={(event) => {
         event.preventDefault()
         save(next)
@@ -131,10 +131,10 @@ export const TaskLimits = ({ bot }: { bot: Bot }) => {
     onSuccess: (saved) => client.setQueryData(queryKey, saved),
   })
   return (
-    <section className="grid gap-4 rounded-xl border bg-card p-4">
+    <section className="grid gap-4">
       <div>
-        <h3 className="font-semibold">Delegated work</h3>
-        <div className="mt-1 grid gap-2 text-sm leading-relaxed text-muted-foreground">
+        <h3 className="text-base">Delegated work</h3>
+        <div className="mt-1 grid gap-2 leading-relaxed text-muted-foreground">
           <p>
             These limits apply to each request {bot.display_name} hands out, whether to copies of itself
             or to teams it leads. Teammates’ questions and checks count too. Each teammate’s own spending

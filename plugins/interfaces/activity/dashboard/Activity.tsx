@@ -4,13 +4,12 @@ import { ChartNoAxesColumn, ListTree, PlayCircle, RefreshCw } from 'lucide-react
 import { Button } from '@/components/ui/button'
 import { SelectItem } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { PageActions, PageToolbar } from '@/ui/PageHeader'
 import { SearchInput } from '@/ui/SearchInput'
 import { SelectField } from '@/ui/SelectField'
 import { client, label, type Workspace } from './api'
 import { go, useRoute } from '@/navigation'
-import { ActivityHeading } from './ActivityHeading'
 import { EventLog } from './EventLog'
-import { activityFilters, botFilter, periodFilter, turnSearch } from './layout'
 import { Turns } from './Turns'
 import { Usage } from './Usage'
 import { periods } from './pricing'
@@ -38,32 +37,28 @@ export const Activity = ({ workspace }: { workspace: Workspace }) => {
   const refreshing = useIsFetching({ queryKey: [page] }) > 0
   const props = { workspace, query, search: search.trim().toLowerCase() }
   return (
-    <>
-      <ActivityHeading>
-        <div className="flex items-center gap-4">
-          <span className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
-            <span className="size-1.5 rounded-full bg-success" />
-            Auto-refresh on
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={refreshing}
-            onClick={() => void client.invalidateQueries({ queryKey: [page] })}
-          >
-            <RefreshCw className={refreshing ? 'animate-spin' : ''} />
-            Refresh
-          </Button>
-        </div>
-      </ActivityHeading>
-      <Tabs
-        value={page}
-        onValueChange={(tab) => {
-          setSearch('')
-          go('activity', tab, filter, days)
-        }}
-      >
-        <TabsList aria-label="Activity" variant="line" className="max-sm:justify-between max-sm:gap-1">
+    <Tabs
+      className="min-h-full gap-0"
+      value={page}
+      onValueChange={(tab) => {
+        setSearch('')
+        go('activity', tab, filter, days)
+      }}
+    >
+      <PageActions>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Refresh"
+          title="Refresh now. This page also refreshes by itself."
+          disabled={refreshing}
+          onClick={() => void client.invalidateQueries({ queryKey: [page] })}
+        >
+          <RefreshCw className={refreshing ? 'animate-spin' : ''} />
+        </Button>
+      </PageActions>
+      <PageToolbar>
+        <TabsList aria-label="Activity" variant="line">
           {tabs.map(({ key, icon: Icon }) => (
             <TabsTrigger key={key} value={key}>
               <Icon aria-hidden />
@@ -71,10 +66,10 @@ export const Activity = ({ workspace }: { workspace: Workspace }) => {
             </TabsTrigger>
           ))}
         </TabsList>
-        <div className={activityFilters + ' my-3'}>
+        <div className="flex min-w-0 items-center gap-2 max-sm:w-full sm:ml-auto">
           {page !== 'usage' && (
             <SearchInput
-              className={page === 'turns' ? turnSearch : 'max-w-sm'}
+              className="sm:w-52"
               aria-label="Search loaded activity"
               placeholder={page === 'turns' ? 'Search turns…' : 'Search events…'}
               value={search}
@@ -82,7 +77,7 @@ export const Activity = ({ workspace }: { workspace: Workspace }) => {
             />
           )}
           <SelectField
-            className={page === 'events' ? 'max-w-32 sm:max-w-52' : botFilter}
+            className="w-auto max-w-40 rounded-full"
             aria-label="Filter by bot"
             value={filter || 'all'}
             onValueChange={(value) => go('activity', page, value === 'all' ? '' : value, days)}
@@ -96,7 +91,7 @@ export const Activity = ({ workspace }: { workspace: Workspace }) => {
           </SelectField>
           {page !== 'events' && (
             <SelectField
-              className={periodFilter}
+              className="w-auto rounded-full"
               aria-label="Time period"
               value={days || 'all'}
               onValueChange={(value) => go('activity', page, filter, value === 'all' ? '' : value)}
@@ -110,16 +105,21 @@ export const Activity = ({ workspace }: { workspace: Workspace }) => {
             </SelectField>
           )}
         </div>
-        <TabsContent value="events">
-          <EventLog {...props} />
-        </TabsContent>
-        <TabsContent value="turns">
-          <Turns {...props} key={page + query} />
-        </TabsContent>
-        <TabsContent value="usage">
-          <Usage workspace={workspace} query={query} days={days} />
-        </TabsContent>
-      </Tabs>
-    </>
+      </PageToolbar>
+      <TabsContent value="events">
+        <EventLog {...props} />
+      </TabsContent>
+      <TabsContent value="turns">
+        <Turns {...props} key={page + query} />
+      </TabsContent>
+      <TabsContent value="usage">
+        <Usage workspace={workspace} query={query} days={days} />
+      </TabsContent>
+      {page !== 'usage' && (
+        <p className="px-4 py-5 text-center text-xs text-muted-foreground">
+          Private messages and replies stay hidden.
+        </p>
+      )}
+    </Tabs>
   )
 }

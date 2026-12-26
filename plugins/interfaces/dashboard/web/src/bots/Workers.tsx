@@ -25,8 +25,8 @@ export const Workers = ({ runtime }: { runtime: string }) => {
     onSuccess: () => void workers.refetch(),
   })
   return (
-    <section className="grid gap-3 border-t pt-5">
-      <h3 className="font-semibold">Workers · {runtime}</h3>
+    <section className="grid gap-3 mt-7 border-t pt-6">
+      <h3>Workers · {runtime}</h3>
       {workers.isPending && <span>Checking workers…</span>}
       {workers.error && <Notice error={workers.error} />}
       {action.error && <Notice error={action.error} />}
@@ -36,7 +36,7 @@ export const Workers = ({ runtime }: { runtime: string }) => {
       {workers.data?.map((row) => (
         <div
           key={row.worker}
-          className="flex items-center justify-between flex-wrap gap-3 rounded-lg border p-3 text-sm"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3"
         >
           <div className="grid gap-1">
             <div className="flex gap-2 items-center">

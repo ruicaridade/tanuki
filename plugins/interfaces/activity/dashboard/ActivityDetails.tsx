@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 export const ActivityDetails = ({ children }: { children: ReactNode }) => (
-  <dl className="mt-3 grid gap-x-5 gap-y-2 rounded-lg bg-muted p-4 text-xs first:mt-0 @xl:grid-cols-[auto_minmax(0,1fr)] [&_dt]:text-muted-foreground [&_dd]:font-mono [&_dd]:wrap-anywhere">
+  <dl className="mt-4 grid gap-x-6 gap-y-2 text-xs first:mt-0 @xl:grid-cols-[auto_minmax(0,1fr)] [&_dd]:wrap-anywhere @max-xl:[&_dd]:mb-1.5 [&_dt]:text-muted-foreground">
     {children}
   </dl>
 )

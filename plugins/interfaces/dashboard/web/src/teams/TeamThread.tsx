@@ -71,8 +71,8 @@ export const TeamThread = ({ workspace, team, id, back, narrowOnly }: Props) => 
     }
   }, [newest?.id, progress])
   return (
-    <div className="grid h-full grid-rows-[auto_minmax(0,1fr)_auto]">
-      <header className="flex items-center gap-3 border-b p-3 @lg:px-6">
+    <div className="@container grid h-full grid-rows-[auto_minmax(0,1fr)_auto]">
+      <header className="flex min-h-11 items-center gap-2 border-b px-3 py-1.5 @lg:px-4">
         <Button
           variant="ghost"
           size="icon-sm"
@@ -84,9 +84,7 @@ export const TeamThread = ({ workspace, team, id, back, narrowOnly }: Props) => 
           </a>
         </Button>
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm @lg:text-base">
-            {thread ? thread.title || untitled : 'Opening thread…'}
-          </h2>
+          <h2 className="truncate">{thread ? thread.title || untitled : 'Opening thread…'}</h2>
           <p className="truncate text-xs text-muted-foreground">
             {[team.name, ...(thread?.reachable.map((bot) => bot.display_name) ?? [])].join(' · ')}
           </p>
@@ -152,7 +150,7 @@ export const TeamThread = ({ workspace, team, id, back, narrowOnly }: Props) => 
         >
           <div className="mx-auto grid max-w-3xl gap-2">
             {send.error && <Notice error={send.error} />}
-            <div className="grid gap-2 rounded-3xl border bg-card p-2.5 shadow-lg shadow-foreground/5 transition-colors focus-within:border-ring/50 dark:bg-muted">
+            <div className="grid gap-2 rounded-2xl border border-input bg-card p-2 shadow-panel transition-colors focus-within:border-muted-foreground/50">
               <Textarea
                 ref={editor}
                 rows={2}
@@ -160,7 +158,7 @@ export const TeamThread = ({ workspace, team, id, back, narrowOnly }: Props) => 
                 placeholder={
                   'Write to ' + (leader?.display_name ?? 'the leader') + ', or mention someone…'
                 }
-                className="field-sizing-content max-h-[30dvh] min-h-14 resize-none border-0 px-2.5 py-1.5 leading-relaxed shadow-none focus-visible:ring-0 md:text-base dark:bg-transparent"
+                className="field-sizing-content max-h-[30dvh] min-h-14 resize-none border-0 bg-transparent px-2 py-1.5 md:text-base"
                 maxLength={50000}
                 value={draft}
                 readOnly={send.isPending}
@@ -180,7 +178,6 @@ export const TeamThread = ({ workspace, team, id, back, narrowOnly }: Props) => 
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="h-7 rounded-full px-2.5 text-xs text-muted-foreground"
                       title={'Mention ' + teammate.display_name}
                       onClick={() => mention(teammate.bot)}
                     >

@@ -53,9 +53,9 @@ export const Account = ({ bot, runtime }: { bot: Bot; runtime: string }) => {
   const answer = () => change.mutate({ method: 'PUT', body: { code: code.trim() } })
 
   return (
-    <section className="grid gap-4 border-t pt-5">
+    <section className="mt-7 grid gap-4 border-t pt-6">
       <div className="flex flex-wrap items-center gap-3">
-        <h3 className="font-semibold">{kind.name} account</h3>
+        <h3>{kind.name} account</h3>
         <Badge variant={status === 'signed_in' ? 'default' : 'secondary'}>{statuses[status]}</Badge>
         {status === 'signed_in' && account.changed_at && (
           <span className="text-xs text-muted-foreground">since {dateTime(account.changed_at)}</span>

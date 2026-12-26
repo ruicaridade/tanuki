@@ -22,7 +22,7 @@ export const ThreadRow = ({ thread, bot, selected, pending, onAcknowledge, onSet
       <a
         href={href('chat', bot.name, thread.id)}
         aria-current={selected ? 'page' : undefined}
-        className="grid gap-1.5 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted aria-[current=page]:bg-sidebar-accent"
+        className="grid gap-1 rounded-lg px-2.5 py-2 transition-colors duration-75 hover:bg-muted/70 focus-visible:-outline-offset-2 aria-[current=page]:bg-secondary"
         onClick={(event) => {
           if (
             !event.ctrlKey &&
@@ -37,7 +37,7 @@ export const ThreadRow = ({ thread, bot, selected, pending, onAcknowledge, onSet
       >
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <Portrait bot={bot} size={18} />
-          <span className="flex-1 truncate font-medium">{bot.display_name}</span>
+          <span className="flex-1 truncate">{bot.display_name}</span>
           <ThreadState thread={thread} />
         </div>
         <span className="truncate pr-6 font-medium leading-5">{thread.title}</span>

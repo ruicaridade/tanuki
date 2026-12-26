@@ -1,11 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
-import { Card } from '@/components/ui/card'
 import { Notice } from '@/ui/Notice'
 import { Portrait } from '@/ui/Portrait'
 import { base, request, type UsageReport, type Workspace } from './api'
 import { href } from '@/navigation'
-import { mobileBreakdown, usageMetric, usageMetrics, usageRow } from './layout'
+import { mobileBreakdown, usageLayout, usageMetric, usageMetrics, usageRow } from './layout'
 import { averageCost, formatCost } from './pricing'
 import { UsageSkeleton } from './UsageSkeleton'
 
@@ -51,29 +50,23 @@ export const Usage = ({ workspace, query, days }: Props) => {
     ],
   ]
   return (
-    <div className="grid min-w-0 gap-6 tabular-nums">
+    <div className={usageLayout}>
       <dl className={usageMetrics}>
-        {metrics.map(([name, value, detail], index) => (
+        {metrics.map(([name, value, detail]) => (
           <div key={name} className={usageMetric}>
-            <dt className="text-sm font-medium sm:text-xs sm:text-muted-foreground">{name}</dt>
-            <dd
-              className={
-                (index === 0 ? 'text-3xl' : 'text-base') + ' font-semibold tracking-tight sm:text-2xl'
-              }
-            >
-              {value}
-            </dd>
-            <dd className="col-span-full text-xs text-muted-foreground">{detail}</dd>
+            <dt className="text-xs text-muted-foreground">{name}</dt>
+            <dd className="truncate text-2xl font-semibold tracking-tight">{value}</dd>
+            <dd className="text-xs text-muted-foreground">{detail}</dd>
           </div>
         ))}
       </dl>
       <section>
-        <h2 className="mb-3 text-base font-semibold">Cost by bot</h2>
-        <Card className="gap-0 divide-y overflow-hidden py-0 shadow-xs">
+        <h2 className="mb-3 text-base">Cost by bot</h2>
+        <div>
           <div
             className={
               usageRow +
-              ' hidden bg-sidebar text-right text-xs font-medium text-muted-foreground lg:grid lg:py-3'
+              ' hidden min-h-9 bg-muted text-right text-xs font-medium text-muted-foreground lg:grid'
             }
             aria-hidden
           >
@@ -96,15 +89,18 @@ export const Usage = ({ workspace, query, days }: Props) => {
                 href={href('activity', 'turns', bot.id, days)}
                 className={
                   usageRow +
-                  ' text-right text-sm transition-colors hover:bg-muted/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring'
+                  ' text-right text-sm transition-colors duration-75 hover:bg-muted/70 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring'
                 }
               >
                 <div className="flex min-w-0 items-center gap-3 text-left">
-                  <Portrait bot={bot} size={36} />
-                  <div className="grid min-w-0 flex-1 gap-1.5">
+                  <Portrait bot={bot} size={24} />
+                  <div className="flex min-w-0 flex-1 items-center gap-3">
                     <span className="sr-only">View turns for </span>
-                    <strong className="truncate font-semibold">{bot.display_name}</strong>
-                    <div aria-hidden className="h-1 max-w-44 overflow-hidden rounded-full bg-muted">
+                    <strong className="truncate font-medium">{bot.display_name}</strong>
+                    <div
+                      aria-hidden
+                      className="ml-auto h-1 w-24 shrink-0 overflow-hidden rounded-full bg-muted max-sm:hidden"
+                    >
                       <div
                         className="h-full rounded-full bg-primary"
                         style={{ width: share * 100 + '%' }}
@@ -128,7 +124,7 @@ export const Usage = ({ workspace, query, days }: Props) => {
                   <span className="sr-only">Average cost per priced turn </span>
                   {averageCost(row)}
                 </span>
-                <span className="font-semibold">
+                <span className="font-medium">
                   <span className="sr-only">Estimated cost </span>
                   {formatCost(row.cost_usd)}
                   {row.priced < row.turns && (
@@ -159,8 +155,8 @@ export const Usage = ({ workspace, query, days }: Props) => {
               </a>
             )
           })}
-        </Card>
-        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+        </div>
+        <p className="mt-4 max-w-prose text-xs leading-relaxed text-muted-foreground">
           Estimates use recorded model costs in USD for visible, completed turns started in this period.{' '}
           Only retained activity is included.
           {total.priced < total.turns && ' Turns without a price are excluded from costs and averages.'}

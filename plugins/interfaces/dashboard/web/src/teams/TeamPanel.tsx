@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useMutation } from '@tanstack/react-query'
-import { ArrowLeft, Trash2 } from 'lucide-react'
+import { Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -8,7 +8,6 @@ import { Textarea } from '@/components/ui/textarea'
 import { client, Level, request, type Workspace } from '../api'
 import { go, href } from '../navigation'
 import { Dialog } from '../ui/Dialog'
-import { DirectoryBack } from '../ui/Directory'
 import { Notice } from '../ui/Notice'
 import { Members } from './Members'
 import { TeamThreads } from './TeamThreads'
@@ -48,17 +47,12 @@ export const TeamPanel = ({ workspace, team }: Props) => {
   return (
     <div className={teamLayout}>
       <form
-        className="grid gap-6"
+        className="grid min-w-0 grid-cols-1 gap-6"
         onSubmit={(event) => {
           event.preventDefault()
           save.mutate()
         }}
       >
-        <DirectoryBack href={href('teams')} className="mb-0">
-          <ArrowLeft size={16} />
-          All teams
-        </DirectoryBack>
-        <h2 className="text-2xl tracking-tight wrap-anywhere">{team?.name ?? 'New team'}</h2>
         <Label>
           Name
           <Input
@@ -82,9 +76,9 @@ export const TeamPanel = ({ workspace, team }: Props) => {
             onChange={(event) => update({ purpose: event.target.value })}
           />
         </Label>
-        <section className="grid gap-3">
+        <section className="grid min-w-0 grid-cols-1 gap-3">
           <div>
-            <h3 className="font-semibold">Members</h3>
+            <h2 className="text-base">Members</h2>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
               The leader hands out work to the other members. Being on a team gives nobody access: a
               member only works for people who can use it.
