@@ -10,6 +10,7 @@ import { X } from 'lucide-react'
 import { botPath, request, client, type Bot, Level, label } from '../api'
 import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
+import { SettingsCard, SettingsRow, SettingsSection } from '../ui/Settings'
 
 type Grant = { email: string; level: Level }
 export const Access = ({ bot }: { bot: Bot }) => {
@@ -24,15 +25,12 @@ export const Access = ({ bot }: { bot: Bot }) => {
     onSuccess: () => client.invalidateQueries(),
   })
   return (
-    <div className="grid gap-4">
-      <div>
-        <h3 className="font-semibold">Manage access</h3>
-        <p className="mt-1 leading-relaxed text-muted-foreground">
-          Editors can change this bot and its settings. Owners can also delete it and manage access.
-        </p>
-      </div>
+    <SettingsSection
+      title="Manage access"
+      description="Editors can change this bot and its settings. Owners can also delete it and manage access."
+    >
       <form
-        className="flex flex-wrap items-end gap-3 rounded-xl border bg-sidebar p-4"
+        className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4"
         onSubmit={(e) => {
           e.preventDefault()
           const form = e.currentTarget
@@ -46,11 +44,11 @@ export const Access = ({ bot }: { bot: Bot }) => {
       >
         <Label className="min-w-40 flex-1 max-@lg:basis-full">
           Email
-          <Input type="email" className="bg-card" placeholder="name@example.com" name="email" required />
+          <Input type="email" placeholder="name@example.com" name="email" required />
         </Label>
         <Label>
           Access
-          <SelectField className="min-w-28 bg-card" name="level" value={level} onValueChange={setLevel}>
+          <SelectField className="min-w-28" name="level" value={level} onValueChange={setLevel}>
             {Object.entries(accessLevels).map(([value, title]) => (
               <SelectItem key={value} value={value}>
                 {title}
@@ -61,27 +59,28 @@ export const Access = ({ bot }: { bot: Bot }) => {
         <Button disabled={update.isPending}>Set access</Button>
       </form>
       {(grants.error || update.error) && <Notice error={grants.error ?? update.error} />}
-      {grants.data?.map((row) => (
-        <div key={row.email} className="flex gap-3 items-center border-t pt-3">
-          <span className="truncate font-medium">{row.email}</span>
-          <Badge variant="secondary" className="ml-auto">
-            {label(row.level)}
-          </Badge>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={'Revoke access for ' + row.email}
-            disabled={update.isPending}
-            onClick={() => {
-              if (confirm('Revoke access for ' + row.email + '?')) {
-                update.mutate(row.email)
-              }
-            }}
-          >
-            <X />
-          </Button>
-        </div>
-      ))}
-    </div>
+      {!!grants.data?.length && (
+        <SettingsCard>
+          {grants.data.map((row) => (
+            <SettingsRow key={row.email} className="min-h-12 py-2" title={row.email}>
+              <Badge variant="secondary">{label(row.level)}</Badge>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={'Revoke access for ' + row.email}
+                disabled={update.isPending}
+                onClick={() => {
+                  if (confirm('Revoke access for ' + row.email + '?')) {
+                    update.mutate(row.email)
+                  }
+                }}
+              >
+                <X />
+              </Button>
+            </SettingsRow>
+          ))}
+        </SettingsCard>
+      )}
+    </SettingsSection>
   )
 }

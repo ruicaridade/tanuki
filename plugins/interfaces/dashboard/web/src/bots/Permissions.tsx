@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input'
 import { SelectItem } from '@/components/ui/select'
 import { botPath, client, dateTime, label, request, type Bot } from '../api'
 import { Notice } from '../ui/Notice'
+import { SearchInput } from '../ui/SearchInput'
+import { SettingsCard } from '../ui/Settings'
 import { SelectField } from '../ui/SelectField'
 import { ListSkeleton } from '../ui/Loading'
 import { TaskLimits } from './TaskLimits'
@@ -137,14 +139,14 @@ export const Approvals = ({ bot, empty }: { bot: Bot; empty?: string }) => {
       {empty && pending.isPending && <ListSkeleton label="approvals" />}
       {empty && pending.data?.length === 0 && <Notice>{empty}</Notice>}
       {pending.data?.map((item) => (
-        <section className="grid min-w-0 gap-3 rounded-xl border bg-sidebar p-4" key={item.id}>
+        <section className="grid min-w-0 gap-3 rounded-xl border bg-card p-4" key={item.id}>
           <div>
             <h3 className="font-semibold break-words">{label(item.tool)}</h3>
             <p className="text-sm text-muted-foreground">
               Waiting for approval until {dateTime(item.expires_at)}
             </p>
           </div>
-          <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-lg border bg-card p-3 text-xs">
+          <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-lg border bg-muted p-3 text-xs">
             {item.arguments}
           </pre>
           <div className="flex flex-wrap gap-2">
@@ -216,96 +218,103 @@ export const Permissions = ({ bot }: { bot: Bot }) => {
     groups.set(tool.plugin, group)
   }
   return (
-    <div className="grid gap-4">
+    <div className="grid gap-9">
       <Approvals bot={bot} />
       <TaskLimits bot={bot} />
-      <div>
-        <h3 className="font-semibold">Tool permissions</h3>
-        <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          Plugin tools start denied and Tanuki’s own tools start allowed. Choose what {bot.display_name}{' '}
-          can use. Connection limits and participant access still apply. Tools that need approval are
-          available only in managed turns. The people in the conversation confirm each use of a tool
-          marked “Asks first”. Only an owner approves a tool set to “Ask for approval”.
-        </p>
-      </div>
-      <Input
-        aria-label="Filter tools"
-        placeholder="Search plugins and tools"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-      />
-      {(permissions.error || update.error) && <Notice error={permissions.error ?? update.error} />}
-      {permissions.isPending && <ListSkeleton label="tool permissions" />}
-      {permissions.data && !groups.size && (
-        <Notice>{term ? 'No matching tools.' : 'No plugins have declared tools for this bot.'}</Notice>
-      )}
-      {[...groups]
-        .sort(([a], [b]) => a.localeCompare(b))
-        .map(([plugin, tools]) => (
-          <details
-            key={plugin}
-            className="group min-w-0 rounded-xl border bg-card"
-            open={term ? true : undefined}
-          >
-            <summary className="flex cursor-pointer list-none items-center gap-2 p-4 text-sm">
-              <ChevronRight className="size-4 transition-transform group-open:rotate-90" />
-              <span className="font-semibold">{label(plugin)}</span>
-              <span className="ml-auto text-muted-foreground">
-                {tools.length} {tools.length === 1 ? 'tool' : 'tools'}
-              </span>
-            </summary>
-            {tools.map((tool) => (
-              <div key={tool.name} className="flex flex-wrap items-center gap-3 border-t px-4 py-3">
-                <div className="min-w-0 flex-1 basis-60">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="break-all font-mono text-xs font-semibold">{tool.name}</span>
-                    {tool.server && <Badge variant="secondary">MCP</Badge>}
-                    {tool.confirm && <Badge variant="secondary">Asks first</Badge>}
-                    {tool.level !== 'use' && (
-                      <Badge variant="secondary">{label(tool.level)} access</Badge>
-                    )}
-                  </div>
-                  {tool.description && (
-                    <p className="mt-1 text-sm text-muted-foreground">{tool.description}</p>
-                  )}
-                  {Object.entries(tool.enforced).map(([key, value]) => (
-                    <p className="mt-1 text-xs text-muted-foreground" key={key}>
-                      {label(key)} fixed to {String(value)}
-                    </p>
+      <section className="grid gap-4">
+        <div>
+          <h3 className="text-base">Tool permissions</h3>
+          <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+            Plugin tools start denied and Tanuki’s own tools start allowed. Choose what{' '}
+            {bot.display_name} can use. Connection limits and participant access still apply. Tools that
+            need approval are available only in managed turns. The people in the conversation confirm
+            each use of a tool marked “Asks first”. Only an owner approves a tool set to “Ask for
+            approval”.
+          </p>
+        </div>
+        <SearchInput
+          aria-label="Filter tools"
+          placeholder="Search plugins and tools…"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        {(permissions.error || update.error) && <Notice error={permissions.error ?? update.error} />}
+        {permissions.isPending && <ListSkeleton label="tool permissions" />}
+        {permissions.data && !groups.size && (
+          <Notice>{term ? 'No matching tools.' : 'No plugins have declared tools for this bot.'}</Notice>
+        )}
+        {groups.size > 0 && (
+          <SettingsCard>
+            {[...groups]
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([plugin, tools]) => (
+                <details key={plugin} className="group min-w-0" open={term ? true : undefined}>
+                  <summary className="flex cursor-pointer min-h-12 list-none items-center gap-2 px-4 text-sm">
+                    <ChevronRight className="size-3.5 text-muted-foreground transition-transform group-open:rotate-90" />
+                    <span className="font-medium">{label(plugin)}</span>
+                    <span className="ml-auto text-muted-foreground">
+                      {tools.length} {tools.length === 1 ? 'tool' : 'tools'}
+                    </span>
+                  </summary>
+                  {tools.map((tool) => (
+                    <div
+                      key={tool.name}
+                      className="flex flex-wrap items-center gap-3 border-t px-4 py-3"
+                    >
+                      <div className="min-w-0 flex-1 basis-60">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="break-all font-mono text-xs font-semibold">{tool.name}</span>
+                          {tool.server && <Badge variant="secondary">MCP</Badge>}
+                          {tool.confirm && <Badge variant="secondary">Asks first</Badge>}
+                          {tool.level !== 'use' && (
+                            <Badge variant="secondary">{label(tool.level)} access</Badge>
+                          )}
+                        </div>
+                        {tool.description && (
+                          <p className="mt-1 text-sm text-muted-foreground">{tool.description}</p>
+                        )}
+                        {Object.entries(tool.enforced).map(([key, value]) => (
+                          <p className="mt-1 text-xs text-muted-foreground" key={key}>
+                            {label(key)} fixed to {String(value)}
+                          </p>
+                        ))}
+                        {tool.constraints.map((rule, index) => (
+                          <p className="mt-1 text-xs text-muted-foreground" key={index}>
+                            {label(rule.argument)}{' '}
+                            {rule.values && 'limited to ' + rule.values.join(', ')}{' '}
+                            {rule.prefix && 'must start with ' + rule.prefix}
+                          </p>
+                        ))}
+                        <Limits
+                          key={JSON.stringify(tool.bot_constraints)}
+                          tool={tool}
+                          pending={update.isPending}
+                          save={(constraints) =>
+                            update.mutate({ name: tool.name, decision: tool.decision, constraints })
+                          }
+                        />
+                      </div>
+                      <SelectField
+                        aria-label={tool.name + ' permission'}
+                        className="w-56 max-w-full"
+                        disabled={update.isPending}
+                        value={tool.decision}
+                        onValueChange={(decision) => update.mutate({ name: tool.name, decision })}
+                      >
+                        {Object.entries(choices).map(([value, title]) => (
+                          <SelectItem key={value} value={value}>
+                            {title}
+                            {value === tool.default ? ' (suggested)' : ''}
+                          </SelectItem>
+                        ))}
+                      </SelectField>
+                    </div>
                   ))}
-                  {tool.constraints.map((rule, index) => (
-                    <p className="mt-1 text-xs text-muted-foreground" key={index}>
-                      {label(rule.argument)} {rule.values && 'limited to ' + rule.values.join(', ')}{' '}
-                      {rule.prefix && 'must start with ' + rule.prefix}
-                    </p>
-                  ))}
-                  <Limits
-                    key={JSON.stringify(tool.bot_constraints)}
-                    tool={tool}
-                    pending={update.isPending}
-                    save={(constraints) =>
-                      update.mutate({ name: tool.name, decision: tool.decision, constraints })
-                    }
-                  />
-                </div>
-                <SelectField
-                  aria-label={tool.name + ' permission'}
-                  className="w-56 max-w-full"
-                  disabled={update.isPending}
-                  value={tool.decision}
-                  onValueChange={(decision) => update.mutate({ name: tool.name, decision })}
-                >
-                  {Object.entries(choices).map(([value, title]) => (
-                    <SelectItem key={value} value={value}>
-                      {title}
-                      {value === tool.default ? ' (suggested)' : ''}
-                    </SelectItem>
-                  ))}
-                </SelectField>
-              </div>
-            ))}
-          </details>
-        ))}
+                </details>
+              ))}
+          </SettingsCard>
+        )}
+      </section>
     </div>
   )
 }

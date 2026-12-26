@@ -1,7 +1,6 @@
 import { feedLayout } from './layout'
 import { FeedSkeleton } from './FeedSkeleton'
 import { ActivityDetails } from './ActivityDetails'
-import { Card } from '@/components/ui/card'
 import { base, label, usePages, type Change } from './api'
 import { Notice } from '@/ui/Notice'
 import { Button } from '@/components/ui/button'
@@ -27,7 +26,7 @@ export const EventLog = ({ workspace, query, search }: FeedProps) => {
     )
   }
   return (
-    <Card className={feedLayout}>
+    <div className={feedLayout}>
       {rows.map((row) => {
         const bot = bots.get(row.bot_id)
         return (
@@ -50,7 +49,8 @@ export const EventLog = ({ workspace, query, search }: FeedProps) => {
       {!rows.length && <Notice>No events found.</Notice>}
       {events.hasNextPage && (
         <Button
-          className="m-3"
+          className="mx-auto mt-3"
+          size="sm"
           variant="secondary"
           disabled={events.isFetching}
           onClick={() => void events.fetchNextPage()}
@@ -58,6 +58,6 @@ export const EventLog = ({ workspace, query, search }: FeedProps) => {
           Older events
         </Button>
       )}
-    </Card>
+    </div>
   )
 }

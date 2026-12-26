@@ -3,6 +3,8 @@ import { UsersRound } from 'lucide-react'
 import type { DashboardExtension } from '@/extensions/types'
 import { TeamsSkeleton } from './TeamsSkeleton'
 
+const load = () => import('./Teams').then((module) => ({ default: module.Teams }))
+
 export default {
   pages: [
     {
@@ -10,8 +12,9 @@ export default {
       title: 'Teams',
       icon: UsersRound,
       order: 15,
-      layout: 'split',
-      component: lazy(() => import('./Teams').then((module) => ({ default: module.Teams }))),
+      layout: 'full',
+      component: lazy(load),
+      preload: load,
       skeleton: TeamsSkeleton,
     },
   ],

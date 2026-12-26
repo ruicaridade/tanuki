@@ -53,7 +53,7 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
   return (
     <SplitView showDetail={Boolean(name)}>
       <Directory aria-label="Chat threads">
-        <DirectoryHeader className="grid gap-3 px-4 pt-4 pb-3">
+        <DirectoryHeader>
           <div className="flex justify-between items-center gap-2">
             <div className="flex items-center gap-1">
               {settled && (
@@ -66,12 +66,11 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
                   <ArrowLeft />
                 </Button>
               )}
-              <h1 className="text-lg">{settled ? 'Settled' : 'Chats'}</h1>
+              <h2 className="font-medium">{settled ? 'Settled' : 'Chats'}</h2>
             </div>
-            <Button size="sm" variant="ghost" asChild>
-              <a href={newThread} onClick={openInbox}>
+            <Button size="icon-sm" variant="ghost" title="New thread" asChild>
+              <a href={newThread} aria-label="New thread" onClick={openInbox}>
                 <SquarePen />
-                New thread
               </a>
             </Button>
           </div>
@@ -85,7 +84,7 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
         </DirectoryHeader>
         <DirectoryList
           key={String(settled)}
-          className="min-h-0 flex-1 space-y-1 overflow-y-auto overscroll-contain px-4 pb-3"
+          className="min-h-0 flex-1 space-y-px overflow-y-auto overscroll-contain px-2 pt-1 pb-3"
         >
           {patch.error && <Notice error={patch.error} />}
           {threads.error ? (
@@ -151,10 +150,10 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
           )}
         </DirectoryList>
         {!settled && (
-          <div className="border-t border-sidebar-border px-4 py-2">
+          <div className="border-t p-1.5">
             <Button
               variant="ghost"
-              className="w-full justify-start text-muted-foreground"
+              className="w-full justify-start rounded-lg"
               onClick={() => setSettled(true)}
             >
               <Archive />

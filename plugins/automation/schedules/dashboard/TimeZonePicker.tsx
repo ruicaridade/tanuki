@@ -16,7 +16,7 @@ export const TimeZonePicker = ({ zone, onChange }: Props) => {
         <Button
           type="button"
           variant="outline"
-          className="w-full min-w-0 justify-between border-input font-normal"
+          className="w-full min-w-0 justify-between rounded-lg border-input font-normal"
           aria-label={'Time zone, ' + zone}
         >
           <span className="truncate">{zone}</span>

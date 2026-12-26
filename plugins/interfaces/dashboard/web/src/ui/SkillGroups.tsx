@@ -26,7 +26,7 @@ export const sourceName = (group: SkillGroup) =>
   group.title ?? (group.plugin ? label(group.plugin) : 'Built-in skills')
 
 export const SkillGroups = ({ groups }: { groups: SkillGroup[] }) => (
-  <Card className="divide-y gap-0 py-0 shadow-xs">
+  <Card className="divide-y gap-0 py-0">
     {groups.map((group) => {
       const Icon = group.title
         ? Package
@@ -34,7 +34,7 @@ export const SkillGroups = ({ groups }: { groups: SkillGroup[] }) => (
           ? (identities[group.plugin]?.icon ?? Puzzle)
           : BookOpen
       return (
-        <div key={group.skills[0]?.name} className="grid min-w-0 gap-3 p-4 sm:p-5">
+        <div key={group.skills[0]?.name} className="grid min-w-0 gap-3 p-4">
           <div className="flex items-center gap-2">
             <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
             <div className="flex min-w-0 flex-wrap items-center gap-2">
@@ -44,7 +44,7 @@ export const SkillGroups = ({ groups }: { groups: SkillGroup[] }) => (
               </Badge>
             </div>
             <LockKeyhole
-              className="ml-auto size-4 shrink-0 text-muted-foreground"
+              className="ml-auto size-3.5 shrink-0 text-muted-foreground"
               aria-label="Read only"
             />
           </div>
@@ -55,7 +55,7 @@ export const SkillGroups = ({ groups }: { groups: SkillGroup[] }) => (
                   <Button
                     variant="outline"
                     size="sm"
-                    className="h-auto max-w-full py-1.5 whitespace-normal shadow-none"
+                    className="h-auto min-h-7 max-w-full whitespace-normal shadow-none"
                   >
                     <span className="wrap-anywhere">{skill.name}</span>
                     <ChevronDown className="size-3 text-muted-foreground" />
@@ -84,13 +84,13 @@ export const SkillGroups = ({ groups }: { groups: SkillGroup[] }) => (
 )
 
 export const SkillGroupsSkeleton = ({ count }: { count: number }) => (
-  <Loading label="skill sources" count={count} className="divide-y rounded-xl border bg-card shadow-xs">
-    <div className="grid gap-3 p-4 sm:p-5">
+  <Loading label="skill sources" count={count} className="divide-y rounded-xl border bg-card">
+    <div className="grid gap-3 p-4">
       <div className="flex h-5 items-center gap-2">
         <Skeleton className="size-4" />
         <Skeleton className="h-4 w-28" />
         <Skeleton className="h-5 w-16 rounded-full" />
-        <Skeleton className="ml-auto size-4" />
+        <Skeleton className="ml-auto size-3.5" />
       </div>
       <div className="flex gap-2">
         <Skeleton className="h-8 w-32" />

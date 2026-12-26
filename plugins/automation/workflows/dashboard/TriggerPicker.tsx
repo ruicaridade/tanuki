@@ -97,7 +97,7 @@ export const TriggerPicker = ({ options, value, choose }: Props) => {
       <Button
         variant="outline"
         type="button"
-        className="h-auto w-full justify-start gap-3 border-input text-left whitespace-normal wrap-anywhere [&_small]:block"
+        className="h-auto min-h-8 w-full justify-start gap-3 rounded-lg border-input px-2.5 py-1.5 text-left whitespace-normal wrap-anywhere [&_small]:block"
         aria-haspopup="dialog"
         onPointerEnter={() => void loadDialog()}
         onFocus={() => void loadDialog()}

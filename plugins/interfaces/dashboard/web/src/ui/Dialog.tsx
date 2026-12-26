@@ -12,7 +12,7 @@ export const Dialog = ({ title, children, onClose }: Props) => (
     }}
   >
     <DialogContent
-      className="max-h-[92dvh] overflow-y-auto bg-popover text-popover-foreground sm:max-w-md p-5"
+      className="max-h-[min(80dvh,56rem)] overflow-y-auto sm:max-w-md"
       aria-describedby={undefined}
       onOpenAutoFocus={(event) => {
         const target = event.target

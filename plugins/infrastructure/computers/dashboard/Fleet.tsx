@@ -1,7 +1,7 @@
 import { Badge } from '@/components/ui/badge'
-import { Card } from '@/components/ui/card'
 import { href } from '@/navigation'
 import { Notice } from '@/ui/Notice'
+import { SettingsCard, SettingsSection, settingsLayout, settingsRow } from '@/ui/Settings'
 import { disk, states, useFleet } from './api'
 import { PageSkeleton } from './PageSkeleton'
 import { Warning } from './Warning'
@@ -19,8 +19,7 @@ export const Fleet = () => {
     )
   }
   return (
-    <div className="mx-auto grid max-w-4xl grid-cols-1 gap-6">
-      <h1>Computers</h1>
+    <div className={settingsLayout}>
       <p className="text-muted-foreground">
         {fleet.awake} of {fleet.awake_limit} awake
         {fleet.waiting > 0 && `, ${fleet.waiting} waiting for room`}
@@ -34,36 +33,36 @@ export const Fleet = () => {
         </Warning>
       )}
       {fleet.refused.length > 0 && (
-        <section className="grid gap-3">
-          <h2 className="font-semibold">Can&apos;t use a computer here</h2>
-          <p className="text-sm text-muted-foreground">
-            These bots require stronger isolation than this installation offers. Add a runtime, or lower
-            the requirement in the bot&apos;s profile.
-          </p>
-          <Card className="gap-0 divide-y py-0 shadow-xs">
+        <SettingsSection
+          title="Can’t use a computer here"
+          description="These bots require stronger isolation than this installation offers. Add a runtime, or lower the requirement in the bot’s profile."
+        >
+          <SettingsCard className="overflow-hidden">
             {fleet.refused.map((bot) => (
               <a
                 key={bot.bot}
                 href={href('bots', bot.bot, 'profile')}
-                className="flex items-center justify-between gap-3 p-4 text-sm hover:bg-muted/50"
+                className={
+                  settingsRow + ' justify-between transition-colors duration-75 hover:bg-muted/70'
+                }
               >
                 <span className="font-medium">{bot.display_name}</span>
                 <span className="text-muted-foreground">Needs {needs[bot.needs]}</span>
               </a>
             ))}
-          </Card>
-        </section>
+          </SettingsCard>
+        </SettingsSection>
       )}
       {query.error && <Notice error={query.error} retry={() => void query.refetch()} />}
       {fleet.computers.length ? (
-        <Card className="gap-0 divide-y py-0 shadow-xs">
+        <SettingsCard className="overflow-hidden">
           {fleet.computers.map((computer) => (
             <a
               key={computer.bot}
               href={href('bots', computer.bot, 'computers')}
-              className="flex items-center gap-3 p-4 hover:bg-muted/50 sm:px-5"
+              className={settingsRow + ' transition-colors duration-75 hover:bg-muted/70'}
             >
-              <span className="grid min-w-0 flex-1 gap-1">
+              <span className="grid min-w-0 flex-1 gap-0.5">
                 <span className="text-sm font-medium">{computer.display_name}</span>
                 <span className="text-xs text-muted-foreground wrap-anywhere">
                   {computer.problem ??
@@ -81,7 +80,7 @@ export const Fleet = () => {
               </Badge>
             </a>
           ))}
-        </Card>
+        </SettingsCard>
       ) : (
         <Notice>No bot has used its computer yet. One starts with a bot&apos;s first command.</Notice>
       )}

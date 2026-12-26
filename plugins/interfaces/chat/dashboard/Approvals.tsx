@@ -21,7 +21,7 @@ export const Approvals = ({ approvals, onSettled }: Props) => {
       {review.error && <Notice error={review.error} />}
       {approvals.map(({ bot, bot_display_name, request_id, approval }) =>
         approval ? (
-          <section key={approval.id} className="grid min-w-0 gap-3 rounded-xl border bg-sidebar p-4">
+          <section key={approval.id} className="grid min-w-0 gap-3 rounded-xl border bg-card p-4">
             <div>
               <h3 className="font-semibold wrap-anywhere">
                 {bot_display_name}: {label(approval.tool)}
@@ -30,7 +30,7 @@ export const Approvals = ({ approvals, onSettled }: Props) => {
                 Waiting for approval until {dateTime(approval.expires_at)}
               </p>
             </div>
-            <pre className="max-h-52 overflow-auto rounded-lg border bg-card p-3 text-xs break-all whitespace-pre-wrap">
+            <pre className="max-h-52 overflow-auto rounded-lg border bg-muted p-3 text-xs break-all whitespace-pre-wrap">
               {approval.arguments}
             </pre>
             <div className="flex flex-wrap gap-2">

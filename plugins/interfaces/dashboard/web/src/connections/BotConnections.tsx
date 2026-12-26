@@ -15,7 +15,7 @@ export const BotConnections = ({ bot, workspace }: Props) => {
   if (!workspace.user.admin) {
     return (
       <section className="grid gap-4">
-        <h2>Connections</h2>
+        <h2 className="text-base">Connections</h2>
         {bot.connections.map((plugin) => (
           <div key={plugin} className="flex items-center gap-3">
             <ConnectionIcon plugin={plugin} />
@@ -53,20 +53,20 @@ const ManageBot = ({ bot, workspace }: Props) => {
   return (
     <div className="grid gap-5">
       <div className="flex items-center gap-3 justify-between flex-wrap">
-        <h2>Connections</h2>
+        <h2 className="text-base">Connections</h2>
         <Button variant="outline" size="sm" asChild>
           <a href={href('connections')}>Manage workspace</a>
         </Button>
       </div>
-      <div className="divide-y rounded-xl border bg-card px-4">
+      <div className="divide-y rounded-xl border bg-card">
         {rows.map(({ plugin, assigned }) => (
-          <div key={plugin} className="flex items-center gap-3 py-4">
+          <div key={plugin} className="flex min-h-15 items-center gap-3.5 px-4 py-2.5">
             <ConnectionIcon plugin={plugin} />
             <div className="grid min-w-0 flex-1">
-              <strong>{label(plugin)}</strong>
+              <strong className="font-medium">{label(plugin)}</strong>
               {assigned ? (
                 <a
-                  className="text-sm text-muted-foreground truncate hover:underline"
+                  className="truncate text-xs text-muted-foreground hover:underline"
                   href={href('connections', plugin, assigned.name)}
                 >
                   {assigned.name}

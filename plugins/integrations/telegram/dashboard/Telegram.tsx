@@ -1,6 +1,6 @@
-import { Card } from '@/components/ui/card'
 import { CardSkeleton } from '@/ui/Loading'
 import { Notice } from '@/ui/Notice'
+import { SettingsCard } from '@/ui/Settings'
 import { AccountRow } from './AccountRow'
 import { useTelegram } from './api'
 import { BotRow } from './BotRow'
@@ -20,26 +20,26 @@ export const Telegram = () => {
     <>
       {query.error && <Notice error={query.error} retry={refetch} />}
       {!bots.length && (
-        <Card className="border-dashed px-5 py-6 text-sm text-muted-foreground shadow-none">
+        <p className="rounded-xl border border-dashed px-4 py-5 leading-relaxed text-muted-foreground">
           No bots in Telegram yet. An admin adds a Telegram connection with a token from @BotFather and
           assigns it to a bot.
-        </Card>
+        </p>
       )}
       {bots.length > 0 && (
-        <Card className="gap-0 divide-y py-0 shadow-xs">
+        <SettingsCard>
           {bots.map((bot) => (
             <BotRow key={bot.name} bot={bot} />
           ))}
-        </Card>
+        </SettingsCard>
       )}
       {accounts.length > 0 && (
         <section className="grid gap-3">
           <h3 className="text-sm font-medium">Your accounts</h3>
-          <Card className="gap-0 divide-y py-0 shadow-xs">
+          <SettingsCard>
             {accounts.map((account) => (
               <AccountRow key={account.telegram_id} account={account} />
             ))}
-          </Card>
+          </SettingsCard>
         </section>
       )}
     </>

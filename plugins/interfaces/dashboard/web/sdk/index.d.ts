@@ -6,15 +6,17 @@ export * from './models'
 
 export type Route = { item?: string; action?: string }
 export type PageProps = Route & { workspace: Workspace }
-export type Layout = 'standard' | 'split' | 'canvas'
+export type Layout = 'standard' | 'full' | 'split' | 'canvas'
 export type Page = {
   key: string
   title: string
   icon: LucideIcon
   order?: number
+  section?: 'work' | 'manage'
   visible?: (workspace: Workspace) => boolean
   layout?: Layout | ((route: Route) => Layout)
   component: ComponentType<PageProps>
+  preload?: () => Promise<unknown>
   skeleton?: ComponentType<Route>
   alias?: (page: string, route: Route) => boolean
 }
@@ -104,6 +106,9 @@ export function Button(
   },
 ): ReactElement
 export function Input(props: ComponentProps<'input'>): ReactElement
+export function PageCrumb(props: { children: ReactNode }): ReactNode
+export function PageActions(props: { children: ReactNode }): ReactNode
+export function PageToolbar(props: { children: ReactNode }): ReactNode
 export function CardSkeleton(props: { label: string; count?: number }): ReactElement
 export function Notice(props: {
   children?: ReactNode

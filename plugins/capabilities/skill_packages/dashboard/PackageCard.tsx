@@ -51,10 +51,10 @@ export const PackageCard = ({ source }: { source: SkillPackage }) => {
       (skill.name + ' ' + skill.description).toLowerCase().includes(search.trim().toLowerCase()),
   )
   return (
-    <Card className="min-w-0 gap-0 overflow-hidden py-0 shadow-xs">
-      <header className="flex flex-wrap items-center gap-3 p-4 sm:p-5">
-        <div className="hidden size-10 items-center justify-center rounded-xl border bg-muted sm:flex">
-          <Package aria-hidden className="size-5" />
+    <Card className="min-w-0 gap-0 overflow-hidden py-0">
+      <header className="flex flex-wrap items-center gap-3 p-4">
+        <div className="hidden size-8 items-center justify-center rounded-lg border bg-muted sm:flex">
+          <Package aria-hidden className="size-4" />
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
@@ -115,7 +115,7 @@ export const PackageCard = ({ source }: { source: SkillPackage }) => {
           </DropdownMenuContent>
         </DropdownMenu>
       </header>
-      <div className="grid gap-2 px-4 pb-4 text-xs text-muted-foreground sm:px-5" role="status">
+      <div className="grid gap-2 px-4 pb-4 text-xs text-muted-foreground " role="status">
         <p>
           {checking
             ? 'Checking GitHub…'
@@ -136,7 +136,7 @@ export const PackageCard = ({ source }: { source: SkillPackage }) => {
       </div>
       {source.skills.length > 0 && (
         <>
-          <div className="flex flex-wrap items-center gap-3 border-y bg-muted/40 px-4 py-3 sm:px-5">
+          <div className="flex flex-wrap items-center gap-3 border-y bg-muted/40 px-4 py-3 ">
             <p className="mr-auto text-sm font-medium tabular-nums">
               {enabled} of {source.skills.length} enabled
             </p>
@@ -160,7 +160,7 @@ export const PackageCard = ({ source }: { source: SkillPackage }) => {
             {visible.map((skill) => (
               <label
                 key={skill.name}
-                className="flex cursor-pointer items-start gap-3 px-4 py-4 hover:bg-muted/40 sm:px-5"
+                className="flex cursor-pointer items-start gap-3 px-4 py-3 transition-colors duration-75 hover:bg-muted/40 "
               >
                 <Checkbox
                   className="mt-0.5"
@@ -169,7 +169,7 @@ export const PackageCard = ({ source }: { source: SkillPackage }) => {
                   disabled={toggle.isPending}
                   onCheckedChange={() => toggle.mutate(skill)}
                 />
-                <span className="grid min-w-0 gap-1 text-sm wrap-anywhere">
+                <span className="grid min-w-0 gap-0.5 text-sm wrap-anywhere">
                   <span className="font-medium">{skill.name}</span>
                   <span className="leading-relaxed text-muted-foreground">{skill.description}</span>
                 </span>

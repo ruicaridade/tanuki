@@ -1,4 +1,3 @@
-import { Card } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { useState } from 'react'
@@ -7,7 +6,7 @@ import { ArrowRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Notice } from './ui/Notice'
 import { client, keys, setToken } from './api'
-import mark from './mark.svg'
+import { SignInScene } from './SignInScene'
 export const SignIn = ({ pending, error }: { pending: boolean; error: Error | null }) => {
   const options = useQuery({
     queryKey: ['sso'],
@@ -48,44 +47,32 @@ export const SignIn = ({ pending, error }: { pending: boolean; error: Error | nu
     </form>
   )
   return (
-    <main className="grid min-h-dvh place-items-center bg-sidebar p-5">
-      <Card className="w-full max-w-sm shadow-lg gap-0 p-0 overflow-hidden">
-        <div className="h-32 bg-sidebar bg-[url('./landscape.svg')] bg-cover bg-center" />
-        <div className="p-7 grid gap-5">
-          <img
-            src={mark}
-            width="68"
-            height="68"
-            className="-mt-17 rounded-2xl bg-card border p-1"
-            alt=""
-          />
-          <h1 className="text-2xl font-semibold tracking-tight">Sign in to Tanuki</h1>
-          {options.data ? (
-            <>
-              <Button
-                onClick={async () => {
-                  try {
-                    if (options.data) {
-                      await (await import('./auth')).login(options.data)
-                    }
-                  } catch {
-                    setProblem(new Error('Could not start single sign-on.'))
-                  }
-                }}
-              >
-                Continue with single sign-on <ArrowRight />
-              </Button>
-              <details>
-                <summary className="text-sm mb-4">Use an access token</summary>
-                {secret}
-              </details>
-            </>
-          ) : (
-            secret
-          )}
-          {(problem || (attempted && error)) && <Notice error={problem ?? error} />}
-        </div>
-      </Card>
-    </main>
+    <SignInScene>
+      <h1 className="font-display text-3xl font-bold">Sign in to Tanuki</h1>
+      {options.data ? (
+        <>
+          <Button
+            onClick={async () => {
+              try {
+                if (options.data) {
+                  await (await import('./auth')).login(options.data)
+                }
+              } catch {
+                setProblem(new Error('Could not start single sign-on.'))
+              }
+            }}
+          >
+            Continue with single sign-on <ArrowRight />
+          </Button>
+          <details>
+            <summary className="text-sm text-muted-foreground">Use an access token</summary>
+            <div className="mt-4">{secret}</div>
+          </details>
+        </>
+      ) : (
+        secret
+      )}
+      {(problem || (attempted && error)) && <Notice error={problem ?? error} />}
+    </SignInScene>
   )
 }

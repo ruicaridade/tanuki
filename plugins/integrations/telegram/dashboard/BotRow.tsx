@@ -6,9 +6,9 @@ import { createLink, type TelegramBot } from './api'
 export const BotRow = ({ bot }: { bot: TelegramBot }) => {
   const link = useMutation({ mutationFn: () => createLink(bot.name) })
   return (
-    <div className="grid gap-3 p-4 sm:px-5">
+    <div className="grid gap-3 px-4 py-3">
       <div className="flex flex-wrap items-center gap-3">
-        <div className="grid min-w-0 flex-1 gap-1">
+        <div className="grid min-w-0 flex-1 gap-0.5">
           <h3 className="text-sm font-medium wrap-anywhere">{bot.display_name}</h3>
           {bot.username && (
             <a

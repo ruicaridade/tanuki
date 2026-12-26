@@ -4,6 +4,8 @@ import { channelsFor } from '@/extensions/registry'
 import type { DashboardExtension } from '@/extensions/types'
 import { PageSkeleton } from './PageSkeleton'
 
+const load = () => import('./Channels').then((m) => ({ default: m.Channels }))
+
 export default {
   pages: [
     {
@@ -12,7 +14,9 @@ export default {
       order: 55,
       icon: RadioTower,
       visible: (workspace) => channelsFor(workspace).length > 0,
-      component: lazy(() => import('./Channels').then((m) => ({ default: m.Channels }))),
+      section: 'manage',
+      component: lazy(load),
+      preload: load,
       skeleton: PageSkeleton,
     },
   ],

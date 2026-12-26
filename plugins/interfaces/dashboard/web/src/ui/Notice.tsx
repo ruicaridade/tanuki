@@ -14,7 +14,7 @@ export const Notice = ({
     return (
       <Alert
         variant="destructive"
-        className="flex gap-3 items-center justify-between p-3 text-sm rounded-lg bg-destructive/10 text-destructive"
+        className="flex gap-3 items-center justify-between rounded-lg border-destructive/25 bg-destructive/8 px-3 py-2 text-sm text-destructive"
       >
         {error.message}
         {retry && (
@@ -28,7 +28,7 @@ export const Notice = ({
   return (
     <div
       role="status"
-      className="grid justify-items-center text-center text-muted-foreground gap-3 px-4 py-12"
+      className="grid justify-items-center text-center text-muted-foreground gap-3 px-4 py-14 text-sm"
     >
       {children}
     </div>

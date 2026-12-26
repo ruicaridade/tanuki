@@ -13,7 +13,7 @@ export const TeamThreads = ({ team }: { team: Team }) => {
   return (
     <section className="grid gap-3" aria-label="Threads">
       <div>
-        <h3 className="font-semibold">Threads</h3>
+        <h2 className="text-base">Threads</h2>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
           What the members did for each conversation. You see the work from your own chats and from
           public channels.
@@ -22,7 +22,7 @@ export const TeamThreads = ({ team }: { team: Team }) => {
       {threads.isPending && <ListSkeleton label="threads" count={2} />}
       {threads.error && <Notice error={threads.error} retry={() => void threads.refetch()} />}
       {threads.data && !found.length && (
-        <p className="rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
+        <p className="rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
           Nothing yet. A thread starts when the leader hands work to the team.
         </p>
       )}
@@ -32,7 +32,7 @@ export const TeamThreads = ({ team }: { team: Team }) => {
             <li key={thread.id}>
               <a
                 href={href('teams', team.name, thread.id)}
-                className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/60"
+                className="flex items-center gap-3 px-4 py-2.5 transition-colors duration-75 hover:bg-muted/70"
               >
                 <div className="min-w-0 flex-1">
                   <strong className="block truncate font-medium">{thread.title || untitled}</strong>

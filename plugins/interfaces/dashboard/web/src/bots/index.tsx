@@ -1,7 +1,9 @@
 import { Bot } from 'lucide-react'
 import type { DashboardExtension } from '@/extensions/types'
-import { PageSkeleton } from '@/PageSkeleton'
-import { Bots } from './Bots'
+import { ListPageSkeleton } from '@/PageSkeleton'
+import { Bots, loadPanel } from './Bots'
+import { BotSkeleton } from './BotSkeleton'
+
 export default {
   pages: [
     {
@@ -9,9 +11,11 @@ export default {
       title: 'Bots',
       icon: Bot,
       order: 10,
-      layout: 'split',
+      layout: 'full',
       component: Bots,
-      skeleton: (props) => <PageSkeleton page="bots" {...props} />,
+      preload: loadPanel,
+      skeleton: ({ item, action }) =>
+        item ? <BotSkeleton action={action} /> : <ListPageSkeleton label="bots" />,
     },
   ],
 } satisfies DashboardExtension

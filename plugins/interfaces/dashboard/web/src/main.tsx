@@ -9,6 +9,7 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { ApiError, base, client, hasToken, keys, request, type Workspace } from './api'
 import { Notice } from './ui/Notice'
 import { Shell } from './Shell'
+import { SignInScene } from './SignInScene'
 import './styles.css'
 import './theme'
 
@@ -56,16 +57,12 @@ const App = () => {
     return (
       <Suspense
         fallback={
-          <main className="grid min-h-dvh place-items-center bg-sidebar p-5">
-            <Loading
-              label="sign in"
-              className="grid w-full max-w-sm gap-5 overflow-hidden rounded-xl border bg-card pb-7"
-            >
-              <Skeleton className="h-32 rounded-none" />
-              <Skeleton className="mx-7 h-8 w-1/2" />
-              <Skeleton className="mx-7 h-9" />
+          <SignInScene>
+            <Loading label="sign in" className="grid gap-5">
+              <Skeleton className="h-9 w-3/4" />
+              <Skeleton className="h-8 rounded-full" />
             </Loading>
-          </main>
+          </SignInScene>
         }
       >
         <SignIn

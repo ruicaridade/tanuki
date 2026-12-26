@@ -1,15 +1,15 @@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Loading } from '@/ui/Loading'
+import { settingsCard, settingsLayout } from '@/ui/Settings'
 
 export const PageSkeleton = () => (
-  <div className="mx-auto grid max-w-4xl grid-cols-1 gap-6">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <Skeleton className="h-9 w-44" />
-      <Skeleton className="h-9 w-32" />
-    </div>
-    <Skeleton className="h-6 w-full max-w-xl" />
-    <Loading label="tokens" count={2} className="grid gap-3">
-      <Skeleton className="h-18 rounded-xl" />
+  <div className={settingsLayout}>
+    <Skeleton className="h-4 w-full max-w-xl" />
+    <Loading label="tokens" count={2} className={settingsCard}>
+      <div className="grid gap-2 p-4">
+        <Skeleton className="h-3 w-32" />
+        <Skeleton className="h-3 w-56" />
+      </div>
     </Loading>
   </div>
 )

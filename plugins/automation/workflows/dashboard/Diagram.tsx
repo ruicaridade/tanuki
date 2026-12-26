@@ -13,7 +13,7 @@ export const Diagram = ({ workspace, draft }: Props) => {
   return (
     <svg
       viewBox={[-44, -height / 2, width, height].join(' ')}
-      className="h-32 w-full bg-sidebar bg-[radial-gradient(var(--input)_0.8px,transparent_0.9px)] bg-size-[14px_14px] px-6 py-3"
+      className="h-36 w-full bg-[radial-gradient(var(--input)_0.8px,transparent_0.9px)] bg-size-[14px_14px] px-6 py-3"
       aria-hidden
     >
       {steps.map(

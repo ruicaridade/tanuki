@@ -98,8 +98,8 @@ export const SlackBot = ({ bot, team, removing }: { bot: Bot; team: string; remo
   return (
     <div className="grid gap-2">
       <div className="flex items-center flex-wrap gap-3">
-        <Portrait bot={bot} size={36} />
-        <strong className="truncate">{bot.display_name}</strong>
+        <Portrait bot={bot} size={24} />
+        <strong className="truncate font-medium">{bot.display_name}</strong>
         <div className="ml-auto flex items-center gap-2">
           {app && <Badge variant="secondary">{label(app.status)}</Badge>}
           {apps.data && !removing && (!app || app.status === 'failed') && (
@@ -285,7 +285,7 @@ export const SlackPanel = ({ team, workspace }: { team: string; workspace: Works
         Each bot has its own Slack app. Create the app, then have a workspace admin complete the
         installation in Slack.
       </p>
-      <div className="grid gap-4">
+      <div className="grid divide-y rounded-xl border bg-card [&>*]:px-4 [&>*]:py-3">
         {workspace.bots.map((bot) => (
           <SlackBot key={bot.id} bot={bot} team={team} removing={removing} />
         ))}

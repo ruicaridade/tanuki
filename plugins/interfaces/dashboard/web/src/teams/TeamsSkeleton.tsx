@@ -1,13 +1,14 @@
-import { SplitSkeleton } from '@/PageSkeleton'
+import { ListPageSkeleton } from '@/PageSkeleton'
 import { CardSkeleton } from '@/ui/Loading'
 
 export const teamLayout =
-  'mx-auto grid w-full max-w-[52rem] gap-6 px-4 pt-4 pb-6 @lg:px-8 @lg:pt-7 @3xl:px-12 @3xl:pt-9'
+  '@container mx-auto grid w-full max-w-3xl grid-cols-1 gap-9 px-4 py-6 md:px-8 md:py-8'
 
-export const TeamsSkeleton = ({ item }: { item?: string }) => (
-  <SplitSkeleton item={item} label="teams">
+export const TeamsSkeleton = ({ item }: { item?: string }) =>
+  item ? (
     <div className={teamLayout}>
       <CardSkeleton label="team" />
     </div>
-  </SplitSkeleton>
-)
+  ) : (
+    <ListPageSkeleton label="teams" />
+  )

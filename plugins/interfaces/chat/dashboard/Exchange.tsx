@@ -31,10 +31,10 @@ export const Exchange = memo(
     const [copied, setCopied] = useState(false)
     const [failed, setFailed] = useState(false)
     return (
-      <article className="my-7 grid grid-cols-1 gap-2.5">
+      <article className="group/exchange my-7 grid grid-cols-1 gap-1.5">
         <UserMessage>{message.text}</UserMessage>
         <div className="flex gap-2 items-center">
-          <Portrait bot={bot} size={32} />
+          <Portrait bot={bot} size={22} />
           <strong className="min-w-0 font-semibold wrap-anywhere">{bot.display_name}</strong>
           <time className="text-xs text-muted-foreground" dateTime={message.occurred_at}>
             {dateTime(message.occurred_at)}
@@ -42,7 +42,8 @@ export const Exchange = memo(
           {message.reply && (
             <Button
               variant="ghost"
-              size="icon-sm"
+              size="icon-xs"
+              className="pointer-fine:opacity-0 group-hover/exchange:opacity-100 focus-visible:opacity-100"
               aria-label={copied ? 'Copied' : 'Copy reply'}
               title={copied ? 'Copied' : 'Copy reply'}
               onClick={async () => {
@@ -64,7 +65,7 @@ export const Exchange = memo(
           )}
         </div>
         {failed && <span role="alert">Couldn’t copy. Select the reply to copy it manually.</span>}
-        <div className="prose prose-sm text-[0.9375rem] leading-7 @lg:pl-10 dark:prose-invert max-w-none wrap-anywhere text-foreground prose-headings:text-foreground prose-strong:text-foreground prose-a:text-primary prose-code:text-foreground prose-pre:bg-muted prose-pre:text-foreground prose-blockquote:border-border">
+        <div className="prose prose-sm text-base @lg:pl-7.5 dark:prose-invert max-w-none wrap-anywhere text-foreground prose-headings:text-foreground prose-strong:text-foreground prose-a:text-primary prose-code:text-foreground prose-pre:bg-muted prose-pre:text-foreground prose-blockquote:border-border">
           {message.reply ? (
             <Markdown>{message.reply}</Markdown>
           ) : (

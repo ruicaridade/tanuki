@@ -31,7 +31,7 @@ export const MemoryPanel = ({ bot }: { bot: Bot }) => {
     <div className="grid gap-4">
       <Facts bot={bot} />
       <div className="mt-4">
-        <h3 className="font-semibold">Messages</h3>
+        <h3 className="text-base">Messages</h3>
         <p className="mt-1 text-muted-foreground">
           Public messages and your private Tanuki chats, newest first.
         </p>
@@ -84,7 +84,7 @@ export const MemoryPanel = ({ bot }: { bot: Bot }) => {
         )
       )}
       {rows.map((row) => (
-        <article key={row.id} className="grid gap-2 rounded-xl border bg-card p-4">
+        <article key={row.id} className="grid gap-1.5 border-t py-4">
           <div className="flex items-center gap-2 text-xs text-muted-foreground">
             <strong className="font-semibold text-foreground">{label(row.role)}</strong>
             {dateTime(row.occurred_at)}

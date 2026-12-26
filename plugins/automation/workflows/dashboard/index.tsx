@@ -4,6 +4,8 @@ import { PageSkeleton, isEditor } from './PageSkeleton'
 import { Workflow, Plus } from 'lucide-react'
 import { editable } from '@/api'
 import { Inbox } from './Inbox'
+const load = () => import('./Page')
+
 export default {
   pages: [
     {
@@ -11,8 +13,9 @@ export default {
       title: 'Workflows',
       icon: Workflow,
       order: 30,
-      layout: ({ item }) => (isEditor(item) ? 'canvas' : 'standard'),
-      component: lazy(() => import('./Page')),
+      layout: ({ item }) => (isEditor(item) ? 'canvas' : 'full'),
+      component: lazy(load),
+      preload: load,
       skeleton: PageSkeleton,
     },
   ],

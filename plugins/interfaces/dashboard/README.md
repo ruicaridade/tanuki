@@ -23,7 +23,9 @@ export default {
 } satisfies DashboardExtension
 ```
 
-Export a React component from `Reports.tsx` as the default. It receives the workspace and the optional `item` and `action` segments of `#/reports/<item>/<action>`. Use a unique page key. The shell supplies navigation, quick search and layout.
+Export a React component from `Reports.tsx` as the default. It receives the workspace and the optional `item` and `action` segments of `#/reports/<item>/<action>`. Use a unique page key. The shell supplies navigation, quick search, the title bar and layout, so don't repeat the title on the page. Set `section: 'manage'` to list a settings page under **Manage** in the sidebar, and `preload` to fetch the page's code while the browser is idle.
+
+Pages choose a `layout`. The default centres the content, `full` starts right under the title bar for lists, and `split` and `canvas` leave the whole panel to the page. Fill the title bar with `PageCrumb` for the open item and `PageActions` for buttons. `PageToolbar` adds a row below it for tabs, search and filters. [Activity](../activity/dashboard/Activity.tsx) uses all of them except the crumb.
 
 A plugin that connects bots to a chat service exports a `channel` with a title, description, icon and component instead of a page. The **Channels** page shows one section for each, as [Telegram](../../integrations/telegram/dashboard/index.tsx) does.
 
@@ -44,7 +46,7 @@ Set `TANUKI_OIDC_BROWSER_CLIENT_ID` alongside the existing issuer and audience. 
 - People with use access can view a bot, chat and inspect its visible history. Editors can change profiles and workflows. Owners can also share or delete a bot. Built-in profiles are read-only.
 - Activity shows events and turn telemetry. Expand a turn for its trigger, duration, usage and trace IDs. Public prompts are visible to people who can use the bot. Editors also see saved automation instructions and private turn metadata. Private messages, conversation identifiers and bot replies are excluded from the Activity API.
 - The memory plugin adds a searchable transcript of public messages and your own API chats. It enforces visibility on every request, including searches and individual threads.
-- Bots keeps the directory open while you edit a profile on desktop. Drafts stay available when switching bots within the page. Connections and plugin tabs appear on the relevant bots.
+- Bots lists every bot you can use, and the sidebar keeps them one click away. Drafts stay available when switching bots within the page. Connections and plugin tabs appear on the relevant bots.
 - Teams shows who is on each team, what they do there and who leads it. See [who can change a team](../../../crates/core/README.md#teams). Each team also lists its [threads](../../../crates/core/README.md#team-threads), where you can follow the work and write to the bots.
 - Chat lets you start, search, rename and archive private threads. Each thread uses its own bot session. Only its creator can open it, while they retain access to the bot. The chat plugin stores a title (initially the start of the first message) and thread metadata. Message history follows the event store’s retention policy. Archiving a thread moves it out of Recent.
 
@@ -93,10 +95,16 @@ Event triggers watch bots you can edit. Chat messages, thread changes and notifi
 
 Schedules use local time in the selected time zone or a five-field cron expression. **Run now** queues a real run with the bots’ connected tools. Moving cards preserves the subscription. Changing the execution plan replaces it, stops pending handoffs from the old plan and makes the editor the new creator.
 
+## Keyboard
+
+Press `Ctrl+K` or `⌘K` to search bots, pages and commands. Press `G` and then a page's letter to open it, as shown next to its name in the search. `/` moves to the search field of the current page.
+
 ## Development
 
 The server compiles without the dashboard and answers `/plugins/dashboard/` with a 503 until it is built. Run `make setup` once and `make dashboard` before starting the server. A debug build reads the built files from disk, and a release build embeds them. For hot reload, run `npm run --prefix plugins/interfaces/dashboard/web dev` alongside the API. Register the development server’s callback URL too if using single sign-on.
 
 The UI uses React, TypeScript, Tailwind, shadcn/ui and React Flow. Open **Appearance** to switch palettes and choose light, dark or system mode. Preferences stay in this browser. To experiment with a theme, edit the shadcn variables in [theme.css](web/src/theme.css). Use [shared components](web/src/components/ui) and semantic Tailwind utilities such as `bg-card` and `text-foreground` so pages and plugins follow the active palette.
+
+Bots appear as characters, cut out from their avatars by [Character](web/src/ui/Character.tsx). It lends a page the colour of a bot's backdrop as `--character`.
 
 The server reports registered observers, trigger fields, reply support and active bot connections. New observers get a generic filter editor. Registered non-conversation events appear automatically, except internal steps and scheduler ticks. An event can list safe scalar fields in `trigger_fields`, including nested paths such as `issue.project`. These fields are available both as filters and as agent input. A UUID `bot_id` automatically scopes events to editors of the source bot. Events without one are admin-only. Register a dedicated trigger editor or bot tab by plugin name in [the extension registry](web/src/extensions/registry.ts). Keep data access and authorization in the owning plugin’s API. The browser loads only bundled extension code.

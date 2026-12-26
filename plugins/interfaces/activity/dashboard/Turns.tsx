@@ -1,11 +1,8 @@
 import { formatCost } from './pricing'
-import { cn } from '@/lib/utils'
-import { feedLayout, filtersLayout, statsLayout, statusLayout } from './layout'
+import { feedLayout, filtersLayout, statsLayout } from './layout'
 import { FeedSkeleton } from './FeedSkeleton'
 import { useState } from 'react'
 import { ActivityDetails } from './ActivityDetails'
-import { Badge } from '@/components/ui/badge'
-import { Card } from '@/components/ui/card'
 import { Timer, Coins, Wrench, LockKeyhole } from 'lucide-react'
 import { base, label, dateTime, usePages, type Turn } from './api'
 import { Button } from '@/components/ui/button'
@@ -52,14 +49,14 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
     counts.set(selected, 0)
   }
   return (
-    <Card className={feedLayout}>
+    <div className={feedLayout}>
       <div className={filtersLayout} role="group" aria-label="Filter loaded turns by outcome">
         {[['all', matching.length] as const, ...counts].map(([status, count]) => (
           <Button
             key={status}
             variant="ghost"
             size="sm"
-            className="border border-transparent text-xs text-muted-foreground aria-pressed:border-border aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
+            className="h-6.5 px-2.5 text-xs text-muted-foreground aria-pressed:bg-accent aria-pressed:text-foreground"
             aria-pressed={selected === status}
             onClick={() => setSelected(status)}
           >
@@ -82,7 +79,7 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
                 key={turn.id}
                 title={dateTime(turn.occurred_at) + ' · ' + label(outcome(turn))}
                 data-outcome={outcome(turn)}
-                className={tone + ' h-5 w-1 shrink-0 rounded-sm bg-current opacity-75'}
+                className={tone + ' h-4 w-0.75 shrink-0 rounded-full bg-current opacity-70'}
               />
             ))}
         </div>
@@ -97,18 +94,15 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
               bot={bot}
               event={turn.trigger}
               at={turn.occurred_at}
+              summary={turn.private ? 'Private' : turn.prompt}
               status={
-                <Badge
-                  variant="secondary"
-                  className={cn(
-                    tone,
-                    statusLayout,
-                    'bg-current/10 before:size-1.5 before:rounded-full before:bg-current',
-                  )}
+                <span
+                  className={tone + ' size-2 shrink-0 rounded-full bg-current'}
                   data-outcome={outcome(turn)}
+                  title={label(outcome(turn))}
                 >
-                  {label(outcome(turn))}
-                </Badge>
+                  <span className="sr-only">{label(outcome(turn))}</span>
+                </span>
               }
               stats={
                 <span className={statsLayout}>
@@ -123,16 +117,16 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
                   )}
                   {usage && (
                     <>
-                      <span className="inline-flex items-center gap-1.5 @4xl:col-start-2 [&_svg]:size-3.5">
+                      <span className="inline-flex items-center gap-1.5 @3xl:col-start-2 [&_svg]:size-3.5">
                         <Coins />
                         {(usage.input_tokens + usage.output_tokens).toLocaleString()} tokens
                       </span>
-                      <span className="hidden @md:inline-flex items-center gap-1.5 [&_svg]:size-3.5">
+                      <span className="hidden @3xl:inline-flex items-center gap-1.5 [&_svg]:size-3.5">
                         <Wrench />
-                        {usage.tool_calls} {usage.tool_calls === 1 ? 'tool call' : 'tool calls'}
+                        {usage.tool_calls} {usage.tool_calls === 1 ? 'tool' : 'tools'}
                       </span>
                       <span
-                        className="ml-auto font-semibold text-foreground @4xl:text-right"
+                        className="font-medium text-foreground @3xl:text-right"
                         title={usage.cost_usd === null ? 'Price unavailable' : 'Estimated cost in USD'}
                       >
                         <span className="sr-only">Estimated cost </span>
@@ -150,8 +144,10 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
                 </p>
               ) : turn.prompt ? (
                 <>
-                  <b>Triggering prompt</b>
-                  <p className="my-2 whitespace-pre-wrap wrap-anywhere leading-relaxed">{turn.prompt}</p>
+                  <b className="text-xs font-medium text-muted-foreground">Triggering prompt</b>
+                  <p className="mt-1.5 max-w-prose whitespace-pre-wrap wrap-anywhere leading-relaxed">
+                    {turn.prompt}
+                  </p>
                 </>
               ) : (
                 <p>No prompt recorded</p>
@@ -200,7 +196,8 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
       {!rows.length && <Notice>No matching turns.</Notice>}
       {turns.hasNextPage && (
         <Button
-          className="m-3"
+          className="mx-auto mt-3"
+          size="sm"
           variant="secondary"
           disabled={turns.isFetching}
           onClick={() => void turns.fetchNextPage()}
@@ -208,6 +205,6 @@ export const Turns = ({ workspace, query, search }: FeedProps) => {
           Older turns
         </Button>
       )}
-    </Card>
+    </div>
   )
 }

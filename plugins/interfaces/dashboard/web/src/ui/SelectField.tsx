@@ -29,7 +29,7 @@ export const SelectField = ({
       position="popper"
       align="start"
       collisionPadding={8}
-      className="max-h-[min(20rem,var(--radix-select-content-available-height))] max-w-[calc(100vw-1rem)] rounded-lg"
+      className="max-h-[min(20rem,var(--radix-select-content-available-height))] max-w-[calc(100vw-1rem)]"
     >
       {children}
     </SelectContent>

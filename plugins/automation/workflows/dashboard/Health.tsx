@@ -2,10 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { ArrowUpRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
 import { href } from '@/navigation'
 import { ListSkeleton } from '@/ui/Loading'
 import { Notice } from '@/ui/Notice'
+import { PageToolbar } from '@/ui/PageHeader'
 import { SearchInput } from '@/ui/SearchInput'
 import { dateTime, request, type Workflow, type Workspace } from './api'
 import { titleOf } from './workflow'
@@ -64,26 +64,26 @@ const Summary = ({ rows }: { rows: Activity[] }) => {
     ],
   ]
   return (
-    <Card className="gap-0 overflow-hidden py-0">
-      <dl className="grid grid-cols-2 gap-px bg-border lg:grid-cols-4">
+    <div className="grid gap-5">
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-6 lg:grid-cols-4">
         {metrics.map(([title, value, detail]) => (
-          <div key={title} className="bg-card p-4">
-            <dt className="text-sm text-muted-foreground">{title}</dt>
-            <dd className="my-1 text-2xl font-semibold tabular-nums">{value}</dd>
+          <div key={title} className="grid content-start gap-1">
+            <dt className="text-xs text-muted-foreground">{title}</dt>
+            <dd className="text-2xl font-semibold tracking-tight tabular-nums">{value}</dd>
             <dd className="text-xs text-muted-foreground">{detail}</dd>
           </div>
         ))}
       </dl>
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t bg-muted/30 px-4 py-3 text-sm tabular-nums">
-        <strong>Estimated spend {money(rows.reduce((total, row) => total + cost(row), 0))}</strong>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t pt-4 text-xs text-muted-foreground tabular-nums">
+        <strong className="font-medium text-foreground">
+          Estimated spend {money(rows.reduce((total, row) => total + cost(row), 0))}
+        </strong>
         <span>Verification {money(sum('verification_cost'))}</span>
         <span>Repair {money(sum('repair_cost'))}</span>
         <span>Audits {money(sum('audit_cost'))}</span>
-        {sum('unpriced') > 0 && (
-          <span className="text-muted-foreground">{sum('unpriced')} unpriced turns excluded</span>
-        )}
+        {sum('unpriced') > 0 && <span>{sum('unpriced')} unpriced turns excluded</span>}
       </div>
-    </Card>
+    </div>
   )
 }
 
@@ -112,13 +112,9 @@ export const Health = ({ workspace, workflows }: { workspace: Workspace; workflo
     [row.name, row.bot].join(' ').toLowerCase().includes(search.trim().toLowerCase()),
   )
   return (
-    <div className="grid min-w-0 gap-5 py-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="max-w-xl text-sm text-muted-foreground">
-          Your workflows and schedules with activity during this period. A completed run can still
-          produce the wrong result.
-        </p>
-        <div className="flex gap-1" role="group" aria-label="Time period">
+    <div className="mx-auto grid w-full max-w-6xl min-w-0 gap-8 px-4 py-6 md:px-8 md:py-8">
+      <PageToolbar>
+        <div className="order-last ml-auto flex gap-1" role="group" aria-label="Time period">
           {[7, 30].map((value) => (
             <Button
               key={value}
@@ -131,7 +127,11 @@ export const Health = ({ workspace, workflows }: { workspace: Workspace; workflo
             </Button>
           ))}
         </div>
-      </div>
+      </PageToolbar>
+      <p className="max-w-prose leading-relaxed text-muted-foreground">
+        Your workflows and schedules with activity during this period. A completed run can still produce
+        the wrong result.
+      </p>
       {query.error ? (
         <Notice error={query.error} retry={() => void query.refetch()} />
       ) : !query.data ? (
@@ -143,7 +143,7 @@ export const Health = ({ workspace, workflows }: { workspace: Workspace; workflo
           <Summary rows={rows} />
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2>Workflow activity</h2>
+              <h2 className="text-base">Workflow activity</h2>
               <p className="text-sm text-muted-foreground">
                 Sorted by private notices, then detected failures.
               </p>
@@ -159,9 +159,9 @@ export const Health = ({ workspace, workflows }: { workspace: Workspace; workflo
           {!filtered.length ? (
             <Notice>No matching workflows.</Notice>
           ) : (
-            <div className="overflow-x-auto rounded-xl border">
+            <div className="overflow-x-auto">
               <table className="w-full whitespace-nowrap text-right text-sm tabular-nums">
-                <thead className="bg-muted/40 text-xs text-muted-foreground">
+                <thead className="bg-muted text-xs text-muted-foreground">
                   <tr>
                     {[
                       'Workflow',
@@ -173,16 +173,23 @@ export const Health = ({ workspace, workflows }: { workspace: Workspace; workflo
                       'Audit mismatches',
                       'Spend',
                     ].map((title) => (
-                      <th key={title} scope="col" className="px-3 py-3 font-medium first:text-left">
+                      <th
+                        key={title}
+                        scope="col"
+                        className="h-9 px-3 font-medium first:rounded-l-lg first:text-left last:rounded-r-lg"
+                      >
                         {title}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y">
+                <tbody>
                   {filtered.map((row) => (
-                    <tr key={row.workflow_id} className="hover:bg-muted/30">
-                      <th scope="row" className="max-w-72 px-3 py-3 text-left font-normal">
+                    <tr
+                      key={row.workflow_id}
+                      className="transition-colors duration-75 hover:bg-muted/70"
+                    >
+                      <th scope="row" className="max-w-72 rounded-l-lg px-3 py-2 text-left font-normal">
                         <a
                           href={href('workflows', row.workflow_id)}
                           className="flex items-center gap-1 font-medium hover:underline"

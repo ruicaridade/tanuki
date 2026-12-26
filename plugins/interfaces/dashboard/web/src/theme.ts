@@ -16,7 +16,7 @@ const apply = () => {
   root.dataset.palette = palette.toLowerCase()
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', getComputedStyle(root).getPropertyValue('--background').trim())
+    ?.setAttribute('content', getComputedStyle(root).getPropertyValue('--sidebar').trim())
 }
 export const setAppearance = (key: 'tanuki-theme' | 'tanuki-palette', value: string) => {
   localStorage.setItem(key, value.toLowerCase())

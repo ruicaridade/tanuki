@@ -3,6 +3,8 @@ import { MonitorCog } from 'lucide-react'
 import type { DashboardExtension } from '@/extensions/types'
 import { PageSkeleton } from './PageSkeleton'
 
+const load = () => import('./Fleet').then((m) => ({ default: m.Fleet }))
+
 export default {
   botTab: {
     title: 'Computer',
@@ -15,7 +17,9 @@ export default {
       order: 65,
       icon: MonitorCog,
       visible: (workspace) => workspace.user.admin,
-      component: lazy(() => import('./Fleet').then((m) => ({ default: m.Fleet }))),
+      section: 'manage',
+      component: lazy(load),
+      preload: load,
       skeleton: PageSkeleton,
     },
   ],
