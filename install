@@ -573,7 +573,7 @@ back_up() {
 
   in_database "exec pg_dump --username \"\$POSTGRES_USER\" --dbname \"\$POSTGRES_DB\" --format custom" < /dev/null > "$backup/database.dump" \
     || fail "The backup failed. Tanuki still runs as before."
-  in_database 'exec pg_restore --list' < "$backup/database.dump" > /dev/null \
+  in_database 'readable=true; pg_restore --list || readable=false; cat > /dev/null; $readable' < "$backup/database.dump" > /dev/null \
     || fail "The backup can't be read. Tanuki still runs as before."
 
   run_helm get values tanuki --output yaml > "$backup/values.yaml"

@@ -408,7 +408,7 @@ back_up() {
   compose up --detach --no-recreate --wait postgres > /dev/null 2>&1 || fail "The database doesn't start, so there is no backup."
   in_database 'exec pg_dump --username tanuki --dbname tanuki --format custom' < /dev/null > "$backup/database.dump" \
     || fail "The backup failed. Tanuki still runs as before."
-  in_database 'exec pg_restore --list' < "$backup/database.dump" > /dev/null \
+  in_database 'readable=true; pg_restore --list || readable=false; cat > /dev/null; $readable' < "$backup/database.dump" > /dev/null \
     || fail "The backup can't be read. Tanuki still runs as before."
 
   tar -czf "$backup/installation.tar.gz" -C "$home" --exclude ./backups . || fail "The backup failed. Tanuki still runs as before."
