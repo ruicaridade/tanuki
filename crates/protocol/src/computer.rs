@@ -9,10 +9,23 @@ pub const COMPUTER_PORT: u16 = 7436;
 pub const COMPUTER_HOME: &str = "/home/bot";
 pub const COMPUTER_SKILLS: &str = "/tmp/tanuki/skills";
 pub const COMPUTER_PROGRAM: &str = "tanuki-computer";
+pub const BROWSER_IDLE_SECONDS: u32 = 120;
 pub const JOB_HEADER: &str = "x-tanuki-job";
 pub const LONGEST_WAIT_SECONDS: u32 = 20;
 pub const LARGEST_READ: usize = 1024 * 1024;
 pub const LARGEST_FILE: usize = 100_000_000;
+
+const WITHOUT_BROWSER: &str = "-slim";
+
+pub fn computer_image(image: &str, browser: bool) -> String {
+    if browser {
+        return image.to_owned();
+    }
+
+    let name = image.rfind('/').map_or(0, |slash| slash + 1);
+    let end = image[name..].find([':', '@']).map_or(image.len(), |end| name + end);
+    format!("{}{WITHOUT_BROWSER}{}", &image[..end], &image[end..])
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

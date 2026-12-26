@@ -14,7 +14,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  IMAGES: tanuki tanuki-worker tanuki-computer
+  IMAGES: tanuki tanuki-worker tanuki-computer tanuki-computer-slim
   SERVER: postgres://tanuki:tanuki@127.0.0.1:5432
 
 jobs:
@@ -135,7 +135,10 @@ jobs:
               && test -s /usr/share/doc/codex/NOTICE
           - name: tanuki-computer
             target: computer
-            test: tanuki-computer --version && chromium --version
+            test: tanuki-computer --version && chromium --version && python3 -c 'import playwright'
+          - name: tanuki-computer-slim
+            target: computer-slim
+            test: tanuki-computer --version && ! command -v chromium && ! python3 -c 'import playwright'
     runs-on: ${{ matrix.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 30
     permissions:

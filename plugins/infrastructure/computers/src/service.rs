@@ -150,7 +150,7 @@ impl ComputerService {
         let prepared = Prepared {
             policy: &policy,
             level: choice.level,
-            image: &self.fleet.settings.image,
+            image: &self.fleet.settings.chosen_image(),
             token: &self.fleet.seal.seal(&access.token)?,
             certificate: &access.certificate,
         };
@@ -338,7 +338,7 @@ impl ComputerService {
         let settings = &self.fleet.settings;
         let quiet = current.used_at.map(|used_at| utc_now() - used_at).and_then(|quiet| quiet.to_std().ok());
         let quiet = quiet.unwrap_or_default();
-        let outdated = current.image.as_deref() != Some(&settings.image);
+        let outdated = current.image.as_deref() != Some(&settings.chosen_image());
         let stays = if health.background > 0 {
             quiet < settings.background()
         } else {

@@ -18,6 +18,7 @@ pub struct ComputerDetail {
     pub disk_full: bool,
     pub background: i32,
     pub idle_seconds: u32,
+    pub browser: bool,
     pub can_edit: bool,
 }
 

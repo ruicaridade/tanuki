@@ -25,7 +25,7 @@ pub fn pod(settings: &ComputersSettings, machine: &Machine, blocked: &str) -> Re
 
     let container = json!({
         "name": "computer",
-        "image": settings.image,
+        "image": settings.chosen_image(),
         "ports": [{ "containerPort": COMPUTER_PORT }],
         "envFrom": [{ "secretRef": { "name": machine.name } }],
         "env": [
@@ -38,6 +38,10 @@ pub fn pod(settings: &ComputersSettings, machine: &Machine, blocked: &str) -> Re
             {
                 "name": "TANUKI_COMPUTER_ALLOW_OPEN_NETWORK",
                 "value": settings.allow_open_network.to_string(),
+            },
+            {
+                "name": "TANUKI_COMPUTER_BROWSER_IDLE_SECONDS",
+                "value": settings.browser_idle_seconds.to_string(),
             },
             { "name": "TANUKI_COMPUTER_DISK_BYTES", "value": settings.disk_bytes().to_string() },
         ],

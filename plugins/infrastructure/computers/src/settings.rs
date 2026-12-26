@@ -7,6 +7,7 @@ use serde::de::Error as _;
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use tanuki::Result;
+use tanuki::protocol::{BROWSER_IDLE_SECONDS, computer_image};
 use tanuki::settings::{from_env, json, names};
 
 use crate::isolation::Preference;
@@ -17,6 +18,11 @@ pub struct ComputersSettings {
     #[serde(default = "ComputersSettings::namespace")]
     pub namespace: String,
     pub image: String,
+    #[serde(default = "ComputersSettings::browser")]
+    pub browser: bool,
+    #[serde(default = "ComputersSettings::browser_idle_seconds")]
+    #[garde(range(min = 10))]
+    pub browser_idle_seconds: u32,
     #[serde(default, deserialize_with = "preference")]
     pub isolation: Preference,
     #[serde(default = "ComputersSettings::awake_limit")]
@@ -58,6 +64,10 @@ impl ComputersSettings {
         from_env("TANUKI_COMPUTERS_")
     }
 
+    pub fn chosen_image(&self) -> String {
+        computer_image(&self.image, self.browser)
+    }
+
     pub fn idle(&self) -> Duration {
         Duration::from_secs(self.idle_seconds.into())
     }
@@ -76,6 +86,14 @@ impl ComputersSettings {
 
     fn namespace() -> String {
         "tanuki-computers".to_owned()
+    }
+
+    fn browser() -> bool {
+        true
+    }
+
+    fn browser_idle_seconds() -> u32 {
+        BROWSER_IDLE_SECONDS
     }
 
     fn awake_limit() -> NonZeroU32 {

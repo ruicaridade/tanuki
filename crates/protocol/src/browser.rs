@@ -33,6 +33,12 @@ pub enum BrowserAction {
     Tab { tab: u32, close: bool },
 }
 
+impl BrowserAction {
+    pub const fn needs_same_page(&self) -> bool {
+        !matches!(self, Self::Open { .. } | Self::Read { .. } | Self::Look {})
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BrowserTab {

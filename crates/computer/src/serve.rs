@@ -28,7 +28,7 @@ pub async fn run() -> io::Result<()> {
     let tls = RustlsConfig::from_pem(settings.certificate.into(), settings.key.into()).await?;
     let disk = Arc::new(Disk::new(settings.home.clone(), settings.disk_bytes));
     let jobs = Arc::new(Jobs::new(settings.home.clone(), settings.run.clone(), disk.clone()));
-    let browser = Arc::new(Browser::new(settings.browser, settings.home.clone()));
+    let browser = Arc::new(Browser::new(settings.browser, settings.home.clone(), settings.browser_idle));
     let computer = Arc::new(Computer {
         browser: browser.clone(),
         token: settings.token,
@@ -54,6 +54,7 @@ pub async fn run() -> io::Result<()> {
         ended = server => ended,
         () = guard => Ok(()),
         () = jobs.sweep() => Ok(()),
+        () = browser.close_unused() => Ok(()),
         _ = terminate.recv() => {
             tokio::join!(jobs.stop_all(), browser.stop());
             Ok(())

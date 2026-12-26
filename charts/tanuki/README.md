@@ -46,7 +46,7 @@ With Docker on Linux or macOS, `./install --local` does the same in a k3d cluste
 
 To receive events from a service, list its plugin in `ingress.eventPlugins` and `plugins`.
 
-With a mirror, name it with `--registry registry.example/tanuki`. It has to hold `charts/tanuki`, `tanuki`, `tanuki-worker` and `tanuki-computer`. `--chart` takes the chart from elsewhere, such as a folder, and `--version` picks the release. `--registries` gives a new cluster a [`registries.yaml`](https://docs.k3s.io/installation/private-registry) with your mirrors and logins.
+With a mirror, name it with `--registry registry.example/tanuki`. It has to hold `charts/tanuki`, `tanuki`, `tanuki-worker` and `tanuki-computer`, or `tanuki-computer-slim` when you turn the [browser](#browser) off. `--chart` takes the chart from elsewhere, such as a folder, and `--version` picks the release. `--registries` gives a new cluster a [`registries.yaml`](https://docs.k3s.io/installation/private-registry) with your mirrors and logins.
 
 `./install --context <name>` installs into a cluster from your kubeconfig, after you confirm. It leaves publishing the address to [you](#ingress).
 
@@ -224,7 +224,8 @@ The published chart runs the published images of its own version, for Linux on x
 | --- | --- | --- |
 | `ghcr.io/ruicaridade/tanuki` | Core and the worker | 250 MB |
 | `ghcr.io/ruicaridade/tanuki-worker` | The worker and the `codex` program | 440 MB |
-| `ghcr.io/ruicaridade/tanuki-computer` | What a [computer](#computers) runs | 2.8 GB |
+| `ghcr.io/ruicaridade/tanuki-computer` | What a [computer](#computers) runs, with Chromium and Playwright | 2.0 GB |
+| `ghcr.io/ruicaridade/tanuki-computer-slim` | The same without a browser | 1.4 GB |
 
 Check that the release workflow built what you run:
 
@@ -232,6 +233,7 @@ Check that the release workflow built what you run:
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki-worker:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki-computer:<version> --repo ruicaridade/tanuki
+gh attestation verify oci://ghcr.io/ruicaridade/tanuki-computer-slim:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/charts/tanuki:<version> --repo ruicaridade/tanuki
 ```
 
@@ -253,6 +255,7 @@ Build them from [`images/Dockerfile`](../../images/Dockerfile) and push them to 
 ```sh
 docker build --file images/Dockerfile --target tanuki --tag registry.example/tanuki:1 .
 docker build --file images/Dockerfile --target computer --tag registry.example/tanuki-computer:1 .
+docker build --file images/Dockerfile --target computer-slim --tag registry.example/tanuki-computer-slim:1 .
 docker build --file images/Dockerfile --target worker --tag registry.example/tanuki-worker:1 .
 ```
 
@@ -494,6 +497,20 @@ Worker registrations and controls are local to the running core process. Revokin
 - Network policies that close everything except DNS and public addresses.
 
 Set `computers.createNamespace: false` to create the namespace yourself.
+
+### Browser
+
+Bots can use a browser on their computers. To leave it out:
+
+```yaml
+computers:
+  browser:
+    enabled: false
+```
+
+The browser's tools, their permissions and the live view then disappear, and computers run a smaller image, whose name is `computers.image.repository` with `-slim` at the end. If you set `computers.image.digest`, take the digest of that image.
+
+Chromium closes after `computers.browser.idleSeconds`, two minutes by default, when nobody uses or watches it. The [plugin's README](../../plugins/infrastructure/computers/README.md#browser) says what the bot notices.
 
 ### Isolation
 

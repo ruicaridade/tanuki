@@ -55,29 +55,18 @@ CMD ["tanuki-worker"]
 
 
 FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS tools
-ARG PLAYWRIGHT_VERSION=1.66.1
-ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends \
     build-essential ca-certificates curl fd-find file fonts-liberation fonts-noto-cjk git gnupg \
     imagemagick jq less openssh-client pandoc patch poppler-utils postgresql-client procps python3 \
-    python3-pip python3-venv ripgrep rsync sqlite3 tini tree unzip xz-utils zip \
-  && npm install --global --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION" \
-  && playwright install --with-deps --only-shell chromium \
-  && pip install --break-system-packages --no-cache-dir "playwright==$PLAYWRIGHT_VERSION" \
+    python3-pip python3-venv ripgrep rsync sqlite3 tree unzip xz-utils zip \
+  && pip install --break-system-packages --no-cache-dir \
     beautifulsoup4 lxml matplotlib openpyxl pandas pillow pypdf python-docx python-pptx requests \
-  && ln --symbolic --force "$(command -v node)" \
-    "$(python3 -c 'import playwright, os; print(os.path.dirname(playwright.__file__))')/driver/node" \
-  && ln --symbolic "$(find /opt/browsers -name 'chrome-headless-shell' -type f)" /usr/local/bin/chromium \
   && ln --symbolic /usr/bin/fdfind /usr/local/bin/fd \
-  && npm cache clean --force \
+  && usermod --login bot --home /home/bot --move-home node \
+  && groupmod --new-name bot node \
   && rm --recursive --force /var/lib/apt/lists/* /root/.cache /tmp/*
 COPY --from=ghcr.io/astral-sh/uv:0.9@sha256:538e0b39736e7feae937a65983e49d2ab75e1559d35041f9878b7b7e51de91e4 /uv /uvx /usr/local/bin/
-
-
-FROM tools AS computer
-COPY --from=binaries /binaries/tanuki-computer /usr/local/bin/
-RUN usermod --login bot --home /home/bot --move-home node && groupmod --new-name bot node
 ENV HOME=/home/bot \
   PATH=/home/bot/.local/bin:/usr/local/bin:/usr/bin:/bin \
   LANG=C.UTF-8 \
@@ -87,5 +76,28 @@ ENV HOME=/home/bot \
   PIP_BREAK_SYSTEM_PACKAGES=1 \
   PIP_USER=1
 WORKDIR /home/bot
-USER 1000:1000
 ENTRYPOINT ["tanuki-computer"]
+
+
+FROM tools AS tools-with-browser
+ARG PLAYWRIGHT_VERSION=1.66.1
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers
+RUN export HOME=/root NPM_CONFIG_PREFIX=/usr/local PIP_USER=0 \
+  && npm install --global --no-audit --no-fund "playwright@$PLAYWRIGHT_VERSION" \
+  && playwright install --with-deps --only-shell chromium \
+  && pip install --no-cache-dir "playwright==$PLAYWRIGHT_VERSION" \
+  && ln --symbolic --force "$(command -v node)" \
+    "$(python3 -c 'import playwright, os; print(os.path.dirname(playwright.__file__))')/driver/node" \
+  && ln --symbolic "$(find /opt/browsers -name 'chrome-headless-shell' -type f)" /usr/local/bin/chromium \
+  && npm cache clean --force \
+  && rm --recursive --force /var/lib/apt/lists/* /root/.cache /tmp/*
+
+
+FROM tools AS computer-slim
+COPY --from=binaries /binaries/tanuki-computer /usr/local/bin/
+USER 1000:1000
+
+
+FROM tools-with-browser AS computer
+COPY --from=binaries /binaries/tanuki-computer /usr/local/bin/
+USER 1000:1000

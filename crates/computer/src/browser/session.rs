@@ -105,6 +105,7 @@ pub struct Session {
     state: watch::Sender<BrowserState>,
     frames: watch::Sender<Option<Bytes>>,
     casting: Turn<Option<String>>,
+    used: Mutex<Instant>,
 }
 
 impl Session {
@@ -127,6 +128,7 @@ impl Session {
             state: watch::Sender::default(),
             frames: watch::Sender::default(),
             casting: Turn::default(),
+            used: Mutex::new(Instant::now()),
         });
         tokio::spawn(session.clone().follow(notifications, process));
 
@@ -139,6 +141,14 @@ impl Session {
         tokio::spawn(session.clone().keep());
         info!("the browser started");
         Ok(session)
+    }
+
+    pub fn touch(&self) {
+        *lock(&self.used) = Instant::now();
+    }
+
+    pub fn quiet(&self) -> Duration {
+        lock(&self.used).elapsed()
     }
 
     async fn open_first(&self, kept: Kept, downloads: &Path) -> Result {
@@ -244,6 +254,7 @@ impl Session {
                     downloads.drain(..extra);
                 }
             }
+            "Browser.downloadProgress" if parameters["state"] == "inProgress" => self.touch(),
             _ => {}
         }
     }

@@ -73,7 +73,7 @@ impl Load for BotComputers {
 #[async_trait]
 impl Plugin for BotComputers {
     fn permissions(&self) -> Vec<ToolPermission> {
-        BrowserTool::permissions()
+        if self.settings.browser { BrowserTool::permissions() } else { Vec::new() }
     }
 
     fn migrations(&self) -> Option<&'static Migrator> {
@@ -101,6 +101,10 @@ impl Plugin for BotComputers {
     }
 
     async fn turn(&self, scope: &Scope, _context: &ToolContext) -> Result<PluginTurn> {
+        if !self.settings.browser {
+            return Ok(PluginTurn::default());
+        }
+
         let browser = BrowserTool::new(scope.get().await?, scope.get().await?);
         Ok(PluginTurn::default().tool(Arc::new(browser)))
     }
@@ -108,7 +112,7 @@ impl Plugin for BotComputers {
 
 impl DashboardRoutes for BotComputers {
     fn dashboard_routes(&self) -> OpenApiRouter {
-        OpenApiRouter::new().nest("/computers", routes::router())
+        OpenApiRouter::new().nest("/computers", routes::router(self.settings.browser))
     }
 }
 

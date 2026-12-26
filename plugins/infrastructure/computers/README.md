@@ -16,7 +16,7 @@ The [chart](../../../charts/tanuki/README.md#computers) enables what the plugin 
 | Tanuki brings a new image | Computers move to it when no turn uses them |
 | The bot is deleted | The pod and the disk go too |
 
-Programs don't survive sleep, and neither does `/tmp`. Files in the home folder do, and the [browser](#browser) opens its last page again.
+Programs don't survive sleep, and neither does `/tmp`. Files in the home folder do, and the [browser](#browser), if there is one, opens its last page again.
 
 Tools in Core that take or write a file, such as `send_message` with an attachment, reach only the home folder and `/tmp`. A link that leads elsewhere is refused, and so is a link with an absolute target.
 
@@ -26,7 +26,11 @@ A bot's owner can restart or reset its computer on the bot's Computer tab. Both 
 
 Each computer runs one Chromium for its bot, started by the first tool that needs it. Its tabs, sign-ins and downloads belong to all of the bot's conversations. The profile is on the disk, so sign-ins survive a restart and sleep, until the site ends them or someone resets the computer.
 
-Bots use it through the `browser_*` tools, which start denied like every plugin tool. An owner allows them under **Permissions**. They need a computer, so the bot also needs a file or shell tool. Playwright is still installed for scripts that a bot writes. Those run a Chromium of their own.
+Bots use it through the `browser_*` tools, which start denied like every plugin tool. An owner allows them under **Permissions**. They need a computer, so the bot also needs a file or shell tool. Playwright is installed as well, for scripts that a bot writes. Those run a Chromium of their own.
+
+Chromium closes when nobody has used or watched it for `TANUKI_COMPUTERS_BROWSER_IDLE_SECONDS`, which frees its memory. It never closes during a step, while someone watches or has control, or while a download makes progress. The next tool starts it again, signed in as before, and opens the last page. Whatever was only on the page is gone, such as other tabs and a half-filled form, so a step that relies on it, such as a click, isn't done and the bot is told to read the page first.
+
+`TANUKI_COMPUTERS_BROWSER=false` leaves the browser out. Bots then have none of these tools, owners see neither their permissions nor the live view, and computers run the image without Chromium and Playwright.
 
 ### Watching and taking control
 
@@ -60,6 +64,8 @@ The chart sets these from its `computers` values. Each name starts with `TANUKI_
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `IMAGE` | required | The computer's image, `ghcr.io/ruicaridade/tanuki-computer` or your own build of the `computer` target of [`images/Dockerfile`](../../../images/Dockerfile) |
+| `BROWSER` | `true` | Whether computers have a browser. When `false`, computers run the image whose name ends in `-slim`, the `computer-slim` target: `registry.example/computer:1` becomes `registry.example/computer-slim:1` |
+| `BROWSER_IDLE_SECONDS` | `120` | How long an unused browser stays open |
 | `NAMESPACE` | `tanuki-computers` | Where the pods live. Use a namespace that holds nothing else |
 | `ISOLATION` | `nitro,kata,gvisor,container` | The levels to try, strongest first |
 | `AWAKE_LIMIT` | `4` | How many computers can be awake at once |

@@ -16,6 +16,7 @@ export type Computer = {
   disk_full: boolean
   background: number
   idle_seconds: number
+  browser: boolean
   can_edit: boolean
 }
 

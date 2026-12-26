@@ -90,6 +90,7 @@ contains "name: bots-computers" "${computers[@]}"
 contains "kubernetes.io/metadata.name: bots" "${computers[@]}"
 contains 'cidr: "172.20.0.10/32"' "${computers[@]}" --set 'computers.dnsAddresses={172.20.0.10/32}'
 lacks "kind: Namespace" "${computers[@]}" --set computers.createNamespace=false
+contains 'name: TANUKI_COMPUTERS_BROWSER' --show-only templates/deployment.yaml
 lacks "TANUKI_COMPUTERS" --set computers.enabled=false
 lacks "/var/run/secrets/kubernetes.io" --set computers.enabled=false
 

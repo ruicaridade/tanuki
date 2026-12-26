@@ -47,6 +47,7 @@ impl Overview {
             background: computer.as_ref().map_or(0, |computer| computer.background),
             problem: computer.and_then(|computer| computer.problem),
             idle_seconds: self.fleet.settings.idle_seconds,
+            browser: self.fleet.settings.browser,
             can_edit,
         })
     }

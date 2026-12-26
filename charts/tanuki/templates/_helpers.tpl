@@ -177,6 +177,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
   value: {{ include "tanuki.computers.namespace" . | quote }}
 - name: TANUKI_COMPUTERS_IMAGE
   value: {{ include "tanuki.imageReference" (dict "repository" $computers.image.repository "tag" (default (default .Chart.AppVersion .Values.image.tag) $computers.image.tag) "digest" $computers.image.digest) | quote }}
+- name: TANUKI_COMPUTERS_BROWSER
+  value: {{ $computers.browser.enabled | quote }}
+- name: TANUKI_COMPUTERS_BROWSER_IDLE_SECONDS
+  value: {{ $computers.browser.idleSeconds | int | quote }}
 - name: TANUKI_COMPUTERS_ISOLATION
   value: {{ join "," $computers.isolation | quote }}
 - name: TANUKI_COMPUTERS_AWAKE_LIMIT

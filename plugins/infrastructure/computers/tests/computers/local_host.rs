@@ -3,6 +3,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use axum_server::Handle;
 use axum_server::tls_rustls::RustlsConfig;
@@ -120,7 +121,7 @@ impl Host for LocalHost {
         let disk = Arc::new(Disk::new(home.clone(), self.disk_bytes));
         let jobs = Arc::new(Jobs::new(home.clone(), run.clone(), disk.clone()));
         let computer = Arc::new(Computer {
-            browser: Arc::new(Browser::new("chromium".into(), home.clone())),
+            browser: Arc::new(Browser::new("chromium".into(), home.clone(), Duration::from_secs(120))),
             token: machine.access.token.clone(),
             guard: Guard::open(true),
             jobs: jobs.clone(),

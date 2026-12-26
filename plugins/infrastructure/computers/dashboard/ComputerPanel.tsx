@@ -43,8 +43,11 @@ export const ComputerPanel = ({ bot }: { bot: Bot }) => {
           </Badge>
         </div>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          {bot.display_name} runs commands, keeps files and uses a browser here. All its conversations
-          share one disk, which stays when the computer sleeps.
+          {bot.display_name}{' '}
+          {computer.browser
+            ? 'runs commands, keeps files and uses a browser'
+            : 'runs commands and keeps files'}{' '}
+          here. All its conversations share one disk, which stays when the computer sleeps.
         </p>
         {computer.refusal && <Warning>{computer.refusal}.</Warning>}
         {computer.problem && <Warning>{computer.problem}</Warning>}
@@ -91,7 +94,7 @@ export const ComputerPanel = ({ bot }: { bot: Bot }) => {
         )}
         {restart.error && <Notice error={restart.error} />}
       </section>
-      {computer.can_edit && <BrowserPanel key={bot.name} bot={bot} />}
+      {computer.can_edit && computer.browser && <BrowserPanel key={bot.name} bot={bot} />}
       {query.error && <Notice error={query.error} retry={() => void query.refetch()} />}
       {resetting && <ResetDialog bot={bot} close={() => setResetting(false)} />}
     </div>
