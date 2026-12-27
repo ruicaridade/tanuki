@@ -1,6 +1,6 @@
 import { Skeleton } from '@/components/ui/skeleton'
-import { settingsLayout } from '@/ui/Settings'
-import { SkillGroupsSkeleton } from '@/ui/SkillGroups'
+import { settingsLayout } from '@/ui/settingsLayout'
+import { SkillGroupsSkeleton } from '@/ui/SkillGroupsSkeleton'
 import { PackagesSkeleton } from './PackagesSkeleton'
 
 export const PageSkeleton = () => (

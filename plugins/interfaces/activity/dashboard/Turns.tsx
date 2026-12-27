@@ -2,9 +2,11 @@ import { formatCost } from './pricing'
 import { feedLayout, filtersLayout, statsLayout } from './layout'
 import { FeedSkeleton } from './FeedSkeleton'
 import { useState } from 'react'
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { turnsQuery } from './feed'
 import { ActivityDetails } from './ActivityDetails'
 import { Timer, Coins, Wrench, LockKeyhole } from 'lucide-react'
-import { base, label, dateTime, usePages, type Turn } from './api'
+import { label, dateTime, type Turn } from './api'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/ui/Notice'
 import { ActivityRow } from './ActivityRow'
@@ -14,7 +16,7 @@ const tone =
   'text-success data-[outcome=running]:text-chart-3 data-[outcome=skipped]:text-muted-foreground data-[outcome=failed]:text-destructive'
 export const Turns = ({ workspace, query, search }: FeedProps) => {
   const [selected, setSelected] = useState('all')
-  const turns = usePages<Turn>('turns', base + '/turns' + query, 40, true)
+  const turns = useInfiniteQuery(turnsQuery(query))
   if (turns.error || turns.isPending) {
     return turns.error ? (
       <Notice error={turns.error} retry={() => void turns.refetch()} />

@@ -1,9 +1,9 @@
-import { lazy } from 'react'
+import { lazyPage } from '@/extensions/lazyPage'
 import type { DashboardExtension } from '@/extensions/types'
+import { client } from '@/api'
+import { libraryQuery } from './api'
 import { PageSkeleton } from './PageSkeleton'
 import { BookOpen } from 'lucide-react'
-const load = () => import('./SystemSkills').then((m) => ({ default: m.SystemSkills }))
-
 export default {
   visible: (workspace) => workspace.user.admin,
   pages: [
@@ -13,8 +13,8 @@ export default {
       order: 60,
       icon: BookOpen,
       section: 'manage',
-      component: lazy(load),
-      preload: load,
+      ...lazyPage(() => import('./SystemSkills').then((module) => module.SystemSkills)),
+      prefetch: () => client.prefetchQuery(libraryQuery),
       skeleton: PageSkeleton,
     },
   ],

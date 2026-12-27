@@ -5,7 +5,7 @@ import { Portrait } from '@/ui/Portrait'
 import { RowMeta, rowLayout } from '@/ui/Rows'
 import { cn } from '@/lib/utils'
 import { label, type Bot, type Workflow, type Workspace } from './api'
-import { triggerTitle } from './TriggerPicker'
+import { triggerTitle } from './triggers'
 import { WorkflowStatus } from './WorkflowStatus'
 import { draftFor, schedule, statusOf, timing, titleOf, valueOf } from './workflow'
 

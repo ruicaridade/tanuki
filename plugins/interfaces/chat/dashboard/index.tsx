@@ -1,12 +1,13 @@
-import { lazy } from 'react'
+import { lazyPage } from '@/extensions/lazyPage'
 import type { DashboardExtension } from '@/extensions/types'
+import { conversation, teamConversation } from './conversations'
 import { PageSkeleton } from './PageSkeleton'
+import { teamOf } from './teamItem'
 import { Button } from '@/components/ui/button'
 import { href } from '@/navigation'
 import { MessagesSquare, MessageSquarePlus } from 'lucide-react'
 
-const load = () => import('./Chat').then((m) => ({ default: m.Chat }))
-const Chat = lazy(load)
+const chat = lazyPage(() => import('./Chat').then((module) => module.Chat))
 
 export default {
   pages: [
@@ -16,9 +17,14 @@ export default {
       icon: MessagesSquare,
       order: 20,
       layout: 'split',
-      preload: load,
+      preload: (route) =>
+        Promise.all([
+          chat.preload(),
+          !route || (route.item && route.action !== 'select') ? conversation.preload() : undefined,
+          !route || teamOf(route.item) ? teamConversation.preload() : undefined,
+        ]),
       component: ({ workspace, item, action }) => (
-        <Chat workspace={workspace} name={item} threadId={action} />
+        <chat.component workspace={workspace} name={item} threadId={action} />
       ),
       skeleton: PageSkeleton,
       alias: (page, { action }) => page === 'bots' && action === 'chat',

@@ -1,7 +1,7 @@
 import type { Capabilities, Condition, WorkflowStep } from './sdk'
 export * from '@/api'
-import { request, base, keys as commonKeys, type Workspace as BaseWorkspace } from '@/api'
-import { useQuery } from '@tanstack/react-query'
+import { client, request, base, keys as commonKeys, type Workspace as BaseWorkspace } from '@/api'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 export const keys = { ...commonKeys, workflows: ['workflows'] }
 export type Workspace = BaseWorkspace & Capabilities
 export type {
@@ -42,10 +42,19 @@ export type Workflow = {
     destination: string | null
   } | null
 }
-export const useWorkflows = (enabled: boolean) =>
-  useQuery({
-    enabled,
-    queryKey: keys.workflows,
-    meta: { dependsOnConnections: true },
-    queryFn: () => request<Workflow[]>(base + '/workflows'),
-  })
+const capabilitiesQuery = queryOptions({
+  queryKey: ['workflows', 'capabilities'],
+  queryFn: () => request<Capabilities>(base + '/workflows/capabilities'),
+})
+export const useCapabilities = () => useQuery(capabilitiesQuery)
+const workflowsQuery = queryOptions({
+  queryKey: keys.workflows,
+  meta: { dependsOnConnections: true },
+  queryFn: () => request<Workflow[]>(base + '/workflows'),
+})
+export const useWorkflows = (enabled: boolean) => useQuery({ ...workflowsQuery, enabled })
+export const prefetchWorkflows = (item?: string) =>
+  Promise.all([
+    client.prefetchQuery(capabilitiesQuery),
+    item === 'new' ? undefined : client.prefetchQuery(workflowsQuery),
+  ])

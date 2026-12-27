@@ -1,10 +1,8 @@
-import { lazy } from 'react'
 import { RadioTower } from 'lucide-react'
 import { channelsFor } from '@/extensions/registry'
+import { lazyPage } from '@/extensions/lazyPage'
 import type { DashboardExtension } from '@/extensions/types'
 import { PageSkeleton } from './PageSkeleton'
-
-const load = () => import('./Channels').then((m) => ({ default: m.Channels }))
 
 export default {
   pages: [
@@ -15,8 +13,13 @@ export default {
       icon: RadioTower,
       visible: (workspace) => channelsFor(workspace).length > 0,
       section: 'manage',
-      component: lazy(load),
-      preload: load,
+      ...lazyPage(() => import('./Channels').then((module) => module.Channels)),
+      prefetch: (_, workspace) => {
+        for (const channel of channelsFor(workspace)) {
+          void channel.preload?.().catch(() => undefined)
+          channel.prefetch?.()
+        }
+      },
       skeleton: PageSkeleton,
     },
   ],

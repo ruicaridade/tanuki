@@ -1,15 +1,17 @@
+import { useQuery } from '@tanstack/react-query'
 import { Badge } from '@/components/ui/badge'
 import { href } from '@/navigation'
 import { Notice } from '@/ui/Notice'
-import { SettingsCard, SettingsSection, settingsLayout, settingsRow } from '@/ui/Settings'
-import { disk, states, useFleet } from './api'
+import { SettingsCard, SettingsSection } from '@/ui/Settings'
+import { settingsLayout, settingsRow } from '@/ui/settingsLayout'
+import { disk, fleetQuery, states } from './api'
 import { PageSkeleton } from './PageSkeleton'
 import { Warning } from './Warning'
 
 const needs = { any: 'a computer', sandbox: 'a sandbox', vm: 'a virtual machine' }
 
 export const Fleet = () => {
-  const query = useFleet()
+  const query = useQuery(fleetQuery)
   const fleet = query.data
   if (!fleet) {
     return query.error ? (

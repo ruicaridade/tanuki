@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Archive, ArrowLeft, ChevronRight, MessageCircle, SquarePen } from 'lucide-react'
 import { base, request, type Workspace } from '@/api'
@@ -8,11 +8,12 @@ import { SplitView, Directory, DirectoryHeader, DirectoryList, Detail } from '@/
 import { ListSkeleton } from '@/ui/Loading'
 import { Notice } from '@/ui/Notice'
 import { SearchInput } from '@/ui/SearchInput'
-import { Conversation } from './Conversation'
+import { conversation, teamConversation } from './conversations'
+import { MessagesSkeleton } from './MessagesSkeleton'
 import { BotPicker } from './BotPicker'
-import { TeamConversation } from './TeamConversation'
 import { TeamRow } from './TeamRow'
-import { mergeRows, teamOf, teamThreadList } from './teamThreads'
+import { teamOf } from './teamItem'
+import { mergeRows, teamThreadList } from './teamThreads'
 import { ThreadRow } from './ThreadRow'
 import { threadKeys, threadList } from './threads'
 import { useThreadPatch } from './useThreadPatch'
@@ -167,25 +168,38 @@ export const Chat = ({ workspace, name, threadId }: Props) => {
         )}
       </Directory>
       <Detail className="flex flex-col" aria-label="Conversation">
-        {!name || threadId === 'select' ? (
-          <BotPicker workspace={workspace} />
-        ) : team && threadId ? (
-          <TeamConversation key={threadId} workspace={workspace} name={team} threadId={threadId} />
-        ) : active ? (
-          <Conversation
-            key={draftKey}
-            bot={active}
-            workspace={workspace}
-            threadId={threadId}
-            draft={drafts[draftKey] ?? ''}
-            onDraft={(text) => setDrafts((current) => ({ ...current, [draftKey]: text }))}
-            onOpenInbox={openInbox}
-          />
-        ) : (
-          <Notice>
-            Bot unavailable.<a href={newThread}>Choose a bot</a>
-          </Notice>
-        )}
+        <Suspense
+          fallback={
+            <div className="px-4 @lg:px-8">
+              <MessagesSkeleton />
+            </div>
+          }
+        >
+          {!name || threadId === 'select' ? (
+            <BotPicker workspace={workspace} />
+          ) : team && threadId ? (
+            <teamConversation.component
+              key={threadId}
+              workspace={workspace}
+              name={team}
+              threadId={threadId}
+            />
+          ) : active ? (
+            <conversation.component
+              key={draftKey}
+              bot={active}
+              workspace={workspace}
+              threadId={threadId}
+              draft={drafts[draftKey] ?? ''}
+              onDraft={(text) => setDrafts((current) => ({ ...current, [draftKey]: text }))}
+              onOpenInbox={openInbox}
+            />
+          ) : (
+            <Notice>
+              Bot unavailable.<a href={newThread}>Choose a bot</a>
+            </Notice>
+          )}
+        </Suspense>
       </Detail>
     </SplitView>
   )

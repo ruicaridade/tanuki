@@ -2,7 +2,8 @@ import { UsersRound } from 'lucide-react'
 import { href } from '@/navigation'
 import { untitled } from '@/teams/threads'
 import { ThreadState } from './ThreadState'
-import { teamItem, type TeamRowItem } from './teamThreads'
+import { teamItem } from './teamItem'
+import type { TeamRowItem } from './teamThreads'
 
 type Props = { thread: TeamRowItem; selected: boolean }
 export const TeamRow = ({ thread, selected }: Props) => (

@@ -16,7 +16,8 @@ export type Page = {
   visible?: (workspace: Workspace) => boolean
   layout?: Layout | ((route: Route) => Layout)
   component: ComponentType<PageProps>
-  preload?: () => Promise<unknown>
+  preload?: (route?: Route) => Promise<unknown>
+  prefetch?: (route: Route, workspace: Workspace) => unknown
   skeleton?: ComponentType<Route>
   alias?: (page: string, route: Route) => boolean
 }
@@ -33,6 +34,8 @@ export type Channel = {
   description: string
   icon: LucideIcon
   component: ComponentType
+  preload?: () => Promise<unknown>
+  prefetch?: () => unknown
 }
 export type ConnectionProps = { workspace: Workspace; connection: Connection }
 type BotProps = { bot: Bot; workspace: Workspace }

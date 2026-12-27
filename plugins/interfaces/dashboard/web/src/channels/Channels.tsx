@@ -2,7 +2,7 @@ import { Slot } from '@/extensions/Slot'
 import type { PageProps } from '@/extensions/types'
 import { channelsFor } from '@/extensions/registry'
 import { CardSkeleton } from '@/ui/Loading'
-import { settingsLayout } from '@/ui/Settings'
+import { settingsLayout } from '@/ui/settingsLayout'
 
 export const Channels = ({ workspace }: PageProps) => (
   <div className={settingsLayout}>

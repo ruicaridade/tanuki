@@ -1,9 +1,9 @@
-import { lazy } from 'react'
 import { KeyRound } from 'lucide-react'
+import { lazyPage } from '@/extensions/lazyPage'
 import type { DashboardExtension } from '@/extensions/types'
+import { client } from '@/api'
+import { tokensQuery } from './api'
 import { PageSkeleton } from './PageSkeleton'
-
-const load = () => import('./AgentAccess').then((m) => ({ default: m.AgentAccess }))
 
 export default {
   pages: [
@@ -13,8 +13,8 @@ export default {
       order: 70,
       icon: KeyRound,
       section: 'manage',
-      component: lazy(load),
-      preload: load,
+      ...lazyPage(() => import('./AgentAccess').then((module) => module.AgentAccess)),
+      prefetch: () => client.prefetchQuery(tokensQuery),
       skeleton: PageSkeleton,
     },
   ],

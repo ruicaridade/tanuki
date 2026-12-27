@@ -1,9 +1,10 @@
 import { lazy } from 'react'
 import { MonitorCog } from 'lucide-react'
+import { lazyPage } from '@/extensions/lazyPage'
 import type { DashboardExtension } from '@/extensions/types'
+import { client } from '@/api'
+import { fleetQuery } from './api'
 import { PageSkeleton } from './PageSkeleton'
-
-const load = () => import('./Fleet').then((m) => ({ default: m.Fleet }))
 
 export default {
   botTab: {
@@ -18,8 +19,8 @@ export default {
       icon: MonitorCog,
       visible: (workspace) => workspace.user.admin,
       section: 'manage',
-      component: lazy(load),
-      preload: load,
+      ...lazyPage(() => import('./Fleet').then((module) => module.Fleet)),
+      prefetch: () => client.prefetchQuery(fleetQuery),
       skeleton: PageSkeleton,
     },
   ],

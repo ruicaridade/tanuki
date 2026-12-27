@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions } from '@tanstack/react-query'
 import { base, client, request } from '@/api'
 
 export type AgentToken = {
@@ -18,7 +18,7 @@ export const endpoint = window.location.origin + '/plugins/agent_access/mcp'
 export const expiry = (token: { expires_at: string }) =>
   new Date(token.expires_at).toLocaleDateString(undefined, { dateStyle: 'medium' })
 export const reload = () => client.invalidateQueries({ queryKey })
-export const useAgentTokens = () => useQuery({ queryKey, queryFn: () => request<AgentToken[]>(tokens) })
+export const tokensQuery = queryOptions({ queryKey, queryFn: () => request<AgentToken[]>(tokens) })
 export const createToken = (name: string, days: number, canApprove: boolean) =>
   request<AgentTokenSecret>(tokens, 'POST', { name, days, can_approve: canApprove })
 export const revokeToken = (id: string) => request(tokens + '/' + id, 'DELETE')

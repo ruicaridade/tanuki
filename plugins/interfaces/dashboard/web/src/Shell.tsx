@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
-import { Dialog as Drawer } from 'radix-ui'
+import { useIsFetching } from '@tanstack/react-query'
 import { Slot } from '@/extensions/Slot'
 import type { Workspace } from './api'
 import { extensionsFor, pagesFor, resolvePage } from './extensions/registry'
@@ -7,20 +7,18 @@ import { Frame } from './Frame'
 import { sidebarLayout } from './layout'
 import { go, useRoute } from './navigation'
 import { pageLetters, useShortcuts } from './shortcuts'
-import { Sidebar } from './Sidebar'
+import { besidePage, sidebar } from './sidebarPanel'
 
+const loadMenu = async () => {
+  const [menu] = await Promise.all([import('./MobileMenu'), sidebar.preload()])
+  return { default: menu.MobileMenu }
+}
 const loadJump = () => import('./Jump').then((m) => ({ default: m.Jump }))
 const Appearance = lazy(() => import('./Appearance').then((m) => ({ default: m.Appearance })))
 const Jump = lazy(loadJump)
+const MobileMenu = lazy(loadMenu)
 
-const whenIdle = (work: () => void) => {
-  if ('requestIdleCallback' in window) {
-    const handle = requestIdleCallback(work, { timeout: 3000 })
-    return () => cancelIdleCallback(handle)
-  }
-  const handle = setTimeout(work, 800)
-  return () => clearTimeout(handle)
-}
+const preloadDelay = 1000
 
 export const Shell = ({ workspace }: { workspace: Workspace }) => {
   const routes = useMemo(() => pagesFor(workspace), [workspace])
@@ -29,6 +27,8 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
   const [page, item, action] = useRoute()
   const { page: current, props, layout } = resolvePage(routes, page, { item, action })
   const { component: Content, skeleton: Skeleton } = current
+  const wide = besidePage.useMatches()
+  const fetching = useIsFetching() > 0
   const [appearance, setAppearance] = useState(false)
   const [search, setSearch] = useState(false)
   const [menu, setMenu] = useState(false)
@@ -47,16 +47,19 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
     window.addEventListener('hashchange', close)
     return () => window.removeEventListener('hashchange', close)
   }, [])
-  useEffect(
-    () =>
-      whenIdle(() => {
-        void loadJump()
-        for (const route of routes) {
-          void route.preload?.().catch(() => undefined)
-        }
-      }),
-    [routes],
-  )
+  useEffect(() => {
+    if (fetching) {
+      return
+    }
+    const delay = setTimeout(() => {
+      void loadJump()
+      void loadMenu().catch(() => undefined)
+      for (const route of routes) {
+        void route.preload?.().catch(() => undefined)
+      }
+    }, preloadDelay)
+    return () => clearTimeout(delay)
+  }, [routes, fetching])
   useEffect(() => {
     const shortcut = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
@@ -70,8 +73,8 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
     return () => window.removeEventListener('keydown', shortcut)
   }, [])
 
-  const sidebar = (
-    <Sidebar
+  const navigation = (
+    <sidebar.component
       workspace={workspace}
       routes={routes}
       current={current.key}
@@ -107,7 +110,13 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
         layout={layout}
         nested={!!item}
         openMenu={() => setMenu(true)}
-        sidebar={<div className={sidebarLayout + ' max-md:hidden'}>{sidebar}</div>}
+        sidebar={
+          wide && (
+            <div className={sidebarLayout}>
+              <Suspense fallback={null}>{navigation}</Suspense>
+            </div>
+          )
+        }
       >
         <Slot
           key={current.key}
@@ -117,22 +126,8 @@ export const Shell = ({ workspace }: { workspace: Workspace }) => {
           <Content workspace={workspace} {...props} />
         </Slot>
       </Frame>
-      <Drawer.Root open={menu} onOpenChange={setMenu}>
-        <Drawer.Portal>
-          <Drawer.Overlay className="fixed inset-0 z-40 bg-black/40 md:hidden" />
-          <Drawer.Content
-            aria-describedby={undefined}
-            className={
-              sidebarLayout +
-              ' fixed inset-y-0 left-0 z-40 w-72 max-w-[85vw] border-r pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] outline-none motion-safe:animate-in motion-safe:slide-in-from-left motion-safe:duration-150 md:hidden'
-            }
-          >
-            <Drawer.Title className="sr-only">Menu</Drawer.Title>
-            {sidebar}
-          </Drawer.Content>
-        </Drawer.Portal>
-      </Drawer.Root>
       <Suspense fallback={null}>
+        {menu && !wide && <MobileMenu onClose={() => setMenu(false)}>{navigation}</MobileMenu>}
         {appearance && <Appearance onClose={() => setAppearance(false)} />}
         {search && (
           <Jump

@@ -1,12 +1,13 @@
+import { useQuery } from '@tanstack/react-query'
 import { CardSkeleton } from '@/ui/Loading'
 import { Notice } from '@/ui/Notice'
 import { SettingsCard } from '@/ui/Settings'
 import { AccountRow } from './AccountRow'
-import { useImessage } from './api'
+import { imessageQuery } from './api'
 import { BotRow } from './BotRow'
 
 export const Imessage = () => {
-  const query = useImessage()
+  const query = useQuery(imessageQuery)
   const refetch = () => void query.refetch()
   if (!query.data) {
     return query.error ? (

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { base, botPath, client, keys, request, type Bot } from '../api'
 
 import type { FieldSchema, Connection, Values } from '../../sdk/models'
@@ -18,14 +18,16 @@ export const connectionPath = ({ plugin, name }: Pick<Connection, 'plugin' | 'na
   connections + '/' + encodeURIComponent(plugin) + '/' + encodeURIComponent(name)
 export const assignments = (bot: Bot) => base + botPath(bot) + '/connections'
 export const managementKey = ['connections']
+const resourceQuery = <T>(path: string) =>
+  queryOptions({ queryKey: [...managementKey, path], queryFn: () => request<T>(path) })
 export const useResource = <T>(path: string, enabled = true) =>
-  useQuery({
-    queryKey: [...managementKey, path],
-    enabled,
-    queryFn: () => request<T>(path),
-  })
-export const useProviders = () => useResource<Provider[]>(connections + '/types')
-export const useConnections = () => useResource<Connection[]>(connections)
+  useQuery({ ...resourceQuery<T>(path), enabled })
+const providersQuery = resourceQuery<Provider[]>(connections + '/types')
+const connectionsQuery = resourceQuery<Connection[]>(connections)
+export const useProviders = () => useQuery(providersQuery)
+export const useConnections = () => useQuery(connectionsQuery)
+export const prefetchConnections = () =>
+  Promise.all([client.prefetchQuery(providersQuery), client.prefetchQuery(connectionsQuery)])
 export const refresh = async () => {
   await Promise.all([
     ...[managementKey, keys.workspace].map((queryKey) => client.invalidateQueries({ queryKey })),

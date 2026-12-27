@@ -1,6 +1,6 @@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Loading } from '@/ui/Loading'
-import { settingsCard, settingsLayout } from '@/ui/Settings'
+import { settingsCard, settingsLayout } from '@/ui/settingsLayout'
 
 export const PageSkeleton = () => (
   <div className={settingsLayout}>

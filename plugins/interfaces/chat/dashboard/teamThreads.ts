@@ -4,13 +4,8 @@ import { joinedThreadsKey, type ThreadSummary } from '@/teams/threads'
 import { ThreadStatus, type Thread } from './threads'
 
 const settledAfter = 48 * 60 * 60 * 1000
-const prefix = '@'
 
 export type TeamRowItem = ThreadSummary & Pick<Thread, 'status' | 'awaiting_approval' | 'archived'>
-
-export const teamItem = (team: string) => prefix + team
-export const teamOf = (item?: string) =>
-  item?.startsWith(prefix) ? item.slice(prefix.length) : undefined
 
 export const teamThreadList = queryOptions({
   queryKey: joinedThreadsKey,

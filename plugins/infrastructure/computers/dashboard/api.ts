@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { base, botPath, client, request, type Bot } from '@/api'
 
 export type ComputerState = 'asleep' | 'waiting' | 'starting' | 'awake' | 'stopping'
@@ -57,12 +57,11 @@ export const disk = ({ disk_used: used, disk_size: size }: Pick<Computer, 'disk_
     ? undefined
     : `${(used / 2 ** 30).toFixed(1)} of ${(size / 2 ** 30).toFixed(1)} GB`
 
-export const useFleet = () =>
-  useQuery({
-    queryKey: [...queryKey, 'fleet'],
-    queryFn: () => request<Fleet>(root),
-    refetchInterval: 10_000,
-  })
+export const fleetQuery = queryOptions({
+  queryKey: [...queryKey, 'fleet'],
+  queryFn: () => request<Fleet>(root),
+  refetchInterval: 10_000,
+})
 
 export const useComputer = (bot: Bot) =>
   useQuery({
