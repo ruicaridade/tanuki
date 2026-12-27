@@ -39,4 +39,9 @@ Name another class with `kata=my-class`. Leave a level out to refuse it: with `n
 
 The chart's network policies close everything but DNS and public addresses, and let only the adapter connect to a computer. Before it runs anything, a computer tries the Kubernetes API, the cloud's metadata address, Core, the adapter and the node it runs on, whose addresses come from Kubernetes. If one of the node's addresses is public, exclude it with [`computers.egressExcept`](../../charts/tanuki/README.md#network).
 
+EKS leaves two of these open in a Nitro sandbox, whatever the policies say, so [`nitro_check.sh`](src/nitro_check.sh) looks closer before the computer starts:
+
+- The sandbox has a metadata service of its own. It must know no instance, role, credentials or user data.
+- A pod can always reach the kubelet of its own node. It must refuse a request without credentials.
+
 An `offline` computer gets no network at all.

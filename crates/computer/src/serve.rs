@@ -45,7 +45,7 @@ pub async fn run() -> io::Result<()> {
     let server = axum_server::bind_rustls(address, tls).serve(router(computer.clone()).into_make_service());
     let guard = async {
         if !settings.allow_open_network {
-            computer.guard.watch(&settings.blocked).await;
+            computer.guard.watch(&settings.blocked, settings.check.as_deref()).await;
         }
         std::future::pending::<()>().await;
     };

@@ -1,8 +1,10 @@
 use std::net::SocketAddr;
+use std::process::Stdio;
 use std::time::Duration;
 
 use futures::future::join_all;
 use tokio::net::TcpStream;
+use tokio::process::Command;
 use tokio::sync::watch;
 use tokio::time::{sleep, timeout};
 use tracing::{info, warn};
@@ -10,6 +12,8 @@ use tracing::{info, warn};
 use crate::error::{ComputerError, Result};
 
 const ANSWER_LIMIT: Duration = Duration::from_secs(2);
+const CHECK_LIMIT: Duration = Duration::from_secs(20);
+const CHECK_PATH: &str = "/usr/local/bin:/usr/bin:/bin";
 const PAUSE: Duration = Duration::from_millis(500);
 
 pub struct Guard(watch::Sender<Option<Vec<String>>>);
@@ -19,9 +23,12 @@ impl Guard {
         Self(watch::Sender::new(allowed.then(Vec::new)))
     }
 
-    pub async fn watch(&self, blocked: &[SocketAddr]) {
+    pub async fn watch(&self, blocked: &[SocketAddr], check: Option<&str>) {
         loop {
-            let reachable = reachable(blocked).await;
+            let mut reachable = reachable(blocked).await;
+            if let Some(check) = check {
+                reachable.extend(refusal(check).await);
+            }
             let passed = reachable.is_empty();
 
             if passed {
@@ -58,4 +65,23 @@ async fn reachable(addresses: &[SocketAddr]) -> Vec<String> {
     });
 
     join_all(attempts).await.into_iter().flatten().collect()
+}
+
+async fn refusal(check: &str) -> Option<String> {
+    let running = Command::new("/bin/bash")
+        .args(["-c", check])
+        .env_clear()
+        .env("PATH", CHECK_PATH)
+        .stdin(Stdio::null())
+        .kill_on_drop(true)
+        .output();
+
+    let found = match timeout(CHECK_LIMIT, running).await {
+        Ok(Ok(output)) if output.status.success() => return None,
+        Ok(Ok(output)) => String::from_utf8_lossy(&output.stdout).trim().to_owned(),
+        Ok(Err(error)) => format!("something, because its check couldn't run ({error})"),
+        Err(_) => "something, because its check took too long".to_owned(),
+    };
+
+    Some(if found.is_empty() { "something, because its check failed".to_owned() } else { found })
 }

@@ -28,6 +28,13 @@ impl Runtime {
         }
     }
 
+    pub const fn check(self) -> Option<&'static str> {
+        match self {
+            Self::Nitro => Some(include_str!("nitro_check.sh")),
+            Self::Container | Self::Gvisor | Self::Kata => None,
+        }
+    }
+
     const fn known_classes(self) -> &'static [&'static str] {
         match self {
             Self::Container => &[],
