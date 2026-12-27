@@ -6,8 +6,11 @@ use tanuki::schema::bot::{
     BotToolListItem,
 };
 use tanuki::schema::model::ModelId;
+use tanuki::schema::template::{BotTemplateDetail, BotTemplateListItem, BotTemplateRead};
 use tanuki::services::{Access, Bots, Models};
 
+use crate::services::template::TemplateService;
+use crate::templates::Templates;
 use crate::tools::require_bot;
 
 const DEFAULT_MODEL: &str = "default";
@@ -23,10 +26,22 @@ pub struct BotBuilderTool {
     access: Dep<dyn Access>,
     models: Dep<dyn Models>,
     context: Dep<Context>,
+    templates: Dep<Templates>,
+    from_template: Dep<TemplateService>,
 }
 
-#[tools(grant = BotBuilder, external_write = false)]
+#[tools(opt_in, external_write = false)]
 impl BotBuilderTool {
+    #[tool("List the templates a new bot can start from, by name, with what each bot does.")]
+    async fn list_templates(&self) -> Result<Vec<BotTemplateListItem>> {
+        Ok(self.templates.list())
+    }
+
+    #[tool("Read one template: its profile, soul, skills and the tool permissions it suggests.")]
+    async fn read_template(&self, target: BotTemplateRead) -> Result<BotTemplateDetail> {
+        self.templates.get(&target.template)?.detail()
+    }
+
     #[tool(
         "List the bots the person you're talking to can reach, with each one's handle, display name, \
         description, model, tools, config and avatar."
@@ -100,7 +115,12 @@ impl BotBuilderTool {
             avatar: Some(draft.avatar),
             can_join_teams: true,
         };
-        Ok(self.bots.create(created, owner_id).await?.detail())
+
+        let bot = match draft.template {
+            Some(template) => self.from_template.create(&template, created, owner_id).await?,
+            None => self.bots.create(created, owner_id).await?,
+        };
+        Ok(bot.detail())
     }
 
     #[tool(

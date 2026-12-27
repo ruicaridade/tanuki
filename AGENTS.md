@@ -74,7 +74,7 @@ Judge every change against these five.
 - Declare the allowed tools in `Plugin::permissions`, upstream ones by exact prefixed name. Plugin tools start denied and Core's own start allowed. A suggested default never grants access.
 - Tools default to `external_write = true`. Use `context.operation_id` where a provider accepts a client ID. Mark a tool that changes nothing at all `read_only`, and a purely transactional one `external_write = false`.
 - Mark tools that read or write files on the bot's computer `requires_workspace` and use `context.files()`.
-- Mark a tool that hands out power `confirm`. A tool that can run many others names the real one with `resolves`, so Core checks, shows and records that one. A tool with a `grant` reaches only the built-in bots that `crates/core/src/builtins.rs` gives it.
+- Mark a tool that hands out power `confirm`. A tool that can run many others names the real one with `resolves`, so Core checks, shows and records that one. Mark a tool of Core's own `opt_in` when a bot should have it only once an owner allows it. Every other one starts allowed.
 
 ## Security
 
@@ -107,6 +107,7 @@ Core faces the internet, and bots read text that anyone may have written.
 - Start a new session when changing runtimes. Core starts over when a stored `session_format` changed.
 - The raw transcript in `memory_messages` is never extracted or summarized.
 - Never store rendered avatars; rasterize the parts in `crates/tanuki/avatars` when a PNG is needed.
+- `crates/core/templates` holds the templates for new bots. A bot is a copy, so nothing may depend on the template it came from. Describe services by what they do, never by a plugin's name.
 - Pin upstream skills to a commit and include their license. Keep integration guidance in the plugin's `skills/<name>/`.
 
 ## Verification

@@ -12,7 +12,7 @@ Add `agent_access` to `TANUKI_PLUGINS` to let Claude Code, T3 Code or another MC
      --header "Authorization: Bearer <token>"
    ```
 
-3. Ask the agent to message a bot, as in "ask geppetto which bots I have".
+3. Ask the agent to message a bot, as in "ask scout what changed today".
 
 To chat with your bots as threads in T3 Code or another editor, use [`tanuki-acp`](acp/README.md).
 
@@ -30,7 +30,7 @@ For any other client, add a Streamable HTTP server with that address and `Author
 
 ## Approvals
 
-Some actions wait for a person, such as creating a bot with Geppetto. `read_reply` then returns `awaiting_approval`.
+Some actions wait for a person, such as having Geppetto create a bot. `read_reply` then returns `awaiting_approval`.
 
 - **A token that can answer approvals** also gets the waiting `approvals`, with each tool and its arguments. `decide_approval` answers them, and only for messages you sent and approvals you could decide yourself.
 - **Any other token** gets the `approval_page` where you can decide, if `TANUKI_PUBLIC_URL` is set and the dashboard is enabled.

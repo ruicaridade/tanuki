@@ -265,8 +265,8 @@ mod tests {
         let admin = opened.get::<dyn Identities>().await.unwrap().ensure_user(ADMIN).await.unwrap();
         let bot = bot("scout");
         query(
-            "INSERT INTO bots (id, name, display_name, description, soul, model_id, tools, config, avatar, builtin)
-            VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8, false)",
+            "INSERT INTO bots (id, name, display_name, description, soul, model_id, tools, config, avatar)
+            VALUES ($1, $2, $2, $3, $4, $5, $6, $7, $8)",
         )
         .bind(bot.id)
         .bind(&bot.name)

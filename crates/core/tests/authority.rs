@@ -24,7 +24,7 @@ use tanuki_core::engine::Shutdown;
 use tanuki_core::tools::ConnectionTool;
 use tanuki_core::{Running, Tanuki};
 use tanuki_testing::rehearsal::say;
-use tanuki_testing::{Database, bot, emit, scope, settings, tool_context, wait_for};
+use tanuki_testing::{Database, bot, emit, scope, settings, tool_context};
 use tower::ServiceExt;
 
 const EMAIL_HEADER: &str = "x-email";
@@ -431,21 +431,13 @@ async fn a_caller_without_a_conversation_cannot_confirm() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_owner_sees_and_denies_the_tools_tanuki_brings() {
     let office = Office::open().await;
-    let started = format!("{}:{}", TanukiStarted::NAME, office.running.context.version);
-    wait_for(&office.running, &started).await;
-    let path = "/bots/geppetto/permissions";
-    let listed = tokio::time::timeout(PATIENCE, async {
-        loop {
-            let (status, listed) = office.send(ADMIN, Method::GET, path, Value::Null).await;
-
-            if status == StatusCode::OK {
-                return listed;
-            }
-
-            tokio::time::sleep(Duration::from_millis(100)).await;
-        }
-    });
-    let listed = listed.await.expect("the built-in bot never appeared");
+    let draft = json!({ "name": "geppetto", "description": "Makes bots", "soul": "You make bots." });
+    let (status, body) = office.send(ADMIN, Method::POST, "/bot-templates/geppetto/bots", draft).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let open = json!({ "open_to_everyone": true });
+    let (status, body) = office.send(ADMIN, Method::PUT, "/bots/geppetto/openness", open).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (_, listed) = office.send(ADMIN, Method::GET, "/bots/geppetto/permissions", Value::Null).await;
     let find = |name: &str| listed.as_array().unwrap().iter().find(|tool| tool["name"] == name).unwrap();
     let granting = find("grant_access");
     assert_eq!(
@@ -464,6 +456,11 @@ async fn an_owner_sees_and_denies_the_tools_tanuki_brings() {
     let list = call("list_connections", json!({}), "call-1");
     assert!(office.outcome("geppetto", ADMIN, &list).await.contains(r#""isError":false"#));
     assert!(office.outcome("geppetto", GUEST, &list).await.contains(r#""isError":true"#));
+
+    let (_, clerk) = office.send(ADMIN, Method::GET, "/bots/clerk/permissions", Value::Null).await;
+    let clerk = clerk.as_array().unwrap().iter().find(|tool| tool["name"] == "grant_access").unwrap();
+    assert_eq!(clerk["decision"], "deny");
+    assert!(!office.outcome("clerk", ADMIN, &list).await.contains(r#""isError":false"#));
 
     office.permit_for("geppetto", ADMIN, "list_connections", "deny").await;
     let refused = office.outcome("geppetto", ADMIN, &list).await;

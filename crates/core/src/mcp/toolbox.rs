@@ -19,11 +19,11 @@ use tanuki::tracing::{Instrument, info_span};
 use tanuki::turn::{McpServer, ToolRequirements};
 use uuid::Uuid;
 
-use crate::builtins::grants;
 use crate::mcp::McpToolError;
 use crate::mcp::gateway::{discover, forward};
 use crate::policy::ToolUse;
 use crate::telemetry::{API, METER};
+use crate::tools::permission;
 
 static CALLS: LazyLock<Counter<u64>> = LazyLock::new(|| {
     global::meter(METER)
@@ -98,7 +98,7 @@ impl Toolbox {
 
     pub fn add_core(&mut self, toolsets: Vec<Arc<dyn Toolset>>) -> Result {
         for toolset in toolsets {
-            let declared = toolset.specs().iter().map(|spec| spec.permission()).collect();
+            let declared = toolset.specs().iter().map(permission).collect();
             let permissions = self.permitted(declared, None, None);
             self.add_local(&toolset, &Source { plugin: None, binding: None, permissions }, &HashMap::new())?;
         }
@@ -165,10 +165,6 @@ impl Toolbox {
         source: &Source,
         requirements: &HashMap<String, ToolRequirements>,
     ) -> Result {
-        if toolset.grant().is_some_and(|grant| !grants(&self.context.bot).contains(&grant)) {
-            return Ok(());
-        }
-
         for spec in toolset.specs() {
             let Some(permission) = source.permission(spec.name).filter(|found| found.server.is_none()) else {
                 continue;

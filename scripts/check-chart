@@ -112,6 +112,10 @@ contains 'path: "folder/skills/release-notes/SKILL.md"' "${folder[@]}" "${skill[
 contains "checksum/folder" "${folder[@]}" "${skill[@]}"
 contains "# Release notes" --show-only templates/folder.yaml "${skill[@]}"
 contains "claimName: mine" "${folder[@]}" --set folder.volume.persistentVolumeClaim.claimName=mine
+template=(--set-file "folder.templates.release-writer.BOT\.md=examples/folder/templates/release-writer/BOT.md")
+contains 'path: "folder/templates/release-writer/BOT.md"' "${folder[@]}" "${template[@]}"
+contains "display_name: Release Writer" --show-only templates/folder.yaml "${template[@]}"
+refuses "has no BOT.md" --set 'folder.templates.broken.notes\.md=text'
 refuses "has no SKILL.md" --set 'folder.skills.broken.notes\.md=text'
 refuses "folder.volume replaces" "${skill[@]}" --set folder.volume.persistentVolumeClaim.claimName=mine
 

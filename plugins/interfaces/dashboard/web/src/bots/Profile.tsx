@@ -3,6 +3,8 @@ import { Account } from './Account'
 import { Workers } from './Workers'
 import { accessLevels } from './accessLevels'
 import { AvatarEditor } from './AvatarEditor'
+import { TemplateContents } from './TemplateContents'
+import { templatePath, type Template } from './templates'
 import { profileLayout, railLayout } from './BotSkeleton'
 import { SoulSkeleton } from './EditorSkeleton'
 import { cn } from '@/lib/utils'
@@ -56,6 +58,8 @@ export type ProfileDraft = {
   isolation?: Isolation
   tools?: string[]
   can_join_teams?: boolean
+  builtin_tools?: string[]
+  template?: Template
 }
 type Props = {
   workspace: Workspace
@@ -75,7 +79,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
     : soulLength > soulLimit
       ? 'Shorten the instructions to 20,000 characters or fewer.'
       : undefined
-  const locked = bot && (!editable(bot) || bot.builtin)
+  const locked = bot && !editable(bot)
   const name = draft?.display_name ?? bot?.display_name ?? ''
   const slug =
     bot?.name ??
@@ -105,14 +109,16 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
           'Start the handle with a letter and use lowercase letters, digits or underscores.',
         )
       }
-      const { thinking, isolation, ...fields } = draft ?? {}
-      return request<SavedProfile>(bot ? botPath(bot) : '/bots', bot ? 'PATCH' : 'POST', {
+      const { thinking, isolation, builtin_tools, template, ...fields } = draft ?? {}
+      const collection = template ? templatePath(template.name) + '/bots' : '/bots'
+      return request<SavedProfile>(bot ? botPath(bot) : collection, bot ? 'PATCH' : 'POST', {
         ...fields,
         name: bot ? undefined : slug,
         config:
-          thinking !== undefined || isolation
+          thinking !== undefined || isolation || builtin_tools
             ? {
                 ...bot?.config,
+                ...(builtin_tools && { builtin_tools }),
                 thinking: thinking === undefined ? bot?.config.thinking : thinking,
                 isolation: isolation ?? bot?.config.isolation,
               }
@@ -243,9 +249,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
               </Property>
               {bot && (
                 <Property name="Your access">
-                  <span className="font-medium">
-                    {bot.builtin ? 'Built in' : accessLevels[bot.level]}
-                  </span>
+                  <span className="font-medium">{accessLevels[bot.level]}</span>
                 </Property>
               )}
               <Property name="Model">
@@ -295,17 +299,15 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                 </Property>
               )}
             </PropertyGroup>
-            {!bot?.builtin && (
-              <PropertyGroup title="Teams">
-                <Label className="flex items-center justify-between gap-3">
-                  Can join and lead teams
-                  <Switch
-                    checked={draft?.can_join_teams ?? bot?.can_join_teams ?? true}
-                    onCheckedChange={(checked) => update({ can_join_teams: checked })}
-                  />
-                </Label>
-              </PropertyGroup>
-            )}
+            <PropertyGroup title="Teams">
+              <Label className="flex items-center justify-between gap-3">
+                Can join and lead teams
+                <Switch
+                  checked={draft?.can_join_teams ?? bot?.can_join_teams ?? true}
+                  onCheckedChange={(checked) => update({ can_join_teams: checked })}
+                />
+              </Label>
+            </PropertyGroup>
             {(runtime ||
               !!draft?.isolation ||
               Object.values(isolation).some((value) => value && value !== 'any')) && (
@@ -380,6 +382,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                 ))}
               </PropertyGroup>
             )}
+            {draft?.template && <TemplateContents template={draft.template} />}
             {bot && bot.connections.length > 0 && (
               <PropertyGroup title="Connections">
                 <div className="flex flex-wrap gap-1.5">

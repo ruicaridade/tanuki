@@ -12,7 +12,7 @@ import {
 import { PageActions, PageToolbar } from '@/ui/PageHeader'
 import { Row, RowGroup, RowMeta } from '@/ui/Rows'
 import { SearchInput } from '@/ui/SearchInput'
-import { modelName, type Bot, type Workspace } from '../api'
+import { modelName, type Workspace } from '../api'
 import { href } from '../navigation'
 import { Notice } from '../ui/Notice'
 import { Portrait } from '../ui/Portrait'
@@ -40,10 +40,6 @@ export const BotList = ({ workspace, drafts, filter: { search, role }, onFilter 
         .toLowerCase()
         .includes(term),
   )
-  const groups: [string, Bot[]][] = [
-    ['Your bots', bots.filter((bot) => !bot.builtin)],
-    ['Built in', bots.filter((bot) => bot.builtin)],
-  ]
   return (
     <>
       <PageActions>
@@ -95,33 +91,26 @@ export const BotList = ({ workspace, drafts, filter: { search, role }, onFilter 
             <Den bots={bots} active={hovered} />
           </div>
         )}
-        {groups.map(
-          ([title, members]) =>
-            members.length > 0 && (
-              <RowGroup key={title} title={title} count={members.length}>
-                {members.map((bot) => (
-                  <Row
-                    key={bot.id}
-                    href={href('bots', bot.name)}
-                    onPointerEnter={() => setHovered(bot.id)}
-                    onPointerLeave={() => setHovered(undefined)}
-                  >
-                    <Portrait bot={bot} size={24} />
-                    <span className="max-w-[45%] shrink-0 truncate font-medium">{bot.display_name}</span>
-                    <span className="min-w-0 flex-1 truncate text-muted-foreground">
-                      {bot.description}
-                    </span>
-                    {drafts[bot.id] && <Badge>Unsaved</Badge>}
-                    <Badge variant="secondary" className="max-lg:hidden">
-                      {modelName(workspace, bot)}
-                    </Badge>
-                    <RowMeta className="w-12 text-right max-sm:hidden">
-                      {accessLevels[bot.level]}
-                    </RowMeta>
-                  </Row>
-                ))}
-              </RowGroup>
-            ),
+        {bots.length > 0 && (
+          <RowGroup title="Bots" count={bots.length}>
+            {bots.map((bot) => (
+              <Row
+                key={bot.id}
+                href={href('bots', bot.name)}
+                onPointerEnter={() => setHovered(bot.id)}
+                onPointerLeave={() => setHovered(undefined)}
+              >
+                <Portrait bot={bot} size={24} />
+                <span className="max-w-[45%] shrink-0 truncate font-medium">{bot.display_name}</span>
+                <span className="min-w-0 flex-1 truncate text-muted-foreground">{bot.description}</span>
+                {drafts[bot.id] && <Badge>Unsaved</Badge>}
+                <Badge variant="secondary" className="max-lg:hidden">
+                  {modelName(workspace, bot)}
+                </Badge>
+                <RowMeta className="w-12 text-right max-sm:hidden">{accessLevels[bot.level]}</RowMeta>
+              </Row>
+            ))}
+          </RowGroup>
         )}
         {!bots.length && (
           <Notice>

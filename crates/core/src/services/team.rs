@@ -9,7 +9,7 @@ use tanuki::text;
 use crate::prompts::PROMPTS;
 use crate::queries::team::{self as queries, Team, TeamMember};
 use crate::queries::{bot as bots, control as controls};
-use crate::services::bot::{BotError, require_custom};
+use crate::services::bot::BotError;
 
 const LED_TEAMS: usize = 20;
 const MEMBERS: usize = 50;
@@ -459,7 +459,6 @@ impl TeamService {
     async fn require_leader(&self, name: &str, editor: &TeamEditor) -> Result<Bot> {
         let leader = self.bots.get(name).await?;
         self.require_level(&leader, editor, BotAccessLevel::Edit).await?;
-        require_custom(&leader)?;
 
         controls::create_control(self.events.db(), leader.id).await?;
         controls::get_control_for_update(self.events.db(), leader.id).await?;
@@ -499,7 +498,6 @@ impl TeamService {
         for (name, role) in roles {
             let bot = self.bots.get(name).await?;
             self.require_level(&bot, editor, BotAccessLevel::Use).await?;
-            require_custom(&bot)?;
             added.push((bot, role.to_owned()));
         }
 

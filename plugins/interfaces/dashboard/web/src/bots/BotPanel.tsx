@@ -11,6 +11,7 @@ import { type Workspace, type Bot, Level } from '../api'
 import { go } from '../navigation'
 import { Notice } from '../ui/Notice'
 import { Profile, type ProfileDraft } from './Profile'
+import { TemplatePicker } from './TemplatePicker'
 import { extensionsFor } from '../extensions/registry'
 
 const Access = lazy(() => import('./Access').then((module) => ({ default: module.Access })))
@@ -69,7 +70,11 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
       <>
         <PageCrumb>{crumb}</PageCrumb>
         {action === 'create' ? (
-          profile
+          draft ? (
+            profile
+          ) : (
+            <TemplatePicker workspace={workspace} onPick={onChange} />
+          )
         ) : (
           <Notice>You don’t have access to this bot, or it has been removed.</Notice>
         )}

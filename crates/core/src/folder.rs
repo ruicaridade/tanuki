@@ -8,7 +8,10 @@ use tanuki::schema::mcp::McpDeployment;
 use tanuki::skills::{SKILL_FILE, SkillDirectory, check_path, check_sizes, describe};
 use tokio::fs;
 
+use crate::templates::{TEMPLATE_FILE, Templates};
+
 const SKILLS: &str = "skills";
+const TEMPLATES: &str = "templates";
 const MCP_SERVERS: &str = "mcp.json";
 
 #[derive(Debug, thiserror::Error, Failure)]
@@ -22,6 +25,7 @@ struct FolderError {
 #[derive(Default)]
 pub struct Folder {
     pub skills: Option<SkillDirectory>,
+    pub templates: Templates,
     pub mcp_servers: Vec<McpDeployment>,
 }
 
@@ -33,6 +37,7 @@ impl Folder {
 
         Ok(Self {
             skills: read_skills(root.join(SKILLS)).await?,
+            templates: read_templates(root.join(TEMPLATES)).await?,
             mcp_servers: read_mcp_servers(&root.join(MCP_SERVERS)).await?,
         })
     }
@@ -56,19 +61,59 @@ async fn read_skills(folder: PathBuf) -> Result<Option<SkillDirectory>> {
         return Ok(None);
     }
 
-    for (path, kind) in list(&folder).await? {
+    check_skills(&folder).await?;
+    Ok(Some(SkillDirectory::folder(folder)))
+}
+
+async fn read_templates(folder: PathBuf) -> Result<Templates> {
+    if !fs::try_exists(&folder).await.map_err(|error| unusable(&folder, error))? {
+        return Ok(Templates::default());
+    }
+
+    for template in list_folders(&folder, "each template is a folder with a BOT.md").await? {
+        for (path, kind) in list(&template).await? {
+            let name = path.file_name().unwrap_or_default();
+
+            if is_hidden(&path) || (name == TEMPLATE_FILE && kind != Kind::Folder) {
+                continue;
+            }
+
+            if name != SKILLS || kind != Kind::Folder {
+                return Err(unusable(&path, "a template holds only a BOT.md and a folder with skills"));
+            }
+
+            check_skills(&path).await?;
+        }
+    }
+
+    let files = SkillDirectory::folder(&folder).load().await?.files;
+    Templates::read(&files).map_err(|error| unusable(&folder.join(&error.template), error.reason))
+}
+
+async fn check_skills(folder: &Path) -> Result {
+    for skill in list_folders(folder, "each skill is a folder with a SKILL.md").await? {
+        check_skill(&skill).await?;
+    }
+
+    Ok(())
+}
+
+async fn list_folders(folder: &Path, expected: &str) -> Result<Vec<PathBuf>> {
+    let mut folders = Vec::new();
+
+    for (path, kind) in list(folder).await? {
         if is_hidden(&path) {
             continue;
         }
 
         if kind != Kind::Folder {
-            return Err(unusable(&path, "each skill is a folder with a SKILL.md"));
+            return Err(unusable(&path, expected));
         }
 
-        check_skill(&path).await?;
+        folders.push(path);
     }
 
-    Ok(Some(SkillDirectory::folder(folder)))
+    Ok(folders)
 }
 
 async fn check_skill(skill: &Path) -> Result {

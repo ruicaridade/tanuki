@@ -5,9 +5,10 @@ import { Label } from '@/components/ui/label'
 import { SelectItem } from '@/components/ui/select'
 import { SelectField } from '@/ui/SelectField'
 import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
 import { useQuery, useMutation } from '@tanstack/react-query'
 import { X } from 'lucide-react'
-import { botPath, request, client, type Bot, Level, label } from '../api'
+import { botPath, request, client, keys, type Bot, Level, label } from '../api'
 import { Button } from '@/components/ui/button'
 import { Notice } from '../ui/Notice'
 import { SettingsCard, SettingsRow, SettingsSection } from '../ui/Settings'
@@ -24,11 +25,31 @@ export const Access = ({ bot }: { bot: Bot }) => {
         : request(url, 'PUT', Object.fromEntries(input)),
     onSuccess: () => client.invalidateQueries(),
   })
+  const openness = useMutation({
+    mutationFn: (open: boolean) =>
+      request(botPath(bot) + '/openness', 'PUT', { open_to_everyone: open }),
+    onSuccess: () => client.invalidateQueries({ queryKey: keys.workspace }),
+  })
   return (
     <SettingsSection
       title="Manage access"
       description="Editors change settings. Owners also manage access and can delete the bot."
     >
+      <SettingsCard>
+        <SettingsRow
+          className="min-h-12 py-2"
+          title="Everyone can use this bot"
+          description="Anyone who can sign in, without being listed below."
+        >
+          <Switch
+            aria-label="Everyone can use this bot"
+            checked={bot.open_to_everyone}
+            disabled={openness.isPending}
+            onCheckedChange={(open) => openness.mutate(open)}
+          />
+        </SettingsRow>
+      </SettingsCard>
+      {openness.error && <Notice error={openness.error} />}
       <form
         className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4"
         onSubmit={(e) => {

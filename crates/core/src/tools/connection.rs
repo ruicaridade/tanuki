@@ -14,7 +14,7 @@ pub struct ConnectionTool {
     connections: Dep<dyn Connections>,
 }
 
-#[tools(grant = BotBuilder, external_write = false)]
+#[tools(opt_in, external_write = false)]
 impl ConnectionTool {
     #[tool(
         "List the services a bot can be connected to, with the settings each connection and each connected \

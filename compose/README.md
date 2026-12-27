@@ -61,10 +61,11 @@ Everything else goes to `docker compose` with the right files, such as `tanuki p
 | `secrets.env` | The same, for secrets |
 | `workers/<name>.env` | One [worker](#workers) for each file, with secrets in `workers/<name>.secrets.env` |
 | `skills/<name>/`, `mcp.json` | [Skills for every bot and third-party MCP servers](../examples/folder/README.md#skills-and-mcp-servers) |
+| `templates/<name>/` | [Templates for new bots](../examples/folder/README.md#bot-templates) |
 | `plugins/<name>/` | [Plugins and model providers](../examples/folder/README.md#plugins-and-model-providers) that you wrote in Rust |
 | `compose.yaml` | Optional. Merged over the shipped [Compose files](.), for anything else |
 
-Run `tanuki apply` after a change. It first checks the settings, skills and servers, and restarts nothing when something is wrong with them. Put a value with a `$` in single quotes. These settings matter most:
+Run `tanuki apply` after a change. It first checks the settings, skills, templates and servers, and restarts nothing when something is wrong with them. Put a value with a `$` in single quotes. These settings matter most:
 
 | Setting | Meaning |
 | --- | --- |

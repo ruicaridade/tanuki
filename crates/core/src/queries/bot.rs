@@ -37,16 +37,15 @@ pub async fn count_created_bots(db: &Db, user_id: Uuid) -> Result<i64> {
     Ok(query.fetch_one(db).await?)
 }
 
-pub async fn create_bot(db: &Db, definition: &BotDefinition, created_by: Option<Uuid>) -> Result<Bot> {
+pub async fn create_bot(db: &Db, definition: &BotDefinition, created_by: Uuid) -> Result<Bot> {
     let query = query_as!(
         Bot,
         r#"INSERT INTO bots
-            (id, name, display_name, description, soul, model_id, tools, config, avatar, builtin, created_by,
-            can_join_teams)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+            (id, name, display_name, description, soul, model_id, tools, config, avatar, created_by, can_join_teams)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
         RETURNING id, name, display_name, description, soul, model_id,
             tools AS "tools: _", config AS "config: _", avatar AS "avatar: _",
-            builtin, can_join_teams, created_at, updated_at"#,
+            open_to_everyone, can_join_teams, created_at, updated_at"#,
         Uuid::now_v7(),
         definition.name,
         definition.display_name,
@@ -56,7 +55,6 @@ pub async fn create_bot(db: &Db, definition: &BotDefinition, created_by: Option<
         Json(&definition.tools) as _,
         Json(&definition.config) as _,
         Json(&definition.avatar) as _,
-        created_by.is_none(),
         created_by,
         definition.can_join_teams
     );
@@ -72,7 +70,7 @@ pub async fn update_bot(db: &Db, bot_id: Uuid, definition: &BotDefinition) -> Re
         WHERE id = $1
         RETURNING id, name, display_name, description, soul, model_id,
             tools AS "tools: _", config AS "config: _", avatar AS "avatar: _",
-            builtin, can_join_teams, created_at, updated_at"#,
+            open_to_everyone, can_join_teams, created_at, updated_at"#,
         bot_id,
         definition.name,
         definition.display_name,
@@ -83,6 +81,20 @@ pub async fn update_bot(db: &Db, bot_id: Uuid, definition: &BotDefinition) -> Re
         Json(&definition.config) as _,
         Json(&definition.avatar) as _,
         definition.can_join_teams
+    );
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn update_openness(db: &Db, bot_id: Uuid, open_to_everyone: bool) -> Result<Bot> {
+    let query = query_as!(
+        Bot,
+        r#"UPDATE bots SET open_to_everyone = $2, updated_at = now()
+        WHERE id = $1
+        RETURNING id, name, display_name, description, soul, model_id,
+            tools AS "tools: _", config AS "config: _", avatar AS "avatar: _",
+            open_to_everyone, can_join_teams, created_at, updated_at"#,
+        bot_id,
+        open_to_everyone
     );
     Ok(query.fetch_one(db).await?)
 }

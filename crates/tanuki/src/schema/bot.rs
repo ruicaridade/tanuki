@@ -6,6 +6,7 @@ use crate::protocol::{IsolationPolicy, ThinkingLevel};
 use crate::schema::avatar::BotAvatar;
 use crate::schema::model::ModelId;
 use crate::schema::schema;
+use crate::schema::template::BotTemplateName;
 use crate::text;
 
 text!(pub BotSessionId(1..=100) matching r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$");
@@ -36,6 +37,8 @@ const BUILTIN_TOOLS: &str = "Leave empty unless the bot needs them. \
     web_fetch: read web pages";
 const THINKING: &str = "How long the bot thinks before it answers: one of its model's thinking levels. \
     A higher one suits research, analysis and planning, but is slower. Leave out for the model's default";
+const TEMPLATE: &str = "The template this bot started from, from list_templates. The bot gets its skills and the \
+    permissions it suggests; everything else comes from the other fields";
 const CAN_JOIN_TEAMS: &str = "Whether people can put the bot on teams, where other bots hand it work";
 
 #[schema]
@@ -103,6 +106,9 @@ pub struct BotBuilderCreate {
     #[serde(default)]
     pub config: BotConfig,
     pub avatar: BotAvatar,
+    #[serde(default)]
+    #[schemars(description = TEMPLATE)]
+    pub template: Option<BotTemplateName>,
 }
 
 #[schema]
@@ -198,7 +204,7 @@ pub struct BotDetail {
     pub tools: Vec<String>,
     pub config: BotConfig,
     pub avatar: BotAvatar,
-    pub builtin: bool,
+    pub open_to_everyone: bool,
     pub can_join_teams: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
@@ -213,6 +219,7 @@ pub struct BotListItem {
     pub tools: Vec<String>,
     pub config: BotConfig,
     pub avatar: BotAvatar,
+    pub open_to_everyone: bool,
     pub can_join_teams: bool,
 }
 

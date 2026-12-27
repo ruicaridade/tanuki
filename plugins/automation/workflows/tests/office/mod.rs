@@ -14,11 +14,13 @@ use tanuki::queries::subscription as subscriptions;
 use tanuki::schema::JsonObject;
 use tanuki::schema::conversation::Conversation;
 use tanuki::schema::workflow::WorkflowStepRun;
-use tanuki::services::{Bots, Identities};
+use tanuki::services::Identities;
 use tanuki::settings::Settings;
 use tanuki::tool::{Participants, ToolOutput, Toolset};
 use tanuki_schedules::Schedules;
-use tanuki_testing::{Database, Running, Shutdown, Tanuki, scope, settings, tool_context, wait_for};
+use tanuki_testing::{
+    Database, Running, Shutdown, Tanuki, create_bot, scope, settings, tool_context, wait_for,
+};
 use tanuki_workflows::Workflows;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
@@ -28,7 +30,7 @@ use sentry::Change;
 use services::Posted;
 
 pub const ADMIN: &str = "admin@example.org";
-pub const WORKFLOWS: &str = "/plugins/workflows/bots/geppetto";
+pub const WORKFLOWS: &str = "/plugins/workflows/bots/clerk";
 
 const PATIENCE: Duration = Duration::from_secs(20);
 const PAUSE: Duration = Duration::from_millis(50);
@@ -69,7 +71,7 @@ impl Office {
         let (address, tanuki) = serve(running.router.clone()).await;
 
         let office = Self {
-            bot: await_builtin(&running).await,
+            bot: create_bot(&running, "clerk", ADMIN).await,
             admin: find_admin(&running).await,
             running,
             posted,
@@ -113,13 +115,12 @@ impl Office {
             self.send(Method::POST, "/connections", connection).await.expect(StatusCode::CREATED);
 
             let assignment = json!({ "connection": "main", "settings": assigned });
-            let path = format!("/bots/geppetto/connections/{plugin}");
+            let path = format!("/bots/clerk/connections/{plugin}");
             self.send(Method::PUT, &path, assignment).await.expect(StatusCode::OK);
         }
 
         for tool in ["github_add_issue_comment", "comment_on_linear_issue", "create_google_doc"] {
-            let (path, allow) =
-                (format!("/bots/geppetto/permissions/{tool}"), json!({ "decision": "allow" }));
+            let (path, allow) = (format!("/bots/clerk/permissions/{tool}"), json!({ "decision": "allow" }));
             self.send(Method::PUT, &path, allow).await.expect(StatusCode::NO_CONTENT);
         }
     }
@@ -150,7 +151,7 @@ impl Office {
     }
 
     pub async fn run_now(&self, workflow_id: Uuid) -> Uuid {
-        let path = format!("/plugins/schedules/bots/geppetto/{workflow_id}/runs");
+        let path = format!("/plugins/schedules/bots/clerk/{workflow_id}/runs");
         let run = self.send(Method::POST, &path, Value::Null).await.expect(StatusCode::ACCEPTED);
         run["event_id"].as_str().unwrap().parse().unwrap()
     }
@@ -245,19 +246,6 @@ async fn serve(router: Router) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());
     (address, tokio::spawn(async move { tanuki::axum::serve(listener, router).await.unwrap() }))
-}
-
-async fn await_builtin(running: &Running) -> Bot {
-    let started = format!("{}:{}", TanukiStarted::NAME, running.context.version);
-    wait_for(running, &started).await;
-
-    loop {
-        if let Ok(bot) = scope(running).get::<dyn Bots>().await.unwrap().get("geppetto").await {
-            return bot;
-        }
-
-        tokio::time::sleep(PAUSE).await;
-    }
 }
 
 async fn find_admin(running: &Running) -> User {

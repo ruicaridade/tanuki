@@ -45,7 +45,7 @@ Set `TANUKI_OIDC_BROWSER_CLIENT_ID` alongside the existing issuer and audience. 
 
 ## Access and activity
 
-- People with use access can view a bot, chat and inspect its visible history. Editors can change profiles and workflows. Owners can also share or delete a bot. Built-in profiles are read-only.
+- People with use access can view a bot, chat and inspect its visible history. Editors can change profiles and workflows. Owners can also share or delete a bot. A switch on the Access tab lets everyone who can sign in use the bot.
 - Activity shows events and turn telemetry. Expand a turn for its trigger, duration, usage and trace IDs. Public prompts are visible to people who can use the bot. Editors also see saved automation instructions and private turn metadata. Private messages, conversation identifiers and bot replies are excluded from the Activity API.
 - The memory plugin adds a searchable transcript of public messages and your own API chats. It enforces visibility on every request, including searches and individual threads.
 - Bots lists every bot you can use with its settings. Connections and plugin tabs appear on the relevant bots.

@@ -22,7 +22,7 @@ spec:
       {{- if or .Values.signIn.enabled $inline (fromJsonArray $runtimes) }}
       annotations:
         {{- if $inline }}
-        checksum/folder: {{ list (include "tanuki.folder.data" .) .Values.folder.skills | toJson | sha256sum }}
+        checksum/folder: {{ list (include "tanuki.folder.data" .) .Values.folder.skills .Values.folder.templates | toJson | sha256sum }}
         {{- end }}
         {{- if fromJsonArray $runtimes }}
         checksum/workers: {{ sha256sum $runtimes }}

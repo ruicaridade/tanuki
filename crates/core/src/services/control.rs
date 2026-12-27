@@ -1,10 +1,10 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
 use tanuki::schema::control::{ApprovalDetail, ApprovalUpdate, ControlUpdate, TaskLimits, WaitingApproval};
 use tanuki::schema::permission::{
-    Decision, PermissionDetail, PermissionUpdate, PermissionsPatch, PluginGrant,
+    Decision, PermissionDetail, PermissionUpdate, PermissionsPatch, PluginGrant, ToolName,
 };
 use tanuki::schema::validate;
 use tanuki::services::{Access, Approvals, Bots};
@@ -122,6 +122,7 @@ impl ControlService {
         let connected: HashMap<_, _> =
             assigned.iter().map(|found| (found.plugin.as_str(), found.version())).collect();
         let policy = self.read(bot).await?;
+        let suggested = queries::find_suggested_tools(&self.db, bot.id).await?;
 
         let detail = |plugin: Option<&str>, permission: ToolPermission| {
             let binding = plugin.and_then(|plugin| connected.get(plugin));
@@ -132,7 +133,10 @@ impl ControlService {
                 decision: policy.decide(plugin, &permission, binding),
                 bot_constraints: grant.map(|grant| grant.constraints.clone()).unwrap_or_default(),
                 plugin: owner.to_owned(),
-                permission,
+                permission: ToolPermission {
+                    default: suggested.get(&permission.name).copied().unwrap_or(permission.default),
+                    ..permission
+                },
             }
         };
 
@@ -144,6 +148,21 @@ impl ControlService {
         });
         let offered = reachable.map(|(plugin, permission)| detail(Some(&plugin), permission));
         Ok(core.into_iter().map(|permission| detail(None, permission)).chain(offered).collect())
+    }
+
+    pub async fn suggest(&self, bot: &Bot, user: &User, tools: &BTreeMap<ToolName, Decision>) -> Result {
+        queries::create_control(&self.db, bot.id).await?;
+        queries::update_suggested_tools(&self.db, bot.id, tools).await?;
+
+        let offered = self.permissions(bot).await?.into_iter().map(|offer| offer.permission.name);
+        let decisions: BTreeMap<_, _> =
+            offered.filter_map(|name| Some((name.clone(), *tools.get(&name)?))).collect();
+
+        if decisions.is_empty() {
+            return Ok(());
+        }
+
+        self.decide_permissions(bot, user, &PermissionsPatch { decisions }).await
     }
 
     pub async fn change_permission(

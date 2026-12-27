@@ -18,6 +18,7 @@ pub mod subscription_matcher;
 pub mod task;
 pub mod team;
 pub mod team_thread;
+pub mod template;
 mod turn_history;
 mod turn_input;
 mod turn_runner;

@@ -7,6 +7,7 @@ use serde_json::json;
 use sqlx::{AssertSqlSafe, Connection, PgConnection};
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
+use tanuki::services::{Bots, Identities};
 use tanuki::settings::Settings;
 use tanuki::tool::Participants;
 
@@ -69,6 +70,18 @@ pub fn scope(running: &Running) -> Scope {
     Scope::open(running.context.container.clone(), None)
 }
 
+pub async fn create_bot(running: &Running, name: &str, owner: &str) -> Bot {
+    let scope = scope(running);
+    let owner = scope.get::<dyn Identities>().await.unwrap().ensure_user(owner).await.unwrap();
+    let draft =
+        json!({ "name": name, "description": "A bot made for a test", "soul": "You are a test bot." });
+    let draft = serde_json::from_value(draft).unwrap();
+
+    let bot = scope.get::<dyn Bots>().await.unwrap().create(draft, owner.id).await.unwrap();
+    scope.db().commit().await.unwrap();
+    bot
+}
+
 pub async fn emit(running: &Running, event: impl Emit) -> Uuid {
     let scope = scope(running);
     let envelope = scope.events().emit(event).await.unwrap();
@@ -110,7 +123,7 @@ pub fn bot(name: &str) -> Bot {
         tools: Vec::new().into(),
         config: serde_json::from_value(json!({})).unwrap(),
         avatar: tanuki::avatars::default_for(name).into(),
-        builtin: false,
+        open_to_everyone: false,
         can_join_teams: true,
         created_at: utc_now(),
         updated_at: utc_now(),

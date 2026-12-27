@@ -8,7 +8,7 @@ use crate::syntax::{is_named, parameters, wrapped};
 #[derive(Default)]
 pub struct Arguments {
     plugin: Option<LitStr>,
-    grant: Option<Ident>,
+    opt_in: bool,
     external_write: Option<bool>,
     read_only: bool,
 }
@@ -25,21 +25,20 @@ impl Parse for Arguments {
         while !input.is_empty() {
             let key: Ident = input.parse()?;
 
-            if key == "read_only" {
-                found.read_only = true;
+            if key == "read_only" || key == "opt_in" {
+                found.read_only |= key == "read_only";
+                found.opt_in |= key == "opt_in";
                 input.parse::<Option<Token![,]>>()?;
                 continue;
             }
 
             input.parse::<Token![=]>()?;
 
-            if key == "grant" {
-                found.grant = Some(input.parse()?);
-            } else if key == "external_write" {
-                found.external_write = Some(input.parse::<LitBool>()?.value);
-            } else {
-                return Err(syn::Error::new(key.span(), "expected grant, external_write or read_only"));
+            if key != "external_write" {
+                return Err(syn::Error::new(key.span(), "expected opt_in, external_write or read_only"));
             }
+
+            found.external_write = Some(input.parse::<LitBool>()?.value);
 
             input.parse::<Option<Token![,]>>()?;
         }
@@ -132,8 +131,7 @@ impl Parse for Declaration {
 pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStream> {
     let toolset = item.self_ty.clone();
     let plugin = arguments.plugin.map_or_else(|| quote!(::tanuki::tool::CORE), |name| quote!(#name));
-    let grant =
-        arguments.grant.map_or_else(|| quote!(None), |grant| quote!(Some(::tanuki::tool::ToolGrant::#grant)));
+    let opt_in = arguments.opt_in;
     let mut specs = Vec::new();
     let mut calls = Vec::new();
     let mut checks = Vec::new();
@@ -188,6 +186,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
                 external_write: #external_write,
                 read_only: #read_only,
                 confirm: #confirm,
+                opt_in: #opt_in,
                 requires_workspace: #requires_workspace,
                 input_schema: ::tanuki::schema::json_schema::<#offered>(),
                 output_schema: <#output as ::tanuki::tool::IntoOutput>::schema,
@@ -262,10 +261,6 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
         impl ::tanuki::tool::Toolset for #toolset {
             fn plugin(&self) -> &'static str {
                 #plugin
-            }
-
-            fn grant(&self) -> Option<::tanuki::tool::ToolGrant> {
-                #grant
             }
 
             fn specs(&self) -> &'static [::tanuki::tool::ToolSpec] {

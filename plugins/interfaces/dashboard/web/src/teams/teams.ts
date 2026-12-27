@@ -18,7 +18,7 @@ export const teamsQuery = queryOptions({
   queryFn: () => request<Team[]>('/teams'),
 })
 export const teamPath = (team: Team) => '/teams/' + encodeURIComponent(team.name)
-export const joinable = (bot: Bot) => bot.can_join_teams && !bot.builtin
+export const joinable = (bot: Bot) => bot.can_join_teams
 export const draftOf = (team?: Team): TeamDraft => ({
   name: team?.name ?? '',
   purpose: team?.purpose ?? '',

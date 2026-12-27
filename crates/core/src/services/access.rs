@@ -5,8 +5,7 @@ use tanuki::prelude::*;
 use tanuki::schema::access::BotGrantListItem;
 use tanuki::services::{Access, Identities};
 
-use crate::builtins;
-use crate::queries::{access as queries, user as users};
+use crate::queries::{access as queries, bot as bots, user as users};
 use crate::services::bot::BotError;
 
 #[derive(Debug, thiserror::Error, Failure)]
@@ -22,6 +21,10 @@ pub enum AccessError {
     )]
     #[failure(status = CONFLICT, name = "BotGrantLastOwnerError")]
     LastOwner { bot: String, email: String },
+}
+
+fn open_level(bot: &Bot) -> Option<BotAccessLevel> {
+    bot.open_to_everyone.then_some(BotAccessLevel::Use)
 }
 
 fn ask(owners: &[String]) -> String {
@@ -88,7 +91,7 @@ impl Access for AccessService {
 
         Ok(bots
             .iter()
-            .filter_map(|bot| Some((bot.id, granted.get(&bot.id).copied().max(builtins::open_level(bot))?)))
+            .filter_map(|bot| Some((bot.id, granted.get(&bot.id).copied().max(open_level(bot))?)))
             .collect())
     }
 
@@ -149,6 +152,17 @@ impl Access for AccessService {
             .await?;
         Ok(())
     }
+
+    async fn open(&self, bot: &Bot, to_everyone: bool, changed_by: Option<Uuid>) -> Result<Bot> {
+        let updated = bots::update_openness(&self.db, bot.id, to_everyone).await?;
+
+        if updated.open_to_everyone != bot.open_to_everyone {
+            let changed = BotAccessChanged { bot_id: bot.id, open_to_everyone: to_everyone, changed_by };
+            self.events.emit(changed).await?;
+        }
+
+        Ok(updated)
+    }
 }
 
 impl AccessService {
@@ -165,7 +179,7 @@ impl AccessService {
         }
 
         let granted = queries::find_bot_level(&self.db, bot.id, user.id).await?;
-        Ok(granted.max(builtins::open_level(bot)))
+        Ok(granted.max(open_level(bot)))
     }
 
     async fn require_other_owner(&self, bot: &Bot, email: &str) -> Result {

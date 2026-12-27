@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use sqlx::types::Json;
@@ -8,7 +10,7 @@ use tanuki::event::Event;
 use tanuki::events::BotTurnRequested;
 use tanuki::models::BotControl;
 use tanuki::schema::control::{ControlUpdate, TaskLimits};
-use tanuki::schema::permission::ToolName;
+use tanuki::schema::permission::{Decision, ToolName};
 use uuid::Uuid;
 
 use crate::models::Approval;
@@ -81,6 +83,29 @@ pub async fn update_control(db: &Db, bot_id: Uuid, policy: &ControlUpdate) -> Re
 pub async fn update_task_limits(db: &Db, bot_id: Uuid, limits: &TaskLimits) -> Result {
     let query =
         query!("UPDATE bot_controls SET task_limits = $2 WHERE bot_id = $1", bot_id, Json(limits) as _);
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn find_suggested_tools(db: &Db, bot_id: Uuid) -> Result<BTreeMap<ToolName, Decision>> {
+    let query = query_scalar!(
+        r#"SELECT suggested_tools AS "suggested_tools: Json<BTreeMap<ToolName, Decision>>"
+        FROM bot_controls WHERE bot_id = $1"#,
+        bot_id
+    );
+    Ok(query.fetch_optional(db).await?.map(|found| found.0).unwrap_or_default())
+}
+
+pub async fn update_suggested_tools(
+    db: &Db,
+    bot_id: Uuid,
+    suggested: &BTreeMap<ToolName, Decision>,
+) -> Result {
+    let query = query!(
+        "UPDATE bot_controls SET suggested_tools = $2 WHERE bot_id = $1",
+        bot_id,
+        Json(suggested) as _
+    );
     query.execute(db).await?;
     Ok(())
 }

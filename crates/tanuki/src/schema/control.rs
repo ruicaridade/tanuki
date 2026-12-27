@@ -61,9 +61,14 @@ impl ControlUpdate {
         self.tool_grants.iter().find(|grant| &*grant.plugin == plugin && &*grant.tool == tool)
     }
 
-    pub fn decision(
+    pub fn decision(&self, plugin: &str, tool: &str, binding: Option<&BotConnectionVersion>) -> Decision {
+        self.decision_or(Decision::Deny, plugin, tool, binding)
+    }
+
+    fn decision_or(
         &self,
-        plugin: Option<&str>,
+        undecided: Decision,
+        plugin: &str,
         tool: &str,
         binding: Option<&BotConnectionVersion>,
     ) -> Decision {
@@ -71,10 +76,9 @@ impl ControlUpdate {
             return Decision::Deny;
         }
 
-        let granted = match self.grant(plugin.unwrap_or(CORE), tool) {
+        let granted = match self.grant(plugin, tool) {
             Some(grant) if grant.binding.as_ref() == binding => grant.decision,
-            _ if plugin.is_none() => Decision::Allow,
-            _ => Decision::Deny,
+            _ => undecided,
         };
 
         match granted {
@@ -96,12 +100,14 @@ impl ControlUpdate {
         binding: Option<&BotConnectionVersion>,
     ) -> Decision {
         let tool = &permission.name;
-        let own = self.decision(plugin, tool, binding);
+        let undecided = if plugin.is_none() { permission.default } else { Decision::Deny };
+        let plugin = plugin.unwrap_or(CORE);
+        let own = self.decision_or(undecided, plugin, tool, binding);
         let Some(group) = &permission.group else {
             return own;
         };
 
-        if self.denied_tools.contains(tool) || self.grant(plugin.unwrap_or(CORE), tool).is_some() {
+        if self.denied_tools.contains(tool) || self.grant(plugin, tool).is_some() {
             return own;
         }
 

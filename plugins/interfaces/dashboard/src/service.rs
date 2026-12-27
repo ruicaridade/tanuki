@@ -87,7 +87,6 @@ impl DashboardService {
                 bot: bot.list_item(),
                 id: bot.id,
                 level: *levels.get(&bot.id)?,
-                builtin: bot.builtin,
                 portrait: portrait(&bot.avatar),
                 connections: connections.remove(&bot.id).unwrap_or_default(),
             })

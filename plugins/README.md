@@ -439,7 +439,7 @@ To put files in place before the model starts, set `PluginTurn::prepare` to a fu
 
 Plugin tools start **denied**. A plugin can request access and suggest a default. Only a bot owner can grant access in **Permissions**. The tab reads the same catalog as Core and shows connected integrations. Replacing a connection, changing its credentials or updating the assignment invalidates its grants. Review and grant the tools again after a change.
 
-Tanuki's own tools, such as the ones `geppetto` builds bots with, are listed under `tanuki` and start **allowed**. An owner can deny them or require approval in the same way. No plugin can be named `tanuki`.
+Tanuki's own tools are listed under `tanuki` and start **allowed**, except those that make and share bots, teams and connections. Bots made from the [Geppetto template](../crates/core/README.md#bot-templates) have these. An owner can change each of them in the same way. No plugin can be named `tanuki`.
 
 ### Marking a tool that only reads
 

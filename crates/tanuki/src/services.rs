@@ -61,12 +61,12 @@ pub trait Access: Send + Sync {
     async fn grant_owner(&self, bot: &Bot, user_id: Uuid) -> Result;
 
     async fn revoke(&self, bot: &Bot, email: &str, revoked_by: Option<Uuid>) -> Result;
+
+    async fn open(&self, bot: &Bot, to_everyone: bool, changed_by: Option<Uuid>) -> Result<Bot>;
 }
 
 #[async_trait]
 pub trait Bots: Send + Sync {
-    async fn sync_builtins(&self) -> Result;
-
     async fn list(&self) -> Result<Vec<Bot>>;
 
     async fn get(&self, name: &str) -> Result<Bot>;

@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT suggested_tools AS \"suggested_tools: Json<BTreeMap<ToolName, Decision>>\"\n        FROM bot_controls WHERE bot_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "suggested_tools: Json<BTreeMap<ToolName, Decision>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "bot_controls",
+            "name": "suggested_tools"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "10e273060b5eb80ae67b0c6b54cdbc845ec879242e4aaca779741866fff9d582"
+}

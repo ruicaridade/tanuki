@@ -1,5 +1,5 @@
 mod app;
-pub mod builtins;
+
 mod edge;
 pub mod engine;
 mod folder;
@@ -15,6 +15,7 @@ mod server;
 pub mod services;
 mod skill_files;
 mod telemetry;
+mod templates;
 pub mod tools;
 mod turns;
 

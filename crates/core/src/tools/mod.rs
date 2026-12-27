@@ -19,9 +19,8 @@ use tanuki::schema::access::BotAccessLevel;
 use tanuki::schema::permission::{Decision, ToolPermission};
 use tanuki::scope::Scope;
 use tanuki::services::{Access, Bots};
-use tanuki::tool::{ToolContext, Toolset};
+use tanuki::tool::{ToolContext, ToolSpec, Toolset};
 
-use crate::builtins::grants;
 use crate::services::team::TeamService;
 
 pub use bot_builder::BotBuilderTool;
@@ -63,16 +62,14 @@ pub async fn core(scope: &Scope, bot: &Bot) -> Result<Vec<Arc<dyn Toolset>>> {
 }
 
 pub async fn permissions(scope: &Scope, bot: &Bot) -> Result<Vec<ToolPermission>> {
-    let given = grants(bot);
     let mut toolsets = core(scope, bot).await?;
     toolsets.push(scope.get::<MessageTool>().await?.into_inner());
 
-    let offered = toolsets.iter().filter(|tools| tools.grant().is_none_or(|grant| given.contains(&grant)));
+    Ok(toolsets.iter().flat_map(|tools| tools.specs()).map(permission).collect())
+}
 
-    Ok(offered
-        .flat_map(|tools| tools.specs())
-        .map(|spec| spec.permission().default(Decision::Allow))
-        .collect())
+pub fn permission(spec: &ToolSpec) -> ToolPermission {
+    spec.permission().default(if spec.opt_in { Decision::Deny } else { Decision::Allow })
 }
 
 async fn require_bot(

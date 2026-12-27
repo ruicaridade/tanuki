@@ -12,6 +12,7 @@ pub mod model;
 pub mod permission;
 pub mod skill;
 pub mod subscription;
+pub mod template;
 pub mod text;
 pub mod turn;
 pub mod workflow;

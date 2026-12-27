@@ -96,6 +96,13 @@ pub struct BotAccessRevoked {
     pub revoked_by: Option<Uuid>,
 }
 
+#[event("bot.access.changed", is(BotEvent), trigger_fields(open_to_everyone), activity)]
+pub struct BotAccessChanged {
+    pub bot_id: Uuid,
+    pub open_to_everyone: bool,
+    pub changed_by: Option<Uuid>,
+}
+
 #[event("bot.subscription.created", is(BotEvent), trigger_fields(event_type), activity)]
 pub struct BotSubscriptionCreated {
     pub bot_id: Uuid,

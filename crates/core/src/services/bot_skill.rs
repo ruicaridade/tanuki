@@ -8,7 +8,7 @@ use tanuki::skills::{FILE_LIMIT, SKILL_FILE, SkillLibrary, check_path, check_siz
 
 use crate::models::{Skill, SkillContent};
 use crate::queries::{bot as bots, connection as connections, skill as queries};
-use crate::services::bot::{BotError, require_custom};
+use crate::services::bot::BotError;
 use crate::skill_files::read_archive;
 
 #[derive(Debug, thiserror::Error, Failure)]
@@ -97,7 +97,7 @@ impl BotSkillService {
         user_id: Option<Uuid>,
         expected: Option<SkillFileVersion>,
     ) -> Result<Skill> {
-        self.require_editable(bot, name)?;
+        self.require_free_name(name)?;
         check_path(path)?;
         let description = if path == SKILL_FILE { Some(describe(name, content)?) } else { None };
         self.lock(bot).await?;
@@ -185,7 +185,6 @@ impl BotSkillService {
             return Err(BotSkillError::ManifestDelete { name: name.to_owned() }.into());
         }
 
-        require_custom(bot)?;
         self.lock(bot).await?;
         let skill = self.get(bot, name).await?;
         skill.file(path).ok_or_else(|| missing_file(name, path))?;
@@ -203,8 +202,18 @@ impl BotSkillService {
         archive: Bytes,
         user_id: Option<Uuid>,
     ) -> Result<Skill> {
-        self.require_editable(bot, name)?;
-        let files = read_archive(archive).await?;
+        self.require_free_name(name)?;
+        self.replace_files(bot, name, read_archive(archive).await?, user_id).await
+    }
+
+    pub async fn replace_files(
+        &self,
+        bot: &Bot,
+        name: &str,
+        files: BTreeMap<String, Vec<u8>>,
+        user_id: Option<Uuid>,
+    ) -> Result<Skill> {
+        self.require_free_name(name)?;
         let manifest =
             files.get(SKILL_FILE).ok_or_else(|| BotSkillError::ManifestRequired { name: name.to_owned() })?;
         let description = describe(name, manifest)?;
@@ -228,7 +237,6 @@ impl BotSkillService {
     }
 
     pub async fn delete(&self, bot: &Bot, name: &str, user_id: Option<Uuid>) -> Result {
-        require_custom(bot)?;
         self.lock(bot).await?;
         let skill = self.get(bot, name).await?;
         queries::delete_skill(&self.db, skill.id).await?;
@@ -250,9 +258,7 @@ impl BotSkillService {
         Ok((!files.is_empty()).then(|| SkillLibrary::new(files)))
     }
 
-    fn require_editable(&self, bot: &Bot, name: &str) -> Result {
-        require_custom(bot)?;
-
+    fn require_free_name(&self, name: &str) -> Result {
         if self.context.skills.names.contains(name) {
             return Err(BotSkillError::NameTaken { name: name.to_owned() }.into());
         }

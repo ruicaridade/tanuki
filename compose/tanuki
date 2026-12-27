@@ -156,6 +156,9 @@ take_folder() {
   if [ -e "$folder/skills" ]; then
     cp -RL "$folder/skills" "$copy/" || fail "I can't read all of $folder/skills. Nothing was restarted."
   fi
+  if [ -e "$folder/templates" ]; then
+    cp -RL "$folder/templates" "$copy/" || fail "I can't read all of $folder/templates. Nothing was restarted."
+  fi
   if [ -e "$folder/mcp.json" ]; then
     cp -L "$folder/mcp.json" "$copy/" || fail "I can't read $folder/mcp.json. Nothing was restarted."
   fi

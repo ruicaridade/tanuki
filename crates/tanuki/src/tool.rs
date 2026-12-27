@@ -21,11 +21,6 @@ pub use tanuki_macros::tools;
 
 pub const CORE: &str = "tanuki";
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ToolGrant {
-    BotBuilder,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ToolScope {
     Always,
@@ -55,6 +50,7 @@ pub struct ToolSpec {
     pub external_write: bool,
     pub read_only: bool,
     pub confirm: bool,
+    pub opt_in: bool,
     pub requires_workspace: bool,
     pub input_schema: Value,
     pub output_schema: fn() -> Value,
@@ -112,8 +108,6 @@ impl ResolvedCall {
 #[async_trait]
 pub trait Toolset: Send + Sync {
     fn plugin(&self) -> &'static str;
-
-    fn grant(&self) -> Option<ToolGrant>;
 
     fn specs(&self) -> &'static [ToolSpec];
 

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, display_name, description, soul, model_id,\n                tools AS \"tools: _\", config AS \"config: _\", avatar AS \"avatar: _\",\n                builtin, can_join_teams, created_at, updated_at\n        FROM bots WHERE name = $1",
+  "query": "SELECT id, name, display_name, description, soul, model_id,\n                tools AS \"tools: _\", config AS \"config: _\", avatar AS \"avatar: _\",\n                open_to_everyone, can_join_teams, created_at, updated_at\n        FROM bots WHERE id = $1",
   "describe": {
     "columns": [
       {
@@ -104,12 +104,12 @@
       },
       {
         "ordinal": 9,
-        "name": "builtin",
+        "name": "open_to_everyone",
         "type_info": "Bool",
         "origin": {
           "Table": {
             "table": "bots",
-            "name": "builtin"
+            "name": "open_to_everyone"
           }
         }
       },
@@ -149,7 +149,7 @@
     ],
     "parameters": {
       "Left": [
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -168,5 +168,5 @@
       false
     ]
   },
-  "hash": "7657d40b43ad5676ffdd406192a3a7824af85f1cfe193d8775b3588427d05a55"
+  "hash": "a002050970eb88edad1c75ab8d23027b98e56cc0751497f1aea17a622a513f7d"
 }
