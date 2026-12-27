@@ -56,6 +56,7 @@ A computer has to get this from an adapter:
 | --- | --- |
 | `TANUKI_COMPUTER_TOKEN`, `_CERTIFICATE`, `_KEY` | From the start request, unchanged. Don't log or keep them |
 | `TANUKI_COMPUTER_BLOCKED` | `address:port` pairs that must not answer, separated by commas |
+| `TANUKI_COMPUTER_CHECK` | A Bash script for what an address and port can't tell. It has to succeed too, and prints what is still open when it fails |
 | `TANUKI_COMPUTER_HOST_ADDRESSES`, `_HOST_PORTS` | Addresses of the machine and ports to try on each of them |
 | `TANUKI_COMPUTER_DISK_BYTES` | The size of the disk, which the computer enforces where the storage doesn't |
 | `TANUKI_COMPUTER_BROWSER_IDLE_SECONDS` | From the start request, when it asks for a browser |

@@ -14,7 +14,7 @@ use tanuki_adapter::{Adapter, AdapterError, Connection, Result, async_trait};
 use tokio::net::{TcpStream, lookup_host};
 use tokio::time::{Instant, sleep};
 
-use crate::isolation::Choice;
+use crate::isolation::{Choice, Runtime};
 use crate::manifests::{self, CODE, PURPOSE_LABEL, Planned};
 use crate::settings::Settings;
 
@@ -64,8 +64,9 @@ impl Cluster {
         Ok(self.settings.isolation.available(&classes))
     }
 
-    async fn blocked(&self) -> Result<String> {
-        let mut blocked: Vec<_> = [Some(METADATA_SERVICE), api_address()].into_iter().flatten().collect();
+    async fn blocked(&self, runtime: Runtime) -> Result<String> {
+        let metadata = runtime.check().is_none().then_some(METADATA_SERVICE);
+        let mut blocked: Vec<_> = [metadata, api_address()].into_iter().flatten().collect();
 
         for name in &self.settings.blocked_addresses {
             let unknown = |error| AdapterError::Failed(format!("{name} can't be blocked: {error}"));
@@ -110,7 +111,7 @@ impl Adapter for Cluster {
             name,
             machine: &machine,
             choice,
-            blocked: &self.blocked().await?,
+            blocked: &self.blocked(choice.runtime).await?,
         };
         let creation = PostParams::default();
 

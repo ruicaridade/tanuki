@@ -11,6 +11,7 @@ pub const PURPOSE_LABEL: &str = "tanuki.computer";
 pub const CODE: &str = "code";
 const NETWORK_LABEL: &str = "tanuki.computer.network";
 const NODE_PORTS: &str = "22,443,6443,10250";
+const NODE_PORTS_BESIDE_CHECK: &str = "22,443,6443";
 const USER: u32 = 1000;
 const CODE_DEADLINE_SECONDS: u32 = 1800;
 const LEAVING_SECONDS: u32 = 5;
@@ -35,6 +36,9 @@ pub fn pod(planned: &Planned<'_>) -> Result<Pod> {
     let pull_secrets: Vec<Value> =
         settings.image_pull_secrets.iter().map(|secret| json!({ "name": secret })).collect();
 
+    let check = choice.runtime.check();
+    let ports = if check.is_some() { NODE_PORTS_BESIDE_CHECK } else { NODE_PORTS };
+
     let mut environment = vec![
         json!({ "name": "HOME", "value": COMPUTER_HOME }),
         json!({ "name": "TANUKI_COMPUTER_BLOCKED", "value": blocked }),
@@ -42,7 +46,7 @@ pub fn pod(planned: &Planned<'_>) -> Result<Pod> {
             "name": "TANUKI_COMPUTER_HOST_ADDRESSES",
             "valueFrom": { "fieldRef": { "fieldPath": "status.hostIPs" } },
         }),
-        json!({ "name": "TANUKI_COMPUTER_HOST_PORTS", "value": NODE_PORTS }),
+        json!({ "name": "TANUKI_COMPUTER_HOST_PORTS", "value": ports }),
         json!({ "name": "TANUKI_COMPUTER_HIDDEN", "value": "KUBERNETES_" }),
         json!({
             "name": "TANUKI_COMPUTER_ALLOW_OPEN_NETWORK",
@@ -50,6 +54,10 @@ pub fn pod(planned: &Planned<'_>) -> Result<Pod> {
         }),
         json!({ "name": "TANUKI_COMPUTER_DISK_BYTES", "value": settings.disk_bytes().to_string() }),
     ];
+    environment.extend(check.map(|check| {
+        let check = format!("hosts=$(TANUKI_COMPUTER_HOST_ADDRESSES)\n{}", check.replace('$', "$$"));
+        json!({ "name": "TANUKI_COMPUTER_CHECK", "value": check })
+    }));
     environment.extend(machine.browser.map(|browser| {
         json!({
             "name": "TANUKI_COMPUTER_BROWSER_IDLE_SECONDS",
