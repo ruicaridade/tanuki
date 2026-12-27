@@ -102,7 +102,7 @@ export const Members = ({ workspace, team, draft, disabled, onChange }: Props) =
             : team.hidden_members + ' more members that you don’t have access to.'}
         </p>
       )}
-      {!locked && choices.length > 0 && (
+      {!locked && (
         <SelectField
           key={added}
           aria-label="Add a bot"
@@ -110,6 +110,11 @@ export const Members = ({ workspace, team, draft, disabled, onChange }: Props) =
           disabled={disabled}
           onValueChange={add}
         >
+          {!choices.length && (
+            <SelectItem value="none" disabled>
+              No bots to add
+            </SelectItem>
+          )}
           {choices.map((bot) => (
             <SelectItem key={bot.id} value={bot.name}>
               {bot.display_name}
