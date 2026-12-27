@@ -28,14 +28,13 @@ export const Fleet = () => {
       {fleet.problem && <Warning>Bots can&apos;t use computers: {fleet.problem}</Warning>}
       {fleet.weak && (
         <Warning>
-          This installation has no sandbox or virtual machines, so computers are hardened containers that
-          share the host&apos;s kernel. Add one of them to separate bots from the host.
+          Weak isolation: computers are plain containers that share the host&apos;s kernel.
         </Warning>
       )}
       {fleet.refused.length > 0 && (
         <SettingsSection
           title="Can’t use a computer here"
-          description="These bots require stronger isolation than this installation offers. Add a runtime, or lower the requirement in the bot’s profile."
+          description="They need stronger isolation than this server has. Lower it in their profile."
         >
           <SettingsCard className="overflow-hidden">
             {fleet.refused.map((bot) => (
@@ -82,7 +81,7 @@ export const Fleet = () => {
           ))}
         </SettingsCard>
       ) : (
-        <Notice>No bot has used its computer yet. One starts with a bot&apos;s first command.</Notice>
+        <Notice>No bot has used its computer yet.</Notice>
       )}
     </div>
   )

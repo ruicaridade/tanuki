@@ -61,6 +61,7 @@ type Props = {
   draft?: ProfileDraft
   onChange: (draft?: ProfileDraft) => void
 }
+
 export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
   const [deleting, setDeleting] = useState(false)
   const [discardCount, setDiscardCount] = useState(0)
@@ -234,7 +235,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                     maxLength={32}
                     placeholder="morning_scout"
                     value={slug}
-                    className="h-7"
+                    className={propertyControl}
                     onChange={(event) => update({ name: event.target.value })}
                   />
                 )}
@@ -289,19 +290,15 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                     onCheckedChange={(checked) => update({ can_join_teams: checked })}
                   />
                 </Label>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  Bots on a team can get work from its leader. Anyone who can use this bot can add it to
-                  a team they manage. Take it off its teams before you turn this off.
-                </p>
               </PropertyGroup>
             )}
             {(runtime ||
               !!draft?.isolation ||
               Object.values(isolation).some((value) => value && value !== 'any')) && (
               <PropertyGroup title="Execution">
-                <Property name="Computer">
+                <Property name="Isolation">
                   <SelectField
-                    aria-label="Computer"
+                    aria-label="Isolation"
                     className={propertyControl}
                     disabled={disabled}
                     value={isolation.computer ?? 'any'}
@@ -309,9 +306,15 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                       update({ isolation: { ...isolation, computer: value as Isolation['computer'] } })
                     }
                   >
-                    <SelectItem value="any">Strongest there is</SelectItem>
-                    <SelectItem value="sandbox">Sandbox or virtual machine</SelectItem>
-                    <SelectItem value="vm">Virtual machine only</SelectItem>
+                    <SelectItem value="any" hint="The strongest this server has">
+                      Best available
+                    </SelectItem>
+                    <SelectItem value="sandbox" hint="Never a plain container">
+                      Sandbox or stronger
+                    </SelectItem>
+                    <SelectItem value="vm" hint="Never a container or sandbox">
+                      Virtual machine only
+                    </SelectItem>
                   </SelectField>
                 </Property>
                 <Property name="Time limit">
@@ -320,7 +323,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                     aria-label="Time limit in seconds"
                     min={1}
                     placeholder="Default, in seconds"
-                    className="h-7"
+                    className={propertyControl}
                     value={isolation.timeout_seconds ?? ''}
                     onChange={(event) =>
                       update({
@@ -341,10 +344,6 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                     }
                   />
                 </Label>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  What the bot&apos;s computer must offer. A bot whose needs can&apos;t be met is refused
-                  and never runs in something weaker. Deployment limits always apply.
-                </p>
               </PropertyGroup>
             )}
             {workspace.tools.length > 0 && (
@@ -395,9 +394,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
               {deleting && (
                 <Suspense fallback={null}>
                   <Dialog title={'Delete ' + bot.display_name + '?'} onClose={() => setDeleting(false)}>
-                    <p className="text-muted-foreground">
-                      This permanently removes the bot and its saved settings. You can’t undo this.
-                    </p>
+                    <p className="text-muted-foreground">You can’t undo this.</p>
                     <div className="mt-6 flex justify-end gap-2">
                       <Button type="button" variant="outline" onClick={() => setDeleting(false)}>
                         Cancel

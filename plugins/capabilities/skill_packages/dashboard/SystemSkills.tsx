@@ -33,28 +33,22 @@ export const SystemSkills = () => {
       </PageActions>
       {query.error && <Notice error={query.error} retry={() => void query.refetch()} />}
       {builtins.length > 0 && (
-        <SettingsSection
-          title="System skills"
-          description="Select a skill to see when a bot uses it. Bots load the full instructions as needed."
-        >
+        <SettingsSection title="System skills" description="Built into Tanuki.">
           <SkillGroups groups={builtins} />
         </SettingsSection>
       )}
       {plugins.length > 0 && (
-        <SettingsSection
-          title="Plugin skills"
-          description="Each plugin provides skills to all bots or only to bots with a connection to that service."
-        >
+        <SettingsSection title="Plugin skills" description="Provided by plugins.">
           <SkillGroups groups={plugins} />
         </SettingsSection>
       )}
       <SettingsSection
         title="Installed skills"
-        description="Enabled skills apply to all bots on their next turn. Tanuki looks for updates every hour and installs one only when you choose to. An update keeps your choices and leaves new skills off."
+        description="Shared by all bots. Updates install only when you choose."
       >
         {!library.packages.length && (
           <EmptyState icon={<PackagePlus aria-hidden />} title="No packages installed">
-            Import a Claude Code or Codex plugin from GitHub, then choose which skills to enable.
+            Import a Claude Code or Codex plugin from GitHub.
           </EmptyState>
         )}
         {library.packages.map((source) => (

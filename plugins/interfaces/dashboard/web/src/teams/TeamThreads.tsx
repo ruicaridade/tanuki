@@ -15,8 +15,7 @@ export const TeamThreads = ({ team }: { team: Team }) => {
       <div>
         <h2 className="text-base">Threads</h2>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          What the members did for each conversation. You see the work from your own chats and from
-          public channels.
+          From your own chats and public channels.
         </p>
       </div>
       {threads.isPending && <ListSkeleton label="threads" count={2} />}

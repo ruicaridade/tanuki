@@ -4,18 +4,16 @@ export const groups = [
   {
     origin: WorkflowOrigin.User,
     title: 'User-created',
-    description: 'Workflows you and your team create in the dashboard or through the API.',
+    description: 'Made by you and your team.',
   },
   {
     origin: WorkflowOrigin.Bot,
     title: 'Bot-created',
-    description:
-      'Automations your bots set up through their tools, including schedules and event subscriptions.',
+    description: 'Set up by your bots.',
   },
   {
     origin: WorkflowOrigin.System,
     title: 'System',
-    description:
-      'Plugins add these read-only rules automatically. Each one tells a bot when to respond.',
+    description: 'Built into plugins. Read-only.',
   },
 ]

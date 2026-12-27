@@ -129,9 +129,7 @@ const Settings = ({
       </Tabs>
       {removing && (
         <Dialog title="Delete connection?" onClose={() => setRemoving(false)}>
-          <p className="mb-5 text-sm">
-            This permanently removes {name} from Tanuki. You will need new credentials to reconnect it.
-          </p>
+          <p className="mb-5 text-sm">This permanently removes {name} from Tanuki.</p>
           {remove.error && <Notice error={remove.error} />}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setRemoving(false)}>

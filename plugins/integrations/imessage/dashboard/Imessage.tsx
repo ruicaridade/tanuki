@@ -21,8 +21,7 @@ export const Imessage = () => {
       {query.error && <Notice error={query.error} retry={refetch} />}
       {!bots.length && (
         <p className="rounded-xl border border-dashed px-4 py-5 leading-relaxed text-muted-foreground">
-          No bots in iMessage yet. An admin adds an iMessage connection with a Photon project key and
-          assigns it to a bot.
+          No bots in iMessage yet. An admin can add an iMessage connection.
         </p>
       )}
       {bots.length > 0 && (

@@ -38,8 +38,7 @@ export const AppsPanel = ({ bot }: { bot: Bot }) => {
       <div>
         <h3 className="text-base">Apps</h3>
         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-          {bot.display_name} can use the apps you add here, under the accounts connected in Composio.
-          Every other app stays off.
+          {bot.display_name} can use only the apps you add here.
         </p>
       </div>
       {error && <Notice error={error} />}
@@ -47,8 +46,7 @@ export const AppsPanel = ({ bot }: { bot: Bot }) => {
       {switchedOff.data && switchedOff.data.length > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
           <p className="min-w-0 flex-1 basis-60 text-sm">
-            {bot.display_name} can’t search or run Composio tools yet. Turning them on doesn’t open an
-            app by itself.
+            {bot.display_name} can’t use Composio tools yet.
           </p>
           <Button
             size="sm"

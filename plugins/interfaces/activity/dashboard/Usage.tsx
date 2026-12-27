@@ -24,7 +24,7 @@ export const Usage = ({ workspace, query, days }: Props) => {
   }
   const { total, bots } = report.data
   if (!total.turns) {
-    return <Notice>No completed turns in this period. Try a longer time period or another bot.</Notice>
+    return <Notice>No completed turns in this period.</Notice>
   }
   const directory = new Map(workspace.bots.map((bot) => [bot.id, bot]))
   const metrics = [
@@ -157,8 +157,7 @@ export const Usage = ({ workspace, query, days }: Props) => {
           })}
         </div>
         <p className="mt-4 max-w-prose text-xs leading-relaxed text-muted-foreground">
-          Estimates use recorded model costs in USD for visible, completed turns started in this period.{' '}
-          Only retained activity is included.
+          Estimated, in USD.
           {total.priced < total.turns && ' Turns without a price are excluded from costs and averages.'}
           {total.metered < total.turns &&
             ' Token counts are missing for ' +

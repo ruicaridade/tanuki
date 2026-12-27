@@ -37,7 +37,7 @@ export const ConnectionEditor = ({ steps, connection, update, close }: Props) =>
     source.kind === 'trigger'
       ? 'Set filters on the trigger to choose when this workflow starts.'
       : target.kind === 'output' && target.delivery === 'origin'
-        ? 'The first agent replies automatically. Choose a different delivery to use a condition.'
+        ? 'The first agent always replies. Change the delivery to use a condition.'
         : null
   const fallback = steps.find(
     (step) =>
@@ -226,7 +226,7 @@ const RuleForm = ({ condition, fixed, fallback, textOnly, apply, remove, close }
               {mode === 'always'
                 ? 'Pass every result from this step.'
                 : mode === 'otherwise'
-                  ? 'Pass the result when no other condition on this step matches. Unconditional paths still run.'
+                  ? 'Runs when no other condition on this step matches.'
                   : 'Every matching path receives the result.' +
                     (kind === 'text' ? ' Text comparisons are case-sensitive.' : '')}
             </p>

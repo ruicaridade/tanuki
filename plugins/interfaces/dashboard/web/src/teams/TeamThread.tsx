@@ -197,7 +197,7 @@ export const TeamThread = ({ workspace, team, id, back, narrowOnly }: Props) => 
               </div>
             </div>
             <p className="px-2 text-xs text-muted-foreground">
-              Once you write here, the bots do only what everyone in the thread has access to.
+              If you write here, the bots only do what everyone in the thread may do.
             </p>
           </div>
         </form>

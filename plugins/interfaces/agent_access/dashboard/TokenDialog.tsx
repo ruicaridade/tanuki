@@ -16,7 +16,7 @@ const Secret = ({ secret, close }: { secret: AgentTokenSecret; close: () => void
   <Dialog title="Copy your token" onClose={close}>
     <div className="grid grid-cols-1 gap-5 text-sm">
       <p className="leading-relaxed text-muted-foreground">
-        Tanuki shows this token once. It works until {expiry(secret)} or until you revoke it.
+        Shown only once. Works until {expiry(secret)} or until you revoke it.
       </p>
       <CopyField label="Token" value={secret.token} />
       <CopyField label="Address" value={endpoint} />
@@ -82,8 +82,7 @@ export const TokenDialog = ({ close }: { close: () => void }) => {
           <span className="grid gap-1">
             <span className="font-medium">Can answer approvals</span>
             <span className="leading-relaxed text-muted-foreground">
-              Approve or refuse a bot’s actions from this app. If the app runs tools without asking you,
-              its agent can approve them on its own.
+              The agent may then approve a bot’s actions without asking you.
             </span>
           </span>
         </label>

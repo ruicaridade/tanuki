@@ -145,9 +145,7 @@ const SelectConnection = (props: LinkProps) => {
       </div>
       {create || !options.length ? (
         <>
-          <p className="text-sm text-muted-foreground">
-            Create a workspace connection first. Then choose what this bot can access.
-          </p>
+          <p className="text-sm text-muted-foreground">Create a workspace connection first.</p>
           <ConnectionForm
             workspace={workspace}
             provider={provider}

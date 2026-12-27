@@ -502,7 +502,7 @@ The model sees the schema of `input`. Core first checks the general tool, then c
 
 Core checks the registered plugin and tool, bot grant, current connection version, participant role, argument limits and any resource scope before dispatch. A managed turn can wait for approval. Core repeats the checks and compares the final arguments with the approved request before execution. [Direct MCP clients](../crates/core/README.md#direct-mcp-clients) need an additional explicit client grant. Direct clients and automatic workflow deliveries cannot use tools that someone has to approve or confirm.
 
-Owners can require exact string values or a prefix on any top-level text argument under **Bot limits**. All limits must match. The API exposes the catalog at `GET /bots/{name}/permissions`. For example, send this body to `PUT /bots/{name}/permissions/example_list_issues` to allow the tool for one repository.
+Owners can require exact string values or a prefix on any top-level text argument under **Limits**. All limits must match. The API exposes the catalog at `GET /bots/{name}/permissions`, and `PATCH` there takes `{"decisions": {"<tool>": "allow"}}` to decide many tools at once without touching their limits. For example, send this body to `PUT /bots/{name}/permissions/example_list_issues` to allow the tool for one repository.
 
 ```json
 {"decision":"allow","constraints":[{"argument":"repo","values":["frontend"]}]}

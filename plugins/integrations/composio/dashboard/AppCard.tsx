@@ -110,7 +110,7 @@ export const AppCard = ({ bot, app: { rules, accounts, problem }, mayConnect }: 
       />
       <Rule
         title="Everything else"
-        description="Tools that change something. A tool that Composio doesn’t mark always asks, unless you allow it by name."
+        description="Tools that change something. Unmarked tools always ask."
         value={writes}
         disabled={update.isPending}
         change={(decision) => set('write', decision)}

@@ -129,8 +129,7 @@ export const Health = ({ workspace, workflows }: { workspace: Workspace; workflo
         </div>
       </PageToolbar>
       <p className="max-w-prose leading-relaxed text-muted-foreground">
-        Your workflows and schedules with activity during this period. A completed run can still produce
-        the wrong result.
+        A completed run can still produce the wrong result.
       </p>
       {query.error ? (
         <Notice error={query.error} retry={() => void query.refetch()} />

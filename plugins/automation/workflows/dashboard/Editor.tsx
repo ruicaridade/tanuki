@@ -429,16 +429,11 @@ export const Editor = ({ workspace, workflow }: Props) => {
                   onChange={(event) => setGoals({ ...goals, [maintainer]: event.target.value })}
                 />
                 <span className="block text-xs text-muted-foreground">
-                  Update the goal when you change the intended behaviour. The bot checks the saved
-                  workflow and can repair future failures within its permissions. Checks use the bot’s
-                  budget.
+                  The bot checks runs against this goal and repairs failures, using its own budget.
                 </span>
               </label>
             ) : (
-              <p className="py-2 text-muted-foreground">
-                The watchdog reports failures privately. Only you and other editors can change the
-                workflow.
-              </p>
+              <p className="py-2 text-muted-foreground">Failures are reported to you privately.</p>
             )}
           </div>
         </details>

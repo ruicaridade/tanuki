@@ -38,8 +38,8 @@ export const DriveTarget = ({ draft, update, bot }: TriggerProps) => {
       <p>
         {field === 'folder_id' && 'Only files directly in this folder are watched. '}
         {draft.trigger.startsWith('google_drive.file.')
-          ? 'By default, Tanuki checks every minute. The first check skips existing files.'
-          : 'This trigger requires Google Workspace push on the connection.'}
+          ? 'Checks every minute. Existing files are skipped.'
+          : 'Needs Google Workspace push on the connection.'}
       </p>
     </>
   )

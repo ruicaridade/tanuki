@@ -86,7 +86,7 @@ export const ConnectionForm = ({
             onChange={(event) => setName(event.target.value)}
           />
           <span className="text-xs font-normal text-muted-foreground">
-            Start with a lowercase letter. Use lowercase letters, numbers and hyphens.
+            Lowercase letters, numbers and hyphens.
           </span>
         </Label>
       )}
@@ -124,7 +124,7 @@ export const ConnectionForm = ({
         )}
         <p className="flex gap-2 text-xs text-muted-foreground leading-relaxed">
           <LockKeyhole className="mt-0.5 size-3.5 shrink-0" />
-          Credentials are encrypted. Saved values are never displayed.
+          Encrypted, and never shown again.
         </p>
       </section>
       {Object.keys(schema.properties ?? {}).length > 0 && (

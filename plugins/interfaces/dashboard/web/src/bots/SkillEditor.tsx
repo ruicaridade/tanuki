@@ -258,7 +258,7 @@ const Editor = ({
       </fieldset>
       {save.error instanceof ApiError && save.error.status === 409 && !target.name ? (
         <p role="alert" className="text-destructive">
-          That skill already exists. Choose a different name or edit the existing skill.
+          That name is taken.
         </p>
       ) : (
         save.error && <Notice error={save.error} />

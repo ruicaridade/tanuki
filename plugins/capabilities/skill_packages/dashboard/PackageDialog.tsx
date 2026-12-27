@@ -64,17 +64,15 @@ export const PackageDialog = ({ existing, remove, close }: Props) => {
       >
         {remove && existing ? (
           <p>
-            Remove <strong className="wrap-anywhere">{existing.name ?? existing.repository}</strong> and
-            its saved access from this deployment? All bots will lose its enabled skills on their next
-            turn.
+            Remove <strong className="wrap-anywhere">{existing.name ?? existing.repository}</strong>? All
+            bots lose its skills on their next turn.
           </p>
         ) : (
           <>
             {!existing ? (
               <>
                 <p className="leading-relaxed text-muted-foreground">
-                  Choose a trusted Claude Code or Codex plugin. Tanuki imports skill files only. All
-                  skills start disabled.
+                  Only skill files are imported, and all start off.
                 </p>
                 <label className="grid gap-2 font-medium">
                   GitHub repository
@@ -90,17 +88,14 @@ export const PackageDialog = ({ existing, remove, close }: Props) => {
                   Plugin folder (optional)
                   <Input name="directory" placeholder="plugins/my-plugin" autoComplete="off" />
                   <span className="font-normal text-muted-foreground">
-                    Leave blank to find a single plugin automatically.
+                    Blank finds it automatically.
                   </span>
                 </label>
                 <label className="flex items-start gap-3">
                   <Checkbox name="releases" className="mt-0.5" />
                   <span className="grid gap-1">
                     <span className="font-medium">Only follow GitHub Releases</span>
-                    <span className="text-muted-foreground">
-                      Leave off to follow plugin versions on the default branch, or each commit if no
-                      version is declared.
-                    </span>
+                    <span className="text-muted-foreground">Otherwise follows the default branch.</span>
                   </span>
                 </label>
               </>
@@ -117,8 +112,8 @@ export const PackageDialog = ({ existing, remove, close }: Props) => {
                 maxLength={512}
               />
               <span className="font-normal leading-relaxed text-muted-foreground">
-                Use a fine-grained token with read-only Contents access to this repository. Tanuki stores
-                it encrypted for hourly checks.{existing && ' Saving installs the newest version.'}
+                Fine-grained, with read-only Contents access. Stored encrypted.
+                {existing && ' Saving installs the newest version.'}
               </span>
             </label>
           </>

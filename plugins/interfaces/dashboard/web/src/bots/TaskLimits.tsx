@@ -97,8 +97,7 @@ const Form = ({
         <span className="grid gap-1">
           Let copies change things
           <span className="font-normal leading-relaxed text-muted-foreground">
-            Off, copies only use tools that look things up. On, they can use every plugin tool allowed
-            below. Teammates always use their own permissions.
+            Otherwise they only look things up.
           </span>
         </span>
       </Label>
@@ -110,8 +109,7 @@ const Form = ({
         <span className="grid gap-1">
           Check every task
           <span className="font-normal leading-relaxed text-muted-foreground">
-            Off, the bot can skip the check of a task when it gives a reason. On, a teammate or a fresh
-            copy checks every result. Each check counts as a task.
+            Each check counts as a task.
           </span>
         </span>
       </Label>
@@ -134,17 +132,10 @@ export const TaskLimits = ({ bot }: { bot: Bot }) => {
     <section className="grid gap-4">
       <div>
         <h3 className="text-base">Delegated work</h3>
-        <div className="mt-1 grid gap-2 leading-relaxed text-muted-foreground">
-          <p>
-            These limits apply to each request {bot.display_name} hands out, whether to copies of itself
-            or to teams it leads. Teammates’ questions and checks count too. Each teammate’s own spending
-            limits still apply.
-          </p>
-          <p>
-            When the budget runs out, running tasks finish and no new ones start. Models without a known
-            price count as $0.
-          </p>
-        </div>
+        <p className="mt-1 text-sm text-muted-foreground">
+          For work {bot.display_name} hands to copies or its team. Models without a known price count as
+          $0.
+        </p>
       </div>
       {(limits.error || update.error) && <Notice error={limits.error ?? update.error} />}
       {limits.isPending && <ListSkeleton label="task limits" />}

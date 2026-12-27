@@ -14,5 +14,4 @@ export const Property = ({ name, children }: { name: string; children: ReactNode
   </div>
 )
 
-export const propertyControl =
-  '-ml-2 h-7 w-auto max-w-full rounded-full border-transparent bg-transparent px-2 font-medium hover:border-transparent hover:bg-accent disabled:bg-transparent disabled:text-foreground'
+export const propertyControl = '-ml-2 h-7 data-[size=default]:h-7 w-[calc(100%+0.5rem)] px-2'
