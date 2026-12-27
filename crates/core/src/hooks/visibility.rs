@@ -2,6 +2,8 @@ use tanuki::hooks::Owner;
 use tanuki::prelude::*;
 use tanuki::services::Visibility;
 
+use crate::services::status::StatusService;
+
 pub struct VisibilityHooks;
 
 impl Owner for VisibilityHooks {
@@ -17,7 +19,9 @@ impl VisibilityHooks {
         &self,
         narrowed: On<dyn VisibilityNarrowed>,
         visibility: Dep<dyn Visibility>,
+        statuses: Dep<StatusService>,
     ) -> Result {
-        visibility.narrow(&narrowed).await
+        visibility.narrow(&narrowed).await?;
+        statuses.forget_public(&narrowed.conversation_prefix()).await
     }
 }

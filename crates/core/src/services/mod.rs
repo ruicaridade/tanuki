@@ -12,6 +12,7 @@ pub mod message;
 mod message_file;
 mod model;
 mod notice;
+pub mod status;
 pub mod subscription;
 pub mod subscription_matcher;
 pub mod task;

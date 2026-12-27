@@ -36,7 +36,6 @@ export type TeamThread = {
   entries: Entry[]
 }
 
-export const joinedThreadsKey = ['team-threads', 'joined']
 export const summariesPerPage = 20
 export const entriesPerPage = 50
 export const untitled = 'Work you don’t have access to'
@@ -71,13 +70,13 @@ const reasons: Record<string, string> = {
   bot_missing: 'it no longer exists',
   too_many_waiting: 'you have too many requests waiting',
 }
-const isCopy = (entry: Entry) => !!entry.from && entry.from.bot === entry.to?.bot
+const isOwnTask = (entry: Entry) => !!entry.from && entry.from.bot === entry.to?.bot
 const nameOf = (entry: Entry) => {
   if (!entry.from) {
     return entry.person ?? 'Someone'
   }
-  return entry.kind === 'reply' && isCopy(entry)
-    ? 'A copy of ' + entry.from.display_name
+  return entry.kind === 'reply' && isOwnTask(entry)
+    ? entry.from.display_name + ' (task)'
     : entry.from.display_name
 }
 const problemOf = ({ status, reason, to }: Entry) => {

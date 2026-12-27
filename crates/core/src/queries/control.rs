@@ -149,6 +149,29 @@ pub async fn list_pending_approvals(db: &Db, bot_id: Uuid, now: DateTime<Utc>) -
     Ok(query.fetch_all(db).await?)
 }
 
+pub async fn list_decidable_approvals(
+    db: &Db,
+    user_id: Uuid,
+    owned_bot_ids: &[Uuid],
+    usable_bot_ids: &[Uuid],
+    now: DateTime<Utc>,
+    limit: i64,
+) -> Result<Vec<Approval>> {
+    let query = query_as!(
+        Approval,
+        "SELECT * FROM tool_approvals
+        WHERE approved IS NULL AND expires_at > $4
+            AND (bot_id = ANY($2) OR bot_id = ANY($3) AND $1 = ANY(confirmers))
+        ORDER BY expires_at, id LIMIT $5",
+        user_id,
+        owned_bot_ids,
+        usable_bot_ids,
+        now,
+        limit
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
 pub async fn list_waiting_approvals(
     db: &Db,
     origin_event_id: Uuid,

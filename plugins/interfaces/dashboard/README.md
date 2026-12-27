@@ -1,6 +1,6 @@
 # Dashboard
 
-Add `dashboard` to `TANUKI_PLUGINS` and open `/plugins/dashboard/` on your Tanuki server. The dashboard runs in the API process. Bots and Connections come with the shell. Enable `chat`, `activity` and `workflows` separately. Each also works without the dashboard.
+Add `dashboard` to `TANUKI_PLUGINS` and open `/plugins/dashboard/` on your Tanuki server. The dashboard runs in the API process. Home, Bots and Connections come with the shell. Home lists every approval you can decide and the latest [status](../../../crates/core/README.md#statuses) of each bot. Links in approval notices open it. Enable `chat`, `activity` and `workflows` separately. Each also works without the dashboard.
 
 ## Extend the dashboard
 
@@ -23,9 +23,9 @@ export default {
 } satisfies DashboardExtension
 ```
 
-Export a React component named `Reports` from `Reports.tsx`. It receives the workspace and the optional `item` and `action` segments of `#/reports/<item>/<action>`. Use a unique page key. The shell supplies navigation, quick search, the title bar and layout, so don't repeat the title on the page. Set `section: 'manage'` to list a settings page under **Manage** in the sidebar, and `preload` to fetch the page's code. The shell calls `preload` with the route of the page someone opens and, once that page has loaded, without one for the rest. Add `prefetch` to request the opened page's data while its code still loads. `lazyPage` from `@/extensions/lazyPage` returns a `component` and its `preload`.
+Export a React component named `Reports` from `Reports.tsx`. It receives the workspace and the optional `item` and `action` segments of `#/reports/<item>/<action>`. Use a unique page key. The shell supplies navigation, quick search, the title bar and layout, so don't repeat the title on the page. Set `section: 'manage'` to list a settings page under **Settings** in the sidebar, `badge` to a component shown next to the page's name there, `conversations` on the page where people talk to bots and teams, and `preload` to fetch the page's code. The shell calls `preload` with the route of the page someone opens and, once that page has loaded, without one for the rest. Add `prefetch` to request the opened page's data while its code still loads. `lazyPage` from `@/extensions/lazyPage` returns a `component` and its `preload`.
 
-Pages choose a `layout`. The default centres the content, `full` starts right under the title bar for lists, and `split` and `canvas` leave the whole panel to the page. Fill the title bar with `PageCrumb` for the open item and `PageActions` for buttons. `PageToolbar` adds a row below it for tabs, search and filters. [Activity](../activity/dashboard/Activity.tsx) uses all of them except the crumb.
+Pages choose a `layout`. The default centres the content, `full` starts right under the title bar for lists, and `split` and `canvas` leave the whole panel to the page. A page with `conversations` isn't listed itself. It returns the path for a bot and for a team, and the sidebar and quick search open those. Fill the title bar with `PageCrumb` for the open item and `PageActions` for buttons. `PageToolbar` adds a row below it for tabs, search and filters. [Activity](../activity/dashboard/Activity.tsx) uses all of them except the crumb.
 
 A plugin that connects bots to a chat service exports a `channel` with a title, description, icon and component instead of a page. The **Channels** page shows one section for each and calls its `preload` and `prefetch` when opened, as [Telegram](../../integrations/telegram/dashboard/index.tsx) does.
 
@@ -48,9 +48,9 @@ Set `TANUKI_OIDC_BROWSER_CLIENT_ID` alongside the existing issuer and audience. 
 - People with use access can view a bot, chat and inspect its visible history. Editors can change profiles and workflows. Owners can also share or delete a bot. Built-in profiles are read-only.
 - Activity shows events and turn telemetry. Expand a turn for its trigger, duration, usage and trace IDs. Public prompts are visible to people who can use the bot. Editors also see saved automation instructions and private turn metadata. Private messages, conversation identifiers and bot replies are excluded from the Activity API.
 - The memory plugin adds a searchable transcript of public messages and your own API chats. It enforces visibility on every request, including searches and individual threads.
-- Bots lists every bot you can use, and the sidebar keeps them one click away. Drafts stay available when switching bots within the page. Connections and plugin tabs appear on the relevant bots.
+- Bots lists every bot you can use with its settings. Connections and plugin tabs appear on the relevant bots.
+- The sidebar lists your bots and teams. With [Chat](../chat/README.md) enabled, clicking one opens its shared thread, and **Private** switches to your own. Each browser remembers the choice for each bot and team. The name in the title bar opens the settings. Without Chat, the sidebar opens the settings directly.
 - Teams shows who is on each team, what they do there and who leads it. See [who can change a team](../../../crates/core/README.md#teams). Each team also lists its [threads](../../../crates/core/README.md#team-threads), where you can follow the work and write to the bots.
-- Chat lets you start, search, rename and archive private threads. Each thread uses its own bot session. Only its creator can open it, while they retain access to the bot. The chat plugin stores a title (initially the start of the first message) and thread metadata. Message history follows the event store’s retention policy. Archiving a thread moves it out of Recent.
 
 ## System skills
 

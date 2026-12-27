@@ -8,7 +8,6 @@
 @theme inline {
   --font-sans: 'Inter Variable', system-ui, sans-serif;
   --font-display: 'Bricolage Grotesque', var(--font-sans);
-  --animate-perch: perch 1.6s ease-in-out infinite;
   --text-xs: 0.75rem;
   --text-xs--line-height: 1.4;
   --text-sm: 0.8125rem;
@@ -76,17 +75,6 @@
   font-display: swap;
   font-weight: 700;
 }
-@keyframes perch {
-  0%,
-  100% {
-    translate: 0 0;
-    rotate: -1.5deg;
-  }
-  50% {
-    translate: 0 -5px;
-    rotate: 1.5deg;
-  }
-}
 @utility dusk {
   background:
     radial-gradient(
@@ -113,13 +101,6 @@
       color-mix(in oklab, var(--character) 34%, var(--background)),
       color-mix(in oklab, var(--character) 16%, var(--background))
     );
-}
-@utility character-glow {
-  background: radial-gradient(
-    55% 45% at 50% 100%,
-    color-mix(in oklab, var(--character) 20%, transparent),
-    transparent
-  );
 }
 
 @layer base {

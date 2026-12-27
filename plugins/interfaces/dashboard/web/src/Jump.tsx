@@ -1,20 +1,26 @@
 import { safely } from '@/extensions/loader'
+import { useQuery } from '@tanstack/react-query'
 import { Command } from 'cmdk'
-import { Plus, type LucideIcon } from 'lucide-react'
+import { Plus, UsersRound } from 'lucide-react'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { extensionsFor } from './extensions/registry'
+import { conversationPaths, extensionsFor } from './extensions/registry'
+import type { Page } from './extensions/types'
 import { type Workspace } from './api'
 import { go, href } from './navigation'
+import { teamsQuery } from './teams/teams'
 import { Portrait } from './ui/Portrait'
 
 type Props = {
   workspace: Workspace
-  routes: { key: string; title: string; icon: LucideIcon }[]
+  routes: Page[]
   letters: Map<string, string>
   onClose: () => void
 }
 
 export const Jump = ({ workspace, routes, letters, onClose }: Props) => {
+  const teams = useQuery(teamsQuery)
+  const paths = conversationPaths(routes)
+  const listed = routes.filter((page) => !page.conversations)
   const open = (...path: string[]) => {
     onClose()
     if (window.dispatchEvent(new Event('tanuki:jump', { cancelable: true }))) {
@@ -42,7 +48,7 @@ export const Jump = ({ workspace, routes, letters, onClose }: Props) => {
               No results found.
             </Command.Empty>
             <Command.Group heading="Go to">
-              {routes.map(({ title, key, icon: Icon }) => (
+              {listed.map(({ title, key, icon: Icon }) => (
                 <Command.Item key={key} value={title} onSelect={() => open(key)}>
                   <Icon />
                   {title}
@@ -62,8 +68,8 @@ export const Jump = ({ workspace, routes, letters, onClose }: Props) => {
               {workspace.bots.map((bot) => (
                 <Command.Item
                   key={bot.id}
-                  value={'profile ' + bot.display_name + ' ' + bot.name}
-                  onSelect={() => open('bots', bot.name)}
+                  value={'message ' + bot.display_name + ' ' + bot.name}
+                  onSelect={() => open(...paths.bot(bot.name))}
                 >
                   <Portrait bot={bot} size={20} />
                   <span className="truncate">{bot.display_name}</span>
@@ -71,6 +77,20 @@ export const Jump = ({ workspace, routes, letters, onClose }: Props) => {
                 </Command.Item>
               ))}
             </Command.Group>
+            {!!teams.data?.length && (
+              <Command.Group heading="Teams">
+                {teams.data.map((team) => (
+                  <Command.Item
+                    key={team.name}
+                    value={'team ' + team.name}
+                    onSelect={() => open(...paths.team(team.name))}
+                  >
+                    <UsersRound />
+                    <span className="truncate">{team.name}</span>
+                  </Command.Item>
+                ))}
+              </Command.Group>
+            )}
             {extensionsFor(workspace).flatMap(({ name, extension }) =>
               safely(name, () => extension.commands?.(workspace) ?? [], []).map(
                 ({ group, items }) =>

@@ -1,5 +1,4 @@
 import { Check, LoaderCircle, X } from 'lucide-react'
-import { Markdown } from '@/ui/Markdown'
 import type { ActivityEntry } from './threads'
 
 const labels: Record<string, string> = {
@@ -44,9 +43,6 @@ type Props = { entries: ActivityEntry[]; stopped: boolean }
 
 export const Activity = ({ entries, stopped }: Props) =>
   entries.map((entry) => {
-    if (entry.type === 'text') {
-      return <Markdown key={entry.id}>{entry.text}</Markdown>
-    }
     const {
       icon: Icon,
       tone,

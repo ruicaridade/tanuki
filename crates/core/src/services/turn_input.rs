@@ -3,13 +3,15 @@ use tanuki::Result;
 use tanuki::context::Context;
 use tanuki::event::Occurrence;
 use tanuki::events::{
-    ApiMessageReceived, BotTaskRequested, BotTurnRequested, Conversational, TeamMessageReceived,
+    ApiMessageReceived, BotTaskRequested, BotTurnRequested, Conversational, MessageAudience,
+    TeamMessageReceived,
 };
 use tanuki::models::Bot;
 use tanuki::schema::turn::TurnInput;
 use tanuki::scope::{Dep, Scope, Service};
 
 use crate::prompts::PROMPTS;
+use crate::queries::user as users;
 use crate::services::TurnError;
 use crate::services::message::MessageService;
 use crate::services::task::TaskService;
@@ -79,8 +81,12 @@ impl TurnInputService {
         }
 
         if let Some(message) = origin.on::<ApiMessageReceived>() {
-            let context = self.describe(request, origin, bot, "").await?;
-            return Ok(Some(TurnInput { addressed: true, ..TurnInput::new(context, message.text.clone()) }));
+            let (source, text) = match message.audience {
+                MessageAudience::Private => (String::new(), message.text.clone()),
+                MessageAudience::Shared => self.introduce_speaker(&message).await?,
+            };
+            let context = self.describe(request, origin, bot, &source).await?;
+            return Ok(Some(TurnInput { addressed: true, ..TurnInput::new(context, text) }));
         }
 
         let registry = &self.context.registry;
@@ -104,6 +110,16 @@ impl TurnInputService {
         };
         let context = self.describe(request, &origin, bot, &turn.context).await?;
         Ok(Some(TurnInput { context, ..turn }))
+    }
+
+    async fn introduce_speaker(&self, message: &ApiMessageReceived) -> Result<(String, String)> {
+        let speaker = users::find_user(self.scope.db(), message.user_id).await?.map(|user| user.email);
+        let details = json!({ "speaker": speaker, "text": message.text });
+
+        Ok((
+            PROMPTS.render("shared_conversation.md.j2", json!({}))?,
+            PROMPTS.render("shared_message.md.j2", details)?,
+        ))
     }
 
     async fn describe(

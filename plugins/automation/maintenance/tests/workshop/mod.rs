@@ -121,6 +121,7 @@ impl Workshop {
             bot_id: self.bot.id,
             session_id: "repair".to_owned(),
             text: request.to_owned(),
+            audience: MessageAudience::default(),
         };
         let conversation_key = message.conversation_key();
         let origin_event_id = self.emit(message).await;

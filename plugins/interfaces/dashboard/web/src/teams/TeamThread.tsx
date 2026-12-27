@@ -11,7 +11,6 @@ import { ThreadMessage, TypingMessage } from './ThreadMessage'
 import {
   entriesPerPage,
   isActive,
-  joinedThreadsKey,
   readMessages,
   readTyping,
   threadKey,
@@ -23,8 +22,8 @@ import {
 const dayOf = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })
 
-type Props = { workspace: Workspace; team: Team; id: string; back: string; narrowOnly?: boolean }
-export const TeamThread = ({ workspace, team, id, back, narrowOnly }: Props) => {
+type Props = { workspace: Workspace; team: Team; id: string; back: string }
+export const TeamThread = ({ workspace, team, id, back }: Props) => {
   const [draft, setDraft] = useState('')
   const editor = useRef<HTMLTextAreaElement>(null)
   const transcript = useRef<HTMLDivElement>(null)
@@ -54,7 +53,6 @@ export const TeamThread = ({ workspace, team, id, back, narrowOnly }: Props) => 
     onSuccess: async () => {
       nearBottom.current = true
       setDraft('')
-      void client.invalidateQueries({ queryKey: joinedThreadsKey })
       await client.invalidateQueries({ queryKey })
     },
   })
@@ -73,12 +71,7 @@ export const TeamThread = ({ workspace, team, id, back, narrowOnly }: Props) => 
   return (
     <div className="@container grid h-full grid-rows-[auto_minmax(0,1fr)_auto]">
       <header className="flex min-h-11 items-center gap-2 border-b px-3 py-1.5 @lg:px-4">
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className={narrowOnly ? 'min-[900px]:hidden' : undefined}
-          asChild
-        >
+        <Button variant="ghost" size="icon-sm" asChild>
           <a href={back} aria-label="Back">
             <ArrowLeft />
           </a>

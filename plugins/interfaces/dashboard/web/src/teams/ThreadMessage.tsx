@@ -66,7 +66,7 @@ export const ThreadMessage = ({ message, follows, workspace, team }: Props) => {
             <p className="text-[0.9375rem]">
               {message.to.map((to) => (
                 <span key={to.bot} className={cn('font-medium', toneOf(team, to.bot).name)}>
-                  {to.bot === bot ? '@a copy of me' : '@' + to.display_name}
+                  {to.bot === bot ? '@myself' : '@' + to.display_name}
                 </span>
               ))}
               {message.check && ' please check this:'}

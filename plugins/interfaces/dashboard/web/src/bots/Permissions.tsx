@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input'
 import { SelectItem } from '@/components/ui/select'
 import { cn } from '@/lib/utils'
 import { botPath, client, dateTime, label, request, type Bot } from '../api'
+import { approvalsKey, type Approval } from '../approvals'
+import { ApprovalRequest } from '../ui/ApprovalRequest'
 import { Notice } from '../ui/Notice'
 import { SearchInput } from '../ui/SearchInput'
 import { SettingsCard } from '../ui/Settings'
@@ -31,7 +33,6 @@ type Permission = {
   enforced: Record<string, string | boolean>
   constraints: Rule[]
 }
-type Approval = { id: string; tool: string; arguments: string; expires_at: string; may_allow: boolean }
 
 const Limits = ({
   tool,
@@ -242,28 +243,14 @@ const DecideAll = ({
 }
 
 export const Approvals = ({ bot, empty }: { bot: Bot; empty?: string }) => {
-  const url = botPath(bot) + '/approvals'
-  const queryKey = ['approvals', bot.id]
-  const pending = useQuery({ queryKey, queryFn: () => request<Approval[]>(url), refetchInterval: 15000 })
-  const review = useMutation({
-    mutationFn: ({
-      id,
-      approved,
-      always = false,
-    }: {
-      id: string
-      approved: boolean
-      always?: boolean
-    }) => request(url + '/' + id, 'PUT', { approved, always }),
-    onSettled: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey }),
-        client.invalidateQueries({ queryKey: ['permissions', bot.id] }),
-      ]),
+  const pending = useQuery({
+    queryKey: [...approvalsKey, bot.id],
+    queryFn: () => request<Approval[]>(botPath(bot) + '/approvals'),
+    refetchInterval: 15000,
   })
   return (
     <>
-      {(pending.error || review.error) && <Notice error={pending.error ?? review.error} />}
+      {pending.error && <Notice error={pending.error} />}
       {empty && pending.isPending && <ListSkeleton label="approvals" />}
       {empty && pending.data?.length === 0 && <Notice>{empty}</Notice>}
       {pending.data?.map((item) => (
@@ -274,36 +261,7 @@ export const Approvals = ({ bot, empty }: { bot: Bot; empty?: string }) => {
               Waiting for approval until {dateTime(item.expires_at)}
             </p>
           </div>
-          <pre className="max-h-52 overflow-auto whitespace-pre-wrap break-all rounded-lg border bg-muted p-3 text-xs">
-            {item.arguments}
-          </pre>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              disabled={review.isPending}
-              onClick={() => review.mutate({ id: item.id, approved: true })}
-            >
-              Approve once
-            </Button>
-            {item.may_allow && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={review.isPending}
-                onClick={() => review.mutate({ id: item.id, approved: true, always: true })}
-              >
-                Always allow this tool
-              </Button>
-            )}
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={review.isPending}
-              onClick={() => review.mutate({ id: item.id, approved: false })}
-            >
-              Reject
-            </Button>
-          </div>
+          <ApprovalRequest bot={bot.name} approval={item} />
         </section>
       ))}
     </>
@@ -319,7 +277,7 @@ export const Permissions = ({ bot }: { bot: Bot }) => {
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({ queryKey }),
-      client.invalidateQueries({ queryKey: ['approvals', bot.id] }),
+      client.invalidateQueries({ queryKey: [...approvalsKey, bot.id] }),
     ])
   const update = useMutation({
     mutationFn: ({

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { ChevronRight, PanelLeft } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
-import type { Layout } from './extensions/types'
+import type { Layout, Page } from './extensions/types'
 import {
   headerLayout,
   mainLayout,
@@ -17,7 +17,7 @@ import { PageHeaderProvider } from './ui/PageHeader'
 
 type Props = {
   sidebar: ReactNode
-  page: { key: string; title: string }
+  page: Pick<Page, 'key' | 'title' | 'conversations'>
   layout?: Layout
   nested: boolean
   openMenu?: () => void
@@ -41,27 +41,31 @@ export const Frame = ({ sidebar, page, layout, nested, openMenu, children }: Pro
             >
               <PanelLeft />
             </Button>
-            <h1 className="shrink-0 font-medium">
-              {nested ? (
-                <a
-                  href={href(page.key)}
-                  className="rounded-md transition-colors group-has-[[data-crumb]:not(:empty)]/header:text-muted-foreground hover:text-foreground!"
-                >
-                  {page.title}
-                </a>
-              ) : (
-                page.title
-              )}
-            </h1>
+            {!page.conversations && (
+              <h1 className="shrink-0 font-medium">
+                {nested ? (
+                  <a
+                    href={href(page.key)}
+                    className="rounded-md transition-colors group-has-[[data-crumb]:not(:empty)]/header:text-muted-foreground hover:text-foreground!"
+                  >
+                    {page.title}
+                  </a>
+                ) : (
+                  page.title
+                )}
+              </h1>
+            )}
             <div
               ref={register('crumb')}
               data-crumb
               className="peer/crumb order-2 flex min-w-0 items-center gap-2 font-medium empty:hidden"
             />
-            <ChevronRight
-              aria-hidden
-              className="order-1 size-3.5 shrink-0 text-muted-foreground/60 peer-empty/crumb:hidden"
-            />
+            {!page.conversations && (
+              <ChevronRight
+                aria-hidden
+                className="order-1 size-3.5 shrink-0 text-muted-foreground/60 peer-empty/crumb:hidden"
+              />
+            )}
             <div
               ref={register('actions')}
               className="order-3 ml-auto flex shrink-0 items-center gap-1.5"

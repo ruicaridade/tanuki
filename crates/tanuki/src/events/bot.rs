@@ -51,6 +51,11 @@ pub struct BotUpdated {
     pub name: String,
 }
 
+#[event("bot.status.changed", is(BotEvent), starts_workflows = false)]
+pub struct BotStatusChanged {
+    pub bot_id: Uuid,
+}
+
 #[event("bot.avatar.changed", is(BotEvent), trigger_fields(name), activity, upgrade = upgrade_avatar)]
 pub struct BotAvatarChanged {
     pub bot_id: Uuid,

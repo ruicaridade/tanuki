@@ -14,7 +14,6 @@ use tanuki::prelude::*;
 use crate::tracker::ThreadTracker;
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
-const SETTLE: &str = "chat.settle";
 
 #[plugin("chat", roles(DashboardRoutes))]
 #[derive(Default)]
@@ -24,10 +23,6 @@ pub struct Chat;
 impl Plugin for Chat {
     fn migrations(&self) -> Option<&'static Migrator> {
         Some(&MIGRATIONS)
-    }
-
-    fn schedules(&self) -> Vec<Schedule> {
-        vec![Schedule::new(SETTLE, "0 * * * * *")]
     }
 
     fn routes(&self) -> OpenApiRouter {
@@ -40,11 +35,13 @@ impl Plugin for Chat {
             return Ok(PluginTurn::default());
         };
 
-        if !scope.get::<ThreadTracker>().await?.is_thread(&request.turn).await? {
+        let sections = scope.get::<ThreadTracker>().await?.instruct(&request.turn, &context.bot).await?;
+
+        if sections.is_empty() {
             return Ok(PluginTurn::default());
         }
 
-        Ok(PluginTurn::default().instructions(marker::INSTRUCTIONS))
+        Ok(PluginTurn::default().instructions(sections.join("\n\n")))
     }
 }
 
@@ -64,13 +61,13 @@ impl Chat {
         }
     }
 
-    #[hook(when = |schedule| schedule.name == SETTLE)]
-    async fn settle(&self, schedule: On<ScheduleFired>, tracker: Dep<ThreadTracker>) -> Result {
-        tracker.settle(schedule.at).await
-    }
-
     #[hook]
     async fn forget_threads(&self, bot: On<BotDeleted>, db: Db) -> Result {
         queries::delete_bot_threads(&db, bot.bot_id).await
+    }
+
+    #[hook]
+    async fn forget_team_threads(&self, team: On<TeamDeleted>, db: Db) -> Result {
+        queries::delete_team_threads(&db, team.team_id).await
     }
 }

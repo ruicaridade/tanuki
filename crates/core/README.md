@@ -79,7 +79,7 @@ An owner's own limits always win over the defaults. A model without a known pric
 
 ### Delegated work
 
-A bot can split a large job with its `delegate_tasks` tool, which hands tasks to copies of itself or to the members of [a team it leads](#teams). Without a team, each task is a turn of the same bot in a fresh session, so it waits for a worker, survives a restart and counts towards the bot's limits like any other turn. The bot's own turn ends once the tasks have started. When all tasks of one call have ended, Core starts another turn in the same conversation with the results, and that turn's reply answers the person. A bot can make several calls, and each reports on its own. `list_tasks` shows it what is still running.
+A bot can split a large job with its `delegate_tasks` tool, which gives tasks to itself or to the members of [a team it leads](#teams). Without a team, each task is a turn of the same bot in a fresh session, so it waits for a worker, survives a restart and counts towards the bot's limits like any other turn. The bot's own turn ends once the tasks have started. When all tasks of one call have ended, Core starts another turn in the same conversation with the results, and that turn's reply answers the person. A bot can make several calls, and each reports on its own. `list_tasks` shows it what is still running.
 
 An owner of the bot that hands out the work sets its limits under **Delegated work** on the bot's Permissions tab, or through `PUT /bots/{name}/controls/tasks`:
 
@@ -88,18 +88,18 @@ An owner of the bot that hands out the work sets its limits under **Delegated wo
 | `per_request` | 20 | The tasks a bot can start for one request, up to 200. A check counts as a task, and so does a [question between teammates](#questions-between-teammates). |
 | `at_once` | 5 | The tasks of this bot that run at the same time, up to 50. Each one needs a free worker, so start more workers before raising it. A task that waits for a teammate's answer doesn't count. |
 | `budget_usd` | 5 | The dollars that the tasks of one request can cost. Once they are spent, running tasks finish and no more start. A model without a known price counts as nothing, and so does a task that failed without reporting its usage. |
-| `allow_changes` | `false` | Whether copies of the bot can use tools that change something. |
+| `allow_changes` | `false` | Whether the tasks a bot gives itself can use tools that change something. |
 | `require_checks` | `false` | Whether every task needs a check. Otherwise the bot can skip one when it gives a reason. |
 
-Unless changes are allowed, a copy gets only the allowed plugin tools marked `read_only`. It never gets Core's own tools, so it can't start tasks, and it can't use the `subagent` tool. Its shell and file tools work on the bot's one computer, which the copies share, so tell each to use its own folder when they change files. A bot can go through 10 rounds of tasks and results for one request, and the limits count all of them together. It can do so only in a conversation it answers, so workflow steps and schedules can't. Deny `delegate_tasks` in the bot's permissions to turn this off, or set it to ask for approval.
+Unless changes are allowed, a task that the bot gives itself gets only the allowed plugin tools marked `read_only`. It never gets Core's own tools, so it can't start tasks, and it can't use the `subagent` tool. Its shell and file tools work on the bot's one computer, which its tasks share, so tell each to use its own folder when they change files. A bot can go through 10 rounds of tasks and results for one request, and the limits count all of them together. It can do so only in a conversation it answers, so workflow steps and schedules can't. Deny `delegate_tasks` in the bot's permissions to turn this off, or set it to ask for approval.
 
 Stopping a message stops its tasks too. In a chat app, ask the bot to stop them.
 
 ### Check tasks
 
-Every task says in `check` how its result is checked. `{"expect": "CI passes and a test covers the bug", "by": "reviewer"}` has another bot compare the result with what was expected. Without `by`, a fresh copy of the bot does it. `{"skip": "A quick lookup"}` skips the check, and the reason is kept with the task. A call that leaves out `check` is refused.
+Every task says in `check` how its result is checked. `{"expect": "CI passes and a test covers the bug", "by": "reviewer"}` has another bot compare the result with what was expected. Without `by`, the bot does it itself in another fresh session. `{"skip": "A quick lookup"}` skips the check, and the reason is kept with the task. A call that leaves out `check` is refused.
 
-A check starts once its task has completed. It gets the task, what was expected and the result, and answers PASS, FAIL or UNSURE with evidence. The bot that asked receives the result and the check together and decides what to do, so Core never retries a task by itself. A bot can't check work it was handed by name. A copy that checks can only look things up, even with `allow_changes`. Another bot keeps its own permissions and is told not to change anything.
+A check starts once its task has completed. It gets the task, what was expected and the result, and answers PASS, FAIL or UNSURE with evidence. The bot that asked receives the result and the check together and decides what to do, so Core never retries a task by itself. A bot can't check work it was handed by name. A bot that checks its own task can only look things up, even with `allow_changes`. Another bot keeps its own permissions and is told not to change anything.
 
 Checks count towards all the limits above. When the budget runs out or a check fails to finish, the result is reported as not checked. A task that didn't complete isn't checked.
 
@@ -124,7 +124,7 @@ Managing a team takes edit access to its leader, because the purpose and roles e
 
 The leader starts the work, so its limits for [delegated work](#delegated-work) apply. Changing a team never raises them.
 
-A task for a teammate differs from one that a copy of the bot does:
+A task for a teammate differs from one that the bot gives itself:
 
 - **Its own bot.** The teammate works with its own soul, model, memory, skills, connections and permissions, and its own spending limits apply as well as the leader's.
 - **A conversation that lasts.** Each pair of conversation and teammate has one session, whose key starts with the key of the conversation that asked. A later task from there continues it. The teammate sees the tasks it was given, not the conversation they came from.
@@ -146,16 +146,20 @@ Stopping a message stops the questions behind it too. Deny `ask_teammate` in a b
 
 ### Team threads
 
-A team has one thread for each conversation that its leader handed work out from. The thread shows the tasks, checks and questions with their results, what people wrote and what the bots replied. It reads like a group chat: a task is a message from the leader, and the result is a separate message from whoever did it. Open it from the team's page on the dashboard, or from Chat if you started the conversation or wrote in the thread. Tanuki puts it together from what it already stores each time someone reads it, so tasks leave it when they are [deleted](#retention).
+A team has one thread for each conversation that its leader handed work out from. The thread shows the tasks, checks and questions with their results, what people wrote and what the bots replied. It reads like a group chat: a task is a message from the leader, and the result is a separate message from whoever did it. Open it from the team's page on the dashboard. Tanuki puts it together from what it already stores each time someone reads it, so tasks leave it when they are [deleted](#retention).
 
 A person can write in the thread. A message goes to the members it mentions by handle, such as `@backend`, or to the leader when it mentions nobody. Core refuses one that mentions only bots that can't answer there.
 
-- **Who sees it.** A thread is never more visible than its conversation. You see the threads of your own chats and API sessions, and those of public channels when you can use the leader. Nobody sees the thread of a private channel or a direct message in a chat app here, because Core can't tell who is in it. Work by a bot that you can't use is left out.
+- **Who sees it.** A thread is never more visible than its conversation. You see the threads of your own private chats and API sessions, and those of [shared chats](../../plugins/interfaces/chat/README.md) and public channels when you can use the leader. Nobody sees the thread of a private channel or a direct message in a chat app here, because Core can't tell who is in it. Work by a bot that you can't use is left out.
 - **Writing means taking part.** Everyone who wrote in the thread counts as a participant from then on. The bots then do only what all of them have access to, including in later requests from the same conversation. A turn that is already running keeps the access it started with unless it reads the message.
 - **A message to a teammate** reaches it in the conversation it has with this leader. If it is working there, it reads the message before its next model request and its task's result is the answer. Otherwise it answers in the thread. The leader isn't told. A message isn't a task, so the leader's task limits don't count it, but the teammate's own spending limits do.
 - **A message to the leader** continues the original conversation. It can hand out more work, and its reply is posted where that conversation takes place. In a chat app this continues the last request that handed work to the team, so the limits per request keep counting.
 
 Stopping a message stops the teammates that are answering in its thread too. Bots have no tool for posting in a thread. They reach each other only through `delegate_tasks` and `ask_teammate`.
+
+### Statuses
+
+A bot writes one line about its work with `set_status`, and people see the latest one next to its name on the dashboard's Home page. `GET /statuses` lists them for the bots you can use, newest first. A line written in a private conversation is `private` and only that person sees it. One from a conversation that turns private later is deleted. Deny `set_status` in the bot's permissions to turn this off.
 
 ### Retention
 
@@ -235,7 +239,7 @@ In `crates/core/src`, `engine` runs hooks for events, `turns` holds what a bot t
 - **Steering.** A turn requested while another runs in the same conversation steers it when the request has the same subscription settings and no more hops. The running turn takes the message before its next model request. A message that arrives after `end_turn`, or an input that isn't `steerable`, such as a Slack message with files, waits for its own turn, and so does every request after it.
 - **Answers.** What a bot writes outside `send_message` is private. A bot that was addressed ends its turn with `end_turn`; Core reminds it once, then posts a notice. Tasks, checks, teammate answers, workflow steps and isolated turns return their final text instead.
 - **Computers.** Each bot has one computer, with a disk that all its conversations share, from the plugin with the role `Computers`. The bot wakes it with its first command. A computer with a running turn or a background command never makes room for another.
-- **Sessions and memory.** `bot_sessions` holds the context the model sees, which compaction may rewrite. The `memory` plugin keeps the raw transcript, which bots search. Public conversations are searchable everywhere. DMs, private channels and the API see public sessions plus their own.
+- **Sessions and memory.** `bot_sessions` holds the context the model sees, which compaction may rewrite. The `memory` plugin keeps the raw transcript, which bots search. Public conversations are searchable everywhere. DMs, private channels and private API sessions see public sessions plus their own. `BotConversation::send_shared_message` writes to a session that is public to everyone who can use the bot.
 
 ## Development
 

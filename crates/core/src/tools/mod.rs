@@ -3,6 +3,7 @@ mod connection;
 mod message;
 mod profile;
 mod skill;
+mod status;
 mod subscription;
 mod task;
 mod team;
@@ -28,6 +29,7 @@ pub use connection::ConnectionTool;
 use message::MessageTool;
 use profile::ProfileTool;
 use skill::SkillTool;
+use status::StatusTool;
 use subscription::SubscriptionTool;
 use task::TaskTool;
 use team::TeamTool;
@@ -41,6 +43,7 @@ pub async fn core(scope: &Scope, bot: &Bot) -> Result<Vec<Arc<dyn Toolset>>> {
         scope.get::<ConnectionTool>().await?.into_inner(),
         scope.get::<ProfileTool>().await?.into_inner(),
         scope.get::<SkillTool>().await?.into_inner(),
+        scope.get::<StatusTool>().await?.into_inner(),
         scope.get::<SubscriptionTool>().await?.into_inner(),
         scope.get::<TaskTool>().await?.into_inner(),
         scope.get::<TeamBuilderTool>().await?.into_inner(),

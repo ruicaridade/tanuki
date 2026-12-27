@@ -15,6 +15,7 @@ export default {
       title: 'Bots',
       icon: Bot,
       order: 10,
+      section: 'manage',
       layout: 'full',
       component: bots.component,
       preload: (route) =>

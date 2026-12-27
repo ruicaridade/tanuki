@@ -1,6 +1,6 @@
 import { installed, safely } from './loader'
 import type { Workspace } from '@/api'
-import type { DashboardExtension, Page, Route } from './types'
+import type { Conversations, DashboardExtension, Page, Route } from './types'
 const modules = import.meta.glob<DashboardExtension>('../../../../../*/*/dashboard/index.tsx', {
   eager: true,
   import: 'default',
@@ -46,10 +46,16 @@ export const pagesFor = (workspace?: Workspace) => {
     )
     .sort((a, b) => (a.order ?? 100) - (b.order ?? 100) || a.key.localeCompare(b.key))
 }
+const settings: Conversations = {
+  bot: (name) => ['bots', name],
+  team: (name) => ['teams', name],
+}
+export const conversationPaths = (pages: Page[]) =>
+  pages.find((page) => page.conversations)?.conversations ?? settings
 export const resolvePage = (pages: Page[], key = '', route: Route = {}) => {
   const alias = pages.find((page) => safely(page.key, () => page.alias?.(key, route), false))
   const requested = alias ?? pages.find((page) => page.key === key)
-  const page = requested ?? pages.find((page) => page.key === 'bots') ?? pages[0]!
+  const page = requested ?? pages.find((page) => page.key === 'home') ?? pages[0]!
   const props = alias ? { item: route.item } : requested ? route : {}
   const layout = safely(
     page.key,

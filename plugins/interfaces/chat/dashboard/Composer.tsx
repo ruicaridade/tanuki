@@ -19,6 +19,7 @@ import { href } from '@/navigation'
 type Props = {
   bot: Bot
   workspace: Workspace
+  placeholder: string
   draft: string
   onDraft: (text: string) => void
   onSend: () => void
@@ -26,8 +27,7 @@ type Props = {
   stopping: boolean
   loading: boolean
   sending: boolean
-  waiting: boolean
-  needsInput: boolean
+  working: boolean
 }
 
 const focusOnTyping = (event: KeyboardEvent, editor: HTMLTextAreaElement) => {
@@ -60,6 +60,7 @@ const focusOnTyping = (event: KeyboardEvent, editor: HTMLTextAreaElement) => {
 export const Composer = ({
   bot,
   workspace,
+  placeholder,
   draft,
   onDraft,
   onSend,
@@ -67,12 +68,11 @@ export const Composer = ({
   stopping,
   loading,
   sending,
-  waiting,
-  needsInput,
+  working,
 }: Props) => {
   const editor = useRef<HTMLTextAreaElement>(null)
   const [expanded, setExpanded] = useState(false)
-  const disabled = loading || sending || waiting || !draft.trim()
+  const disabled = loading || sending || !draft.trim()
   const deep = bot.config.thinking === 'deep'
   const Thinking = deep ? Brain : Zap
   const model = modelName(workspace, bot)
@@ -118,7 +118,7 @@ export const Composer = ({
         data-captures-typing
         rows={2}
         aria-label="Message"
-        placeholder={(needsInput ? 'Reply to ' : 'Message ') + bot.display_name + '…'}
+        placeholder={placeholder}
         maxLength={50000}
         value={draft}
         readOnly={sending}
@@ -185,10 +185,10 @@ export const Composer = ({
             </Button>
           </PopoverContent>
         </Popover>
-        {waiting ? (
+        {working && (
           <Button
-            key="stop"
             type="button"
+            variant="secondary"
             size="icon-sm"
             aria-label={'Stop ' + bot.display_name}
             title={'Stop ' + bot.display_name}
@@ -197,18 +197,16 @@ export const Composer = ({
           >
             <Square className="size-3.5 fill-current" />
           </Button>
-        ) : (
-          <Button
-            key="send"
-            className="disabled:bg-secondary disabled:text-muted-foreground"
-            size="icon-sm"
-            aria-label="Send message"
-            title="Send message (Enter)"
-            disabled={disabled}
-          >
-            <ArrowUp className="size-4" />
-          </Button>
         )}
+        <Button
+          className="disabled:bg-secondary disabled:text-muted-foreground"
+          size="icon-sm"
+          aria-label="Send message"
+          title="Send message (Enter)"
+          disabled={disabled}
+        >
+          <ArrowUp className="size-4" />
+        </Button>
       </div>
     </form>
   )

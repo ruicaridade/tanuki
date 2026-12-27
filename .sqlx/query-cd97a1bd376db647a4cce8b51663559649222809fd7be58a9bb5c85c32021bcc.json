@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, user_id, bot_id, title, archived, status AS \"status: _\", last_message_id, updated_at,\n            status = 'WORKING' AND EXISTS (\n                SELECT 1 FROM events JOIN tool_approvals ON tool_approvals.request_id = events.id\n                WHERE events.type = $4 AND events.correlation_id = chat_threads.last_message_id\n                    AND (events.payload ->> 'origin_event_id' = chat_threads.last_message_id::text OR EXISTS (\n                        SELECT 1 FROM bot_tasks JOIN bot_task_batches AS batch ON batch.id = bot_tasks.batch_id\n                        WHERE bot_tasks.request_id = events.id\n                            AND batch.origin_event_id = chat_threads.last_message_id\n                    ))\n                    AND tool_approvals.approved IS NULL AND tool_approvals.expires_at > now()\n            ) AS \"awaiting_approval!\"\n        FROM chat_threads WHERE user_id = $1 AND bot_id = $2 AND id = $3",
+  "query": "SELECT thread.id, bot_id, team_id, user_id, title, status AS \"status: _\", last_message_id,\n            updated_at, session.id AS session_id, session.started_at AS session_started_at\n        FROM chat_threads AS thread JOIN chat_sessions AS session ON session.thread_id = thread.id\n        WHERE previous AND user_id = $1 AND bot_id = $2 AND thread.id = $3",
   "describe": {
     "columns": [
       {
@@ -16,17 +16,6 @@
       },
       {
         "ordinal": 1,
-        "name": "user_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "chat_threads",
-            "name": "user_id"
-          }
-        }
-      },
-      {
-        "ordinal": 2,
         "name": "bot_id",
         "type_info": "Uuid",
         "origin": {
@@ -37,24 +26,35 @@
         }
       },
       {
+        "ordinal": 2,
+        "name": "team_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "chat_threads",
+            "name": "team_id"
+          }
+        }
+      },
+      {
         "ordinal": 3,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "chat_threads",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "title",
         "type_info": "Varchar",
         "origin": {
           "Table": {
             "table": "chat_threads",
             "name": "title"
-          }
-        }
-      },
-      {
-        "ordinal": 4,
-        "name": "archived",
-        "type_info": "Bool",
-        "origin": {
-          "Table": {
-            "table": "chat_threads",
-            "name": "archived"
           }
         }
       },
@@ -93,30 +93,46 @@
       },
       {
         "ordinal": 8,
-        "name": "awaiting_approval!",
-        "type_info": "Bool",
-        "origin": "Expression"
+        "name": "session_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "chat_sessions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "session_started_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "chat_sessions",
+            "name": "started_at"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
         "Uuid",
-        "Uuid",
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
       false,
       false,
+      true,
+      true,
+      true,
+      false,
+      true,
       false,
       false,
-      false,
-      false,
-      false,
-      false,
-      null
+      false
     ]
   },
-  "hash": "26a8f2d28ea04b530cde6cdb3dd829450df2324a30ccd083965997e3ca3efc21"
+  "hash": "cd97a1bd376db647a4cce8b51663559649222809fd7be58a9bb5c85c32021bcc"
 }

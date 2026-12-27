@@ -7,12 +7,18 @@ export * from './models'
 export type Route = { item?: string; action?: string }
 export type PageProps = Route & { workspace: Workspace }
 export type Layout = 'standard' | 'full' | 'split' | 'canvas'
+export type Conversations = {
+  bot: (name: string) => string[]
+  team: (name: string) => string[]
+}
 export type Page = {
   key: string
   title: string
   icon: LucideIcon
   order?: number
   section?: 'work' | 'manage'
+  badge?: ComponentType
+  conversations?: Conversations
   visible?: (workspace: Workspace) => boolean
   layout?: Layout | ((route: Route) => Layout)
   component: ComponentType<PageProps>
