@@ -4,6 +4,9 @@ import { identities } from './extensions/identities'
 import { Level, type Bot, type Workspace } from '../sdk/models'
 export { Level, type Avatar, type Bot, type Workspace } from '../sdk/models'
 export const base = '/plugins/dashboard'
+const direct = [base + '/', location.origin + '/']
+const address = (url: string) =>
+  direct.some((prefix) => url.startsWith(prefix)) ? url : base + '/api' + url
 export const botPath = (bot: Pick<Bot, 'name'>) => '/bots/' + encodeURIComponent(bot.name)
 export const editable = (bot: Bot) => bot.level !== Level.Use
 export const label = (name: string) =>
@@ -57,7 +60,7 @@ client.setQueryDefaults(['skillDraft'], { gcTime: Infinity })
 
 export const request = async <T>(url: string, method = 'GET', body?: unknown): Promise<T> => {
   const payload = body instanceof Blob ? body : body ? JSON.stringify(body) : undefined
-  const response = await fetch(url, {
+  const response = await fetch(address(url), {
     method,
     cache: 'no-store',
     signal: AbortSignal.timeout(20000),

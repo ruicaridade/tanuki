@@ -384,9 +384,7 @@ async fn offer_own_models(scope: &Scope, context: &Context) -> Result {
 }
 
 fn router(context: &Arc<Context>) -> Router {
-    let core = routers::router();
-    context.container.supply(Arc::new(CoreRoutes(core.clone().into())));
-    let mut routes = core;
+    let mut routes = routers::router();
 
     for plugin in context.registry.plugins() {
         let hosted = plugin.router_host().map(|host| host.collect_routes(context.registry.plugins()));
@@ -395,6 +393,7 @@ fn router(context: &Arc<Context>) -> Router {
     }
 
     let (router, mut api) = routes.split_for_parts();
+    context.container.supply(Arc::new(CoreRoutes(router.clone())));
     api.info = Info::new(TITLE, context.version.as_str());
     let router = router.layer(from_fn_with_state(context.container.clone(), open_scope));
     let docs = if context.settings.api_docs { docs(api) } else { Router::new() };

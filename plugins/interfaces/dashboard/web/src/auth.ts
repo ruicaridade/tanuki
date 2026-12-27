@@ -13,7 +13,7 @@ let session: UserManager | undefined
 type Options = { issuer: string; client_id: string; audience: string }
 export const settings = async () => {
   const { sign_in_path: path } = await request<{ sign_in_path: string | null }>(base + '/sign-in')
-  return path === null ? null : request<Options | null>(path)
+  return path === null ? null : request<Options | null>(location.origin + path)
 }
 const manager = (o: Options) =>
   new UserManager({
