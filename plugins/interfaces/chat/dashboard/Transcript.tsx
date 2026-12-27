@@ -3,12 +3,15 @@ import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query
 import type { Bot, Workspace } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/ui/Notice'
+import { Portrait } from '@/ui/Portrait'
 import { BotReply } from './BotReply'
 import { BotState } from './BotState'
+import { Bubble } from './Bubble'
 import { FreshStart } from './FreshStart'
 import { MessagesSkeleton } from './MessagesSkeleton'
 import { PersonMessage } from './PersonMessage'
-import { readTimeline } from './readTimeline'
+import { findWorking, readTimeline } from './readTimeline'
+import { TaskList } from './TaskList'
 import { dayOf, isContinued } from './speakers'
 import type { History } from './threads'
 
@@ -30,7 +33,7 @@ export const Transcript = ({ bot, workspace, history, sending, empty, children }
   const timeline = useMemo(() => readTimeline(messages), [messages])
   const latest = messages.at(-1)
   const thread = pages?.[0]?.thread
-  const approvals = pages?.[0]?.approvals ?? []
+  const tasks = findWorking(messages)?.tasks ?? []
   const filled = !!latest || sending !== undefined
   useLayoutEffect(() => {
     const view = transcript.current
@@ -102,9 +105,9 @@ export const Transcript = ({ bot, workspace, history, sending, empty, children }
               <Fragment key={entry.id}>
                 {entry.fresh && <FreshStart />}
                 {(!previous || dayOf(previous.at) !== dayOf(entry.at)) && (
-                  <p className="mx-auto mt-5 w-fit rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
-                    {dayOf(entry.at)}
-                  </p>
+                  <div className="mt-6 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+                    <span className="rounded-full bg-muted px-3 py-1">{dayOf(entry.at)}</span>
+                  </div>
                 )}
                 {entry.kind === 'person' ? (
                   <PersonMessage
@@ -124,17 +127,16 @@ export const Transcript = ({ bot, workspace, history, sending, empty, children }
                     tasks={entry.tasks}
                   />
                 ) : (
-                  <BotState
-                    {...position}
-                    bot={bot}
-                    workspace={workspace}
-                    message={entry.message}
-                    awaitingApproval={!!approvals.length && !entry.message.outcome}
-                  />
+                  <BotState {...position} bot={bot} workspace={workspace} message={entry.message} />
                 )}
               </Fragment>
             )
           })}
+          {!!tasks.length && (
+            <Bubble first last name={bot.display_name} portrait={<Portrait bot={bot} size={28} />}>
+              <TaskList tasks={tasks} workspace={workspace} />
+            </Bubble>
+          )}
           {children}
           {thread && latest && thread.session_id !== latest.session_id && <FreshStart />}
           {sending !== undefined && (

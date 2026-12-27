@@ -42,9 +42,9 @@ export const BotReply = memo(({ bot, workspace, reply, tasks, first, last }: Pro
           {copied ? <Check /> : <Copy />}
         </Button>
       }
-      attached={<TaskList tasks={tasks} workspace={workspace} />}
     >
       {failed && <span role="alert">Couldn’t copy. Select the reply to copy it manually.</span>}
+      <TaskList tasks={tasks} workspace={workspace} />
       <div className="prose prose-sm text-base dark:prose-invert max-w-none wrap-anywhere text-foreground prose-headings:text-foreground prose-strong:text-foreground prose-a:text-primary prose-code:text-foreground prose-pre:bg-background/60 prose-pre:text-foreground prose-blockquote:border-border [&_p]:my-1.5 [&>:first-child]:mt-0 [&>:last-child]:mb-0">
         <Markdown>{reply.text}</Markdown>
       </div>
