@@ -2,7 +2,7 @@
 
 This runs a whole Tanuki on one Linux server or laptop: Core, its PostgreSQL, the workers, a sign-in, a proxy that gets the certificate, and the [computers](../plugins/infrastructure/computers/README.md) of bots. It needs Docker and nothing else. For a cluster, use the [chart](../charts/tanuki/README.md).
 
-[Install](#install) · [Your folder](#your-folder) · [Workers](#workers) · [The way in](#the-way-in) · [Computers](#computers) · [Upgrade](#upgrade) · [Back up and restore](#back-up-and-restore) · [Remove](#remove) · [Memory and disk](#memory-and-disk) · [Move from k3s](#move-from-k3s)
+[Install](#install) · [Your folder](#your-folder) · [Workers](#workers) · [The way in](#the-way-in) · [Computers](#computers) · [Upgrade](#upgrade) · [Back up and restore](#back-up-and-restore) · [Remove](#remove) · [Memory and disk](#memory-and-disk)
 
 ## Install
 
@@ -239,36 +239,3 @@ Commands that a bot runs come on top, up to the limit of its computer, 1.5 GiB. 
 Use a machine with 2 GB of free memory. The installer lets one computer be awake at once on a machine with 4 GB, and more on a larger one. When all places are taken, a bot waits for one, and an unused computer makes room.
 
 The images take about 4.5 GB of disk, and 1 GB more with the browser. Claude Code takes another 350 MB, because its worker [downloads it](../charts/tanuki/README.md#claude-code-is-downloaded). Each bot's disk can grow to 10 GB.
-
-## Move from k3s
-
-Earlier installers put Tanuki in k3s on a server, or in k3d on a laptop. Such an installation keeps working, and the installer leaves it alone. You can [keep upgrading it there](../charts/tanuki/README.md#from-an-earlier-installer), or move it:
-
-1. **Stop Core.** On a server, `kubectl` is `sudo /usr/local/bin/k3s kubectl`. On a laptop it is `~/.tanuki/bin/kubectl --kubeconfig ~/.tanuki/tanuki-local.kubeconfig`.
-
-   ```sh
-   kubectl scale deployment/tanuki --namespace tanuki --replicas 0
-   ```
-2. **Save the database, the secret key and your settings.**
-
-   ```sh
-   kubectl exec --namespace tanuki statefulset/tanuki-postgresql -- pg_dump --username tanuki --format custom tanuki > tanuki.dump
-   kubectl get secret tanuki --namespace tanuki --output go-template='{{index .data "secret-key" | base64decode}}' > secret-key
-   kubectl get deployment tanuki --namespace tanuki --output yaml > settings.yaml
-   ```
-3. **Save the files of bots you need.** A volume of k3s is a folder under `/var/lib/rancher/k3s/storage` whose name ends in `bot-<id>`.
-4. **Free the ports.** On a server, stop k3s with `sudo /usr/local/bin/k3s-killall.sh` and `sudo systemctl disable k3s`. Going back is `sudo systemctl enable --now k3s` and scaling Core to 1.
-5. **Tell the installer that you moved** by renaming `/etc/rancher/k3s/config.yaml.d/tanuki.yaml`, or on a laptop by installing with another `--name`. Then install the same version as before with `--version`.
-6. **Load what you saved.**
-
-   ```sh
-   cd ~/.tanuki/tanuki
-   ./tanuki stop tanuki
-   sed -i "s/^TANUKI_SECRET_KEY=.*/TANUKI_SECRET_KEY=$(cat /path/to/secret-key)/" .env
-   ./tanuki exec --no-TTY postgres dropdb --username tanuki --maintenance-db postgres --force tanuki
-   ./tanuki exec --no-TTY postgres createdb --username tanuki --maintenance-db postgres tanuki
-   ./tanuki exec --no-TTY postgres pg_restore --username tanuki --dbname tanuki --no-owner --exit-on-error < /path/to/tanuki.dump
-   ./tanuki apply
-   ```
-7. **Carry over your settings** from `settings.yaml` to `tanuki.env` and `secrets.env`, and apply.
-8. **Copy files of bots** into their new volumes once a bot has used its computer, as in `docker cp old-files/. tanuki-bot-<id>:/home/bot`. Sign in again on the profile of each bot with an account of its own.
