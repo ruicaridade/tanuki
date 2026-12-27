@@ -83,6 +83,7 @@ pub struct ThreadMessage {
     pub occurred_at: DateTime<Utc>,
     pub text: String,
     pub outcome: Option<String>,
+    pub failure: Option<String>,
     pub stopped: bool,
     pub answered_by: Option<Uuid>,
 }
@@ -106,6 +107,7 @@ impl ThreadMessage {
             occurred_at: self.occurred_at,
             text: self.text,
             outcome: self.outcome,
+            failure: self.failure,
             replies: replies.into_iter().map(readable).filter(|reply| !reply.text.is_empty()).collect(),
             stopped: self.stopped,
             answered_by: self.answered_by,

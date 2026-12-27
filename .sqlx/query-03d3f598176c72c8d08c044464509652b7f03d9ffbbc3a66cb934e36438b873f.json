@@ -1,0 +1,116 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT message.id, message.occurred_at, message.payload ->> 'text' AS \"text!\",\n            (message.payload ->> 'session_id')::uuid AS \"session_id!\",\n            (message.payload ->> 'user_id')::uuid AS \"user_id!\", users.email AS \"person?\",\n            outcome.type AS \"outcome?\",\n            CASE WHEN outcome.type = $11 THEN outcome.payload ->> 'reason' END AS failure,\n            coalesce(outcome.payload ->> 'reason' = $9 AND outcome.type = $10, false) AS \"stopped!\",\n            (outcome.payload ->> 'answered_by')::uuid AS answered_by\n        FROM events message\n        LEFT JOIN users ON users.id = (message.payload ->> 'user_id')::uuid\n        LEFT JOIN LATERAL (\n            SELECT ended.type, ended.payload FROM events ended\n            WHERE ended.correlation_id = message.id AND ended.type = ANY($1)\n                AND ended.payload ->> 'origin_event_id' = message.id::text\n            ORDER BY ended.occurred_at DESC, ended.id DESC LIMIT 1\n        ) outcome ON NOT EXISTS (\n            SELECT 1 FROM bot_task_batches batch\n            WHERE batch.origin_event_id = message.id AND (\n                batch.finished_at IS NULL\n                OR batch.follow_up_id IS NOT NULL AND NOT EXISTS (\n                    SELECT 1 FROM events answer\n                    WHERE answer.causation_id = batch.follow_up_id AND answer.type = ANY($1)\n                )\n            )\n        )\n        WHERE message.type = $2 AND message.payload ->> 'bot_id' = $3\n            AND ($4::text IS NULL OR message.payload ->> 'user_id' = $4)\n            AND coalesce(message.payload ->> 'audience', 'private') = $5\n            AND message.payload ->> 'session_id' IN (\n                SELECT replace(id::text, '-', '') FROM chat_sessions WHERE thread_id = $6\n            )\n            AND ($7::uuid IS NULL OR message.id < $7)\n        ORDER BY message.id DESC LIMIT $8",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "occurred_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "occurred_at"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "text!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "session_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "user_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "person?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "outcome?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "events",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "failure",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "stopped!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "answered_by",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null,
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "03d3f598176c72c8d08c044464509652b7f03d9ffbbc3a66cb934e36438b873f"
+}

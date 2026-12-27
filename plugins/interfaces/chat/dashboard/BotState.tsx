@@ -17,7 +17,7 @@ const describe = (message: Message, awaitingApproval: boolean) => {
         : 'Thinking…'
   }
   if (message.outcome.endsWith('failed')) {
-    return 'The run failed. Try sending your message again.'
+    return message.failure || 'The run failed. Try sending your message again.'
   }
   return message.outcome.endsWith('skipped') ? 'This turn was skipped.' : 'No reply.'
 }

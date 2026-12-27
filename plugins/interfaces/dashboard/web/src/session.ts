@@ -1,7 +1,9 @@
 import { client, setToken } from './api'
+import { forgetSignIn } from './signInReturn'
 
 export const signOut = async (logoutPath: string | null) => {
   setToken('')
+  forgetSignIn()
   client.clear()
   const ended = await import('./auth').then((auth) => auth.endProviderSession()).catch(() => false)
   if (ended) {
