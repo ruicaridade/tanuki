@@ -1,5 +1,5 @@
 import type { SkillGroup } from '@/ui/SkillGroups'
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions } from '@tanstack/react-query'
 import { base, client, request } from '@/api'
 
 export type PackageSkill = {
@@ -34,9 +34,8 @@ export const reload = () =>
     client.invalidateQueries({ queryKey }),
     client.invalidateQueries({ queryKey: ['inheritedSkills'] }),
   ])
-export const useLibrary = () =>
-  useQuery({
-    queryKey,
-    queryFn: () => request<Library>(packages),
-    refetchInterval: ({ state }) => (state.data?.packages.some((p) => p.refreshing) ? 2000 : 60000),
-  })
+export const libraryQuery = queryOptions({
+  queryKey,
+  queryFn: () => request<Library>(packages),
+  refetchInterval: ({ state }) => (state.data?.packages.some((p) => p.refreshing) ? 2000 : 60000),
+})

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { useIsFetching } from '@tanstack/react-query'
 import { ChartNoAxesColumn, ListTree, PlayCircle, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -9,10 +9,14 @@ import { SearchInput } from '@/ui/SearchInput'
 import { SelectField } from '@/ui/SelectField'
 import { client, label, type Workspace } from './api'
 import { go, useRoute } from '@/navigation'
-import { EventLog } from './EventLog'
+import { readFeed } from './feed'
+import { FeedSkeleton } from './FeedSkeleton'
 import { Turns } from './Turns'
-import { Usage } from './Usage'
+import { UsageSkeleton } from './UsageSkeleton'
 import { periods } from './pricing'
+
+const EventLog = lazy(() => import('./EventLog').then((m) => ({ default: m.EventLog })))
+const Usage = lazy(() => import('./Usage').then((m) => ({ default: m.Usage })))
 
 const tabs = [
   { key: 'turns', icon: PlayCircle },
@@ -22,18 +26,8 @@ const tabs = [
 export type FeedProps = { workspace: Workspace; query: string; search: string }
 
 export const Activity = ({ workspace }: { workspace: Workspace }) => {
-  const [, item, filter = '', range] = useRoute()
+  const { page, filter, days, query } = readFeed(useRoute())
   const [search, setSearch] = useState('')
-  const page = item === 'events' || item === 'usage' ? item : 'turns'
-  const days = periods.find(({ value }) => value === range)?.value ?? (page === 'usage' ? '7' : '')
-  const parameters = new URLSearchParams()
-  if (filter) {
-    parameters.set('bot_id', filter)
-  }
-  if (days && page !== 'events') {
-    parameters.set('days', days)
-  }
-  const query = parameters.size ? '?' + parameters.toString() : ''
   const refreshing = useIsFetching({ queryKey: [page] }) > 0
   const props = { workspace, query, search: search.trim().toLowerCase() }
   return (
@@ -107,13 +101,17 @@ export const Activity = ({ workspace }: { workspace: Workspace }) => {
         </div>
       </PageToolbar>
       <TabsContent value="events">
-        <EventLog {...props} />
+        <Suspense fallback={<FeedSkeleton events />}>
+          <EventLog {...props} />
+        </Suspense>
       </TabsContent>
       <TabsContent value="turns">
         <Turns {...props} key={page + query} />
       </TabsContent>
       <TabsContent value="usage">
-        <Usage workspace={workspace} query={query} days={days} />
+        <Suspense fallback={<UsageSkeleton />}>
+          <Usage workspace={workspace} query={query} days={days} />
+        </Suspense>
       </TabsContent>
       {page !== 'usage' && (
         <p className="px-4 py-5 text-center text-xs text-muted-foreground">

@@ -1,10 +1,10 @@
-import { QueryClient, useInfiniteQuery } from '@tanstack/react-query'
+import { infiniteQueryOptions, QueryClient, queryOptions, useInfiniteQuery } from '@tanstack/react-query'
 
 import { identities } from './extensions/identities'
 import { Level, type Bot, type Workspace } from '../sdk/models'
 export { Level, type Avatar, type Bot, type Workspace } from '../sdk/models'
 export const base = '/plugins/dashboard'
-export const botPath = (bot: Bot) => '/bots/' + encodeURIComponent(bot.name)
+export const botPath = (bot: Pick<Bot, 'name'>) => '/bots/' + encodeURIComponent(bot.name)
 export const editable = (bot: Bot) => bot.level !== Level.Use
 export const label = (name: string) =>
   identities[name]?.title ?? name.replaceAll(/[._]/g, ' ').replace(/^./, (c) => c.toUpperCase())
@@ -83,21 +83,25 @@ export const request = async <T>(url: string, method = 'GET', body?: unknown): P
   }
   return response.json()
 }
+export type SavedProfile = { name: string; soul: string; updated_at: string }
 export const keys = {
   workspace: ['workspace'],
   profile: (name: string) => ['profile', name],
   skillDraft: (botId: string) => ['skillDraft', botId],
   skills: (botId: string) => ['skills', botId],
 }
-export const usePages = <T extends { id: string }>(
+export const profileQuery = (name: string) =>
+  queryOptions({
+    queryKey: keys.profile(name),
+    queryFn: () => request<SavedProfile>(botPath({ name })),
+  })
+export const pagesQuery = <T extends { id: string }>(
   key: string,
   url: string,
   count = 40,
   live = false,
-  enabled = true,
-) => {
-  return useInfiniteQuery({
-    enabled,
+) =>
+  infiniteQueryOptions({
     queryKey: [key, url],
     initialPageParam: '',
     queryFn: ({ pageParam }) =>
@@ -105,4 +109,10 @@ export const usePages = <T extends { id: string }>(
     getNextPageParam: (page) => (page.length === count ? page.at(-1)?.id : undefined),
     refetchInterval: live ? (query) => (query.state.dataUpdateCount === 1 ? 2000 : 12000) : false,
   })
-}
+export const usePages = <T extends { id: string }>(
+  key: string,
+  url: string,
+  count?: number,
+  live?: boolean,
+  enabled = true,
+) => useInfiniteQuery({ ...pagesQuery<T>(key, url, count, live), enabled })

@@ -18,7 +18,6 @@ import { Switch } from '@/components/ui/switch'
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useState } from 'react'
 import { Check, Trash2 } from 'lucide-react'
-import { z } from 'zod/mini'
 import {
   botPath,
   client,
@@ -26,9 +25,11 @@ import {
   keys,
   label,
   Level,
+  profileQuery,
   request,
   type Avatar,
   type Bot,
+  type SavedProfile,
   type Workspace,
 } from '../api'
 import { go } from '../navigation'
@@ -41,8 +42,7 @@ const Dialog = lazy(() => import('../ui/Dialog').then((m) => ({ default: m.Dialo
 const soulLimit = 20_000
 const inlineField =
   '-mx-2.5 w-[calc(100%+1.25rem)] border-transparent bg-transparent hover:border-transparent hover:bg-muted/60 focus-visible:border-transparent focus-visible:bg-muted/60 disabled:bg-transparent disabled:text-foreground disabled:opacity-100'
-type SavedProfile = { name: string; soul: string; updated_at: string }
-const handle = z.string().check(z.regex(/^[a-z][a-z0-9_]{0,31}$/))
+const handle = /^[a-z][a-z0-9_]{0,31}$/
 export type ProfileDraft = {
   display_name?: string
   name?: string
@@ -65,11 +65,7 @@ type Props = {
 export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
   const [deleting, setDeleting] = useState(false)
   const [discardCount, setDiscardCount] = useState(0)
-  const profile = useQuery({
-    queryKey: keys.profile(bot?.name ?? ''),
-    queryFn: () => (bot ? request<SavedProfile>(botPath(bot)) : null),
-    enabled: !!bot,
-  })
+  const profile = useQuery({ ...profileQuery(bot?.name ?? ''), enabled: !!bot })
   const instructions = draft?.soul ?? profile.data?.soul ?? ''
   const soulLength = Array.from(instructions.trim()).length
   const soulError = !soulLength
@@ -98,7 +94,7 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
         await request(botPath(bot), 'DELETE')
         return null
       }
-      if (!bot && !handle.safeParse(slug).success) {
+      if (!bot && !handle.test(slug)) {
         throw new Error(
           'Start the handle with a letter and use lowercase letters, digits or underscores.',
         )

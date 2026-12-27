@@ -11,10 +11,13 @@ import { type Workspace, type Bot, Level } from '../api'
 import { go } from '../navigation'
 import { Notice } from '../ui/Notice'
 import { Profile, type ProfileDraft } from './Profile'
-import { Access } from './Access'
-import { Approvals, Permissions } from './Permissions'
 import { extensionsFor } from '../extensions/registry'
 
+const Access = lazy(() => import('./Access').then((module) => ({ default: module.Access })))
+const Permissions = lazy(() =>
+  import('./Permissions').then((module) => ({ default: module.Permissions })),
+)
+const Approvals = lazy(() => import('./Permissions').then((module) => ({ default: module.Approvals })))
 const BotConnections = lazy(() =>
   import('../connections/BotConnections').then((module) => ({ default: module.BotConnections })),
 )
@@ -98,13 +101,19 @@ export const BotPanel = ({ workspace, bot, action, draft, onChange }: Props) => 
                 <Panel bot={bot} workspace={workspace} />
               </Slot>
             ) : current === 'permissions' && owner ? (
-              <Permissions bot={bot} />
+              <Suspense fallback={<ListSkeleton label="permissions" />}>
+                <Permissions bot={bot} />
+              </Suspense>
             ) : current === 'permissions' ? (
-              <div className="grid gap-4">
-                <Approvals bot={bot} empty="Nothing is waiting for you to confirm." />
-              </div>
+              <Suspense fallback={<ListSkeleton label="approvals" />}>
+                <div className="grid gap-4">
+                  <Approvals bot={bot} empty="Nothing is waiting for you to confirm." />
+                </div>
+              </Suspense>
             ) : current === 'access' && owner ? (
-              <Access bot={bot} />
+              <Suspense fallback={<ListSkeleton label="access" />}>
+                <Access bot={bot} />
+              </Suspense>
             ) : current === 'connections' ? (
               <Suspense fallback={<ListSkeleton label="bot connections" />}>
                 <BotConnections bot={bot} workspace={workspace} />

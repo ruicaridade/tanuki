@@ -24,7 +24,7 @@ import { go, href } from '@/navigation'
 import { Notice } from '@/ui/Notice'
 import { Button } from '@/components/ui/button'
 import { Health } from './Health'
-import { Editor } from './Editor'
+import { editor } from './editorPage'
 import { Diagram } from './Diagram'
 import { SystemRules } from './SystemRules'
 import { WorkflowRow } from './WorkflowRow'
@@ -99,7 +99,11 @@ export const Workflows = ({ workspace, item }: { workspace: Workspace; item?: st
         </Notice>
       )
     }
-    return <Editor key={item} workflow={current} workspace={workspace} />
+    return (
+      <Suspense fallback={<PageSkeleton item={item} />}>
+        <editor.component key={item} workflow={current} workspace={workspace} />
+      </Suspense>
+    )
   }
   const category =
     selected === WorkflowOrigin.System

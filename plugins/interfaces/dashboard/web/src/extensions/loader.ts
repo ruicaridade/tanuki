@@ -1,6 +1,7 @@
 import type { DashboardExtension, Extension, Workspace } from '@tanuki/dashboard'
 
 const loaded = new Map<string, DashboardExtension>()
+const sdk = import.meta.glob('../sdk/*.ts')
 
 export const safely = <T>(name: string, read: () => T, fallback: T): T => {
   try {
@@ -70,9 +71,11 @@ const load = async (item: Extension) => {
 }
 
 export const loadExtensions = async (workspace: Workspace) => {
-  await Promise.all(
-    (workspace.extensions ?? []).filter((item) => workspace.plugins.includes(item.name)).map(load),
-  )
+  const wanted = (workspace.extensions ?? []).filter((item) => workspace.plugins.includes(item.name))
+  if (wanted.length) {
+    Object.values(sdk).forEach((module) => void module())
+  }
+  await Promise.all(wanted.map(load))
 }
 
 export const installed = (workspace: Workspace) =>

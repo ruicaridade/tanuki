@@ -1,10 +1,11 @@
 import { Cable } from 'lucide-react'
-import { lazy } from 'react'
+import { lazyPage } from '@/extensions/lazyPage'
 import type { DashboardExtension } from '@/extensions/types'
+import { prefetchConnections } from './api'
+import { connectionForm, connectionSettings } from './panels'
 import { ConnectionPageSkeleton } from './ConnectionSkeleton'
 
-const load = () => import('./Connections').then((m) => ({ default: m.Connections }))
-const Connections = lazy(load)
+const connections = lazyPage(() => import('./Connections').then((module) => module.Connections))
 
 export default {
   visible: (workspace) => workspace.user.admin,
@@ -16,9 +17,15 @@ export default {
       order: 50,
       section: 'manage',
       layout: 'full',
-      preload: load,
+      preload: (route) =>
+        Promise.all([
+          connections.preload(),
+          !route || (route.item === 'new' && route.action) ? connectionForm.preload() : undefined,
+          !route || (route.item && route.item !== 'new') ? connectionSettings.preload() : undefined,
+        ]),
+      prefetch: prefetchConnections,
       component: ({ workspace, item, action }) => (
-        <Connections workspace={workspace} plugin={item} name={action} />
+        <connections.component workspace={workspace} plugin={item} name={action} />
       ),
       skeleton: ConnectionPageSkeleton,
     },

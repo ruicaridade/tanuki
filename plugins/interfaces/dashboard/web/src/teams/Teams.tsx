@@ -1,31 +1,31 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Plus, UsersRound } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { request, type Workspace } from '../api'
+import type { Workspace } from '../api'
 import { href } from '../navigation'
-import { CardSkeleton } from '../ui/Loading'
 import { Notice } from '../ui/Notice'
 import { PageActions, PageCrumb, PageToolbar } from '../ui/PageHeader'
 import { Portrait } from '../ui/Portrait'
 import { Row, RowGroup, RowMeta, RowsSkeleton } from '../ui/Rows'
 import { SearchInput } from '../ui/SearchInput'
-import { TeamPanel } from './TeamPanel'
-import { TeamThread } from './TeamThread'
-import { teamLayout } from './TeamsSkeleton'
-import { teamsKey, type Team } from './teams'
+import { teamPanel, teamThread } from './panels'
+import { TeamsSkeleton } from './TeamsSkeleton'
+import { teamsQuery } from './teams'
 
 type Props = { workspace: Workspace; item?: string; action?: string }
 export const Teams = ({ workspace, item, action }: Props) => {
   const [search, setSearch] = useState('')
-  const teams = useQuery({ queryKey: teamsKey, queryFn: () => request<Team[]>('/teams') })
+  const teams = useQuery(teamsQuery)
   const found = teams.data ?? []
   if (action === 'create') {
     return (
       <>
         <PageCrumb>New team</PageCrumb>
-        <TeamPanel key="create" workspace={workspace} />
+        <Suspense fallback={<TeamsSkeleton item="new" />}>
+          <teamPanel.component key="create" workspace={workspace} />
+        </Suspense>
       </>
     )
   }
@@ -45,25 +45,25 @@ export const Teams = ({ workspace, item, action }: Props) => {
             <span className="truncate">{item}</span>
           )}
         </PageCrumb>
-        {active && action ? (
-          <TeamThread
-            key={active.name + action}
-            workspace={workspace}
-            team={active}
-            id={action}
-            back={href('teams', active.name)}
-          />
-        ) : active ? (
-          <TeamPanel key={JSON.stringify(active)} workspace={workspace} team={active} />
-        ) : teams.isPending ? (
-          <div className={teamLayout}>
-            <CardSkeleton label="team" />
-          </div>
-        ) : teams.error ? (
-          <Notice error={teams.error} retry={() => void teams.refetch()} />
-        ) : (
-          <Notice>You don’t have access to this team, or it has been removed.</Notice>
-        )}
+        <Suspense fallback={<TeamsSkeleton item={item} />}>
+          {active && action ? (
+            <teamThread.component
+              key={active.name + action}
+              workspace={workspace}
+              team={active}
+              id={action}
+              back={href('teams', active.name)}
+            />
+          ) : active ? (
+            <teamPanel.component key={JSON.stringify(active)} workspace={workspace} team={active} />
+          ) : teams.isPending ? (
+            <TeamsSkeleton item={item} />
+          ) : teams.error ? (
+            <Notice error={teams.error} retry={() => void teams.refetch()} />
+          ) : (
+            <Notice>You don’t have access to this team, or it has been removed.</Notice>
+          )}
+        </Suspense>
       </>
     )
   }

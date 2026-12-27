@@ -7,8 +7,8 @@ const subscribe = (listener: () => void) => {
   window.addEventListener('hashchange', listener)
   return () => window.removeEventListener('hashchange', listener)
 }
-export const useRoute = () =>
-  useSyncExternalStore(subscribe, () => location.hash)
+const parse = (hash: string) =>
+  hash
     .slice(2)
     .split('/')
     .map((part) => {
@@ -18,3 +18,5 @@ export const useRoute = () =>
         return ''
       }
     })
+export const readRoute = () => parse(location.hash)
+export const useRoute = () => parse(useSyncExternalStore(subscribe, () => location.hash))

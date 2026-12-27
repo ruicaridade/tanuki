@@ -2,7 +2,7 @@ import { SelectItem } from '@/components/ui/select'
 import { SelectField } from '@/ui/SelectField'
 import { Input } from '@/components/ui/input'
 import { X, Plus } from 'lucide-react'
-import type { Trigger } from './TriggerPicker'
+import type { Trigger } from './triggers'
 import { label, type Bot, type Condition, type Workspace } from './api'
 import { Button } from '@/components/ui/button'
 type Props = {

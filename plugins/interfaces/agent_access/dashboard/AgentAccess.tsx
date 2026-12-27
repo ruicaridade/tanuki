@@ -1,19 +1,22 @@
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { KeyRound, Plus } from 'lucide-react'
 import { dateTime } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/ui/Notice'
 import { PageActions } from '@/ui/PageHeader'
-import { EmptyState, SettingsCard, SettingsRow, settingsLayout } from '@/ui/Settings'
-import { expiry, useAgentTokens, type AgentToken } from './api'
+import { EmptyState, SettingsCard, SettingsRow } from '@/ui/Settings'
+import { settingsLayout } from '@/ui/settingsLayout'
+import { expiry, tokensQuery, type AgentToken } from './api'
 import { PageSkeleton } from './PageSkeleton'
-import { RevokeDialog } from './RevokeDialog'
-import { TokenDialog } from './TokenDialog'
+
+const RevokeDialog = lazy(() => import('./RevokeDialog').then((m) => ({ default: m.RevokeDialog })))
+const TokenDialog = lazy(() => import('./TokenDialog').then((m) => ({ default: m.TokenDialog })))
 
 export const AgentAccess = () => {
   const [creating, setCreating] = useState(false)
   const [revoking, setRevoking] = useState<AgentToken>()
-  const query = useAgentTokens()
+  const query = useQuery(tokensQuery)
   const tokens = query.data
   if (!tokens) {
     return query.error ? (
@@ -64,8 +67,10 @@ export const AgentAccess = () => {
           ))}
         </SettingsCard>
       )}
-      {creating && <TokenDialog close={() => setCreating(false)} />}
-      {revoking && <RevokeDialog token={revoking} close={() => setRevoking(undefined)} />}
+      <Suspense>
+        {creating && <TokenDialog close={() => setCreating(false)} />}
+        {revoking && <RevokeDialog token={revoking} close={() => setRevoking(undefined)} />}
+      </Suspense>
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions } from '@tanstack/react-query'
 import { base, client, request } from '@/api'
 
 export type ImessageBot = {
@@ -15,12 +15,11 @@ export type ImessageLink = { number: string; text: string; expires_at: string }
 const imessage = base + '/imessage'
 const queryKey = ['imessage']
 
-export const useImessage = () =>
-  useQuery({
-    queryKey,
-    queryFn: () => request<{ bots: ImessageBot[]; accounts: ImessageAccount[] }>(imessage),
-    refetchOnWindowFocus: 'always',
-  })
+export const imessageQuery = queryOptions({
+  queryKey,
+  queryFn: () => request<{ bots: ImessageBot[]; accounts: ImessageAccount[] }>(imessage),
+  refetchOnWindowFocus: 'always',
+})
 export const createLink = (bot: string, handle: string) =>
   request<ImessageLink>(imessage + '/bots/' + encodeURIComponent(bot) + '/links', 'POST', { handle })
 export const unlink = async (handle: string) => {

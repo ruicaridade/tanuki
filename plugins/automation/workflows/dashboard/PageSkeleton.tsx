@@ -20,9 +20,10 @@ export const PageSkeleton = ({ item }: { item?: string }) => {
   return (
     <>
       <PageToolbar>
-        <Skeleton className="h-7 w-26 rounded-full" />
-        <Skeleton className="h-7 w-25 rounded-full" />
-        <Skeleton className="h-7 w-20 rounded-full" />
+        <Skeleton className="h-7 w-26 rounded-full pointer-coarse:h-8" />
+        <Skeleton className="h-7 w-25 rounded-full pointer-coarse:h-8" />
+        <Skeleton className="h-7 w-20 rounded-full pointer-coarse:h-8" />
+        <Skeleton className="h-8 rounded-full max-sm:basis-full sm:ml-auto sm:w-56" />
       </PageToolbar>
       <RowsSkeleton label="workflows" />
     </>

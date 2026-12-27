@@ -1,18 +1,22 @@
 import { PackagePlus } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
+import { CardSkeleton } from '@/ui/Loading'
 import { Notice } from '@/ui/Notice'
 import { PageActions } from '@/ui/PageHeader'
-import { EmptyState, SettingsSection, settingsLayout } from '@/ui/Settings'
+import { EmptyState, SettingsSection } from '@/ui/Settings'
+import { settingsLayout } from '@/ui/settingsLayout'
 import { SkillGroups } from '@/ui/SkillGroups'
-import { useLibrary } from './api'
-import { PackageDialog } from './PackageDialog'
-import { PackageCard } from './PackageCard'
+import { libraryQuery } from './api'
 import { PageSkeleton } from './PageSkeleton'
+
+const PackageCard = lazy(() => import('./PackageCard').then((m) => ({ default: m.PackageCard })))
+const PackageDialog = lazy(() => import('./PackageDialog').then((m) => ({ default: m.PackageDialog })))
 
 export const SystemSkills = () => {
   const [installing, setInstalling] = useState(false)
-  const query = useLibrary()
+  const query = useQuery(libraryQuery)
   const library = query.data
   if (!library) {
     return query.error ? (
@@ -51,11 +55,15 @@ export const SystemSkills = () => {
             Import a Claude Code or Codex plugin from GitHub.
           </EmptyState>
         )}
-        {library.packages.map((source) => (
-          <PackageCard key={source.id} source={source} />
-        ))}
+        {library.packages.length > 0 && (
+          <Suspense fallback={<CardSkeleton label="skill packages" />}>
+            {library.packages.map((source) => (
+              <PackageCard key={source.id} source={source} />
+            ))}
+          </Suspense>
+        )}
       </SettingsSection>
-      {installing && <PackageDialog close={() => setInstalling(false)} />}
+      <Suspense>{installing && <PackageDialog close={() => setInstalling(false)} />}</Suspense>
     </div>
   )
 }

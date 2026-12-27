@@ -7,7 +7,7 @@
 
 @theme inline {
   --font-sans: 'Inter Variable', system-ui, sans-serif;
-  --font-display: 'Bricolage Grotesque Variable', var(--font-sans);
+  --font-display: 'Bricolage Grotesque', var(--font-sans);
   --animate-perch: perch 1.6s ease-in-out infinite;
   --text-xs: 0.75rem;
   --text-xs--line-height: 1.4;
@@ -64,17 +64,17 @@
 }
 @font-face {
   font-family: 'Inter Variable';
-  src: url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2') format('woff2');
+  src: url('./fonts/inter-latin-400-700.woff2') format('woff2');
   font-display: swap;
-  font-weight: 100 900;
+  font-weight: 400 700;
 }
 
 @font-face {
-  font-family: 'Bricolage Grotesque Variable';
-  src: url('@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2')
+  font-family: 'Bricolage Grotesque';
+  src: url('@fontsource/bricolage-grotesque/files/bricolage-grotesque-latin-700-normal.woff2')
     format('woff2');
   font-display: swap;
-  font-weight: 200 800;
+  font-weight: 700;
 }
 @keyframes perch {
   0%,

@@ -1,14 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
-import { base, request, type Capabilities } from './api'
+import { useCapabilities } from './api'
 import type { PageProps } from '@/extensions/types'
 import { Notice } from '@/ui/Notice'
 import { PageSkeleton } from './PageSkeleton'
 import { Workflows } from './Workflows'
 export default function Page({ workspace, item }: PageProps) {
-  const capabilities = useQuery({
-    queryKey: ['workflows', 'capabilities'],
-    queryFn: () => request<Capabilities>(base + '/workflows/capabilities'),
-  })
+  const capabilities = useCapabilities()
   if (capabilities.error) {
     return <Notice error={capabilities.error} retry={() => void capabilities.refetch()} />
   }

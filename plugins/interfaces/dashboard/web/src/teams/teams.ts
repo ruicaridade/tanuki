@@ -1,4 +1,5 @@
-import type { Bot } from '../api'
+import { queryOptions } from '@tanstack/react-query'
+import { request, type Bot } from '../api'
 
 export type Member = { bot: string; role: string }
 export type Team = {
@@ -12,6 +13,10 @@ export type Team = {
 export type TeamDraft = { name: string; purpose: string; leader: string; members: Member[] }
 
 export const teamsKey = ['teams']
+export const teamsQuery = queryOptions({
+  queryKey: teamsKey,
+  queryFn: () => request<Team[]>('/teams'),
+})
 export const teamPath = (team: Team) => '/teams/' + encodeURIComponent(team.name)
 export const joinable = (bot: Bot) => bot.can_join_teams && !bot.builtin
 export const draftOf = (team?: Team): TeamDraft => ({

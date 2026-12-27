@@ -11,7 +11,7 @@ export const railLayout = 'min-w-0 @max-4xl:border-t @max-4xl:pt-6 @4xl:pt-16'
 export const TabsSkeleton = ({ widths }: { widths: string[] }) => (
   <PageToolbar>
     {widths.map((width) => (
-      <Skeleton key={width} className={'h-7 rounded-full ' + width} />
+      <Skeleton key={width} className={'h-7 rounded-full pointer-coarse:h-8 ' + width} />
     ))}
   </PageToolbar>
 )

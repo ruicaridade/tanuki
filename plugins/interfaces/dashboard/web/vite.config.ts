@@ -46,11 +46,20 @@ export default defineConfig({
             return [specifier, '/plugins/dashboard/' + (entry?.fileName ?? 'src/sdk/' + name + '.ts')]
           }),
         )
-        const map = JSON.stringify({ imports })
-        return html.replace(
-          '<head>',
-          '<head><script type="importmap" nonce="TANUKI_IMPORT_NONCE">' + map + '</script>',
+        const app = Object.values(bundle ?? {}).find(
+          (file) => file.type === 'chunk' && file.name === 'App',
         )
+        const links = (app?.type === 'chunk' ? [app.fileName, ...app.imports] : [])
+          .map((file) => '/plugins/dashboard/' + file)
+          .filter((path) => !html.includes(path))
+          .map((path) => '<link rel="modulepreload" crossorigin href="' + path + '">')
+        const map = JSON.stringify({ imports })
+        return html
+          .replace(
+            '<head>',
+            '<head><script type="importmap" nonce="TANUKI_IMPORT_NONCE">' + map + '</script>',
+          )
+          .replace('</head>', links.join('') + '</head>')
       },
     },
     react(),
@@ -76,14 +85,19 @@ export default defineConfig({
     outDir: '../dist',
     emptyOutDir: true,
     license: true,
+    modulePreload: { polyfill: false },
     rolldownOptions: {
       input: { main: 'index.html', ...sdkEntries },
       preserveEntrySignatures: 'strict',
       output: {
+        chunkFileNames: ({ name }) => 'assets/' + name.split('~')[0] + '-[hash].js',
         codeSplitting: {
           groups: [
-            { name: 'react', test: /node_modules\/(?:react|react-dom|scheduler)\// },
+            { name: 'react', test: /node_modules\/(?:react|react-dom)\/(?!.*client)/ },
+            { name: 'react-dom', test: /node_modules\/(?:react-dom|scheduler)\// },
             { name: 'query', test: /node_modules\/@tanstack\// },
+            { name: 'main', tags: ['$initial'] },
+            { name: 'shared', minShareCount: 2, entriesAware: true, entriesAwareMergeThreshold: 0 },
           ],
         },
       },

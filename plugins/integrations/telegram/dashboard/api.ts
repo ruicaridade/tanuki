@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions } from '@tanstack/react-query'
 import { base, client, request } from '@/api'
 
 export type TelegramBot = {
@@ -13,12 +13,11 @@ export type TelegramAccount = { telegram_id: string; name: string; linked_at: st
 const telegram = base + '/telegram'
 const queryKey = ['telegram']
 
-export const useTelegram = () =>
-  useQuery({
-    queryKey,
-    queryFn: () => request<{ bots: TelegramBot[]; accounts: TelegramAccount[] }>(telegram),
-    refetchOnWindowFocus: 'always',
-  })
+export const telegramQuery = queryOptions({
+  queryKey,
+  queryFn: () => request<{ bots: TelegramBot[]; accounts: TelegramAccount[] }>(telegram),
+  refetchOnWindowFocus: 'always',
+})
 export const createLink = (bot: string) =>
   request<{ url: string; expires_at: string }>(
     telegram + '/bots/' + encodeURIComponent(bot) + '/links',

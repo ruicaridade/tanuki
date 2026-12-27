@@ -7,8 +7,8 @@ Add `dashboard` to `TANUKI_PLUGINS` and open `/plugins/dashboard/` on your Tanuk
 Put a default export in `plugins/<category>/<name>/dashboard/index.tsx`. The directory name must match the plugin’s name. For example, a plugin named `reports` could add an admin page.
 
 ```tsx
-import { lazy } from 'react'
 import { ChartColumn } from 'lucide-react'
+import { lazyPage } from '@/extensions/lazyPage'
 import type { DashboardExtension } from '@/extensions/types'
 
 export default {
@@ -18,20 +18,22 @@ export default {
     title: 'Reports',
     icon: ChartColumn,
     order: 70,
-    component: lazy(() => import('./Reports')),
+    ...lazyPage(() => import('./Reports').then((module) => module.Reports)),
   }],
 } satisfies DashboardExtension
 ```
 
-Export a React component from `Reports.tsx` as the default. It receives the workspace and the optional `item` and `action` segments of `#/reports/<item>/<action>`. Use a unique page key. The shell supplies navigation, quick search, the title bar and layout, so don't repeat the title on the page. Set `section: 'manage'` to list a settings page under **Manage** in the sidebar, and `preload` to fetch the page's code while the browser is idle.
+Export a React component named `Reports` from `Reports.tsx`. It receives the workspace and the optional `item` and `action` segments of `#/reports/<item>/<action>`. Use a unique page key. The shell supplies navigation, quick search, the title bar and layout, so don't repeat the title on the page. Set `section: 'manage'` to list a settings page under **Manage** in the sidebar, and `preload` to fetch the page's code. The shell calls `preload` with the route of the page someone opens and, once that page has loaded, without one for the rest. Add `prefetch` to request the opened page's data while its code still loads. `lazyPage` from `@/extensions/lazyPage` returns a `component` and its `preload`.
 
 Pages choose a `layout`. The default centres the content, `full` starts right under the title bar for lists, and `split` and `canvas` leave the whole panel to the page. Fill the title bar with `PageCrumb` for the open item and `PageActions` for buttons. `PageToolbar` adds a row below it for tabs, search and filters. [Activity](../activity/dashboard/Activity.tsx) uses all of them except the crumb.
 
-A plugin that connects bots to a chat service exports a `channel` with a title, description, icon and component instead of a page. The **Channels** page shows one section for each, as [Telegram](../../integrations/telegram/dashboard/index.tsx) does.
+A plugin that connects bots to a chat service exports a `channel` with a title, description, icon and component instead of a page. The **Channels** page shows one section for each and calls its `preload` and `prefetch` when opened, as [Telegram](../../integrations/telegram/dashboard/index.tsx) does.
 
 See [DashboardExtension](web/src/extensions/types.ts) for bot tabs, actions, header controls, commands and connection forms. [Workflows](../../automation/workflows/dashboard/extensions.ts) demonstrates how a feature can define its own extension points. [Google Drive](../../integrations/google_drive/dashboard/index.tsx) contributes a trigger editor and connection controls.
 
 Run `make dashboard` after adding frontend code, or `make build` for a release binary with the compiled UI inside. A plugin maintained separately builds its pages with [the SDK](web/sdk/README.md) and embeds them in its own crate. Only bundle trusted code. The shell filters contributions using the registered plugins and current user. Enforce permissions on every API route.
+
+The interface uses Inter in weights 400 to 700. `web/src/fonts` holds the Latin subset from `@fontsource-variable/inter`, cut to those weights with `fonttools varLib.instancer inter-latin-wght-normal.woff2 wght=400:700`.
 
 Keep feature APIs on the owning plugin. If the private dashboard needs an alias, take the role `DashboardRoutes` and return just those authenticated routes from `dashboard_routes()`. The dashboard mounts them under `/plugins/dashboard`. It also forwards Core’s connection and skill file routes, so a proxy only has to expose that one path.
 

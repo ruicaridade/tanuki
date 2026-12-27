@@ -1,10 +1,16 @@
-import { lazy } from 'react'
+import { lazyPage } from '@/extensions/lazyPage'
 import type { DashboardExtension } from '@/extensions/types'
+import { client } from '@/api'
+import { readFeed, turnsQuery } from './feed'
 import { PageSkeleton } from './PageSkeleton'
 import { Button } from '@/components/ui/button'
-import { href } from '@/navigation'
+import { href, readRoute } from '@/navigation'
 import { Activity } from 'lucide-react'
-const load = () => import('./Activity').then((m) => ({ default: m.Activity }))
+
+const prefetch = () => {
+  const { page, query } = readFeed(readRoute())
+  return page === 'turns' ? client.prefetchInfiniteQuery(turnsQuery(query)) : undefined
+}
 
 export default {
   pages: [
@@ -14,8 +20,8 @@ export default {
       icon: Activity,
       order: 40,
       layout: 'full',
-      component: lazy(load),
-      preload: load,
+      ...lazyPage(() => import('./Activity').then((module) => module.Activity)),
+      prefetch,
       skeleton: PageSkeleton,
     },
   ],

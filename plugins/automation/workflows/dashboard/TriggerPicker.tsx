@@ -5,20 +5,13 @@ import { SelectField } from '@/ui/SelectField'
 import { SearchInput } from '@/ui/SearchInput'
 import { lazy, Suspense, useState } from 'react'
 import { Activity, Bot, Check, ChevronDown, Clock, Mail, Zap } from 'lucide-react'
-import { label, type Workspace } from './api'
+import { label } from './api'
+import { triggerTitle, type Trigger } from './triggers'
 import { schedule } from './workflow'
 
 const loadDialog = () => import('@/ui/Dialog').then((m) => ({ default: m.Dialog }))
 const Dialog = lazy(loadDialog)
 
-export type Trigger = Workspace['triggers'][number]
-const titles: Record<string, string> = {
-  'bot.updated': 'Bot profile updated',
-  'bot.created': 'Bot created',
-  'bot.deleted': 'Bot deleted',
-  'api.message.received': 'Message sent by me',
-  'tanuki.started': 'Tanuki started',
-}
 const source = (t: Trigger) => {
   if (t.event_type.startsWith('bot.turn.')) {
     return 'Bot activity'
@@ -34,14 +27,6 @@ const source = (t: Trigger) => {
   }
   return label(t.plugin)
 }
-export const triggerTitle = (t: Trigger) =>
-  eventLabels[t.event_type]?.trigger ??
-  titles[t.event_type] ??
-  label(
-    ['user', 'connection'].includes(t.plugin)
-      ? t.event_type
-      : t.event_type.split('.').slice(1).join('.') || t.event_type,
-  )
 const icon = (t: Trigger) =>
   t.event_type === schedule
     ? Clock

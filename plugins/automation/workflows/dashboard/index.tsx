@@ -1,10 +1,14 @@
 import { lazy } from 'react'
+import { lazyPage } from '@/extensions/lazyPage'
 import type { DashboardExtension } from '@/extensions/types'
 import { PageSkeleton, isEditor } from './PageSkeleton'
 import { Workflow, Plus } from 'lucide-react'
 import { editable } from '@/api'
+import { prefetchWorkflows } from './api'
+import { editor } from './editorPage'
 import { Inbox } from './Inbox'
-const load = () => import('./Page')
+
+const page = lazyPage(() => import('./Page').then((module) => module.default))
 
 export default {
   pages: [
@@ -14,8 +18,10 @@ export default {
       icon: Workflow,
       order: 30,
       layout: ({ item }) => (isEditor(item) ? 'canvas' : 'full'),
-      component: lazy(load),
-      preload: load,
+      component: page.component,
+      preload: (route) =>
+        Promise.all([page.preload(), !route || isEditor(route.item) ? editor.preload() : undefined]),
+      prefetch: ({ item }) => prefetchWorkflows(item),
       skeleton: PageSkeleton,
     },
   ],

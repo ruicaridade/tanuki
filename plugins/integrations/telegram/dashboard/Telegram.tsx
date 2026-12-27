@@ -1,12 +1,13 @@
+import { useQuery } from '@tanstack/react-query'
 import { CardSkeleton } from '@/ui/Loading'
 import { Notice } from '@/ui/Notice'
 import { SettingsCard } from '@/ui/Settings'
 import { AccountRow } from './AccountRow'
-import { useTelegram } from './api'
+import { telegramQuery } from './api'
 import { BotRow } from './BotRow'
 
 export const Telegram = () => {
-  const query = useTelegram()
+  const query = useQuery(telegramQuery)
   const refetch = () => void query.refetch()
   if (!query.data) {
     return query.error ? (

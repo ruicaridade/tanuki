@@ -58,3 +58,11 @@ export const resolvePage = (pages: Page[], key = '', route: Route = {}) => {
   )
   return { page, props, layout }
 }
+export const prefetchPage = (workspace: Workspace, key?: string, route?: Route) => {
+  const { page, props } = resolvePage(pagesFor(workspace), key, route)
+  safely(page.key, () => page.prefetch?.(props, workspace), undefined)
+}
+export const preloadPage = async (key?: string, route?: Route) => {
+  const { page, props } = resolvePage(pagesFor(), key, route)
+  await page.preload?.(props).catch(() => undefined)
+}
