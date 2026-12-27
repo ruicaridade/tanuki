@@ -1,10 +1,10 @@
 import { client } from './api'
-import { returningFromSignIn } from './signInReturn'
+import { canResume, returningFromSignIn } from './signInReturn'
 import './styles.css'
 import './theme'
 import { workspaceQuery } from './workspace'
 
-if (!returningFromSignIn) {
+if (!returningFromSignIn && !canResume()) {
   void client.prefetchQuery(workspaceQuery)
 }
 

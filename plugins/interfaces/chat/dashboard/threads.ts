@@ -47,6 +47,7 @@ export type Message = {
   occurred_at: string
   text: string
   outcome: string | null
+  failure: string | null
   replies: Reply[]
   stopped: boolean
   answered_by: string | null

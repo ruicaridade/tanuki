@@ -8,7 +8,7 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { ApiError, client, hasToken } from './api'
 import { Notice } from './ui/Notice'
 import { Shell } from './Shell'
-import { returningFromSignIn } from './signInReturn'
+import { canResume, returningFromSignIn } from './signInReturn'
 import { SignInScene } from './SignInScene'
 import { audience, workspaceQuery } from './workspace'
 
@@ -75,6 +75,11 @@ export const start = async (root: HTMLElement) => {
           retry={() => location.replace(location.pathname)}
         />,
       )
+      return
+    }
+  } else if (canResume()) {
+    mount.render(<WorkspaceSkeleton />)
+    if (await import('./auth').then((auth) => auth.resume()).catch(() => false)) {
       return
     }
   }

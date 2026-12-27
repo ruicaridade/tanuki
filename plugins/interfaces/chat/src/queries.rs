@@ -165,6 +165,7 @@ pub async fn list_thread_messages(
             (message.payload ->> 'session_id')::uuid AS "session_id!",
             (message.payload ->> 'user_id')::uuid AS "user_id!", users.email AS "person?",
             outcome.type AS "outcome?",
+            CASE WHEN outcome.type = $11 THEN outcome.payload ->> 'reason' END AS failure,
             coalesce(outcome.payload ->> 'reason' = $9 AND outcome.type = $10, false) AS "stopped!",
             (outcome.payload ->> 'answered_by')::uuid AS answered_by
         FROM events message
@@ -201,7 +202,8 @@ pub async fn list_thread_messages(
         before,
         limit,
         TurnSkipReason::Stopped.to_string(),
-        BotTurnSkipped::NAME
+        BotTurnSkipped::NAME,
+        BotTurnFailed::NAME
     );
     Ok(query.fetch_all(db).await?)
 }

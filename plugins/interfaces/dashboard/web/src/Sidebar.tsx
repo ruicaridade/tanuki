@@ -24,6 +24,7 @@ import { client, hasToken, type Workspace } from './api'
 import { conversationPaths } from './extensions/registry'
 import type { Page } from './extensions/types'
 import { sidebarItem } from './layout'
+import { cn } from './lib/utils'
 import mark from './mark.svg'
 import { href } from './navigation'
 import { signOut } from './session'
@@ -62,6 +63,40 @@ const Section = ({
     </section>
   )
 }
+
+type ConversationProps = {
+  name: string
+  path: string[]
+  settings: string[]
+  current?: 'page'
+  children: ReactNode
+}
+
+const Conversation = ({ name, path, settings, current, children }: ConversationProps) => (
+  <div className="group/conversation relative">
+    <a
+      href={href(...path)}
+      aria-current={current}
+      className={cn(
+        sidebarItem,
+        'group-focus-within/conversation:pr-8 group-hover/conversation:bg-sidebar-accent/60 group-hover/conversation:pr-8 aria-[current=page]:group-hover/conversation:bg-sidebar-accent pointer-coarse:pr-8',
+      )}
+    >
+      {children}
+      <span className="truncate">{name}</span>
+    </a>
+    <Button
+      asChild
+      variant="ghost"
+      size="icon-xs"
+      className="absolute inset-y-0 right-1 my-auto size-5 opacity-0 group-hover/conversation:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+    >
+      <a href={href(...settings)} aria-label={name + ' settings'} title="Settings">
+        <Settings />
+      </a>
+    </Button>
+  </div>
+)
 
 let lastRoute = '#/'
 
@@ -195,29 +230,29 @@ export const Sidebar = ({
               }
             >
               {workspace.bots.map((bot) => (
-                <a
+                <Conversation
                   key={bot.id}
-                  href={href(...paths.bot(bot.name))}
-                  aria-current={isOpen(paths.bot(bot.name))}
-                  className={sidebarItem}
+                  name={bot.display_name}
+                  path={paths.bot(bot.name)}
+                  settings={['bots', bot.name]}
+                  current={isOpen(paths.bot(bot.name))}
                 >
                   <Portrait bot={bot} size={18} />
-                  <span className="truncate">{bot.display_name}</span>
-                </a>
+                </Conversation>
               ))}
             </Section>
             {!!teams.data?.length && (
               <Section name="Teams">
                 {teams.data.map((team) => (
-                  <a
+                  <Conversation
                     key={team.name}
-                    href={href(...paths.team(team.name))}
-                    aria-current={isOpen(paths.team(team.name))}
-                    className={sidebarItem}
+                    name={team.name}
+                    path={paths.team(team.name)}
+                    settings={['teams', team.name]}
+                    current={isOpen(paths.team(team.name))}
                   >
                     <UsersRound aria-hidden />
-                    <span className="truncate">{team.name}</span>
-                  </a>
+                  </Conversation>
                 ))}
               </Section>
             )}

@@ -82,6 +82,7 @@ pub struct ChatMessageListItem {
     pub occurred_at: DateTime<Utc>,
     pub text: String,
     pub outcome: Option<String>,
+    pub failure: Option<String>,
     pub replies: Vec<ChatReplyListItem>,
     pub stopped: bool,
     pub answered_by: Option<Uuid>,
