@@ -41,6 +41,8 @@ jobs:
           persist-credentials: false
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
         with:
@@ -79,7 +81,31 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Restore the compiled dependencies
+        id: dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: target/own-folder
+          key: own-folder-${{ hashFiles('images/Dockerfile', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: own-folder-${{ hashFiles('images/Dockerfile', 'rust-toolchain.toml') }}-
+
+      - if: steps.dependencies.outputs.cache-matched-key != ''
+        run: scripts/own-folder-dependencies restore target/own-folder
+
       - run: scripts/check-own-folder
+
+      - name: Pack the compiled dependencies
+        id: pack
+        if: github.ref == 'refs/heads/main' && steps.dependencies.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: scripts/own-folder-dependencies save target/own-folder
+
+      - name: Save the compiled dependencies
+        if: steps.pack.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: target/own-folder
+          key: ${{ steps.dependencies.outputs.cache-primary-key }}
 
   audit:
     uses: $/.github/workflows/audit.yml
@@ -87,7 +113,6 @@ jobs:
   build:
     name: build (${{ matrix.architecture }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [check, own-folder, audit]
     strategy:
       matrix:
         include:
@@ -104,6 +129,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
 
       - run: npm ci --ignore-scripts --prefix plugins/interfaces/dashboard/web
 
@@ -208,7 +235,7 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: [build, images]
+    needs: [check, own-folder, audit, build, images]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

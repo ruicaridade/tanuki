@@ -169,5 +169,4 @@ opt-level = 1
 debug = false
 
 [profile.release]
-lto = "thin"
 strip = true
