@@ -9,6 +9,7 @@ import { FreshStart } from './FreshStart'
 import { MessagesSkeleton } from './MessagesSkeleton'
 import { PersonMessage } from './PersonMessage'
 import { readTimeline } from './readTimeline'
+import { dayOf, isContinued } from './speakers'
 import type { History } from './threads'
 
 type Props = {
@@ -79,7 +80,7 @@ export const Transcript = ({ bot, workspace, history, sending, empty, children }
           <Notice error={history.error} retry={() => void history.refetch()} />
         </div>
       ) : filled ? (
-        <div className="mx-auto max-w-[44rem]" ref={column} role="log" aria-label="Messages">
+        <div className="mx-auto max-w-[44rem] pb-2" ref={column} role="log" aria-label="Messages">
           {history.hasNextPage && (
             <Button
               className="mx-auto mt-3 block"
@@ -91,33 +92,53 @@ export const Transcript = ({ bot, workspace, history, sending, empty, children }
               Load earlier messages
             </Button>
           )}
-          {timeline.map((entry) => (
-            <Fragment key={entry.id}>
-              {entry.fresh && <FreshStart />}
-              {entry.kind === 'person' ? (
-                <PersonMessage
-                  person={entry.message.person}
-                  own={entry.message.user_id === workspace.user.id}
-                  at={entry.at}
-                >
-                  {entry.message.text}
-                </PersonMessage>
-              ) : entry.kind === 'reply' ? (
-                <BotReply bot={bot} workspace={workspace} reply={entry.reply} tasks={entry.tasks} />
-              ) : (
-                <BotState
-                  bot={bot}
-                  workspace={workspace}
-                  message={entry.message}
-                  awaitingApproval={!!approvals.length && !entry.message.outcome}
-                />
-              )}
-            </Fragment>
-          ))}
+          {timeline.map((entry, index) => {
+            const previous = timeline[index - 1]
+            const position = {
+              first: !isContinued(previous, entry),
+              last: !isContinued(entry, timeline[index + 1]),
+            }
+            return (
+              <Fragment key={entry.id}>
+                {entry.fresh && <FreshStart />}
+                {(!previous || dayOf(previous.at) !== dayOf(entry.at)) && (
+                  <p className="mx-auto mt-5 w-fit rounded-full bg-muted px-3 py-1 text-xs text-muted-foreground">
+                    {dayOf(entry.at)}
+                  </p>
+                )}
+                {entry.kind === 'person' ? (
+                  <PersonMessage
+                    {...position}
+                    person={entry.message.person}
+                    own={entry.message.user_id === workspace.user.id}
+                    at={entry.at}
+                  >
+                    {entry.message.text}
+                  </PersonMessage>
+                ) : entry.kind === 'reply' ? (
+                  <BotReply
+                    {...position}
+                    bot={bot}
+                    workspace={workspace}
+                    reply={entry.reply}
+                    tasks={entry.tasks}
+                  />
+                ) : (
+                  <BotState
+                    {...position}
+                    bot={bot}
+                    workspace={workspace}
+                    message={entry.message}
+                    awaitingApproval={!!approvals.length && !entry.message.outcome}
+                  />
+                )}
+              </Fragment>
+            )
+          })}
           {children}
           {thread && latest && thread.session_id !== latest.session_id && <FreshStart />}
           {sending !== undefined && (
-            <PersonMessage own person={workspace.user.email}>
+            <PersonMessage own first last person={workspace.user.email}>
               {sending}
             </PersonMessage>
           )}

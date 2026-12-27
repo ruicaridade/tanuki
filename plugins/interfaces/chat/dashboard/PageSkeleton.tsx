@@ -7,7 +7,7 @@ export const PageSkeleton = () => (
       <MessagesSkeleton />
     </div>
     <div className="px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] @lg:px-8 @lg:pb-6">
-      <Skeleton className="mx-auto h-26 max-w-[44rem] rounded-2xl" />
+      <Skeleton className="mx-auto h-13 max-w-[44rem] rounded-[1.625rem]" />
     </div>
   </div>
 )

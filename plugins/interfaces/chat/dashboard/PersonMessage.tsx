@@ -1,21 +1,24 @@
 import type { ReactNode } from 'react'
-import { MessageRow } from './MessageRow'
+import { Bubble, type Position } from './Bubble'
 
-type Props = {
+type Props = Position & {
   person: string | null
   own: boolean
   at?: string
   children: ReactNode
 }
 
-export const PersonMessage = ({ person, own, at, children }: Props) => {
+export const PersonMessage = ({ person, own, at, first, last, children }: Props) => {
   const handle = person?.split('@')[0] ?? 'someone who left'
   const name = handle.charAt(0).toUpperCase() + handle.slice(1)
   return (
-    <MessageRow
-      name={own ? 'You' : name}
+    <Bubble
+      name={name}
       title={person ?? undefined}
+      own={own}
       at={at}
+      first={first}
+      last={last}
       portrait={
         <span
           aria-hidden
@@ -26,6 +29,6 @@ export const PersonMessage = ({ person, own, at, children }: Props) => {
       }
     >
       <p className="text-base leading-relaxed whitespace-pre-wrap wrap-anywhere">{children}</p>
-    </MessageRow>
+    </Bubble>
   )
 }

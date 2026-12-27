@@ -1,7 +1,7 @@
 import type { Bot, Workspace } from '@/api'
 import { Portrait } from '@/ui/Portrait'
 import { Activity } from './Activity'
-import { MessageRow } from './MessageRow'
+import { Bubble, type Position } from './Bubble'
 import { TaskList } from './TaskList'
 import type { Message } from './threads'
 
@@ -22,17 +22,22 @@ const describe = (message: Message, awaitingApproval: boolean) => {
   return message.outcome.endsWith('skipped') ? 'This turn was skipped.' : 'No reply.'
 }
 
-type Props = {
+type Props = Position & {
   bot: Bot
   workspace: Workspace
   message: Message
   awaitingApproval: boolean
 }
 
-export const BotState = ({ bot, workspace, message, awaitingApproval }: Props) => (
-  <MessageRow name={bot.display_name} portrait={<Portrait bot={bot} size={28} />}>
-    <TaskList tasks={message.tasks} workspace={workspace} />
+export const BotState = ({ bot, workspace, message, awaitingApproval, first, last }: Props) => (
+  <Bubble
+    name={bot.display_name}
+    first={first}
+    last={last}
+    portrait={<Portrait bot={bot} size={28} />}
+    attached={<TaskList tasks={message.tasks} workspace={workspace} />}
+  >
     {message.activity && <Activity entries={message.activity} stopped={message.outcome !== null} />}
     <p className="text-muted-foreground">{describe(message, awaitingApproval)}</p>
-  </MessageRow>
+  </Bubble>
 )
