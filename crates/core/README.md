@@ -209,6 +209,34 @@ Start with `geppetto` and `["list_bots", "list_models"]`. Call `tools/list` to s
 
 A deployment without a model provider can serve tools. Its new built-in bot needs a provider before it can run a turn.
 
+## Architecture
+
+Tanuki turns messages, schedules and changes in connected services into durable workflows. It is one Cargo workspace.
+
+| Folder | What it holds |
+| --- | --- |
+| [`crates/tanuki`](../tanuki) | Everything a plugin is built from: events, hooks, roles, tools, turns, dependency injection and the shared schemas, models and queries |
+| `crates/core` | The application: events, workflows, bots, sessions, steering, permissions, approvals, telemetry and delivery |
+| [`crates/provider`](../provider) | What a [model provider](../../plugins/README.md#adding-a-model-provider) is built from. A provider runs in the worker, never in Core |
+| [`crates/worker`](../worker/README.md) | Claims a turn that fits its models and runs the agent loop on Rig. It calls tools through Core over MCP and runs no command for a bot |
+| [`crates/computer`](../computer) | The program inside a bot's computer. It runs commands, serves files and keeps the browser |
+| [`crates/adapter`](../adapter), [`adapters`](../../adapters/README.md) | What an adapter is built from, and one program per place that computers can run |
+| [`crates/protocol`](../protocol) | The messages between Core, workers, computers and adapters |
+| [`crates/macros`](../macros) | The attributes that `crates/tanuki` re-exports |
+| [`crates/server`](../server) | The default binaries, `tanuki` and `tanuki-worker`, with one Cargo feature per plugin |
+| [`plugins`](../../plugins/README.md) | One crate per plugin |
+| [`compose`](../../compose/README.md), [`charts/tanuki`](../../charts/tanuki/README.md) | Running everything on one machine with Docker, or in a cluster |
+| [`examples/folder`](../../examples/folder/README.md) | What a user keeps outside this repository |
+
+In `crates/core/src`, `engine` runs hooks for events, `turns` holds what a bot turn needs, `policy` decides what a bot may do and `mcp` serves and calls tools. `routers`, `services`, `queries`, `hooks` and `tools` hold one file per feature.
+
+- **Events.** The event log matches each event with its hooks and enqueues one DBOS workflow per match in the same transaction. A failed hook runs again after 10 seconds, a minute and five minutes. DBOS only executes, and the event log stays the record of what happened. Core runs as one replica, and DBOS resumes interrupted workflows when it starts again.
+- **Turns.** `BotTurnService` prepares a `HarnessTurn` and dispatches it through the selected `Runtime`. A turn commits as it goes, so it resumes from its last checkpoint. The transcript, the completed event and the cleanup of pending hooks commit together.
+- **Steering.** A turn requested while another runs in the same conversation steers it when the request has the same subscription settings and no more hops. The running turn takes the message before its next model request. A message that arrives after `end_turn`, or an input that isn't `steerable`, such as a Slack message with files, waits for its own turn, and so does every request after it.
+- **Answers.** What a bot writes outside `send_message` is private. A bot that was addressed ends its turn with `end_turn`; Core reminds it once, then posts a notice. Tasks, checks, teammate answers, workflow steps and isolated turns return their final text instead.
+- **Computers.** Each bot has one computer, with a disk that all its conversations share, from the plugin with the role `Computers`. The bot wakes it with its first command. A computer with a running turn or a background command never makes room for another.
+- **Sessions and memory.** `bot_sessions` holds the context the model sees, which compaction may rewrite. The `memory` plugin keeps the raw transcript, which bots search. Public conversations are searchable everywhere. DMs, private channels and the API see public sessions plus their own.
+
 ## Development
 
 To run a release, [install the published chart](../../charts/tanuki/README.md#install). To try Tanuki from a checkout, install Docker, [k3d](https://k3d.io), `kubectl` and [Helm](https://helm.sh), and run `make develop`. It creates a cluster named `tanuki` with a kubeconfig of its own under `data/`, builds both images, installs the chart with a local sign-in and prints how to open it and the password. Run it again after a change. Set `TANUKI_CLUSTER` for a second cluster, and pass Helm options to `scripts/develop`.
@@ -221,4 +249,4 @@ cargo install sqlx-cli --no-default-features --features postgres,rustls
 
 From the repository root, run `make setup`, then `make database` and `make migrate` for local PostgreSQL. Run `make check` for verification and `make build` to build the server and the dashboard. `make audit` checks dependencies for known vulnerabilities, licenses and sources, and needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny). To accept an advisory, add it to `deny.toml` with the reason.
 
-The [contributor guide](../../AGENTS.md) and [repository skills](../../.agents/skills) describe the architecture and extension points.
+The [contributor guide](../../AGENTS.md) holds the rules for changes, and the [repository skills](../../.agents/skills) help with common tasks.
