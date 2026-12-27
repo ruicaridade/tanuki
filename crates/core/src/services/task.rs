@@ -50,10 +50,12 @@ pub enum TaskError {
     #[error("The owner wants every task checked, so say what to expect from each one instead of skipping")]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "TaskCheckRequiredError")]
     CheckRequired,
-    #[error("{name} can't check its own work. Name another bot, or leave out `by` for a copy of yourself")]
+    #[error(
+        "{name} can't check its own work. Name another bot, or leave out `by` to check it in a task of your own"
+    )]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "OwnTaskCheckError")]
     OwnCheck { name: String },
-    #[error("Say which team {name} is on in `team`, or leave the bot out for a copy of yourself")]
+    #[error("Say which team {name} is on in `team`, or leave the bot out to do the task yourself")]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "TaskTeamMissingError")]
     TeamMissing { name: String },
     #[error("You can ask a teammate only while you work on a task for your team")]
@@ -80,7 +82,7 @@ pub struct TaskDraft {
     #[schemars(description = "What to do, with everything the bot needs to know")]
     pub text: TaskText,
     #[serde(default)]
-    #[schemars(description = "The handle of a member of the team, or nothing for a copy of yourself")]
+    #[schemars(description = "The handle of a member of the team, or nothing to do the task yourself")]
     pub bot: Option<String>,
     #[garde(dive)]
     #[schemars(description = "Who checks the result against what, or why it needs no check")]
@@ -104,7 +106,7 @@ pub struct WantedCheck {
     pub expect: Expectation,
     #[serde(default)]
     #[schemars(
-        description = "The handle of a member of the team that checks it, or nothing for a fresh copy of yourself"
+        description = "The handle of a member of the team that checks it, or nothing to check it yourself in a separate conversation"
     )]
     pub by: Option<String>,
 }
@@ -130,7 +132,7 @@ pub struct TaskBatchDetail {
     pub tasks: usize,
     pub checks: usize,
     pub at_once: u16,
-    pub copies_can_change_things: bool,
+    pub own_tasks_can_change_things: bool,
     pub next: String,
 }
 
@@ -207,7 +209,7 @@ impl TaskService {
             tasks: drafts.len(),
             checks,
             at_once: limits.at_once,
-            copies_can_change_things: limits.allow_changes,
+            own_tasks_can_change_things: limits.allow_changes,
             next: NEXT.to_owned(),
         })
     }

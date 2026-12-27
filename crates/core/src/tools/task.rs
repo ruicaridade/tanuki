@@ -7,7 +7,7 @@ use crate::services::task::{RunningTask, TaskBatchDetail, TaskDraft, TaskService
 pub struct TaskBatchCreate {
     #[serde(default)]
     #[schemars(
-        description = "The team whose members do or check the tasks. Leave it out when only copies of you do"
+        description = "The team whose members do or check the tasks. Leave it out when you only give tasks to yourself"
     )]
     pub team: Option<String>,
     #[garde(length(min = 1, max = 200), dive)]
@@ -33,16 +33,16 @@ pub struct TaskTool {
 impl TaskTool {
     #[tool(
         "Hand out tasks that run at the same time. Name a team you lead, and in each task the \
-        member that does it. Without a bot, a copy of you does the task, which suits a large job that splits up, \
-        such as reading many files or researching many companies. No task sees this conversation, so put \
-        all context, links and the form of the answer in its text. Copies start fresh and usually can look \
+        member that does it. Without a bot, the task is your own: you do it on the same computer, in a separate \
+        conversation. That suits a large job that splits up, such as reading many files or researching many companies. No task sees this conversation, so put \
+        all context, links and the form of the answer in its text. Your own tasks usually can look \
         things up but not change anything, so make those changes yourself once the results are back. \
         After calling this, end your turn. The results of the tasks in one call start your next turn here \
         together, so use a separate call for work that shouldn't wait for the rest. Do small jobs \
         yourself: every task costs as much as a turn. \
-        Every task needs a check. Say what a good result looks like, and once the task is done a fresh copy \
-        of you, or a member of the team you name, compares the result with that. A result and its check reach you \
-        together, and you decide what to do about it. Skip the check only when a mistake would be cheap and \
+        Every task needs a check. Say what a good result looks like, and once the task is done you, in \
+        another separate conversation, or a member of the team you name, compare the result with that. \
+        A result and its check reach you together, and you decide what to do about it. Skip the check only when a mistake would be cheap and \
         easy to notice, such as finding a file. Never skip it because a task looks simple: check whatever \
         changes something, whatever someone will rely on and whatever would be hard to spot when wrong. A \
         check sees only the task, what you expect and the result, so ask for a link, a pull request or \

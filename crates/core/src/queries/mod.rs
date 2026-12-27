@@ -10,6 +10,7 @@ pub mod message_file;
 pub mod model;
 pub mod session;
 pub mod skill;
+pub mod status;
 pub mod subscription;
 pub mod task;
 pub mod team;

@@ -1,6 +1,6 @@
 [package]
 name = "tanuki-chat"
-description = "Gives people private threads with the bots they can use"
+description = "Gives each bot and team a shared thread, and each person a private one"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

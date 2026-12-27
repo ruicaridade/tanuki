@@ -37,8 +37,8 @@ impl RouterHost for Dashboard {
         routes.split_for_parts().0.into()
     }
 
-    fn approvals_path(&self, bot: &str) -> Option<String> {
-        Some(format!("#/bots/{bot}/permissions"))
+    fn approvals_path(&self, _bot: &str) -> Option<String> {
+        Some("#/home".to_owned())
     }
 
     fn bot_tab_path(&self, bot: &str, plugin: &str) -> Option<String> {

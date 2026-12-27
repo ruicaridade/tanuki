@@ -3,113 +3,126 @@ use tanuki::prelude::*;
 
 use crate::models::ChatThread;
 use crate::schema::{
-    ChatMessageCreate, MessageFilter, ThreadDetail, ThreadFilter, ThreadListItem, ThreadPatch,
+    ChatMessageCreate, PreviousPage, PreviousThreadListItem, ThreadDetail, ThreadPage, ThreadPlace,
+    ThreadSummary,
 };
 use crate::service::ChatService;
 
 pub fn router() -> OpenApiRouter {
     OpenApiRouter::new()
-        .routes(routes!(count_settled))
-        .routes(routes!(list_threads))
-        .routes(routes!(send_message))
-        .routes(routes!(read_thread, update_thread))
+        .routes(routes!(read_thread, send_message))
         .routes(routes!(stop_thread))
-}
-
-#[utoipa::path(get, path = "/threads/settled-count", tag = "chat", responses((status = OK, body = i64)))]
-async fn count_settled(user: CurrentUser, chat: Dep<ChatService>) -> Result<Json<i64>> {
-    Ok(Json(chat.count_settled(&user).await?))
-}
-
-#[utoipa::path(
-    get,
-    path = "/threads",
-    tag = "chat",
-    params(ThreadFilter),
-    responses((status = OK, body = Vec<ThreadListItem>))
-)]
-async fn list_threads(
-    user: CurrentUser,
-    chat: Dep<ChatService>,
-    Query(filter): Query<ThreadFilter>,
-) -> Result<Json<Vec<ThreadListItem>>> {
-    let threads = chat.list(&user, &filter).await?;
-    Ok(Json(threads.into_iter().map(ChatThread::list_item).collect()))
+        .routes(routes!(start_fresh))
+        .routes(routes!(list_previous_threads))
+        .routes(routes!(read_previous_thread))
 }
 
 #[utoipa::path(
     get,
-    path = "/bots/{name}/threads/{thread_id}",
+    path = "/bots/{name}/thread",
     tag = "chat",
-    params(("name" = String, Path), ("thread_id" = Uuid, Path), MessageFilter),
+    params(("name" = String, Path), ThreadPage),
     responses((status = OK, body = ThreadDetail))
 )]
 async fn read_thread(
     user: CurrentUser,
     bot: UsableBot,
     chat: Dep<ChatService>,
-    Path((_name, thread_id)): Path<(String, Uuid)>,
-    Query(filter): Query<MessageFilter>,
+    Query(page): Query<ThreadPage>,
 ) -> Result<Json<ThreadDetail>> {
-    Ok(Json(chat.read(&user, &bot, thread_id, filter.before).await?))
+    let place = ThreadPlace { audience: page.audience, team: page.team };
+    Ok(Json(chat.read(&user, &bot, place, page.before).await?))
 }
 
 #[utoipa::path(
     post,
-    path = "/bots/{name}/threads",
+    path = "/bots/{name}/thread",
     tag = "chat",
-    params(("name" = String, Path)),
+    params(("name" = String, Path), ThreadPlace),
     request_body = ChatMessageCreate,
-    responses((status = ACCEPTED, body = ThreadListItem))
+    responses((status = ACCEPTED, body = ThreadSummary))
 )]
 async fn send_message(
     user: CurrentUser,
     bot: UsableBot,
     db: Db,
     chat: Dep<ChatService>,
+    Query(place): Query<ThreadPlace>,
     Json(message): Json<ChatMessageCreate>,
-) -> Result<(StatusCode, Json<ThreadListItem>)> {
-    let thread = chat.send(&user, &bot, message).await?;
+) -> Result<(StatusCode, Json<ThreadSummary>)> {
+    let thread = chat.send(&user, &bot, place, &message.text).await?;
     db.commit().await?;
-    Ok((StatusCode::ACCEPTED, Json(thread.list_item())))
-}
-
-#[utoipa::path(
-    patch,
-    path = "/bots/{name}/threads/{thread_id}",
-    tag = "chat",
-    params(("name" = String, Path), ("thread_id" = Uuid, Path)),
-    request_body = ThreadPatch,
-    responses((status = OK, body = ThreadListItem))
-)]
-async fn update_thread(
-    user: CurrentUser,
-    bot: UsableBot,
-    db: Db,
-    chat: Dep<ChatService>,
-    Path((_name, thread_id)): Path<(String, Uuid)>,
-    Json(changes): Json<ThreadPatch>,
-) -> Result<Json<ThreadListItem>> {
-    let thread = chat.patch(&user, &bot, thread_id, changes).await?;
-    db.commit().await?;
-    Ok(Json(thread.list_item()))
+    Ok((StatusCode::ACCEPTED, Json(thread.summary())))
 }
 
 #[utoipa::path(
     post,
-    path = "/bots/{name}/threads/{thread_id}/stop",
+    path = "/bots/{name}/thread/stop",
     tag = "chat",
-    params(("name" = String, Path), ("thread_id" = Uuid, Path)),
-    responses((status = OK, body = ThreadListItem))
+    params(("name" = String, Path), ThreadPlace),
+    responses((status = OK, body = ThreadSummary))
 )]
 async fn stop_thread(
     user: CurrentUser,
     bot: UsableBot,
     db: Db,
     chat: Dep<ChatService>,
-    Path((_name, thread_id)): Path<(String, Uuid)>,
-) -> Result<Json<ThreadListItem>> {
-    let thread = chat.stop(&user, &bot, thread_id).await?;
+    Query(place): Query<ThreadPlace>,
+) -> Result<Json<ThreadSummary>> {
+    let thread = chat.stop(&user, &bot, place).await?;
     db.commit().await?;
-    Ok(Json(thread.list_item()))
+    Ok(Json(thread.summary()))
+}
+
+#[utoipa::path(
+    post,
+    path = "/bots/{name}/thread/fresh",
+    tag = "chat",
+    params(("name" = String, Path), ThreadPlace),
+    responses((status = OK, body = ThreadSummary))
+)]
+async fn start_fresh(
+    user: CurrentUser,
+    bot: UsableBot,
+    db: Db,
+    chat: Dep<ChatService>,
+    Query(place): Query<ThreadPlace>,
+) -> Result<Json<ThreadSummary>> {
+    let thread = chat.start_fresh(&user, &bot, place).await?;
+    db.commit().await?;
+    Ok(Json(thread.summary()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/bots/{name}/previous-threads",
+    tag = "chat",
+    params(("name" = String, Path), PreviousPage),
+    responses((status = OK, body = Vec<PreviousThreadListItem>))
+)]
+async fn list_previous_threads(
+    user: CurrentUser,
+    bot: UsableBot,
+    chat: Dep<ChatService>,
+    Query(page): Query<PreviousPage>,
+) -> Result<Json<Vec<PreviousThreadListItem>>> {
+    let threads = chat.list_previous(&user, &bot, page.before).await?;
+    Ok(Json(threads.into_iter().map(ChatThread::previous).collect()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/bots/{name}/previous-threads/{thread_id}",
+    tag = "chat",
+    params(("name" = String, Path), ("thread_id" = Uuid, Path), PreviousPage),
+    responses((status = OK, body = ThreadDetail))
+)]
+async fn read_previous_thread(
+    user: CurrentUser,
+    bot: UsableBot,
+    chat: Dep<ChatService>,
+    Path((_name, thread_id)): Path<(String, Uuid)>,
+    Query(page): Query<PreviousPage>,
+) -> Result<Json<ThreadDetail>> {
+    Ok(Json(chat.read_previous(&user, &bot, thread_id, page.before).await?))
 }

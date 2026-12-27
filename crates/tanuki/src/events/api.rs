@@ -2,6 +2,15 @@ use uuid::Uuid;
 
 use crate::event::event;
 use crate::events::{BotEvent, PersonalEvent};
+use crate::schema::schema;
+
+#[schema]
+#[derive(Default)]
+pub enum MessageAudience {
+    #[default]
+    Private,
+    Shared,
+}
 
 #[event("api.message.received", is(PersonalEvent, BotEvent))]
 pub struct ApiMessageReceived {
@@ -9,11 +18,16 @@ pub struct ApiMessageReceived {
     pub bot_id: Uuid,
     pub session_id: String,
     pub text: String,
+    #[serde(default)]
+    pub audience: MessageAudience,
 }
 
 impl ApiMessageReceived {
     pub fn conversation_key(&self) -> String {
-        format!("api:{}:{}", self.user_id.simple(), self.session_id)
+        match self.audience {
+            MessageAudience::Private => format!("api:{}:{}", self.user_id.simple(), self.session_id),
+            MessageAudience::Shared => format!("api:shared:{}", self.session_id),
+        }
     }
 }
 

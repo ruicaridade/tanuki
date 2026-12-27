@@ -1,37 +1,64 @@
-use chrono::{DateTime, TimeDelta, Utc};
+use chrono::{DateTime, Utc};
 use tanuki::prelude::*;
-use tanuki::services::TurnHistory;
+use tanuki::services::{Teams, TurnHistory};
 
-use crate::marker::needs_input;
+use crate::marker::{self, needs_input};
 use crate::models::ChatThread;
 use crate::queries;
 use crate::schema::ThreadStatus;
 
-const IDLE_PERIOD: TimeDelta = TimeDelta::hours(48);
-const SETTLE_LIMIT: i64 = 200;
+const SHARED: &str = "## Several people at once\n\
+    Other people can write here while you work. Treat each message as a request of its own: answer it \
+    right away with `send_message`, then go on with what you were doing, unless the message changes that \
+    work. You see new messages only between steps, so run long commands in the background.";
 
 #[derive(Service)]
 pub struct ThreadTracker {
     db: Db,
     events: EventSink,
     history: Dep<dyn TurnHistory>,
+    teams: Dep<dyn Teams>,
+}
+
+struct Address {
+    user_id: Option<Uuid>,
+    session_id: Uuid,
 }
 
 impl ThreadTracker {
-    pub async fn is_thread(&self, turn: &Turn) -> Result<bool> {
-        let Some((user_id, thread_id)) = thread_of(turn) else {
-            return Ok(false);
+    pub async fn instruct(&self, turn: &Turn, bot: &Bot) -> Result<Vec<String>> {
+        let Some(address) = address_of(turn) else {
+            return Ok(Vec::new());
+        };
+        let found = queries::find_session_thread(&self.db, turn.bot_id, address.session_id).await?;
+        let Some(thread) = found.filter(|thread| thread.user_id == address.user_id) else {
+            return Ok(Vec::new());
         };
 
-        Ok(queries::find_thread(&self.db, user_id, turn.bot_id, thread_id).await?.is_some())
+        let mut sections = vec![marker::INSTRUCTIONS.to_owned()];
+
+        if thread.audience() == MessageAudience::Shared {
+            sections.push(SHARED.to_owned());
+        }
+
+        if let Some(team_id) = thread.team_id {
+            let joined = self.teams.list_joined(bot).await?;
+            let team = joined.into_iter().find(|team| team.id == team_id);
+            sections.extend(team.map(|team| introduce(&team.name)));
+        }
+
+        Ok(sections)
     }
 
     pub async fn finish(&self, turn: &Turn, outcome: &TurnOutcome, at: DateTime<Utc>) -> Result {
-        let (Some((user_id, thread_id)), Some(_)) = (thread_of(turn), status_after(outcome)) else {
+        let (Some(address), Some(_)) = (address_of(turn), status_after(outcome)) else {
             return Ok(());
         };
-        let found = queries::find_thread_for_update(&self.db, user_id, turn.bot_id, thread_id).await?;
-        let Some(known) = found.filter(|thread| thread.status == ThreadStatus::Working) else {
+        let found =
+            queries::find_session_thread_for_update(&self.db, turn.bot_id, address.session_id).await?;
+        let found = found
+            .filter(|thread| thread.user_id == address.user_id && thread.status == ThreadStatus::Working);
+        let Some(known) = found else {
             return Ok(());
         };
 
@@ -46,32 +73,41 @@ impl ThreadTracker {
 
         let thread = ChatThread { status, updated_at: at, ..known };
         queries::update_thread(&self.db, &thread).await?;
-        self.events.emit(thread.status_changed()).await?;
-        Ok(())
-    }
 
-    pub async fn settle(&self, at: DateTime<Utc>) -> Result {
-        for thread in queries::update_idle_threads(&self.db, at - IDLE_PERIOD, SETTLE_LIMIT).await? {
-            self.events.emit(thread.status_changed()).await?;
+        if let Some(user_id) = turn.initiator_user_id {
+            self.events.emit(thread.status_changed(user_id)).await?;
         }
 
         Ok(())
     }
 
     async fn answers_latest(&self, turn: &Turn, thread: &ChatThread) -> Result<bool> {
-        if turn.origin_event_id == thread.last_message_id {
+        let Some(last_message_id) = thread.last_message_id else {
+            return Ok(false);
+        };
+
+        if turn.origin_event_id == last_message_id {
             return Ok(true);
         }
 
-        let latest = self.history.find_turn_outcome(thread.last_message_id).await?;
+        let latest = self.history.find_turn_outcome(last_message_id).await?;
         Ok(matches!(latest, Some(TurnOutcome::Skipped(skipped))
             if skipped.answered_by == Some(turn.origin_event_id)))
     }
 }
 
-fn thread_of(turn: &Turn) -> Option<(Uuid, Uuid)> {
-    let (user_id, thread_id) = turn.conversation_key.strip_prefix("api:")?.split_once(':')?;
-    Some((user_id.parse().ok()?, thread_id.parse().ok()?))
+fn introduce(team: &str) -> String {
+    format!(
+        "## Your team's thread\n\
+        This conversation belongs to the team {team:?}, which you lead. Hand its work to the members with \
+        `delegate_tasks`, and use this team unless someone asks for another."
+    )
+}
+
+fn address_of(turn: &Turn) -> Option<Address> {
+    let (owner, session_id) = turn.conversation_key.strip_prefix("api:")?.split_once(':')?;
+    let user_id = if owner == "shared" { None } else { Some(owner.parse().ok()?) };
+    Some(Address { user_id, session_id: session_id.parse().ok()? })
 }
 
 fn status_after(outcome: &TurnOutcome) -> Option<ThreadStatus> {

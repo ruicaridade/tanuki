@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use tanuki::Result;
@@ -7,7 +9,7 @@ use tanuki::models::TeamTask;
 use tanuki::protocol::{ActivityEntry, TURN_ENTRIES, ToolStatus, TurnActivity};
 use tanuki::schema::control::TaskStatus;
 use tanuki::scope::Service;
-use tanuki::services::TurnHistory;
+use tanuki::services::{TurnHistory, TurnReply};
 use uuid::Uuid;
 
 use crate::queries::event as queries;
@@ -66,6 +68,22 @@ impl TurnHistoryService {
     fn parse(&self, record: EventRecord) -> Result<Occurrence> {
         self.events.log().parse(&record.kind, record.payload.0)
     }
+}
+
+fn read_reply(event: &Occurrence, answered: &HashSet<Uuid>) -> Option<(Uuid, TurnReply)> {
+    let reply = |text: &str| TurnReply {
+        id: event.id(),
+        occurred_at: event.envelope.occurred_at,
+        text: text.to_owned(),
+    };
+
+    if let Some(message) = event.on::<BotMessageRequested>() {
+        return Some((message.answered()?.origin_event_id, reply(&message.text)));
+    }
+
+    let completed = event.on::<BotTurnCompleted>()?;
+    let repeats = event.envelope.causation_id.is_some_and(|request_id| answered.contains(&request_id));
+    (!completed.silent && !repeats).then(|| (completed.turn.origin_event_id, reply(&completed.text)))
 }
 
 fn narrate(reported: Vec<ActivityEntry>, texts: Vec<String>) -> Vec<ActivityEntry> {
@@ -146,6 +164,22 @@ impl TurnHistory for TurnHistoryService {
         }
 
         Ok(TurnActivity { entries })
+    }
+
+    async fn list_replies(&self, origin_event_ids: &[Uuid]) -> Result<HashMap<Uuid, Vec<TurnReply>>> {
+        let kinds = [BotMessageRequested::NAME, BotTurnCompleted::NAME];
+        let records = queries::list_chain_events(self.events.db(), origin_event_ids, &kinds).await?;
+        let events = records.into_iter().map(|record| self.parse(record)).collect::<Result<Vec<_>>>()?;
+        let sent = events.iter().filter_map(Occurrence::on::<BotMessageRequested>);
+        let answers = sent.filter(|message| message.answered().is_some());
+        let answered: HashSet<_> = answers.filter_map(|message| message.envelope().causation_id).collect();
+        let mut replies = HashMap::<_, Vec<_>>::new();
+
+        for (origin_event_id, reply) in events.iter().filter_map(|event| read_reply(event, &answered)) {
+            replies.entry(origin_event_id).or_default().push(reply);
+        }
+
+        Ok(replies)
     }
 
     async fn list_team_tasks(&self, origin_event_id: Uuid) -> Result<Vec<TeamTask>> {

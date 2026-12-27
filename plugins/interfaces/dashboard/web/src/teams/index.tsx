@@ -15,6 +15,7 @@ export default {
       title: 'Teams',
       icon: UsersRound,
       order: 15,
+      section: 'manage',
       layout: 'full',
       component: teams.component,
       preload: (route) =>

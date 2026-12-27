@@ -1,8 +1,10 @@
 use async_trait::async_trait;
 use tanuki::Result;
 use tanuki::event::{Event, EventSink, On};
-use tanuki::events::{ApiMessageReceived, BotTurnRequested, Turn, TurnDelivery, TurnOutcome};
-use tanuki::memory::private_memory_actor;
+use tanuki::events::{
+    ApiMessageReceived, BotTurnRequested, MessageAudience, Turn, TurnDelivery, TurnOutcome,
+};
+use tanuki::memory::{PUBLIC_MEMORY_ACTOR, private_memory_actor};
 use tanuki::models::{Bot, User};
 use tanuki::schema::bot::{BotMessageCreate, BotMessageDetail, BotMessageStatus};
 use tanuki::scope::{Dep, Service};
@@ -25,20 +27,21 @@ pub struct BotMessageService {
 }
 
 impl BotMessageService {
-    async fn find_own(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<On<ApiMessageReceived>> {
+    async fn find_visible(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<On<ApiMessageReceived>> {
         let received = self.events.get_as::<ApiMessageReceived>(message_id).await?;
-        let own = received.filter(|received| received.bot_id == bot.id && received.user_id == user.id);
-        Ok(own.ok_or(SessionError::MessageNotFound { message_id })?)
+        let visible = received.filter(|received| {
+            received.bot_id == bot.id
+                && (received.audience == MessageAudience::Shared || received.user_id == user.id)
+        });
+        Ok(visible.ok_or(SessionError::MessageNotFound { message_id })?)
     }
-}
 
-#[async_trait]
-impl BotConversation for BotMessageService {
-    async fn send_message(
+    async fn deliver(
         &self,
         bot: &Bot,
         message: BotMessageCreate,
         user: &User,
+        audience: MessageAudience,
     ) -> Result<BotMessageDetail> {
         let session_id = message.session_id.map_or_else(
             || format!("tanuki-{}", Uuid::now_v7().simple()),
@@ -49,11 +52,16 @@ impl BotConversation for BotMessageService {
             bot_id: bot.id,
             session_id: session_id.clone(),
             text: message.text.to_string(),
+            audience,
         };
         let conversation_key = message.conversation_key();
         let received = self.events.emit(message).await?;
 
         let actor_id = user.actor_id();
+        let memory_actor_id = match audience {
+            MessageAudience::Private => private_memory_actor(&[API_MEMORY, &actor_id]),
+            MessageAudience::Shared => PUBLIC_MEMORY_ACTOR.to_owned(),
+        };
         let requested = BotTurnRequested {
             turn: Turn {
                 bot_id: bot.id,
@@ -68,7 +76,7 @@ impl BotConversation for BotMessageService {
             background: false,
             isolated: false,
             subscription_id: None,
-            memory_actor_id: private_memory_actor(&[API_MEMORY, &actor_id]),
+            memory_actor_id,
             actor_id,
             instruction: None,
             finished_batch_id: None,
@@ -78,9 +86,30 @@ impl BotConversation for BotMessageService {
 
         Ok(pending(received.id, session_id))
     }
+}
+
+#[async_trait]
+impl BotConversation for BotMessageService {
+    async fn send_message(
+        &self,
+        bot: &Bot,
+        message: BotMessageCreate,
+        user: &User,
+    ) -> Result<BotMessageDetail> {
+        self.deliver(bot, message, user, MessageAudience::Private).await
+    }
+
+    async fn send_shared_message(
+        &self,
+        bot: &Bot,
+        message: BotMessageCreate,
+        user: &User,
+    ) -> Result<BotMessageDetail> {
+        self.deliver(bot, message, user, MessageAudience::Shared).await
+    }
 
     async fn read_message(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<BotMessageDetail> {
-        let received = self.find_own(bot, message_id, user).await?;
+        let received = self.find_visible(bot, message_id, user).await?;
 
         let mut detail = pending(message_id, received.session_id.clone());
         let mut outcome = self.history.find_turn_outcome(message_id).await?;
@@ -113,7 +142,7 @@ impl BotConversation for BotMessageService {
     }
 
     async fn stop_message(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<BotMessageDetail> {
-        let received = self.find_own(bot, message_id, user).await?;
+        let received = self.find_visible(bot, message_id, user).await?;
         let conversation_key = received.conversation_key();
 
         for request in self.history.list_unfinished_turns(bot.id, &conversation_key, None).await? {

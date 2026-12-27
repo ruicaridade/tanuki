@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM bot_statuses WHERE memory_actor_id = $1 AND starts_with(conversation_key, $2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8744bb68c11d4dad01b4cb0c4466cda7f57bc1d2e13ccb72a041b3adf680314b"
+}

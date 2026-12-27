@@ -3,6 +3,7 @@ use std::collections::{HashMap, HashSet};
 use async_trait::async_trait;
 use axum::http::{HeaderValue, Method, StatusCode};
 use bytes::Bytes;
+use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::error::{Failure, Result};
@@ -224,6 +225,13 @@ pub trait BotConversation: Send + Sync {
         user: &User,
     ) -> Result<BotMessageDetail>;
 
+    async fn send_shared_message(
+        &self,
+        bot: &Bot,
+        message: BotMessageCreate,
+        user: &User,
+    ) -> Result<BotMessageDetail>;
+
     async fn read_message(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<BotMessageDetail>;
 
     async fn stop_message(&self, bot: &Bot, message_id: Uuid, user: &User) -> Result<BotMessageDetail>;
@@ -244,11 +252,19 @@ pub trait Approvals: Send + Sync {
     ) -> Result<ApprovalDetail>;
 }
 
+pub struct TurnReply {
+    pub id: Uuid,
+    pub occurred_at: DateTime<Utc>,
+    pub text: String,
+}
+
 #[async_trait]
 pub trait TurnHistory: Send + Sync {
     async fn find_turn_outcome(&self, origin_event_id: Uuid) -> Result<Option<TurnOutcome>>;
 
     async fn read_progress(&self, origin_event_id: Uuid) -> Result<TurnActivity>;
+
+    async fn list_replies(&self, origin_event_ids: &[Uuid]) -> Result<HashMap<Uuid, Vec<TurnReply>>>;
 
     async fn list_team_tasks(&self, origin_event_id: Uuid) -> Result<Vec<TeamTask>>;
 
@@ -269,6 +285,7 @@ pub trait Visibility: Send + Sync {
 pub struct JoinedTeam {
     pub id: Uuid,
     pub name: String,
+    pub leads: bool,
 }
 
 #[async_trait]

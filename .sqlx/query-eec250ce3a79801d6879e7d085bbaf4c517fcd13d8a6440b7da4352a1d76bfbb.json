@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM chat_threads WHERE user_id = $1 AND bot_id = $2 AND id = $3 FOR UPDATE",
+  "query": "SELECT id FROM chat_threads\n        WHERE bot_id = $1 AND id = (SELECT thread_id FROM chat_sessions WHERE id = $2)\n        FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -18,7 +18,6 @@
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid",
         "Uuid"
       ]
     },
@@ -26,5 +25,5 @@
       false
     ]
   },
-  "hash": "6fb638c18feceb4aa942e85f6f4fc56b9b721da15569c60dcd041f114e428b10"
+  "hash": "eec250ce3a79801d6879e7d085bbaf4c517fcd13d8a6440b7da4352a1d76bfbb"
 }

@@ -164,7 +164,12 @@ impl From<&ToolContext> for TeamEditor {
 impl Teams for TeamService {
     async fn list_joined(&self, bot: &Bot) -> Result<Vec<JoinedTeam>> {
         let teams = queries::list_joined_teams(self.events.db(), bot.id).await?;
-        Ok(teams.into_iter().map(|team| JoinedTeam { id: team.id, name: team.name }).collect())
+        let joined = teams.into_iter().map(|team| JoinedTeam {
+            id: team.id,
+            leads: team.leader_id == bot.id,
+            name: team.name,
+        });
+        Ok(joined.collect())
     }
 }
 

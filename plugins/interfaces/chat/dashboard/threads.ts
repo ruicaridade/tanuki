@@ -1,5 +1,7 @@
 import { infiniteQueryOptions } from '@tanstack/react-query'
 import { base, botPath, request, type Bot } from '@/api'
+import type { WaitingApproval } from '@/approvals'
+import type { Team } from '@/teams/teams'
 
 export enum ThreadStatus {
   Working = 'working',
@@ -9,74 +11,113 @@ export enum ThreadStatus {
   Idle = 'idle',
 }
 
+export type Audience = 'shared' | 'private'
+export type Place = { bot: Bot; team?: Team; audience: Audience }
+
 export type Thread = {
-  status: ThreadStatus
-  awaiting_approval: boolean
   id: string
-  bot_id: string
-  title: string
-  archived: boolean
-  last_message_id: string
+  status: ThreadStatus
+  session_id: string
   updated_at: string
 }
-export const canAcknowledge = (thread: Pick<Thread, 'status'>) =>
-  thread.status === ThreadStatus.Done || thread.status === ThreadStatus.Failed
 
-export type ActivityEntry =
-  | { type: 'text'; id: number; text: string }
-  | {
-      type: 'tool'
-      id: number
-      tool: string
-      detail: string | null
-      status: 'running' | 'done' | 'failed'
-    }
+export type ActivityEntry = {
+  id: number
+  tool: string
+  detail: string | null
+  status: 'running' | 'done' | 'failed'
+}
 
+export type Task = {
+  id: string
+  bot: string
+  bot_display_name: string
+  text: string
+  status: 'queued' | 'running' | 'waiting' | 'completed' | 'failed' | 'skipped' | 'stopped'
+  result: string | null
+  awaiting_approval: boolean
+}
+
+export type Reply = { id: string; occurred_at: string; text: string }
 export type Message = {
   id: string
+  session_id: string
+  user_id: string
+  person: string | null
   occurred_at: string
   text: string
   outcome: string | null
-  reply: string | null
+  replies: Reply[]
   stopped: boolean
+  answered_by: string | null
   activity: ActivityEntry[] | null
+  tasks: Task[]
 }
-export type WaitingApproval = {
-  bot: string
-  bot_display_name: string
-  request_id: string
-  approval: {
-    id: string
-    tool: string
-    arguments: string
-    expires_at: string
-    may_allow: boolean
-  } | null
+export type History = {
+  thread: Thread | null
+  messages: Message[]
+  approvals: WaitingApproval[]
 }
-export type History = { thread: Thread; messages: Message[]; approvals: WaitingApproval[] }
-export const threadPath = (bot: Bot) => base + botPath(bot) + '/threads'
-export const threadKeys = {
-  all: ['threads'] as const,
-  settledCount: (userId: string) => ['threads', userId, 'settled-count'] as const,
-  list: (userId: string, params: string) => ['threads', userId, params] as const,
-  messages: (userId: string, botId: string, id?: string) => ['thread', userId, botId, id] as const,
+export type PreviousThread = {
+  id: string
+  title: string
+  last_message_id: string | null
+  updated_at: string
 }
-export const pageSize = 40
 
-export const threadList = (userId: string, search = '', archived = false) => {
-  const params = new URLSearchParams({ search, archived: String(archived) }).toString()
-  return infiniteQueryOptions({
-    queryKey: threadKeys.list(userId, params),
+const pageSize = 40
+const workingInterval = 1000
+const sharedInterval = 5000
+const privateInterval = 60000
+
+export const placeKey = ({ bot, team, audience }: Place) =>
+  [team ? 'team/' + team.name + '/' + bot.id : bot.id, audience].join('/')
+export const threadPath = ({ bot, team, audience }: Place, action = '') =>
+  base +
+  botPath(bot) +
+  '/thread' +
+  action +
+  '?' +
+  new URLSearchParams({
+    audience,
+    ...(team && { team: team.name }),
+  }).toString()
+
+const historyOf = (queryKey: string[], url: string, idle: number | false) =>
+  infiniteQueryOptions({
+    queryKey,
     queryFn: ({ pageParam }) =>
-      request<Thread[]>(base + '/threads?' + params + (pageParam ? '&before=' + pageParam : '')),
-    refetchInterval: (query) =>
-      query.state.data?.pages.some((page) =>
-        page.some((thread) => thread.status === ThreadStatus.Working),
-      )
-        ? 2500
-        : 60000,
-    staleTime: 0,
+      request<History>(url + (pageParam ? (url.includes('?') ? '&' : '?') + 'before=' + pageParam : '')),
     initialPageParam: '',
-    getNextPageParam: (page) => (page.length === pageSize ? page.at(-1)?.last_message_id : undefined),
+    getNextPageParam: (page) =>
+      page.messages.length === pageSize ? page.messages.at(-1)?.id : undefined,
+    refetchInterval: (query) =>
+      idle && query.state.data?.pages.some((page) => page.messages.some((message) => !message.outcome))
+        ? workingInterval
+        : idle,
+    staleTime: 0,
   })
-}
+
+export const threadHistory = (userId: string, place: Place) =>
+  historyOf(
+    ['thread', userId, placeKey(place)],
+    threadPath(place),
+    place.audience === 'shared' ? sharedInterval : privateInterval,
+  )
+
+const previousPath = (bot: Bot) => base + botPath(bot) + '/previous-threads'
+export const previousHistory = (userId: string, bot: Bot, id: string) =>
+  historyOf(
+    ['thread', userId, bot.id, 'previous', id],
+    previousPath(bot) + '/' + encodeURIComponent(id),
+    false,
+  )
+export const previousThreads = (userId: string, bot: Bot) =>
+  infiniteQueryOptions({
+    queryKey: ['previous-threads', userId, bot.id],
+    queryFn: ({ pageParam }) =>
+      request<PreviousThread[]>(previousPath(bot) + (pageParam ? '?before=' + pageParam : '')),
+    initialPageParam: '',
+    getNextPageParam: (page) =>
+      page.length === pageSize ? (page.at(-1)?.last_message_id ?? undefined) : undefined,
+  })

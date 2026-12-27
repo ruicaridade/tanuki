@@ -6,7 +6,7 @@ use tanuki::http::{
 };
 use tanuki::prelude::*;
 use tanuki::schema::JsonObject;
-use tanuki::schema::control::{ApprovalDetail, ApprovalUpdate, ControlUpdate, TaskLimits};
+use tanuki::schema::control::{ApprovalDetail, ApprovalUpdate, ControlUpdate, TaskLimits, WaitingApproval};
 use tanuki::schema::parse;
 use tanuki::schema::permission::{PermissionDetail, PermissionUpdate, PermissionsPatch};
 
@@ -23,6 +23,7 @@ pub fn router() -> OpenApiRouter {
         .routes(routes!(permissions, change_permissions))
         .routes(routes!(change_permission, clear_permission))
         .routes(routes!(approvals))
+        .routes(routes!(all_approvals))
         .routes(routes!(decide_approval))
 }
 
@@ -190,6 +191,19 @@ async fn approvals(
 ) -> Result<Json<Vec<ApprovalDetail>>> {
     let pending = control.list_approvals(&bot, &user).await?;
     Ok(Json(pending.into_iter().map(Approval::detail).collect()))
+}
+
+#[utoipa::path(
+    get,
+    path = "/approvals",
+    tag = "bots",
+    responses((status = OK, body = Vec<WaitingApproval>), (status = UNAUTHORIZED, body = ErrorDetail))
+)]
+async fn all_approvals(
+    user: CurrentUser,
+    control: Dep<ControlService>,
+) -> Result<Json<Vec<WaitingApproval>>> {
+    Ok(Json(control.list_decidable(&user).await?))
 }
 
 #[utoipa::path(

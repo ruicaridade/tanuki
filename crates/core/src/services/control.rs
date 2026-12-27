@@ -24,6 +24,7 @@ pub enum ControlError {
     Approval,
 }
 
+const DECIDABLE: i64 = 100;
 const UNAVAILABLE: ControlError = ControlError::Permission("This tool or permission is unavailable");
 const GRANTS_ELSEWHERE: ControlError =
     ControlError::Permission("Use the bot permissions endpoint to change plugin grants");
@@ -226,6 +227,29 @@ impl ControlService {
             Some(_) => approval.may_be_confirmed_by(user.id),
             None => false,
         })
+    }
+
+    pub async fn list_decidable(&self, user: &User) -> Result<Vec<WaitingApproval>> {
+        let bots = self.bots.list().await?;
+        let levels = self.access.levels(&bots, Some(user.id)).await?;
+        let usable: Vec<_> = levels.keys().copied().collect();
+        let owned = levels.iter().filter(|(_, level)| **level == BotAccessLevel::Owner);
+        let owned: Vec<_> = owned.map(|(bot_id, _)| *bot_id).collect();
+        let bots: HashMap<_, _> = bots.iter().map(|bot| (bot.id, bot)).collect();
+        let pending =
+            queries::list_decidable_approvals(&self.db, user.id, &owned, &usable, utc_now(), DECIDABLE);
+
+        let described = pending.await?.into_iter().filter_map(|pending| {
+            let bot = bots.get(&pending.bot_id)?;
+
+            Some(WaitingApproval {
+                bot: bot.name.clone(),
+                bot_display_name: bot.display_name.clone(),
+                request_id: pending.request_id,
+                approval: Some(pending.detail()),
+            })
+        });
+        Ok(described.collect())
     }
 
     pub async fn list_approvals(&self, bot: &Bot, user: &User) -> Result<Vec<Approval>> {

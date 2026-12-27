@@ -95,7 +95,7 @@ const Form = ({
           onCheckedChange={(checked) => setDraft({ ...draft, allow_changes: checked })}
         />
         <span className="grid gap-1">
-          Let copies change things
+          Let its own tasks change things
           <span className="font-normal leading-relaxed text-muted-foreground">
             Otherwise they only look things up.
           </span>
@@ -133,8 +133,7 @@ export const TaskLimits = ({ bot }: { bot: Bot }) => {
       <div>
         <h3 className="text-base">Delegated work</h3>
         <p className="mt-1 text-sm text-muted-foreground">
-          For work {bot.display_name} hands to copies or its team. Models without a known price count as
-          $0.
+          For work {bot.display_name} gives itself or its team. Models without a known price count as $0.
         </p>
       </div>
       {(limits.error || update.error) && <Notice error={limits.error ?? update.error} />}

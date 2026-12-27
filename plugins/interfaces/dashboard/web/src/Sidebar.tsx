@@ -1,5 +1,17 @@
-import { useState, type ReactNode } from 'react'
-import { ChevronDown, LogOut, Palette, Plus, RefreshCw, Search, type LucideIcon } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import {
+  ArrowLeft,
+  ChevronDown,
+  LogOut,
+  Palette,
+  Plus,
+  RefreshCw,
+  Search,
+  Settings,
+  UsersRound,
+  type LucideIcon,
+} from 'lucide-react'
 import { ExtensionSlot } from '@/extensions/ExtensionSlot'
 import { Button } from '@/components/ui/button'
 import {
@@ -9,11 +21,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { client, hasToken, type Workspace } from './api'
+import { conversationPaths } from './extensions/registry'
 import type { Page } from './extensions/types'
 import { sidebarItem } from './layout'
 import mark from './mark.svg'
 import { href } from './navigation'
 import { signOut } from './session'
+import { teamsQuery } from './teams/teams'
 import { Portrait } from './ui/Portrait'
 
 const Section = ({
@@ -49,7 +63,9 @@ const Section = ({
   )
 }
 
-type NavItem = Pick<Page, 'key' | 'title'> & { icon: LucideIcon }
+let lastRoute = '#/'
+
+type NavItem = Pick<Page, 'key' | 'title' | 'badge'> & { icon: LucideIcon }
 type Props = {
   workspace: Workspace
   routes: Page[]
@@ -71,22 +87,32 @@ export const Sidebar = ({
 }: Props) => {
   const { user, logout_path: logoutPath } = workspace
   const modifier = navigator.platform.includes('Mac') ? '⌘' : 'Ctrl'
-  const work = routes.filter((page) => page.section !== 'manage')
-  const manage = routes.filter((page) => page.section === 'manage')
-  const link = ({ key, title, icon: Icon }: NavItem) => {
+  const teams = useQuery(teamsQuery)
+  const paths = conversationPaths(routes)
+  const listed = routes.filter((page) => !page.conversations)
+  const work = listed.filter((page) => page.section !== 'manage')
+  const manage = listed.filter((page) => page.section === 'manage')
+  const managing = manage.some((page) => page.key === current)
+  const isOpen = ([page, name]: string[]) => (page === current && name === item ? 'page' : undefined)
+  useEffect(() => {
+    if (!managing) {
+      lastRoute = location.hash || '#/'
+    }
+  }, [managing, current, item])
+  const link = ({ key, title, icon: Icon, badge: Badge }: NavItem) => {
     const letter = letters.get(key)
-    const nested = key === 'bots' && workspace.bots.some((bot) => bot.name === item)
     return (
       <a
         key={key}
         href={href(key)}
-        aria-current={current === key && !nested ? 'page' : undefined}
+        aria-current={current === key ? 'page' : undefined}
         aria-keyshortcuts={letter && 'G ' + letter}
         title={letter && title + ' · G then ' + letter}
         className={sidebarItem}
       >
         <Icon aria-hidden />
-        <span className="truncate">{title}</span>
+        <span className="mr-auto truncate">{title}</span>
+        {Badge && <Badge />}
       </a>
     )
   }
@@ -141,37 +167,71 @@ export const Sidebar = ({
           <Search className="size-4" />
         </Button>
       </div>
-      <nav aria-label="Workspace" className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
-        <div className="grid gap-px">{work.map(link)}</div>
-        {manage.length > 0 && <Section name="Manage">{manage.map(link)}</Section>}
-        <Section
-          name="Your bots"
-          action={
-            <Button
-              asChild
-              variant="ghost"
-              size="icon-xs"
-              className="ml-auto size-5 opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+      {managing ? (
+        <nav aria-label="Settings" className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+          <a href={lastRoute} className={sidebarItem + ' mb-3'}>
+            <ArrowLeft aria-hidden />
+            Settings
+          </a>
+          <div className="grid gap-px">{manage.map(link)}</div>
+        </nav>
+      ) : (
+        <>
+          <nav aria-label="Workspace" className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+            <div className="grid gap-px">{work.map(link)}</div>
+            <Section
+              name="Bots"
+              action={
+                <Button
+                  asChild
+                  variant="ghost"
+                  size="icon-xs"
+                  className="ml-auto size-5 opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+                >
+                  <a href={href('bots', 'new', 'create')} aria-label="New bot" title="New bot">
+                    <Plus />
+                  </a>
+                </Button>
+              }
             >
-              <a href={href('bots', 'new', 'create')} aria-label="New bot" title="New bot">
-                <Plus />
+              {workspace.bots.map((bot) => (
+                <a
+                  key={bot.id}
+                  href={href(...paths.bot(bot.name))}
+                  aria-current={isOpen(paths.bot(bot.name))}
+                  className={sidebarItem}
+                >
+                  <Portrait bot={bot} size={18} />
+                  <span className="truncate">{bot.display_name}</span>
+                </a>
+              ))}
+            </Section>
+            {!!teams.data?.length && (
+              <Section name="Teams">
+                {teams.data.map((team) => (
+                  <a
+                    key={team.name}
+                    href={href(...paths.team(team.name))}
+                    aria-current={isOpen(paths.team(team.name))}
+                    className={sidebarItem}
+                  >
+                    <UsersRound aria-hidden />
+                    <span className="truncate">{team.name}</span>
+                  </a>
+                ))}
+              </Section>
+            )}
+          </nav>
+          {manage[0] && (
+            <div className="shrink-0 px-2 py-2">
+              <a href={href(manage[0].key)} className={sidebarItem}>
+                <Settings aria-hidden />
+                Settings
               </a>
-            </Button>
-          }
-        >
-          {workspace.bots.map((bot) => (
-            <a
-              key={bot.id}
-              href={href('bots', bot.name)}
-              aria-current={current === 'bots' && item === bot.name ? 'page' : undefined}
-              className={sidebarItem}
-            >
-              <Portrait bot={bot} size={18} />
-              <span className="truncate">{bot.display_name}</span>
-            </a>
-          ))}
-        </Section>
-      </nav>
+            </div>
+          )}
+        </>
+      )}
     </>
   )
 }

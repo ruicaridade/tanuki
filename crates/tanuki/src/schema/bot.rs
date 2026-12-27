@@ -31,7 +31,7 @@ const BUILTIN_TOOLS: &str = "Leave empty unless the bot needs them. \
     write: create files and directories in its computer; \
     edit: edit files in its computer; \
     todo_write: keep a plan for long tasks; \
-    subagent: hand a task to a copy of itself; \
+    subagent: do part of the work in a separate conversation; \
     web_fetch: read web pages";
 const THINKING: &str = "fast: quick answers, for most chat; \
     deep: thinks longer first, for research, analysis, planning and tricky problems, but slower";

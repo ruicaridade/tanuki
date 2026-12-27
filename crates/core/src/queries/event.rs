@@ -112,6 +112,21 @@ pub async fn list_correlated_events(
     Ok(query.fetch_all(db).await?)
 }
 
+pub async fn list_chain_events(
+    db: &Db,
+    correlation_ids: &[Uuid],
+    event_types: &[&str],
+) -> Result<Vec<EventRecord>> {
+    let query = query_as!(
+        EventRecord,
+        r#"SELECT type AS kind, payload AS "payload: _" FROM events
+        WHERE correlation_id = ANY($1) AND type = ANY($2) ORDER BY occurred_at, id"#,
+        correlation_ids,
+        event_types as _
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
 pub async fn count_other_causes(
     db: &Db,
     correlation_id: Uuid,

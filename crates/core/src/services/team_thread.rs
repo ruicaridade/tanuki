@@ -279,11 +279,16 @@ impl TeamThreadService {
         user: &User,
     ) -> Result {
         let opening = self.events.get_as::<ApiMessageReceived>(latest.turn.origin_event_id).await?;
-        let opening =
-            opening.filter(|opening| opening.user_id == user.id).ok_or(TeamThreadError::NotFound)?;
+        let opening = opening.ok_or(TeamThreadError::NotFound)?;
         let session_id = opening.session_id.parse().map_err(|_| TeamThreadError::NotFound)?;
         let sent = BotMessageCreate { session_id: Some(session_id), text: text.clone() };
-        let sent = self.conversation.send_message(leader, sent, user).await?;
+        let sent = match opening.audience {
+            MessageAudience::Shared => self.conversation.send_shared_message(leader, sent, user).await?,
+            MessageAudience::Private if opening.user_id == user.id => {
+                self.conversation.send_message(leader, sent, user).await?
+            }
+            MessageAudience::Private => return Err(TeamThreadError::NotFound.into()),
+        };
         let message = TeamMessageReceived { sent_as: Some(sent.message_id), ..message };
         self.events.emit(message.caused_by(latest.envelope())).await?;
         Ok(())

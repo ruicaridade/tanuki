@@ -1,11 +1,12 @@
 import { lazyPage } from '@/extensions/lazyPage'
 import type { DashboardExtension } from '@/extensions/types'
-import { conversation, teamConversation } from './conversations'
-import { PageSkeleton } from './PageSkeleton'
-import { teamOf } from './teamItem'
+import { client } from '@/api'
 import { Button } from '@/components/ui/button'
 import { href } from '@/navigation'
-import { MessagesSquare, MessageSquarePlus } from 'lucide-react'
+import { teamsQuery } from '@/teams/teams'
+import { MessageCircle } from 'lucide-react'
+import { PageSkeleton } from './PageSkeleton'
+import { teamItem, teamOf } from './teamItem'
 
 const chat = lazyPage(() => import('./Chat').then((module) => module.Chat))
 
@@ -13,16 +14,15 @@ export default {
   pages: [
     {
       key: 'chat',
-      title: 'Chat',
-      icon: MessagesSquare,
-      order: 20,
-      layout: 'split',
-      preload: (route) =>
-        Promise.all([
-          chat.preload(),
-          !route || (route.item && route.action !== 'select') ? conversation.preload() : undefined,
-          !route || teamOf(route.item) ? teamConversation.preload() : undefined,
-        ]),
+      title: 'Bots',
+      icon: MessageCircle,
+      layout: 'full',
+      conversations: {
+        bot: (name) => ['chat', name],
+        team: (name) => ['chat', teamItem(name)],
+      },
+      preload: chat.preload,
+      prefetch: ({ item }) => (teamOf(item) ? client.prefetchQuery(teamsQuery) : undefined),
       component: ({ workspace, item, action }) => (
         <chat.component workspace={workspace} name={item} threadId={action} />
       ),
@@ -30,23 +30,13 @@ export default {
       alias: (page, { action }) => page === 'bots' && action === 'chat',
     },
   ],
-  commands: (workspace) => [
-    {
-      group: 'New thread',
-      items: workspace.bots.map((bot) => ({
-        title: 'Chat with ' + bot.display_name,
-        icon: MessageSquarePlus,
-        path: ['chat', bot.name],
-      })),
-    },
-  ],
   contributions: {
     'bots.profile.actions': {
       component: ({ bot }) => (
         <Button size="sm" asChild>
           <a href={href('chat', bot.name)}>
-            <MessageSquarePlus />
-            Chat
+            <MessageCircle />
+            Message
           </a>
         </Button>
       ),

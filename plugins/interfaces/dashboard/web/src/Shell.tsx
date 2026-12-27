@@ -22,7 +22,7 @@ const preloadDelay = 1000
 
 export const Shell = ({ workspace }: { workspace: Workspace }) => {
   const routes = useMemo(() => pagesFor(workspace), [workspace])
-  const letters = useMemo(() => pageLetters(routes), [routes])
+  const letters = useMemo(() => pageLetters(routes.filter((page) => !page.conversations)), [routes])
   const extensions = extensionsFor(workspace)
   const [page, item, action] = useRoute()
   const { page: current, props, layout } = resolvePage(routes, page, { item, action })
