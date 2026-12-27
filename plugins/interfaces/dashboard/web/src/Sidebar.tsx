@@ -92,7 +92,7 @@ export const Sidebar = ({
   }
   return (
     <>
-      <div className="flex h-13 shrink-0 items-center gap-0.5 pr-2.5 pl-2">
+      <div className="flex h-12 shrink-0 items-center gap-0.5 pr-2.5 pl-2 md:h-11">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <button

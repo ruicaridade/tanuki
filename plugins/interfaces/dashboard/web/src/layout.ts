@@ -15,8 +15,7 @@ export const pageLayout = (layout: Layout = 'standard') =>
       : 'h-full'
 export const shellLayout = 'flex h-dvh bg-sidebar'
 export const sidebarLayout = 'flex w-61 shrink-0 flex-col bg-sidebar'
-export const panelLayout =
-  'flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:my-2 md:mr-2 md:rounded-xl md:border md:shadow-panel'
+export const panelLayout = 'flex min-w-0 flex-1 flex-col overflow-hidden bg-background md:border-l'
 export const headerLayout = (layout: Layout = 'standard') =>
   cn(
     '@container flex h-12 shrink-0 items-center gap-2 border-b pr-3 pl-2 md:h-11 md:pl-4',

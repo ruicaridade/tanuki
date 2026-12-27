@@ -18,7 +18,7 @@ export const WorkspaceSkeleton = () => {
       nested={!!item}
       sidebar={
         <div className={sidebarLayout + ' max-md:hidden'}>
-          <div className="flex h-13 items-center gap-2 pl-4 text-sm font-semibold">
+          <div className="flex h-11 items-center gap-2 pl-4 text-sm font-semibold">
             <img src={mark} alt="" width={20} height={20} />
             Tanuki
           </div>
