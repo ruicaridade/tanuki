@@ -31,14 +31,12 @@ export const AgentAccess = () => {
         </Button>
       </PageActions>
       <p className="leading-relaxed text-muted-foreground">
-        Let Claude Code or another MCP client send messages to your bots and read their replies. It can
-        ask a bot for anything you could ask in chat. You choose whether a token can also answer
-        approvals.
+        Let Claude Code or another MCP client talk to your bots as you.
       </p>
       {query.error && <Notice error={query.error} retry={() => void query.refetch()} />}
       {!tokens.length && (
         <EmptyState icon={<KeyRound aria-hidden />} title="No tokens yet">
-          Create one for each agent or computer, so you can revoke them separately.
+          Create one for each agent.
         </EmptyState>
       )}
       {tokens.length > 0 && (

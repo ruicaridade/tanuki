@@ -47,7 +47,7 @@ export const ComputerPanel = ({ bot }: { bot: Bot }) => {
           {computer.browser
             ? 'runs commands, keeps files and uses a browser'
             : 'runs commands and keeps files'}{' '}
-          here. All its conversations share one disk, which stays when the computer sleeps.
+          here. All its conversations share one disk.
         </p>
         {computer.refusal && <Warning>{computer.refusal}.</Warning>}
         {computer.problem && <Warning>{computer.problem}</Warning>}
@@ -58,10 +58,7 @@ export const ComputerPanel = ({ bot }: { bot: Bot }) => {
           </Warning>
         )}
         {computer.weak && !computer.refusal && (
-          <Warning>
-            This installation has no sandbox or virtual machines, so the computer is a hardened container
-            that shares the host&apos;s kernel.
-          </Warning>
+          <Warning>Weak isolation: a plain container that shares the host&apos;s kernel.</Warning>
         )}
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[auto_1fr]">
           {facts.map(

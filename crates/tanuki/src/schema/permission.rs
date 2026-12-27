@@ -189,3 +189,9 @@ pub struct PermissionUpdate {
     #[garde(dive)]
     pub constraints: Option<Vec<ArgumentRule>>,
 }
+
+#[schema]
+pub struct PermissionsPatch {
+    #[garde(length(min = 1, max = 500))]
+    pub decisions: BTreeMap<ToolName, Decision>,
+}

@@ -21,8 +21,7 @@ export const Telegram = () => {
       {query.error && <Notice error={query.error} retry={refetch} />}
       {!bots.length && (
         <p className="rounded-xl border border-dashed px-4 py-5 leading-relaxed text-muted-foreground">
-          No bots in Telegram yet. An admin adds a Telegram connection with a token from @BotFather and
-          assigns it to a bot.
+          No bots in Telegram yet. An admin can add a Telegram connection.
         </p>
       )}
       {bots.length > 0 && (

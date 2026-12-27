@@ -65,8 +65,7 @@ export const SlackGrant = ({ onSaved }: { onSaved: (team: string) => void }) => 
         />
       </Label>
       <p className="text-sm text-muted-foreground">
-        Use a Slack app configuration token from the workspace you want to manage. This adds the
-        workspace or replaces its existing grant.
+        Use an app configuration token from the workspace you want to manage.
       </p>
       {error && <Notice error={error} />}
       <Button className="justify-self-start" disabled={saving}>
@@ -160,8 +159,8 @@ const Forget = ({
     <Dialog title={title} onClose={onClose}>
       <div className="mb-4 grid gap-3 text-sm">
         <p>
-          <strong>This does not delete anything in Slack.</strong> Tanuki stops trying and removes its
-          record, but these apps stay in the workspace until someone deletes them in Slack:
+          <strong>This does not delete anything in Slack.</strong> These apps stay in the workspace until
+          someone deletes them there:
         </p>
         <ul className="grid gap-1">
           {apps.map((app) => (
@@ -205,8 +204,8 @@ const UndeletedApps = ({ team, workspace }: { team: SlackTeam; workspace: Worksp
     <section className="grid gap-3" aria-label="Apps waiting to be deleted">
       <h3 className="text-sm font-medium">Apps waiting to be deleted</h3>
       <p className="text-sm text-muted-foreground">
-        These apps can no longer read or post through Tanuki, but Slack still has them. If Slack refuses,
-        update the workspace grant to try again or delete the app in Slack.
+        Disconnected, but still in Slack. Update the workspace grant to try again, or delete them in
+        Slack.
       </p>
       {team.undeleted_apps.map((app) => {
         const bot = workspace.bots.find((item) => item.id === app.bot_id)
@@ -282,8 +281,7 @@ export const SlackPanel = ({ team, workspace }: { team: string; workspace: Works
         <h2>Slack · {team}</h2>
       </div>
       <p className="text-muted-foreground text-sm">
-        Each bot has its own Slack app. Create the app, then have a workspace admin complete the
-        installation in Slack.
+        Each bot has its own Slack app, which a workspace admin installs.
       </p>
       <div className="grid divide-y rounded-xl border bg-card [&>*]:px-4 [&>*]:py-3">
         {workspace.bots.map((bot) => (
@@ -294,7 +292,7 @@ export const SlackPanel = ({ team, workspace }: { team: string; workspace: Works
       {current && undeleted.length > 0 && <UndeletedApps team={current} workspace={workspace} />}
       {removing && (
         <p role="status" className="text-sm text-muted-foreground">
-          This workspace is being removed. It disappears from Tanuki once Slack has deleted its apps.
+          Removing this workspace…
         </p>
       )}
       <div className="flex gap-2 flex-wrap border-t pt-5">
@@ -331,9 +329,8 @@ export const SlackPanel = ({ team, workspace }: { team: string; workspace: Works
       {remove && (
         <Dialog title="Remove Slack workspace?" onClose={() => setRemove(false)}>
           <p className="mb-4 text-sm">
-            Removing {team} disconnects all its bots at once and asks Slack to delete their apps. This
-            affects everyone in the workspace. If Slack refuses, the apps stay listed here until you try
-            again or forget them.
+            Removing {team} disconnects all its bots and deletes their Slack apps, for everyone in the
+            workspace.
           </p>
           {disconnect.error && <Notice error={disconnect.error} />}
           <div className="flex gap-2 justify-end">

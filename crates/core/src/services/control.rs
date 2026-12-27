@@ -3,7 +3,9 @@ use std::collections::HashMap;
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
 use tanuki::schema::control::{ApprovalDetail, ApprovalUpdate, ControlUpdate, TaskLimits, WaitingApproval};
-use tanuki::schema::permission::{Decision, PermissionDetail, PermissionUpdate, PluginGrant};
+use tanuki::schema::permission::{
+    Decision, PermissionDetail, PermissionUpdate, PermissionsPatch, PluginGrant,
+};
 use tanuki::schema::validate;
 use tanuki::services::{Access, Approvals, Bots};
 use tanuki::tool::CORE;
@@ -150,38 +152,59 @@ impl ControlService {
         tool: &str,
         change: PermissionUpdate,
     ) -> Result {
+        self.change_permissions(bot, user, vec![(tool, change)]).await
+    }
+
+    pub async fn decide_permissions(&self, bot: &Bot, user: &User, patch: &PermissionsPatch) -> Result {
+        let decided = patch.decisions.iter().map(|(tool, decision)| {
+            let change = PermissionUpdate { decision: *decision, constraints: None };
+            (&**tool, change)
+        });
+
+        self.change_permissions(bot, user, decided.collect()).await
+    }
+
+    async fn change_permissions(
+        &self,
+        bot: &Bot,
+        user: &User,
+        changes: Vec<(&str, PermissionUpdate)>,
+    ) -> Result {
         let registry = &self.context.registry;
         let core = tools::permissions(&self.scope, bot).await?;
-        let (plugin, name) = match core.into_iter().find(|permission| *permission.name == *tool) {
-            Some(permission) => (CORE.to_owned(), permission.name),
-            None => {
-                let (plugin, permission) = registry.permission(tool).ok_or(UNAVAILABLE)?;
-                (plugin, permission.name)
-            }
-        };
-        let binding = if registry.integration(&plugin).is_some() {
-            let assigned = connections::find_bot_connection(&self.db, bot.id, &plugin).await?;
-            Some(assigned.ok_or(UNAVAILABLE)?.version())
-        } else {
-            None
-        };
-
+        let assigned = connections::list_bot_connections(&self.db, bot.id).await?;
         let mut policy = queries::get_control_for_update(&self.db, bot.id).await?.policy();
-        let previous = policy.grant(&plugin, tool).map(|grant| grant.constraints.clone());
-        let grant = PluginGrant {
-            binding,
-            plugin: plugin.parse().map_err(|_| UNAVAILABLE)?,
-            tool: name,
-            decision: change.decision,
-            constraints: change.constraints.or(previous).unwrap_or_default(),
-        };
 
-        policy.tool_grants.retain(|held| *held.plugin != *plugin || *held.tool != *tool);
-        policy.tool_grants.push(grant);
-        policy.denied_tools.retain(|name| **name != *tool);
-        policy.approval_tools.retain(|name| **name != *tool);
+        for (tool, change) in changes {
+            let (plugin, name) = match core.iter().find(|permission| *permission.name == *tool) {
+                Some(permission) => (CORE.to_owned(), permission.name.clone()),
+                None => {
+                    let (plugin, permission) = registry.permission(tool).ok_or(UNAVAILABLE)?;
+                    (plugin, permission.name)
+                }
+            };
+            let binding = if registry.integration(&plugin).is_some() {
+                let connection = assigned.iter().find(|found| *found.plugin == *plugin);
+                Some(connection.ok_or(UNAVAILABLE)?.version())
+            } else {
+                None
+            };
+            let previous = policy.grant(&plugin, tool).map(|grant| grant.constraints.clone());
+            let grant = PluginGrant {
+                binding,
+                plugin: plugin.parse().map_err(|_| UNAVAILABLE)?,
+                tool: name,
+                decision: change.decision,
+                constraints: change.constraints.or(previous).unwrap_or_default(),
+            };
+
+            policy.tool_grants.retain(|held| *held.plugin != *plugin || *held.tool != *tool);
+            policy.tool_grants.push(grant);
+            policy.denied_tools.retain(|name| **name != *tool);
+            policy.approval_tools.retain(|name| **name != *tool);
+        }
+
         validate(&policy).map_err(|_| TOO_MANY)?;
-
         self.save(bot, user, &policy).await
     }
 

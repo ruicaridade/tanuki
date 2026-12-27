@@ -84,7 +84,7 @@ export const MarkdownEditor = ({ label, value, disabled, onChange }: Props) => {
       <Label>
         {label}
         <span className="text-xs font-normal text-muted-foreground">
-          This file uses formatting the rich editor can’t preserve. You can edit its Markdown here.
+          The rich editor can’t keep this file’s formatting, so edit its Markdown.
         </span>
         <Textarea
           rows={14}

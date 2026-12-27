@@ -101,8 +101,7 @@ export const BrowserPanel = ({ bot }: { bot: Bot }) => {
         )}
       </div>
       <p className="text-sm leading-relaxed text-muted-foreground">
-        Watch what {bot.display_name} does in its browser, or take control, for example to sign in to a
-        site. It can&apos;t use the browser until you hand it back, and it stays signed in afterwards.
+        Watch {bot.display_name} browse, or take control to sign in to a site.
       </p>
       {help.map((asked) => (
         <Warning key={asked.id}>
@@ -110,8 +109,7 @@ export const BrowserPanel = ({ bot }: { bot: Bot }) => {
         </Warning>
       ))}
       <Warning>
-        Whoever can use {bot.display_name} can make it act with the accounts you sign in to here. It
-        isn&apos;t shown the passwords you type, but it sees every page you leave open.
+        Anyone who can use {bot.display_name} can act with the accounts you sign in to here.
       </Warning>
       <div ref={buttons} className="flex scroll-mt-4 flex-wrap gap-2">
         {controlling ? (

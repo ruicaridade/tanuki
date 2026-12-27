@@ -14,9 +14,7 @@ export default {
     summary: lazy(() => import('./Connection').then((m) => ({ default: m.Summary }))),
     hint: ({ settings }) =>
       settings.all_drives !== true && !String(settings.drives ?? '').trim() ? (
-        <p className="text-sm text-muted-foreground">
-          Choose at least one shared drive or explicitly allow all drives to give this bot access.
-        </p>
+        <p className="text-sm text-muted-foreground">Choose a shared drive, or allow all.</p>
       ) : null,
   },
 } satisfies DashboardExtension

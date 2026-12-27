@@ -15,7 +15,7 @@ export const LinkSteps = ({ link }: { link: ImessageLink }) => (
     </p>
     <code className="rounded-lg border bg-muted p-3 text-xs break-all select-all">{link.text}</code>
     <p className="text-xs text-muted-foreground">
-      The code works once, for 15 minutes. Don’t share it: whoever sends it can act as you.
+      Works once, for 15 minutes. Don’t share it: whoever sends it can act as you.
     </p>
   </div>
 )

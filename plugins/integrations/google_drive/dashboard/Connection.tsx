@@ -80,15 +80,13 @@ export const Settings = ({ schema, settings, bots, saving, updateSettings }: Set
             className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground"
           >
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-            When enabled, every bot using this connection can post comments, create files and overwrite
-            existing content wherever Drive permits.
+            Every bot on this connection can comment, create files and overwrite content.
           </p>
         </div>
       )}
       {
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Tanuki checks watched files and folders every minute. Leave the delegated user blank to use the
-          service account directly.
+          Leave the delegated user blank to act as the service account.
         </p>
       }
       <Fields
@@ -108,8 +106,7 @@ export const Summary = ({ settings, edit }: { settings: Values; edit: () => void
     </span>
     {!settings.notifications && (
       <p className="text-muted-foreground">
-        File triggers work automatically. Comments, replies, approvals and permissions need Google
-        Workspace push.
+        Comment, approval and permission triggers need Google Workspace push.
       </p>
     )}
     <Button type="button" variant="outline" size="sm" onClick={edit}>

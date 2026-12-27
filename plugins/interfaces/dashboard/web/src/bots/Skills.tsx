@@ -126,8 +126,7 @@ export const Skills = ({ bot }: { bot: Bot }) => {
           )}
         </div>
         <p className="text-muted-foreground wrap-anywhere">
-          {bot.display_name} uses each description to decide when to load the instructions. These skills
-          apply across this bot’s conversations.
+          {bot.display_name} loads a skill when its description fits.
         </p>
       </header>
       {canEdit && pending && (
@@ -144,14 +143,11 @@ export const Skills = ({ bot }: { bot: Bot }) => {
             </pre>
           </details>
           {pending.disabled && (
-            <p className="text-destructive">
-              This file disables model invocation. The bot won’t load it automatically.
-            </p>
+            <p className="text-destructive">The bot won’t load this skill automatically.</p>
           )}
           {updating && (
             <p className="text-sm font-medium">
-              This replaces the existing instructions for {pending.name}. Reference files will stay in
-              place.
+              This replaces the existing instructions for {pending.name}. Reference files stay.
             </p>
           )}
           <div className="flex flex-wrap justify-end gap-2">
@@ -233,7 +229,7 @@ export const Skills = ({ bot }: { bot: Bot }) => {
           <p className="font-medium">No custom skills yet</p>
           {canEdit && (
             <p className="max-w-sm text-muted-foreground">
-              Write a new skill here, upload a Markdown file or teach this bot a skill in Chat.
+              Write one, upload a Markdown file or teach it in Chat.
             </p>
           )}
         </Card>
@@ -241,9 +237,7 @@ export const Skills = ({ bot }: { bot: Bot }) => {
       <section className="mt-3 grid grid-cols-1 gap-3">
         <div>
           <h3 className="font-semibold">Inherited skills</h3>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {bot.display_name} gets these skills automatically. Select one to see when it applies.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">Included automatically.</p>
         </div>
         {inherited.error && <Notice error={inherited.error} retry={() => void inherited.refetch()} />}
         {inherited.isPending && <SkillGroupsSkeleton count={2} />}

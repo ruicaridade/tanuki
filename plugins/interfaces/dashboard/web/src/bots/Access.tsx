@@ -27,7 +27,7 @@ export const Access = ({ bot }: { bot: Bot }) => {
   return (
     <SettingsSection
       title="Manage access"
-      description="Editors can change this bot and its settings. Owners can also delete it and manage access."
+      description="Editors change settings. Owners also manage access and can delete the bot."
     >
       <form
         className="flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4"

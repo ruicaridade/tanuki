@@ -36,7 +36,7 @@ export const BotRow = ({ bot }: { bot: TelegramBot }) => {
       </div>
       {link.data && (
         <p className="text-xs text-muted-foreground">
-          The link works once, for 15 minutes. Don’t share it: whoever opens it can act as you.
+          Works once, for 15 minutes. Don’t share it: whoever opens it can act as you.
         </p>
       )}
       {bot.problem && <p className="text-sm text-destructive">Not working: {bot.problem}</p>}

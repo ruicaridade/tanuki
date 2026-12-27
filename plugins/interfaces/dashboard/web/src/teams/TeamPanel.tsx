@@ -80,8 +80,7 @@ export const TeamPanel = ({ workspace, team }: Props) => {
           <div>
             <h2 className="text-base">Members</h2>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-              The leader hands out work to the other members. Being on a team gives nobody access: a
-              member only works for people who can use it.
+              The leader hands out work. Members still only work for people who can use them.
             </p>
           </div>
           <Members
@@ -123,9 +122,7 @@ export const TeamPanel = ({ workspace, team }: Props) => {
         </div>
         {team && deleting && (
           <Dialog title={'Delete ' + team.name + '?'} onClose={() => setDeleting(false)}>
-            <p className="text-muted-foreground">
-              The bots stay. Their leader can no longer hand them work through this team.
-            </p>
+            <p className="text-muted-foreground">The bots stay.</p>
             <div className="mt-6 flex justify-end gap-2">
               <Button type="button" variant="outline" onClick={() => setDeleting(false)}>
                 Cancel

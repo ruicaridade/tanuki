@@ -343,7 +343,7 @@ export const Step = ({ step, workspace, draft, update, add, full, editConnection
               })}
             <p>
               {step.inputs.length > 1
-                ? 'Waits for all paths to finish. Runs once with matching inputs, or skips if none match.'
+                ? 'Runs once, after all paths finish.'
                 : 'Select the steps that supply this input.'}
             </p>
           </details>
@@ -385,17 +385,13 @@ export const Step = ({ step, workspace, draft, update, add, full, editConnection
               </p>
             )}
             {!automated && primary && step.bot_id !== primary.bot_id && (
-              <p>
-                Private triggers can only pass results to the first bot. This step will run on public
-                triggers.
-              </p>
+              <p>Runs only on public triggers.</p>
             )}
             {primary === step && trigger?.requires_connection && (
               <>
                 {!bot?.connections.includes(trigger.plugin) && (
                   <p className="text-destructive">
-                    Connect this bot to {label(trigger.plugin)} before activation. You can save a draft
-                    now.
+                    Connect this bot to {label(trigger.plugin)} before activating.
                   </p>
                 )}
                 {workspace.user.admin && bot && (
@@ -501,8 +497,7 @@ export const Step = ({ step, workspace, draft, update, add, full, editConnection
                     </Suspense>
                   )}
                 <p>
-                  Only bot owners can activate this output. Everyone at the destination will see the full
-                  result.
+                  Everyone at the destination sees the full result. Only bot owners can activate this.
                 </p>
               </>
             ) : step.delivery === 'notification' ? (
@@ -524,7 +519,7 @@ export const Step = ({ step, workspace, draft, update, add, full, editConnection
                   ? 'Send the bot’s response back to the conversation.'
                   : automated
                     ? 'Track the run in Activity. No notification will be sent.'
-                    : 'To send the result elsewhere, describe where to send it in the task and connect the right tools.'}
+                    : 'To send the result elsewhere, say where in the task.'}
               </p>
             )}
             <p className="border-t pt-2">

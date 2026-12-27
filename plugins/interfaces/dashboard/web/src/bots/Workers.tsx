@@ -78,7 +78,7 @@ export const Workers = ({ runtime }: { runtime: string }) => {
                 onClick={() => {
                   if (
                     window.confirm(
-                      'Revoke this worker registration and stop its current turn? Rotate the pool secret to block future registrations.',
+                      'Revoke this worker and stop its current turn? It can register again until you rotate the pool secret.',
                     )
                   ) {
                     action.mutate({ worker: row.worker, state: 'revoked' })

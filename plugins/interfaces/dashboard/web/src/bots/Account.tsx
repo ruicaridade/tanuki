@@ -62,8 +62,7 @@ export const Account = ({ bot, runtime }: { bot: Bot; runtime: string }) => {
         )}
       </div>
       <p className="text-sm leading-relaxed text-muted-foreground">
-        {bot.display_name} uses its own {kind.name} account. The login stays on the worker, and no other
-        bot can use it.
+        Only {bot.display_name} can use this login.
       </p>
       {account.problem && (
         <p role="alert" className="text-sm text-destructive">

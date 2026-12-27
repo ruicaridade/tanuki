@@ -7,7 +7,7 @@ import { settingsLayout } from '@/ui/Settings'
 export const Channels = ({ workspace }: PageProps) => (
   <div className={settingsLayout}>
     <p className="leading-relaxed text-muted-foreground">
-      Talk to your bots in the apps you already use. Link yourself, and the bots know it’s you.
+      Talk to your bots in the apps you already use.
     </p>
     {channelsFor(workspace).map(({ name, title, description, icon: Icon, component: Content }) => (
       <section key={name} aria-labelledby={'channel-' + name} className="grid grid-cols-1 gap-3">

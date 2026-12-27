@@ -39,10 +39,7 @@ export const Simulator = ({ steps }: { steps: WorkflowStep[] }) => {
       aria-label="Workflow simulation"
       className="max-h-80 overflow-auto border-b bg-muted/30 px-5 py-4 text-sm"
     >
-      <p>
-        Preview routing without calling agents, running code or sending messages. Enter sample results or
-        try automatic examples.
-      </p>
+      <p>A dry run: nothing is called or sent.</p>
       <div className="my-3 grid gap-2 md:grid-cols-2">
         {sources.map((step) => (
           <div key={step.id} className="flex items-center gap-2">

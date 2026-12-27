@@ -8,7 +8,7 @@ use tanuki::prelude::*;
 use tanuki::schema::JsonObject;
 use tanuki::schema::control::{ApprovalDetail, ApprovalUpdate, ControlUpdate, TaskLimits};
 use tanuki::schema::parse;
-use tanuki::schema::permission::{PermissionDetail, PermissionUpdate};
+use tanuki::schema::permission::{PermissionDetail, PermissionUpdate, PermissionsPatch};
 
 use crate::models::Approval;
 use crate::services::control::ControlService;
@@ -20,7 +20,7 @@ pub fn router() -> OpenApiRouter {
     OpenApiRouter::new()
         .routes(routes!(controls, change_controls))
         .routes(routes!(task_limits, change_task_limits))
-        .routes(routes!(permissions))
+        .routes(routes!(permissions, change_permissions))
         .routes(routes!(change_permission, clear_permission))
         .routes(routes!(approvals))
         .routes(routes!(decide_approval))
@@ -106,6 +106,30 @@ async fn change_task_limits(
 )]
 async fn permissions(bot: OwnedBot, control: Dep<ControlService>) -> Result<Json<Vec<PermissionDetail>>> {
     Ok(Json(control.permissions(&bot).await?))
+}
+
+#[utoipa::path(
+    patch,
+    path = "/bots/{name}/permissions",
+    tag = "bots",
+    params(("name" = String, Path)),
+    request_body = PermissionsPatch,
+    responses(
+        (status = NO_CONTENT),
+        (status = UNAUTHORIZED, body = ErrorDetail),
+        (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
+    )
+)]
+async fn change_permissions(
+    bot: OwnedBot,
+    user: CurrentUser,
+    control: Dep<ControlService>,
+    db: Db,
+    Json(patch): Json<PermissionsPatch>,
+) -> Result<StatusCode> {
+    control.decide_permissions(&bot, &user, &patch).await?;
+    db.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(
