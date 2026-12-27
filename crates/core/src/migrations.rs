@@ -1,5 +1,6 @@
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashSet};
+use std::sync::Arc;
 
 use dbos::sysdb::migrations::runner;
 use sqlx::migrate::Migrator;
@@ -7,7 +8,7 @@ use sqlx::{AssertSqlSafe, PgPool, query_scalar, raw_sql};
 use tanuki::Result;
 use tanuki::db::Db;
 use tanuki::error::{Failure, Unexpected};
-use tanuki::plugin::PluginRegistry;
+use tanuki::plugin::Plugin;
 use tanuki::tracing::info;
 
 use crate::engine::DURABLE_SCHEMA;
@@ -32,7 +33,7 @@ pub enum MigrationError {
     Missing { table: String },
 }
 
-pub async fn migrate(pool: &PgPool, plugins: &PluginRegistry) -> Result {
+pub async fn migrate(pool: &PgPool, plugins: &[Arc<dyn Plugin>]) -> Result {
     check_origin(pool).await?;
 
     for (table, migrator) in owned(plugins) {
@@ -45,7 +46,7 @@ pub async fn migrate(pool: &PgPool, plugins: &PluginRegistry) -> Result {
     Ok(())
 }
 
-pub async fn check_applied(db: &Db, plugins: &PluginRegistry) -> Result {
+pub async fn check_applied(db: &Db, plugins: &[Arc<dyn Plugin>]) -> Result {
     for (table, migrator) in owned(plugins) {
         let applied = queries::list_applied_migrations(db, &table).await?;
 
@@ -62,11 +63,10 @@ pub async fn migrate_engine(pool: &PgPool) -> Result {
     Ok(())
 }
 
-pub fn owned(plugins: &PluginRegistry) -> Vec<(String, Migrator)> {
+pub fn owned(plugins: &[Arc<dyn Plugin>]) -> Vec<(String, Migrator)> {
     let core = (TABLE.to_owned(), &CORE);
     let mut known = HashSet::new();
     let offered = plugins
-        .plugins()
         .iter()
         .filter_map(|plugin| Some((format!("{TABLE}_{}", plugin.schema_name()), plugin.migrations()?)))
         .filter(|(table, _)| known.insert(table.clone()));

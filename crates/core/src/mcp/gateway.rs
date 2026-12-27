@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
 use futures::FutureExt;
@@ -6,7 +7,7 @@ use reqwest::Client;
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
 use reqwest::redirect::Policy;
 use rmcp::ServiceExt;
-use rmcp::model::{CallToolRequestParams, ContentBlock, PaginatedRequestParams};
+use rmcp::model::{CallToolRequestParams, ContentBlock, PaginatedRequestParams, Tool};
 use rmcp::service::{ClientInitializeError, RoleClient, RunningService, ServiceError};
 use rmcp::transport::streamable_http_client::{StreamableHttpClientTransportConfig, StreamableHttpError};
 use rmcp::transport::{DynamicTransportError, StreamableHttpClientTransport};
@@ -15,8 +16,9 @@ use serde_json::Value;
 use tanuki::Result;
 use tanuki::error::Failure;
 use tanuki::schema::JsonObject;
-use tanuki::schema::mcp::{McpContent, McpDefinition, McpResult};
-use tanuki::schema::permission::ToolPermission;
+use tanuki::schema::access::BotAccessLevel;
+use tanuki::schema::mcp::{McpContent, McpDefinition, McpResult, McpToolDeclaration};
+use tanuki::schema::permission::{Decision, ToolPermission};
 use tanuki::tracing::warn;
 use tanuki::turn::{McpServer, ServerToken};
 use tokio::time::timeout;
@@ -51,6 +53,13 @@ enum UpstreamError {
     Timeout,
 }
 
+#[derive(Debug, thiserror::Error, Failure)]
+#[error("the server didn't list its tools: {reason}")]
+#[failure(status = UNPROCESSABLE_ENTITY, name = "McpSurveyError")]
+struct SurveyError {
+    reason: String,
+}
+
 pub async fn discover(server: &McpServer, permissions: &[&ToolPermission]) -> Vec<McpDefinition> {
     if permissions.is_empty() {
         return Vec::new();
@@ -65,6 +74,20 @@ pub async fn discover(server: &McpServer, permissions: &[&ToolPermission]) -> Ve
             Vec::new()
         }
     }
+}
+
+pub async fn survey(server: &McpServer) -> Result<Vec<McpToolDeclaration>> {
+    let listed = authorized(server, true, |connection| list_all(connection).boxed());
+
+    let tools = limited(DISCOVERY_LIMIT, listed).await.map_err(|error| {
+        warn!(server = server.prefix, reason = error.name(), "MCP discovery failed");
+        SurveyError { reason: error.to_string() }
+    })?;
+
+    let mut declared: Vec<_> = tools.iter().filter_map(declare).collect();
+    declared.sort_by(|one, other| one.name.cmp(&other.name));
+    declared.dedup_by(|one, other| one.name == other.name);
+    Ok(declared)
 }
 
 pub async fn forward(
@@ -124,53 +147,76 @@ async fn list(
     permissions: &[&ToolPermission],
 ) -> Result<Vec<McpDefinition>> {
     let mut definitions = Vec::new();
+
+    for tool in list_all(connection).await? {
+        let name = format!("{}_{}", server.prefix, tool.name);
+        let Some(permission) = permissions.iter().find(|permission| *permission.name == *name) else {
+            continue;
+        };
+
+        if !readable(server, &tool.name) {
+            continue;
+        }
+
+        if definitions.iter().any(|known: &McpDefinition| known.name == name) {
+            warn!(tool = name, "skipped an MCP tool because its server lists it twice");
+            continue;
+        }
+
+        let description = [Some(permission.description.as_str()), tool.description.as_deref()]
+            .into_iter()
+            .flatten()
+            .find(|description| !description.is_empty())
+            .unwrap_or(&name)
+            .chars()
+            .take(MAX_DESCRIPTION)
+            .collect();
+        let input_schema = Value::Object((*tool.input_schema).clone());
+
+        if input_schema.to_string().len() > MAX_SCHEMA {
+            warn!(tool = name, "skipped an MCP tool because its schema is too large");
+            continue;
+        }
+
+        definitions.push(McpDefinition { name, description, input_schema });
+    }
+
+    Ok(definitions)
+}
+
+async fn list_all(connection: Connection) -> Result<Vec<Tool>> {
+    let mut tools = Vec::new();
     let mut cursor = None;
 
     for _ in 0..MAX_PAGES {
         let params = PaginatedRequestParams::default().with_cursor(cursor);
         let page = connection.list_tools(Some(params)).await.map_err(|error| failed_request(&error))?;
 
-        for tool in page.tools {
-            let name = format!("{}_{}", server.prefix, tool.name);
-            let Some(permission) = permissions.iter().find(|permission| *permission.name == *name) else {
-                continue;
-            };
-
-            if !readable(server, &tool.name) {
-                continue;
-            }
-
-            if definitions.iter().any(|known: &McpDefinition| known.name == name) {
-                warn!(tool = name, "skipped an MCP tool because its server lists it twice");
-                continue;
-            }
-
-            let description = [Some(permission.description.as_str()), tool.description.as_deref()]
-                .into_iter()
-                .flatten()
-                .find(|description| !description.is_empty())
-                .unwrap_or(&name)
-                .chars()
-                .take(MAX_DESCRIPTION)
-                .collect();
-            let input_schema = Value::Object((*tool.input_schema).clone());
-
-            if input_schema.to_string().len() > MAX_SCHEMA {
-                warn!(tool = name, "skipped an MCP tool because its schema is too large");
-                continue;
-            }
-
-            definitions.push(McpDefinition { name, description, input_schema });
-        }
-
+        tools.extend(page.tools);
         cursor = page.next_cursor;
 
         if cursor.is_none() {
-            return Ok(definitions);
+            return Ok(tools);
         }
     }
 
     Err(UpstreamError::TooManyPages.into())
+}
+
+fn declare(tool: &Tool) -> Option<McpToolDeclaration> {
+    let described = tool.description.as_deref().map(str::trim).filter(|described| !described.is_empty());
+    let read_only = tool.annotations.as_ref().and_then(|annotations| annotations.read_only_hint);
+
+    Some(McpToolDeclaration {
+        name: tool.name.parse().ok()?,
+        description: described.unwrap_or(&tool.name).chars().take(MAX_DESCRIPTION).collect(),
+        level: BotAccessLevel::Use,
+        read_only: read_only.unwrap_or_default(),
+        default: Decision::default(),
+        constraints: Vec::new(),
+        enforced: BTreeMap::new(),
+        arguments: None,
+    })
 }
 
 async fn call(connection: Connection, params: CallToolRequestParams) -> Result<McpResult> {

@@ -3,6 +3,7 @@ use tanuki::prelude::*;
 use tanuki::schema::bot::{BotCreate, BotPatch, BotProfilePatch, BotToolName};
 use tanuki::services::{Access, Bots, Identities, Models};
 
+use crate::limits::Limits;
 use crate::queries::bot::{self as queries, BotDefinition};
 use crate::queries::{team as teams, user as users};
 use crate::services::quoted;
@@ -216,7 +217,7 @@ impl BotService {
     async fn require_room(&self, user_id: Uuid) -> Result {
         users::get_user_for_update(&self.db, user_id).await?;
 
-        let limit = self.context.settings.bots_per_person;
+        let limit = Limits::read(&self.db, &self.context.settings).await?.bots_per_person;
         let made = queries::count_created_bots(&self.db, user_id).await?;
 
         if made >= limit.into() {

@@ -69,13 +69,13 @@ pub struct Settings {
     pub client_address_header: Option<HeaderName>,
     #[serde(default = "Settings::address_requests_per_minute")]
     pub address_requests_per_minute: NonZeroU32,
-    #[serde(default = "Settings::bots_per_person")]
-    pub bots_per_person: u32,
-    #[serde(default = "Settings::default_hourly_requests")]
-    pub default_hourly_requests: NonZeroU32,
-    #[serde(default = "Settings::default_daily_usd")]
-    #[garde(custom(positive))]
-    pub default_daily_usd: Decimal,
+    #[serde(default)]
+    pub bots_per_person: Option<u32>,
+    #[serde(default)]
+    pub default_hourly_requests: Option<NonZeroU32>,
+    #[serde(default)]
+    #[garde(inner(custom(positive)))]
+    pub default_daily_usd: Option<Decimal>,
     #[serde(default)]
     #[garde(inner(custom(positive)))]
     pub daily_usd: Option<Decimal>,
@@ -128,18 +128,6 @@ impl Settings {
 
     fn address_requests_per_minute() -> NonZeroU32 {
         const { NonZeroU32::new(1200).expect("1200 is not zero") }
-    }
-
-    fn bots_per_person() -> u32 {
-        20
-    }
-
-    fn default_hourly_requests() -> NonZeroU32 {
-        const { NonZeroU32::new(1000).expect("1000 is not zero") }
-    }
-
-    fn default_daily_usd() -> Decimal {
-        Decimal::from(50)
     }
 }
 
@@ -217,8 +205,8 @@ mod tests {
         ])
         .unwrap();
         assert_eq!(settings.client_address_header.unwrap(), "x-forwarded-for");
-        assert_eq!((settings.requests_per_minute.get(), settings.bots_per_person), (30, 0));
-        assert_eq!(settings.default_daily_usd, Decimal::new(25, 1));
+        assert_eq!((settings.requests_per_minute.get(), settings.bots_per_person), (30, Some(0)));
+        assert_eq!(settings.default_daily_usd, Some(Decimal::new(25, 1)));
         assert_eq!(settings.daily_usd, Some(Decimal::from(100)));
         assert!(settings.api_docs);
 

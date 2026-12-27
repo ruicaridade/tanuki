@@ -1,0 +1,62 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT bots_per_person, default_hourly_requests, default_daily_usd, daily_usd FROM settings\n        FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bots_per_person",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "settings",
+            "name": "bots_per_person"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "default_hourly_requests",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "settings",
+            "name": "default_hourly_requests"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "default_daily_usd",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "settings",
+            "name": "default_daily_usd"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "daily_usd",
+        "type_info": "Numeric",
+        "origin": {
+          "Table": {
+            "table": "settings",
+            "name": "daily_usd"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "0a5655a515b4d071f11fa4f5cc20a30171ed58369fa0936e966e71f91de4ab54"
+}

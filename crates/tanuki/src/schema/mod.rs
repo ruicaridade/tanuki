@@ -10,6 +10,7 @@ pub mod identity;
 pub mod mcp;
 pub mod model;
 pub mod permission;
+pub mod settings;
 pub mod skill;
 pub mod subscription;
 pub mod template;

@@ -9,7 +9,7 @@ Identify the host, target revision and requested outcome. For a plan, describe h
 
 ## Derive the runtime requirements
 
-- Follow the consuming application's launch command to its binary. Check which plugins it links, which of them `TANUKI_PLUGINS` and `TANUKI_MORE_PLUGINS` enable and which revision of the `tanuki-core` crate it builds. The default binaries, `tanuki` and `tanuki-worker`, are in `crates/server`, with one Cargo feature per plugin. Check which model providers the worker links and which one `TANUKI_WORKER_PROVIDER` picks. For source builds, check the `Makefile` for the dashboard assets the binary embeds.
+- Follow the consuming application's launch command to its binary. Check which plugins it links, which of them `TANUKI_PLUGINS`, `TANUKI_MORE_PLUGINS` and the dashboard's settings enable and which revision of the `tanuki-core` crate it builds. The default binaries, `tanuki` and `tanuki-worker`, are in `crates/server`, with one Cargo feature per plugin. Check which model providers the worker links and which one `TANUKI_WORKER_PROVIDER` picks. For source builds, check the `Makefile` for the dashboard assets the binary embeds.
 - Read `crates/tanuki/src/settings.rs` and the settings each enabled plugin reads in `load` and `start`. Separate startup requirements from credentials needed only for specific features. `TANUKI_SECRET_KEY` seals stored credentials, as `crates/tanuki/src/secrets.rs` shows, and must survive replacement.
 - Trace Core's startup and shutdown through `crates/core/src/app.rs` and `crates/core/src/engine/execution.rs`. Check how many processes the host starts and whether old and new workers overlap during a rollout.
 

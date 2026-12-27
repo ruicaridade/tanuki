@@ -222,7 +222,7 @@ No published image holds the `claude` program, because its licence doesn't allow
 
 ### Your own skills, MCP servers and plugins
 
-[A folder of your own](../../examples/folder/README.md#in-a-cluster) holds what you write yourself. `folder` gives Core your skills and third-party MCP servers without a build. Plugins and model providers in Rust are built into images on top of a release, which you name in `image` and `workerImage`.
+[A folder of your own](../../examples/folder/README.md#in-a-cluster) holds what you write yourself. `folder` gives Core your skills and third-party MCP servers without a build. Admins can also add MCP servers and turn on bundled plugins [in the dashboard](../../crates/core/README.md#settings-in-the-dashboard). Plugins and model providers in Rust are built into images on top of a release, which you name in `image` and `workerImage`.
 
 ### Build your own images
 

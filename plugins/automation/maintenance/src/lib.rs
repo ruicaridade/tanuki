@@ -58,7 +58,12 @@ static MIGRATIONS: Migrator = sqlx::migrate!();
 const ACTIVATED: &str = "It passed its checks and is live now.";
 const OWN_REPORTS: [&str; 2] = ["maintenance.report_", "workflows.report_"];
 
-#[plugin("maintenance", previous_names("workflows", "schedules", "dashboard"), roles(TurnSource, HookSource))]
+#[plugin(
+    "maintenance",
+    built_in,
+    previous_names("workflows", "schedules", "dashboard"),
+    roles(TurnSource, HookSource)
+)]
 #[derive(Clone, Default)]
 pub struct Maintenance {
     policy: MaintenancePolicy,

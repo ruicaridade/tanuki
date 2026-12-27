@@ -6,23 +6,36 @@ use tanuki::tracing::{info, warn};
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::time::timeout;
 
+use crate::restart::Restart;
+
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(8 * 60 + 30);
 const SETTLE_TIMEOUT: Duration = Duration::from_secs(30);
 const INTERRUPT_TIMEOUT: Duration = Duration::from_secs(5);
 
+#[derive(Clone, Copy)]
 pub enum Shutdown {
     Drained,
     Interrupted,
+    Restarting,
 }
 
 impl Shutdown {
-    pub async fn requested(plugins: &PluginRegistry) -> std::io::Result<Self> {
+    pub async fn requested(plugins: &PluginRegistry, restart: &Restart) -> std::io::Result<Self> {
         let mut terminate = signal(SignalKind::terminate())?;
         let mut interrupt = signal(SignalKind::interrupt())?;
 
         tokio::select! {
             _ = interrupt.recv() => return Ok(Self::Interrupted),
             _ = terminate.recv() => info!("tanuki draining"),
+            () = restart.requested() => {
+                info!("tanuki draining before it restarts");
+
+                tokio::select! {
+                    _ = interrupt.recv() => return Ok(Self::Interrupted),
+                    _ = terminate.recv() => info!("tanuki draining"),
+                    () = drain(plugins) => return Ok(Self::Restarting),
+                }
+            }
         }
 
         tokio::select! {
@@ -32,9 +45,9 @@ impl Shutdown {
         }
     }
 
-    pub fn patience(&self) -> Duration {
+    pub fn patience(self) -> Duration {
         match self {
-            Self::Drained => SETTLE_TIMEOUT,
+            Self::Drained | Self::Restarting => SETTLE_TIMEOUT,
             Self::Interrupted => INTERRUPT_TIMEOUT,
         }
     }

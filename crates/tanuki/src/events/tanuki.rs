@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use crate::event::event;
 use crate::schema::JsonObject;
+use crate::schema::settings::SettingsSection;
 
 #[event("tanuki.started", trigger_fields(version))]
 pub struct TanukiStarted {
@@ -12,6 +13,12 @@ pub struct TanukiStarted {
 #[event("tanuki.models.changed", starts_workflows = false)]
 pub struct ModelsChanged {
     pub runtime: String,
+}
+
+#[event("tanuki.settings.changed", starts_workflows = false)]
+pub struct SettingsChanged {
+    pub section: SettingsSection,
+    pub changed_by: Uuid,
 }
 
 #[event("schedule.fired", starts_workflows = false, upgrade = rename_slot)]

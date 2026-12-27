@@ -15,7 +15,7 @@ use tanuki::settings::from_env;
 
 use crate::verifier::OidcVerifier;
 
-#[plugin("oidc", roles(IdentitySource))]
+#[plugin("oidc", built_in, roles(IdentitySource))]
 #[derive(Default)]
 pub struct Oidc;
 

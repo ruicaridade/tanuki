@@ -15,7 +15,7 @@ use crate::tools::OutcomeTool;
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 
-#[plugin("outcomes")]
+#[plugin("outcomes", built_in)]
 #[derive(Default)]
 pub struct Outcomes;
 
