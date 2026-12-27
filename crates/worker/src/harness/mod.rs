@@ -37,6 +37,10 @@ pub trait Harness: Send + Sync {
         Ok(Vec::new())
     }
 
+    fn takes_unlisted(&self) -> bool {
+        false
+    }
+
     fn account(&self) -> Option<AccountKind> {
         None
     }
@@ -76,7 +80,7 @@ impl RigHarness {
         };
 
         let (mut turn, spent) = self.open(channel)?;
-        let wanted = ModelRequest { model: &job.model, thinking: job.thinking, bot: job.bot };
+        let wanted = ModelRequest { model: &job.model, thinking: job.thinking.as_ref(), bot: job.bot };
         let model = self.provider.select(wanted)?;
         let kit = Arc::new(Kit {
             job: job.clone(),
@@ -120,6 +124,10 @@ impl RigHarness {
 impl Harness for RigHarness {
     async fn models(&self) -> Result<Vec<ModelChoice>> {
         Ok(self.provider.models().await?)
+    }
+
+    fn takes_unlisted(&self) -> bool {
+        self.provider.takes_unlisted()
     }
 
     fn account(&self) -> Option<AccountKind> {

@@ -27,6 +27,7 @@ mod visibility;
 pub use bot_turn::{BotTurnService, SessionError, TurnError, TurnRequest};
 pub use failed_hooks::FailedHookService;
 pub use health::{CheckStatus, HealthReport, HealthService};
+pub use model::ModelService;
 pub use notice::NoticeService;
 pub use turn_history::TurnHistoryService;
 pub use turn_input::TurnInputService;

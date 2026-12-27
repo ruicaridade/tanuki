@@ -47,11 +47,11 @@ For OpenAI's newest models set `TANUKI_OPENAI_COMPATIBLE_API=responses`. They do
 
 ## Models
 
-The worker reads the service's `/models` once, when it starts, so restart it after adding a model. It leaves out models that the service says can't call tools, write text or chat, and offers at most 500. From OpenAI it offers the ones in [Rig](https://github.com/0xPlaygrounds/rig)'s catalogue, because OpenAI also lists models for speech and images. `TANUKI_WORKER_MODELS` replaces the list, and can name a model that isn't on it. A service without a list needs it.
+The worker reads the service's `/models` once, when it starts, so restart it after adding a model. It leaves out models that the service says can't call tools, write text or chat, and offers at most 500. From OpenAI it offers the ones in [Rig](https://github.com/0xPlaygrounds/rig)'s catalogue, because OpenAI also lists models for speech and images. `TANUKI_WORKER_MODELS` replaces the list, and an admin can type the ID of a model that isn't on it.
 
 Context sizes are read from OpenRouter, vLLM and services that use the same fields. Prices are read from OpenRouter's fields, and for OpenAI from [genai-prices](https://github.com/pydantic/genai-prices). They are estimates: a higher price for long prompts or at busy hours isn't counted. A price that nobody states is shown as unknown, and a bot with a limit in dollars can't use such a model.
 
-Fast and deep thinking become `medium` and `high` effort on OpenRouter and OpenAI, for models that reason. Other services keep their own setting. Reasoning that a service returns stays in the conversation.
+Models that reason on OpenRouter and OpenAI offer the thinking levels in Rig's catalogue. Other services keep their own setting. Reasoning that a service returns stays in the conversation.
 
 ## Addresses and the key
 

@@ -10,11 +10,10 @@ Register a pool in Core with a name and a token, as in [`TANUKI_RUNTIMES`](../..
 export TANUKI_WORKER_URL=https://core.example
 export TANUKI_WORKER_TOKEN="$POOL_TOKEN"
 export TANUKI_WORKER_PROVIDER=bedrock
-export TANUKI_WORKER_MODELS='["example.model-v1"]'
 cargo run --release --package tanuki-server --bin tanuki-worker
 ```
 
-Every turn runs on one agent loop, built on [Rig](https://github.com/0xPlaygrounds/rig), whichever provider answers it. Give the provider's credentials to the worker only. The worker tells Core which models it offers when it connects, and a bot's profile then lists them as `<runtime>:<model-id>`. Start a new conversation when you switch runtimes.
+Every turn runs on one agent loop, built on [Rig](https://github.com/0xPlaygrounds/rig), whichever provider answers it. Give the provider's credentials to the worker only. The worker tells Core which models it offers when it connects, and admins [create the models](../core/README.md#models) that bots use from them. Start a new conversation when you switch runtimes.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -33,7 +32,7 @@ On SIGTERM the worker finishes its current turn, claims nothing more and exits. 
 
 ## Models
 
-An entry of `TANUKI_WORKER_MODELS` is a model ID, or a description that people and bots see when they choose a model:
+An entry of `TANUKI_WORKER_MODELS` is a model ID, or a description that admins see when they [create a model](../core/README.md#models) from it:
 
 ```json
 [
@@ -42,19 +41,19 @@ An entry of `TANUKI_WORKER_MODELS` is a model ID, or a description that people a
     "model_id": "example.model-v2",
     "name": "Example 2",
     "summary": "Good with tools and quick to answer.",
-    "best_for": "Most bots.",
-    "alternatives": [{ "name": "Example 1", "difference": "Cheaper, and weaker at long tasks." }]
+    "thinking": ["low", "medium", "high"],
+    "default_thinking": "medium"
   }
 ]
 ```
 
-Set `deprecated` on a model that only existing bots should keep. An ID that the provider describes keeps that description. Leave the variable out to offer everything the provider lists. A worker offers at most 500 models.
+`thinking` lists the levels that the model accepts. An ID that the provider describes keeps that description. Leave the variable out to offer everything the provider lists. A worker offers at most 500 models.
 
 Core remembers what a pool offered, so its models stay listed while its workers are offline. The last worker to connect decides the list of its pool, so workers that share a token must offer the same models. Give others a pool of their own.
 
 ## Named runtimes
 
-A bot selects a runtime through its model ID, `<runtime>:<model>`. The worker's name must match the `name` of the runtime in Core. Use up to 63 lowercase letters, digits, hyphens or underscores, starting with a letter.
+Every model that an admin creates belongs to a runtime, and a bot runs on the runtime of its model. The worker's name must match the `name` of the runtime in Core. Use up to 63 lowercase letters, digits, hyphens or underscores, starting with a letter.
 
 Two runtimes can offer the same model. Give each its own token.
 

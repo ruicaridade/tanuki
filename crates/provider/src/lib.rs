@@ -5,20 +5,21 @@ mod model;
 mod price;
 #[cfg(feature = "programs")]
 pub mod programs;
+mod thinking;
 
 pub use accounts::{Accounts, SignInError, SignInPage};
 pub use history::{Checkpoint, Session};
 pub use linked::{LinkedProvider, SetupError};
 pub use model::{Chat, ChatModel, ModelError, UNKNOWN_CONTEXT_WINDOW};
 pub use price::Price;
+pub use thinking::{effort, with_efforts};
 
 pub use async_trait::async_trait;
 pub use inventory;
 pub use rig_core;
 pub use rust_decimal::Decimal;
 pub use tanuki_protocol::{
-    AccountKind, BotThinking, ModelAlternative, ModelChoice, OFFERED_MODELS, SignInMethod, SignInStep,
-    TurnUsage,
+    AccountKind, ModelChoice, OFFERED_MODELS, SignInMethod, SignInStep, ThinkingLevel, TurnUsage,
 };
 pub use uuid::Uuid;
 
@@ -28,7 +29,7 @@ use serde_json::Value;
 #[derive(Clone, Copy, Debug)]
 pub struct ModelRequest<'a> {
     pub model: &'a str,
-    pub thinking: BotThinking,
+    pub thinking: Option<&'a ThinkingLevel>,
     pub bot: Uuid,
 }
 
@@ -36,6 +37,10 @@ pub struct ModelRequest<'a> {
 pub trait Provider: Send + Sync {
     async fn models(&self) -> Result<Vec<ModelChoice>, SetupError> {
         Ok(Vec::new())
+    }
+
+    fn takes_unlisted(&self) -> bool {
+        false
     }
 
     fn select(&self, wanted: ModelRequest<'_>) -> Result<ChatModel, ModelError>;

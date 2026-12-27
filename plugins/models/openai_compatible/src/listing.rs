@@ -4,7 +4,7 @@ use reqwest::{Client, StatusCode};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use tanuki_provider::rig_core::catalog::{ModelSpec, ReasoningSupport};
-use tanuki_provider::{Decimal, ModelChoice, Price};
+use tanuki_provider::{Decimal, ModelChoice, Price, with_efforts};
 use thiserror::Error;
 use tracing::warn;
 
@@ -128,7 +128,7 @@ impl ListedModel {
         writes && answers && self.takes("tools").unwrap_or(true)
     }
 
-    pub fn choice(&self) -> ModelChoice {
+    pub fn choice(&self, reasoning: &ReasoningSupport) -> ModelChoice {
         let size = self.context_window().map(|tokens| format!("Reads {}. ", size(tokens)));
         let price = match self.price() {
             Some(price) if price.input.is_zero() && price.output.is_zero() => "Free.".to_owned(),
@@ -141,7 +141,7 @@ impl ListedModel {
         let mut choice = ModelChoice::from(self.id.as_str());
         choice.name = self.name.clone().unwrap_or(choice.name);
         choice.summary = size.unwrap_or_default() + &price;
-        choice
+        with_efforts(choice, reasoning)
     }
 
     fn takes(&self, parameter: &str) -> Option<bool> {

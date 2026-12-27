@@ -103,7 +103,7 @@ Core faces the internet, and bots read text that anyone may have written.
 ## Bots
 
 - A team decides who can work together and never grants access. The leader's limits, lock and control row cover the team's work, while `turn.bot_id` is the bot that works. A teammate's turn checks every participant's access at each tool call.
-- Never keep a model catalogue. Workers say which models they offer, and `Models` builds the `ModelCatalog` whenever someone asks.
+- Never write a list of models in Core. Workers say which models and thinking levels they offer, admins create the models that bots use from those, and `Models` joins the two in a `ModelCatalog` whenever someone asks.
 - Start a new session when changing runtimes. Core starts over when a stored `session_format` changed.
 - The raw transcript in `memory_messages` is never extracted or summarized.
 - Never store rendered avatars; rasterize the parts in `crates/tanuki/avatars` when a PNG is needed.

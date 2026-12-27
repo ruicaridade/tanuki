@@ -34,14 +34,7 @@ impl IdentitySource for Desk {
 #[async_trait]
 impl Runtime for Desk {
     fn models(&self) -> Vec<ModelChoice> {
-        vec![ModelChoice {
-            model_id: "model".to_owned(),
-            name: "Model".to_owned(),
-            summary: String::new(),
-            best_for: String::new(),
-            alternatives: Vec::new(),
-            deprecated: false,
-        }]
+        vec!["model".into()]
     }
 
     async fn dispatch(&self, _turn: &HarnessTurn) -> Result<HarnessResult> {

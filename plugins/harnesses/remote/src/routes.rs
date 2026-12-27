@@ -60,7 +60,7 @@ async fn claim(
 ) -> Result<Response> {
     let registration: Registration = read(body, MESSAGE_LIMIT).await?;
 
-    if registration.version != VERSION || registration.models.is_empty() {
+    if registration.version != VERSION || (registration.models.is_empty() && !registration.unlisted) {
         let reason = format!("a worker needs protocol version {VERSION} and at least one model");
         return Err(RequestError::Malformed(reason).into());
     }
@@ -82,6 +82,7 @@ async fn claim(
             runtime: registration.runtime.clone(),
             pool: pool.id(),
             models: registration.models.clone(),
+            unlisted: registration.unlisted,
         };
         models.offer(offer).await?;
         db.commit().await?;

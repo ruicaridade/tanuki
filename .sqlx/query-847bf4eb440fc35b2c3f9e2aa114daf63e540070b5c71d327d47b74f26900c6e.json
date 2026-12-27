@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO models\n            (id, name, description, runtime, provider_model, thinking, default_thinking, is_default,\n            created_at, updated_at)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, NOT EXISTS (SELECT 1 FROM models WHERE is_default),\n            clock_timestamp(), clock_timestamp())",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "847bf4eb440fc35b2c3f9e2aa114daf63e540070b5c71d327d47b74f26900c6e"
+}

@@ -87,7 +87,7 @@ impl<'a> RemoteTurn<'a> {
             text: turn.text.clone(),
             state: turn.state.clone(),
             resume: self.record.state.clone(),
-            thinking: config.thinking,
+            thinking: turn.model.thinking(config.thinking.as_ref()).cloned(),
             builtin_tools: tools.map(ToString::to_string).collect(),
             isolated: turn.isolated,
             live: turn.live,

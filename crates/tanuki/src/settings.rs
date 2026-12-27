@@ -34,8 +34,6 @@ pub struct Settings {
     pub admin_emails: Vec<String>,
     #[serde(default)]
     pub version: Option<String>,
-    #[serde(default)]
-    pub default_model_id: Option<String>,
     #[serde(default = "Settings::turn_timeout")]
     pub turn_timeout: u64,
     #[serde(default = "Settings::turn_request_limit")]

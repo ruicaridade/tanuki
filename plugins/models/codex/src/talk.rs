@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use tanuki_provider::programs::{Input, Opening, Part, Reply, Stay, Talk};
 use tanuki_provider::rig_core::completion::Usage;
 use tanuki_provider::rig_core::message::AssistantContent;
-use tanuki_provider::{BotThinking, ModelError, Uuid, async_trait};
+use tanuki_provider::{ModelError, ThinkingLevel, Uuid, async_trait};
 use tempfile::TempDir;
 use tokio::fs;
 use tokio::process::Command;
@@ -24,7 +24,7 @@ pub struct CodexTalk {
     tools: Tools,
     thread: String,
     turn: Option<String>,
-    effort: &'static str,
+    effort: Option<ThinkingLevel>,
     open: HashMap<String, Value>,
 }
 
@@ -60,10 +60,7 @@ impl CodexTalk {
         });
         let started = server.ask("thread/start", thread).await?;
         let thread = started["thread"]["id"].as_str().map(str::to_owned).ok_or_else(unnamed)?;
-        let effort = match opening.thinking {
-            BotThinking::Fast => "low",
-            BotThinking::Deep => "high",
-        };
+        let effort = opening.thinking.clone();
 
         Ok(Self { server, folder, tools, thread, turn: None, effort, open: HashMap::new() })
     }

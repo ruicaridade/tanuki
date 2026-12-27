@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 use tanuki_bedrock::{Bedrock, BedrockChoice, ReasoningStyle};
 use tanuki_provider::rig_core::completion::{CompletionRequest, CompletionResponse, ToolDefinition};
 use tanuki_provider::rig_core::message::{Message, ToolName};
-use tanuki_provider::{BotThinking, ModelError, ModelRequest, Provider, Session, Uuid};
+use tanuki_provider::{ModelError, ModelRequest, Provider, Session, Uuid};
 
 use crate::fake_aws::FakeAws;
 use crate::python_sessions::fixture;
@@ -20,7 +20,10 @@ async fn ask(
     let request = CompletionRequest::new("And tomorrow?").messages(earlier).preamble("Be brief.").tools([
         ToolDefinition::new(ToolName::new("forecast").unwrap(), "Forecasts rain", json!({"type": "object"})),
     ]);
-    bedrock.select(ModelRequest { model, thinking: BotThinking::Deep, bot: Uuid::nil() })?.ask(request).await
+    bedrock
+        .select(ModelRequest { model, thinking: Some(&"high".parse().unwrap()), bot: Uuid::nil() })?
+        .ask(request)
+        .await
 }
 
 fn conversation(bedrock: &Bedrock) -> Session {
@@ -88,8 +91,8 @@ async fn a_choice_sets_how_hard_the_model_thinks() {
     ask(&bedrock, MODEL, Vec::new()).await.unwrap();
 
     let fields = aws.records().requests[0]["additionalModelRequestFields"].clone();
-    assert_eq!(fields["output_config"]["effort"], "xhigh");
-    assert_eq!(bedrock.models().await.unwrap(), [MODEL.into()]);
+    assert_eq!(fields["output_config"]["effort"], "high");
+    assert_eq!(bedrock.models().await.unwrap()[0].model_id, MODEL);
 }
 
 #[tokio::test]

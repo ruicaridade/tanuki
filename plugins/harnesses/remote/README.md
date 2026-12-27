@@ -1,6 +1,6 @@
 # Remote harness
 
-Register a runtime with a name and a pool, whose secret has at least 32 characters. Its workers say which models they offer when they connect. Core stores the list, so the models stay in the catalogue while the workers are offline.
+Register a runtime with a name and a pool, whose secret has at least 32 characters. Its workers say which models they offer when they connect. Core stores the list, so admins can [create models](../../../crates/core/README.md#models) from it while the workers are offline.
 
 The default server reads its runtimes from `TANUKI_RUNTIMES`, a JSON array. It holds secrets, so supply it from a secret store.
 
@@ -41,9 +41,9 @@ The [worker](../../../crates/worker/README.md#models) describes its models. Work
 
 ## Runtime names
 
-Register one plugin per independently selectable runtime. The plugin name is the prefix of the bot's model ID and the route for worker claims, events, MCP and admin controls. Each pool needs a distinct token. Additional `pools` on one plugin share the same model prefix and compete for eligible turns. A free worker takes the oldest turn of whoever has the fewest turns running. Core waits for a worker on the selected runtime even if another runtime advertises the same model.
+Register one plugin per independently selectable runtime. The plugin name is the provider that admins pick when they create a model, and the route for worker claims, events, MCP and admin controls. Each pool needs a distinct token. Additional `pools` on one plugin share the same provider name and compete for eligible turns. A free worker takes the oldest turn of whoever has the fewest turns running. Core waits for a worker on the selected runtime even if another runtime advertises the same model.
 
-Core and workers must use the same protocol version. When upgrading to version 9, give every entry of `TANUKI_RUNTIMES` a `name` and remove its `harness`, set `TANUKI_WORKER_PROVIDER` on every worker and remove `TANUKI_WORKER_HARNESS`, let running turns finish, then update Core, workers and Protocol together. Core refuses claims from workers on another version. When upgrading from version 1, also replace `remote:` in bot and default model IDs with your runtime name. Start new sessions. A saved session belongs to the selected runtime. Conversations that Claude Code or Codex kept on a bot's computer start over.
+Core and workers must use the same protocol version. When upgrading to version 10, update Core and workers together. When upgrading from before version 9, also give every entry of `TANUKI_RUNTIMES` a `name` and remove its `harness`, set `TANUKI_WORKER_PROVIDER` on every worker and remove `TANUKI_WORKER_HARNESS`, let running turns finish, then update Core, workers and Protocol together. Core refuses claims from workers on another version. When upgrading from version 1, also replace `remote:` in bot model IDs with your runtime name. Start new sessions. A saved session belongs to the selected runtime. Conversations that Claude Code or Codex kept on a bot's computer start over.
 
 ## Worker connections
 

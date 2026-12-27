@@ -43,7 +43,6 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_PLUGINS` | The linked plugins to enable, separated by commas. |
 | `TANUKI_MORE_PLUGINS` | More of them, for a deployment that already sets a default list. |
 | `TANUKI_FOLDER` | A folder with [`skills` and `mcp.json`](../../examples/folder/README.md#skills-and-mcp-servers) of your own. Core reads it when it starts, and doesn't start when something in it is wrong. |
-| `TANUKI_DEFAULT_MODEL_ID` | The model for built-in bots and new bots that name none, as `<runtime>:<model>`. The first registered model by default. |
 | `TANUKI_HOST`, `TANUKI_PORT` | Where Core listens, `127.0.0.1` and `7434` by default. |
 | `TANUKI_HEALTH_PORT` | A second port that serves only the health probes, so a full connection limit can't make a healthy Core look dead. Unset by default. |
 | `TANUKI_TURN_TIMEOUT` | The longest a turn may run, in seconds. 900 by default. |
@@ -72,6 +71,19 @@ Core limits requests by client address only when `TANUKI_CLIENT_ADDRESS_HEADER` 
 Everyone behind one address shares its limit, so raise it for a large office. Core only limits what the header says and can't tell who wrote it: a worker that can reach Core directly could write another address and use up its limit. IPv6 addresses count by their /64 network. The health probes are never limited. Every limit answers 429 with `Retry-After`.
 
 Core closes a connection that takes over 100 seconds to send a request's headers, or that stays idle that long between requests. A request body must arrive within 30 seconds, and Core holds no database connection while it waits.
+
+### Models
+
+Admins create the models that bots use on the dashboard's **Models** page. A model has a name, a provider, one of the models that provider offers, and the thinking levels bots may choose. A provider that takes other model IDs also lets you type one. One model is the default. Built-in bots use it, and so does every bot that names no model, so changing the default changes them all.
+
+The first time a provider offers up to 20 models, Core creates them for you. From a longer list, you pick.
+
+| Route | What it does |
+| --- | --- |
+| `GET /models`, `POST /models` | Lists the models, or creates one |
+| `PUT /models/{id}`, `DELETE /models/{id}` | Changes or deletes one. A model in use can't be deleted |
+| `GET /models/providers` | Lists what each provider offers |
+| `PUT /models/default` | Chooses the default |
 
 ### Spending
 
@@ -211,7 +223,7 @@ Keep tokens in deployment secrets. Send the token in the `Authorization` header 
 
 Start with `geppetto` and `["list_bots", "list_models"]`. Call `tools/list` to see which tools the user can access. Tanuki checks permissions on every request and runs integrations under the bot's assigned accounts. Plugin tools also require an explicit [bot permission](../../plugins/README.md#tool-permissions). To let a client write in a channel, list `send_message` and the permission of the plugin that owns the channel, such as `send_slack_message`. A paused bot is unavailable, and so is a tool that an owner has to approve. A tool that a person confirms answers that it can only be used in a conversation with the bot.
 
-A deployment without a model provider can serve tools. Its new built-in bot needs a provider before it can run a turn.
+A deployment without a model provider can serve tools. Its built-in bot needs a [model](#models) before it can run a turn.
 
 ## Architecture
 

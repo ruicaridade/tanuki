@@ -26,7 +26,6 @@ pub const SECRET_KEY: &str = "a rehearsal key that is long enough";
 pub const SCRIPTED: &str = "scripted";
 pub const ADMIN: &str = "admin@example.org";
 
-const MODEL: &str = "scripted:model";
 const PATIENCE: Duration = Duration::from_secs(30);
 
 type Script = dyn Fn(&HarnessTurn) -> Option<String> + Send + Sync;
@@ -53,14 +52,7 @@ impl Plugin for ScriptedRuntime {}
 #[async_trait]
 impl Runtime for ScriptedRuntime {
     fn models(&self) -> Vec<ModelChoice> {
-        vec![ModelChoice {
-            model_id: "model".to_owned(),
-            name: "Scripted".to_owned(),
-            summary: String::new(),
-            best_for: String::new(),
-            alternatives: Vec::new(),
-            deprecated: false,
-        }]
+        vec!["model".into()]
     }
 
     async fn dispatch(&self, turn: &HarnessTurn) -> Result<HarnessResult> {
@@ -145,7 +137,6 @@ impl Rehearsal {
         let tanuki = || {
             let mut settings = settings(&database.url);
             settings.admin_emails = vec![ADMIN.to_owned()];
-            settings.default_model_id = Some(MODEL.to_owned());
             settings.secret_key = Some(SECRET_KEY.into());
             configure(&mut settings);
             assemble(Tanuki::new(settings).unwrap().plugin(runtime.clone()))

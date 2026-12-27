@@ -4,14 +4,19 @@ Runs bots on [Amazon Bedrock](https://aws.amazon.com/bedrock/) models. It is a [
 
 ```sh
 export TANUKI_WORKER_PROVIDER=bedrock
-export TANUKI_WORKER_MODELS='["example.model-v1"]'
 ```
 
-The default worker includes it. Name the models, because Bedrock doesn't list them itself. AWS credentials and the region come from the usual AWS variables, profile or role of the worker.
+The default worker includes it. AWS credentials and the region come from the usual AWS variables, profile or role of the worker.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `TANUKI_BEDROCK_READ_TIMEOUT` | `900` | Seconds to wait for Bedrock |
+
+## Models
+
+The worker asks AWS once, when it starts, which text models and inference profiles the account has in its region. That needs `bedrock:ListFoundationModels` and `bedrock:ListInferenceProfiles` as well as the permissions to run a model. Without them the worker logs a warning and offers no list, and an admin types the model ID instead. `TANUKI_WORKER_MODELS` replaces the list.
+
+AWS lists models that the account may still have to be given access to. A turn on one of those fails with the reason AWS gives.
 
 ## Choosing models in code
 
@@ -31,7 +36,7 @@ let bedrock = Bedrock::new(&configuration).with_choices([choice]);
 tanuki_worker::serve(settings, Arc::new(bedrock)).await
 ```
 
-`BedrockChoice::new` takes a model ID or a `ModelChoice` with a name, a summary and what it's best for. `with_efforts` changes the effort for fast and deep thinking, `medium` and `xhigh` by default.
+`BedrockChoice::new` takes a model ID or a `ModelChoice` with a name and a summary. `with_thinking` sets the model's thinking levels and the default one: `low`, `medium`, `high` and `xhigh`, with `medium` as the default, unless you change them. A worker with choices offers only those.
 
 ## Models that are too new
 

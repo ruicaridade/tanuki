@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
 use tanuki::queries::bot as bots;
+use tanuki::services::Models;
 use tanuki_workflows::runs::WorkflowRuns;
 
 use crate::answers::Answer;
@@ -37,6 +38,7 @@ pub struct Audits {
     policy: Dep<MaintenancePolicy>,
     reviews: Dep<Reviews>,
     runs: Dep<WorkflowRuns>,
+    models: Dep<dyn Models>,
 }
 
 impl Audits {
@@ -62,6 +64,8 @@ impl Audits {
             return Ok(());
         }
 
+        let models = self.models.catalog().await?;
+        let model = models.find_for(&bot);
         let failure = "The observed result differed from the sampled expectation.";
         let incident = Incident {
             intent: settled.intent.clone(),
@@ -75,7 +79,7 @@ impl Audits {
             review: Review::of(incident),
             consultation: Consultation {
                 comparison: run.comparison.clone(),
-                verifier_model_id: Some(self.policy.verifier(&bot)),
+                verifier_model_id: model.map(|model| self.policy.verifier(&model.model_id)),
                 ..Consultation::about_occurrence()
             },
             review_id: review.id(),

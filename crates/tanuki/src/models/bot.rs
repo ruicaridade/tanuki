@@ -12,7 +12,7 @@ pub struct Bot {
     pub display_name: String,
     pub description: String,
     pub soul: String,
-    pub model_id: String,
+    pub model_id: Option<String>,
     pub tools: Json<Vec<String>>,
     pub config: Json<BotConfig>,
     pub avatar: Json<BotAvatar>,

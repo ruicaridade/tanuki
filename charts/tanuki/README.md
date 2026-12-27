@@ -382,7 +382,7 @@ workers:
 
 `provider` names the [model provider](../../crates/worker/README.md#model-providers). `models` can be left out when the provider lists its own, and takes [descriptions](../../crates/worker/README.md#models) as well as IDs.
 
-The worker's `name` labels the Kubernetes deployment. Set `runtimeName` to match the runtime's name in Core. For example, this worker accepts turns for `research:my-model-id`. When omitted, the worker uses the name of its provider.
+The worker's `name` labels the Kubernetes deployment. Set `runtimeName` to match the runtime's name in Core. For example, admins create models for this worker under `research`. When omitted, the worker uses the name of its provider.
 
 ### A hosted service
 

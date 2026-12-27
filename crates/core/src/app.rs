@@ -19,9 +19,10 @@ use tanuki::event::{Event, EventLog};
 use tanuki::events::TanukiStarted;
 use tanuki::hooks::Schedule;
 use tanuki::http::{CoreRoutes, header};
-use tanuki::plugin::{Plugin, PluginRegistry, Starting, load};
+use tanuki::plugin::{ModelOffer, Plugin, PluginRegistry, Starting, load};
 use tanuki::quota::PersonQuota;
 use tanuki::scope::{Container, Scope};
+use tanuki::services::Models;
 use tanuki::settings::Settings;
 use tanuki::skills::{GlobalSkills, SkillDirectory};
 use tanuki::tracing::info;
@@ -193,6 +194,7 @@ impl Tanuki {
             TanukiStarted::NAME,
             context.version
         ));
+        offer_own_models(&started, &context).await?;
         started.events().emit(announcement).await?;
         started.db().commit().await?;
 
@@ -243,6 +245,25 @@ async fn schedules(context: &Context) -> Result<Vec<Schedule>> {
     }
 
     Ok(found)
+}
+
+async fn offer_own_models(scope: &Scope, context: &Context) -> Result {
+    let models = scope.get::<dyn Models>().await?;
+
+    for plugin in context.registry.plugins() {
+        let Some(runtime) = plugin.runtime().filter(|runtime| runtime.worker_tokens().is_empty()) else {
+            continue;
+        };
+        let offer = ModelOffer {
+            runtime: plugin.name().to_owned(),
+            pool: String::new(),
+            models: runtime.models(),
+            unlisted: false,
+        };
+        models.offer(offer).await?;
+    }
+
+    Ok(())
 }
 
 fn router(context: &Arc<Context>) -> Router {

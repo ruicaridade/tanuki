@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use rig_core::completion::{CompletionRequest, CompletionResponse, ToolDefinition, Usage};
 use rig_core::message::{Api, AssistantContent, Message, Origin, ToolResult};
 use serde_json::Value;
-use tanuki_protocol::BotThinking;
+use tanuki_protocol::ThinkingLevel;
 use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 use tokio::time::{Instant, sleep};
 use tokio_util::sync::CancellationToken;
@@ -25,7 +25,7 @@ const CLOSED: &str = "The account I use was changed while I was working. Please 
 pub struct Opening {
     pub bot: Uuid,
     pub model: String,
-    pub thinking: BotThinking,
+    pub thinking: Option<ThinkingLevel>,
     pub instructions: String,
     pub tools: Vec<Arc<ToolDefinition>>,
 }
@@ -91,7 +91,7 @@ struct Conversation<P: Program> {
     pool: Arc<Pool<P>>,
     bot: Uuid,
     model: String,
-    thinking: BotThinking,
+    thinking: Option<ThinkingLevel>,
 }
 
 impl Door {
@@ -110,7 +110,7 @@ impl<P: Program> Conversations<P> {
             pool: self.0.clone(),
             bot: wanted.bot,
             model: wanted.model.to_owned(),
-            thinking: wanted.thinking,
+            thinking: wanted.thinking.cloned(),
         }
     }
 
@@ -264,7 +264,7 @@ impl<P: Program> Chat for Conversation<P> {
         let opening = Opening {
             bot: self.bot,
             model: self.model.clone(),
-            thinking: self.thinking,
+            thinking: self.thinking.clone(),
             instructions: instructions.join("\n\n"),
             tools: request.tools,
         };

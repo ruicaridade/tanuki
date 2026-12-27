@@ -208,7 +208,7 @@ A plugin that recognises people takes the role `IdentitySource` and returns a `V
 
 ## Dispatching turns
 
-A `Runtime` dispatches turns. Its models are the ones it returns from `models` and the ones offered to `Models::offer` under its name while Core runs, each filtered by `allows_offer`. Core stores the offers. The model catalog resolves each bot's `<runtime>:<model>` to a registered runtime. Workers in that runtime claim compatible turns. Override `drain` to finish running turns before Core shuts down. The [worker](../crates/worker/README.md) owns the agent loop, and [model providers](#adding-a-model-provider) own model clients.
+A `Runtime` dispatches turns. Its models are the ones it returns from `models` and the ones offered to `Models::offer` under its name while Core runs, each filtered by `allows_offer`. Core stores the offers. Admins [create models](../crates/core/README.md#models) from them, and the model catalog resolves each bot's model to a registered runtime. Workers in that runtime claim compatible turns. Override `drain` to finish running turns before Core shuts down. The [worker](../crates/worker/README.md) owns the agent loop, and [model providers](#adding-a-model-provider) own model clients.
 
 Core gathers instructions, skills and authorized tools. Workers receive skills with the assignment and reach tools over MCP. Isolated turns omit conversation history, steering and tools. They can request structured output.
 
@@ -216,7 +216,7 @@ Core stores the returned state with its runtime name and harness type. Start a n
 
 ## Adding a model provider
 
-A model provider connects the worker's agent loop to a service that hosts models. It is a crate of its own, in this repository or any other, and depends only on `tanuki-provider`. It never runs in Core. The worker sends Core whatever `models` returns, and Core lists it for people and bots.
+A model provider connects the worker's agent loop to a service that hosts models. It is a crate of its own, in this repository or any other, and depends only on `tanuki-provider`. It never runs in Core. The worker sends Core whatever `models` returns, and admins create the models that bots use from that list.
 
 ```rust
 use std::env::{VarError, var};
@@ -258,13 +258,16 @@ This is a whole provider for a service with OpenAI's chat API. The bundled [Open
 
 | Call | To set |
 | --- | --- |
-| `with_fields` | The provider's own request fields, such as the effort for `wanted.thinking` |
+| `with_fields` | The provider's own request fields, such as one that depends on `wanted.thinking` |
+| `with_effort` | How hard the model thinks. `effort` turns `wanted.thinking` into Rig's value |
 | `with_context_window` | The context window, 200,000 tokens when nobody knows it |
 | `with_price` | Dollars per million tokens. Without a price, a bot can't be limited in dollars |
 | `with_price_catalogue`, `priced_like` | A provider in the [genai-prices](https://github.com/pydantic/genai-prices) catalogue, and a similar model to price a new one by |
 | `with_cache` | How long prompts are cached, `Short` by default |
 
-The worker calls `models` once, when it starts, and stops if that fails. Return at most `OFFERED_MODELS`, each with an ID and a name of up to 200 characters, and only models that can call tools. The summary is what people and bots choose by, so keep it short. An empty list means that the operator has to name the models in `TANUKI_WORKER_MODELS`, and `select` can be asked for one that `models` didn't list.
+The worker calls `models` once, when it starts, and stops if that fails. Return at most `OFFERED_MODELS`, each with an ID and a name of up to 200 characters, and only models that can call tools. The summary is what admins choose by, so keep it short. `ModelChoice::with_thinking` lists the thinking levels a model accepts and its default, and `with_efforts` reads them from Rig's catalogue. A model without levels offers no choice, and `wanted.thinking` is then empty.
+
+Return `true` from `takes_unlisted` when `select` accepts IDs that `models` didn't list, so admins can type one. When the list is empty and `takes_unlisted` is `false`, the operator has to name the models in `TANUKI_WORKER_MODELS`.
 
 The error decides what happens to the turn:
 

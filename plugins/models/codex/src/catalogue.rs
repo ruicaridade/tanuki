@@ -3,6 +3,8 @@ use std::collections::HashMap;
 use serde_json::{Value, json};
 use tanuki_provider::ModelChoice;
 
+const DELEGATING: &str = "ultra";
+
 #[derive(Clone, Debug)]
 pub struct Catalogue {
     pub written: String,
@@ -26,11 +28,15 @@ impl Catalogue {
                 windows.insert(id.to_owned(), window);
             }
             if model["visibility"] == "list" {
-                choices.push(ModelChoice {
+                let choice = ModelChoice {
                     name: model["display_name"].as_str().unwrap_or(id).to_owned(),
                     summary: model["description"].as_str().unwrap_or_default().to_owned(),
                     ..id.into()
-                });
+                };
+                let levels = model["supported_reasoning_levels"].as_array().into_iter().flatten();
+                let levels =
+                    levels.filter_map(|level| level["effort"].as_str()).filter(|level| *level != DELEGATING);
+                choices.push(choice.with_thinking(levels, model["default_reasoning_level"].as_str()));
             }
         }
 

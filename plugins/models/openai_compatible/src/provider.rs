@@ -1,17 +1,17 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use reqwest::Client;
 use reqwest::redirect::Policy;
 use rig_reqwest::ReqwestClient;
 use tanuki_provider::rig_core::catalog::{Catalog, ModelFacts, ModelSpec, ReasoningSupport};
-use tanuki_provider::rig_core::completion::Effort;
 use tanuki_provider::rig_core::providers::openai::wire::{Auth, Dialect, OPENAI, OPENROUTER, OpenAiWire};
 use tanuki_provider::rig_core::providers::openai::{OpenAI, OpenAIConfig, Route};
 use tanuki_provider::rig_core::providers::registry::ProviderId;
 use tanuki_provider::{
-    BotThinking, ChatModel, ModelChoice, ModelError, ModelRequest, OFFERED_MODELS, Provider, SetupError,
-    async_trait,
+    ChatModel, ModelChoice, ModelError, ModelRequest, OFFERED_MODELS, Provider, SetupError, async_trait,
+    effort,
 };
 use thiserror::Error;
 use tracing::warn;
@@ -49,6 +49,22 @@ impl Service {
             Self::OpenRouter
         } else {
             Self::Other
+        }
+    }
+
+    fn known(self, model: &str) -> Option<Arc<ModelSpec>> {
+        let vendor = ProviderId::catalog(self.dialect().name)?;
+        Some(Catalog::builtin().get(vendor, model)?.shared())
+    }
+
+    fn reasoning(self, model: &ListedModel) -> ReasoningSupport {
+        match self {
+            Self::Other => ReasoningSupport::None,
+            Self::OpenAi | Self::OpenRouter if !model.reasons() => ReasoningSupport::None,
+            Self::OpenAi | Self::OpenRouter => match self.known(&model.id) {
+                Some(spec) => spec.reasoning.clone(),
+                None => ReasoningSupport::Unknown { default: None },
+            },
         }
     }
 
@@ -103,7 +119,7 @@ impl OpenAiCompatible {
             client,
             service,
             settings,
-            offered: offered(&listed),
+            offered: offered(service, &listed),
             listed: listed.into_iter().map(|model| (model.id.clone(), model)).collect(),
         })
     }
@@ -127,12 +143,12 @@ impl Provider for OpenAiCompatible {
         Ok(self.offered.clone())
     }
 
+    fn takes_unlisted(&self) -> bool {
+        true
+    }
+
     fn select(&self, wanted: ModelRequest<'_>) -> Result<ChatModel, ModelError> {
         let listed = self.listed.get(wanted.model);
-        let effort = match wanted.thinking {
-            BotThinking::Fast => Effort::Medium,
-            BotThinking::Deep => Effort::High,
-        };
 
         let mut model = self.client.completion(wanted.model);
         model.wire = self.wire(wanted.model, listed);
@@ -140,7 +156,7 @@ impl Provider for OpenAiCompatible {
             name: wanted.model.to_owned(),
             model: model.with_idle_timeout(Some(self.settings.read_timeout())),
             takes_options: self.service != Service::Other,
-            effort: listed.is_some_and(ListedModel::reasons).then_some(effort),
+            effort: wanted.thinking.and_then(effort),
         };
 
         let mut chosen = ChatModel::from_chat(wanted.model, chat);
@@ -165,20 +181,18 @@ impl Provider for OpenAiCompatible {
 }
 
 fn is_in_catalogue(model: &mut ListedModel) -> bool {
-    let known = ProviderId::catalog(OPENAI.name)
-        .and_then(|vendor| Catalog::builtin().get(vendor, &model.id))
-        .map(|resolved| resolved.shared());
+    let known = Service::OpenAi.known(&model.id);
     if let Some(spec) = &known {
         model.describe(spec);
     }
     known.is_some()
 }
 
-fn offered(listed: &[ListedModel]) -> Vec<ModelChoice> {
+fn offered(service: Service, listed: &[ListedModel]) -> Vec<ModelChoice> {
     let mut offered: Vec<_> = listed
         .iter()
         .filter(|model| model.suits_bots())
-        .map(ListedModel::choice)
+        .map(|model| model.choice(&service.reasoning(model)))
         .filter(ModelChoice::is_valid)
         .collect();
 

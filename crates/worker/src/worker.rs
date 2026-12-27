@@ -32,11 +32,14 @@ pub struct RuntimeWorker {
 
 impl RuntimeWorker {
     pub async fn new(settings: WorkerSettings, harness: Arc<dyn Harness>) -> Result<Self> {
+        let unlisted = settings.models.is_empty() && harness.takes_unlisted();
+        let models = settings.offer(harness.models().await?, unlisted)?;
         let registration = Registration {
             version: VERSION,
             worker: Uuid::new_v4(),
             runtime: settings.runtime.clone(),
-            models: settings.offer(harness.models().await?)?,
+            models,
+            unlisted,
             account: harness.account(),
         };
 
@@ -107,7 +110,7 @@ impl RuntimeWorker {
         if assignment.runtime != self.registration.runtime {
             return Err(WorkerError::Mismatch("registered runtime"));
         }
-        if !self.registration.models.iter().any(|model| model.model_id == assignment.model) {
+        if !self.registration.offers(&assignment.model) {
             return Err(WorkerError::Mismatch("registered models"));
         }
 

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE models\n        SET name = $2, description = $3, runtime = $4, provider_model = $5, thinking = $6,\n            default_thinking = $7, updated_at = now()\n        WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f83fd54d568112c291e1242b38fb55964f358dcec5b209e85ad405aa5755ac34"
+}
