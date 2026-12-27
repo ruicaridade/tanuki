@@ -25,7 +25,6 @@ rig-memory.workspace = true
 rig-rmcp.workspace = true
 rig-tools.workspace = true
 rmcp = { workspace = true, features = ["client", "reqwest", "transport-streamable-http-client-reqwest"] }
-rust_decimal.workspace = true
 schemars.workspace = true
 secrecy.workspace = true
 serde.workspace = true

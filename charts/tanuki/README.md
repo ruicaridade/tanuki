@@ -4,7 +4,7 @@ The chart runs Core, its PostgreSQL, any number of workers and the bots' [comput
 
 The health probes use their own `healthPort`, which no Service or policy opens, so a flood of connections can't get a healthy Core restarted.
 
-[Install](#install) · [Upgrade](#upgrade) · [Back up and restore](#back-up-and-restore) · [Remove](#remove) · [Sign-in](#sign-in) · [Secrets](#secrets) · [Images](#images) · [Ingress](#ingress) · [Network policies](#network-policies) · [Exposing Tanuki to the internet](#exposing-tanuki-to-the-internet) · [Workers](#workers) · [Computers](#computers) · [Small machines](#small-machines) · [Moving from Docker to Kubernetes](#moving-from-docker-to-kubernetes) · [Upgrading to bot computers](#upgrading-to-bot-computers) · [Upgrading to model providers](#upgrading-to-model-providers)
+[Install](#install) · [Upgrade](#upgrade) · [Back up and restore](#back-up-and-restore) · [Remove](#remove) · [Sign-in](#sign-in) · [Secrets](#secrets) · [Images](#images) · [Ingress](#ingress) · [Network policies](#network-policies) · [Exposing Tanuki to the internet](#exposing-tanuki-to-the-internet) · [Workers](#workers) · [Computers](#computers) · [Small machines](#small-machines) · [Moving from Docker to Kubernetes](#moving-from-docker-to-kubernetes)
 
 ## Install
 
@@ -13,17 +13,6 @@ On one server or a laptop without a cluster, [Docker](../../compose/README.md) n
 `./install --context <name>` installs into a cluster from your kubeconfig, after you confirm, with the values of [Install with Helm](#install-with-helm). It leaves publishing the address to [you](#ingress). `--folder` takes [your skills and MCP servers](../../examples/folder/README.md#in-a-cluster). `./install --help` lists every option. Pass more [values](values.yaml) with `--values <file>`. They are kept, so give them once. Lists such as `plugins`, `workers` and `env` are replaced as a whole.
 
 With a mirror, name it with `--registry registry.example/tanuki`. It has to hold `charts/tanuki`, `tanuki`, `tanuki-worker`, `tanuki-kubernetes` and `tanuki-computer`, or `tanuki-computer-slim` when you turn the [browser](#browser) off. `--chart` takes the chart from elsewhere, such as a folder, and `--version` picks the release.
-
-### From an earlier installer
-
-Earlier installers set up k3s on a server or k3d on a laptop. That installation keeps working. Upgrade it in place:
-
-```sh
-sudo env KUBECONFIG=/etc/rancher/k3s/k3s.yaml ./install --context default
-KUBECONFIG=~/.tanuki/tanuki-local.kubeconfig ./install --context k3d-tanuki-local
-```
-
-The first line is for a server and the second for a laptop. k3s itself stays at the version it has. [Upgrade it](https://docs.k3s.io/upgrades/manual) yourself, one minor version at a time. You can also [move to Docker](../../compose/README.md#move-from-k3s).
 
 ### Check the script first
 
@@ -574,7 +563,7 @@ Without access to a registry, put the images in `/var/lib/rancher/k3s/agent/imag
 
 To move an installation that runs in Docker to a cluster:
 
-1. **Prepare.** Read [Upgrading to bot computers](#upgrading-to-bot-computers). If the cluster runs on the same machine, its ingress can't take ports 80 and 443 until the old proxy stops.
+1. **Prepare.** If the cluster runs on the same machine, its ingress can't take ports 80 and 443 until the old proxy stops.
 2. **Stop** Core and the workers, and leave PostgreSQL running. Bots are offline from here.
 3. **Save the database** with the tools of its own version: `docker exec <postgres> pg_dump --username <user> --format custom <database> > tanuki.dump`. Keep a copy elsewhere.
 4. **Keep the secret key.** Every stored credential is sealed with it. Create the namespace and a Secret with the old value, and set `existingSecret: tanuki-key`:
@@ -606,51 +595,3 @@ To move an installation that runs in Docker to a cluster:
    ```
 8. **Sign in again** on the profile of each bot that uses an account of its own. Don't copy old logins, because they belong to one machine.
 9. **Point the domain** at the cluster, write to a bot and have it run a command. Keep the old installation stopped but in place until you are satisfied. Going back means starting it again with its own database, without anything that happened since.
-
-## Upgrading to bot computers
-
-This release replaces workspaces on the worker, and everything that ran on Amazon Bedrock AgentCore. Bedrock as a [model provider](../../plugins/models/bedrock/README.md) stays. Back up the database first: the migration can't be undone.
-
-1. Let running turns finish, then stop Core and all workers. They must be upgraded together, because the worker protocol has a new version.
-2. Remove the settings that are gone: `TANUKI_WORKER_WORKSPACE_DIR`, `TANUKI_WORKER_READABLE_PATHS`, `TANUKI_WORKER_WRITABLE_PATHS`, `TANUKI_RUNTIME_TRANSFER_BYTES`, `workers[].claimName` and everything about AgentCore and the `browser` plugin. In `TANUKI_RUNTIMES`, `minimum` now takes `computer`, one of `any`, `sandbox` and `vm`, in place of `harness` and `workspace`.
-3. Add `computers` to `TANUKI_PLUGINS`. If you build your own images, build the `computer` image too and set `computers.image`. Without that plugin bots still answer, but have no shell or files.
-4. Upgrade, then open the Computers page. It names each bot that can't run on this cluster.
-5. Follow [Upgrading to model providers](#upgrading-to-model-providers).
-
-What changes for bots:
-
-- **A bot that asked for isolation now asks for a virtual machine.** On a cluster without Nitro or Kata, such as plain k3s, its turns are refused until you install such a runtime or lower the isolation in its profile.
-- **A bot on an AgentCore runtime** needs another model.
-- **A bot that used the browser tool** needs a file or shell tool, and its owner allows the [`browser_*` tools](../../plugins/infrastructure/computers/README.md#browser) under **Permissions**.
-- **All conversations of a bot share one disk.** Files of old workspaces aren't moved.
-- **Code steps in workflows** run in a pod without network. A step that was saved with another policy has to be opened and saved again by an admin.
-
-The migration drops the tables `browser_sessions` and `tanuki_migrations_browser`, removes the browser tool from every bot and rewrites each bot's isolation setting.
-
-## Upgrading to model providers
-
-Every model now comes from a model provider in the worker, and Claude Code and Codex are two of them. They no longer run on a bot's computer. Upgrade Core, the workers and the computer image together, because the worker protocol has a new version.
-
-1. In `TANUKI_RUNTIMES`, give every entry a `name` and remove `harness`. Models can be left out.
-2. On each worker, set `provider` in place of `harness`: `claude_code` for `claude` and `codex` for `codex`. Set `runtimeName: claude` to keep the model IDs of bots on Claude Code. Give both kinds `storage`, a home folder and the `tanuki-worker` image, which is the default, as in [Workers](#workers).
-3. Move these values to `env`, since the chart no longer knows them:
-
-   | Old value | Variable |
-   | --- | --- |
-   | `oidc.issuer` | `TANUKI_OIDC_ISSUER` |
-   | `oidc.audience` | `TANUKI_OIDC_AUDIENCE` |
-   | `oidc.browserClientId` | `TANUKI_OIDC_BROWSER_CLIENT_ID` |
-   | `archiveBucket` | `TANUKI_ARCHIVE_BUCKET` |
-
-4. List the public paths of your plugins in `ingress.publicPaths`. The chart used to publish `/events/slack`, `/plugins/slack/oauth/callback` and `/plugins/linear/avatars/` by itself:
-
-   ```yaml
-   ingress:
-     publicPaths:
-       - path: /events/slack
-         pathType: Exact
-   ```
-5. Check the model of each bot on Claude Code or Codex. A short name such as `sonnet` works only while the worker's `models` lists it.
-6. Ask the owners of those bots to sign in on the bot's profile. The old logins are deleted from the database, and a login that Codex wrote to a computer stays there until you delete it or reset the computer.
-
-Conversations of bots on Claude Code and Codex start over, because the programs kept them on the computers. What the bots remember stays.

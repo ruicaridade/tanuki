@@ -6691,7 +6691,6 @@ dependencies = [
  "secrecy",
  "serde",
  "serde_json",
- "strum 0.28.0",
  "tanuki",
  "thiserror",
  "url",
@@ -6971,7 +6970,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tanuki-adapter",
- "thiserror",
  "tokio",
 ]
 
@@ -7363,7 +7361,6 @@ dependencies = [
  "rig-rmcp",
  "rig-tools",
  "rmcp",
- "rust_decimal",
  "schemars 1.2.3",
  "secrecy",
  "serde",

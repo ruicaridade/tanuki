@@ -8,7 +8,6 @@ pub const COMPUTER_VERSION: u8 = 2;
 pub const COMPUTER_PORT: u16 = 7436;
 pub const COMPUTER_HOME: &str = "/home/bot";
 pub const COMPUTER_SKILLS: &str = "/tmp/tanuki/skills";
-pub const COMPUTER_PROGRAM: &str = "tanuki-computer";
 pub const BROWSER_IDLE_SECONDS: u32 = 120;
 pub const JOB_HEADER: &str = "x-tanuki-job";
 pub const LONGEST_WAIT_SECONDS: u32 = 20;

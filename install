@@ -803,10 +803,8 @@ explain_first_steps() {
 
 look_for_earlier() {
   if [ "$mode" = server ] && [ -e /etc/rancher/k3s/config.yaml.d/tanuki.yaml ]; then
-    fail "An earlier installer put Tanuki in k3s on this machine. It still works, and I changed nothing. You can:
-  - Keep it in k3s and upgrade it there, as root:
-      KUBECONFIG=/etc/rancher/k3s/k3s.yaml ./install --context default
-  - Move it to Docker, which needs much less memory: $compose_guide#move-from-k3s"
+    fail "An earlier installer put Tanuki in k3s on this machine. It still works, and I changed nothing. Upgrade it there, as root:
+      KUBECONFIG=/etc/rancher/k3s/k3s.yaml ./install --context default"
   fi
 
   if [ "$mode" = local ] && [ "$name" = tanuki ]; then
@@ -816,7 +814,6 @@ look_for_earlier() {
     [ -z "$cluster" ] || fail "An earlier installer put Tanuki in the k3d cluster ${cluster#k3d-}. It still works, and I changed nothing. You can:
   - Keep it there and upgrade it:
       KUBECONFIG=$state/${cluster#k3d-}.kubeconfig ./install --context $cluster
-  - Move it to Docker, which needs much less memory: $compose_guide#move-from-k3s
   - Install another one beside it: ./install --local --name another --port 7435"
   fi
 }
