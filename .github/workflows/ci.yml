@@ -19,6 +19,7 @@ env:
 
 jobs:
   check:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     services:
@@ -42,7 +43,8 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          shared-key: check
+          save-if: false
 
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
         with:
@@ -74,6 +76,7 @@ jobs:
           DATABASE_URL: ${{ env.SERVER }}/tanuki
 
   own-folder:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -94,25 +97,67 @@ jobs:
 
       - run: scripts/check-own-folder
 
+  audit:
+    if: github.event_name == 'pull_request'
+    uses: $/.github/workflows/audit.yml
+
+  cache-check:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - id: dependencies
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
+        with:
+          shared-key: check
+
+      - if: steps.dependencies.outputs.cache-hit != 'true'
+        run: make lint
+
+      - if: steps.dependencies.outputs.cache-hit != 'true'
+        run: cargo test --workspace --all-features --locked --no-run
+
+  cache-own-folder:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Restore the compiled dependencies
+        id: dependencies
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: target/own-folder
+          key: own-folder-${{ hashFiles('images/Dockerfile', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
+          restore-keys: own-folder-${{ hashFiles('images/Dockerfile', 'rust-toolchain.toml') }}-
+
+      - if: steps.dependencies.outputs.cache-matched-key != '' && steps.dependencies.outputs.cache-hit != 'true'
+        run: scripts/own-folder-dependencies restore target/own-folder
+
+      - if: steps.dependencies.outputs.cache-hit != 'true'
+        run: scripts/check-own-folder
+
       - name: Pack the compiled dependencies
-        id: pack
-        if: github.ref == 'refs/heads/main' && steps.dependencies.outputs.cache-hit != 'true'
-        continue-on-error: true
+        if: steps.dependencies.outputs.cache-hit != 'true'
         run: scripts/own-folder-dependencies save target/own-folder
 
       - name: Save the compiled dependencies
-        if: steps.pack.outcome == 'success'
+        if: steps.dependencies.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
         with:
           path: target/own-folder
           key: ${{ steps.dependencies.outputs.cache-primary-key }}
 
-  audit:
-    uses: $/.github/workflows/audit.yml
-
   build:
     name: build (${{ matrix.architecture }})
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push'
     strategy:
       matrix:
         include:
@@ -235,7 +280,7 @@ jobs:
           retention-days: 7
 
   publish:
-    needs: [check, own-folder, audit, build, images]
+    needs: [build, images]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
