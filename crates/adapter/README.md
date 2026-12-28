@@ -1,13 +1,13 @@
 # Computer adapters
 
-An adapter runs the [computers](../../plugins/infrastructure/computers/README.md) of Tanuki's bots somewhere: in a cluster, on a server, at a cloud service. It is a program of its own. Core knows only its address and token, never what is behind it, so an adapter can run on another machine and in another network than Core.
+An adapter runs the [computers](../features/computers/README.md) of Tanuki's bots somewhere: in a cluster, on a server, at a cloud service. It is a program of its own. Core knows only its address and token, never what is behind it, so an adapter can run on another machine and in another network than Core.
 
 | Adapter | Runs computers as |
 | --- | --- |
 | [`docker`](../docker/README.md) | Containers on one Linux server |
 | [`kubernetes`](../kubernetes/README.md) | Pods |
 
-One installation uses one adapter. Which one is only a setting of the [`computers` plugin](../../plugins/infrastructure/computers/README.md#settings).
+One installation uses one adapter. Which one is only a setting of the [`computers` plugin](../features/computers/README.md#settings).
 
 ## What each side decides
 

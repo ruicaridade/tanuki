@@ -12,7 +12,7 @@ use crate::project;
 const FOLDER: &str = ".sqlx";
 const DATABASE: &str = "tanuki_queries";
 const COLLECTED: &str = "TANUKI_COLLECTED_QUERIES";
-const MIGRATED: [&str; 3] = ["crates/core", "plugins/*/*", "examples/*/plugins/*"];
+const MIGRATED: [&str; 4] = ["crates/core", "crates/features/*", "plugins/*/*", "examples/*/plugins/*"];
 
 type Saved = BTreeMap<PathBuf, Vec<u8>>;
 

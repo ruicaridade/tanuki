@@ -10,7 +10,7 @@ Once an account is linked, Tanuki asks Slack again at most once an hour, when th
 
 Mentions such as `@channel`, `@here` and user groups notify nobody when a bot writes them. Mentions of people and channels work.
 
-When a public channel becomes private, Tanuki emits `slack.channel.restricted`, and [Memory](../../capabilities/memory/README.md), [Outcomes](../../automation/outcomes/README.md) and [Activity](../../interfaces/activity/README.md) stop showing what happened there to other conversations. That includes a turn that was still running.
+When a public channel becomes private, Tanuki emits `slack.channel.restricted`, and [Memory](../../../crates/features/memory/README.md), [Outcomes](../../../crates/features/outcomes/README.md) and [Activity](../../../crates/features/activity/README.md) stop showing what happened there to other conversations. That includes a turn that was still running.
 
 Some history stays where it was:
 
@@ -39,7 +39,7 @@ A bot answers where it was asked without a grant. Two permissions start denied, 
 
 `list_channels` shows a bot the public channels it's subscribed to by ID, with their names. Tanuki remembers a channel's name and privacy for a minute. A channel that becomes private leaves the list at once, and one that Slack won't describe counts as private. The list needs the `channels:read` scope, so an app that was installed before Tanuki asked for it shows as outdated until someone installs it again. Until then its other channels stay off the list, and it can still write to one whose address it was given.
 
-Slack doesn't say which message a file ended up in. Reactions to a message with files therefore don't reach [Outcomes](../../automation/outcomes/README.md), and another bot that answers it can do so only once.
+Slack doesn't say which message a file ended up in. Reactions to a message with files therefore don't reach [Outcomes](../../../crates/features/outcomes/README.md), and another bot that answers it can do so only once.
 
 ## Failed replies
 
@@ -47,10 +47,10 @@ If Slack is unreachable or limits the rate, Tanuki tries a reply again after 10 
 
 Slack may have posted the reply when the connection drops or it reports an internal error. Tanuki never sends those again. Check the conversation, then close the failure with `POST /hook-failures/{id}/resolve`.
 
-In both cases the bot [tells the person](../../README.md#telling-people-about-failures) in the same conversation a minute later, and `bot.reply.failed` appears in [Activity](../../interfaces/activity/README.md). A workflow can use that event as a trigger to alert someone elsewhere.
+In both cases the bot [tells the person](../../README.md#telling-people-about-failures) in the same conversation a minute later, and `bot.reply.failed` appears in [Activity](../../../crates/features/activity/README.md). A workflow can use that event as a trigger to alert someone elsewhere.
 
 Messages a bot or workflow posts to another conversation follow the same retry rules. A final failure appears in Activity as `bot.message.failed`, which can also start a workflow. The person who asked for it is told in their own conversation.
 
 ## Workflow delivery
 
-For [workflow delivery](../../automation/workflows/README.md), set `plugin` to `slack` and supply a Slack channel link or a workspace and channel ID pair such as `T123/C456` as the target. Include the thread timestamp to post in a specific thread.
+For [workflow delivery](../../../crates/features/workflows/README.md), set `plugin` to `slack` and supply a Slack channel link or a workspace and channel ID pair such as `T123/C456` as the target. Include the thread timestamp to post in a specific thread.

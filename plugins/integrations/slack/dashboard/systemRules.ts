@@ -1,5 +1,5 @@
 import { AtSign, MessagesSquare, MessageSquareLock } from 'lucide-react'
-import type { Subscription } from '@plugins/automation/workflows/dashboard/api'
+import type { Subscription } from '@features/workflows/dashboard/api'
 
 export default function systemRule(subscription: Subscription) {
   const { event_type: event, filter } = subscription

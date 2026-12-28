@@ -36,9 +36,9 @@ jobs:
         with:
           tool: prek@0.6.2
 
-      - run: npm ci --ignore-scripts --prefix plugins/interfaces/dashboard/web
+      - run: npm ci --ignore-scripts --prefix crates/features/dashboard/web
 
-      - run: npm run --prefix plugins/interfaces/dashboard/web check
+      - run: npm run --prefix crates/features/dashboard/web check
 
       - run: prek run --all-files --show-diff-on-failure
 
@@ -149,7 +149,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
 
-      - run: npm ci --ignore-scripts --prefix plugins/interfaces/dashboard/web
+      - run: npm ci --ignore-scripts --prefix crates/features/dashboard/web
 
       - run: cargo xtask build
 

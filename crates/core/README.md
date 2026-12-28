@@ -4,7 +4,7 @@ Core runs the API, event processing and workflow engine in one process. A binary
 
 ## Run
 
-The [server](../server) crate builds `tanuki`, the default binary, with every bundled plugin. Set `TANUKI_PLUGINS` to the ones you want, as in `TANUKI_PLUGINS=memory,slack`. [A folder of your own](../../examples/folder/README.md) adds skills, MCP servers and plugins to it. To configure a plugin in code, write your own `main`:
+The [server](../server) crate builds `tanuki`, the default binary, with Tanuki's own [features](../features) and every bundled plugin. Set `TANUKI_PLUGINS` to the ones you want, as in `TANUKI_PLUGINS=memory,slack`. [A folder of your own](../../examples/folder/README.md) adds skills, MCP servers and plugins to it. To configure a plugin in code, write your own `main`:
 
 ```rust
 use tanuki_core::Tanuki;
@@ -15,20 +15,20 @@ async fn main() -> tanuki::Result {
 }
 ```
 
-The dashboard's pages are built with Node.js before Cargo embeds them, so a Git dependency on Tanuki has none. To serve the dashboard from your own binary, check Tanuki out at a fixed commit, depend on its crates by `path` and run `npm ci --ignore-scripts` and `npm run build` in `plugins/interfaces/dashboard/web` before `cargo build`. Tanuki's repository uses SHA-256 hashes, so Git can't add it as a submodule to a SHA-1 repository.
+The dashboard's pages are built with Node.js before Cargo embeds them, so a Git dependency on Tanuki has none. To serve the dashboard from your own binary, check Tanuki out at a fixed commit, depend on its crates by `path` and run `npm ci --ignore-scripts` and `npm run build` in `crates/features/dashboard/web` before `cargo build`. Tanuki's repository uses SHA-256 hashes, so Git can't add it as a submodule to a SHA-1 repository.
 
 `tanuki check` reads the settings and the folder, says what is wrong and changes nothing.
 
 `plugin` registers a plugin, `skills` adds a folder of skills for every bot and `migrate` brings the database up to date instead of starting the server. The [plugin guide](../../plugins/README.md) shows how to write a plugin and set up its crate. Register [third-party MCP integrations](../../plugins/README.md#third-party-mcp-integrations) through `TANUKI_MCP_SERVERS` and grant each bot the tools it needs.
 
-Each [release](https://github.com/ruicaridade/tanuki/releases) has the `tanuki`, `tanuki-worker`, `tanuki-computer`, `tanuki-plugins` and [`tanuki-acp`](../../plugins/interfaces/agent_access/acp/README.md) binaries for Linux on x64 and ARM64. Check a download against its checksum and the record of the workflow that built it:
+Each [release](https://github.com/ruicaridade/tanuki/releases) has the `tanuki`, `tanuki-worker`, `tanuki-computer`, `tanuki-plugins` and [`tanuki-acp`](../features/agent_access/acp/README.md) binaries for Linux on x64 and ARM64. Check a download against its checksum and the record of the workflow that built it:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
 gh attestation verify "tanuki-<version>-linux-$(uname --machine).tar.gz" --repo ruicaridade/tanuki
 ```
 
-Run one Core replica. Stop it before applying migrations. Deploy workers separately and keep model credentials on the workers. Deploy with [Docker Compose](../../deploy/compose) on one server, or with the [Helm chart](../../deploy/helm/tanuki) in a cluster. Each release publishes both together with their images. Without an [adapter](../adapter/README.md) for their [computers](../../plugins/infrastructure/computers/README.md) bots still answer, but have no shell and no files.
+Run one Core replica. Stop it before applying migrations. Deploy workers separately and keep model credentials on the workers. Deploy with [Docker Compose](../../deploy/compose) on one server, or with the [Helm chart](../../deploy/helm/tanuki) in a cluster. Each release publishes both together with their images. Without an [adapter](../adapter/README.md) for their [computers](../features/computers/README.md) bots still answer, but have no shell and no files.
 
 ## Settings
 
@@ -59,7 +59,7 @@ Admins change limits, plugins and MCP servers [in the dashboard](#settings-in-th
 | `TANUKI_CLIENT_ADDRESS_HEADER` | The header in which your proxy writes the client's address. See [client addresses](#client-addresses). |
 | `TANUKI_ADDRESS_REQUESTS_PER_MINUTE` | The requests one client address may send in a minute. 1200 by default. |
 | `TANUKI_CONNECTION_LIMIT` | How many connections may be open at once. 2048 by default. |
-| `TANUKI_RUNTIMES` | A JSON array of the [runtimes and worker pools](../../plugins/harnesses/remote/README.md) that run bots. |
+| `TANUKI_RUNTIMES` | A JSON array of the [runtimes and worker pools](../features/remote/README.md) that run bots. |
 | `TANUKI_MCP_SERVERS` | A JSON array of [third-party MCP servers](../../plugins/README.md#third-party-mcp-integrations). |
 | `TANUKI_MCP_GRANTS` | A JSON array of [direct client grants](#direct-mcp-clients). |
 
@@ -209,7 +209,7 @@ A team has one thread for each conversation that its leader handed work out from
 
 A person can write in the thread. A message goes to the members it mentions by handle, such as `@backend`, or to the leader when it mentions nobody. Core refuses one that mentions only bots that can't answer there.
 
-- **Who sees it.** A thread is never more visible than its conversation. You see the threads of your own private chats and API sessions, and those of [shared chats](../../plugins/interfaces/chat/README.md) and public channels when you can use the leader. Nobody sees the thread of a private channel or a direct message in a chat app here, because Core can't tell who is in it. Work by a bot that you can't use is left out.
+- **Who sees it.** A thread is never more visible than its conversation. You see the threads of your own private chats and API sessions, and those of [shared chats](../features/chat/README.md) and public channels when you can use the leader. Nobody sees the thread of a private channel or a direct message in a chat app here, because Core can't tell who is in it. Work by a bot that you can't use is left out.
 - **Writing means taking part.** Everyone who wrote in the thread counts as a participant from then on. The bots then do only what all of them have access to, including in later requests from the same conversation. A turn that is already running keeps the access it started with unless it reads the message.
 - **A message to a teammate** reaches it in the conversation it has with this leader. If it is working there, it reads the message before its next model request and its task's result is the answer. Otherwise it answers in the thread. The leader isn't told. A message isn't a task, so the leader's task limits don't count it, but the teammate's own spending limits do.
 - **A message to the leader** continues the original conversation. It can hand out more work, and its reply is posted where that conversation takes place. In a chat app this continues the last request that handed work to the team, so the limits per request keep counting.
@@ -222,7 +222,7 @@ A bot writes one line about its work with `set_status`, and people see the lates
 
 ### Retention
 
-Every hour Core deletes the execution records of hooks that finished more than 7 days ago. Files of a message that was never posted go after 7 days too. It also drops tasks that ended more than 90 days ago, hook failures that nobody retried or resolved for 90 days, and the deduplication keys of events that were [archived](../../plugins/infrastructure/archive/README.md) and are older than 90 days. The events themselves stay until they are archived.
+Every hour Core deletes the execution records of hooks that finished more than 7 days ago. Files of a message that was never posted go after 7 days too. It also drops tasks that ended more than 90 days ago, hook failures that nobody retried or resolved for 90 days, and the deduplication keys of events that were [archived](../features/archive/README.md) and are older than 90 days. The events themselves stay until they are archived.
 
 ## Move from the Python release
 
@@ -240,7 +240,7 @@ A plugin written in Python has to be ported. The [plugin guide](../../plugins/RE
 This release is also stricter. Check these before you upgrade:
 
 - `TANUKI_SECRET_KEY` needs at least 32 characters. Connections have to be entered again after a new key.
-- Your sign-in provider must use HTTPS and send `email_verified`. If it can't send that, see [OIDC](../../plugins/identity/oidc/README.md).
+- Your sign-in provider must use HTTPS and send `email_verified`. If it can't send that, see [OIDC](../features/auth/README.md#openid-connect).
 - A bot that needs more than 1000 model requests an hour or 50 dollars a day needs its own limits or higher defaults.
 - A bot that posts through a subscription needs one that names the channel.
 - Creating or sharing a bot, connecting it to a service and changing its settings in chat wait until a person confirms. An unanswered request expires after an hour.
@@ -251,7 +251,7 @@ This release is also stricter. Check these before you upgrade:
 
 An MCP client can list and call Tanuki tools through `POST /mcp` without running a model in Tanuki. The endpoint uses stateless Streamable HTTP.
 
-To message bots instead, enable [agent access](../../plugins/interfaces/agent_access/README.md), where people create their own tokens.
+To message bots instead, enable [agent access](../features/agent_access/README.md), where people create their own tokens.
 
 ### Grant access
 
@@ -288,9 +288,10 @@ Tanuki turns messages, schedules and changes in connected services into durable 
 | [`crates/adapter`](../adapter), [`crates/docker`](../docker), [`crates/kubernetes`](../kubernetes) | What an adapter is built from, and one program per place that computers can run |
 | [`crates/protocol`](../protocol) | The messages between Core, plugins, workers, computers and adapters |
 | [`crates/macros`](../macros) | The attributes that `crates/tanuki` re-exports |
-| [`crates/server`](../server) | The default binaries, `tanuki` and `tanuki-worker`, with one Cargo feature per plugin |
+| [`crates/server`](../server) | The default binaries, `tanuki` and `tanuki-worker`, with every feature and one Cargo feature for each integration and model provider |
 | [`crates/xtask`](../xtask) | `cargo xtask`, which builds, checks and runs a checkout. `cargo xtask help` lists its commands |
-| [`plugins`](../../plugins/README.md) | One crate per plugin |
+| [`crates/features`](../features) | Tanuki's own features, such as the dashboard, memory and workflows. Each is a crate built like a plugin and always linked |
+| [`plugins`](../../plugins/README.md) | One crate per integration and model provider |
 | [`deploy/compose`](../../deploy/compose/README.md), [`deploy/helm/tanuki`](../../deploy/helm/tanuki/README.md) | Running everything on one machine with Docker, or in a cluster |
 | [`examples/folder`](../../examples/folder/README.md) | What a user keeps outside this repository |
 

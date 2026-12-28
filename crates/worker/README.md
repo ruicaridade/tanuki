@@ -1,10 +1,10 @@
 # Tanuki worker
 
-`tanuki-worker` claims bot turns from Core, runs them and reports back. It connects outbound to the [remote harness](../../plugins/harnesses/remote/README.md), so it needs no open port. The worker itself keeps nothing on disk: files and commands live on [the bot's computer](../../plugins/infrastructure/computers/README.md). Run the commands below from the repository root.
+`tanuki-worker` claims bot turns from Core, runs them and reports back. It connects outbound to the [remote harness](../features/remote/README.md), so it needs no open port. The worker itself keeps nothing on disk: files and commands live on [the bot's computer](../features/computers/README.md). Run the commands below from the repository root.
 
 ## Start a worker
 
-Register a pool in Core with a name and a token, as in [`TANUKI_RUNTIMES`](../../plugins/harnesses/remote/README.md), then give the worker the same token and a [model provider](#model-providers).
+Register a pool in Core with a name and a token, as in [`TANUKI_RUNTIMES`](../features/remote/README.md), then give the worker the same token and a [model provider](#model-providers).
 
 ```sh
 export TANUKI_WORKER_URL=https://core.example
@@ -110,7 +110,7 @@ Rig's message format has no version number and has changed between releases. `te
 
 A provider can read an older format itself through `open_session` and `open_checkpoint`, as [Bedrock](../../plugins/models/bedrock/README.md#python-conversations) does for conversations of the Python worker.
 
-The worker sends Core a checkpoint before each model request and after each response that calls tools. Another worker can then continue the turn. On resume, it repeats an unfinished call to a Core tool with the same call ID, so Core can return the result it already has. Any other unfinished tool is reported to the model as interrupted. See [recovery](../../plugins/harnesses/remote/README.md#recovery) for Core's side. Core rejects a tool call without a checkpoint or a call ID.
+The worker sends Core a checkpoint before each model request and after each response that calls tools. Another worker can then continue the turn. On resume, it repeats an unfinished call to a Core tool with the same call ID, so Core can return the result it already has. Any other unfinished tool is reported to the model as interrupted. See [recovery](../features/remote/README.md#recovery) for Core's side. Core rejects a tool call without a checkpoint or a call ID.
 
 A conversation that fills 70% of the model's context window is summarized, and its latest messages are kept as they are. The same happens when the provider refuses a request as too long. If it still doesn't fit, the person is asked to start a new conversation or choose another model.
 
