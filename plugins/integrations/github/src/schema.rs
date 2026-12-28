@@ -8,7 +8,6 @@ use serde::Deserialize;
 use tanuki::prelude::*;
 use tanuki::schema::text::text;
 use tanuki::secrets::Password;
-use utoipa::IntoParams;
 
 const OWNER: &str = "Organization or user the GitHub App is installed on";
 const REPOSITORY: &str = "Repository name within the connection's owner, as tanuki for owner/tanuki";
@@ -227,10 +226,7 @@ pub struct CommitDetail {
 }
 
 #[schema]
-#[derive(IntoParams)]
-#[into_params(parameter_in = Query)]
 pub struct SetupStart {
-    #[param(inline)]
     #[schemars(description = OWNER)]
     pub owner: Option<Owner>,
     #[serde(default)]
@@ -238,10 +234,7 @@ pub struct SetupStart {
 }
 
 #[schema]
-#[derive(IntoParams)]
-#[into_params(parameter_in = Query)]
 pub struct SetupCallback {
-    #[param(inline)]
     pub code: ManifestCode,
     pub state: String,
 }

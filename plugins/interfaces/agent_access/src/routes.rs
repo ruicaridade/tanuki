@@ -1,7 +1,7 @@
 use axum::extract::{FromRequestParts, Request};
 use axum::http::request::Parts;
 use axum::response::Response;
-use tanuki::http::{CurrentUser, Json, OpenApiRouter, Path, RequestError, StatusCode, header, routes};
+use tanuki::http::{CurrentUser, Json, Path, RequestError, Router, StatusCode, delete, get, header, post};
 use tanuki::prelude::*;
 use tanuki::quota::PersonQuota;
 
@@ -30,31 +30,20 @@ impl<S: Send + Sync> FromRequestParts<S> for AgentCaller {
     }
 }
 
-pub fn tokens() -> OpenApiRouter {
-    OpenApiRouter::new().routes(routes!(list_tokens, create_token)).routes(routes!(revoke_token))
+pub fn tokens() -> Router {
+    Router::new()
+        .route("/agent-tokens", get(list_tokens).post(create_token))
+        .route("/agent-tokens/{token_id}", delete(revoke_token))
 }
 
-pub fn router() -> OpenApiRouter {
-    tokens().routes(routes!(mcp))
+pub fn router() -> Router {
+    tokens().route("/mcp", post(mcp))
 }
 
-#[utoipa::path(
-    get,
-    path = "/agent-tokens",
-    tag = "agent_access",
-    responses((status = OK, body = Vec<AgentTokenListItem>))
-)]
 async fn list_tokens(user: CurrentUser, tokens: Dep<AgentTokens>) -> Result<Json<Vec<AgentTokenListItem>>> {
     Ok(Json(tokens.list(&user).await?.into_iter().map(AgentToken::list_item).collect()))
 }
 
-#[utoipa::path(
-    post,
-    path = "/agent-tokens",
-    tag = "agent_access",
-    request_body = AgentTokenCreate,
-    responses((status = CREATED, body = AgentTokenSecret))
-)]
 async fn create_token(
     user: CurrentUser,
     tokens: Dep<AgentTokens>,
@@ -66,13 +55,6 @@ async fn create_token(
     Ok((StatusCode::CREATED, Json(created)))
 }
 
-#[utoipa::path(
-    delete,
-    path = "/agent-tokens/{token_id}",
-    tag = "agent_access",
-    params(("token_id" = Uuid, Path)),
-    responses((status = NO_CONTENT))
-)]
 async fn revoke_token(
     user: CurrentUser,
     tokens: Dep<AgentTokens>,
@@ -84,7 +66,6 @@ async fn revoke_token(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(post, path = "/mcp", tag = "agent_access", responses((status = OK), (status = UNAUTHORIZED)))]
 async fn mcp(caller: AgentCaller, endpoint: Dep<AgentEndpoint>, request: Request) -> Result<Response> {
     caller.scope.db().commit().await?;
     Ok(endpoint.answer(caller, request).await)

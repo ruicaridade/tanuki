@@ -4,7 +4,6 @@ use secrecy::SecretString;
 use serde::Deserialize;
 use serde_with::rust::double_option;
 use url::Url;
-use utoipa::ToSchema;
 
 use crate::schema::connection::PluginName;
 use crate::schema::control::positive;
@@ -79,22 +78,19 @@ pub struct McpServerDetail {
 pub struct McpServerUpdate {
     #[garde(custom(plain_https))]
     #[schemars(with = "String")]
-    #[schema(value_type = String)]
     pub url: Url,
     #[garde(length(min = 1, max = 500), dive)]
     pub tools: Vec<McpToolDeclaration>,
 }
 
-#[derive(Deserialize, ToSchema, Validate)]
+#[derive(Deserialize, Validate)]
 #[serde(deny_unknown_fields)]
 #[garde(allow_unvalidated)]
 pub struct McpServerLookup {
     pub name: PluginName,
     #[garde(custom(plain_https))]
-    #[schema(value_type = String)]
     pub url: Url,
     #[serde(default)]
-    #[schema(value_type = Option<String>, write_only)]
     pub token: Option<SecretString>,
 }
 

@@ -17,7 +17,7 @@ use std::sync::LazyLock;
 use chrono::TimeDelta;
 use include_dir::{Dir, include_dir};
 use serde_json::json;
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::prelude::*;
 use tanuki::prompts::Prompts;
 use tanuki::schema::connection::BotConnectionVersion;
@@ -101,7 +101,7 @@ impl Plugin for Github {
         Some(&MIGRATIONS)
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router()
     }
 

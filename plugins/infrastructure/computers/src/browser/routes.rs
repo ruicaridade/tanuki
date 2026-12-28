@@ -1,6 +1,6 @@
 use axum::extract::ws::WebSocketUpgrade;
 use axum::response::Response;
-use tanuki::http::{CurrentUser, Json, OpenApiRouter, OwnedBot, Path, Query, routes};
+use tanuki::http::{CurrentUser, Json, OwnedBot, Path, Query, Router, get, post};
 use tanuki::prelude::*;
 use tanuki::protocol::LARGEST_BROWSER_MESSAGE;
 
@@ -8,33 +8,19 @@ use crate::browser::control::ControlService;
 use crate::browser::relay::Relay;
 use crate::browser::schema::{BrowserDetail, TicketDetail, TicketUse};
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new()
-        .routes(routes!(read_browser))
-        .routes(routes!(create_ticket))
-        .routes(routes!(view_browser))
+pub fn router() -> Router {
+    Router::new()
+        .route("/bots/{name}/browser", get(read_browser))
+        .route("/bots/{name}/browser/tickets", post(create_ticket))
+        .route("/bots/{name}/browser/view", get(view_browser))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/browser",
-    tag = "computers",
-    params(("name" = String, Path)),
-    responses((status = OK, body = BrowserDetail))
-)]
 async fn read_browser(bot: OwnedBot, control: Dep<ControlService>, db: Db) -> Result<Json<BrowserDetail>> {
     let detail = control.describe(&bot).await?;
     db.commit().await?;
     Ok(Json(detail))
 }
 
-#[utoipa::path(
-    post,
-    path = "/bots/{name}/browser/tickets",
-    tag = "computers",
-    params(("name" = String, Path)),
-    responses((status = OK, body = TicketDetail))
-)]
 async fn create_ticket(
     bot: OwnedBot,
     CurrentUser(user): CurrentUser,
@@ -46,13 +32,6 @@ async fn create_ticket(
     Ok(Json(TicketDetail { ticket }))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/browser/view",
-    tag = "computers",
-    params(("name" = String, Path), ("ticket" = String, Query)),
-    responses((status = SWITCHING_PROTOCOLS))
-)]
 async fn view_browser(
     Path(name): Path<String>,
     Query(offered): Query<TicketUse>,

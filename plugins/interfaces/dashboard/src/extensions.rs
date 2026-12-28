@@ -1,7 +1,7 @@
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use sha2::{Digest, Sha256};
-use tanuki::http::{OpenApiRouter, Path, header};
+use tanuki::http::{Path, Router, header};
 use tanuki::prelude::*;
 use tanuki::schema::parse;
 use tanuki::tracing::error;
@@ -10,8 +10,8 @@ use crate::errors::DashboardError;
 use crate::schema::{ExtensionDetail, ExtensionManifest, PluginName};
 use crate::shell::{IMMUTABLE, content_type};
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new().route("/extensions/{name}/{version}/{asset}", get(extension_asset))
+pub fn router() -> Router {
+    Router::new().route("/extensions/{name}/{version}/{asset}", get(extension_asset))
 }
 
 async fn extension_asset(

@@ -1,4 +1,4 @@
-use tanuki::http::{Json, OpenApiRouter, StatusCode, routes};
+use tanuki::http::{Json, Router, StatusCode, get};
 use tanuki::scope::Dep;
 
 use crate::services::{CheckStatus, HealthReport, HealthService};
@@ -11,34 +11,21 @@ pub const PROBES: [&str; 3] = [LIVENESS, READINESS, STARTUP];
 
 type Answer = (StatusCode, Json<HealthReport>);
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new()
-        .routes(routes!(read_liveness))
-        .routes(routes!(read_readiness))
-        .routes(routes!(read_startup))
+pub fn router() -> Router {
+    Router::new()
+        .route(LIVENESS, get(read_liveness))
+        .route(READINESS, get(read_readiness))
+        .route(STARTUP, get(read_startup))
 }
 
-#[utoipa::path(get, path = LIVENESS, tag = "health", responses((status = OK, body = HealthReport)))]
 async fn read_liveness() -> Answer {
     answer(HealthReport::of(Vec::new()))
 }
 
-#[utoipa::path(
-    get,
-    path = READINESS,
-    tag = "health",
-    responses((status = OK, body = HealthReport), (status = SERVICE_UNAVAILABLE, body = HealthReport))
-)]
 async fn read_readiness(health: Dep<HealthService>) -> Answer {
     answer(health.check_readiness().await)
 }
 
-#[utoipa::path(
-    get,
-    path = STARTUP,
-    tag = "health",
-    responses((status = OK, body = HealthReport), (status = SERVICE_UNAVAILABLE, body = HealthReport))
-)]
 async fn read_startup(health: Dep<HealthService>) -> Answer {
     answer(health.check_startup().await)
 }

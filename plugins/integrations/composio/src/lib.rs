@@ -17,7 +17,7 @@ use include_dir::{Dir, include_dir};
 use reqwest::redirect::Policy;
 use reqwest::{Client, ClientBuilder};
 use serde_json::json;
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::prelude::*;
 use tanuki::prompts::Prompts;
 use tanuki::tool::ToolSpec;
@@ -68,7 +68,7 @@ impl Plugin for Composio {
         vec![ComposioTool::declared()]
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router()
     }
 

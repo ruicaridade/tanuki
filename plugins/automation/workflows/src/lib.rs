@@ -31,7 +31,7 @@ use std::sync::LazyLock;
 use include_dir::{Dir, include_dir};
 use serde_json::json;
 use tanuki::hooks::Hook;
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::prelude::*;
 use tanuki::prompts::Prompts;
 use tanuki::queries::subscription as subscriptions;
@@ -92,7 +92,7 @@ impl Plugin for Workflows {
         Some(&MIGRATIONS)
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router()
     }
 
@@ -144,7 +144,7 @@ fn open_scope(context: &Context, events: &EventSink) -> Scope {
 }
 
 impl DashboardRoutes for Workflows {
-    fn dashboard_routes(&self) -> OpenApiRouter {
+    fn dashboard_routes(&self) -> Router {
         routes::dashboard_router()
     }
 }

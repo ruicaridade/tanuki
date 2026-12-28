@@ -19,20 +19,16 @@ pub struct ConnectionCreate {
     pub plugin: PluginName,
     #[schemars(description = CONNECTION)]
     pub name: ConnectionName,
-    #[schema(value_type = Object)]
     pub credential: JsonObject,
     #[serde(default)]
-    #[schema(value_type = Object)]
     pub settings: JsonObject,
 }
 
 #[schema]
 pub struct ConnectionPatch {
     #[serde(default)]
-    #[schema(value_type = Option<Object>)]
     pub credential: Option<JsonObject>,
     #[serde(default)]
-    #[schema(value_type = Option<Object>)]
     pub settings: Option<JsonObject>,
 }
 
@@ -40,7 +36,6 @@ pub struct ConnectionPatch {
 pub struct ConnectionDetail {
     pub plugin: String,
     pub name: String,
-    #[schema(value_type = Object)]
     pub settings: JsonObject,
     pub bots: Vec<String>,
     pub created_at: DateTime<Utc>,
@@ -60,11 +55,8 @@ pub struct ConnectionTypeListItem {
     pub checkable: bool,
     pub plugin: String,
     pub description: String,
-    #[schema(value_type = Object)]
     pub credential_schema: serde_json::Value,
-    #[schema(value_type = Object)]
     pub settings_schema: serde_json::Value,
-    #[schema(value_type = Object)]
     pub bot_settings_schema: serde_json::Value,
 }
 
@@ -72,7 +64,6 @@ pub struct ConnectionTypeListItem {
 pub struct BotConnectionUpdate {
     pub connection: ConnectionName,
     #[serde(default)]
-    #[schema(value_type = Object)]
     pub settings: JsonObject,
 }
 
@@ -80,7 +71,6 @@ pub struct BotConnectionUpdate {
 pub struct BotConnectionDetail {
     pub plugin: String,
     pub connection: String,
-    #[schema(value_type = Object)]
     pub settings: JsonObject,
 }
 
@@ -120,7 +110,6 @@ pub struct ConnectionBuilderAssign {
     pub connection: ConnectionName,
     #[serde(default)]
     #[schemars(description = BOT_SETTINGS)]
-    #[schema(value_type = Object)]
     pub settings: JsonObject,
 }
 

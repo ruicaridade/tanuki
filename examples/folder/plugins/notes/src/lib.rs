@@ -4,7 +4,7 @@ mod schema;
 mod tools;
 
 use rust_embed::Embed;
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::prelude::*;
 
 use crate::tools::NotesTool;
@@ -30,7 +30,7 @@ impl Plugin for Notes {
         Some(&MIGRATIONS)
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router()
     }
 

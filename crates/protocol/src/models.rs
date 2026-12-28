@@ -4,9 +4,6 @@ use std::str::FromStr;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Serialize};
-use utoipa::openapi::schema::{ObjectBuilder, Type};
-use utoipa::openapi::{RefOr, Schema as OpenApiSchema};
-use utoipa::{PartialSchema, ToSchema};
 
 pub const OFFERED_MODELS: usize = 500;
 const SHORT_TEXT: usize = 200;
@@ -78,15 +75,7 @@ impl JsonSchema for ThinkingLevel {
     }
 }
 
-impl PartialSchema for ThinkingLevel {
-    fn schema() -> RefOr<OpenApiSchema> {
-        ObjectBuilder::new().schema_type(Type::String).pattern(Some(LEVEL_PATTERN)).into()
-    }
-}
-
-impl ToSchema for ThinkingLevel {}
-
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ModelChoice {
     pub model_id: String,
     pub name: String,

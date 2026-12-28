@@ -1,4 +1,4 @@
-use tanuki::http::{AdminUser, CurrentUser, Json, OpenApiRouter, OwnedBot, StatusCode, UsableBot, routes};
+use tanuki::http::{AdminUser, CurrentUser, Json, OwnedBot, Router, StatusCode, UsableBot, get, post};
 use tanuki::prelude::*;
 
 use crate::browser;
@@ -7,28 +7,20 @@ use crate::overview::Overview;
 use crate::schema::{ComputerDetail, FleetDetail};
 use crate::service::ComputerService;
 
-pub fn router(browser: bool) -> OpenApiRouter {
-    let router = OpenApiRouter::new()
-        .routes(routes!(read_fleet))
-        .routes(routes!(read_computer))
-        .routes(routes!(restart))
-        .routes(routes!(reset));
+pub fn router(browser: bool) -> Router {
+    let router = Router::new()
+        .route("/", get(read_fleet))
+        .route("/bots/{name}", get(read_computer))
+        .route("/bots/{name}/restart", post(restart))
+        .route("/bots/{name}/reset", post(reset));
 
     if browser { router.merge(browser::routes::router()) } else { router }
 }
 
-#[utoipa::path(get, path = "/", tag = "computers", responses((status = OK, body = FleetDetail)))]
 async fn read_fleet(_user: AdminUser, overview: Dep<Overview>) -> Result<Json<FleetDetail>> {
     Ok(Json(overview.fleet().await?))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}",
-    tag = "computers",
-    params(("name" = String, Path)),
-    responses((status = OK, body = ComputerDetail))
-)]
 async fn read_computer(
     bot: UsableBot,
     CurrentUser(user): CurrentUser,
@@ -37,13 +29,6 @@ async fn read_computer(
     Ok(Json(overview.computer(&bot, &user).await?))
 }
 
-#[utoipa::path(
-    post,
-    path = "/bots/{name}/restart",
-    tag = "computers",
-    params(("name" = String, Path)),
-    responses((status = NO_CONTENT))
-)]
 async fn restart(
     bot: OwnedBot,
     CurrentUser(user): CurrentUser,
@@ -53,13 +38,6 @@ async fn restart(
     stop(&bot, &user, &computers, &events, false).await
 }
 
-#[utoipa::path(
-    post,
-    path = "/bots/{name}/reset",
-    tag = "computers",
-    params(("name" = String, Path)),
-    responses((status = NO_CONTENT))
-)]
 async fn reset(
     bot: OwnedBot,
     CurrentUser(user): CurrentUser,

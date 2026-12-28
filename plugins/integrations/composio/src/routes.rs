@@ -1,4 +1,4 @@
-use tanuki::http::{AdminUser, CurrentUser, ErrorDetail, Json, OpenApiRouter, OwnedBot, Path, routes};
+use tanuki::http::{AdminUser, CurrentUser, Json, OwnedBot, Path, Router, get, post};
 use tanuki::prelude::*;
 use tanuki::services::{ConnectionResolver, Connections};
 
@@ -11,22 +11,12 @@ use crate::rules::Rules;
 use crate::schema::{BotAppsDetail, SignInLink};
 use crate::{Composio, NAME};
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new().routes(routes!(apps)).routes(routes!(create_link))
+pub fn router() -> Router {
+    Router::new()
+        .route("/bots/{name}/apps", get(apps))
+        .route("/bots/{name}/apps/{app}/links", post(create_link))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/apps",
-    tag = "composio",
-    params(("name" = String, Path)),
-    responses(
-        (status = OK, body = BotAppsDetail),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = BAD_GATEWAY, body = ErrorDetail),
-    )
-)]
 async fn apps(
     bot: OwnedBot,
     user: CurrentUser,
@@ -51,19 +41,6 @@ async fn apps(
     Ok(Json(BotAppsDetail { apps, suggested, problem, may_connect }))
 }
 
-#[utoipa::path(
-    post,
-    path = "/bots/{name}/apps/{app}/links",
-    tag = "composio",
-    params(("name" = String, Path), ("app" = String, Path)),
-    responses(
-        (status = OK, body = SignInLink),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = BAD_GATEWAY, body = ErrorDetail),
-    )
-)]
 async fn create_link(
     admin: AdminUser,
     bot: OwnedBot,

@@ -25,13 +25,11 @@ pub struct ScheduleTiming {
     #[serde(default)]
     #[garde(custom(replaces(&self.run_at)))]
     #[schemars(with = "Option<String>", length(max = 128))]
-    #[schema(value_type = Option<String>, max_length = 128)]
     pub cron: Option<Recurrence>,
     #[serde(default, deserialize_with = "read_moment")]
     pub run_at: Option<DateTime<FixedOffset>>,
     #[serde(default, deserialize_with = "read_timezone", serialize_with = "write_timezone")]
     #[schemars(with = "String", length(max = 100))]
-    #[schema(value_type = String, max_length = 100)]
     pub timezone: Tz,
 }
 
@@ -75,13 +73,11 @@ pub struct ScheduleCreate {
     #[serde(default)]
     #[garde(custom(replaces(&self.run_at)))]
     #[schemars(with = "Option<String>", length(max = 128))]
-    #[schema(value_type = Option<String>, max_length = 128)]
     pub cron: Option<Recurrence>,
     #[serde(default, deserialize_with = "read_moment")]
     pub run_at: Option<DateTime<FixedOffset>>,
     #[serde(default, deserialize_with = "read_timezone", serialize_with = "write_timezone")]
     #[schemars(with = "String", length(max = 100))]
-    #[schema(value_type = String, max_length = 100)]
     pub timezone: Tz,
     pub instruction: SubscriptionInstruction,
     #[serde(default)]

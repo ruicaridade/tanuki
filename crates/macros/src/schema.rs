@@ -15,7 +15,6 @@ pub fn expand(item: Item) -> syn::Result<TokenStream> {
                     ::tanuki::serde::Serialize,
                     ::tanuki::serde::Deserialize,
                     ::tanuki::schemars::JsonSchema,
-                    ::tanuki::utoipa::ToSchema,
                     ::tanuki::garde::Validate,
                 )]
                 #[serde(#strict crate = "::tanuki::serde")]
@@ -40,7 +39,6 @@ pub fn expand(item: Item) -> syn::Result<TokenStream> {
                     ::tanuki::serde::Serialize,
                     ::tanuki::serde::Deserialize,
                     ::tanuki::schemars::JsonSchema,
-                    ::tanuki::utoipa::ToSchema,
                     ::tanuki::strum::Display,
                     ::tanuki::strum::EnumString,
                     ::tanuki::strum::EnumIter,
@@ -60,7 +58,6 @@ pub fn expand(item: Item) -> syn::Result<TokenStream> {
                 ::tanuki::serde::Serialize,
                 ::tanuki::serde::Deserialize,
                 ::tanuki::schemars::JsonSchema,
-                ::tanuki::utoipa::ToSchema,
                 ::tanuki::garde::Validate,
             )]
             #[serde(crate = "::tanuki::serde")]

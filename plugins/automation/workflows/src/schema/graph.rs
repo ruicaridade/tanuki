@@ -128,12 +128,10 @@ pub struct Position {
     #[serde(default)]
     #[garde(range(min = -100_000, max = 100_000))]
     #[schemars(range(min = -100_000, max = 100_000))]
-    #[schema(minimum = -100_000, maximum = 100_000)]
     pub x: i32,
     #[serde(default)]
     #[garde(range(min = -100_000, max = 100_000))]
     #[schemars(range(min = -100_000, max = 100_000))]
-    #[schema(minimum = -100_000, maximum = 100_000)]
     pub y: i32,
 }
 
@@ -141,7 +139,6 @@ pub struct Position {
 pub struct Connection {
     #[garde(length(min = 1, max = 128))]
     #[schemars(length(min = 1, max = 128))]
-    #[schema(min_items = 1, max_items = 128)]
     pub inputs: Vec<StepId>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     #[garde(dive)]
@@ -180,7 +177,6 @@ pub struct AgentStep {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[garde(length(max = 6))]
     #[schemars(length(max = 6))]
-    #[schema(max_items = 6)]
     pub examples: Vec<DecisionExample>,
 }
 
@@ -287,7 +283,6 @@ pub struct WorkflowGraph {
     #[serde(deserialize_with = "read_steps")]
     #[garde(length(min = 2, max = 128), dive)]
     #[schemars(length(min = 2, max = 128))]
-    #[schema(min_items = 2, max_items = 128)]
     steps: Vec<WorkflowStep>,
 }
 

@@ -158,9 +158,6 @@ tracing-opentelemetry = "0.34"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-normalization = "0.1"
 url = { version = "2", features = ["serde"] }
-utoipa = { version = "6", features = ["axum_extras", "chrono", "decimal", "indexmap", "uuid"] }
-utoipa-axum = "0.3"
-utoipa-swagger-ui = { version = "10", features = ["axum", "vendored"] }
 uuid = { version = "1", features = ["serde", "v4", "v7"] }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 

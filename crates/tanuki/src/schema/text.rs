@@ -128,19 +128,6 @@ macro_rules! text {
                 })
             }
         }
-
-        impl $crate::utoipa::PartialSchema for $name {
-            fn schema() -> $crate::utoipa::openapi::RefOr<$crate::utoipa::openapi::schema::Schema> {
-                $crate::utoipa::openapi::ObjectBuilder::new()
-                    .schema_type($crate::utoipa::openapi::schema::Type::String)
-                    .min_length(Some($min))
-                    .max_length(Some($max))
-                    $(.pattern(Some($pattern)))?
-                    .into()
-            }
-        }
-
-        impl $crate::utoipa::ToSchema for $name {}
     };
 
     (@pattern) => { None };

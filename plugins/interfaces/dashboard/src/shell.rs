@@ -5,7 +5,7 @@ use axum::routing::get;
 use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use rust_embed::Embed;
-use tanuki::http::{HeaderMap, OpenApiRouter, Path, header};
+use tanuki::http::{HeaderMap, Path, Router, header};
 use tanuki::prelude::*;
 
 use crate::errors::DashboardError;
@@ -20,8 +20,8 @@ const NONCE: &str = "TANUKI_IMPORT_NONCE";
 #[allow_missing = true]
 struct Shell;
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new().route("/", get(index)).route("/assets/{asset}", get(asset))
+pub fn router() -> Router {
+    Router::new().route("/", get(index)).route("/assets/{asset}", get(asset))
 }
 
 async fn index(scope: Scope, dashboard: Dep<DashboardService>) -> Result<Response> {

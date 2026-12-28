@@ -66,8 +66,6 @@ pub struct Settings {
     pub health_port: Option<u16>,
     #[serde(default = "Settings::connection_limit")]
     pub connection_limit: NonZeroU32,
-    #[serde(default)]
-    pub api_docs: bool,
     #[serde(default = "Settings::requests_per_minute")]
     pub requests_per_minute: NonZeroU32,
     #[serde(default = "Settings::requests_per_hour")]
@@ -208,14 +206,12 @@ mod tests {
             ("BOTS_PER_PERSON", "0"),
             ("DEFAULT_DAILY_USD", "2.5"),
             ("DAILY_USD", "100"),
-            ("API_DOCS", "true"),
         ])
         .unwrap();
         assert_eq!(settings.client_address_header.unwrap(), "x-forwarded-for");
         assert_eq!((settings.requests_per_minute.get(), settings.bots_per_person), (30, Some(0)));
         assert_eq!(settings.default_daily_usd, Some(Decimal::new(25, 1)));
         assert_eq!(settings.daily_usd, Some(Decimal::from(100)));
-        assert!(settings.api_docs);
 
         for (name, value) in
             [("REQUESTS_PER_MINUTE", "0"), ("DAILY_USD", "0"), ("CLIENT_ADDRESS_HEADER", "not a header")]

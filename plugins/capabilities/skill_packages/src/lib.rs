@@ -9,7 +9,7 @@ mod schema;
 mod service;
 
 use tanuki::hooks::Owner;
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::prelude::*;
 use tanuki::schema::skill::{SkillGroup, SkillScope, SkillSummary};
 use tanuki::skills::SkillLibrary;
@@ -37,7 +37,7 @@ impl Plugin for SkillPackages {
         vec![Schedule::new(REFRESH, "0 17 * * * *")]
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router()
     }
 
@@ -60,8 +60,8 @@ impl Plugin for SkillPackages {
 }
 
 impl DashboardRoutes for SkillPackages {
-    fn dashboard_routes(&self) -> OpenApiRouter {
-        OpenApiRouter::new().nest("/skill_packages", routes::router())
+    fn dashboard_routes(&self) -> Router {
+        Router::new().nest("/skill_packages", routes::router())
     }
 }
 

@@ -8,7 +8,7 @@ mod tools;
 
 use chrono_tz::Tz;
 use tanuki::clock::{iso_format, utc_now};
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::prelude::*;
 use tanuki::schema::access::TurnInitiator;
 use tanuki::schema::subscription::SubscriptionCreate;
@@ -35,7 +35,7 @@ impl Plugin for Schedules {
         service::list_schedules(db, None).await
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router()
     }
 

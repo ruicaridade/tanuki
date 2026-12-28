@@ -17,7 +17,7 @@ mod schema;
 mod service;
 mod settings;
 
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::prelude::*;
 use tanuki::protocol::TurnActivity;
 use tanuki::queries::activity as activities;
@@ -101,8 +101,8 @@ impl Plugin for BotComputers {
 }
 
 impl DashboardRoutes for BotComputers {
-    fn dashboard_routes(&self) -> OpenApiRouter {
-        OpenApiRouter::new().nest("/computers", routes::router(self.settings.browser))
+    fn dashboard_routes(&self) -> Router {
+        Router::new().nest("/computers", routes::router(self.settings.browser))
     }
 }
 

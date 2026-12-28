@@ -1,7 +1,7 @@
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::Value;
 use tanuki::hooks::Owner;
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::plugin::integration::{IntegrationError, NoSettings, find_deliverable};
 use tanuki::prelude::*;
 use tanuki::protocol::{
@@ -199,7 +199,7 @@ impl Plugin for HostedPlugin {
         self.definition.kinds.iter().map(|declared| declared.kind).collect()
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         avatars::router()
     }
 

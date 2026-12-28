@@ -2,33 +2,24 @@ use chrono::{DateTime, Utc};
 use rust_decimal::Decimal;
 use tanuki::prelude::*;
 use tanuki::protocol::TurnUsage;
-use utoipa::IntoParams;
 
 #[schema]
-#[derive(IntoParams)]
-#[into_params(parameter_in = Query)]
 pub struct UsageFilter {
     pub bot_id: Option<Uuid>,
     #[serde(default = "week")]
     #[garde(range(min = 1, max = 30))]
-    #[param(default = 7, minimum = 1, maximum = 30)]
     pub days: i64,
 }
 
 #[schema]
-#[derive(IntoParams)]
-#[into_params(parameter_in = Query)]
 pub struct TurnFilter {
     pub bot_id: Option<Uuid>,
     pub before: Option<Uuid>,
     #[garde(range(min = 1, max = 30))]
-    #[param(minimum = 1, maximum = 30)]
     pub days: Option<i64>,
 }
 
 #[schema]
-#[derive(IntoParams)]
-#[into_params(parameter_in = Query)]
 pub struct EventFilter {
     pub bot_id: Option<Uuid>,
     pub before: Option<Uuid>,

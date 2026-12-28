@@ -141,7 +141,7 @@ TANUKI_MORE_PLUGINS=dice target/debug/tanuki
 
 ## Setting up the crate
 
-1. Create `plugins/<category>/<name>` with a `Cargo.toml` like [Memory's](capabilities/memory/Cargo.toml). The crate is named `tanuki-<name>`. The workspace picks it up. `#[schema]` needs `garde` and `utoipa` listed next to `tanuki`.
+1. Create `plugins/<category>/<name>` with a `Cargo.toml` like [Memory's](capabilities/memory/Cargo.toml). The crate is named `tanuki-<name>`. The workspace picks it up. `#[schema]` needs `garde` listed next to `tanuki`.
 2. Add it to `crates/server/Cargo.toml` as a feature and to its `main.rs`, so the default binary links it.
 3. Keep one file per concern: `schema.rs`, `events.rs`, `errors.rs`, `models.rs`, `queries.rs`, `service.rs`, `tools.rs`, `routes.rs`. Leave out what you don't need. `lib.rs` holds the plugin itself and reads as its summary.
 4. Put templates in `prompts/`, skills in `skills/<name>/`, dashboard pages in `dashboard/` and SQL in `migrations/`.

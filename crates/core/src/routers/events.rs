@@ -6,24 +6,21 @@ use tanuki::axum::response::Response;
 use tanuki::context::Context;
 use tanuki::db::Db;
 use tanuki::event::Payload;
-use tanuki::http::{AdminUser, ErrorDetail, Json, OpenApiRouter, Path, Query, StatusCode, routes};
+use tanuki::http::{AdminUser, Json, Path, Query, Router, StatusCode, get, post};
 use tanuki::plugin::PluginError;
 use tanuki::scope::{Dep, Scope};
 use tanuki::tracing::field::Empty;
 use tanuki::tracing::{Instrument, info_span};
-use utoipa::IntoParams;
 use uuid::Uuid;
 
 use crate::services::FailedHookService;
 
-#[derive(Deserialize, IntoParams, Validate)]
-#[into_params(parameter_in = Query)]
+#[derive(Deserialize, Validate)]
 struct FailureFilter {
     #[garde(skip)]
     before: Option<Uuid>,
     #[serde(default = "page")]
     #[garde(range(min = 1, max = 100))]
-    #[param(default = 50, minimum = 1, maximum = 100)]
     limit: i64,
 }
 
@@ -31,21 +28,14 @@ fn page() -> i64 {
     50
 }
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new()
-        .routes(routes!(receive_events))
-        .routes(routes!(list_failures))
-        .routes(routes!(retry_failure))
-        .routes(routes!(resolve_failure))
+pub fn router() -> Router {
+    Router::new()
+        .route("/events/{plugin}", post(receive_events))
+        .route("/hook-failures", get(list_failures))
+        .route("/hook-failures/{failure_id}/retry", post(retry_failure))
+        .route("/hook-failures/{failure_id}/resolve", post(resolve_failure))
 }
 
-#[utoipa::path(
-    post,
-    path = "/events/{plugin}",
-    tag = "events",
-    params(("plugin" = String, Path)),
-    responses((status = OK), (status = NOT_FOUND, body = ErrorDetail))
-)]
 async fn receive_events(
     Path(name): Path<String>,
     context: Dep<Context>,
@@ -77,13 +67,6 @@ async fn receive_events(
     Ok(response)
 }
 
-#[utoipa::path(
-    get,
-    path = "/hook-failures",
-    tag = "events",
-    params(FailureFilter),
-    responses((status = OK, body = Vec<Object>))
-)]
 async fn list_failures(
     _admin: AdminUser,
     failed: Dep<FailedHookService>,
@@ -93,17 +76,6 @@ async fn list_failures(
     Ok(Json(found.iter().map(|failure| failure.payload()).collect::<Result<_, _>>()?))
 }
 
-#[utoipa::path(
-    post,
-    path = "/hook-failures/{failure_id}/retry",
-    tag = "events",
-    params(("failure_id" = Uuid, Path)),
-    responses(
-        (status = ACCEPTED, body = Object),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = CONFLICT, body = ErrorDetail),
-    )
-)]
 async fn retry_failure(
     Path(failure_id): Path<Uuid>,
     admin: AdminUser,
@@ -115,13 +87,6 @@ async fn retry_failure(
     Ok((StatusCode::ACCEPTED, Json(requested.payload()?)))
 }
 
-#[utoipa::path(
-    post,
-    path = "/hook-failures/{failure_id}/resolve",
-    tag = "events",
-    params(("failure_id" = Uuid, Path)),
-    responses((status = OK, body = Object), (status = NOT_FOUND, body = ErrorDetail))
-)]
 async fn resolve_failure(
     Path(failure_id): Path<Uuid>,
     admin: AdminUser,

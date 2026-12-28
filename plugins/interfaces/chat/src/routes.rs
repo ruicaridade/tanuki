@@ -1,4 +1,4 @@
-use tanuki::http::{CurrentUser, Json, OpenApiRouter, Path, Query, StatusCode, UsableBot, routes};
+use tanuki::http::{CurrentUser, Json, Path, Query, Router, StatusCode, UsableBot, get, post};
 use tanuki::prelude::*;
 
 use crate::models::ChatThread;
@@ -8,22 +8,15 @@ use crate::schema::{
 };
 use crate::service::ChatService;
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new()
-        .routes(routes!(read_thread, send_message))
-        .routes(routes!(stop_thread))
-        .routes(routes!(start_fresh))
-        .routes(routes!(list_previous_threads))
-        .routes(routes!(read_previous_thread))
+pub fn router() -> Router {
+    Router::new()
+        .route("/bots/{name}/thread", get(read_thread).post(send_message))
+        .route("/bots/{name}/thread/stop", post(stop_thread))
+        .route("/bots/{name}/thread/fresh", post(start_fresh))
+        .route("/bots/{name}/previous-threads", get(list_previous_threads))
+        .route("/bots/{name}/previous-threads/{thread_id}", get(read_previous_thread))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/thread",
-    tag = "chat",
-    params(("name" = String, Path), ThreadPage),
-    responses((status = OK, body = ThreadDetail))
-)]
 async fn read_thread(
     user: CurrentUser,
     bot: UsableBot,
@@ -34,14 +27,6 @@ async fn read_thread(
     Ok(Json(chat.read(&user, &bot, place, page.before).await?))
 }
 
-#[utoipa::path(
-    post,
-    path = "/bots/{name}/thread",
-    tag = "chat",
-    params(("name" = String, Path), ThreadPlace),
-    request_body = ChatMessageCreate,
-    responses((status = ACCEPTED, body = ThreadSummary))
-)]
 async fn send_message(
     user: CurrentUser,
     bot: UsableBot,
@@ -55,13 +40,6 @@ async fn send_message(
     Ok((StatusCode::ACCEPTED, Json(thread.summary())))
 }
 
-#[utoipa::path(
-    post,
-    path = "/bots/{name}/thread/stop",
-    tag = "chat",
-    params(("name" = String, Path), ThreadPlace),
-    responses((status = OK, body = ThreadSummary))
-)]
 async fn stop_thread(
     user: CurrentUser,
     bot: UsableBot,
@@ -74,13 +52,6 @@ async fn stop_thread(
     Ok(Json(thread.summary()))
 }
 
-#[utoipa::path(
-    post,
-    path = "/bots/{name}/thread/fresh",
-    tag = "chat",
-    params(("name" = String, Path), ThreadPlace),
-    responses((status = OK, body = ThreadSummary))
-)]
 async fn start_fresh(
     user: CurrentUser,
     bot: UsableBot,
@@ -93,13 +64,6 @@ async fn start_fresh(
     Ok(Json(thread.summary()))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/previous-threads",
-    tag = "chat",
-    params(("name" = String, Path), PreviousPage),
-    responses((status = OK, body = Vec<PreviousThreadListItem>))
-)]
 async fn list_previous_threads(
     user: CurrentUser,
     bot: UsableBot,
@@ -110,13 +74,6 @@ async fn list_previous_threads(
     Ok(Json(threads.into_iter().map(ChatThread::previous).collect()))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/previous-threads/{thread_id}",
-    tag = "chat",
-    params(("name" = String, Path), ("thread_id" = Uuid, Path), PreviousPage),
-    responses((status = OK, body = ThreadDetail))
-)]
 async fn read_previous_thread(
     user: CurrentUser,
     bot: UsableBot,

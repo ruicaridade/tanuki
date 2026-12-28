@@ -30,7 +30,7 @@ pub use tanuki_macros::schema;
 
 pub type JsonObject = Map<String, Value>;
 
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Problem {
     pub loc: Vec<String>,
     pub msg: String,

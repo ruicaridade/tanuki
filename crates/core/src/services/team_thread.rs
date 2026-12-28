@@ -8,7 +8,6 @@ use tanuki::schema::bot::{BotMessageCreate, BotMessageText};
 use tanuki::schema::control::TaskStatus;
 use tanuki::schema::turn::TurnInput;
 use tanuki::services::{Access, BotConversation, Bots};
-use utoipa::IntoParams;
 
 use crate::prompts::PROMPTS;
 use crate::queries::team as teams;
@@ -41,8 +40,6 @@ pub enum TeamThreadError {
 }
 
 #[schema]
-#[derive(IntoParams)]
-#[into_params(parameter_in = Query)]
 pub struct TeamThreadFilter {
     pub before: Option<Uuid>,
 }

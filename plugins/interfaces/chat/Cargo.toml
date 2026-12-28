@@ -11,10 +11,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-axum.workspace = true
 chrono.workspace = true
 garde.workspace = true
 sqlx.workspace = true
 tanuki.workspace = true
 thiserror.workspace = true
-utoipa.workspace = true

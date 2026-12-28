@@ -32,7 +32,7 @@ use axum::response::IntoResponse;
 use include_dir::{Dir, include_dir};
 use serde_json::json;
 use tanuki::hooks::HookError;
-use tanuki::http::{AdminUser, Json, OpenApiRouter, StatusCode, read_body};
+use tanuki::http::{AdminUser, Json, Router, StatusCode, read_body};
 use tanuki::prelude::*;
 use tanuki::prompts::Prompts;
 use tanuki::schema::access::TurnInitiator;
@@ -79,7 +79,7 @@ impl Plugin for Slack {
         Some(&MIGRATIONS)
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router()
     }
 
@@ -226,8 +226,8 @@ impl Channels for Slack {
 }
 
 impl DashboardRoutes for Slack {
-    fn dashboard_routes(&self) -> OpenApiRouter {
-        OpenApiRouter::new().nest("/slack", routes::management().route_layer(from_extractor::<AdminUser>()))
+    fn dashboard_routes(&self) -> Router {
+        Router::new().nest("/slack", routes::management().route_layer(from_extractor::<AdminUser>()))
     }
 }
 

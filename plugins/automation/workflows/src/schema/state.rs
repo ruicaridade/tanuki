@@ -15,7 +15,6 @@ pub struct StateUpdate {
     pub value: StateValue,
     #[garde(range(min = 0))]
     #[schemars(range(min = 0))]
-    #[schema(minimum = 0)]
     pub revision: i32,
 }
 

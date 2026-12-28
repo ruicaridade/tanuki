@@ -1,4 +1,4 @@
-use tanuki::http::{AdminUser, EditableBot, Json, OpenApiRouter, Query, routes};
+use tanuki::http::{AdminUser, EditableBot, Json, Query, Router, get};
 use tanuki::plugin::integration::IntegrationError;
 use tanuki::prelude::*;
 use tanuki::queries::connection as connections;
@@ -10,17 +10,10 @@ use crate::errors::NotConnected;
 use crate::google::GoogleClients;
 use crate::schema::{FolderFilter, GoogleDriveSearch, GoogleDriveSearchDetail};
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new().routes(routes!(folders))
+pub fn router() -> Router {
+    Router::new().route("/bots/{name}/folders", get(folders))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/folders",
-    tag = "google_drive",
-    params(("name" = String, Path), FolderFilter),
-    responses((status = OK, body = GoogleDriveSearchDetail))
-)]
 async fn folders(
     _admin: AdminUser,
     bot: EditableBot,

@@ -104,7 +104,6 @@ pub struct NotificationDecision {
     pub instruction: DecisionRule,
     #[garde(length(min = 2, max = 6))]
     #[schemars(length(min = 2, max = 6))]
-    #[schema(min_items = 2, max_items = 6)]
     pub examples: Vec<NotificationExample>,
 }
 
@@ -225,7 +224,6 @@ pub struct ScheduledMessageCreate {
     #[serde(default)]
     #[garde(length(chars, max = 128), custom(replaces(&self.run_at)))]
     #[schemars(length(max = 128))]
-    #[schema(max_length = 128)]
     pub cron: Option<String>,
     #[serde(default = "utc")]
     pub timezone: String,

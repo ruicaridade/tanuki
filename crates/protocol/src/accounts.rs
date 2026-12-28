@@ -1,6 +1,5 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
 use uuid::Uuid;
 
 const SHORT_TEXT: usize = 200;
@@ -8,7 +7,7 @@ const LONG_TEXT: usize = 1_000;
 const LONGEST_LINK: usize = 16_384;
 const METHODS: usize = 10;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SignInMethod {
     pub id: String,
@@ -17,7 +16,7 @@ pub struct SignInMethod {
     pub description: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct AccountKind {
     pub name: String,
@@ -40,7 +39,7 @@ impl AccountKind {
     }
 }
 
-#[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema, ToSchema)]
+#[derive(Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct SignInStep {
     pub link: String,

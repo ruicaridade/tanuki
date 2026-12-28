@@ -15,8 +15,6 @@ publicUrl: ""
 
 clientAddressHeader: ""
 
-apiDocs: false
-
 adminEmails: []
 
 plugins: []

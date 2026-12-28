@@ -1,33 +1,21 @@
-use tanuki::http::{CurrentUser, Json, LogoutPath, OpenApiRouter, OptionalUser, routes};
+use tanuki::http::{CurrentUser, Json, LogoutPath, OptionalUser, Router, get};
 use tanuki::prelude::*;
 use tanuki::schema::avatar::BotAvatar;
 
 use crate::schema::{AvatarLayerDetail, SignInDetail, Workspace};
 use crate::service::{self, DashboardService};
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new()
-        .routes(routes!(sign_in))
-        .routes(routes!(workspace))
-        .routes(routes!(portrait_layers, portrait))
+pub fn router() -> Router {
+    Router::new()
+        .route("/sign-in", get(sign_in))
+        .route("/workspace", get(workspace))
+        .route("/portrait", get(portrait_layers).post(portrait))
 }
 
-#[utoipa::path(
-    get,
-    path = "/sign-in",
-    tag = "dashboard",
-    responses((status = OK, body = SignInDetail))
-)]
 async fn sign_in(dashboard: Dep<DashboardService>) -> Json<SignInDetail> {
     Json(dashboard.sign_in())
 }
 
-#[utoipa::path(
-    get,
-    path = "/workspace",
-    tag = "dashboard",
-    responses((status = OK, body = Workspace))
-)]
 async fn workspace(
     OptionalUser(user): OptionalUser,
     dashboard: Dep<DashboardService>,
@@ -46,23 +34,10 @@ async fn workspace(
     Ok(Json(workspace))
 }
 
-#[utoipa::path(
-    get,
-    path = "/portrait",
-    tag = "dashboard",
-    responses((status = OK, body = Vec<AvatarLayerDetail>))
-)]
 async fn portrait_layers(_user: CurrentUser) -> Json<Vec<AvatarLayerDetail>> {
     Json(service::portrait_layers())
 }
 
-#[utoipa::path(
-    post,
-    path = "/portrait",
-    tag = "dashboard",
-    request_body = BotAvatar,
-    responses((status = OK, body = String, content_type = "application/json"))
-)]
 async fn portrait(_user: CurrentUser, Json(avatar): Json<BotAvatar>) -> Json<String> {
     Json(service::portrait(&avatar))
 }

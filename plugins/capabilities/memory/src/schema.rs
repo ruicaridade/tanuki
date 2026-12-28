@@ -4,7 +4,6 @@ use tanuki::protocol::MessageRole;
 use tanuki::schema::bot::BotSessionId;
 use tanuki::schema::text::text;
 use tanuki::stored_by_name;
-use utoipa::IntoParams;
 
 text!(pub SearchWords(1..=500, trim));
 text!(pub FactText(1..=500, trim));
@@ -152,8 +151,6 @@ pub struct FactDetail {
 }
 
 #[schema]
-#[derive(IntoParams)]
-#[into_params(parameter_in = Query)]
 pub struct MemoryFilter {
     #[serde(default)]
     #[garde(length(chars, max = 500))]
