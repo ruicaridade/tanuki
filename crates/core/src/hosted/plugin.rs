@@ -147,11 +147,10 @@ impl HostedPlugin {
             others: Vec::new(),
         };
         let request = DeliveryRequest {
-            context: PluginContext {
-                bot: self.describe_bot(scope, bot).await?,
-                connection: Some(self.describe_connection(scope.db(), held).await?),
-                operation_id: None,
-            },
+            context: plain_context(
+                self.describe_bot(scope, bot).await?,
+                Some(self.describe_connection(scope.db(), held).await?),
+            ),
             target: delivery.target.to_owned(),
             text: delivery.text,
             title: delivery.title.to_owned(),
@@ -205,7 +204,7 @@ impl Plugin for HostedPlugin {
 
     async fn turn(&self, scope: &Scope, context: &ToolContext) -> Result<PluginTurn> {
         let bot = self.describe_bot(scope, &context.bot).await?;
-        self.open_or_explain(PluginContext { bot, connection: None, operation_id: None }).await
+        self.open_or_explain(plain_context(bot, None)).await
     }
 }
 
@@ -248,7 +247,7 @@ impl ConnectedPlugin for HostedPlugin {
     }
 
     async fn check(&self, credential: JsonObject, settings: JsonObject) -> Result {
-        let question = ConnectionCheck { credential, settings };
+        let question = ConnectionCheck { credential, settings, core: None };
         let answered: Option<JsonObject> = self.host.ask(self.label(), "check", &question).await?;
         answered.map(drop).ok_or_else(|| IntegrationError::Check.into())
     }
@@ -268,11 +267,10 @@ impl ConnectedPlugin for HostedPlugin {
             bots: Vec::new(),
             others: Vec::new(),
         };
-        let context = PluginContext {
-            bot: self.describe_bot(scope, &context.bot).await?,
-            connection: Some(self.describe_connection(scope.db(), held).await?),
-            operation_id: None,
-        };
+        let context = plain_context(
+            self.describe_bot(scope, &context.bot).await?,
+            Some(self.describe_connection(scope.db(), held).await?),
+        );
         self.open_or_explain(context).await
     }
 }
@@ -335,5 +333,18 @@ impl TokenIssuer for HostedToken {
         if let Err(error) = self.ask(Some(refused)).await {
             warn!(plugin = self.plugin, ?error, "a plugin didn't replace a refused token");
         }
+    }
+}
+
+fn plain_context(bot: PluginBot, connection: Option<PluginConnection>) -> PluginContext {
+    PluginContext {
+        bot,
+        connection,
+        operation_id: None,
+        origin: None,
+        speaker_user_id: None,
+        participants: Vec::new(),
+        workspace: false,
+        core: None,
     }
 }
