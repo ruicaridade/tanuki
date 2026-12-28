@@ -25,8 +25,8 @@ pub use tanuki_protocol as protocol;
 use tanuki_protocol::{
     ChannelRequest, ChannelsAnswer, ComposeRequest, ComposedTurn, ConnectionCheck, DeliveryAnswer,
     DeliveryRequest, EventQuestion, HookCall, InitiatorAnswer, PluginContext, PluginConversation,
-    PluginEvent, PluginOpenedChannel, PostRequest, ReplyAnswer, ReplyRequest, SubscriptionCheck,
-    TokenRequest, TurnOffer, WebAnswer, WebRequest,
+    PluginEvent, PluginOpenedChannel, PostRequest, ReplyAnswer, ReplyRequest, ResolvedTool,
+    SubscriptionCheck, TokenRequest, TurnOffer, WebAnswer, WebRequest,
 };
 use uuid::Uuid;
 
@@ -42,6 +42,10 @@ pub trait Plugin: Send + Sync + 'static {
 
     async fn call(&self, call: ToolCall) -> Result<ToolAnswer> {
         Err(Refusal::refused(format!("no tool is named {:?}", call.name)))
+    }
+
+    async fn resolve(&self, _call: ToolCall) -> Result<Option<ResolvedTool>> {
+        Ok(None)
     }
 
     async fn turn(&self, _context: PluginContext) -> Result<TurnOffer> {

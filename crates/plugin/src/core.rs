@@ -8,8 +8,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tanuki_protocol::{
-    CoreAccess, PluginBot, PluginConnection, PluginContext, PluginEvent, PluginFailure, PluginOccurrence,
-    PluginUser,
+    ConnectionAssignment, CoreAccess, PluginBot, PluginConnection, PluginContext, PluginEvent, PluginFailure,
+    PluginOccurrence, PluginPermission, PluginUser, ToolDecision,
 };
 use uuid::Uuid;
 
@@ -71,6 +71,29 @@ impl Core {
 
     pub async fn list_connections(&self) -> Result<Vec<PluginConnection>> {
         self.ask("connections/list", &json!({})).await
+    }
+
+    pub async fn list_assignments(&self) -> Result<Vec<ConnectionAssignment>> {
+        self.ask("connections/assignments", &json!({})).await
+    }
+
+    pub async fn list_tool_grants(&self, bot_id: Uuid) -> Result<Vec<String>> {
+        self.ask("permissions/granted", &json!({ "bot_id": bot_id })).await
+    }
+
+    pub async fn decide_tools(
+        &self,
+        bot_id: Uuid,
+        permissions: &[PluginPermission],
+    ) -> Result<Vec<ToolDecision>> {
+        let question = json!({ "bot_id": bot_id, "permissions": permissions });
+        let decisions: Vec<ToolDecision> = self.ask("permissions/decide", &question).await?;
+
+        if decisions.len() != permissions.len() {
+            return Err(Refusal::unwritten("Tanuki didn't decide about every tool"));
+        }
+
+        Ok(decisions)
     }
 
     pub async fn get_event(&self, event_id: Uuid) -> Result<Option<PluginOccurrence>> {

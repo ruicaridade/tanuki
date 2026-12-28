@@ -18,8 +18,8 @@ use serde_json::{Value, json};
 use tanuki_protocol::{
     CONTEXT_META, ChannelRequest, ComposeAnswer, ComposeRequest, ConnectionCheck, ConversationAnswer,
     DeliveryRequest, EVENTS_META, EventQuestion, FAILURE_META, HookAnswer, HookCall, LARGEST_PLUGIN_MESSAGE,
-    OpenAnswer, PluginContext, PostRequest, RelatedAnswer, ReplyRequest, SubscriptionAnswer,
-    SubscriptionCheck, TokenAnswer, TokenRequest, WebRequest,
+    OpenAnswer, PluginContext, PostRequest, RelatedAnswer, ReplyRequest, ResolveAnswer, ResolveRequest,
+    SubscriptionAnswer, SubscriptionCheck, TokenAnswer, TokenRequest, WebRequest,
 };
 
 use crate::{Plugin, Refusal, ToolCall};
@@ -38,6 +38,7 @@ pub fn router<P: Plugin>(plugin: P) -> Router {
 
     Router::new()
         .route("/turn", post(turn::<P>))
+        .route("/resolve", post(resolve::<P>))
         .route("/check", post(check::<P>))
         .route("/token", post(token::<P>))
         .route("/deliver", post(deliver::<P>))
@@ -61,6 +62,12 @@ pub fn router<P: Plugin>(plugin: P) -> Router {
 
 async fn turn<P: Plugin>(State(plugin): State<Arc<P>>, Json(context): Json<PluginContext>) -> Response {
     answer(plugin.turn(context).await)
+}
+
+async fn resolve<P: Plugin>(State(plugin): State<Arc<P>>, Json(asked): Json<ResolveRequest>) -> Response {
+    let ResolveRequest { context, tool, arguments } = asked;
+    let call = ToolCall { name: tool, arguments, context };
+    answer(plugin.resolve(call).await.map(|resolved| ResolveAnswer { resolved }))
 }
 
 async fn check<P: Plugin>(State(plugin): State<Arc<P>>, Json(asked): Json<ConnectionCheck>) -> Response {

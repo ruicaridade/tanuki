@@ -415,6 +415,71 @@ pub struct PostRequest {
     pub core: CoreAccess,
 }
 
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct ResolveRequest {
+    pub context: PluginContext,
+    pub tool: String,
+    #[serde(default)]
+    pub arguments: JsonObject,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResolveAnswer {
+    #[serde(default)]
+    pub resolved: Option<ResolvedTool>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ResolvedTool {
+    #[serde(default)]
+    pub permission: Option<PluginPermission>,
+    pub arguments: JsonObject,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginPermission {
+    pub name: String,
+    pub description: String,
+    pub external_write: bool,
+    pub read_only: bool,
+    #[serde(default)]
+    pub group: Option<PluginPermissionGroup>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PluginPermissionGroup {
+    pub name: String,
+    pub at_most: ToolDecision,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ToolDecision {
+    Allow,
+    Approval,
+    Deny,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ConnectionAssignment {
+    pub binding: ConnectionVersion,
+    pub settings: JsonObject,
+    pub bot_settings: JsonObject,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConnectionVersion {
+    pub bot_id: Uuid,
+    pub connection_id: Uuid,
+    pub id: Uuid,
+    pub updated_at: DateTime<Utc>,
+    pub connection_updated_at: DateTime<Utc>,
+}
+
 fn yes() -> bool {
     true
 }
