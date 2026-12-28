@@ -1,6 +1,7 @@
 pub mod rehearsal;
 pub mod rooms;
 
+use std::cell::RefCell;
 use std::time::Duration;
 
 use serde_json::json;
@@ -16,8 +17,15 @@ use crate::rooms::RoomMessageReceived;
 pub use tanuki_core::engine::Shutdown;
 pub use tanuki_core::{Running, Tanuki};
 
+thread_local! {
+    static DROPPED_AFTER_THE_RUNTIME: RefCell<Vec<Leftover>> = const { RefCell::new(Vec::new()) };
+}
+
 pub struct Database {
     pub url: String,
+}
+
+struct Leftover {
     server: String,
     name: String,
 }
@@ -31,11 +39,12 @@ impl Database {
 
         let mut url = url::Url::parse(&server).unwrap();
         url.set_path(&name);
-        Self { url: url.into(), server, name }
+        DROPPED_AFTER_THE_RUNTIME.with_borrow_mut(|leftovers| leftovers.push(Leftover { server, name }));
+        Self { url: url.into() }
     }
 }
 
-impl Drop for Database {
+impl Drop for Leftover {
     fn drop(&mut self) {
         let server = std::mem::take(&mut self.server);
         let statement = format!("DROP DATABASE {} WITH (FORCE)", self.name);

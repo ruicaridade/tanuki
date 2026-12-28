@@ -134,9 +134,9 @@ To run one from a checkout, start the host next to Core with the same token and 
 ```sh
 export TANUKI_FOLDER=~/tanuki TANUKI_BUNDLED_PLUGINS=$PWD/plugins/integrations
 export TANUKI_PLUGIN_HOST_TOKEN=$(openssl rand -hex 32) TANUKI_PLUGIN_HOST_URL=http://127.0.0.1:7438
-cargo build --package tanuki-plugin-host --package tanuki-linear
+cargo build --workspace --all-features --bin tanuki --bin tanuki-plugins --bin tanuki-linear
 PATH=$PWD/target/debug:$PATH tanuki-plugins &
-TANUKI_MORE_PLUGINS=dice cargo run --bin tanuki
+TANUKI_MORE_PLUGINS=dice target/debug/tanuki
 ```
 
 ## Setting up the crate

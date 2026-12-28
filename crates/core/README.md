@@ -315,4 +315,6 @@ cargo install sqlx-cli --no-default-features --features postgres,rustls
 
 From the repository root, run `make setup`, then `make database` and `make migrate` for local PostgreSQL. Run `make check` for verification and `make build` to build the server and the dashboard. `make audit` checks dependencies for known vulnerabilities, licenses and sources, and needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny). To accept an advisory, add it to `deny.toml` with the reason.
 
+Build the server with `cargo build --workspace --all-features --bin tanuki`. It then shares its compiled dependencies with the tests, while a plain `cargo build` compiles many of them a second time.
+
 The [contributor guide](../../AGENTS.md) holds the rules for changes, and the [repository skills](../../.agents/skills) help with common tasks.

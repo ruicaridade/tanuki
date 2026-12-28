@@ -11,12 +11,13 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+rig-core = { workspace = true, features = ["test-utils"] }
 serde_json.workspace = true
 sqlx.workspace = true
 tanuki-core.workspace = true
 tanuki.workspace = true
 thiserror.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 tower.workspace = true
 url.workspace = true
 

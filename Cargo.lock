@@ -7394,6 +7394,7 @@ name = "tanuki-testing"
 version = "0.1.0"
 dependencies = [
  "garde",
+ "rig-core",
  "serde_json",
  "sqlx",
  "tanuki",
