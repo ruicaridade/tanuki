@@ -7222,13 +7222,13 @@ dependencies = [
 name = "tanuki-sentry"
 version = "0.1.0"
 dependencies = [
- "axum",
+ "base64 0.22.1",
  "chrono",
  "garde",
  "hex",
  "hmac 0.13.0",
- "include_dir",
  "parse_link_header",
+ "regex",
  "reqwest",
  "schemars 1.2.3",
  "secrecy",
@@ -7236,11 +7236,12 @@ dependencies = [
  "serde_json",
  "serde_with",
  "sha2 0.11.3",
- "sqlx",
- "tanuki",
+ "strum 0.28.0",
+ "tanuki-plugin",
  "thiserror",
  "tokio",
  "url",
+ "uuid",
 ]
 
 [[package]]
@@ -7269,7 +7270,6 @@ dependencies = [
  "tanuki-outcomes",
  "tanuki-remote",
  "tanuki-schedules",
- "tanuki-sentry",
  "tanuki-skill-packages",
  "tanuki-slack",
  "tanuki-worker",

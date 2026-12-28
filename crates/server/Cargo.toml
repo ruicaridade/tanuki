@@ -28,7 +28,6 @@ default = [
     "github",
     "google-drive",
     "openai-compatible",
-    "sentry",
     "slack",
 ]
 bedrock = ["dep:tanuki-bedrock"]
@@ -38,7 +37,6 @@ composio = ["dep:tanuki-composio"]
 github = ["dep:tanuki-github"]
 google-drive = ["dep:tanuki-google-drive"]
 openai-compatible = ["dep:tanuki-openai-compatible"]
-sentry = ["dep:tanuki-sentry"]
 slack = ["dep:tanuki-slack"]
 
 [dependencies]
@@ -63,7 +61,6 @@ tanuki-openai-compatible = { workspace = true, optional = true }
 tanuki-outcomes.workspace = true
 tanuki-remote.workspace = true
 tanuki-schedules.workspace = true
-tanuki-sentry = { workspace = true, optional = true }
 tanuki-skill-packages.workspace = true
 tanuki-slack = { workspace = true, optional = true }
 tanuki-workflows.workspace = true

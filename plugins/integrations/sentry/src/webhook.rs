@@ -5,16 +5,17 @@ use hmac::{Hmac, KeyInit, Mac};
 use secrecy::ExposeSecret;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 use sha2::Sha256;
-use tanuki::prelude::*;
-use tanuki::schema::connection::BotConnectionVersion;
-use tanuki::schema::parse;
+use tanuki_plugin::protocol::{ConnectionAssignment, ConnectionVersion, PluginEvent};
+use tanuki_plugin::{Result, parse};
 use url::Url;
+use uuid::Uuid;
 
-use crate::errors::SentryError;
-use crate::events::IssueRegressed;
-use crate::queries;
-use crate::schema::{EventId, IssueId, SentryBotSettings, SentryConnectionSettings, SentryWebhook, Slug};
+use crate::connection::{SentryBotSettings, SentryConnectionSettings, SentryWebhook};
+use crate::errors::InvalidWebhook;
+use crate::events::{IssueRegressed, REGRESSED, event};
+use crate::schema::{EventId, IssueId, Slug};
 
 #[derive(Deserialize)]
 struct Envelope {
@@ -69,7 +70,7 @@ struct AlertEvent {
     tags: Vec<(String, String)>,
 }
 
-struct Regression {
+pub struct Regression {
     project: Slug,
     issue_id: IssueId,
     transition_id: String,
@@ -113,54 +114,56 @@ impl AlertEvent {
 }
 
 impl SentryWebhook {
-    pub async fn receive(
+    pub fn read(
         &self,
-        db: &Db,
         body: &[u8],
         signature: &str,
         resource: &str,
-    ) -> Result<Vec<Occurrence>> {
+    ) -> Result<Option<Regression>, InvalidWebhook> {
         self.verify(body, signature)?;
+        self.regression(body, resource)
+    }
 
-        let Some(regression) = self.regression(body, resource)? else {
-            return Ok(Vec::new());
-        };
+    pub fn announce(
+        &self,
+        regression: &Regression,
+        assignments: Vec<ConnectionAssignment>,
+    ) -> Result<Vec<PluginEvent>> {
         let mut events = Vec::new();
 
-        for assignment in queries::list_assignments(db, &self.organization).await? {
-            let connection =
-                parse::<SentryConnectionSettings>(assignment.connection_settings.0.clone().into());
+        for assignment in assignments {
+            let connection = parse::<SentryConnectionSettings>(Value::Object(assignment.settings));
 
             if !connection.is_ok_and(|settings| self.serves(&settings)) {
                 continue;
             }
 
-            let settings: SentryBotSettings = parse(assignment.settings.0.clone().into())?;
+            let settings: SentryBotSettings = parse(Value::Object(assignment.bot_settings))?;
 
             if settings.allows(&regression.project) {
-                events.push(self.announce(&regression, assignment.version()));
+                events.push(self.regressed(regression, assignment.binding)?);
             }
         }
 
         Ok(events)
     }
 
-    fn verify(&self, body: &[u8], signature: &str) -> Result<(), SentryError> {
+    fn verify(&self, body: &[u8], signature: &str) -> Result<(), InvalidWebhook> {
         let secret = self.client_secret.expose_secret().as_bytes();
-        let signature = hex::decode(signature).map_err(|_| SentryError::InvalidWebhook)?;
+        let signature = hex::decode(signature).map_err(|_| InvalidWebhook)?;
 
         Hmac::<Sha256>::new_from_slice(secret)
             .expect("HMAC takes a key of any length")
             .chain_update(body)
             .verify_slice(&signature)
-            .map_err(|_| SentryError::InvalidWebhook)
+            .map_err(|_| InvalidWebhook)
     }
 
-    fn regression(&self, body: &[u8], resource: &str) -> Result<Option<Regression>, SentryError> {
+    fn regression(&self, body: &[u8], resource: &str) -> Result<Option<Regression>, InvalidWebhook> {
         let envelope: Envelope = read(body)?;
 
         if envelope.installation.uuid != self.installation_id {
-            return Err(SentryError::InvalidWebhook);
+            return Err(InvalidWebhook);
         }
 
         match (&self.regression_rule, resource, envelope.action.as_str()) {
@@ -176,13 +179,13 @@ impl SentryWebhook {
                 }
 
                 let regression = alert.data.event.regression(&self.organization);
-                regression.ok_or(SentryError::InvalidWebhook).map(Some)
+                regression.ok_or(InvalidWebhook).map(Some)
             }
             _ => Ok(None),
         }
     }
 
-    fn announce(&self, regression: &Regression, binding: BotConnectionVersion) -> Occurrence {
+    fn regressed(&self, regression: &Regression, binding: ConnectionVersion) -> Result<PluginEvent> {
         let Regression { project, issue_id, transition_id, environment } = regression;
         let bot_id = binding.bot_id;
         let installation = self.installation_id;
@@ -197,12 +200,11 @@ impl SentryWebhook {
             transition_id: transition_id.clone(),
         };
 
-        regressed
-            .keyed(format!("sentry.issue.regressed:{bot_id}:{installation}:{issue_id}:{transition_id}"))
-            .into_occurrence()
+        let key = format!("{REGRESSED}:{bot_id}:{installation}:{issue_id}:{transition_id}");
+        event(REGRESSED, Some(key), &regressed)
     }
 }
 
-fn read<T: DeserializeOwned>(body: &[u8]) -> Result<T, SentryError> {
-    serde_json::from_slice(body).map_err(|_| SentryError::InvalidWebhook)
+fn read<T: DeserializeOwned>(body: &[u8]) -> Result<T, InvalidWebhook> {
+    serde_json::from_slice(body).map_err(|_| InvalidWebhook)
 }

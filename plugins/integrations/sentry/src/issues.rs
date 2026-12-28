@@ -1,16 +1,12 @@
-use std::collections::HashMap;
-use std::sync::{Mutex, PoisonError};
-
-use tanuki::prelude::*;
-use tanuki::turn::{Lookup, ResourceFact, ResourceRule, ToolRequirements};
 use tokio::sync::OnceCell;
 
 use crate::client::{Answer, SentryClient};
+use crate::connection::SentryBotSettings;
 use crate::details::event_detail;
 use crate::errors::SentryError;
 use crate::schema::{
-    EventDetail, EventListItem, EventRead, IssueAssign, IssueDetail, IssueEvents, IssueId, IssueListItem,
-    IssueRead, IssueSearch, IssueStatusUpdate, NoteCreate, NoteDetail, ProjectListItem, SentryBotSettings,
+    EventDetail, EventListItem, EventRead, IssueDetail, IssueEvents, IssueId, IssueListItem, IssueRead,
+    IssueSearch, IssueStatus, NoteDetail, ProjectListItem,
 };
 use crate::wire::{Actor, Issue, IssueUpdate, Project};
 
@@ -18,28 +14,11 @@ pub struct SentryIssues {
     client: SentryClient,
     settings: SentryBotSettings,
     projects: OnceCell<Vec<Project>>,
-    resolved: Mutex<HashMap<String, Issue>>,
 }
 
 impl SentryIssues {
     pub fn new(client: SentryClient, settings: SentryBotSettings) -> Self {
-        Self { client, settings, projects: OnceCell::new(), resolved: Mutex::default() }
-    }
-
-    pub fn in_allowed_project(self: Arc<Self>) -> ToolRequirements {
-        let allowed = self.settings.projects.iter().map(ToString::to_string).collect::<Vec<_>>();
-        let lookup: Lookup = Arc::new(move |reference| {
-            let issues = self.clone();
-            Box::pin(async move { issues.resolve(&reference).await })
-        });
-        let resource = ResourceRule {
-            argument: "issue".to_owned(),
-            lookup,
-            values: (!allowed.is_empty()).then_some(allowed),
-            different_from: None,
-        };
-
-        ToolRequirements { resource: Some(resource), ..ToolRequirements::default() }
+        Self { client, settings, projects: OnceCell::new() }
     }
 
     pub async fn list_projects(&self) -> Answer<Vec<ProjectListItem>> {
@@ -95,11 +74,9 @@ impl SentryIssues {
         Ok(event_detail(event, &read.project))
     }
 
-    pub async fn update_status(&self, update: &IssueStatusUpdate) -> Answer<IssueListItem> {
-        let mut issue = self.resolved(&update.issue)?;
-
-        issue.status = update.status.to_string();
-        issue.substatus = update.status.substatus().map(str::to_owned);
+    pub async fn update_status(&self, mut issue: Issue, status: IssueStatus) -> Answer<IssueListItem> {
+        issue.status = status.to_string();
+        issue.substatus = status.substatus().map(str::to_owned);
 
         let changes = IssueUpdate {
             status: Some(issue.status.clone()),
@@ -109,10 +86,7 @@ impl SentryIssues {
         self.change(issue, changes).await
     }
 
-    pub async fn assign(&self, assignment: &IssueAssign) -> Answer<IssueListItem> {
-        let mut issue = self.resolved(&assignment.issue)?;
-        let assignee = assignment.assignee.as_ref().map(ToString::to_string);
-
+    pub async fn assign(&self, mut issue: Issue, assignee: Option<String>) -> Answer<IssueListItem> {
         issue.assigned_to = assignee.clone().map(|name| Actor { name: Some(name), ..Actor::default() });
 
         let changes =
@@ -120,9 +94,8 @@ impl SentryIssues {
         self.change(issue, changes).await
     }
 
-    pub async fn add_note(&self, note: &NoteCreate) -> Answer<NoteDetail> {
-        let issue = self.resolved(&note.issue)?;
-        let created = self.client.create_note(&issue.id, &note.text).await?;
+    pub async fn add_note(&self, issue: Issue, text: &str) -> Answer<NoteDetail> {
+        let created = self.client.create_note(&issue.id, text).await?;
         Ok(NoteDetail { id: created.id, issue: issue.into() })
     }
 
@@ -131,22 +104,15 @@ impl SentryIssues {
         Ok(self.client.get_issue(&expected.id).await.unwrap_or(expected).into())
     }
 
-    async fn resolve(&self, reference: &str) -> Result<ResourceFact> {
+    pub async fn changeable(&self, reference: &str, tool: &str) -> Answer<Issue> {
         let reference: IssueId = reference.parse().map_err(|_| unavailable(reference))?;
         let issue = self.client.get_issue(&reference).await?;
-        let fact = ResourceFact {
-            identity: issue.id.clone(),
-            scope: issue.project.slug.clone(),
-            additional_scopes: Vec::new(),
-        };
 
-        self.resolved.lock().unwrap_or_else(PoisonError::into_inner).insert(issue.id.clone(), issue);
-        Ok(fact)
-    }
+        if !self.settings.allows(&issue.project.slug) {
+            return Err(SentryError::Denied { tool: tool.to_owned() });
+        }
 
-    fn resolved(&self, issue: &str) -> Answer<Issue> {
-        let resolved = self.resolved.lock().unwrap_or_else(PoisonError::into_inner);
-        resolved.get(issue).cloned().ok_or_else(|| unavailable(issue))
+        Ok(issue)
     }
 
     async fn find(&self, issue: &str) -> Answer<Issue> {

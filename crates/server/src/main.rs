@@ -19,8 +19,6 @@ use tanuki_memory as _;
 use tanuki_outcomes as _;
 use tanuki_remote::RemoteHarness;
 use tanuki_schedules as _;
-#[cfg(feature = "sentry")]
-use tanuki_sentry as _;
 use tanuki_skill_packages as _;
 #[cfg(feature = "slack")]
 use tanuki_slack as _;
