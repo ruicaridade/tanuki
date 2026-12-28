@@ -53,12 +53,14 @@ impl Office {
     pub async fn open() -> Self {
         let (database, posted) = (Database::create().await, Posted::default());
         let (outside, services) = serve(services::router(posted.clone())).await;
-        let hosted = Router::new().nest("/linear", tanuki_plugin::router(services::linear(&outside)));
+        let hosted = Router::new()
+            .nest("/google_drive", tanuki_plugin::router(services::google_drive(&outside)))
+            .nest("/linear", tanuki_plugin::router(services::linear(&outside)));
         let (host, plugins) = serve(hosted).await;
         let assemble = || {
             let settings = Settings {
                 admin_emails: vec![ADMIN.to_owned()],
-                plugins: vec!["linear".to_owned()],
+                plugins: vec!["google_drive".to_owned(), "linear".to_owned()],
                 bundled_plugins: Some(PathBuf::from(PLUGINS)),
                 plugin_host_url: Some(host.parse().unwrap()),
                 plugin_host_token: Some(HOST_TOKEN.to_owned().into()),
@@ -68,7 +70,6 @@ impl Office {
             Tanuki::new(settings)
                 .unwrap()
                 .plugin(services::github(&outside))
-                .plugin(services::google_drive(&outside))
                 .plugin(sentry::plugin())
                 .plugin(Schedules)
                 .plugin(Workflows::default())

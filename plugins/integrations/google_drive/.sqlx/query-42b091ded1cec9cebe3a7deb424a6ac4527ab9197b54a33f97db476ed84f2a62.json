@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT operation_id, events AS \"events: _\" FROM google_drive_reports WHERE connection_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "operation_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "google_drive_reports",
+            "name": "operation_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "events: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "google_drive_reports",
+            "name": "events"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "42b091ded1cec9cebe3a7deb424a6ac4527ab9197b54a33f97db476ed84f2a62"
+}

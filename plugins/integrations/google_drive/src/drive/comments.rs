@@ -1,7 +1,6 @@
-use tanuki::prelude::*;
-
 use crate::documents;
-use crate::drive::{Drive, is_unreadable};
+use crate::drive::Drive;
+use crate::errors::Result;
 use crate::google::comments::{Author, Comment, Reply};
 use crate::google::files::{DOCUMENT_TYPE, File, SPREADSHEET_TYPE};
 use crate::schema::{
@@ -30,7 +29,7 @@ impl Drive {
                     embedded = extract.comments;
                     notices = extract.notices;
                 }
-                Err(error) if is_unreadable(&error) => {
+                Err(error) if error.is_unreadable() => {
                     notices.push(format!("{EMBEDDED_UNREADABLE}: {error}"));
                 }
                 Err(error) => return Err(error),

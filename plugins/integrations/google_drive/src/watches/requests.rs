@@ -1,47 +1,41 @@
-use tanuki::clock::utc_now;
-use tanuki::prelude::*;
-use tanuki::queries::connection as connections;
+use sqlx::PgPool;
+use tanuki_plugin::Core;
+use tanuki_plugin::protocol::{PluginEvent, PluginOccurrence};
+use uuid::Uuid;
 
-use crate::events::{GoogleDriveSyncRequested, POLLED};
-use crate::{NAME, queries};
+use crate::errors::Result;
+use crate::events::{GoogleDriveSyncRequested, POLLED, SYNC_REQUESTED, keyed};
+use crate::queries;
+use crate::watches::connections;
 
-pub type SyncRequests = Dep<SyncRequester>;
-
-#[derive(Service)]
-pub struct SyncRequester {
-    db: Db,
-    events: EventSink,
+pub struct SyncRequester<'a> {
+    pub db: &'a PgPool,
+    pub core: &'a Core,
+    pub cause: &'a PluginOccurrence,
 }
 
-impl SyncRequester {
-    pub async fn renew(&self) -> Result {
-        for connection_id in queries::list_pushed_connection_ids(&self.db).await? {
-            self.request(connection_id).await?;
-        }
-
-        Ok(())
+impl SyncRequester<'_> {
+    pub async fn renew(&self) -> Result<Vec<PluginEvent>> {
+        let connections = connections::list_pushed_connection_ids(self.core).await?;
+        self.request(connections)
     }
 
-    pub async fn poll(&self) -> Result {
-        for connection_id in queries::list_polled_connection_ids(&self.db, &POLLED, utc_now()).await? {
-            self.request(connection_id).await?;
-        }
-
-        Ok(())
+    pub async fn poll(&self) -> Result<Vec<PluginEvent>> {
+        let mut polled = connections::list_polled_connection_ids(self.core, &POLLED).await?;
+        polled.extend(queries::list_snapshot_connection_ids(self.db).await?);
+        self.request(polled)
     }
 
-    pub async fn request_for(&self, bot_id: Uuid) -> Result {
-        match connections::find_bot_connection(&self.db, bot_id, NAME).await? {
-            Some(assigned) => self.request(assigned.connection_id).await,
-            None => Ok(()),
-        }
+    pub async fn request_for(&self, bot_id: Uuid) -> Result<Vec<PluginEvent>> {
+        let connection = self.core.bot_connection(bot_id).await?;
+        self.request(connection.map(|held| held.id))
     }
 
-    pub async fn request(&self, connection_id: Uuid) -> Result {
-        let cause = self.events.cause().map(|event| event.id()).unwrap_or_default();
-        let request = GoogleDriveSyncRequested { connection_id };
-
-        self.events.emit(request.draft().keyed(format!("google_drive.sync:{cause}:{connection_id}"))).await?;
-        Ok(())
+    pub fn request(&self, connections: impl IntoIterator<Item = Uuid>) -> Result<Vec<PluginEvent>> {
+        let requests = connections.into_iter().map(|connection_id| {
+            let key = format!("google_drive.sync:{}:{connection_id}", self.cause.id);
+            Ok(keyed(SYNC_REQUESTED, key, &GoogleDriveSyncRequested { connection_id })?)
+        });
+        requests.collect()
     }
 }

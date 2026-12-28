@@ -1,3 +1,4 @@
+mod clock;
 mod documents;
 mod drive;
 mod errors;
@@ -11,408 +12,259 @@ mod schema;
 mod tools;
 mod watches;
 
-use std::sync::LazyLock;
+use std::sync::{LazyLock, OnceLock};
 
-use axum::extract::Request;
-use axum::response::IntoResponse;
-use chrono::TimeDelta;
-use include_dir::{Dir, include_dir};
 use regex::Regex;
-use serde_json::json;
-use tanuki::http::{RequestError, Router, StatusCode, header, read_body};
-use tanuki::prelude::*;
-use tanuki::prompts::Prompts;
-use tanuki::schema::access::TurnInitiator;
-use tanuki::schema::connection::BotConnectionVersion;
-use tanuki::schema::subscription::SubscriptionCreate;
-use tanuki::schema::turn::TurnInput;
-use tanuki::schema::workflow::WorkflowDelivery;
-use tanuki::schema::{Invalid, parse};
-use tanuki::services::{Deliveries, DeliveryCheck};
-use tanuki::tool::ToolSpec;
-
-use crate::drive::Drive;
-use crate::events::{
-    ChangeKind, DriveChange, GoogleDocCreated, GoogleDocRequested, GoogleDriveFileUploaded,
-    GoogleDriveNotificationReceived, GoogleDriveSyncRequested,
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tanuki_plugin::protocol::{
+    ComposeRequest, ComposedTurn, ConnectionCheck, DeliveryAnswer, DeliveryRequest, EventQuestion, HookCall,
+    PluginContext, PluginConversation, PluginEvent, PluginOccurrence, SubscriptionCheck, TurnOffer,
+    WebAnswer, WebRequest,
 };
+use tanuki_plugin::{
+    Core, Plugin, Refusal, Result, Tool, ToolAnswer, ToolCall, async_trait, database, parse, render,
+};
+use uuid::Uuid;
+
+use crate::drive::{Created, Drive};
+use crate::errors::Error;
+use crate::events::{Change, GoogleDocCreated, GoogleDocRequested, GoogleDriveSyncRequested, read};
 use crate::google::GoogleClients;
 use crate::google::files::Listing;
-use crate::push::{Push, PushVerifier};
-use crate::schema::{GoogleDocCreate, GoogleDriveBotSettings, GoogleDriveCredential, GoogleDriveSettings};
-use crate::tools::{ReadTool, WatchTool, WriteTool};
-use crate::watches::{SyncRequests, WatchService};
+use crate::push::PushVerifier;
+use crate::schema::{Connection, GoogleDocCreate, SubscriptionDraft};
+use crate::tools::{CREATE_DOCUMENT, LIST_WATCHES, READING};
+use crate::watches::{SyncRequester, WatchService, author, compose, connections};
 
 pub use crate::google::Endpoints;
 
 const NAME: &str = "google_drive";
-const RENEWAL: &str = "google_drive.watches";
-const POLL: &str = "google_drive.poll";
-const CREATE_DOCUMENT: &str = "create_google_doc";
-const BODY_LIMIT: usize = 1024 * 1024;
-const TOKEN_SLACK: TimeDelta = TimeDelta::minutes(2);
+const INSTRUCTIONS: &str = include_str!("../prompts/google_drive.md.j2");
+const CONNECTION_CHANGED: &str = "The bot connection changed before delivery.";
 
-static MIGRATIONS: Migrator = sqlx::migrate!();
-static SKILLS: Dir = include_dir!("$CARGO_MANIFEST_DIR/skills");
-static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
-static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATES));
 static FOLDER_LINK: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^https://drive\.google\.com/drive/(?:u/[0-9]+/)?folders/([A-Za-z0-9_-]+)/?(?:[?#].*)?$")
         .expect("the pattern is valid")
 });
 
-#[plugin(
-    "google_drive",
-    roles(DashboardRoutes, EventSource, Integration, IntegrationAction, Observer, TurnSource)
-)]
-#[derive(Default)]
 pub struct GoogleDrive {
-    endpoints: Endpoints,
+    clients: GoogleClients,
+    verifier: PushVerifier,
+    database: OnceLock<PgPool>,
 }
 
 impl GoogleDrive {
     pub fn new(endpoints: Endpoints) -> Self {
-        Self { endpoints }
+        let http = endpoints.http();
+        let verifier = PushVerifier::new(http.clone(), &endpoints);
+        Self { clients: GoogleClients::new(http, &endpoints), verifier, database: OnceLock::new() }
+    }
+
+    fn database(&self) -> Result<&PgPool> {
+        if let Some(pool) = self.database.get() {
+            return Ok(pool);
+        }
+
+        let pool = database()?;
+        Ok(self.database.get_or_init(|| pool))
+    }
+
+    fn watches<'a>(&'a self, core: &'a Core) -> Result<WatchService<'a>> {
+        Ok(WatchService { db: self.database()?, core, clients: &self.clients })
+    }
+
+    async fn request_syncs(&self, call: &HookCall, core: &Core) -> Result<Vec<PluginEvent>> {
+        let sync = SyncRequester { db: self.database()?, core, cause: &call.event };
+
+        let requested = match call.hook.as_str() {
+            "restore_watches" => {
+                let mut requested = sync.renew().await?;
+                requested.extend(sync.poll().await?);
+                requested
+            }
+            "renew_watches" => sync.renew().await?,
+            "poll_files" => sync.poll().await?,
+            "assign_watches" => {
+                let connection_id = require_id(&call.event, "connection_id")?;
+                let previous = find_id(&call.event, "previous_connection_id");
+                let previous = previous.filter(|previous| *previous != connection_id);
+                sync.request([Some(connection_id), previous].into_iter().flatten())?
+            }
+            "refresh_connection" | "unassign_watches" => {
+                sync.request([require_id(&call.event, "connection_id")?])?
+            }
+            "add_watch" | "remove_watch" => sync.request_for(require_id(&call.event, "bot_id")?).await?,
+            hook => return Err(Refusal::refused(format!("no hook is named {hook:?}"))),
+        };
+
+        Ok(requested)
+    }
+
+    async fn deliver_requested(&self, event: &PluginOccurrence, core: &Core) -> Result<PluginEvent> {
+        let GoogleDocRequested { binding, draft, source_id } = read(event)?;
+        let check = json!({ "binding": binding, "tool": CREATE_DOCUMENT, "arguments": draft });
+        let allowed: Value = core.ask("deliveries/require", &check).await.map_err(unsent)?;
+        let assignment = connections::find_assignment(core, binding.bot_id).await.map_err(unsent)?;
+        let assignment = assignment.ok_or_else(|| Refusal::refused(CONNECTION_CHANGED))?;
+        let connection = &assignment.connection;
+        let is_unchanged = connection.id == binding.connection_id
+            && connection.updated_at()? == binding.connection_updated_at
+            && assignment.assigned_at()? == binding.updated_at;
+
+        if !is_unchanged {
+            return Err(Refusal::refused(CONNECTION_CHANGED));
+        }
+
+        let draft: GoogleDocCreate = parse(allowed)?;
+        let Created { file, folder } = Drive::open(&self.clients, assignment).create_document(draft).await?;
+        let created = GoogleDocCreated {
+            bot_id: binding.bot_id,
+            connection_id: binding.connection_id,
+            source_id,
+            document: (&file).into(),
+            folder,
+            created_by: None,
+        };
+
+        created.event()
+    }
+}
+
+impl Default for GoogleDrive {
+    fn default() -> Self {
+        Self::new(Endpoints::default())
     }
 }
 
 #[async_trait]
 impl Plugin for GoogleDrive {
-    fn permissions(&self) -> Vec<ToolPermission> {
-        [ReadTool::permissions(), WriteTool::permissions(), WatchTool::permissions()].concat()
+    async fn start(&self) -> Result {
+        self.database().map(drop)
     }
 
-    fn skills(&self) -> Vec<SkillDirectory> {
-        vec![SkillDirectory::embedded(&SKILLS).connected()]
+    fn tools(&self) -> Vec<Tool> {
+        tools::tools()
     }
 
-    fn migrations(&self) -> Option<&'static Migrator> {
-        Some(&MIGRATIONS)
-    }
-
-    fn simulation_tools(&self) -> Vec<&'static [ToolSpec]> {
-        vec![ReadTool::declared()]
-    }
-
-    fn schedules(&self) -> Vec<Schedule> {
-        vec![Schedule::new(RENEWAL, "0 0 * * * *"), Schedule::new(POLL, "0 * * * * *")]
-    }
-
-    fn routes(&self) -> Router {
-        routes::router()
-    }
-
-    async fn start(&self, starting: &mut Starting) -> Result {
-        let http = self.endpoints.http()?;
-        let turn_timeout = TimeDelta::seconds(starting.context.settings.turn_timeout.cast_signed());
-
-        starting.supply(Arc::new(PushVerifier::new(http.clone(), &self.endpoints)));
-        starting.supply(Arc::new(GoogleClients::new(http, &self.endpoints, turn_timeout + TOKEN_SLACK)));
-        Ok(())
-    }
-}
-
-#[async_trait]
-impl Integration for GoogleDrive {
-    type Credential = GoogleDriveCredential;
-    type Settings = GoogleDriveSettings;
-    type BotSettings = GoogleDriveBotSettings;
-
-    const CHECKABLE: bool = true;
-
-    fn description(&self) -> String {
-        "Google Drive through a service account: search and read Docs, Sheets, Slides, Office files and \
-        PDFs with their comments and suggestions, move files to and from the bot's workspace, and \
-        optionally upload, replace, create Docs and comment"
-            .to_owned()
-    }
-
-    async fn check_connection(
-        &self,
-        credential: GoogleDriveCredential,
-        settings: GoogleDriveSettings,
-    ) -> Result {
-        let clients = GoogleClients::new(self.endpoints.http()?, &self.endpoints, TOKEN_SLACK);
-        let google = clients.open(Uuid::new_v4(), credential, &settings);
-        let listing = Listing { query: "trashed = false", page_size: 1, ..Listing::default() };
-
-        google.list_files(&listing).await?;
-        Ok(())
-    }
-
-    async fn integrate(
-        &self,
-        scope: &Scope,
-        _context: &ToolContext,
-        connection: ActiveConnection<Self>,
-    ) -> Result<PluginTurn> {
-        let instructions = PROMPTS.render(
-            "google_drive.md.j2",
+    async fn turn(&self, context: PluginContext) -> Result<TurnOffer> {
+        let assignment = tools::assigned(&context)?;
+        let settings = &assignment.connection.settings;
+        let instructions = render(
+            INSTRUCTIONS,
             json!({
-                "subject": connection.settings.subject,
-                "client_email": connection.credential.client_email,
-                "drives": connection.bot_settings.drives,
-                "all_drives": connection.bot_settings.all_drives,
-                "read_only": connection.settings.read_only,
-                "notifications": connection.settings.notifications.is_some(),
+                "subject": settings.subject.as_deref(),
+                "client_email": &*assignment.connection.credential.client_email,
+                "drives": assignment.bot_settings.drives.iter().map(|drive| &**drive).collect::<Vec<_>>(),
+                "all_drives": assignment.bot_settings.all_drives,
+                "read_only": settings.read_only,
+                "notifications": settings.notifications.is_some(),
             }),
         )?;
-        let (connection_id, read_only) = (connection.id, connection.settings.read_only);
-        let drive = Drive::open(&*scope.get::<GoogleClients>().await?, connection);
 
-        let mut turn = PluginTurn::default()
-            .instructions(instructions)
-            .require(CREATE_DOCUMENT, drive.requirements("folder"))
-            .require("upload_google_drive_file", drive.requirements("folder"))
-            .require("update_google_drive_file", drive.requirements("file"))
-            .require("add_google_drive_comment", drive.requirements("file"))
-            .tool(Arc::new(ReadTool::new(drive.clone())))
-            .tool(Arc::new(WatchTool::new(scope.get().await?)));
+        Ok(TurnOffer {
+            instructions: Some(instructions),
+            tools: settings.read_only.then(|| READING.map(str::to_owned).into()),
+            servers: Vec::new(),
+        })
+    }
 
-        if !read_only {
-            turn = turn.tool(Arc::new(WriteTool::new(drive, connection_id)));
+    async fn call(&self, call: ToolCall) -> Result<ToolAnswer> {
+        if call.name != LIST_WATCHES {
+            return tools::call(&self.clients, &call).await;
         }
 
-        Ok(turn)
-    }
-}
-
-impl ActionInfo for GoogleDrive {
-    fn action_label(&self) -> Option<&'static str> {
-        Some("Create Google Doc")
+        let core = Core::of(&call.context)?;
+        ToolAnswer::new(&self.watches(&core)?.status(&call.context.bot).await?)
     }
 
-    fn title_label(&self) -> Option<&'static str> {
-        Some("Document title")
+    async fn check(&self, connection: ConnectionCheck) -> Result {
+        let google = self.clients.open(Connection::to_check(connection)?);
+        let listing = Listing { query: "trashed = false", page_size: 1, ..Listing::default() };
+
+        google.list_files(&listing).await.map_err(Error::from)?;
+        Ok(())
     }
 
-    fn target_hint(&self) -> &'static str {
-        "Paste a Google Drive folder link or ID. Each run creates a new document."
-    }
+    async fn deliver(&self, delivery: DeliveryRequest) -> Result<DeliveryAnswer> {
+        let assignment = tools::assigned(&delivery.context)?;
 
-    fn receipt(&self) -> Option<&'static Kind> {
-        Some(GoogleDocCreated::kind())
-    }
-}
-
-#[async_trait]
-impl IntegrationAction for GoogleDrive {
-    fn delivery_permission(&self) -> ToolPermission {
-        let mut permissions = WriteTool::permissions().into_iter();
-        permissions
-            .find(|permission| *permission.name == *CREATE_DOCUMENT)
-            .expect("the write tools create documents")
-    }
-
-    async fn prepare(
-        &self,
-        _scope: &Scope,
-        binding: BotConnectionVersion,
-        settings: GoogleDriveSettings,
-        bot_settings: GoogleDriveBotSettings,
-        delivery: WorkflowDelivery,
-    ) -> Result<Option<Occurrence>> {
-        if settings.read_only || !bot_settings.allows_any() {
-            return Ok(None);
+        if assignment.connection.settings.read_only || !assignment.bot_settings.allows_any() {
+            return Ok(DeliveryAnswer::default());
         }
 
-        let WorkflowDelivery { target, text, title, source_id } = delivery;
+        let DeliveryRequest { target, text, title, .. } = delivery;
         let folder = FOLDER_LINK.captures(&target).map_or(target.as_str(), |link| link.extract::<1>().1[0]);
-        let draft = GoogleDocCreate {
-            name: title.try_into().map_err(|reason: String| Invalid::new("name", reason))?,
-            folder: folder.parse().map_err(|reason: String| Invalid::new("folder", reason))?,
-            markdown: text.try_into().map_err(|reason: String| Invalid::new("markdown", reason))?,
-        };
-
-        Ok(Some(GoogleDocRequested { binding, draft, source_id }.into_occurrence()))
+        let arguments = GoogleDocCreate::prepare(title, folder.to_owned(), text)?;
+        Ok(DeliveryAnswer { arguments: Some(arguments) })
     }
-}
 
-impl DashboardRoutes for GoogleDrive {
-    fn dashboard_routes(&self) -> Router {
-        Router::new().nest("/google_drive", routes::router())
-    }
-}
+    async fn hook(&self, call: HookCall) -> Result<Vec<PluginEvent>> {
+        let core = Core::from(call.core.clone());
 
-#[async_trait]
-impl EventSource for GoogleDrive {
-    async fn receive(&self, scope: &Scope, request: Request) -> Result<Ingress> {
-        let (parts, body) = request.into_parts();
-        let authorization = parts.headers.get(header::AUTHORIZATION).and_then(|value| value.to_str().ok());
-        let sender = scope.get::<PushVerifier>().await?.verify(authorization).await?;
-        let push = Push::read(&read_body(body, BODY_LIMIT).await?)?;
-
-        let pushed = queries::list_pushed_connections(scope.db(), &push.subscription).await?;
-        let [connection] = pushed.as_slice() else {
-            return Err(RequestError::Unauthenticated.into());
-        };
-        let settings: GoogleDriveSettings = parse(connection.settings.0.clone().into())?;
-
-        if !settings.notifications.is_some_and(|notifications| sender.serves(&notifications)) {
-            return Err(RequestError::Unauthenticated.into());
-        }
-
-        Ok(Ingress { response: StatusCode::NO_CONTENT.into_response(), events: push.events(connection.id)? })
-    }
-}
-
-#[async_trait]
-impl TurnSource for GoogleDrive {
-    async fn compose_turn(&self, scope: &Scope, event: &Occurrence, bot: &Bot) -> Result<Option<TurnInput>> {
-        match event.on::<dyn DriveChange>() {
-            Some(change) => scope.get::<WatchService>().await?.compose(&change, bot).await,
-            None => Ok(None),
+        match call.hook.as_str() {
+            "create_document" => Ok(vec![self.deliver_requested(&call.event, &core).await?]),
+            "sync_watches" => {
+                let GoogleDriveSyncRequested { connection_id } = read(&call.event)?;
+                Ok(self.watches(&core)?.synchronize(connection_id, call.operation_id).await?)
+            }
+            "dispatch_change" => Ok(self.watches(&core)?.dispatch(&call.event).await?.into_iter().collect()),
+            _ => self.request_syncs(&call, &core).await,
         }
     }
 
-    async fn initiator(&self, _scope: &Scope, _event: &Occurrence) -> Result<Option<TurnInitiator>> {
-        Ok(None)
-    }
-}
-
-#[async_trait]
-impl Observer for GoogleDrive {
-    fn supports_external_delivery(&self) -> bool {
-        true
+    async fn receive(&self, request: WebRequest) -> Result<WebAnswer> {
+        routes::answer(routes::receive(&self.verifier, request).await)
     }
 
-    async fn related_event(
-        &self,
-        scope: &Scope,
-        event: &Occurrence,
-        bot: &Bot,
-    ) -> Result<Option<Occurrence>> {
-        let Some(reported) = event.on::<dyn DriveChange>() else {
+    async fn request(&self, request: WebRequest) -> Result<WebAnswer> {
+        routes::answer(routes::list_folders(&self.clients, request).await)
+    }
+
+    async fn compose(&self, request: ComposeRequest) -> Result<Option<ComposedTurn>> {
+        Ok(compose(&Core::from(request.core), &self.clients, &request.event, &request.bot).await?)
+    }
+
+    async fn related(&self, question: EventQuestion) -> Result<Option<Uuid>> {
+        let (Some(bot), Some(change)) = (question.bot, Change::read(&question.event)?) else {
             return Ok(None);
         };
-        let change = reported.change();
-        let events = scope.events();
-        let keys = [
-            GoogleDriveFileUploaded::key(change.connection_id, &change.file_id),
-            GoogleDocCreated::key(change.connection_id, &change.file_id),
-        ];
+        let core = Core::from(question.core);
 
-        for key in keys {
-            let Some(written) = events.log().find(scope.db(), &key).await? else {
-                continue;
-            };
-            let uploaded = written.on::<GoogleDriveFileUploaded>().and_then(|file| file.source_id);
-            let created = written.on::<GoogleDocCreated>().and_then(|document| document.source_id);
+        for key in change.origin_keys() {
+            let written = core.find_event(&key).await?.filter(|written| author(written) == Some(bot.id));
 
-            if written.acting_bot() == Some(bot.id)
-                && let Some(source_id) = uploaded.or(created)
-            {
-                return events.get(source_id).await;
+            if let Some(source_id) = written.and_then(|written| find_id(&written, "source_id")) {
+                return Ok(Some(source_id));
             }
         }
 
         Ok(None)
     }
 
-    async fn refuses(&self, scope: &Scope, bot: &Bot, draft: &SubscriptionCreate) -> Result<Option<String>> {
-        let refusal = scope.get::<WatchService>().await?.refuses(bot, draft).await?;
+    async fn conversation(&self, question: EventQuestion) -> Result<Option<PluginConversation>> {
+        Ok(Change::read(&question.event)?.map(|change| change.conversation()))
+    }
+
+    async fn refuses(&self, check: SubscriptionCheck) -> Result<Option<String>> {
+        let core = Core::from(check.core);
+        let draft: SubscriptionDraft = parse(Value::Object(check.subscription))?;
+        let refusal = watches::refuses(&core, &self.clients, &check.bot, &draft).await?;
+
         Ok(refusal.map(str::to_owned))
     }
 }
 
-#[hooks]
-impl GoogleDrive {
-    #[hook(external_write)]
-    async fn create_document(
-        &self,
-        request: On<GoogleDocRequested>,
-        drive: Dep<Drive>,
-        deliveries: Dep<dyn Deliveries>,
-        events: EventSink,
-    ) -> Result {
-        let GoogleDocRequested { binding, draft, source_id } = (**request.body()).clone();
-        let folder = draft.folder.to_string();
-        let check = DeliveryCheck {
-            bot_id: binding.bot_id,
-            plugin: NAME.to_owned(),
-            binding: Some(binding.clone()),
-            permission: self.delivery_permission(),
-            arguments: serde_json::from_value(serde_json::to_value(draft)?)?,
-            requirements: drive.clone().into_inner().requirements("folder"),
-        };
+fn find_id(event: &PluginOccurrence, field: &str) -> Option<Uuid> {
+    event.data.get(field)?.as_str()?.parse().ok()
+}
 
-        let draft: GoogleDocCreate = parse(deliveries.require(check).await?.into())?;
-        let document = drive.create_document(draft).await?;
-        let created = GoogleDocCreated {
-            bot_id: binding.bot_id,
-            connection_id: binding.connection_id,
-            source_id,
-            document: (&document).into(),
-            folder,
-            created_by: None,
-        };
-        let key = GoogleDocCreated::key(binding.connection_id, &document.id);
+fn require_id(event: &PluginOccurrence, field: &str) -> Result<Uuid> {
+    find_id(event, field).ok_or_else(|| Refusal::permanent(format!("{} has no {field}", event.event_type)))
+}
 
-        events.emit(created.draft().keyed(key)).await?;
-        Ok(())
-    }
-
-    #[hook]
-    async fn restore_watches(&self, _started: On<TanukiStarted>, sync: SyncRequests) -> Result {
-        sync.renew().await?;
-        sync.poll().await
-    }
-
-    #[hook(when = |schedule| schedule.name == RENEWAL)]
-    async fn renew_watches(&self, _schedule: On<ScheduleFired>, sync: SyncRequests) -> Result {
-        sync.renew().await
-    }
-
-    #[hook(when = |schedule| schedule.name == POLL)]
-    async fn poll_files(&self, _schedule: On<ScheduleFired>, sync: SyncRequests) -> Result {
-        sync.poll().await
-    }
-
-    #[hook(when = |connection| connection.plugin == NAME)]
-    async fn refresh_connection(&self, connection: On<ConnectionUpdated>, sync: SyncRequests) -> Result {
-        sync.request(connection.connection_id).await
-    }
-
-    #[hook(when = |assigned| assigned.plugin == NAME)]
-    async fn assign_watches(&self, assigned: On<BotConnectionAssigned>, sync: SyncRequests) -> Result {
-        sync.request(assigned.connection_id).await?;
-
-        match assigned.previous_connection_id.filter(|previous| *previous != assigned.connection_id) {
-            Some(previous) => sync.request(previous).await,
-            None => Ok(()),
-        }
-    }
-
-    #[hook(when = |unassigned| unassigned.plugin == NAME)]
-    async fn unassign_watches(&self, unassigned: On<BotConnectionUnassigned>, sync: SyncRequests) -> Result {
-        sync.request(unassigned.connection_id).await
-    }
-
-    #[hook(when = |subscription| ChangeKind::of_event(&subscription.event_type).is_some())]
-    async fn add_watch(&self, subscription: On<BotSubscriptionCreated>, sync: SyncRequests) -> Result {
-        sync.request_for(subscription.bot_id).await
-    }
-
-    #[hook(when = |subscription| ChangeKind::of_event(&subscription.event_type).is_some())]
-    async fn remove_watch(&self, subscription: On<BotSubscriptionDeleted>, sync: SyncRequests) -> Result {
-        sync.request_for(subscription.bot_id).await
-    }
-
-    #[hook(partition = |request| format!("drive:{}", request.connection_id))]
-    async fn sync_watches(
-        &self,
-        request: On<GoogleDriveSyncRequested>,
-        watches: Dep<WatchService>,
-    ) -> Result {
-        watches.synchronize(request.connection_id).await
-    }
-
-    #[hook(partition = |change| format!("drive:{}:{}", change.connection_id, change.file_id))]
-    async fn dispatch_change(
-        &self,
-        change: On<GoogleDriveNotificationReceived>,
-        watches: Dep<WatchService>,
-    ) -> Result {
-        watches.dispatch(&change).await
-    }
+fn unsent(error: impl Into<Refusal>) -> Refusal {
+    let mut refusal = error.into();
+    refusal.0.unwritten = true;
+    refusal
 }

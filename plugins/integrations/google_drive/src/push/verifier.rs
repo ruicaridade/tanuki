@@ -1,23 +1,19 @@
-use std::time::Duration;
-
-use jsonwebtoken::dangerous::insecure_decode;
+use jsonwebtoken::jwk::KeyAlgorithm;
+use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
 use reqwest::Client;
 use serde::Deserialize;
-use tanuki::http::RequestError;
-use tanuki::prelude::*;
-use tanuki::tokens::{Algorithm, SigningKeys, TokenError, TokenRules};
 
-use crate::errors::WatchError;
+use crate::clock::utc_now;
+use crate::errors::RequestError;
 use crate::google::Endpoints;
+use crate::push::keys::SigningKeys;
 use crate::schema::GoogleDriveNotifications;
 
-const KEY_LIFETIME: Duration = Duration::from_mins(30);
-const REFRESH_INTERVAL: Duration = Duration::from_mins(1);
-const RETRY_INTERVAL: Duration = Duration::from_secs(10);
+const ISSUERS: [&str; 2] = ["https://accounts.google.com", "accounts.google.com"];
+const REQUIRED: [&str; 4] = ["exp", "aud", "iss", "sub"];
 
 pub struct PushVerifier {
     keys: SigningKeys,
-    url: String,
 }
 
 #[derive(Deserialize)]
@@ -25,6 +21,7 @@ pub struct Sender {
     aud: String,
     email: String,
     email_verified: bool,
+    iat: f64,
 }
 
 impl Sender {
@@ -37,34 +34,39 @@ impl Sender {
 
 impl PushVerifier {
     pub fn new(http: Client, endpoints: &Endpoints) -> Self {
-        let keys = SigningKeys::new(http, KEY_LIFETIME, REFRESH_INTERVAL, RETRY_INTERVAL);
-        Self { keys, url: endpoints.certificates.clone() }
+        Self { keys: SigningKeys::new(http, endpoints.certificates.clone()) }
     }
 
-    pub async fn verify(&self, authorization: Option<&str>) -> Result<Sender> {
+    pub async fn verify(&self, authorization: Option<&str>) -> Result<Sender, RequestError> {
         let token = authorization
             .and_then(|header| header.split_once(' '))
             .filter(|(scheme, _)| scheme.eq_ignore_ascii_case("bearer"))
             .map(|(_, token)| token)
             .ok_or(RequestError::Unauthenticated)?;
-        let claimed = insecure_decode::<Sender>(token).map_err(|_| RequestError::Unauthenticated)?.claims;
-        let rules = TokenRules {
-            issuers: &["https://accounts.google.com", "accounts.google.com"],
-            audience: &claimed.aud,
-            algorithms: &[Algorithm::RS256],
-            required: &["exp", "iat", "aud", "iss", "sub"],
-            leeway: Duration::ZERO,
-        };
+        let header = decode_header(token).map_err(|_| RequestError::Unauthenticated)?;
+        let key_id = header.kid.filter(|_| header.alg == Algorithm::RS256);
+        let key = self.keys.find(&key_id.ok_or(RequestError::Unauthenticated)?).await?;
 
-        self.keys.verify(&self.url, token, &rules).await.map_err(refuse)?;
-        Ok(claimed)
-    }
-}
+        if key.common.key_algorithm.is_some_and(|declared| declared != KeyAlgorithm::RS256) {
+            return Err(RequestError::Unauthenticated);
+        }
 
-fn refuse(error: TokenError) -> Error {
-    match error {
-        TokenError::ProviderUnavailable(_) => WatchError::KeysUnavailable.into(),
-        _ => RequestError::Unauthenticated.into(),
+        let mut validation = Validation::new(Algorithm::RS256);
+        validation.set_issuer(&ISSUERS);
+        validation.set_required_spec_claims(&REQUIRED);
+        validation.validate_aud = false;
+        validation.validate_nbf = true;
+        validation.leeway = 0;
+
+        let key = DecodingKey::from_jwk(&key).map_err(|_| RequestError::Unauthenticated)?;
+        let sender = decode::<Sender>(token, &key, &validation);
+        let sender = sender.map_err(|_| RequestError::Unauthenticated)?.claims;
+
+        if sender.iat > utc_now().timestamp() as f64 {
+            return Err(RequestError::Unauthenticated);
+        }
+
+        Ok(sender)
     }
 }
 
@@ -76,8 +78,7 @@ mod tests {
     use jsonwebtoken::{EncodingKey, Header, encode};
     use rcgen::{KeyPair, PKCS_RSA_SHA256};
     use serde_json::json;
-    use tanuki::clock::utc_now;
-    use tanuki::schema::parse;
+    use tanuki_plugin::parse;
     use tokio::net::TcpListener;
 
     use super::*;
@@ -123,7 +124,7 @@ mod tests {
         tokio::spawn(async move { serve(listener, router).await.unwrap() });
 
         let endpoints = Endpoints { certificates, ..Endpoints::default() };
-        let verifier = PushVerifier::new(endpoints.http().unwrap(), &endpoints);
+        let verifier = PushVerifier::new(endpoints.http(), &endpoints);
         let verify = async |token: String| verifier.verify(Some(&token)).await.ok();
 
         assert!(verify(sign(&key(), "accounts.google.com")).await.is_none());
@@ -133,5 +134,16 @@ mod tests {
         assert!(sender.serves(&notifications(AUDIENCE, SENDER)));
         assert!(!sender.serves(&notifications("https://other.example.org/events/google_drive", SENDER)));
         assert!(!sender.serves(&notifications(AUDIENCE, "other@example.org")));
+    }
+
+    #[tokio::test]
+    async fn a_push_without_a_readable_token_is_refused() {
+        let endpoints = Endpoints::default();
+        let verifier = PushVerifier::new(endpoints.http(), &endpoints);
+
+        for authorization in ["", "Basic abc", "Bearer abc"] {
+            let refused = verifier.verify(Some(authorization)).await;
+            assert!(matches!(refused, Err(RequestError::Unauthenticated)), "{authorization}");
+        }
     }
 }

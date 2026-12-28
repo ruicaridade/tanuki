@@ -6,14 +6,13 @@ use chrono::{DateTime, TimeDelta, Utc};
 use reqwest::{Method, RequestBuilder};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tanuki::clock::utc_now;
-use tanuki::prelude::*;
-use tanuki::schema::text::text;
 use tokio::time::sleep;
 
+use crate::clock::utc_now;
 use crate::errors::GoogleError;
 use crate::events::CHANGES;
 use crate::google::Google;
+use crate::schema::text::text;
 
 const FILE_PREFIX: &str = "//drive.googleapis.com/files/";
 const LIFETIME: &str = "604800s";

@@ -6941,7 +6941,6 @@ dependencies = [
  "csv",
  "garde",
  "hex",
- "include_dir",
  "indexmap 2.15.0",
  "jsonwebtoken 12.0.0",
  "pdf_oxide",
@@ -6956,10 +6955,10 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "sqlx",
- "tanuki",
- "tanuki-testing",
+ "tanuki-plugin",
  "thiserror",
  "tokio",
+ "uuid",
  "zip",
 ]
 
@@ -7267,7 +7266,6 @@ dependencies = [
  "tanuki-computers",
  "tanuki-core",
  "tanuki-dashboard",
- "tanuki-google-drive",
  "tanuki-maintenance",
  "tanuki-memory",
  "tanuki-openai-compatible",

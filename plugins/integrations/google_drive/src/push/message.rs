@@ -6,10 +6,14 @@ use chrono::{DateTime, Utc};
 use regex::Regex;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use tanuki::prelude::*;
+use tanuki_plugin::protocol::PluginEvent;
+use uuid::Uuid;
 
-use crate::errors::NotificationError;
-use crate::events::{ChangeKind, GoogleDriveNotificationReceived, GoogleDriveSyncRequested};
+use crate::errors::RequestError;
+use crate::events::{
+    ChangeKind, GoogleDriveNotificationReceived, GoogleDriveSyncRequested, NOTIFICATION_RECEIVED,
+    SYNC_REQUESTED, keyed,
+};
 use crate::schema::GoogleId;
 
 const LIFECYCLE: &str = "google.workspace.events.subscription.";
@@ -69,49 +73,49 @@ struct Resource {
 }
 
 impl Push {
-    pub fn read(body: &[u8]) -> Result<Self, NotificationError> {
-        let push: Self = serde_json::from_slice(body).map_err(|_| NotificationError)?;
+    pub fn read(body: &[u8]) -> Result<Self, RequestError> {
+        let push: Self = serde_json::from_slice(body).map_err(|_| RequestError::Notification)?;
         let Attributes { id, source, .. } = &push.message.attributes;
 
         if id.is_empty() || !SOURCE.is_match(source) {
-            return Err(NotificationError);
+            return Err(RequestError::Notification);
         }
 
         Ok(push)
     }
 
-    pub fn events(self, connection_id: Uuid) -> Result<Vec<Occurrence>, NotificationError> {
+    pub fn events(self, connection_id: Uuid) -> Result<Vec<PluginEvent>, RequestError> {
         let Attributes { id, change, occurred_at, .. } = self.message.attributes;
         let identity = format!("{connection_id}:{id}:{change}");
 
         if change.starts_with(LIFECYCLE) {
             let key = format!("google_drive.lifecycle:{}", digest(&identity));
-            let requested = GoogleDriveSyncRequested { connection_id }.draft().keyed(key);
-            return Ok(vec![requested.into_occurrence()]);
+            return Ok(vec![keyed(SYNC_REQUESTED, key, &GoogleDriveSyncRequested { connection_id })?]);
         }
 
         if ChangeKind::of_workspace(&change).is_none() {
             return Ok(Vec::new());
         }
 
-        let data = BASE64_STANDARD.decode(self.message.data).map_err(|_| NotificationError)?;
-        let reported: Reported = serde_json::from_slice(&data).map_err(|_| NotificationError)?;
-        let resources = reported.resources(&change).ok_or(NotificationError)?;
+        let data = BASE64_STANDARD.decode(self.message.data).map_err(|_| RequestError::Notification)?;
+        let reported: Reported = serde_json::from_slice(&data).map_err(|_| RequestError::Notification)?;
+        let resources = reported.resources(&change).ok_or(RequestError::Notification)?;
 
         let events = resources.into_iter().map(|resource| {
             let key = digest(&format!("{identity}:{}:{}", resource.file_id, resource.id));
             let received = GoogleDriveNotificationReceived {
                 connection_id,
                 change: change.clone(),
-                file_id: resource.file_id.into_inner(),
+                file_id: resource.file_id.to_string(),
                 polled_subscriptions: None,
                 resource_id: Some(resource.id),
                 comment_id: resource.comment_id,
             };
-            let received = received.draft().keyed(format!("google_drive.notification:{key}"));
-            received.occurred_at(occurred_at).into_occurrence()
+            let key = format!("google_drive.notification:{key}");
+            let received = keyed(NOTIFICATION_RECEIVED, key, &received)?;
+            Ok(PluginEvent { occurred_at: Some(occurred_at), ..received })
         });
-        Ok(events.collect())
+        events.collect()
     }
 }
 

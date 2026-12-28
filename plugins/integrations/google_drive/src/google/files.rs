@@ -2,8 +2,6 @@ use chrono::{DateTime, Utc};
 use reqwest::header::{CONTENT_TYPE, LOCATION};
 use reqwest::{Method, RequestBuilder, Url};
 use serde::{Deserialize, Serialize};
-use tanuki::bytes::Bytes;
-use tanuki::prelude::*;
 
 use crate::errors::GoogleError;
 use crate::google::Google;
@@ -105,7 +103,7 @@ pub struct Found {
 }
 
 pub struct Upload {
-    pub data: Bytes,
+    pub data: Vec<u8>,
     pub content_type: &'static str,
 }
 
@@ -264,17 +262,15 @@ mod tests {
 
     use axum::routing::{post, put};
     use axum::{Json, Router, serve};
-    use chrono::TimeDelta;
     use rcgen::{KeyPair, PKCS_RSA_SHA256};
     use reqwest::header::LOCATION;
     use serde_json::json;
-    use tanuki::prelude::*;
-    use tanuki::schema::parse;
     use tokio::net::TcpListener;
 
     use super::{FileCreate, Upload};
     use crate::errors::GoogleError;
     use crate::google::{Endpoints, GoogleClients};
+    use crate::schema::Connection;
 
     async fn upload_to(host: &str) -> (Result<String, GoogleError>, usize) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -296,17 +292,13 @@ mod tests {
         let address = format!("http://127.0.0.1:{port}");
         let endpoints =
             Endpoints { api: address.clone(), token: format!("{address}/token"), ..Endpoints::default() };
-        let credential = json!({
+        let connection = json!({ "credential": {
             "client_email": "bot@example.org",
             "private_key_id": "abcd",
             "private_key": KeyPair::generate_for(&PKCS_RSA_SHA256).unwrap().serialize_pem(),
-        });
-        let settings = parse(json!({ "read_only": false })).unwrap();
-        let google = GoogleClients::new(endpoints.http().unwrap(), &endpoints, TimeDelta::zero()).open(
-            Uuid::now_v7(),
-            parse(credential).unwrap(),
-            &settings,
-        );
+        }, "settings": { "read_only": false } });
+        let connection = Connection::to_check(serde_json::from_value(connection).unwrap()).unwrap();
+        let google = GoogleClients::new(endpoints.http(), &endpoints).open(connection);
         let file = FileCreate { name: "Report", mime_type: None, parents: ["inbox"] };
         let created =
             google.create_file(&file, Upload { data: "text".into(), content_type: "text/plain" }).await;

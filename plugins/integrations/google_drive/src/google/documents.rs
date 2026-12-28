@@ -1,7 +1,6 @@
 use chrono::{DateTime, Utc};
 use indexmap::IndexMap;
 use serde::Deserialize;
-use tanuki::prelude::*;
 
 use crate::errors::GoogleError;
 use crate::google::Google;

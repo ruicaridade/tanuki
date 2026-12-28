@@ -8,8 +8,6 @@ use tanuki_auth as _;
 use tanuki_chat as _;
 use tanuki_computers as _;
 use tanuki_dashboard as _;
-#[cfg(feature = "google-drive")]
-use tanuki_google_drive as _;
 use tanuki_maintenance as _;
 use tanuki_memory as _;
 use tanuki_outcomes as _;
