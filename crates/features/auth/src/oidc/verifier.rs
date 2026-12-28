@@ -1,4 +1,5 @@
 use std::str::FromStr;
+use std::time::Duration;
 
 use moka::future::Cache;
 use reqwest::redirect::Policy;
@@ -13,6 +14,7 @@ use crate::oidc::errors::OidcError;
 use crate::oidc::schema::{BrowserSignIn, Claims, Discovery};
 use crate::oidc::settings::{OidcSettings, is_private};
 
+const FRESH: Duration = Duration::from_secs(10);
 const DISCOVERY_PATH: &str = "/.well-known/openid-configuration";
 const REQUIRED_CLAIMS: &[&str] = &["exp", "iss", "aud", "sub"];
 const ALGORITHMS: &[Algorithm] = &[
@@ -75,6 +77,14 @@ impl OidcVerifier {
         let token_endpoint = discovered.as_ref().and_then(|found| found.token_endpoint.as_deref());
         let addresses = [Some(self.settings.issuer.as_str()), token_endpoint];
         addresses.into_iter().flatten().filter_map(|address| Url::parse(address).ok()).collect()
+    }
+
+    pub async fn is_answered(&self) -> bool {
+        let Ok(discovery) = self.discovery.get(FRESH, self.discover()).await else {
+            return false;
+        };
+
+        self.keys.are_readable(&discovery.jwks_uri).await
     }
 
     pub async fn identify(&self, token: &str) -> Result<VerifiedIdentity> {

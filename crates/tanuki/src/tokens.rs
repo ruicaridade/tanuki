@@ -74,6 +74,10 @@ impl SigningKeys {
         rules.check(token, header.alg, &key)
     }
 
+    pub async fn are_readable(&self, url: &str) -> bool {
+        self.keys.get(self.refresh_interval, self.fetch(url)).await.is_ok()
+    }
+
     async fn find(&self, url: &str, key_id: &str) -> Result<Jwk, TokenError> {
         for max_age in [self.lifetime, self.refresh_interval] {
             let keys = self.keys.get(max_age, self.fetch(url)).await;

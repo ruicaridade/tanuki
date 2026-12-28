@@ -79,6 +79,10 @@ Copy [Memory](memory) for tools, storage and a dashboard page, and the [pager ex
 3. Keep one file per concern: `schema.rs`, `events.rs`, `errors.rs`, `models.rs`, `queries.rs`, `service.rs`, `tools.rs`, `routes.rs`. Leave out what you don't need. `lib.rs` holds the plugin itself and reads as its summary.
 4. Put templates in `prompts/`, skills in `skills/<name>/`, dashboard pages in `dashboard/` and SQL in `migrations/`.
 
+## Reporting its health
+
+A feature that depends on something outside Core takes the role `HealthSource`, and the [System page](../core/README.md#system-status) lists it. `part` names it and `health` returns `PartHealth::working()`, `not_working(reason, next_step)` or `not_set_up(next_step)`, with `.since(...)` when the time is known. The texts are fixed, so they can't carry an address or a secret, and Core logs any error you return. Check only, and never start anything. [Computers](computers/src/lib.rs) is an example.
+
 ## Trying it out
 
 [`Rehearsal`](../testing/src/rehearsal.rs) starts Core in one process with a new database, a scripted model and an admin. The [pager example](../testing/examples/pager.rs) is a complete chat plugin that uses it to show an answered, a failed and a refused message:

@@ -15,7 +15,8 @@ use crate::hooks::{HookSource, Owner};
 use crate::http::Router;
 use crate::models::Bot;
 use crate::plugin::{
-    AnswersPeople, Channels, ConnectedPlugin, DashboardFrontend, DashboardRoutes, Plugin, WorkflowAction,
+    AnswersPeople, Channels, ConnectedPlugin, DashboardFrontend, DashboardRoutes, HealthSource, Plugin,
+    WorkflowAction,
 };
 use crate::protocol::{HarnessResult, IsolationPolicy, ModelChoice};
 use crate::schema::access::TurnInitiator;
@@ -59,6 +60,7 @@ roles! {
     integration -> ConnectedPlugin,
     reply_channel -> AnswersPeople,
     channels -> Channels,
+    health_source -> HealthSource,
 }
 
 pub struct Ingress {

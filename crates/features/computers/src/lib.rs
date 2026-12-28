@@ -45,7 +45,7 @@ const GIGABYTE: f64 = 1_073_741_824.0;
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 
-#[plugin("computers", built_in, roles(Computers, Sandbox, DashboardRoutes))]
+#[plugin("computers", built_in, roles(Computers, Sandbox, DashboardRoutes, HealthSource))]
 pub struct BotComputers {
     settings: ComputersSettings,
 }
@@ -109,6 +109,38 @@ impl DashboardRoutes for BotComputers {
 impl Computers for BotComputers {
     fn open(&self, context: &Arc<Context>, wanted: ComputerUse) -> Arc<dyn Computer> {
         Arc::new(OpenComputer { context: context.clone(), wanted })
+    }
+}
+
+#[async_trait]
+impl HealthSource for BotComputers {
+    fn part(&self) -> Part {
+        Part::only(PartKind::Computers)
+    }
+
+    async fn health(&self, scope: &Scope) -> Result<PartHealth> {
+        let error = match scope.get::<Fleet>().await?.adapter.offer().await {
+            Ok(offer) if offer.isolation.is_empty() => {
+                return Ok(PartHealth::not_working(
+                    "The adapter can't run any computers.",
+                    "Look at the adapter's logs.",
+                ));
+            }
+            Ok(_) => return Ok(PartHealth::working()),
+            Err(error) => error,
+        };
+
+        match error.find() {
+            Some(ComputerError::AdapterUnreachable) => Ok(PartHealth::not_working(
+                "The adapter isn't answering.",
+                "Start the adapter, then check its logs.",
+            )),
+            Some(ComputerError::Adapter(_)) => Ok(PartHealth::not_working(
+                "The adapter refuses Tanuki's requests.",
+                "Check that its token and version match Tanuki's.",
+            )),
+            _ => Err(error),
+        }
     }
 }
 

@@ -16,6 +16,15 @@ pub const FAILURE_META: &str = "tanuki/failure";
 
 type JsonObject = Map<String, Value>;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProgramState {
+    Stopped,
+    Starting,
+    Running,
+    Failed,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct PluginBot {
     pub id: Uuid,

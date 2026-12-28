@@ -23,14 +23,15 @@ struct Provider {
     key: Arc<KeyPair>,
     user_info: Option<Value>,
     moved: bool,
+    keyless: bool,
 }
 
 impl Provider {
     async fn open(user_info: Option<Value>) -> Self {
-        Self::serve(user_info, false).await
+        Self::serve(user_info, false, false).await
     }
 
-    async fn serve(user_info: Option<Value>, moved: bool) -> Self {
+    async fn serve(user_info: Option<Value>, moved: bool, keyless: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let issuer = format!("http://{}", listener.local_addr().unwrap());
         let provider = Self {
@@ -38,6 +39,7 @@ impl Provider {
             key: Arc::new(KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap()),
             user_info,
             moved,
+            keyless,
         };
         let router = Router::new()
             .route("/.well-known/openid-configuration", get(discovery))
@@ -88,6 +90,10 @@ async fn document(State(provider): State<Provider>) -> Response {
 }
 
 async fn keys(State(provider): State<Provider>) -> Json<Value> {
+    if provider.keyless {
+        return Json(json!({ "keys": [] }));
+    }
+
     let point = provider.key.der_bytes();
     let coordinate = |bytes: &[u8]| BASE64_URL_SAFE_NO_PAD.encode(bytes);
     let (x, y) = (coordinate(&point[1..33]), coordinate(&point[33..65]));
@@ -132,10 +138,16 @@ async fn userinfo_settles_what_the_token_leaves_open() {
 
 #[tokio::test]
 async fn an_unusable_provider_is_not_described_to_the_caller() {
-    let provider = Provider::serve(None, true).await;
+    let provider = Provider::serve(None, true, false).await;
     let refused = provider.sign_in(false, json!({ "email": EMAIL, "email_verified": true })).await;
     let refused = refused.unwrap_err();
     assert_eq!(refused, "the identity provider couldn't be reached; try again shortly");
+}
+
+#[tokio::test]
+async fn a_provider_works_only_with_readable_keys() {
+    assert!(Provider::open(None).await.verifier(false).is_answered().await);
+    assert!(!Provider::serve(None, false, true).await.verifier(false).is_answered().await);
 }
 
 #[test]

@@ -7,6 +7,7 @@ mod database;
 mod definition;
 mod events;
 mod fields;
+mod health;
 mod hooks;
 mod host;
 mod manifest;

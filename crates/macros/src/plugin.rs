@@ -65,6 +65,7 @@ pub fn expand(arguments: Arguments, item: ItemStruct) -> syn::Result<TokenStream
             "DashboardRoutes" => ("dashboard_routes", quote!(DashboardRoutes)),
             "DashboardFrontend" => ("dashboard_frontend", quote!(DashboardFrontend)),
             "WorkflowAction" => ("workflow_action", quote!(WorkflowAction)),
+            "HealthSource" => ("health_source", quote!(HealthSource)),
             "Integration" => ("integration", quote!(ConnectedPlugin)),
             "ReplyChannel" => {
                 additions.push(quote! {
