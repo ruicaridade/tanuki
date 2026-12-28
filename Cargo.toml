@@ -66,7 +66,6 @@ tanuki-remote = { path = "crates/features/remote" }
 tanuki-schedules = { path = "crates/features/schedules" }
 tanuki-sentry = { path = "plugins/integrations/sentry" }
 tanuki-skill-packages = { path = "crates/features/skill_packages" }
-tanuki-slack = { path = "plugins/integrations/slack" }
 tanuki-testing = { path = "crates/testing" }
 tanuki-worker = { path = "crates/worker" }
 tanuki-workflows = { path = "crates/features/workflows" }

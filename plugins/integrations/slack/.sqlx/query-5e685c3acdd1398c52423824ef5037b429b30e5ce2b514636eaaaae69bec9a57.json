@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT events AS \"events: Json<Vec<PluginEvent>>\" FROM slack_answered_calls\n        WHERE operation_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "events: Json<Vec<PluginEvent>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "slack_answered_calls",
+            "name": "events"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5e685c3acdd1398c52423824ef5037b429b30e5ce2b514636eaaaae69bec9a57"
+}

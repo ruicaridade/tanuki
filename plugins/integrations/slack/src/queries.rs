@@ -1,7 +1,10 @@
 use chrono::{DateTime, Utc};
-use sqlx::{query, query_as, query_scalar};
-use tanuki::prelude::*;
+use sqlx::types::Json;
+use sqlx::{PgExecutor, query, query_as, query_scalar};
+use tanuki_plugin::protocol::PluginEvent;
+use uuid::Uuid;
 
+use crate::errors::Result;
 use crate::models::{App, AppCredentials, KnownMember, ReplyTarget, TurnMessage, Workspace, WorkspaceTokens};
 use crate::schema::SlackAppStatus;
 
@@ -20,17 +23,25 @@ macro_rules! query_apps {
     };
 }
 
-pub async fn find_workspace(db: &Db, team_id: &str) -> Result<Option<Workspace>> {
+pub async fn find_workspace(db: impl PgExecutor<'_>, team_id: &str) -> Result<Option<Workspace>> {
     let query = query_as!(Workspace, "SELECT * FROM slack_workspaces WHERE team_id = $1", team_id);
     Ok(query.fetch_optional(db).await?)
 }
 
-pub async fn get_workspace_for_update(db: &Db, workspace_id: Uuid) -> Result<Workspace> {
+pub async fn get_workspace(db: impl PgExecutor<'_>, workspace_id: Uuid) -> Result<Workspace> {
+    let query = query_as!(Workspace, "SELECT * FROM slack_workspaces WHERE id = $1", workspace_id);
+    Ok(query.fetch_one(db).await?)
+}
+
+pub async fn get_workspace_for_update(db: impl PgExecutor<'_>, workspace_id: Uuid) -> Result<Workspace> {
     let query = query_as!(Workspace, "SELECT * FROM slack_workspaces WHERE id = $1 FOR UPDATE", workspace_id);
     Ok(query.fetch_one(db).await?)
 }
 
-pub async fn find_removing_workspace(db: &Db, workspace_id: Uuid) -> Result<Option<Workspace>> {
+pub async fn find_removing_workspace(
+    db: impl PgExecutor<'_>,
+    workspace_id: Uuid,
+) -> Result<Option<Workspace>> {
     let query = query_as!(
         Workspace,
         "SELECT * FROM slack_workspaces WHERE id = $1 AND removing FOR UPDATE",
@@ -39,12 +50,12 @@ pub async fn find_removing_workspace(db: &Db, workspace_id: Uuid) -> Result<Opti
     Ok(query.fetch_optional(db).await?)
 }
 
-pub async fn list_workspaces(db: &Db) -> Result<Vec<Workspace>> {
+pub async fn list_workspaces(db: impl PgExecutor<'_>) -> Result<Vec<Workspace>> {
     let query = query_as!(Workspace, "SELECT * FROM slack_workspaces ORDER BY created_at");
     Ok(query.fetch_all(db).await?)
 }
 
-pub async fn create_workspace(db: &Db, tokens: &WorkspaceTokens) -> Result<Workspace> {
+pub async fn create_workspace(db: impl PgExecutor<'_>, tokens: &WorkspaceTokens) -> Result<Workspace> {
     let query = query_as!(
         Workspace,
         "INSERT INTO slack_workspaces
@@ -63,7 +74,7 @@ pub async fn create_workspace(db: &Db, tokens: &WorkspaceTokens) -> Result<Works
 }
 
 pub async fn update_workspace_tokens(
-    db: &Db,
+    db: impl PgExecutor<'_>,
     workspace_id: Uuid,
     tokens: &WorkspaceTokens,
 ) -> Result<Workspace> {
@@ -83,45 +94,49 @@ pub async fn update_workspace_tokens(
     Ok(query.fetch_one(db).await?)
 }
 
-pub async fn update_workspace_removing(db: &Db, workspace_id: Uuid) -> Result {
+pub async fn update_workspace_removing(db: impl PgExecutor<'_>, workspace_id: Uuid) -> Result {
     let query =
         query!("UPDATE slack_workspaces SET removing = true, updated_at = now() WHERE id = $1", workspace_id);
     query.execute(db).await?;
     Ok(())
 }
 
-pub async fn delete_workspace(db: &Db, workspace_id: Uuid) -> Result {
+pub async fn delete_workspace(db: impl PgExecutor<'_>, workspace_id: Uuid) -> Result {
     query!("DELETE FROM slack_workspaces WHERE id = $1", workspace_id).execute(db).await?;
     Ok(())
 }
 
-pub async fn find_app(db: &Db, id: Uuid) -> Result<Option<App>> {
+pub async fn find_app(db: impl PgExecutor<'_>, id: Uuid) -> Result<Option<App>> {
     Ok(query_apps!("WHERE app.id = $1", id).fetch_optional(db).await?)
 }
 
-pub async fn get_app(db: &Db, id: Uuid) -> Result<App> {
+pub async fn get_app(db: impl PgExecutor<'_>, id: Uuid) -> Result<App> {
     Ok(query_apps!("WHERE app.id = $1", id).fetch_one(db).await?)
 }
 
-pub async fn find_app_by_app_id(db: &Db, app_id: &str) -> Result<Option<App>> {
+pub async fn find_app_by_app_id(db: impl PgExecutor<'_>, app_id: &str) -> Result<Option<App>> {
     Ok(query_apps!("WHERE app.app_id = $1", app_id).fetch_optional(db).await?)
 }
 
-pub async fn find_app_by_bot_user(db: &Db, team_id: &str, bot_user_id: &str) -> Result<Option<App>> {
+pub async fn find_app_by_bot_user(
+    db: impl PgExecutor<'_>,
+    team_id: &str,
+    bot_user_id: &str,
+) -> Result<Option<App>> {
     let query = query_apps!("WHERE workspace.team_id = $1 AND app.bot_user_id = $2", team_id, bot_user_id);
     Ok(query.fetch_optional(db).await?)
 }
 
-pub async fn find_bot_app(db: &Db, bot_id: Uuid, team_id: &str) -> Result<Option<App>> {
+pub async fn find_bot_app(db: impl PgExecutor<'_>, bot_id: Uuid, team_id: &str) -> Result<Option<App>> {
     let query = query_apps!("WHERE app.bot_id = $1 AND workspace.team_id = $2", bot_id, team_id);
     Ok(query.fetch_optional(db).await?)
 }
 
-pub async fn get_bot_app(db: &Db, bot_id: Uuid, team_id: &str) -> Result<App> {
+pub async fn get_bot_app(db: impl PgExecutor<'_>, bot_id: Uuid, team_id: &str) -> Result<App> {
     find_bot_app(db, bot_id, team_id).await?.ok_or_else(|| sqlx::Error::RowNotFound.into())
 }
 
-pub async fn find_installed_app(db: &Db, team_id: &str) -> Result<Option<App>> {
+pub async fn find_installed_app(db: impl PgExecutor<'_>, team_id: &str) -> Result<Option<App>> {
     let query = query_apps!(
         "WHERE workspace.team_id = $1 AND app.status IN ('INSTALLED', 'OUTDATED')
             AND app.bot_token_sealed IS NOT NULL
@@ -131,24 +146,24 @@ pub async fn find_installed_app(db: &Db, team_id: &str) -> Result<Option<App>> {
     Ok(query.fetch_optional(db).await?)
 }
 
-pub async fn list_apps(db: &Db) -> Result<Vec<App>> {
+pub async fn list_apps(db: impl PgExecutor<'_>) -> Result<Vec<App>> {
     Ok(query_apps!("ORDER BY app.created_at").fetch_all(db).await?)
 }
 
-pub async fn list_bot_apps(db: &Db, bot_id: Uuid) -> Result<Vec<App>> {
+pub async fn list_bot_apps(db: impl PgExecutor<'_>, bot_id: Uuid) -> Result<Vec<App>> {
     Ok(query_apps!("WHERE app.bot_id = $1 ORDER BY app.created_at", bot_id).fetch_all(db).await?)
 }
 
-pub async fn list_workspace_apps(db: &Db, workspace_id: Uuid) -> Result<Vec<App>> {
+pub async fn list_workspace_apps(db: impl PgExecutor<'_>, workspace_id: Uuid) -> Result<Vec<App>> {
     Ok(query_apps!("WHERE app.workspace_id = $1 ORDER BY app.created_at", workspace_id).fetch_all(db).await?)
 }
 
-pub async fn list_undeleted_apps(db: &Db) -> Result<Vec<App>> {
+pub async fn list_undeleted_apps(db: impl PgExecutor<'_>) -> Result<Vec<App>> {
     let query = query_apps!("WHERE app.status = 'AWAITING_DELETION' ORDER BY app.created_at");
     Ok(query.fetch_all(db).await?)
 }
 
-pub async fn exists_workspace_app(db: &Db, workspace_id: Uuid) -> Result<bool> {
+pub async fn exists_workspace_app(db: impl PgExecutor<'_>, workspace_id: Uuid) -> Result<bool> {
     let query = query_scalar!(
         r#"SELECT EXISTS (SELECT FROM slack_apps WHERE workspace_id = $1) AS "exists!""#,
         workspace_id
@@ -156,14 +171,14 @@ pub async fn exists_workspace_app(db: &Db, workspace_id: Uuid) -> Result<bool> {
     Ok(query.fetch_one(db).await?)
 }
 
-pub async fn list_signing_secrets(db: &Db) -> Result<Vec<String>> {
+pub async fn list_signing_secrets(db: impl PgExecutor<'_>) -> Result<Vec<String>> {
     let query = query_scalar!(
         r#"SELECT signing_secret_sealed AS "sealed!" FROM slack_apps WHERE signing_secret_sealed IS NOT NULL"#
     );
     Ok(query.fetch_all(db).await?)
 }
 
-pub async fn exists_app_awaiting_secret(db: &Db) -> Result<bool> {
+pub async fn exists_app_awaiting_secret(db: impl PgExecutor<'_>) -> Result<bool> {
     let query = query_scalar!(
         r#"SELECT EXISTS (
             SELECT FROM slack_apps
@@ -174,7 +189,7 @@ pub async fn exists_app_awaiting_secret(db: &Db) -> Result<bool> {
     Ok(query.fetch_one(db).await?)
 }
 
-pub async fn create_pending_app(db: &Db, bot_id: Uuid, workspace_id: Uuid) -> Result {
+pub async fn create_pending_app(db: impl PgExecutor<'_>, bot_id: Uuid, workspace_id: Uuid) -> Result {
     let query = query!(
         "INSERT INTO slack_apps (id, bot_id, workspace_id, status, created_at, updated_at)
         VALUES ($1, $2, $3, 'PENDING', now(), now())
@@ -189,7 +204,11 @@ pub async fn create_pending_app(db: &Db, bot_id: Uuid, workspace_id: Uuid) -> Re
     Ok(())
 }
 
-pub async fn update_app_credentials(db: &Db, id: Uuid, credentials: &AppCredentials) -> Result {
+pub async fn update_app_credentials(
+    db: impl PgExecutor<'_>,
+    id: Uuid,
+    credentials: &AppCredentials,
+) -> Result {
     let query = query!(
         "UPDATE slack_apps
         SET status = 'CREATED', failure_reason = NULL, app_id = $2, client_id = $3,
@@ -206,7 +225,7 @@ pub async fn update_app_credentials(db: &Db, id: Uuid, credentials: &AppCredenti
     Ok(())
 }
 
-pub async fn update_app_failed(db: &Db, id: Uuid, reason: &str) -> Result {
+pub async fn update_app_failed(db: impl PgExecutor<'_>, id: Uuid, reason: &str) -> Result {
     let query = query!(
         "UPDATE slack_apps SET status = 'FAILED', failure_reason = $2, updated_at = now() WHERE id = $1",
         id,
@@ -216,7 +235,7 @@ pub async fn update_app_failed(db: &Db, id: Uuid, reason: &str) -> Result {
     Ok(())
 }
 
-pub async fn update_app_awaiting_deletion(db: &Db, id: Uuid, reason: Option<&str>) -> Result {
+pub async fn update_app_awaiting_deletion(db: impl PgExecutor<'_>, id: Uuid, reason: Option<&str>) -> Result {
     let query = query!(
         "UPDATE slack_apps
         SET status = 'AWAITING_DELETION', failure_reason = coalesce($2, failure_reason),
@@ -230,7 +249,12 @@ pub async fn update_app_awaiting_deletion(db: &Db, id: Uuid, reason: Option<&str
     Ok(())
 }
 
-pub async fn update_app_manifest(db: &Db, id: Uuid, digest: &str, status: SlackAppStatus) -> Result {
+pub async fn update_app_manifest(
+    db: impl PgExecutor<'_>,
+    id: Uuid,
+    digest: &str,
+    status: SlackAppStatus,
+) -> Result {
     let query = query!(
         "UPDATE slack_apps SET manifest_digest = $2, status = $3, updated_at = now()
         WHERE id = $1 AND status <> 'AWAITING_DELETION'",
@@ -242,14 +266,14 @@ pub async fn update_app_manifest(db: &Db, id: Uuid, digest: &str, status: SlackA
     Ok(())
 }
 
-pub async fn update_app_icon(db: &Db, id: Uuid, digest: &str) -> Result {
+pub async fn update_app_icon(db: impl PgExecutor<'_>, id: Uuid, digest: &str) -> Result {
     query!("UPDATE slack_apps SET icon_digest = $2, updated_at = now() WHERE id = $1", id, digest)
         .execute(db)
         .await?;
     Ok(())
 }
 
-pub async fn update_app_install(db: &Db, id: Uuid, install_id: Uuid) -> Result<bool> {
+pub async fn update_app_install(db: impl PgExecutor<'_>, id: Uuid, install_id: Uuid) -> Result<bool> {
     let query = query!(
         "UPDATE slack_apps SET install_id = gen_random_uuid()
         WHERE id = $1 AND install_id = $2 AND status <> 'AWAITING_DELETION'",
@@ -259,7 +283,12 @@ pub async fn update_app_install(db: &Db, id: Uuid, install_id: Uuid) -> Result<b
     Ok(query.execute(db).await?.rows_affected() > 0)
 }
 
-pub async fn update_app_installed(db: &Db, id: Uuid, bot_token_sealed: &str, bot_user_id: &str) -> Result {
+pub async fn update_app_installed(
+    db: impl PgExecutor<'_>,
+    id: Uuid,
+    bot_token_sealed: &str,
+    bot_user_id: &str,
+) -> Result {
     let query = query!(
         "UPDATE slack_apps
         SET status = 'INSTALLED', failure_reason = NULL, bot_token_sealed = $2, bot_user_id = $3, updated_at = now()
@@ -272,7 +301,7 @@ pub async fn update_app_installed(db: &Db, id: Uuid, bot_token_sealed: &str, bot
     Ok(())
 }
 
-pub async fn update_app_uninstalled(db: &Db, app_id: &str) -> Result {
+pub async fn update_app_uninstalled(db: impl PgExecutor<'_>, app_id: &str) -> Result {
     let query = query!(
         "UPDATE slack_apps SET status = 'CREATED', bot_token_sealed = NULL, updated_at = now()
         WHERE app_id = $1 AND status <> 'AWAITING_DELETION'",
@@ -282,12 +311,16 @@ pub async fn update_app_uninstalled(db: &Db, app_id: &str) -> Result {
     Ok(())
 }
 
-pub async fn delete_app(db: &Db, id: Uuid) -> Result {
-    query!("DELETE FROM slack_apps WHERE id = $1", id).execute(db).await?;
-    Ok(())
+pub async fn delete_app(db: impl PgExecutor<'_>, id: Uuid) -> Result<bool> {
+    let deleted = query!("DELETE FROM slack_apps WHERE id = $1", id).execute(db).await?;
+    Ok(deleted.rows_affected() > 0)
 }
 
-pub async fn find_member(db: &Db, team_id: &str, user_id: &str) -> Result<Option<KnownMember>> {
+pub async fn find_member(
+    db: impl PgExecutor<'_>,
+    team_id: &str,
+    user_id: &str,
+) -> Result<Option<KnownMember>> {
     let query = query_as!(
         KnownMember,
         "SELECT confirmed, recheck_at FROM slack_members WHERE team_id = $1 AND user_id = $2",
@@ -298,7 +331,7 @@ pub async fn find_member(db: &Db, team_id: &str, user_id: &str) -> Result<Option
 }
 
 pub async fn update_member(
-    db: &Db,
+    db: impl PgExecutor<'_>,
     team_id: &str,
     user_id: &str,
     confirmed: bool,
@@ -317,12 +350,12 @@ pub async fn update_member(
     Ok(())
 }
 
-pub async fn delete_members(db: &Db, team_id: &str) -> Result {
+pub async fn delete_members(db: impl PgExecutor<'_>, team_id: &str) -> Result {
     query!("DELETE FROM slack_members WHERE team_id = $1", team_id).execute(db).await?;
     Ok(())
 }
 
-pub async fn create_turn_message(db: &Db, message: &TurnMessage<'_>) -> Result {
+pub async fn create_turn_message(db: impl PgExecutor<'_>, message: &TurnMessage<'_>) -> Result {
     let query = query!(
         "INSERT INTO slack_turn_messages
             (id, team_id, channel_id, ts, bot_id, initiator_user_id, reply_to_request_id, created_at)
@@ -341,7 +374,7 @@ pub async fn create_turn_message(db: &Db, message: &TurnMessage<'_>) -> Result {
 }
 
 pub async fn find_message_initiator(
-    db: &Db,
+    db: impl PgExecutor<'_>,
     team_id: &str,
     channel_id: &str,
     ts: &str,
@@ -357,7 +390,7 @@ pub async fn find_message_initiator(
 }
 
 pub async fn find_reply_target(
-    db: &Db,
+    db: impl PgExecutor<'_>,
     app_id: &str,
     channel_id: &str,
     ts: &str,
@@ -378,4 +411,35 @@ pub async fn find_reply_target(
         user_id
     );
     Ok(query.fetch_optional(db).await?)
+}
+
+pub async fn find_answered_call(
+    db: impl PgExecutor<'_>,
+    operation_id: Uuid,
+) -> Result<Option<Vec<PluginEvent>>> {
+    let query = query_scalar!(
+        r#"SELECT events AS "events: Json<Vec<PluginEvent>>" FROM slack_answered_calls
+        WHERE operation_id = $1"#,
+        operation_id
+    );
+    Ok(query.fetch_optional(db).await?.map(|events| events.0))
+}
+
+pub async fn create_answered_call(
+    db: impl PgExecutor<'_>,
+    operation_id: Uuid,
+    events: &[PluginEvent],
+) -> Result {
+    let query = query!(
+        "INSERT INTO slack_answered_calls (operation_id, events) VALUES ($1, $2)",
+        operation_id,
+        Json(events) as _
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn delete_answered_calls(db: impl PgExecutor<'_>, before: DateTime<Utc>) -> Result {
+    query!("DELETE FROM slack_answered_calls WHERE answered_at < $1", before).execute(db).await?;
+    Ok(())
 }

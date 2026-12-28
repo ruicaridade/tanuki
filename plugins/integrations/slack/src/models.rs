@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use tanuki::prelude::*;
+use uuid::Uuid;
 
 use crate::events::SlackAppDeletionRequested;
 use crate::schema::{

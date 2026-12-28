@@ -18,8 +18,6 @@ use tanuki_outcomes as _;
 use tanuki_remote::RemoteHarness;
 use tanuki_schedules as _;
 use tanuki_skill_packages as _;
-#[cfg(feature = "slack")]
-use tanuki_slack as _;
 use tanuki_workflows as _;
 
 #[derive(Parser)]

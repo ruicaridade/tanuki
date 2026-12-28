@@ -1,26 +1,21 @@
-use chrono::TimeDelta;
-use tanuki::clock::utc_now;
-use tanuki::prelude::*;
-use tanuki::tracing::warn;
+use chrono::{TimeDelta, Utc};
+use tracing::warn;
 
-use crate::api::SlackApi;
-use crate::errors::SlackApiError;
+use crate::desk::Desk;
+use crate::errors::{Result, SlackApiError};
 use crate::installations::{Installation, Installations};
 use crate::queries;
 
 const RECHECK_AFTER: TimeDelta = TimeDelta::hours(1);
 const RETRY_AFTER: TimeDelta = TimeDelta::minutes(5);
 
-#[derive(Service)]
-pub struct Members {
-    db: Db,
-    api: Dep<SlackApi>,
-    installations: Dep<Installations>,
+pub struct Members<'a> {
+    pub desk: &'a Desk,
 }
 
-impl Members {
+impl Members<'_> {
     pub async fn find_confirmed_email(&self, team_id: &str, user_id: &str) -> Result<Option<String>> {
-        let Some(reader) = self.installations.find_any(team_id).await? else {
+        let Some(reader) = Installations { desk: self.desk }.find_any(team_id).await? else {
             return Ok(None);
         };
 
@@ -38,13 +33,13 @@ impl Members {
     }
 
     pub async fn is_confirmed(&self, team_id: &str, user_id: &str) -> Result<bool> {
-        let known = queries::find_member(&self.db, team_id, user_id).await?;
+        let known = queries::find_member(&self.desk.db, team_id, user_id).await?;
 
-        if let Some(member) = known.as_ref().filter(|member| member.recheck_at > utc_now()) {
+        if let Some(member) = known.as_ref().filter(|member| member.recheck_at > Utc::now()) {
             return Ok(member.confirmed);
         }
 
-        let Some(reader) = self.installations.find_any(team_id).await? else {
+        let Some(reader) = Installations { desk: self.desk }.find_any(team_id).await? else {
             return Ok(false);
         };
 
@@ -71,7 +66,7 @@ impl Members {
         team_id: &str,
         user_id: &str,
     ) -> Result<Option<String>, SlackApiError> {
-        let member = self.api.find_member(&reader.token, user_id).await?;
+        let member = self.desk.api.find_member(&reader.token, user_id).await?;
         Ok(member.and_then(|member| member.confirmed_email(team_id)))
     }
 
@@ -82,7 +77,7 @@ impl Members {
         confirmed: bool,
         recheck_after: TimeDelta,
     ) -> Result {
-        let recheck_at = utc_now() + recheck_after;
-        queries::update_member(&self.db, team_id, user_id, confirmed, recheck_at).await
+        let recheck_at = Utc::now() + recheck_after;
+        queries::update_member(&self.desk.db, team_id, user_id, confirmed, recheck_at).await
     }
 }

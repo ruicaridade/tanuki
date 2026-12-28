@@ -8,6 +8,7 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use moka::future::Cache;
 use regex::Regex;
 use reqwest::Url;
+use reqwest::redirect::Policy;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::json;
@@ -18,12 +19,13 @@ use slack_morphism::multipart_form::{
     FileMultipartData, create_multipart_file_content, generate_multipart_boundary,
 };
 use slack_morphism::{
-    ClientResult, SlackApiToken, SlackClient, SlackClientApiCallContext, SlackClientHttpApiUri,
-    SlackClientHttpConnector, SlackMessageContent,
+    ClientResult, SlackApiToken, SlackClient, SlackClientApiCallContext, SlackClientHttpConnector,
+    SlackMessageContent,
 };
-use tanuki::prelude::*;
-use tanuki::tracing::Span;
+use tanuki_plugin::{Refusal, Result};
 use tokio::time::timeout;
+use tracing::Span;
+use uuid::Uuid;
 
 use crate::errors::{SlackApiError, answered};
 use crate::events::Place;
@@ -44,6 +46,7 @@ const CHANNEL_LIFETIME: Duration = Duration::from_secs(60);
 const KNOWN_CHANNELS: u64 = 10_000;
 const REPLIES_PAGE_SIZE: &str = "200";
 const REPLIES_PAGE_LIMIT: usize = 10;
+const REDIRECTS: usize = 5;
 const FILE_HOST: &str = "slack.com";
 const FILE_PATH: &str = "/files-pri/";
 const ABSENT_APP: [&str; 2] = ["app_not_found", "invalid_app_id"];
@@ -71,24 +74,28 @@ pub struct SlackApi {
 
 impl SlackApi {
     pub fn connect() -> Result<Self> {
-        Self::reach(SlackClientHttpApiUri::SLACK_API_URI_STR)
-    }
-
-    pub fn reach(address: &str) -> Result<Self> {
         let mut http = HttpConnector::new();
         http.enforce_http(false);
         http.set_connect_timeout(Some(CONNECT_TIMEOUT));
 
         let secured = HttpsConnectorBuilder::new()
-            .with_provider_and_native_roots(rustls::crypto::aws_lc_rs::default_provider())?;
-        let secured =
-            if address.starts_with("https://") { secured.https_only() } else { secured.https_or_http() };
-        let connector =
-            SlackClientHyperConnector::with_connector(secured.enable_all_versions().wrap_connector(http));
+            .with_provider_and_native_roots(rustls::crypto::aws_lc_rs::default_provider())
+            .map_err(Refusal::permanent)?;
+        let connector = SlackClientHyperConnector::with_connector(
+            secured.https_only().enable_all_versions().wrap_connector(http),
+        );
+        let within_slack = Policy::custom(|attempt| {
+            if attempt.previous().len() > REDIRECTS || !is_slack(attempt.url()) {
+                return attempt.stop();
+            }
+
+            attempt.follow()
+        });
+        let downloads = reqwest::Client::builder().timeout(DOWNLOAD_TIMEOUT).redirect(within_slack).build();
 
         Ok(Self {
-            client: SlackClient::new(connector.with_slack_api_url(address)),
-            downloads: reqwest::Client::builder().timeout(DOWNLOAD_TIMEOUT).build()?,
+            client: SlackClient::new(connector),
+            downloads: downloads.map_err(Refusal::permanent)?,
             channels: Cache::builder().max_capacity(KNOWN_CHANNELS).time_to_live(CHANNEL_LIFETIME).build(),
         })
     }
@@ -308,11 +315,8 @@ impl SlackApi {
 
     pub async fn download_file(&self, token: &SlackApiToken, url: &str) -> Answer<Vec<u8>> {
         let location = Url::parse(url).map_err(|_| SlackApiError::refused("the file link is malformed"))?;
-        let host = location.host_str().unwrap_or_default();
-        let trusted =
-            host == FILE_HOST || host.strip_suffix(FILE_HOST).is_some_and(|rest| rest.ends_with('.'));
 
-        if location.scheme() != "https" || !trusted {
+        if !is_slack(&location) {
             return Err(SlackApiError::refused("it isn't a Slack file link"));
         }
 
@@ -420,6 +424,12 @@ fn quiet(text: &str) -> String {
 
 fn interrupted(error: reqwest::Error) -> SlackApiError {
     SlackApiError::Unavailable { reason: format!("the download was interrupted: {}", error.without_url()) }
+}
+
+fn is_slack(location: &Url) -> bool {
+    let host = location.host_str().unwrap_or_default();
+    let trusted = host == FILE_HOST || host.strip_suffix(FILE_HOST).is_some_and(|rest| rest.ends_with('.'));
+    trusted && location.scheme() == "https"
 }
 
 fn is_sign_in_page(requested: &Url, response: &reqwest::Response) -> bool {

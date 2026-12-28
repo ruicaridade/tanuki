@@ -1,53 +1,52 @@
 use std::error::Error;
 
 use axum::http::StatusCode;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use slack_morphism::errors::SlackClientError;
-use tanuki::prelude::*;
+use tanuki_plugin::Refusal;
+use tanuki_plugin::protocol::PluginFailure;
+use uuid::Uuid;
+
+pub type Result<T = (), E = Failure> = std::result::Result<T, E>;
 
 const UNCERTAIN: [&str; 3] = ["fatal_error", "internal_error", "service_unavailable"];
 const PASSING: [&str; 4] = ["ratelimited", "rate_limited", "request_timeout", "team_added_to_org"];
 
-#[derive(Debug, thiserror::Error, Failure)]
+#[derive(Debug, thiserror::Error)]
 pub enum SlackError {
     #[error("Slack isn't configured: set TANUKI_PUBLIC_URL and TANUKI_SECRET_KEY")]
-    #[failure(status = SERVICE_UNAVAILABLE, name = "SlackNotConfiguredError")]
     NotConfigured,
     #[error("no Slack workspace '{team_id}' has been granted")]
-    #[failure(status = NOT_FOUND, name = "SlackWorkspaceNotFoundError")]
     WorkspaceNotFound { team_id: String },
     #[error("Slack workspace '{team_id}' is being removed")]
-    #[failure(status = CONFLICT, name = "SlackWorkspaceRemovingError")]
     WorkspaceRemoving { team_id: String },
     #[error("remove Slack workspace '{team_id}' first; Tanuki can only forget it if Slack keeps its apps")]
-    #[failure(status = CONFLICT, name = "SlackWorkspaceInUseError")]
     WorkspaceInUse { team_id: String },
     #[error("no Slack app '{app_id}' in workspace '{team_id}' is waiting to be deleted")]
-    #[failure(status = NOT_FOUND, name = "SlackAppNotFoundError")]
     AppNotFound { team_id: String, app_id: String },
     #[error("Slack refused the configuration token: {reason}")]
-    #[failure(status = BAD_REQUEST, name = "SlackGrantError")]
     Grant { reason: String },
     #[error("{reason}")]
-    #[failure(status = BAD_REQUEST, name = "SlackInstallError")]
     Install { reason: String },
     #[error("the request isn't a Slack event Tanuki understands")]
-    #[failure(status = BAD_REQUEST, name = "SlackEventError")]
     Event,
     #[error("the request's Slack signature is missing or invalid")]
-    #[failure(status = UNAUTHORIZED, name = "SlackSignatureError")]
     Signature,
     #[error("no Slack workspace has been granted to Tanuki yet")]
-    #[failure(status = UNPROCESSABLE_ENTITY, name = "SlackTeamRequiredError")]
     NoWorkspace,
     #[error("Tanuki has {workspaces} Slack workspaces; say which one by its team id")]
-    #[failure(status = UNPROCESSABLE_ENTITY, name = "SlackTeamRequiredError")]
     TeamRequired { workspaces: usize },
+    #[error("the request body is larger than {limit} bytes")]
+    TooLarge { limit: usize },
+    #[error("no bot is named '{name}', or the person asking has no access to it")]
+    BotNotFound { name: String },
+    #[error("{email} has use access to bot '{bot}', and edit is needed: ask one of its owners for access")]
+    BotNotEditable { email: String, bot: String },
+    #[error("the event {event_id} that started this turn can't be replied to")]
+    ReplyOrigin { event_id: Uuid },
     #[error("the bot has no installed Slack app in workspace {team_id}")]
-    #[failure(unwritten, permanent, name = "SlackAppMissingError")]
     AppMissing { team_id: String },
     #[error("{reason}")]
-    #[failure(name = "SlackTargetError")]
     Target { reason: &'static str },
 }
 
@@ -55,22 +54,39 @@ impl SlackError {
     pub fn install(reason: impl Into<String>) -> Self {
         Self::Install { reason: reason.into() }
     }
+
+    fn status(&self) -> Option<StatusCode> {
+        match self {
+            Self::NotConfigured => Some(StatusCode::SERVICE_UNAVAILABLE),
+            Self::WorkspaceNotFound { .. } | Self::AppNotFound { .. } | Self::BotNotFound { .. } => {
+                Some(StatusCode::NOT_FOUND)
+            }
+            Self::WorkspaceRemoving { .. } | Self::WorkspaceInUse { .. } => Some(StatusCode::CONFLICT),
+            Self::Grant { .. } | Self::Install { .. } | Self::Event => Some(StatusCode::BAD_REQUEST),
+            Self::Signature => Some(StatusCode::UNAUTHORIZED),
+            Self::NoWorkspace | Self::TeamRequired { .. } => Some(StatusCode::UNPROCESSABLE_ENTITY),
+            Self::TooLarge { .. } => Some(StatusCode::PAYLOAD_TOO_LARGE),
+            Self::BotNotEditable { .. } => Some(StatusCode::FORBIDDEN),
+            Self::ReplyOrigin { .. } | Self::AppMissing { .. } | Self::Target { .. } => None,
+        }
+    }
 }
 
-#[derive(Debug, thiserror::Error, Failure)]
+#[derive(Debug, thiserror::Error)]
 pub enum SlackApiError {
     #[error("{reason}")]
-    #[failure(name = "SlackApiCallError")]
     Uncertain { reason: String },
     #[error("{reason}")]
-    #[failure(unwritten, name = "SlackUnavailableError")]
     Unavailable { reason: String },
     #[error("{reason}")]
-    #[failure(unwritten, permanent, name = "SlackRefusedError")]
     Refused { reason: String },
 }
 
 impl SlackApiError {
+    pub fn is_passing(&self) -> bool {
+        !matches!(self, Self::Refused { .. })
+    }
+
     pub fn refused(reason: impl Into<String>) -> Self {
         Self::Refused { reason: reason.into() }
     }
@@ -157,6 +173,92 @@ fn describe(error: &SlackClientError) -> String {
         std::iter::successors(cause(error), |&cause| cause.source()).map(ToString::to_string).collect();
 
     if causes.is_empty() { error.to_string() } else { causes.join(": ") }
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Problem {
+    loc: Vec<String>,
+    msg: String,
+    #[serde(rename = "type")]
+    kind: &'static str,
+}
+
+impl Problem {
+    pub fn new(path: &str, msg: String) -> Self {
+        let loc = path.split(['.', '[', ']']).filter(|part| !part.is_empty()).map(str::to_owned).collect();
+        Self { loc, msg, kind: "invalid" }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum Failure {
+    #[error(transparent)]
+    Slack(#[from] SlackError),
+    #[error(transparent)]
+    Api(#[from] SlackApiError),
+    #[error(transparent)]
+    Core(#[from] Refusal),
+    #[error("Slack's tables can't be used: {0}")]
+    Database(#[from] sqlx::Error),
+    #[error("{0}")]
+    Malformed(String),
+    #[error("{}", .0.msg)]
+    Invalid(Problem),
+}
+
+impl Failure {
+    pub fn unwritten(self) -> Self {
+        match self {
+            Self::Core(Refusal(failure)) => Self::Core(Refusal(PluginFailure { unwritten: true, ..failure })),
+            failure @ Self::Database(_) => Self::Core(Refusal::unwritten(failure)),
+            failure => failure,
+        }
+    }
+
+    pub fn status(&self) -> Option<StatusCode> {
+        match self {
+            Self::Slack(error) => error.status(),
+            Self::Malformed(_) | Self::Invalid(_) => Some(StatusCode::UNPROCESSABLE_ENTITY),
+            Self::Api(_) | Self::Core(_) | Self::Database(_) => None,
+        }
+    }
+}
+
+impl From<serde_json::Error> for Failure {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Core(Refusal::new(error))
+    }
+}
+
+impl From<url::ParseError> for Failure {
+    fn from(error: url::ParseError) -> Self {
+        Self::Core(Refusal::new(error))
+    }
+}
+
+impl From<SlackError> for Refusal {
+    fn from(error: SlackError) -> Self {
+        Failure::Slack(error).into()
+    }
+}
+
+impl From<Failure> for Refusal {
+    fn from(failure: Failure) -> Self {
+        let message = failure.to_string();
+
+        match failure {
+            Failure::Core(refusal) => refusal,
+            Failure::Slack(SlackError::AppMissing { .. }) | Failure::Api(SlackApiError::Refused { .. }) => {
+                Self::refused(message)
+            }
+            Failure::Api(SlackApiError::Unavailable { .. }) => Self::unwritten(message),
+            Failure::Slack(_)
+            | Failure::Api(SlackApiError::Uncertain { .. })
+            | Failure::Database(_)
+            | Failure::Malformed(_)
+            | Failure::Invalid(_) => Self::new(message),
+        }
+    }
 }
 
 #[derive(Deserialize)]

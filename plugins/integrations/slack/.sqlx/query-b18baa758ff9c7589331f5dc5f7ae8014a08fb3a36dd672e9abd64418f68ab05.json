@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM slack_answered_calls WHERE answered_at < $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b18baa758ff9c7589331f5dc5f7ae8014a08fb3a36dd672e9abd64418f68ab05"
+}
