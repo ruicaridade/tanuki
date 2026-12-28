@@ -1,5 +1,4 @@
 *
-!.sqlx
 !Cargo.lock
 !Cargo.toml
 !deploy/compose

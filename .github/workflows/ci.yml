@@ -42,7 +42,7 @@ jobs:
 
       - run: prek run --all-files --show-diff-on-failure
 
-      - run: make lint
+      - run: cargo xtask lint
 
   audit:
     if: github.event_name == 'pull_request'
@@ -76,14 +76,10 @@ jobs:
         with:
           shared-key: check
 
-      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b
-        with:
-          tool: sqlx-cli@0.9.1
-
       - if: steps.dependencies.outputs.cache-hit != 'true'
-        run: make lint
+        run: cargo xtask lint
 
-      - run: make test
+      - run: cargo xtask test
         env:
           TANUKI_TEST_DATABASE_URL: ${{ env.SERVER }}/postgres
 
@@ -91,14 +87,12 @@ jobs:
         run: |
           npm install --global --no-audit --no-fund \
             "@openai/codex@$(sed --quiet 's/^ARG CODEX_VERSION=//p' deploy/docker/Dockerfile)"
-          make test-programs
+          cargo xtask test --programs
 
       - name: Check the saved query results
-        run: |
-          scripts/prepare-database
-          cargo sqlx prepare --check --workspace -- --locked --all-targets --all-features
+        run: cargo xtask prepare --check
         env:
-          DATABASE_URL: ${{ env.SERVER }}/tanuki
+          TANUKI_TEST_DATABASE_URL: ${{ env.SERVER }}/postgres
 
   own-folder:
     if: github.event_name == 'push'
@@ -118,13 +112,13 @@ jobs:
           restore-keys: own-folder-${{ hashFiles('deploy/docker/Dockerfile', 'rust-toolchain.toml') }}-
 
       - if: steps.dependencies.outputs.cache-matched-key != ''
-        run: scripts/own-folder-dependencies restore target/own-folder
+        run: cargo xtask folder-cache restore target/own-folder
 
-      - run: scripts/check-own-folder
+      - run: cargo xtask check-folder
 
       - name: Pack the compiled dependencies
         if: steps.dependencies.outputs.cache-hit != 'true'
-        run: scripts/own-folder-dependencies save target/own-folder
+        run: cargo xtask folder-cache save target/own-folder
 
       - name: Save the compiled dependencies
         if: steps.dependencies.outputs.cache-hit != 'true'
@@ -157,7 +151,7 @@ jobs:
 
       - run: npm ci --ignore-scripts --prefix plugins/interfaces/dashboard/web
 
-      - run: make build
+      - run: cargo xtask build
 
       - name: Package the binaries
         id: package
@@ -248,7 +242,7 @@ jobs:
           "${build[@]}" --load --tag "$IMAGE" .
           docker run --rm --entrypoint sh "$IMAGE" -c "$TEST"
           if [ "$TARGET" = worker ]; then
-            scripts/check-worker-image "$IMAGE"
+            cargo xtask check-worker-image "$IMAGE"
           fi
 
           docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"

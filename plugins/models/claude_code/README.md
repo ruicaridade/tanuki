@@ -39,13 +39,13 @@ The program says which effort levels each model has, and those are its thinking 
 
 ## Changing the program's version
 
-The logins of all bots are on the worker's disk, so a message must never make the program read a file. Claude Code replaces `@/path` in a message with that file, so the provider switches that off in two ways: it denies the `Read` tool and disables attachments. `make test-programs` checks this with the pinned version, a fake API and no login, and CI runs it on every change. To check a program of your own, run:
+The logins of all bots are on the worker's disk, so a message must never make the program read a file. Claude Code replaces `@/path` in a message with that file, so the provider switches that off in two ways: it denies the `Read` tool and disables attachments. `cargo xtask test --programs` checks this with the pinned version, a fake API and no login, and CI runs it on every change. To check a program of your own, run:
 
 ```sh
 TANUKI_CLAUDE_CODE_PROGRAM=claude cargo test --package tanuki-claude-code --locked -- --ignored
 ```
 
-The version and its hashes are pinned in [`src/install.rs`](src/install.rs) and nowhere else. To move to another version, change `VERSION`, replace both hashes with what npm prints, and run `make test-programs`:
+The version and its hashes are pinned in [`src/install.rs`](src/install.rs) and nowhere else. To move to another version, change `VERSION`, replace both hashes with what npm prints, and run `cargo xtask test --programs`:
 
 ```sh
 npm view @anthropic-ai/claude-code-linux-x64@<version> dist.integrity

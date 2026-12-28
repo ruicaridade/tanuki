@@ -43,7 +43,7 @@ repos:
 
       - id: chart
         name: helm chart
-        entry: scripts/check-chart
+        entry: cargo xtask check-chart
         language: system
-        files: ^(deploy/helm/|scripts/check-chart$)
+        files: ^(deploy/helm/|crates/xtask/src/chart\.rs$)
         pass_filenames: false

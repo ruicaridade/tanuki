@@ -289,6 +289,7 @@ Tanuki turns messages, schedules and changes in connected services into durable 
 | [`crates/protocol`](../protocol) | The messages between Core, plugins, workers, computers and adapters |
 | [`crates/macros`](../macros) | The attributes that `crates/tanuki` re-exports |
 | [`crates/server`](../server) | The default binaries, `tanuki` and `tanuki-worker`, with one Cargo feature per plugin |
+| [`crates/xtask`](../xtask) | `cargo xtask`, which builds, checks and runs a checkout. `cargo xtask help` lists its commands |
 | [`plugins`](../../plugins/README.md) | One crate per plugin |
 | [`deploy/compose`](../../deploy/compose/README.md), [`deploy/helm/tanuki`](../../deploy/helm/tanuki/README.md) | Running everything on one machine with Docker, or in a cluster |
 | [`examples/folder`](../../examples/folder/README.md) | What a user keeps outside this repository |
@@ -304,15 +305,11 @@ In `crates/core/src`, `engine` runs hooks for events, `turns` holds what a bot t
 
 ## Development
 
-To run a release, [install the published chart](../../deploy/helm/tanuki/README.md#install). To try Tanuki from a checkout, install Docker, [k3d](https://k3d.io), `kubectl` and [Helm](https://helm.sh), and run `make develop`. It creates a cluster named `tanuki` with a kubeconfig of its own under `data/`, builds both images, installs the chart with a local sign-in and prints how to open it and the password. Run it again after a change. Set `TANUKI_CLUSTER` for a second cluster, and pass Helm options to `scripts/develop`.
+To run a release, [install the published chart](../../deploy/helm/tanuki/README.md#install). To try Tanuki from a checkout, install Docker, [k3d](https://k3d.io), `kubectl` and [Helm](https://helm.sh), and run `cargo xtask develop`. It creates a cluster named `tanuki` with a kubeconfig of its own under `data/`, builds both images, installs the chart with a local sign-in and prints how to open it and the password. Run it again after a change. Set `TANUKI_CLUSTER` for a second cluster, and add Helm options after it.
 
-To work on the code, also install Rust, Node.js 24, the PostgreSQL client `psql`, [prek](https://prek.j178.dev) and the sqlx command line:
+To work on the code, also install Rust, Node.js 24, the PostgreSQL client `psql` and [prek](https://prek.j178.dev).
 
-```sh
-cargo install sqlx-cli --no-default-features --features postgres,rustls
-```
-
-From the repository root, run `make setup`, then `make database` and `make migrate` for local PostgreSQL. Run `make check` for verification and `make build` to build the server and the dashboard. `make audit` checks dependencies for known vulnerabilities, licenses and sources, and needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny). To accept an advisory, add it to `deny.toml` with the reason.
+From the repository root, run `cargo xtask setup`, then `cargo xtask database` and `cargo run --bin tanuki -- migrate` for local PostgreSQL. Run `cargo xtask check` for verification and `cargo xtask build` to build the server and the dashboard. `cargo xtask audit` checks dependencies for known vulnerabilities, licenses and sources, and needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny). To accept an advisory, add it to `deny.toml` with the reason.
 
 Build the server with `cargo build --workspace --all-features --bin tanuki`. It then shares its compiled dependencies with the tests, while a plain `cargo build` compiles many of them a second time.
 

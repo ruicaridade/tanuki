@@ -32,7 +32,7 @@ Link a bundled plugin in `crates/server`. A plugin outside this repository belon
 
 ## Run it
 
-Rehearse the plugin before finishing. [`Rehearsal`](../../../crates/testing/src/rehearsal.rs) starts Core in one process with a new database, a scripted model and an admin. Run `make database` once, then:
+Rehearse the plugin before finishing. [`Rehearsal`](../../../crates/testing/src/rehearsal.rs) starts Core in one process with a new database, a scripted model and an admin. Run `cargo xtask database` once, then:
 
 ```sh
 TANUKI_TEST_DATABASE_URL=postgres://tanuki:tanuki@127.0.0.1:5432/postgres \
@@ -41,4 +41,4 @@ TANUKI_TEST_DATABASE_URL=postgres://tanuki:tanuki@127.0.0.1:5432/postgres \
 
 It prints the events that happened and what each room received. Write a similar example for your plugin and leave it uncommitted, with a local server standing in for the service. Cover the normal case, a repeated delivery, a forged request, a person without access, a failing model and a service that is down.
 
-Run `make prepare` after changing a query and `make check` before finishing.
+Run `cargo xtask prepare` after changing a query and `cargo xtask check` before finishing.

@@ -2,7 +2,7 @@ use tanuki::prelude::*;
 
 #[derive(Debug, thiserror::Error, Failure)]
 pub enum DashboardError {
-    #[error("Build the dashboard with make dashboard.")]
+    #[error("Build the dashboard with cargo xtask dashboard.")]
     #[failure(status = SERVICE_UNAVAILABLE, name = "DashboardMissingError")]
     Missing,
     #[error("Asset not found.")]

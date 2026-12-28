@@ -98,7 +98,7 @@ Core faces the internet, and bots read text that anyone may have written.
 ## Database
 
 - Write the next numbered `.sql` file by hand, in `crates/core/migrations` or the plugin's own `migrations`. Never edit a migration that has reached `main`; add a new one.
-- Run `make prepare` after changing a query, and commit the `.sqlx` folder it updates. It needs the database that `make database` creates.
+- Run `cargo xtask prepare` after changing a query, and commit the `.sqlx` folders it updates. It needs the server that `cargo xtask database` starts.
 - Enums stored by their uppercase name use `stored_by_name!`. Use `Json<T>` for a JSON column with a known shape.
 
 ## Bots
@@ -113,4 +113,4 @@ Core faces the internet, and bots read text that anyone may have written.
 
 ## Verification
 
-Before finishing, run `make check`. Tests create their own databases on the server that `TANUKI_TEST_DATABASE_URL` names; use a disposable one.
+Before finishing, run `cargo xtask check`. Tests create their own databases on the server that `TANUKI_TEST_DATABASE_URL` names; use a disposable one.
