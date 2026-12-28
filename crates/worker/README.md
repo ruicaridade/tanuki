@@ -106,7 +106,11 @@ tanuki_worker::serve(settings, provider).await
 
 A conversation is stored as the messages of [`tanuki-provider`](../provider/src/message.rs), with the `version` of their format. A checkpoint holds the conversation so far and the worker's own counters, so a turn survives a worker upgrade.
 
-Releases before the version was added stored [Rig](https://github.com/0xPlaygrounds/rig)'s messages. They are converted when they are read and saved in the current format after the turn. A worker doesn't read a newer version than its own: the attempt fails, and the saved conversation stays as it is. To change the format, raise `VERSION` in [`history.rs`](../provider/src/history.rs), convert the old one there and keep its recorded files in `tests/fixtures`.
+Releases before the version was added stored [Rig](https://github.com/0xPlaygrounds/rig)'s messages. They are converted when they are read and saved in the current format after the turn. A worker doesn't read a newer version than its own: the attempt fails, and the saved conversation stays as it is.
+
+That protection starts with the first release that stores a version. Upgrade all workers to it together: an older worker fails on many conversations saved since, and loses parts of the ones it can read. Rolling back has the same effect.
+
+To change the format, raise `VERSION` in [`history.rs`](../provider/src/history.rs), convert the old one there and keep its recorded files in `tests/fixtures`.
 
 A provider can read an older format itself through `open_session` and `open_checkpoint`, as [Bedrock](../../plugins/models/bedrock/README.md#python-conversations) does for conversations of the Python worker.
 
