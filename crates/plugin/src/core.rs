@@ -1,11 +1,13 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use reqwest::header::CONTENT_TYPE;
 use reqwest::redirect::Policy;
 use reqwest::{Client, RequestBuilder, StatusCode};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tanuki_protocol::{
     ConnectionAssignment, CoreAccess, PluginBot, PluginConnection, PluginContext, PluginEvent, PluginFailure,
@@ -21,6 +23,14 @@ static CLIENT: LazyLock<Client> = LazyLock::new(|| {
     let client = Client::builder().timeout(CALL_LIMIT).redirect(Policy::none()).no_proxy().build();
     client.expect("the platform's certificates can be read")
 });
+
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct BotProfile {
+    #[serde(flatten)]
+    pub bot: PluginBot,
+    pub description: String,
+    pub avatar: Value,
+}
 
 #[derive(Clone)]
 pub struct Core(CoreAccess);
@@ -49,6 +59,10 @@ impl Core {
         self.ask("bots/find", &json!({ "bot_id": bot_id })).await
     }
 
+    pub async fn describe_bot(&self, bot_id: Uuid) -> Result<Option<BotProfile>> {
+        self.ask("bots/describe", &json!({ "bot_id": bot_id })).await
+    }
+
     pub async fn list_bots(&self, usable_by: Option<Uuid>) -> Result<Vec<PluginBot>> {
         self.ask("bots/list", &json!({ "usable_by": usable_by })).await
     }
@@ -57,12 +71,25 @@ impl Core {
         self.ask("bots/may-use", &json!({ "bot_id": bot_id, "user_id": user_id })).await
     }
 
+    pub async fn may_edit(&self, bot_id: Uuid, user_id: Uuid) -> Result<bool> {
+        self.ask("bots/may-edit", &json!({ "bot_id": bot_id, "user_id": user_id })).await
+    }
+
+    pub async fn draw_avatar(&self, avatar: &Value, size: u32) -> Result<Vec<u8>> {
+        let image: String = self.ask("avatars/draw", &json!({ "avatar": avatar, "size": size })).await?;
+        STANDARD.decode(image).map_err(|_| Refusal::new("Tanuki sent a picture that can't be read"))
+    }
+
     pub async fn find_user(&self, email: &str) -> Result<Option<PluginUser>> {
         self.ask("users/find", &json!({ "email": email })).await
     }
 
     pub async fn get_user(&self, user_id: Uuid) -> Result<Option<PluginUser>> {
         self.ask("users/find", &json!({ "user_id": user_id })).await
+    }
+
+    pub async fn find_linked_user(&self, external_id: &str) -> Result<Option<PluginUser>> {
+        self.ask("users/linked", &json!({ "external_id": external_id })).await
     }
 
     pub async fn bot_connection(&self, bot_id: Uuid) -> Result<Option<PluginConnection>> {

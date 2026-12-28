@@ -16,6 +16,7 @@ database = ["dep:sqlx"]
 [dependencies]
 async-trait.workspace = true
 axum.workspace = true
+base64.workspace = true
 garde.workspace = true
 minijinja.workspace = true
 reqwest.workspace = true
