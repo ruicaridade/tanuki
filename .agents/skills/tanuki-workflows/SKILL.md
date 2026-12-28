@@ -9,11 +9,11 @@ Pick one occurrence and its intended result. For an incident, start at the first
 
 ## Find the trigger
 
-- **Schedule.** Trace registration through `crates/core/src/engine/scheduler.rs` and firing through `crates/core/src/engine/execution.rs`. For a saved bot schedule, follow the `fire` hook in `plugins/automation/schedules/src/lib.rs` to the event it emits.
+- **Schedule.** Trace registration through `crates/core/src/engine/scheduler.rs` and firing through `crates/core/src/engine/execution.rs`. For a saved bot schedule, follow the `fire` hook in `crates/features/schedules/src/lib.rs` to the event it emits.
 - **Conversation.** Start at `crates/core/src/hooks/subscriptions.rs`. Follow the matcher in `crates/core/src/services/subscription_matcher.rs` and the access checks in `crates/core/src/hooks/turns.rs` and `crates/core/src/services/turn_runner.rs`.
-- **Graph.** Check that the deployment enables `workflows`. Trace event triggers from `triggers.rs` through `listener.rs` into `WorkflowExecution::start` in `plugins/automation/workflows/src`. Compare the saved graph with `WorkflowExecution::advance` and `StepResults::collect`. Use `plugins/automation/workflows/tests/outputs.rs` for an example without the dashboard.
-- **Checks and repairs.** Check that the deployment enables `maintenance`. Follow `safeguard.rs` in Workflows to the `WorkflowReviewRequested` hook for activation. The `#[hooks]` block in `plugins/automation/maintenance/src/lib.rs` lists every other entry point, for missed or failed runs and for corrections.
-- **Code.** Follow `code.rs` in Workflows to `workflow_workspace` of the plugin with the role `Sandbox`, which is `plugins/infrastructure/computers` in a default build. Check the selected runner and compare the saved policy with the provider's current policy.
+- **Graph.** Check that the deployment enables `workflows`. Trace event triggers from `triggers.rs` through `listener.rs` into `WorkflowExecution::start` in `crates/features/workflows/src`. Compare the saved graph with `WorkflowExecution::advance` and `StepResults::collect`. Use `crates/features/workflows/tests/outputs.rs` for an example without the dashboard.
+- **Checks and repairs.** Check that the deployment enables `maintenance`. Follow `safeguard.rs` in Workflows to the `WorkflowReviewRequested` hook for activation. The `#[hooks]` block in `crates/features/maintenance/src/lib.rs` lists every other entry point, for missed or failed runs and for corrections.
+- **Code.** Follow `code.rs` in Workflows to `workflow_workspace` of the plugin with the role `Sandbox`, which is `crates/features/computers` in a default build. Check the selected runner and compare the saved policy with the provider's current policy.
 
 ## Follow delivery
 

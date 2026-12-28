@@ -39,7 +39,7 @@ repos:
         name: plugins don't depend on Core
         entry: ^tanuki-(core|macros|worker)\b
         language: pygrep
-        files: ^plugins/.*/Cargo\.toml$
+        files: ^(crates/features|plugins)/.*/Cargo\.toml$
 
       - id: chart
         name: helm chart

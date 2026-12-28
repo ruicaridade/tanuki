@@ -14,7 +14,7 @@ updates:
         patterns: ["*"]
 
   - package-ecosystem: npm
-    directory: /plugins/interfaces/dashboard/web
+    directory: /crates/features/dashboard/web
     schedule:
       interval: weekly
     cooldown:

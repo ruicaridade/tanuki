@@ -7,7 +7,7 @@ description: Use when writing or extending a Tanuki plugin, adding an integratio
 
 ## Choose the extension point
 
-Identify who initiates the action, whose credentials it uses and who consumes the result. Look for an existing plugin that owns that relationship.
+Identify who initiates the action, whose credentials it uses and who consumes the result. Look for an existing plugin in `plugins`, or one of Tanuki's own features in `crates/features`, that owns that relationship.
 
 A plugin that only has tools, a connection, skills or events can be [a program of its own](../../../plugins/README.md#a-plugin-as-its-own-program) in any language, with a `plugin.json`. Copy [`dice`](../../../examples/folder/plugins/dice) or `plugins/integrations/datadog`, or `plugins/integrations/linear` for one that writes. One that needs hooks, routes, tables or dashboard pages is a crate.
 
@@ -26,7 +26,7 @@ Trace a comparable plugin from its `#[plugin]` declaration through its dependenc
 - **Chat service.** Combine `EventSource`, `TurnSource`, `Observer` and `ReplyChannel`, and add `Channels` when bots should write elsewhere in it. Never add a send tool: bots speak through `send_message`. Settle credentials, accounts and public addresses with the guide's section on receiving messages. Core writes the failure messages, so post them unchanged.
 - **Incoming event.** Follow `crates/core/src/routers/events.rs` into a similar source. Identify where it verifies the sender, parses the payload and identifies repeat deliveries.
 - **Skills.** Follow `Plugin::skills` through `GlobalSkills` in `crates/tanuki/src/skills.rs`. Compare Workflows with Google Drive to choose which bots should see each folder. For skills loaded from storage, trace `SkillProvider` on Skill packages. Check that the bot's Skills tab agrees with its next turn with and without a connection.
-- **Dashboard.** Follow a bundled page such as Workflows through `web/src/extensions/registry.ts`, or `DashboardFrontend` on Memory through `src/extensions.rs`, both in `plugins/interfaces/dashboard`. Build pages outside this repository with the [SDK](../../../plugins/interfaces/dashboard/web/sdk/README.md). Trace the feature's API with the dashboard disabled, then check the UI with the feature enabled and disabled. Keep authorization on the owning API.
+- **Dashboard.** Follow a bundled page such as Workflows through `web/src/extensions/registry.ts`, or `DashboardFrontend` on Memory through `src/extensions.rs`, both in `crates/features/dashboard`. Build pages outside this repository with the [SDK](../../../crates/features/dashboard/web/sdk/README.md). Trace the feature's API with the dashboard disabled, then check the UI with the feature enabled and disabled. Keep authorization on the owning API.
 
 Link a bundled plugin in `crates/server`. A plugin outside this repository belongs in the `plugins` of [the user's own folder](../../../examples/folder/README.md#plugins-and-model-providers), whose build links it, or is linked by the consuming application's own `main`. Enable it when that is in scope. Otherwise, report the change the consumer needs. Verify where the new capability appears when enabled and what happens when its plugin or required access is absent.
 

@@ -1,6 +1,25 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "examples/*/plugins/*", "plugins/*/*", "plugins/interfaces/agent_access/acp"]
+members = [
+    "crates/adapter",
+    "crates/computer",
+    "crates/core",
+    "crates/docker",
+    "crates/features/*",
+    "crates/features/agent_access/acp",
+    "crates/host",
+    "crates/kubernetes",
+    "crates/macros",
+    "crates/plugin",
+    "crates/protocol",
+    "crates/provider",
+    "crates/server",
+    "crates/tanuki",
+    "crates/testing",
+    "crates/worker",
+    "crates/xtask",
+    "examples/*/plugins/*", "plugins/*/*",
+]
 exclude = ["examples/folder/plugins/dice"]
 
 [workspace.package]
@@ -19,42 +38,41 @@ module_inception = "allow"
 
 [workspace.dependencies]
 tanuki = { path = "crates/tanuki" }
-tanuki-activity = { path = "plugins/interfaces/activity" }
+tanuki-activity = { path = "crates/features/activity" }
 tanuki-adapter = { path = "crates/adapter" }
-tanuki-agent-access = { path = "plugins/interfaces/agent_access" }
-tanuki-archive = { path = "plugins/infrastructure/archive" }
+tanuki-agent-access = { path = "crates/features/agent_access" }
+tanuki-archive = { path = "crates/features/archive" }
+tanuki-auth = { path = "crates/features/auth" }
 tanuki-bedrock = { path = "plugins/models/bedrock" }
-tanuki-chat = { path = "plugins/interfaces/chat" }
+tanuki-chat = { path = "crates/features/chat" }
 tanuki-claude-code = { path = "plugins/models/claude_code" }
-tanuki-cloudflare-access = { path = "plugins/identity/cloudflare_access" }
 tanuki-codex = { path = "plugins/models/codex" }
 tanuki-computer = { path = "crates/computer" }
 tanuki-composio = { path = "plugins/integrations/composio" }
-tanuki-computers = { path = "plugins/infrastructure/computers" }
+tanuki-computers = { path = "crates/features/computers" }
 tanuki-core = { path = "crates/core" }
-tanuki-dashboard = { path = "plugins/interfaces/dashboard" }
+tanuki-dashboard = { path = "crates/features/dashboard" }
 tanuki-github = { path = "plugins/integrations/github" }
 tanuki-google-drive = { path = "plugins/integrations/google_drive" }
 tanuki-imessage = { path = "plugins/integrations/imessage" }
 tanuki-linear = { path = "plugins/integrations/linear" }
 tanuki-macros = { path = "crates/macros" }
-tanuki-maintenance = { path = "plugins/automation/maintenance" }
-tanuki-memory = { path = "plugins/capabilities/memory" }
-tanuki-oidc = { path = "plugins/identity/oidc" }
+tanuki-maintenance = { path = "crates/features/maintenance" }
+tanuki-memory = { path = "crates/features/memory" }
 tanuki-openai-compatible = { path = "plugins/models/openai_compatible" }
-tanuki-outcomes = { path = "plugins/automation/outcomes" }
+tanuki-outcomes = { path = "crates/features/outcomes" }
 tanuki-plugin = { path = "crates/plugin" }
 tanuki-protocol = { path = "crates/protocol" }
 tanuki-provider = { path = "crates/provider" }
-tanuki-remote = { path = "plugins/harnesses/remote" }
-tanuki-schedules = { path = "plugins/automation/schedules" }
+tanuki-remote = { path = "crates/features/remote" }
+tanuki-schedules = { path = "crates/features/schedules" }
 tanuki-sentry = { path = "plugins/integrations/sentry" }
-tanuki-skill-packages = { path = "plugins/capabilities/skill_packages" }
+tanuki-skill-packages = { path = "crates/features/skill_packages" }
 tanuki-slack = { path = "plugins/integrations/slack" }
 tanuki-telegram = { path = "plugins/integrations/telegram" }
 tanuki-testing = { path = "crates/testing" }
 tanuki-worker = { path = "crates/worker" }
-tanuki-workflows = { path = "plugins/automation/workflows" }
+tanuki-workflows = { path = "crates/features/workflows" }
 
 async-trait = "0.1"
 aws-config = { version = "1", default-features = false, features = ["behavior-version-latest", "credentials-process", "default-https-client", "rt-tokio", "sso"] }

@@ -4,14 +4,10 @@ Each plugin is a crate in `plugins/<category>/<name>`, or [a program of its own]
 
 | Category | Plugins |
 | --- | --- |
-| `harnesses` | [Worker pools](harnesses/remote/README.md) |
 | `models` | [Amazon Bedrock](models/bedrock/README.md), [Claude Code](models/claude_code/README.md), [Codex](models/codex/README.md) and [OpenAI-compatible services](models/openai_compatible/README.md). [Model providers](#adding-a-model-provider) are linked into the worker instead of Core |
-| `interfaces` | [Activity](interfaces/activity/README.md), [Agent access](interfaces/agent_access/README.md), [Chat](interfaces/chat/README.md), [Dashboard](interfaces/dashboard/README.md) |
-| `automation` | [Maintenance](automation/maintenance/README.md), [Outcomes](automation/outcomes/README.md), [Schedules](automation/schedules/README.md), [Workflows](automation/workflows/README.md) |
-| `capabilities` | [Memory](capabilities/memory/README.md), [Skill packages](capabilities/skill_packages/README.md) |
 | `integrations` | [Composio](integrations/composio/README.md), [Datadog](integrations/datadog/README.md), [GitHub](integrations/github/README.md), [Google Drive](integrations/google_drive/README.md), [iMessage](integrations/imessage/README.md), [Linear](integrations/linear/README.md), [Sentry](integrations/sentry/README.md), [Slack](integrations/slack/README.md), [Telegram](integrations/telegram/README.md) |
-| `identity` | [Cloudflare Access](identity/cloudflare_access/README.md), [OpenID Connect](identity/oidc/README.md) |
-| `infrastructure` | [Archive](infrastructure/archive/README.md) |
+
+Tanuki's own features are plugins too. They are crates in [`crates/features`](../crates/features), always linked and enabled by the same names: [Activity](../crates/features/activity/README.md), [Agent access](../crates/features/agent_access/README.md), [Archive](../crates/features/archive/README.md), [Chat](../crates/features/chat/README.md), [Computers](../crates/features/computers/README.md), [Dashboard](../crates/features/dashboard/README.md), [Maintenance](../crates/features/maintenance/README.md), [Memory](../crates/features/memory/README.md), [Outcomes](../crates/features/outcomes/README.md), [Schedules](../crates/features/schedules/README.md), [signing in](../crates/features/auth/README.md), [Skill packages](../crates/features/skill_packages/README.md), [worker pools](../crates/features/remote/README.md) and [Workflows](../crates/features/workflows/README.md).
 
 ## A plugin in one file
 
@@ -81,11 +77,11 @@ impl TallyTool {
 
 Nothing registers these parts by hand. `#[plugin]` makes the plugin loadable by name, `#[hooks]` declares its hooks, and Core builds `TallyService` for each hook, request or turn that asks for it.
 
-Copy the bundled plugin closest to yours.
+Copy the feature or bundled plugin closest to yours.
 
 | To build | Copy |
 | --- | --- |
-| Tools, storage and a dashboard page | [Memory](capabilities/memory) |
+| Tools, storage and a dashboard page | [Memory](../crates/features/memory) |
 | A connected service | [Datadog](integrations/datadog), [a program of its own](#a-plugin-as-its-own-program). [Sentry](integrations/sentry) if it needs hooks or routes |
 | A model provider | [Bedrock](models/bedrock), or [Codex](models/codex) for one that drives a program |
 | A chat service or anything that replies | The [pager example](../crates/testing/examples/pager.rs), then [Slack](integrations/slack) |
@@ -143,8 +139,8 @@ TANUKI_MORE_PLUGINS=dice target/debug/tanuki
 
 ## Setting up the crate
 
-1. Create `plugins/<category>/<name>` with a `Cargo.toml` like [Memory's](capabilities/memory/Cargo.toml). The crate is named `tanuki-<name>`. The workspace picks it up. `#[schema]` needs `garde` listed next to `tanuki`.
-2. Add it to `crates/server/Cargo.toml` as a feature and to its `main.rs`, so the default binary links it.
+1. Create `plugins/<category>/<name>` with a `Cargo.toml` like [Memory's](../crates/features/memory/Cargo.toml). The crate is named `tanuki-<name>`. The workspace picks it up. `#[schema]` needs `garde` listed next to `tanuki`.
+2. Add it to `crates/server/Cargo.toml` as a Cargo feature and to its `main.rs`, so the default binary links it.
 3. Keep one file per concern: `schema.rs`, `events.rs`, `errors.rs`, `models.rs`, `queries.rs`, `service.rs`, `tools.rs`, `routes.rs`. Leave out what you don't need. `lib.rs` holds the plugin itself and reads as its summary.
 4. Put templates in `prompts/`, skills in `skills/<name>/`, dashboard pages in `dashboard/` and SQL in `migrations/`.
 
@@ -240,9 +236,9 @@ Write numbered SQL files in `migrations/` and return `sqlx::migrate!()` from `mi
 
 ## Adding dashboard pages
 
-Export the pages of a bundled plugin from `dashboard/index.tsx`. A plugin that lets people talk to bots somewhere else exports a `channel` instead of a page, and its component becomes a section of the shared **Channels** page. `cargo xtask dashboard` compiles them into the dashboard, which shows them while the plugin is enabled. The [dashboard's README](interfaces/dashboard/README.md#extend-the-dashboard) has an example.
+Export the pages of a feature or a bundled plugin from `dashboard/index.tsx`. A plugin that lets people talk to bots somewhere else exports a `channel` instead of a page, and its component becomes a section of the shared **Channels** page. `cargo xtask dashboard` compiles them into the dashboard, which shows them while the plugin is enabled. The [dashboard's README](../crates/features/dashboard/README.md#extend-the-dashboard) has an example.
 
-A plugin that lives elsewhere builds its pages with the [dashboard SDK](interfaces/dashboard/web/sdk/README.md), takes the role `DashboardFrontend` and returns the built files, as [Memory](capabilities/memory) does:
+A plugin that lives elsewhere builds its pages with the [dashboard SDK](../crates/features/dashboard/web/sdk/README.md), takes the role `DashboardFrontend` and returns the built files, as [Memory](../crates/features/memory) does:
 
 ```rust
 #[derive(Embed)]
@@ -255,7 +251,7 @@ Either way, the plugin works without a dashboard. Keep authorization on the plug
 
 ## Signing people in
 
-A plugin that recognises people takes the role `IdentitySource` and returns a `VerifiedIdentity` from `identify`. For sign-in in the browser, name the route that describes it in `browser_sign_in`. If the browser has to call your provider, return those addresses from `browser_addresses`. The dashboard's page can connect only to Tanuki and to the origins of those addresses. [OpenID Connect](identity/oidc) does both.
+A plugin that recognises people takes the role `IdentitySource` and returns a `VerifiedIdentity` from `identify`. For sign-in in the browser, name the route that describes it in `browser_sign_in`. If the browser has to call your provider, return those addresses from `browser_addresses`. The dashboard's page can connect only to Tanuki and to the origins of those addresses. [OpenID Connect](../crates/features/auth/README.md#openid-connect) does both.
 
 ## Dispatching turns
 
@@ -355,7 +351,7 @@ The worker's disk holds every bot's login, and text from a chat or a web page re
 
 ### Running it
 
-[Build it into a worker](../examples/folder/README.md#plugins-and-model-providers), or link the crate into a [worker binary](../crates/worker/README.md#model-providers) of your own, and start it with `TANUKI_WORKER_PROVIDER=example`. Core needs no change and no rebuild: register a runtime named `example` in [`TANUKI_RUNTIMES`](harnesses/remote/README.md).
+[Build it into a worker](../examples/folder/README.md#plugins-and-model-providers), or link the crate into a [worker binary](../crates/worker/README.md#model-providers) of your own, and start it with `TANUKI_WORKER_PROVIDER=example`. Core needs no change and no rebuild: register a runtime named `example` in [`TANUKI_RUNTIMES`](../crates/features/remote/README.md).
 
 ## Replying to events
 
@@ -372,7 +368,7 @@ Set `reply_receipt` only when workflows need a result from the posted message. A
 
 Set `addressed` on the `TurnInput` when a person spoke to the bot itself, as in a private message or a mention. The bot ends such a turn by setting `end_turn` on its last message, or by calling `send_message` with nothing but `end_turn` to stay quiet. When it does neither, Core reminds it once. If that brings no answer either, Core posts a notice, so nobody waits for an answer that never comes.
 
-Use the role to send an answer somewhere else. A plugin that shows answers from Tanuki's own events doesn't need it. [Chat](interfaces/chat) reads each answer from the event log and only tracks the status of its threads.
+Use the role to send an answer somewhere else. A plugin that shows answers from Tanuki's own events doesn't need it. [Chat](../crates/features/chat) reads each answer from the event log and only tracks the status of its threads.
 
 ## Offering channels
 
@@ -441,7 +437,7 @@ A hook that runs without emitting anything leaves no event. While a hook is stil
 - **Webhook.** A plugin has one address, `POST /events/<plugin>`. Put the bot's ID in the query string when each bot needs its own. In `receive`, find the bot with `scope.get::<dyn Bots>()`, call `unsealed` on `dyn ConnectionResolver` and read your plugin's entry with `ActiveConnection::read`.
 - **One bot per account.** A connection can be assigned to several bots. When the service allows one receiver per token, refuse the second in a hook on `BotConnectionAssigned`.
 - **People.** Return a `VerifiedIdentity` from `initiator` only when the service vouches for the email address. Otherwise let people link their account from the dashboard. `SecretSeal::seal` makes the link's code, and `open` with a maximum age refuses an old one.
-- **Visibility.** `memory_actor_id` says who may recall a message later. When a public room becomes private, emit an event that is `VisibilityNarrowed`. It names the prefix that the room's conversation keys share and the actor they now belong to, and plugins that store history move it. Core remembers the prefix, so a message still marked public is treated as private. A plugin that stores its own records by visibility takes `Dep<dyn Visibility>` and calls `settle_actor` before each write, which returns the actor to store. Its hook on `dyn VisibilityNarrowed` calls `narrow` first and then moves the rows it already has. Follow [Memory](capabilities/memory/src/lib.rs).
+- **Visibility.** `memory_actor_id` says who may recall a message later. When a public room becomes private, emit an event that is `VisibilityNarrowed`. It names the prefix that the room's conversation keys share and the actor they now belong to, and plugins that store history move it. Core remembers the prefix, so a message still marked public is treated as private. A plugin that stores its own records by visibility takes `Dep<dyn Visibility>` and calls `settle_actor` before each write, which returns the actor to store. Its hook on `dyn VisibilityNarrowed` calls `narrow` first and then moves the rows it already has. Follow [Memory](../crates/features/memory/src/lib.rs).
 - **Teams.** `turn.team_id` names the team that a turn works for and is empty for any other turn. `turn.task_id` names the task, which can take several turns. Take `Dep<dyn Teams>` and call `list_joined` for the teams a bot is on now.
 - **Long messages.** `tanuki::chat::split_message` cuts a reply to the service's limit, at line ends where it can.
 - **Repeats.** Give each event a key built from the service's message ID.
@@ -476,13 +472,13 @@ The plugin that asks checks `registry.handled(WorkflowReviewRequested::NAME)` wh
 - A `TurnSource` whose turns are Tanuki's own work, such as workflow steps, returns `true` from `internal`. Their outcomes start nothing and their subscriptions stay out of the workflow list. A plugin that passes a turn's final text on to work of its own, as a workflow does when later steps read it, answers `true` from `Plugin::reads_answer`. That turn doesn't get `send_message`.
 - An event that fires on a timer implements `TimedTrigger`. Workflows offers timers when a registered plugin declares one.
 - Take the role `Channels` to let a workflow deliver its result to [your channels](#offering-channels), or `IntegrationAction` when the bot's own connection makes the delivery.
-- Workflows and Schedules emit `WorkflowReviewRequested` and `TimerReviewRequested` before something a bot wrote goes live. A plugin that lists them in `handles` and hooks them becomes the reviewer, and drafts then wait for it. [Maintenance](automation/maintenance/README.md) is the bundled one.
+- Workflows and Schedules emit `WorkflowReviewRequested` and `TimerReviewRequested` before something a bot wrote goes live. A plugin that lists them in `handles` and hooks them becomes the reviewer, and drafts then wait for it. [Maintenance](../crates/features/maintenance/README.md) is the bundled one.
 - When a hook moves to another plugin, list the old owner in `previous_names` so queued work still finds it.
 - When you rename a tool, keep its old name in `previous_name = "..."` so a turn that is running or waiting for approval during the upgrade can still call it. Rename the tool in saved permissions with a migration.
 
 ## Using the workspace
 
-A bot's files are on [its computer](infrastructure/computers/README.md). A tool marked `requires_workspace` calls `context.files()?.read(path, limit)` and `.write(path, data)`, which use `tanuki::bytes::Bytes`. Paths are relative to the bot's home folder. The first call wakes the computer, which can take a while. Keep the bytes no longer than you need them, because they are held in Core's memory. A failure is a `WorkspaceError`. Bots without a file or shell tool have no computer, and neither has a deployment without a plugin that takes the role `Computers`. Core omits these tools for them. When only some calls of a tool need the workspace, leave the mark out: `context.files()` returns an error that says so.
+A bot's files are on [its computer](../crates/features/computers/README.md). A tool marked `requires_workspace` calls `context.files()?.read(path, limit)` and `.write(path, data)`, which use `tanuki::bytes::Bytes`. Paths are relative to the bot's home folder. The first call wakes the computer, which can take a while. Keep the bytes no longer than you need them, because they are held in Core's memory. A failure is a `WorkspaceError`. Bots without a file or shell tool have no computer, and neither has a deployment without a plugin that takes the role `Computers`. Core omits these tools for them. When only some calls of a tool need the workspace, leave the mark out: `context.files()` returns an error that says so.
 
 To put files in place before the model starts, set `PluginTurn::prepare` to a function that receives the workspace. It can return instructions, such as which files could not be saved. When a turn resumes, `prepare` runs again and keeps files that already exist. The [Slack plugin](integrations/slack) saves message attachments this way.
 
@@ -521,7 +517,7 @@ impl WaitEnded for VisitSettled {
 }
 ```
 
-`workflow_id` is empty where nothing can wait, as in a direct call over MCP. Give every wait an end of its own, for example with a `Schedule`, and post a notice when nobody came. A chat in the dashboard shows no notices while a turn waits, so store the text as the turn's activity too, with `update_turn_activity` and `TurnActivity::told`. Delete the row when the turn ends. To link to your tab on the bot's page, ask `registry.bot_tab_path(bot, plugin)`, which a dashboard answers with `RouterHost::bot_tab_path`. [Computers](infrastructure/computers/src/browser/help.rs) waits this way for an owner.
+`workflow_id` is empty where nothing can wait, as in a direct call over MCP. Give every wait an end of its own, for example with a `Schedule`, and post a notice when nobody came. A chat in the dashboard shows no notices while a turn waits, so store the text as the turn's activity too, with `update_turn_activity` and `TurnActivity::told`. Delete the row when the turn ends. To link to your tab on the bot's page, ask `registry.bot_tab_path(bot, plugin)`, which a dashboard answers with `RouterHost::bot_tab_path`. [Computers](../crates/features/computers/src/browser/help.rs) waits this way for an owner.
 
 ### Confirming a tool
 

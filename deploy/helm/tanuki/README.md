@@ -335,7 +335,7 @@ Work through this list before a hostname becomes public. The examples use Cloudf
 
 1. **Publish only what other services call.** That is `/events/<plugin>` for Slack, Sentry, Telegram, iMessage and Google Drive, the sign-in callbacks `/plugins/slack/oauth/callback` and `/plugins/github/apps/callback`, and Linear's bot pictures under `/plugins/linear/avatars/`. Leave out those you don't use. Each event path checks the sender's signature or token, and each callback checks a sealed, short-lived state.
 2. **Put the dashboard and the API behind an identity-aware proxy**, such as Cloudflare Access. Tanuki still decides who may do what.
-3. **Check the proxy's token in Core.** Enable [`cloudflare_access`](../../../plugins/identity/cloudflare_access/README.md), which verifies the signed assertion on each request that needs a person and signs that person in. It refuses requests that also carry an `Authorization` header, so it replaces `oidc` on that hostname. If you keep [`oidc`](../../../plugins/identity/oidc/README.md) behind another proxy, Core checks its own token but not the proxy's.
+3. **Check the proxy's token in Core.** Enable [`cloudflare_access`](../../../crates/features/auth/README.md#cloudflare-access), which verifies the signed assertion on each request that needs a person and signs that person in. It refuses requests that also carry an `Authorization` header, so it replaces `oidc` on that hostname. If you keep [`oidc`](../../../crates/features/auth/README.md#openid-connect) behind another proxy, Core checks its own token but not the proxy's.
 4. **Close the way around the edge.** Core should accept connections from the edge only. Use a tunnel, or limit the load balancer to the edge's addresses and turn on `networkPolicy`. Otherwise anyone who finds the address skips every rule you set.
 5. **Give workers their own route.** They send their pool's token and can't pass a browser sign-in. Use a private address, or a rule that admits `/plugins/<runtime>/` only from their networks.
 6. **Set `clientAddressHeader`** to the header in which the edge writes the caller's address, `cf-connecting-ip` at Cloudflare. Set it only when the edge overwrites that header and step 4 is done, because a direct caller can write any address in it.
@@ -357,7 +357,7 @@ Work through this list before a hostname becomes public. The examples use Cloudf
 
 ## Workers
 
-List the workers under `workers`. The chart creates a token for each and registers them in Core as [worker pools](../../../plugins/harnesses/remote/README.md), under the worker's `runtimeName` or else its `provider`.
+List the workers under `workers`. The chart creates a token for each and registers them in Core as [worker pools](../../../crates/features/remote/README.md), under the worker's `runtimeName` or else its `provider`.
 
 To manage the tokens yourself, give every worker a `secretName`, an existing Secret with a `token` key. Then register the pools through `TANUKI_RUNTIMES`, taken from a Secret as well because it holds the tokens:
 
@@ -470,13 +470,13 @@ Administrative controls are on the bot profile for the selected runtime. Each wo
 
 Requests and limits have defaults. Core with twelve plugins used 13 MiB idle and 47 MiB under four growing conversations and constant dashboard requests. A worker used 4 MiB idle and 39 MiB during turns. PostgreSQL used about 200 MiB. The 1 GiB limits leave room for files, which are held in memory on their way. There is no CPU limit, so a burst isn't throttled. Set `workers[].resources` to replace `workerResources` for one worker.
 
-On SIGTERM Core waits for claimed turns before it stops. Keep `lifecycle.terminationGracePeriodSeconds` at 600 or more. Workers must be able to reach the terminating pod during that time, so check that your ingress keeps routing to it. If they can't, turns [resume](../../../plugins/harnesses/remote/README.md#recovery) on the new pod.
+On SIGTERM Core waits for claimed turns before it stops. Keep `lifecycle.terminationGracePeriodSeconds` at 600 or more. Workers must be able to reach the terminating pod during that time, so check that your ingress keeps routing to it. If they can't, turns [resume](../../../crates/features/remote/README.md#recovery) on the new pod.
 
 Worker registrations and controls are local to the running core process. Revoking a registration invalidates its live lease. To remove access permanently rotate that pool's secret and restart core after draining.
 
 ## Computers
 
-`computers.enabled` gives every bot [a computer of its own](../../../plugins/infrastructure/computers/README.md), a pod with a persistent disk. It is on by default. Add `computers` to `TANUKI_PLUGINS` as well. The chart creates:
+`computers.enabled` gives every bot [a computer of its own](../../../crates/features/computers/README.md), a pod with a persistent disk. It is on by default. Add `computers` to `TANUKI_PLUGINS` as well. The chart creates:
 
 - A namespace that holds nothing else, `<release>-computers` unless `computers.namespace` names one. It enforces the `restricted` Pod Security level. `helm uninstall` keeps it, because deleting it would delete the bots' files.
 - The [adapter](../../../crates/kubernetes/README.md) that runs the pods, as a Deployment named `<release>-computers`. Core reaches computers only through it.
@@ -500,7 +500,7 @@ computers:
 
 The browser's tools, their permissions and the live view then disappear, and computers run a smaller image, whose name is `computers.image.repository` with `-slim` at the end. If you set `computers.image.digest`, take the digest of that image.
 
-Chromium closes after `computers.browser.idleSeconds`, two minutes by default, when nobody uses or watches it. The [plugin's README](../../../plugins/infrastructure/computers/README.md#browser) says what the bot notices.
+Chromium closes after `computers.browser.idleSeconds`, two minutes by default, when nobody uses or watches it. The [plugin's README](../../../crates/features/computers/README.md#browser) says what the bot notices.
 
 ### Isolation
 
@@ -540,7 +540,7 @@ Your cluster's network plugin has to enforce network policies. Each computer che
 
 Each computer gets a disk of `computers.disk.gigabytes` from `storageClassName`. Choose a class whose volumes can move between nodes, or keep all computers on one node with `nodeSelector`. With zones, use a class with `WaitForFirstConsumer`.
 
-k3s's `local-path` puts the files on the node's own disk and doesn't enforce the size. The computer then [measures itself](../../../plugins/infrastructure/computers/README.md#the-disk), which stops accidents but not a determined program, so leave free space on the node or use another class.
+k3s's `local-path` puts the files on the node's own disk and doesn't enforce the size. The computer then [measures itself](../../../crates/features/computers/README.md#the-disk), which stops accidents but not a determined program, so leave free space on the node or use another class.
 
 `computers.awakeLimit` says how many can be awake at once. When all are busy, the next turn waits and the person is told. Multiply it by `computers.resources.limits.memory` to see what they can use at most.
 

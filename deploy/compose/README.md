@@ -1,6 +1,6 @@
 # Tanuki with Docker
 
-This runs a whole Tanuki on one Linux server or laptop: Core, its PostgreSQL, the workers, a sign-in, a proxy that gets the certificate, and the [computers](../../plugins/infrastructure/computers/README.md) of bots. It needs Docker and nothing else. For a cluster, use the [chart](../helm/tanuki/README.md).
+This runs a whole Tanuki on one Linux server or laptop: Core, its PostgreSQL, the workers, a sign-in, a proxy that gets the certificate, and the [computers](../../crates/features/computers/README.md) of bots. It needs Docker and nothing else. For a cluster, use the [chart](../helm/tanuki/README.md).
 
 [Install](#install) · [Your folder](#your-folder) · [Workers](#workers) · [The way in](#the-way-in) · [Computers](#computers) · [Upgrade](#upgrade) · [Back up and restore](#back-up-and-restore) · [Remove](#remove) · [Memory and disk](#memory-and-disk)
 
@@ -83,7 +83,7 @@ The settings of a plugin are in its README, and those of [Core](../../crates/cor
 
 ### People
 
-The built-in sign-in fits a few people. To take someone's access away, remove the address and apply. A token they already hold works for up to eight hours. To use an identity provider of your own, set `TANUKI_OIDC_ISSUER`, `TANUKI_OIDC_AUDIENCE` and `TANUKI_OIDC_BROWSER_CLIENT_ID` as for [`oidc`](../../plugins/identity/oidc/README.md). The built-in one then doesn't run.
+The built-in sign-in fits a few people. To take someone's access away, remove the address and apply. A token they already hold works for up to eight hours. To use an identity provider of your own, set `TANUKI_OIDC_ISSUER`, `TANUKI_OIDC_AUDIENCE` and `TANUKI_OIDC_BROWSER_CLIENT_ID` as for [`oidc`](../../crates/features/auth/README.md#openid-connect). The built-in one then doesn't run.
 
 ## Workers
 

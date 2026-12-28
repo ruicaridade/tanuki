@@ -53,7 +53,7 @@ The [plugin guide](../../plugins/README.md) explains the rest. Three things matt
 
 - **Dependencies.** Write `tanuki.workspace = true` in `Cargo.toml`, and the same for every crate that [Tanuki uses too](../../Cargo.toml). They then always fit the release you build for. Give others a version.
 - **Queries.** `query!` is checked against your migrations in a database that exists only during the build. You need no database and no `.sqlx` folder.
-- **Pages.** A page in `dashboard/extension.tsx`, written with the [dashboard SDK](../../plugins/interfaces/dashboard/web/sdk/README.md), is compiled into `dist`, which the plugin embeds. You need no Vite configuration. A plugin with npm packages of its own needs a `package-lock.json`.
+- **Pages.** A page in `dashboard/extension.tsx`, written with the [dashboard SDK](../../crates/features/dashboard/web/sdk/README.md), is compiled into `dist`, which the plugin embeds. You need no Vite configuration. A plugin with npm packages of its own needs a `package-lock.json`.
 
 ### Build
 

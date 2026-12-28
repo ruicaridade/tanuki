@@ -7,13 +7,14 @@ FROM scratch AS own
 
 FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS dashboard-tools
 WORKDIR /source
-COPY plugins/interfaces/dashboard/web/package.json plugins/interfaces/dashboard/web/package-lock.json plugins/interfaces/dashboard/web/
-RUN npm ci --ignore-scripts --no-audit --no-fund --prefix plugins/interfaces/dashboard/web
+COPY crates/features/dashboard/web/package.json crates/features/dashboard/web/package-lock.json crates/features/dashboard/web/
+RUN npm ci --ignore-scripts --no-audit --no-fund --prefix crates/features/dashboard/web
+COPY crates/features crates/features
 COPY plugins plugins
 
 
 FROM dashboard-tools AS dashboard
-RUN npm run --prefix plugins/interfaces/dashboard/web build
+RUN npm run --prefix crates/features/dashboard/web build
 
 
 FROM rust:1.99.1-slim-trixie@sha256:f6c4a35d21dbb3c89d7a8d056c193e94fc09037f2b58dd858b09c39a47dd02d7 AS sources
@@ -32,6 +33,7 @@ COPY deploy/docker/distrust-cache deploy/docker/plugin-programs /usr/local/bin/
 
 FROM sources AS binaries
 ENV SQLX_OFFLINE=true
+COPY --from=dashboard /source/crates/features crates/features
 COPY --from=dashboard /source/plugins plugins
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/source/target,sharing=locked \
   distrust-cache \
@@ -183,7 +185,7 @@ COPY --from=own-sources /source/plugins/own plugins/own
 RUN for lock in plugins/own/*/package-lock.json; do \
     test ! -f "$lock" || npm ci --ignore-scripts --no-audit --no-fund --prefix "$(dirname "$lock")" || exit 1; \
   done \
-  && npm run --prefix plugins/interfaces/dashboard/web build \
+  && npm run --prefix crates/features/dashboard/web build \
   && rm -rf plugins/own/*/node_modules
 
 
@@ -192,6 +194,7 @@ FROM postgres:19-trixie@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e
 
 FROM own-sources AS own-binaries
 ENV CARGO_PROFILE_RELEASE_LTO=off
+COPY --from=own-dashboard /source/crates/features crates/features
 COPY --from=own-dashboard /source/plugins plugins
 COPY deploy/docker/build-own-plugins /usr/local/bin/
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,id=tanuki-own,target=/source/target,sharing=locked \

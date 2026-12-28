@@ -6,7 +6,7 @@ use xshell::{Shell, cmd};
 use crate::errors::Result;
 
 const TEST_DATABASE: &str = "postgres://tanuki:tanuki@127.0.0.1:5432/postgres";
-const DASHBOARD: &str = "plugins/interfaces/dashboard/web";
+const DASHBOARD: &str = "crates/features/dashboard/web";
 const PROGRAMS: [&str; 6] = [
     "tanuki-server",
     "tanuki-computer",

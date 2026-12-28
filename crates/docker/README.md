@@ -53,7 +53,7 @@ With Compose, put these in `tanuki.env`. Each name starts with `TANUKI_DOCKER_`.
 | `CPUS` | `2` | Its processors, or all of them on a server that has fewer |
 | `PROCESSES` | `1024` | Its processes and threads |
 | `TEMPORARY_MEGABYTES` | `512` | The size of `/tmp` |
-| `DISK_GIGABYTES` | `10` | The size of its disk, which the computer [enforces itself](../../plugins/infrastructure/computers/README.md#the-disk) |
+| `DISK_GIGABYTES` | `10` | The size of its disk, which the computer [enforces itself](../features/computers/README.md#the-disk) |
 | `ISOLATION` | `gvisor,container` | The levels to offer, strongest first |
 | `BLOCKED_ADDRESSES` | none | More `name:port` pairs that each computer checks are closed |
 | `BLOCKED_NETWORKS` | none | More networks to close, such as `203.0.113.0/24` |
