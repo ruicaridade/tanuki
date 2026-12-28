@@ -170,7 +170,7 @@ async fn list(folder: &Path) -> Result<Vec<(PathBuf, Kind)>> {
     Ok(found)
 }
 
-fn is_hidden(path: &Path) -> bool {
+pub fn is_hidden(path: &Path) -> bool {
     path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.'))
 }
 

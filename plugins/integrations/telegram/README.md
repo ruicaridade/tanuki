@@ -1,6 +1,6 @@
 # Telegram
 
-Turn Telegram on in the dashboard, or list `telegram` in `TANUKI_PLUGINS`, to let people talk to a bot in private chats and groups. It runs as [a program of its own](../../README.md#a-plugin-as-its-own-program).
+Turn Telegram on in the dashboard, or list `telegram` in `TANUKI_PLUGINS`, to let people talk to a bot in private chats and groups. It runs as [a program of its own](../../README.md).
 
 ## Connect a bot
 

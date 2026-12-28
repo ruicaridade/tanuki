@@ -9,27 +9,14 @@ Use this Vite configuration in the plugin project.
 ```js
 import { extensionConfig } from '@tanuki/dashboard/vite'
 
-export default extensionConfig('dashboard/extension.tsx', 'dist')
+export default extensionConfig('dashboard/extension.tsx', 'pages')
 ```
 
-Run `vite build` before compiling the crate for release. Use a dedicated output directory because Vite clears it. Embed that directory, including the generated manifest, and return it from the role `DashboardFrontend`, as [Memory](../../../memory/src/lib.rs) does.
+Run `vite build` and commit the result, or build it before you install the plugin. Vite clears `pages/` each time. The folder holds a generated `manifest.json` and sits next to the plugin's `plugin.json`, as in [`notes`](../../../../../examples/folder/plugins/notes), which writes both by hand.
 
-```rust
-#[derive(Embed)]
-#[folder = "dist"]
-#[allow_missing = true]
-struct Dashboard;
+Enable the plugin and restart Tanuki. The dashboard's own build stays unchanged.
 
-impl DashboardFrontend for MyPlugin {
-    fn dashboard_assets(&self) -> DashboardAssets {
-        DashboardAssets::of::<Dashboard>()
-    }
-}
-```
-
-Enable the plugin and restart Tanuki. The host dashboard build stays unchanged.
-
-Only enable trusted packages. Extensions run with the dashboard's privileges. Compiled assets are static and must contain no secrets. Return `DashboardAssets::of::<Dashboard>().admin_only()` to show the extension only to admins. Its files stay readable to anyone who knows their address, because a browser sends no token when it imports a script. Always authorize operations in the owning API.
+Only enable trusted packages. Extensions run with the dashboard's privileges. Compiled assets are static and must contain no secrets. Its files are readable to anyone who knows their address, because a browser sends no token when it imports a script. Always authorize operations in the owning API.
 
 The page can connect only to Tanuki. Reach other services through your plugin’s own routes.
 

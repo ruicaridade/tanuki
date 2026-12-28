@@ -1,5 +1,6 @@
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
+use std::io;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
@@ -26,6 +27,9 @@ use crate::hosted::web::{self, METHODS};
 
 const SKILLS: &str = "skills";
 const MIGRATIONS: &str = "migrations";
+const PAGES: &str = "pages";
+const PAGES_MANIFEST: &str = "manifest.json";
+const LARGEST_PAGES: u64 = 16 * 1024 * 1024;
 const CORE_CRATE: &str = "tanuki";
 const DERIVED: [&str; 10] = [
     "post_message",
@@ -49,6 +53,13 @@ pub struct ManifestError {
     reason: String,
 }
 
+impl ManifestError {
+    pub fn missing(folder: &Path) -> Self {
+        let reason = format!("it has no {PLUGIN_MANIFEST}, and a plugin runs as a program of its own");
+        Self { path: folder.to_owned(), reason }
+    }
+}
+
 pub struct ConnectionFields {
     pub credential: Fields,
     pub settings: Fields,
@@ -70,6 +81,7 @@ pub struct Definition {
     pub simulated: Vec<ToolSpec>,
     pub skills: Option<SkillDirectory>,
     pub migrator: Option<&'static Migrator>,
+    pub pages: Option<DashboardAssets>,
 }
 
 impl Definition {
@@ -103,8 +115,13 @@ impl Definition {
             true => Some(read_migrations(&manifest.name, &migrations).await.map_err(unusable)?),
             false => None,
         };
+        let pages = folder.join(PAGES);
+        let pages = match fs::try_exists(&pages).await? {
+            true => Some(read_pages(&pages).await.map_err(unusable)?),
+            false => None,
+        };
         let manifest: &'static Manifest = Box::leak(Box::new(manifest));
-        let definition = Self::new(manifest, skills, migrator).map_err(unusable)?;
+        let definition = Self { pages, ..Self::new(manifest, skills, migrator).map_err(unusable)? };
         Ok(Some(Box::leak(Box::new(definition))))
     }
 
@@ -142,6 +159,7 @@ impl Definition {
             connection,
             kinds,
             migrator,
+            pages: None,
         })
     }
 
@@ -202,6 +220,37 @@ async fn read_migrations(plugin: &str, folder: &Path) -> Result<&'static Migrato
     let read = Migrator::new(folder).await.map_err(|error| error.to_string())?;
     let table_name = Cow::Owned(format!("{RECORD}{plugin}"));
     Ok(Box::leak(Box::new(Migrator { migrations: read.migrations, table_name, ..Migrator::DEFAULT })))
+}
+
+async fn read_pages(folder: &Path) -> Result<DashboardAssets, String> {
+    let unreadable = |error: io::Error| format!("{PAGES}/ can't be read: {error}");
+    let mut entries = fs::read_dir(folder).await.map_err(unreadable)?;
+    let mut files = BTreeMap::new();
+    let mut size = 0;
+
+    while let Some(entry) = entries.next_entry().await.map_err(unreadable)? {
+        let path = entry.path();
+        let found = fs::metadata(&path).await.map_err(unreadable)?;
+
+        if !found.is_file() {
+            continue;
+        }
+
+        size += found.len();
+
+        if size > LARGEST_PAGES {
+            return Err(format!("{PAGES}/ holds more than {LARGEST_PAGES} bytes"));
+        }
+
+        let content = fs::read(&path).await.map_err(unreadable)?;
+        files.insert(entry.file_name().to_string_lossy().into_owned(), content);
+    }
+
+    if !files.contains_key(PAGES_MANIFEST) {
+        return Err(format!("{PAGES}/ has no {PAGES_MANIFEST}"));
+    }
+
+    Ok(DashboardAssets::held(Box::leak(Box::new(files))))
 }
 
 fn declare_events(manifest: &'static Manifest) -> Result<Vec<HostedKind>, String> {

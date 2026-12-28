@@ -1,0 +1,16 @@
+{
+  "name": "notes",
+  "description": "Notes that a bot keeps, shown on its profile",
+  "run": ["uv", "run", "--script", "main.py"],
+  "database": true,
+  "tools": [
+    {
+      "name": "take_note",
+      "description": "Keep a note. Everyone who may use you can read it on your profile.",
+      "external_write": false
+    },
+    { "name": "list_notes", "description": "List your latest notes.", "read_only": true }
+  ],
+  "hooks": [{ "name": "delete_notes", "event": "bot.deleted" }],
+  "routes": [{ "method": "GET", "path": "/bots/{name}/notes", "access": ["usable_bot"] }]
+}

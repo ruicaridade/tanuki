@@ -45,7 +45,6 @@ The images come from `ghcr.io/ruicaridade` in the version you install. `--regist
 | --- | --- |
 | `tanuki apply` | Reads [your folder](#your-folder) again and restarts what changed |
 | `tanuki password` | Shows who can sign in, with their passwords |
-| `tanuki build` | Builds images with [plugins of your own](../../examples/folder/README.md#plugins-and-model-providers) |
 | `tanuki backup`, `tanuki restore <folder>` | [Saves and goes back](#back-up-and-restore) |
 | `tanuki remove` | [Removes it](#remove) |
 
@@ -62,7 +61,7 @@ Everything else goes to `docker compose` with the right files, such as `tanuki p
 | `workers/<name>.env` | One [worker](#workers) for each file, with secrets in `workers/<name>.secrets.env` |
 | `skills/<name>/`, `mcp.json` | [Skills for every bot and third-party MCP servers](../../examples/folder/README.md#skills-and-mcp-servers) |
 | `templates/<name>/` | [Templates for new bots](../../examples/folder/README.md#bot-templates) |
-| `plugins/<name>/` | [Plugins and model providers](../../examples/folder/README.md#plugins-and-model-providers) of your own, in any language or in Rust |
+| `plugins/<name>/` | [Plugins of your own](../../examples/folder/README.md#plugins), in any language |
 | `compose.yaml` | Optional. Merged over the shipped [Compose files](.), for anything else |
 
 Run `tanuki apply` after a change. It first checks the settings, skills, templates, plugins and servers, and restarts nothing when something is wrong with them. Put a value with a `$` in single quotes. These settings matter most:
@@ -199,7 +198,7 @@ Check it from a third machine: `curl -k https://computers.example.com:7437` has 
 
 Run the installer again. It backs up, gets the new images and restarts what changed. It refuses a release older than the one you run. Tanuki is offline for a moment, and first finishes the turns that are running, for up to ten minutes. A computer that is awake keeps running.
 
-With plugins of your own, [build them for the new release](../../examples/folder/README.md#upgrade) first. The installer says so if you forget.
+A worker with a [model provider of your own](../../plugins/README.md#adding-a-model-provider) has to be built for the new release first. The installer stops when a plugin still [has to become a program](../../plugins/README.md#from-a-crate-to-a-program).
 
 If the upgrade fails, the installer shows the last log lines and prints the command that goes back.
 

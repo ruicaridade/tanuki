@@ -522,6 +522,7 @@ collect_folder() {
   local manifest
 
   [ -d "$folder" ] || fail "There is no folder $folder."
+  check_own_plugins
   if [ -e "$folder/mcp.json" ]; then
     values+=(--set-json "folder.mcpServers=$(cat "$(readable "$folder/mcp.json")")")
   fi
@@ -555,9 +556,9 @@ check_own_build() {
   local image
 
   image=$(sed -n 's/^ *image: "\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$work/manifest.yaml" | grep -E ':[0-9.]+-[a-f0-9]{12}(@|$)' | grep -v ":$chart_version-" | head -n 1 || true)
-  [ -z "$image" ] || fail "$image has plugins of your own and wasn't built for Tanuki $chart_version. I changed nothing.
-Build your images for $chart_version and name them in a file that you give with --values:
-  $repository/blob/main/examples/folder/README.md#upgrade"
+  [ -z "$image" ] || fail "$image is your own and wasn't built for Tanuki $chart_version. I changed nothing.
+Name the images for $chart_version in a file that you give with --values:
+  $repository/blob/main/plugins/README.md#from-a-crate-to-a-program"
 }
 
 render() {
@@ -901,17 +902,20 @@ write_setting() {
   cat "$work/setting" > "$file"
 }
 
+check_own_plugins() {
+  local plugin
+
+  for plugin in "$folder"/plugins/*/; do
+    [ -d "$plugin" ] || continue
+    [ -f "$plugin/plugin.json" ] || fail "${plugin%/} has no plugin.json. A plugin now runs as a program of its own and is no longer built into Tanuki. I changed nothing.
+How to change it: $repository/blob/main/plugins/README.md#from-a-crate-to-a-program"
+  done
+}
+
 check_own_images() {
   local variable image built
 
-  if [ -n "$(ls "$home/images" 2> /dev/null)" ] && [ ! -f "$home/images/$version" ]; then
-    fetch_release
-    cp "$work/release/build" "$home/build"
-    fail "Your Tanuki has plugins of your own, and they aren't built for $version yet. It runs as before.
-Build them first, while Tanuki keeps running, and then run this again:
-  $home/tanuki build $version
-To go on without them, delete $home/images."
-  fi
+  check_own_plugins
 
   for variable in TANUKI_IMAGE TANUKI_WORKER_IMAGE; do
     image=$(sed -n "s/^$variable=//p" "$folder/tanuki.env" 2> /dev/null | tail -n 1)
@@ -1174,6 +1178,7 @@ deploy_docker() {
   write_folder
   write_settings
   cp -R "$work/release/." "$home/"
+  rm -rf "$home/images" "$home/build"
   write_door
 
   "$home/tanuki" apply || explain_failure

@@ -31,7 +31,7 @@ A plugin that connects bots to a chat service exports a `channel` with a title, 
 
 See [DashboardExtension](web/src/extensions/types.ts) for bot tabs, actions, header controls, commands and connection forms. [Workflows](../workflows/dashboard/extensions.ts) demonstrates how a feature can define its own extension points. [Google Drive](../../../plugins/integrations/google_drive/dashboard/index.tsx) contributes a trigger editor and connection controls.
 
-Run `cargo xtask dashboard` after adding frontend code, or `cargo xtask build` for a release binary with the compiled UI inside. A plugin maintained separately builds its pages with [the SDK](web/sdk/README.md) and embeds them in its own crate. Only bundle trusted code. The shell filters contributions using the registered plugins and current user. Enforce permissions on every API route.
+Run `cargo xtask dashboard` after adding frontend code, or `cargo xtask build` for a release binary with the compiled UI inside. A plugin maintained separately builds its pages with [the SDK](web/sdk/README.md) and ships them in its `pages/` folder. Only bundle trusted code. The shell filters contributions using the registered plugins and current user. Enforce permissions on every API route.
 
 The interface uses Inter in weights 400 to 700. `web/src/fonts` holds the Latin subset from `@fontsource-variable/inter`, cut to those weights with `fonttools varLib.instancer inter-latin-wght-normal.woff2 wght=400:700`.
 

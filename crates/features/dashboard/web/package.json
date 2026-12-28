@@ -7,7 +7,7 @@
     "build": "tsc --noEmit && npm run extensions && vite build",
     "extensions": "node build-extensions.mjs",
     "predev": "npm run extensions",
-    "check": "prettier --config .prettierrc --check src sdk build-extensions.mjs vite.config.ts '../../*/dashboard/**/*.{ts,tsx}' '../../../../plugins/*/*/dashboard/**/*.{ts,tsx}' '../../../../examples/*/plugins/*/dashboard/**/*.{ts,tsx}' && tsc --noEmit && cd ../../../.. && crates/features/dashboard/web/node_modules/.bin/eslint --config crates/features/dashboard/web/eslint.config.js crates/features/dashboard/web/src 'crates/features/*/dashboard/**/*.{ts,tsx}' 'plugins/*/*/dashboard/**/*.{ts,tsx}' 'examples/*/plugins/*/dashboard/**/*.{ts,tsx}'",
+    "check": "prettier --config .prettierrc --check src sdk build-extensions.mjs vite.config.ts '../../*/dashboard/**/*.{ts,tsx}' '../../../../plugins/*/*/dashboard/**/*.{ts,tsx}' '../../../../examples/*/plugins/*/pages/*.js' && tsc --noEmit && cd ../../../.. && crates/features/dashboard/web/node_modules/.bin/eslint --config crates/features/dashboard/web/eslint.config.js crates/features/dashboard/web/src 'crates/features/*/dashboard/**/*.{ts,tsx}' 'plugins/*/*/dashboard/**/*.{ts,tsx}'",
     "dev": "vite"
   },
   "dependencies": {

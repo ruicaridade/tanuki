@@ -1,6 +1,6 @@
 # Slack
 
-Turn Slack on in the dashboard, or list `slack` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md#a-plugin-as-its-own-program). Set `TANUKI_PUBLIC_URL` and `TANUKI_SECRET_KEY`, then grant access to a workspace with a Slack app configuration refresh token, connect the bot to that workspace and finish installing its Slack app. Tanuki receives signed Slack events at `POST /events/slack`.
+Turn Slack on in the dashboard, or list `slack` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md). Set `TANUKI_PUBLIC_URL` and `TANUKI_SECRET_KEY`, then grant access to a workspace with a Slack app configuration refresh token, connect the bot to that workspace and finish installing its Slack app. Tanuki receives signed Slack events at `POST /events/slack`.
 
 ## Who a bot answers
 

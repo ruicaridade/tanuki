@@ -1,6 +1,6 @@
 # Tanuki
 
-[How Tanuki is built](crates/core/README.md#architecture) says what each crate does and how a turn runs. The [plugin guide](plugins/README.md) covers everything a plugin can do.
+[How Tanuki is built](crates/core/README.md#architecture) says what each crate does and how a turn runs. The [plugin guide](plugins/README.md) covers everything a plugin can do, and the [feature guide](crates/features/README.md) how to build one of Tanuki's own parts.
 
 Write no comments or doc comments anywhere, including migrations, templates and config files. Add tests only when asked.
 
@@ -14,14 +14,15 @@ Judge every change against these five.
 2. **Core knows no plugin.** No module, prompt, tool description or chart template in Core names one, and neither does the worker. When a plugin needs something new from Core, add a declared property, a role or an event that any plugin could use.
 3. **Recover, or tell the person where they asked.** Work survives a crash, a deploy and an outage. When it finally fails or has to wait, a notice reaches the conversation it came from. A log line or a dashboard entry isn't enough.
 4. **Tanuki assumes no infrastructure.** Core, its plugins, the worker and the computer's program name no platform. Only an adapter holds a platform's client or credentials, and which one is on the other end is only configuration.
-5. **An agent can build a plugin from the docs, and a person enjoys reading the code.** A plugin needs only the `tanuki` crate, the plugin guide and one example to copy. If you had to read Core's internals to build one, fix the guide or the API in the same change.
+5. **An agent can build a plugin from the docs, and a person enjoys reading the code.** A plugin needs only the plugin guide and one example to copy. If you had to read Core's internals to build one, fix the guide or the API in the same change.
 
 ## Boundaries
 
-- A plugin with a `plugin.json` is a program of its own that depends on `crates/plugin` only, and the host in `crates/host` runs it. It never gets Core's database session. It answers Core over HTTP and MCP, asks Core over `/plugin-api` with the token of the call, and keeps its tables in a schema with a login of its own. A feature, one of Tanuki's own parts in `crates/features/<name>`, is a plugin that `crates/server` always links. It follows every rule for plugins here, and Core neither depends on one nor names one. Every plugin that isn't a program depends on `crates/tanuki` and never on Core. Model providers depend on `tanuki-provider` only. Core and the worker never depend on each other. Never depend on `crates/macros` directly.
-- `crates/tanuki`, `crates/plugin`, `crates/provider`, `plugin.json` and the messages in `crates/protocol/src/plugin.rs` are public APIs. Treat a removal or rename there as a breaking change.
+- A plugin is a program of its own with a `plugin.json`. In Rust it depends on `crates/plugin` only, and the host in `crates/host` runs it. It never gets Core's database session. It answers Core over HTTP and MCP, asks Core over `/plugin-api` with the token of the call, and keeps its tables in a schema with a login of its own. Never link a plugin into Core.
+- A feature, one of Tanuki's own parts in `crates/features/<name>`, is a crate that `crates/server` always links. It follows every rule for plugins here, depends on `crates/tanuki` and never on Core, and Core neither depends on one nor names one. Model providers depend on `tanuki-provider` only. Core and the worker never depend on each other. Never depend on `crates/macros` directly.
+- `crates/plugin`, `crates/provider`, `plugin.json` and the messages in `crates/protocol/src/plugin.rs` are public APIs. Treat a removal or rename there as a breaking change. `crates/tanuki` serves only features.
 - `crates/protocol` has no application logic or storage dependencies.
-- Core and the plugins it links share one process and one PostgreSQL transaction. Four things assume that: DBOS uses one executor name, the list of connected workers lives in memory, plugins receive the database session, and Core asks plugins questions directly, as `compose_turn`, `initiator` and `reads_answer` do. Don't add a fifth. Keep shared state in the database, and let plugins affect each other only through events.
+- Core and the features share one process and one PostgreSQL transaction. Four things assume that: DBOS uses one executor name, the list of connected workers lives in memory, plugins receive the database session, and Core asks plugins questions directly, as `compose_turn`, `initiator` and `reads_answer` do. Don't add a fifth. Keep shared state in the database, and let plugins affect each other only through events.
 
 ## Rust
 

@@ -14,7 +14,6 @@ Looks after an installation of Tanuki.
 
   tanuki apply                    Reads your folder again and restarts what changed
   tanuki password                 Shows who can sign in, with their passwords
-  tanuki build [version]          Builds images with the plugins in your folder
   tanuki backup                   Saves the database, the settings and the secrets
   tanuki restore <folder>         Goes back to a backup
   tanuki remove [--everything]    Removes the containers, and with --everything all data too
@@ -101,9 +100,6 @@ has_computers() {
 compose() {
   local files=() environment=(--env-file "$folder/tanuki.env" --env-file "$home/.env")
 
-  if [ -f "$(own_images)" ]; then
-    environment+=(--env-file "$(own_images)")
-  fi
   if runs_only_computers; then
     files=(--file "$home/computers.yaml" --file "$home/remote.yaml")
   else
@@ -119,37 +115,8 @@ compose() {
     "${environment[@]}" "${files[@]}" "$@"
 }
 
-own_images() {
-  printf '%s' "$home/images/$(saved TANUKI_VERSION)"
-}
-
-build_own() {
-  local version=${1:-$(saved TANUKI_VERSION)} registry build
-
-  ! runs_only_computers || fail "This machine only runs computers."
-  if ! compgen -G "$folder/plugins/*/Cargo.toml" > /dev/null; then
-    rm -rf "$home/images"
-    say "There is nothing to build in $folder/plugins, so Tanuki runs without one after: $home/tanuki apply"
-    return 0
-  fi
-
-  registry=$(saved TANUKI_REGISTRY)
-  mkdir -p "$home/images"
-  "$home/build" "$folder" --version "$version" --name "$(saved COMPOSE_PROJECT_NAME)-own" --registry "${registry:-ghcr.io/ruicaridade}" \
-    > "$home/images.new" || { rm -f "$home/images.new" && exit 1; }
-  build=$(sed -n 's/^TANUKI_IMAGE=.*://p' "$home/images.new")
-  echo "TANUKI_BUILD=$build" >> "$home/images.new"
-  mv "$home/images.new" "$home/images/$version"
-
-  if [ "$version" = "$(saved TANUKI_VERSION)" ]; then
-    say "To use them: $home/tanuki apply"
-  else
-    say "Tanuki uses them once you upgrade it to $version."
-  fi
-}
-
 take_folder() {
-  local copy=$home/folders/new manifest revision
+  local copy=$home/folders/new plugin revision
 
   rm -rf "$copy"
   mkdir -p "$copy"
@@ -159,10 +126,12 @@ take_folder() {
   if [ -e "$folder/templates" ]; then
     cp -RL "$folder/templates" "$copy/" || fail "I can't read all of $folder/templates. Nothing was restarted."
   fi
-  for manifest in "$folder"/plugins/*/plugin.json; do
-    [ -f "$manifest" ] || continue
+  for plugin in "$folder"/plugins/*/; do
+    [ -d "$plugin" ] || continue
+    plugin=${plugin%/}
+    [ -f "$plugin/plugin.json" ] || fail "$plugin has no plugin.json, and a plugin runs as a program of its own. Nothing was restarted."
     mkdir -p "$copy/plugins"
-    cp -RL "$(dirname "$manifest")" "$copy/plugins/" || fail "I can't read all of $(dirname "$manifest"). Nothing was restarted."
+    cp -RL "$plugin" "$copy/plugins/" || fail "I can't read all of $plugin. Nothing was restarted."
   done
   if [ -e "$folder/mcp.json" ]; then
     cp -L "$folder/mcp.json" "$copy/" || fail "I can't read $folder/mcp.json. Nothing was restarted."
@@ -350,8 +319,7 @@ pull() {
     ! docker image inspect "$image" > /dev/null 2>&1 || continue
     say "$image"
     log=$(docker pull --quiet "$image" 2>&1 < /dev/null) || fail "I can't get $image.
-$log
-$([ ! -f "$(own_images)" ] || echo "If it is your own, build it again: $home/tanuki build")"
+$log"
   done
 }
 
@@ -508,7 +476,6 @@ folder=$(saved TANUKI_FOLDER)
 
 case ${1:-help} in
   apply) apply ;;
-  build) build_own "${2:-}" ;;
   backup) say "Saved in $(back_up)" ;;
   password) show_password ;;
   restore)

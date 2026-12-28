@@ -1,6 +1,6 @@
 # iMessage
 
-Turn iMessage on in the dashboard, or list `imessage` in `TANUKI_PLUGINS`, to let people text a bot in iMessage. It runs as [a program of its own](../../README.md#a-plugin-as-its-own-program). It goes through [Photon](https://photon.codes), which runs the phone lines, so Photon sees every message. This plugin uses Photon's 2.0 API, which is a preview.
+Turn iMessage on in the dashboard, or list `imessage` in `TANUKI_PLUGINS`, to let people text a bot in iMessage. It runs as [a program of its own](../../README.md). It goes through [Photon](https://photon.codes), which runs the phone lines, so Photon sees every message. This plugin uses Photon's 2.0 API, which is a preview.
 
 ## Connect a bot
 
