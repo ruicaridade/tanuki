@@ -208,7 +208,7 @@ pub async fn update_app_credentials(
     db: impl PgExecutor<'_>,
     id: Uuid,
     credentials: &AppCredentials,
-) -> Result {
+) -> Result<bool> {
     let query = query!(
         "UPDATE slack_apps
         SET status = 'CREATED', failure_reason = NULL, app_id = $2, client_id = $3,
@@ -221,8 +221,7 @@ pub async fn update_app_credentials(
         credentials.signing_secret_sealed,
         credentials.manifest_digest
     );
-    query.execute(db).await?;
-    Ok(())
+    Ok(query.execute(db).await?.rows_affected() > 0)
 }
 
 pub async fn update_app_failed(db: impl PgExecutor<'_>, id: Uuid, reason: &str) -> Result {

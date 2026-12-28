@@ -71,8 +71,8 @@ impl Routes<'_> {
 
     async fn grant_workspace(&self, request: &WebRequest) -> Result<WebAnswer> {
         let grant: SlackWorkspaceCreate = parse_body(request)?;
-        let (workspace, events) = Workspaces { desk: self.desk }.grant(&grant).await?;
-        answer(StatusCode::OK, &workspace.detail(), events)
+        let workspace = Workspaces { desk: self.desk }.grant(&grant).await?;
+        answer(StatusCode::OK, &workspace.detail(), Vec::new())
     }
 
     async fn list_workspaces(&self) -> Result<WebAnswer> {
@@ -88,15 +88,15 @@ impl Routes<'_> {
 
     async fn forget_workspace(&self, request: &WebRequest) -> Result<WebAnswer> {
         let team_id: TeamId = parameter(request, "team_id")?;
-        let events = Apps { desk: self.desk }.forget_workspace(&team_id, user(request)?.id).await?;
-        Ok(empty(StatusCode::NO_CONTENT, events))
+        Apps { desk: self.desk }.forget_workspace(&team_id, user(request)?.id).await?;
+        Ok(empty(StatusCode::NO_CONTENT, Vec::new()))
     }
 
     async fn forget_app(&self, request: &WebRequest) -> Result<WebAnswer> {
         let team_id: TeamId = parameter(request, "team_id")?;
         let app_id: AppId = parameter(request, "app_id")?;
-        let events = Apps { desk: self.desk }.forget_app(&team_id, &app_id, user(request)?.id).await?;
-        Ok(empty(StatusCode::NO_CONTENT, events))
+        Apps { desk: self.desk }.forget_app(&team_id, &app_id, user(request)?.id).await?;
+        Ok(empty(StatusCode::NO_CONTENT, Vec::new()))
     }
 
     async fn list_apps(&self, request: &WebRequest) -> Result<WebAnswer> {
@@ -118,9 +118,9 @@ impl Routes<'_> {
             .map_err(|rejection| Failure::Malformed(rejection.body_text()))?;
 
         let code = query.code.filter(|_| query.error.is_none());
-        let (landing, installed) = Apps { desk: self.desk }.install(&query.state, code).await?;
+        let landing = Apps { desk: self.desk }.install(&query.state, code).await?;
         let headers = vec![(header::LOCATION.to_string(), landing)];
-        Ok(WebAnswer { headers, ..empty(StatusCode::SEE_OTHER, vec![installed]) })
+        Ok(WebAnswer { headers, ..empty(StatusCode::SEE_OTHER, Vec::new()) })
     }
 }
 

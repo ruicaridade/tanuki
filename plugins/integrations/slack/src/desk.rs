@@ -48,6 +48,13 @@ impl Desk {
         Ok(self.core.open(sealed).await?)
     }
 
+    pub async fn try_open(&self, sealed: &str) -> Result<Option<String>> {
+        match self.core.open(sealed).await {
+            Err(refusal) if refusal.0.permanent => Ok(None),
+            opened => Ok(Some(opened?)),
+        }
+    }
+
     async fn check_setup(&self) -> Result<bool> {
         if self.core.public_url().is_empty() {
             return Ok(false);

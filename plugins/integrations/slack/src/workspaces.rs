@@ -20,24 +20,37 @@ pub struct Workspaces<'a> {
 }
 
 impl Workspaces<'_> {
-    pub async fn grant(&self, grant: &SlackWorkspaceCreate) -> Result<(Workspace, Vec<PluginEvent>)> {
+    pub async fn grant(&self, grant: &SlackWorkspaceCreate) -> Result<Workspace> {
         self.desk.require().await?;
 
         let rotated = self.desk.api.rotate_token(&grant.refresh_token).await;
         let rotation = rotated.map_err(|error| SlackError::Grant { reason: error.to_string() })?;
         let tokens = self.sealed(&rotation).await?;
 
-        if let Some(known) = queries::find_workspace(&self.desk.db, &tokens.team_id).await? {
-            let workspace = queries::update_workspace_tokens(&self.desk.db, known.id, &tokens).await?;
-            let apps = queries::list_workspace_apps(&self.desk.db, workspace.id).await?;
-            let undeleted = apps.iter().filter(|app| app.awaits_deletion());
-            let retried: Result<_> = undeleted.map(|app| app.deletion().event()).collect();
-            return Ok((workspace, retried?));
+        let mut transaction = self.desk.db.begin().await?;
+
+        let (workspace, events) = match queries::find_workspace(&mut *transaction, &tokens.team_id).await? {
+            Some(known) => {
+                let workspace =
+                    queries::update_workspace_tokens(&mut *transaction, known.id, &tokens).await?;
+                let apps = queries::list_workspace_apps(&mut *transaction, workspace.id).await?;
+                let undeleted = apps.iter().filter(|app| app.awaits_deletion());
+                let retried: Result<Vec<_>> = undeleted.map(|app| app.deletion().event()).collect();
+                (workspace, retried?)
+            }
+            None => {
+                let workspace = queries::create_workspace(&mut *transaction, &tokens).await?;
+                let connected = SlackWorkspaceConnected { team_id: tokens.team_id, user_id: tokens.user_id };
+                (workspace, vec![connected.event()?])
+            }
+        };
+
+        if !events.is_empty() {
+            self.desk.core.emit(events).await?;
         }
 
-        let workspace = queries::create_workspace(&self.desk.db, &tokens).await?;
-        let connected = SlackWorkspaceConnected { team_id: tokens.team_id, user_id: tokens.user_id };
-        Ok((workspace, vec![connected.event()?]))
+        transaction.commit().await?;
+        Ok(workspace)
     }
 
     pub async fn list(&self) -> Result<Vec<SlackWorkspaceListItem>> {

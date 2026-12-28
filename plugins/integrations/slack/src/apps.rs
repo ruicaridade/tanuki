@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use serde::{Deserialize, Serialize};
+use slack_morphism::SlackApiToken;
 use slack_morphism::api::SlackOAuthV2AccessTokenRequest;
 use sqlx::PgConnection;
 use tanuki_plugin::BotProfile;
@@ -115,7 +116,7 @@ impl Apps<'_> {
         Ok(events)
     }
 
-    pub async fn install(&self, state: &str, code: Option<String>) -> Result<(String, PluginEvent)> {
+    pub async fn install(&self, state: &str, code: Option<String>) -> Result<String> {
         let code = code.ok_or_else(|| SlackError::install("Slack didn't install the app"))?;
         let state = self.read_state(state).await?;
         let mut transaction = self.desk.db.begin().await?;
@@ -153,9 +154,10 @@ impl Apps<'_> {
         let landing = Url::parse_with_params(APP_REDIRECT_URL, landing)?;
         let installed =
             SlackAppInstalled { bot_id: app.bot_id, team_id: app.team_id, bot_user_id: bot_user.0 };
-        let installed = installed.event()?;
+        let key = format!("{}:{}", SlackAppInstalled::NAME, state.install_id);
+        self.desk.core.emit(vec![PluginEvent { key: Some(key), ..installed.event()? }]).await?;
         transaction.commit().await?;
-        Ok((landing.into(), installed))
+        Ok(landing.into())
     }
 
     pub async fn sync(&self) -> Result<Vec<PluginEvent>> {
@@ -256,7 +258,8 @@ impl Apps<'_> {
         }
 
         let Some(app) = queries::find_app(&self.desk.db, request.slack_app_id).await? else {
-            return Ok(Vec::new());
+            let answered = queries::find_answered_call(&self.desk.db, operation_id).await?;
+            return Ok(answered.unwrap_or_default());
         };
 
         let (reason, passing) = match self.delete_remote(&app).await {
@@ -284,12 +287,7 @@ impl Apps<'_> {
         Ok(vec![SlackAppDeletionFailed { bot_id, team_id, app_id, reason }.event()?])
     }
 
-    pub async fn forget_app(
-        &self,
-        team_id: &str,
-        app_id: &str,
-        forgotten_by: Uuid,
-    ) -> Result<Vec<PluginEvent>> {
+    pub async fn forget_app(&self, team_id: &str, app_id: &str, forgotten_by: Uuid) -> Result {
         let workspace = Workspaces { desk: self.desk }.get(team_id).await?;
         let mut transaction = self.desk.db.begin().await?;
         queries::get_workspace_for_update(&mut *transaction, workspace.id).await?;
@@ -301,11 +299,11 @@ impl Apps<'_> {
 
         let mut events = vec![forget(&mut transaction, app, forgotten_by).await?];
         events.extend(finish_removal(&mut transaction, workspace.id).await?);
-        transaction.commit().await?;
-        Ok(events)
+        self.desk.core.emit(events).await?;
+        Ok(transaction.commit().await?)
     }
 
-    pub async fn forget_workspace(&self, team_id: &str, forgotten_by: Uuid) -> Result<Vec<PluginEvent>> {
+    pub async fn forget_workspace(&self, team_id: &str, forgotten_by: Uuid) -> Result {
         let workspace = Workspaces { desk: self.desk }.get(team_id).await?;
 
         if !workspace.removing {
@@ -321,8 +319,8 @@ impl Apps<'_> {
         }
 
         events.extend(finish_removal(&mut transaction, workspace.id).await?);
-        transaction.commit().await?;
-        Ok(events)
+        self.desk.core.emit(events).await?;
+        Ok(transaction.commit().await?)
     }
 
     async fn find_profile(&self, bot_id: Uuid) -> Result<Option<BotProfile>> {
@@ -355,7 +353,8 @@ impl Apps<'_> {
         queries::get_workspace_for_update(&mut *transaction, workspace_id).await?;
 
         if !queries::delete_app(&mut *transaction, id).await? {
-            return Ok(Vec::new());
+            let answered = queries::find_answered_call(&mut *transaction, operation_id).await?;
+            return Ok(answered.unwrap_or_default());
         }
 
         let mut events = vec![SlackAppDeleted { bot_id, team_id, app_id }.event()?];
@@ -377,7 +376,7 @@ impl Apps<'_> {
         let (bot_id, team_id) = (app.bot_id, app.team_id.clone());
         let manifest = Manifest::build(profile, self.desk)?;
 
-        let AppCreation { app_id, credentials } = match self.create_from(app, &manifest).await {
+        let (token, AppCreation { app_id, credentials }) = match self.create_from(app, &manifest).await {
             Err(Failure::Api(error)) => {
                 let reason = error.to_string();
                 warn!(bot = profile.bot.name, reason, "slack app creation failed");
@@ -394,7 +393,11 @@ impl Apps<'_> {
             signing_secret_sealed: self.desk.seal(&credentials.signing_secret).await?,
             manifest_digest: manifest.digest(),
         };
-        queries::update_app_credentials(&self.desk.db, app.id, &credentials).await?;
+
+        if !queries::update_app_credentials(&self.desk.db, app.id, &credentials).await? {
+            self.desk.api.delete_app(&token, &app_id).await?;
+            return Err(SlackError::WorkspaceRemoving { team_id }.into());
+        }
 
         let created = queries::get_app(&self.desk.db, app.id).await?;
 
@@ -405,10 +408,11 @@ impl Apps<'_> {
         SlackAppCreated { bot_id, team_id, app_id }.event()
     }
 
-    async fn create_from(&self, app: &App, manifest: &Manifest) -> Result<AppCreation> {
+    async fn create_from(&self, app: &App, manifest: &Manifest) -> Result<(SlackApiToken, AppCreation)> {
         let workspaces = Workspaces { desk: self.desk };
         let token = workspaces.config_token(app.workspace_id).await.map_err(Failure::unwritten)?;
-        Ok(self.desk.api.create_app(&token, manifest).await?)
+        let created = self.desk.api.create_app(&token, manifest).await?;
+        Ok((token, created))
     }
 
     async fn update(&self, app: &App, profile: &BotProfile) -> Result {
@@ -537,7 +541,7 @@ impl Apps<'_> {
     }
 
     async fn read_state(&self, state: &str) -> Result<InstallState> {
-        let opened = self.desk.open(state).await.ok();
+        let opened = self.desk.try_open(state).await?;
         let state: Option<InstallState> = opened.and_then(|opened| serde_json::from_str(&opened).ok());
         let state = state.filter(|state| Utc::now() - state.issued_at <= INSTALL_LINK_LIFETIME);
         Ok(state.ok_or_else(|| SlackError::install("the install link is invalid or has expired"))?)
@@ -548,7 +552,8 @@ async fn forget(db: &mut PgConnection, app: App, forgotten_by: Uuid) -> Result<P
     let App { id, bot_id, team_id, app_id, .. } = app;
 
     queries::delete_app(db, id).await?;
-    SlackAppForgotten { bot_id, team_id, app_id, forgotten_by }.event()
+    let key = Some(format!("{}:{id}", SlackAppForgotten::NAME));
+    Ok(PluginEvent { key, ..SlackAppForgotten { bot_id, team_id, app_id, forgotten_by }.event()? })
 }
 
 async fn finish_removal(db: &mut PgConnection, workspace_id: Uuid) -> Result<Option<PluginEvent>> {
@@ -562,7 +567,8 @@ async fn finish_removal(db: &mut PgConnection, workspace_id: Uuid) -> Result<Opt
 
     queries::delete_workspace(&mut *db, workspace.id).await?;
     queries::delete_members(&mut *db, &workspace.team_id).await?;
-    SlackWorkspaceRemoved { team_id: workspace.team_id }.event().map(Some)
+    let key = Some(format!("{}:{}", SlackWorkspaceRemoved::NAME, workspace.id));
+    Ok(Some(PluginEvent { key, ..SlackWorkspaceRemoved { team_id: workspace.team_id }.event()? }))
 }
 
 async fn record_answer(db: &mut PgConnection, operation_id: Uuid, events: &[PluginEvent]) -> Result {

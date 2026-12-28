@@ -38,6 +38,7 @@ use tanuki_plugin::protocol::{
 use tanuki_plugin::{
     Core, Plugin, Refusal, Result, Tool, ToolAnswer, ToolCall, async_trait, database, render,
 };
+use tracing::warn;
 
 use crate::api::SlackApi;
 use crate::channels::{ChannelDirectory, Target};
@@ -50,7 +51,7 @@ use crate::messenger::Messenger;
 use crate::replies::Replies;
 use crate::routes::Routes;
 use crate::tools::{CONNECT_SLACK_APP, PREVIEW_AVATAR, SlackAppTool};
-use crate::transfers::{Transfers, Unsaved};
+use crate::transfers::{Transfers, Unsaved, WRITE_FAILED};
 use crate::turns::MessageRequested;
 
 const NAME: &str = "slack";
@@ -91,10 +92,12 @@ impl Plugin for Slack {
 
         let unsaved = if context.workspace {
             let desk = self.desk(Core::of(&context)?);
-            Transfers { desk: &desk }.save(context.bot.id, &message).await?
+            Transfers { desk: &desk }.save(context.bot.id, &message).await.unwrap_or_else(|error| {
+                warn!(%error, "slack attachments not saved");
+                all_unsaved(&message, WRITE_FAILED)
+            })
         } else {
-            let pending = files::pending(&message.files);
-            pending.map(|(number, _)| Unsaved { number, reason: NO_WORKSPACE.to_owned() }).collect()
+            all_unsaved(&message, NO_WORKSPACE)
         };
 
         Ok(TurnOffer {
@@ -189,6 +192,11 @@ impl Plugin for Slack {
         let place = target.place(message.bot_id);
         Ok(Messenger { desk: &desk }.post_bot_message(place, &message, None).await?)
     }
+}
+
+fn all_unsaved(message: &SlackMessageReceived, reason: &str) -> Vec<Unsaved> {
+    let pending = files::pending(&message.files);
+    pending.map(|(number, _)| Unsaved { number, reason: reason.to_owned() }).collect()
 }
 
 fn describe_unsaved(unsaved: &[Unsaved]) -> Result<Option<String>> {

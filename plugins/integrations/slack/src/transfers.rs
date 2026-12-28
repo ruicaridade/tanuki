@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use serde::Serialize;
-use tanuki_plugin::Refusal;
 use tokio::time::{Instant, timeout_at};
 use tracing::warn;
 use uuid::Uuid;
@@ -12,11 +11,11 @@ use crate::events::{SlackAttachment, SlackMessageReceived};
 use crate::files;
 use crate::installations::{Installation, Installations};
 
-const ATTACHMENT_TIMEOUT: Duration = Duration::from_secs(90);
+const ATTACHMENT_TIMEOUT: Duration = Duration::from_secs(75);
 const HIDDEN_FILE: &str = "Slack wouldn't share the file's details";
 const NO_LINK: &str = "Slack didn't include a download link";
 const DOWNLOAD_FAILED: &str = "Slack wouldn't hand the file over";
-const WRITE_FAILED: &str = "it couldn't be written to your workspace";
+pub const WRITE_FAILED: &str = "it couldn't be written to your workspace";
 const TOO_SLOW: &str = "saving it took too long";
 
 #[derive(Serialize)]
@@ -85,9 +84,11 @@ impl Transfers<'_> {
             }
         };
 
-        match self.desk.core.write_workspace_file(&path, content).await {
-            Err(Refusal(failure)) if failure.permanent => Ok(Some(WRITE_FAILED.to_owned())),
-            written => Ok(written.map(|()| None)?),
+        if let Err(error) = self.desk.core.write_workspace_file(&path, content).await {
+            warn!(file_id = attachment.file_id, %error, "slack attachment not written");
+            return Ok(Some(WRITE_FAILED.to_owned()));
         }
+
+        Ok(None)
     }
 }

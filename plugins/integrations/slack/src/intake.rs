@@ -101,7 +101,7 @@ impl Intake<'_> {
         let secrets = queries::list_signing_secrets(&self.desk.db).await?;
 
         for sealed in &secrets {
-            if self.signed(signature, sealed).await {
+            if self.signed(signature, sealed).await? {
                 return Ok(true);
             }
         }
@@ -114,14 +114,14 @@ impl Intake<'_> {
         let sealed = app.filter(|app| app.team_id == team_id).and_then(|app| app.signing_secret_sealed);
 
         match sealed {
-            Some(sealed) => Ok(self.signed(signature, &sealed).await),
+            Some(sealed) => self.signed(signature, &sealed).await,
             None => Ok(false),
         }
     }
 
-    async fn signed(&self, signature: &Signature<'_>, sealed: &str) -> bool {
-        let secret = self.desk.open(sealed).await.ok().filter(|secret| !secret.trim().is_empty());
-        secret.is_some_and(|secret| signature.made_with(secret))
+    async fn signed(&self, signature: &Signature<'_>, sealed: &str) -> Result<bool> {
+        let secret = self.desk.try_open(sealed).await?.filter(|secret| !secret.trim().is_empty());
+        Ok(secret.is_some_and(|secret| signature.made_with(secret)))
     }
 
     async fn read_message(&self, receiver: &App, callback: Callback) -> Result<Option<PluginEvent>> {
