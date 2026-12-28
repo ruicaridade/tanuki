@@ -23,7 +23,7 @@ const labels: Record<string, string> = {
   list_channels: 'Look up channels',
 }
 
-const label = (tool: string) => {
+export const labelOf = (tool: string) => {
   const words = tool.replaceAll('_', ' ')
   return labels[tool] ?? words.charAt(0).toUpperCase() + words.slice(1)
 }
@@ -54,7 +54,7 @@ export const Activity = ({ entries, stopped }: Props) =>
         className="not-prose my-1 flex min-w-0 items-center gap-2 text-sm leading-6 text-muted-foreground"
       >
         <Icon className={'size-3.5 shrink-0 ' + tone} aria-label={name} />
-        <span className="shrink-0">{label(entry.tool)}</span>
+        <span className="shrink-0">{labelOf(entry.tool)}</span>
         {entry.detail && (
           <span className="truncate text-xs opacity-80" title={entry.detail}>
             {entry.detail}

@@ -18,9 +18,12 @@ const isAnswered = ({ outcome, replies }: Message) =>
   !!outcome?.endsWith('completed') && !!replies.length
 const latestOf = (times: string[]) => times.reduce((a, b) => (Date.parse(b) > Date.parse(a) ? b : a))
 
-export const readTimeline = (messages: Message[]): Entry[] => {
+export const findWorking = (messages: Message[]) => {
   const unfinished = messages.filter(isWorking)
-  const working = unfinished.find(({ activity, replies }) => activity || replies.length) ?? unfinished[0]
+  return unfinished.find(({ activity, replies }) => activity || replies.length) ?? unfinished[0]
+}
+
+export const readTimeline = (messages: Message[]): Entry[] => {
   const said: Said[] = messages.map((message) => ({
     kind: 'person',
     id: message.id,
@@ -49,14 +52,6 @@ export const readTimeline = (messages: Message[]): Entry[] => {
     said.push({ kind: 'state', id: message.id + '/state', at, message })
   }
   said.sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-  if (working) {
-    said.push({
-      kind: 'state',
-      id: working.id + '/state',
-      at: working.occurred_at,
-      message: working,
-    })
-  }
   return said.map((entry, index) => ({
     ...entry,
     fresh: index > 0 && said[index - 1]?.message.session_id !== entry.message.session_id,

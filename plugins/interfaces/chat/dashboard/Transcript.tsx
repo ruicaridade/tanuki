@@ -3,12 +3,16 @@ import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query
 import type { Bot, Workspace } from '@/api'
 import { Button } from '@/components/ui/button'
 import { Notice } from '@/ui/Notice'
+import { Portrait } from '@/ui/Portrait'
 import { BotReply } from './BotReply'
 import { BotState } from './BotState'
+import { Bubble } from './Bubble'
 import { FreshStart } from './FreshStart'
 import { MessagesSkeleton } from './MessagesSkeleton'
 import { PersonMessage } from './PersonMessage'
-import { readTimeline } from './readTimeline'
+import { findWorking, readTimeline } from './readTimeline'
+import { TaskList } from './TaskList'
+import { dayOf, isContinued } from './speakers'
 import type { History } from './threads'
 
 type Props = {
@@ -29,7 +33,7 @@ export const Transcript = ({ bot, workspace, history, sending, empty, children }
   const timeline = useMemo(() => readTimeline(messages), [messages])
   const latest = messages.at(-1)
   const thread = pages?.[0]?.thread
-  const approvals = pages?.[0]?.approvals ?? []
+  const tasks = findWorking(messages)?.tasks ?? []
   const filled = !!latest || sending !== undefined
   useLayoutEffect(() => {
     const view = transcript.current
@@ -79,7 +83,7 @@ export const Transcript = ({ bot, workspace, history, sending, empty, children }
           <Notice error={history.error} retry={() => void history.refetch()} />
         </div>
       ) : filled ? (
-        <div className="mx-auto max-w-[44rem]" ref={column} role="log" aria-label="Messages">
+        <div className="mx-auto max-w-[44rem] pb-2" ref={column} role="log" aria-label="Messages">
           {history.hasNextPage && (
             <Button
               className="mx-auto mt-3 block"
@@ -91,33 +95,52 @@ export const Transcript = ({ bot, workspace, history, sending, empty, children }
               Load earlier messages
             </Button>
           )}
-          {timeline.map((entry) => (
-            <Fragment key={entry.id}>
-              {entry.fresh && <FreshStart />}
-              {entry.kind === 'person' ? (
-                <PersonMessage
-                  person={entry.message.person}
-                  own={entry.message.user_id === workspace.user.id}
-                  at={entry.at}
-                >
-                  {entry.message.text}
-                </PersonMessage>
-              ) : entry.kind === 'reply' ? (
-                <BotReply bot={bot} workspace={workspace} reply={entry.reply} tasks={entry.tasks} />
-              ) : (
-                <BotState
-                  bot={bot}
-                  workspace={workspace}
-                  message={entry.message}
-                  awaitingApproval={!!approvals.length && !entry.message.outcome}
-                />
-              )}
-            </Fragment>
-          ))}
+          {timeline.map((entry, index) => {
+            const previous = timeline[index - 1]
+            const position = {
+              first: !isContinued(previous, entry),
+              last: !isContinued(entry, timeline[index + 1]),
+            }
+            return (
+              <Fragment key={entry.id}>
+                {entry.fresh && <FreshStart />}
+                {(!previous || dayOf(previous.at) !== dayOf(entry.at)) && (
+                  <div className="mt-6 flex items-center gap-3 text-xs text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+                    <span className="rounded-full bg-muted px-3 py-1">{dayOf(entry.at)}</span>
+                  </div>
+                )}
+                {entry.kind === 'person' ? (
+                  <PersonMessage
+                    {...position}
+                    person={entry.message.person}
+                    own={entry.message.user_id === workspace.user.id}
+                    at={entry.at}
+                  >
+                    {entry.message.text}
+                  </PersonMessage>
+                ) : entry.kind === 'reply' ? (
+                  <BotReply
+                    {...position}
+                    bot={bot}
+                    workspace={workspace}
+                    reply={entry.reply}
+                    tasks={entry.tasks}
+                  />
+                ) : (
+                  <BotState {...position} bot={bot} workspace={workspace} message={entry.message} />
+                )}
+              </Fragment>
+            )
+          })}
+          {!!tasks.length && (
+            <Bubble first last name={bot.display_name} portrait={<Portrait bot={bot} size={28} />}>
+              <TaskList tasks={tasks} workspace={workspace} />
+            </Bubble>
+          )}
           {children}
           {thread && latest && thread.session_id !== latest.session_id && <FreshStart />}
           {sending !== undefined && (
-            <PersonMessage own person={workspace.user.email}>
+            <PersonMessage own first last person={workspace.user.email}>
               {sending}
             </PersonMessage>
           )}

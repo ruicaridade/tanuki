@@ -16,7 +16,7 @@ const statuses: Record<Task['status'], string> = {
 
 export const TaskList = ({ tasks, workspace }: { tasks: Task[]; workspace: Workspace }) =>
   !!tasks.length && (
-    <ul className="my-2 grid divide-y rounded-xl border bg-card">
+    <ul className="my-1.5 grid min-w-0 grid-cols-1 divide-y rounded-xl bg-background/60">
       {tasks.map((task) => {
         const bot = workspace.bots.find(({ name }) => name === task.bot)
         return (

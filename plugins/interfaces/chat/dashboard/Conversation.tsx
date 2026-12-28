@@ -10,7 +10,9 @@ import { Notice } from '@/ui/Notice'
 import { Approvals } from './Approvals'
 import { Composer } from './Composer'
 import { ThreadHeader } from './ThreadHeader'
+import { findWorking } from './readTimeline'
 import { Transcript } from './Transcript'
+import { Working } from './Working'
 import {
   previousThreads,
   threadHistory,
@@ -32,11 +34,7 @@ const statusOf = (thread?: Thread | null, waitingForApproval?: boolean) => {
   if (waitingForApproval) {
     return 'Needs approval'
   }
-  return thread?.status === ThreadStatus.Working
-    ? 'Working…'
-    : thread?.status === ThreadStatus.NeedsInput
-      ? 'Needs a reply'
-      : undefined
+  return thread?.status === ThreadStatus.NeedsInput ? 'Needs a reply' : undefined
 }
 
 export const Conversation = ({ place, workspace, draft, onDraft, onPrivate }: Props) => {
@@ -75,6 +73,7 @@ export const Conversation = ({ place, workspace, draft, onDraft, onPrivate }: Pr
       void client.invalidateQueries({ queryKey: ['turns'] })
     }
   }, [latest?.id, latest?.outcome])
+  const running = findWorking(history.data?.pages.flatMap((page) => page.messages).reverse() ?? [])
   const working = thread?.status === ThreadStatus.Working
   const needsInput = thread?.status === ThreadStatus.NeedsInput
   const canStartFresh = !working && !!latest && latest.session_id === thread?.session_id
@@ -122,7 +121,8 @@ export const Conversation = ({ place, workspace, draft, onDraft, onPrivate }: Pr
       >
         {!!approvals.length && <Approvals approvals={approvals} onSettled={() => void refresh()} />}
       </Transcript>
-      <div className="px-4 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] @lg:px-8 @lg:pb-6 [&>[role=alert]]:mx-auto [&>[role=alert]]:mb-2 [&>[role=alert]]:max-w-[44rem]">
+      <div className="px-4 pt-1 pb-[max(1rem,env(safe-area-inset-bottom))] @lg:px-8 @lg:pb-6 [&>[role=alert]]:mx-auto [&>[role=alert]]:mb-2 [&>[role=alert]]:max-w-[44rem]">
+        <Working bot={bot} message={running} awaitingApproval={!!approvals.length} />
         {error && <Notice error={error} />}
         <Composer
           bot={bot}

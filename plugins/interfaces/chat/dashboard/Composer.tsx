@@ -60,6 +60,7 @@ export const Composer = ({
   const editor = useRef<HTMLTextAreaElement>(null)
   const [expanded, setExpanded] = useState(false)
   const disabled = loading || sending || !draft.trim()
+  const long = expanded || draft.length > 200 || draft.includes('\n')
   const resize = expanded ? 'Collapse composer' : 'Expand composer'
   useEffect(() => {
     const field = editor.current
@@ -83,7 +84,7 @@ export const Composer = ({
 
   return (
     <form
-      className="mx-auto grid max-w-[44rem] gap-1 rounded-2xl border border-input bg-card p-2 shadow-panel transition-colors focus-within:border-muted-foreground/50"
+      className="mx-auto flex max-w-[44rem] items-end gap-1 rounded-[1.625rem] border border-input bg-card p-2 shadow-panel transition-colors focus-within:border-muted-foreground/50"
       onSubmit={(event) => {
         event.preventDefault()
         if (!disabled) {
@@ -94,12 +95,12 @@ export const Composer = ({
     >
       <Textarea
         className={cn(
-          'field-sizing-content max-h-[30dvh] min-h-14 resize-none border-0 bg-transparent px-2 py-1.5 disabled:bg-transparent md:text-base',
+          'field-sizing-content max-h-[30dvh] min-h-8 min-w-0 flex-1 resize-none border-0 bg-transparent px-3 py-1 disabled:bg-transparent md:text-base',
           expanded && 'h-[50dvh] max-h-none',
         )}
         ref={editor}
         data-captures-typing
-        rows={2}
+        rows={1}
         aria-label="Message"
         placeholder={placeholder}
         maxLength={50000}
@@ -114,11 +115,12 @@ export const Composer = ({
           }
         }}
       />
-      <div className="flex min-w-0 items-center gap-1 text-muted-foreground">
+      {long && (
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
+          className="rounded-full text-muted-foreground"
           aria-label={resize}
           title={resize}
           onClick={() => {
@@ -128,34 +130,30 @@ export const Composer = ({
         >
           {expanded ? <Minimize2 /> : <Maximize2 />}
         </Button>
-        <span className="hidden text-xs @xl:inline pointer-coarse:invisible">
-          Shift + Enter for a new line
-        </span>
-        <div className="ml-auto flex items-center gap-1">
-          {working && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="icon-sm"
-              aria-label={'Stop ' + bot.display_name}
-              title={'Stop ' + bot.display_name}
-              disabled={stopping}
-              onClick={onStop}
-            >
-              <Square className="size-3.5 fill-current" />
-            </Button>
-          )}
-          <Button
-            className="disabled:bg-secondary disabled:text-muted-foreground"
-            size="icon-sm"
-            aria-label="Send message"
-            title="Send message (Enter)"
-            disabled={disabled}
-          >
-            <ArrowUp className="size-4" />
-          </Button>
-        </div>
-      </div>
+      )}
+      {working && (
+        <Button
+          type="button"
+          variant="secondary"
+          size="icon-sm"
+          className="rounded-full"
+          aria-label={'Stop ' + bot.display_name}
+          title={'Stop ' + bot.display_name}
+          disabled={stopping}
+          onClick={onStop}
+        >
+          <Square className="size-3.5 fill-current" />
+        </Button>
+      )}
+      <Button
+        className="rounded-full disabled:bg-secondary disabled:text-muted-foreground"
+        size="icon-sm"
+        aria-label="Send message"
+        title="Send message (Enter)"
+        disabled={disabled}
+      >
+        <ArrowUp className="size-4" />
+      </Button>
     </form>
   )
 }
