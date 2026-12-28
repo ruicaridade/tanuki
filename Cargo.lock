@@ -7073,6 +7073,7 @@ dependencies = [
 name = "tanuki-openai-compatible"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "envy",
  "reqwest",
  "rig-reqwest",
@@ -7081,6 +7082,7 @@ dependencies = [
  "serde_json",
  "tanuki-provider",
  "thiserror",
+ "tokio",
  "tracing",
  "url",
 ]

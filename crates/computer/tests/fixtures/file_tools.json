@@ -1,0 +1,5034 @@
+[
+  {
+    "content": [
+      [
+        "one\ntwo\nthree\nfour\n",
+        1
+      ]
+    ],
+    "put": "a.txt"
+  },
+  {
+    "arguments": {
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "one\ntwo\nthree\nfour\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "limit": 2,
+      "offset": 2,
+      "path": "{home}/a.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "two\nthree\n[1 more lines; read on with offset 4]\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "limit": 1.0,
+      "offset": 2.0,
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "two\n[2 more lines; read on with offset 3]\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "offset": 1.5,
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "failed to parse tool arguments: invalid type: floating point `1.5`, expected usize at line 1 column 13",
+        "model_output": [
+          {
+            "text": "failed to parse tool arguments: invalid type: floating point `1.5`, expected usize at line 1 column 13",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "offset": 0,
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "offset counts lines from 1; give 1 or more, or leave it out",
+        "model_output": [
+          {
+            "text": "offset counts lines from 1; give 1 or more, or leave it out",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "offset": 9,
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "[offset 9 is past the end: the file has 4 lines]\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "limit": 0,
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "[4 more lines; read on with offset 1]\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "extra": 1,
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "failed to parse tool arguments: unknown field `extra`, expected one of `path`, `offset`, `limit` at line 1 column 8",
+        "model_output": [
+          {
+            "text": "failed to parse tool arguments: unknown field `extra`, expected one of `path`, `offset`, `limit` at line 1 column 8",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": null,
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "failed to parse tool arguments: invalid type: null, expected struct ReadArgs at line 1 column 4",
+        "model_output": [
+          {
+            "text": "failed to parse tool arguments: invalid type: null, expected struct ReadArgs at line 1 column 4",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": null,
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "a.txt\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "path": 5
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "failed to parse tool arguments: invalid type: integer `5`, expected a string at line 1 column 9",
+        "model_output": [
+          {
+            "text": "failed to parse tool arguments: invalid type: integer `5`, expected a string at line 1 column 9",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "offset": null,
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "one\ntwo\nthree\nfour\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [],
+    "put": "empty.txt"
+  },
+  {
+    "arguments": {
+      "path": "empty.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "[empty file]\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "no end",
+        1
+      ]
+    ],
+    "put": "bare.txt"
+  },
+  {
+    "arguments": {
+      "path": "bare.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "no end\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "a\r\nb\r\n",
+        1
+      ]
+    ],
+    "put": "crlf.txt"
+  },
+  {
+    "arguments": {
+      "path": "crlf.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "a\nb\n[CRLF line endings; edit keeps them]\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "a\r\nb\n",
+        1
+      ]
+    ],
+    "put": "mixed.txt"
+  },
+  {
+    "arguments": {
+      "path": "mixed.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "a\nb\n[mixed line endings: some lines end in CRLF, the others in LF]\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "line\n",
+        2500
+      ]
+    ],
+    "put": "many.txt"
+  },
+  {
+    "arguments": {
+      "path": "many.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": {
+            "bytes": 10043,
+            "end": "e\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\n[500 more lines; read on with offset 2001]\n",
+            "start": "line\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\n"
+          },
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "offset": 2400,
+      "path": "many.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "line\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\nline\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "é",
+        2500
+      ],
+      [
+        "\nshort\n",
+        1
+      ],
+      [
+        "x",
+        15000
+      ],
+      [
+        "\n",
+        1
+      ]
+    ],
+    "put": "wide.txt"
+  },
+  {
+    "arguments": {
+      "path": "wide.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": {
+            "bytes": 6232,
+            "end": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx […]\n[2 lines were cut at 2000 characters; the first, line 1, shows 4000 of its 5000 bytes: in `shell`, `sed -n '1p;1q' '{home}/wide.txt' | cut -b 4001-5000 | LC_ALL=C fold -b -w 2000` shows the remaining 1000 bytes]\n",
+            "start": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+          },
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n",
+        1500
+      ]
+    ],
+    "put": "dense.txt"
+  },
+  {
+    "arguments": {
+      "path": "dense.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": {
+            "bytes": 51478,
+            "end": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\n[478 lines were cut at 100 characters to fit 50 KB; a smaller limit shows more of each; the first, line 1, shows 100 of its 120 bytes: in `shell`, `sed -n '1p;1q' '{home}/dense.txt' | cut -b 101-120 | LC_ALL=C fold -b -w 2000` shows the remaining 20 bytes]\n[1022 more lines; read on with offset 479, as this read reached its 50 KB]\n",
+            "start": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+          },
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "limit": 500,
+      "offset": 1000,
+      "path": "dense.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": {
+            "bytes": 51486,
+            "end": "yyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\n[478 lines were cut at 100 characters to fit 50 KB; a smaller limit shows more of each; the first, line 1000, shows 100 of its 120 bytes: in `shell`, `sed -n '1000p;1000q' '{home}/dense.txt' | cut -b 101-120 | LC_ALL=C fold -b -w 2000` shows the remaining 20 bytes]\n[23 more lines; read on with offset 1478, as this read reached its 50 KB]\n",
+            "start": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy […]\nyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy"
+          },
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\n",
+        400
+      ]
+    ],
+    "put": "heavy.txt"
+  },
+  {
+    "arguments": {
+      "path": "heavy.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": {
+            "bytes": 51461,
+            "end": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz […]\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz […]\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz […]\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz […]\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz […]\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz […]\n[400 lines were cut at 121 characters to fit 50 KB; a smaller limit shows more of each; the first, line 1, shows 121 of its 1900 bytes: in `shell`, `sed -n '1p;1q' '{home}/heavy.txt' | cut -b 122-1900 | LC_ALL=C fold -b -w 2000` shows the remaining 1779 bytes]\n",
+            "start": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz […]\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz […]\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz […]\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz […]\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz […]\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz […]\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz […]\nzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+          },
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "ok\n",
+        1900
+      ],
+      [
+        "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww\n",
+        80
+      ]
+    ],
+    "put": "sparse.txt"
+  },
+  {
+    "arguments": {
+      "path": "sparse.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": {
+            "bytes": 51410,
+            "end": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww […]\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww […]\n[80 lines were cut at 561 characters to fit 50 KB; a smaller limit shows more of each; the first, line 1901, shows 561 of its 3000 bytes: in `shell`, `sed -n '1901p;1901q' '{home}/sparse.txt' | cut -b 562-3000 | LC_ALL=C fold -b -w 2000` shows the remaining 2439 bytes]\n",
+            "start": "ok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\no"
+          },
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "offset": 1850,
+      "path": "sparse.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": {
+            "bytes": 51463,
+            "end": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww […]\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww […]\n[80 lines were cut at 631 characters to fit 50 KB; a smaller limit shows more of each; the first, line 1901, shows 631 of its 3000 bytes: in `shell`, `sed -n '1901p;1901q' '{home}/sparse.txt' | cut -b 632-3000 | LC_ALL=C fold -b -w 2000` shows the remaining 2369 bytes]\n",
+            "start": "ok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nok\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww […]\nwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww"
+          },
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "q",
+        2100
+      ],
+      [
+        "\n",
+        1
+      ]
+    ],
+    "put": "it's odd.txt"
+  },
+  {
+    "arguments": {
+      "path": "it's odd.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq […]\n[1 line was cut at 2000 characters; line 1 shows 2000 of its 2100 bytes: in `shell`, `sed -n '1p;1q' '{home}/it'\\''s odd.txt' | cut -b 2001-2100 | LC_ALL=C fold -b -w 2000` shows the remaining 100 bytes]\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "path": "missing.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "not_found",
+        "message": "{home}/missing.txt: no such file",
+        "model_output": [
+          {
+            "text": "{home}/missing.txt: no such file",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "path": "."
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "{home} is not a regular file",
+        "model_output": [
+          {
+            "text": "{home} is not a regular file",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "path": "missing/../a.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "one\ntwo\nthree\nfour\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "base64": "//4AAQ==",
+    "put": "binary.dat"
+  },
+  {
+    "arguments": {
+      "path": "binary.dat"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "{home}/binary.dat is not a text file (not UTF-8); `file '{home}/binary.dat'` in `shell` shows what it is",
+        "model_output": [
+          {
+            "text": "{home}/binary.dat is not a text file (not UTF-8); `file '{home}/binary.dat'` in `shell` shows what it is",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "read"
+  },
+  {
+    "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "put": "dot.png"
+  },
+  {
+    "arguments": {
+      "path": "dot.png"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "{home}/dot.png: a PNG image of 1 KB",
+          "type": "text"
+        },
+        {
+          "data": {
+            "type": "base64",
+            "value": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+          },
+          "media_type": "png",
+          "type": "image"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "not a picture\n",
+        1
+      ]
+    ],
+    "put": "fake.png"
+  },
+  {
+    "arguments": {
+      "path": "fake.png"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "not a picture\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "base64": "/9j/4GFiYw==",
+    "put": "photo.JPG"
+  },
+  {
+    "arguments": {
+      "path": "photo.JPG"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "{home}/photo.JPG: a JPEG image of 1 KB",
+          "type": "text"
+        },
+        {
+          "data": {
+            "type": "base64",
+            "value": "/9j/4GFiYw=="
+          },
+          "media_type": "jpeg",
+          "type": "image"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "base64": "R0lGODlhMTIz",
+    "put": "anim.gif"
+  },
+  {
+    "arguments": {
+      "path": "anim.gif"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "{home}/anim.gif: a GIF image of 1 KB",
+          "type": "text"
+        },
+        {
+          "data": {
+            "type": "base64",
+            "value": "R0lGODlhMTIz"
+          },
+          "media_type": "gif",
+          "type": "image"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "base64": "UklGRgQAAABXRUJQVlA4IA==",
+    "put": "web.webp"
+  },
+  {
+    "arguments": {
+      "path": "web.webp"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "{home}/web.webp: a WebP image of 1 KB",
+          "type": "text"
+        },
+        {
+          "data": {
+            "type": "base64",
+            "value": "UklGRgQAAABXRUJQVlA4IA=="
+          },
+          "media_type": "webp",
+          "type": "image"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "0123456789abcdef",
+        1100000
+      ]
+    ],
+    "put": "large.txt"
+  },
+  {
+    "arguments": {
+      "path": "large.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "{home}/large.txt is 16 MB; the tools open files up to 16 MB",
+        "model_output": [
+          {
+            "text": "{home}/large.txt is 16 MB; the tools open files up to 16 MB",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "read"
+  },
+  {
+    "link": "linked.txt",
+    "to": "a.txt"
+  },
+  {
+    "arguments": {
+      "path": "linked.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "one\ntwo\nthree\nfour\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "link": "picture.png",
+    "to": "a.txt"
+  },
+  {
+    "arguments": {
+      "path": "picture.png"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "one\ntwo\nthree\nfour\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "﻿one\ntwo\n",
+        1
+      ]
+    ],
+    "put": "bom.txt"
+  },
+  {
+    "arguments": {
+      "path": "bom.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "﻿one\ntwo\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "x\n",
+        1
+      ]
+    ],
+    "put": "shut/in.txt"
+  },
+  {
+    "bits": 0,
+    "mode": "shut"
+  },
+  {
+    "arguments": {
+      "path": "shut/in.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "permission_denied",
+        "message": "{home}/shut/in.txt: Permission denied (os error 13)",
+        "model_output": [
+          {
+            "text": "{home}/shut/in.txt: Permission denied (os error 13)",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {},
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "a.txt\nanim.gif\nbare.txt\nbinary.dat\nbom.txt\ncrlf.txt\ndense.txt\ndot.png\nempty.txt\nfake.png\nheavy.txt\nit's odd.txt\nlarge.txt\nmany.txt\nmixed.txt\nphoto.JPG\nsparse.txt\nweb.webp\nwide.txt\n[could not read 1 path, so what is in it is not listed: shut (Permission denied (os error 13))]\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "pattern": "one"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "bom.txt:1: ﻿one\na.txt:1: one\n[skipped 4 files: larger than 16 MB, not a regular file, or not text; `shell` with `grep -a` searches them]\n[could not read 1 path, so it was not searched: shut (Permission denied (os error 13))]",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "path": "shut"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "No files in the directories read.\n[could not read 1 path, so what is in it is not listed: {home}/shut (Permission denied (os error 13))]\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "path": "shut",
+      "pattern": "x"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "No matches in the files read.\n[could not read 1 path, so it was not searched: shut (Permission denied (os error 13))]",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "bits": 493,
+    "mode": "shut"
+  },
+  {
+    "content": [
+      [
+        "fn main() {}\nneedle here\n",
+        1
+      ]
+    ],
+    "put": "project/src/main.rs"
+  },
+  {
+    "content": [
+      [
+        "fn main() {}\nneedle here\n",
+        1
+      ]
+    ],
+    "put": "project/src/deep/er/lib.rs"
+  },
+  {
+    "content": [
+      [
+        "fn main() {}\nneedle here\n",
+        1
+      ]
+    ],
+    "put": "project/src/deep/two.rs"
+  },
+  {
+    "content": [
+      [
+        "fn main() {}\nneedle here\n",
+        1
+      ]
+    ],
+    "put": "project/.hidden/secret.txt"
+  },
+  {
+    "content": [
+      [
+        "fn main() {}\nneedle here\n",
+        1
+      ]
+    ],
+    "put": "project/.env"
+  },
+  {
+    "content": [
+      [
+        "fn main() {}\nneedle here\n",
+        1
+      ]
+    ],
+    "put": "project/target/out.rs"
+  },
+  {
+    "content": [
+      [
+        "fn main() {}\nneedle here\n",
+        1
+      ]
+    ],
+    "put": "project/build/out.txt"
+  },
+  {
+    "content": [
+      [
+        "fn main() {}\nneedle here\n",
+        1
+      ]
+    ],
+    "put": "project/~/odd.txt"
+  },
+  {
+    "content": [
+      [
+        "fn main() {}\nneedle here\n",
+        1
+      ]
+    ],
+    "put": "project/.git/config"
+  },
+  {
+    "content": [
+      [
+        "fn main() {}\nneedle here\n",
+        1
+      ]
+    ],
+    "put": "project/.github/work.yml"
+  },
+  {
+    "content": [
+      [
+        "build/\n",
+        1
+      ]
+    ],
+    "put": "project/.gitignore"
+  },
+  {
+    "arguments": {
+      "path": "project"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "./~/odd.txt\nsrc/deep/er/lib.rs\nsrc/deep/two.rs\nsrc/main.rs\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "depth": 1,
+      "path": "project"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "./~/\nsrc/\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "depth": 2,
+      "path": "project"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "./~/odd.txt\nsrc/deep/\nsrc/main.rs\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "depth": 0,
+      "path": "project"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "depth must be at least 1; leave it out to list every level",
+        "model_output": [
+          {
+            "text": "depth must be at least 1; leave it out to list every level",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "hidden": true,
+      "path": "project"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "./~/odd.txt\n.env\n.github/work.yml\n.gitignore\n.hidden/secret.txt\nsrc/deep/er/lib.rs\nsrc/deep/two.rs\nsrc/main.rs\ntarget/out.rs\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "glob": "*.rs",
+      "path": "project"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "src/deep/er/lib.rs\nsrc/deep/two.rs\nsrc/main.rs\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "glob": ".github/**",
+      "path": "project"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": ".github/work.yml\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "glob": "*.none",
+      "path": "project"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "No files.\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "glob": "{a",
+      "path": "project"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "bad glob: error parsing glob '{a': unclosed alternate group; missing '}' (maybe escape '{' with '[{]'?)",
+        "model_output": [
+          {
+            "text": "bad glob: error parsing glob '{a': unclosed alternate group; missing '}' (maybe escape '{' with '[{]'?)",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "path": "project/src/main.rs"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "{home}/project/src/main.rs\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "path": "nowhere"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "not_found",
+        "message": "{home}/nowhere: no such file or directory",
+        "model_output": [
+          {
+            "text": "{home}/nowhere: no such file or directory",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "path": "{home}/project/src"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "deep/er/lib.rs\ndeep/two.rs\nmain.rs\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "list"
+  },
+  {
+    "arguments": {
+      "path": "project",
+      "pattern": "needle"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "project/~/odd.txt:2: needle here\nproject/src/deep/two.rs:2: needle here\nproject/src/deep/er/lib.rs:2: needle here\nproject/src/main.rs:2: needle here",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "hidden": true,
+      "path": "project",
+      "pattern": "needle"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "project/.github/work.yml:2: needle here\nproject/~/odd.txt:2: needle here\nproject/target/out.rs:2: needle here\nproject/.env:2: needle here\nproject/.hidden/secret.txt:2: needle here\nproject/src/deep/two.rs:2: needle here\nproject/src/deep/er/lib.rs:2: needle here\nproject/src/main.rs:2: needle here",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "glob": "*.rs",
+      "path": "project",
+      "pattern": "needle"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "project/src/deep/two.rs:2: needle here\nproject/src/deep/er/lib.rs:2: needle here\nproject/src/main.rs:2: needle here",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "files": true,
+      "path": "project",
+      "pattern": "needle"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "project/~/odd.txt\nproject/src/deep/two.rs\nproject/src/deep/er/lib.rs\nproject/src/main.rs",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "files": true,
+      "path": "project",
+      "pattern": ""
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "project/~/odd.txt\nproject/src/deep/two.rs\nproject/src/deep/er/lib.rs\nproject/src/main.rs",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "files": true,
+      "hidden": true,
+      "path": "project",
+      "pattern": ""
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "project/.gitignore\nproject/.github/work.yml\nproject/~/odd.txt\nproject/target/out.rs\nproject/.env\nproject/.hidden/secret.txt\nproject/src/deep/two.rs\nproject/src/deep/er/lib.rs\nproject/src/main.rs",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "glob": "[",
+      "path": "project",
+      "pattern": "needle"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "bad glob: error parsing glob '[': unclosed character class; missing ']'",
+        "model_output": [
+          {
+            "text": "bad glob: error parsing glob '[': unclosed character class; missing ']'",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "path": "project",
+      "pattern": "("
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "bad pattern: regex parse error:\n    (\n    ^\nerror: unclosed group",
+        "model_output": [
+          {
+            "text": "bad pattern: regex parse error:\n    (\n    ^\nerror: unclosed group",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "path": "project",
+      "pattern": "nothing like it"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "No matches.",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "path": "project",
+      "pattern": "^needle"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "project/~/odd.txt:2: needle here\nproject/src/deep/two.rs:2: needle here\nproject/src/deep/er/lib.rs:2: needle here\nproject/src/main.rs:2: needle here",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "path": "project",
+      "pattern": "\\Afn"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "project/~/odd.txt:1: fn main() {}\nproject/src/deep/two.rs:1: fn main() {}\nproject/src/deep/er/lib.rs:1: fn main() {}\nproject/src/main.rs:1: fn main() {}",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "path": "project",
+      "pattern": "(?-m)here$"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "project/~/odd.txt:2: needle here\nproject/src/deep/two.rs:2: needle here\nproject/src/deep/er/lib.rs:2: needle here\nproject/src/main.rs:2: needle here",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "path": "project",
+      "pattern": "(?i)NEEDLE"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "project/~/odd.txt:2: needle here\nproject/src/deep/two.rs:2: needle here\nproject/src/deep/er/lib.rs:2: needle here\nproject/src/main.rs:2: needle here",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "path": "{home}/project/src",
+      "pattern": "needle"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "{home}/project/src/deep/two.rs:2: needle here\n{home}/project/src/deep/er/lib.rs:2: needle here\n{home}/project/src/main.rs:2: needle here",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "path": "project/src/main.rs",
+      "pattern": "needle"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "project/src/main.rs:2: needle here",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "path": "nowhere",
+      "pattern": "needle"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "not_found",
+        "message": "{home}/nowhere: no such file or directory",
+        "model_output": [
+          {
+            "text": "{home}/nowhere: no such file or directory",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "path": "empty.txt",
+      "pattern": "needle"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "No matches.",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "pattern": "one"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "bom.txt:1: ﻿one\na.txt:1: one\n[skipped 4 files: larger than 16 MB, not a regular file, or not text; `shell` with `grep -a` searches them]",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {},
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "failed to parse tool arguments: missing field `pattern` at line 1 column 2",
+        "model_output": [
+          {
+            "text": "failed to parse tool arguments: missing field `pattern` at line 1 column 2",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "search"
+  },
+  {
+    "content": [
+      [
+        "short needle\n",
+        1
+      ],
+      [
+        "p",
+        400
+      ],
+      [
+        "needle",
+        1
+      ],
+      [
+        "s",
+        30
+      ],
+      [
+        "\n",
+        1
+      ],
+      [
+        "p",
+        20000
+      ],
+      [
+        "needle\n",
+        1
+      ],
+      [
+        "p",
+        298
+      ],
+      [
+        "needle\n",
+        1
+      ]
+    ],
+    "put": "finds/long.txt"
+  },
+  {
+    "arguments": {
+      "path": "finds",
+      "pattern": "needle"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "finds/long.txt:1: short needle\nfinds/long.txt:2: pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp [… cut at byte 300 of 436; the match is at bytes 401-406: in `shell`, `sed -n '2p;2q' '{home}/finds/long.txt' | cut -b 301-436 | LC_ALL=C fold -b -w 2000` shows bytes 301-436]\nfinds/long.txt:3: pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp [… cut at byte 300 of 20006; the match is at bytes 20001-20006]\nfinds/long.txt:4: ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppne [… cut at byte 300 of 304; the match is at bytes 299-304]",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "path": "finds/long.txt",
+      "pattern": "needle$"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "finds/long.txt:1: short needle\nfinds/long.txt:3: pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp [… cut at byte 300 of 20006; the match is at bytes 20001-20006: in `shell`, `sed -n '3p;3q' '{home}/finds/long.txt' | cut -b 15001-20006 | LC_ALL=C fold -b -w 2000` shows bytes 15001-20006]\nfinds/long.txt:4: ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppne [… cut at byte 300 of 304; the match is at bytes 299-304]",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "content": [
+      [
+        "a\rb\nc",
+        1
+      ]
+    ],
+    "put": "finds/lone.txt"
+  },
+  {
+    "arguments": {
+      "path": "finds/lone.txt",
+      "pattern": "a.b"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "finds/lone.txt:1: a\rb",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "content": [
+      [
+        "needle\r\nneedle",
+        1
+      ]
+    ],
+    "put": "finds/crlf.txt"
+  },
+  {
+    "arguments": {
+      "path": "finds/crlf.txt",
+      "pattern": "needle$"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "finds/crlf.txt:1: needle\nfinds/crlf.txt:2: needle",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "content": [
+      [
+        "hit\n",
+        250
+      ]
+    ],
+    "put": "hits/many.txt"
+  },
+  {
+    "arguments": {
+      "path": "hits",
+      "pattern": "hit"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": {
+            "bytes": 4516,
+            "end": ":158: hit\nhits/many.txt:159: hit\nhits/many.txt:160: hit\nhits/many.txt:161: hit\nhits/many.txt:162: hit\nhits/many.txt:163: hit\nhits/many.txt:164: hit\nhits/many.txt:165: hit\nhits/many.txt:166: hit\nhits/many.txt:167: hit\nhits/many.txt:168: hit\nhits/many.txt:169: hit\nhits/many.txt:170: hit\nhits/many.txt:171: hit\nhits/many.txt:172: hit\nhits/many.txt:173: hit\nhits/many.txt:174: hit\nhits/many.txt:175: hit\nhits/many.txt:176: hit\nhits/many.txt:177: hit\nhits/many.txt:178: hit\nhits/many.txt:179: hit\nhits/many.txt:180: hit\nhits/many.txt:181: hit\nhits/many.txt:182: hit\nhits/many.txt:183: hit\nhits/many.txt:184: hit\nhits/many.txt:185: hit\nhits/many.txt:186: hit\nhits/many.txt:187: hit\nhits/many.txt:188: hit\nhits/many.txt:189: hit\nhits/many.txt:190: hit\nhits/many.txt:191: hit\nhits/many.txt:192: hit\nhits/many.txt:193: hit\nhits/many.txt:194: hit\nhits/many.txt:195: hit\nhits/many.txt:196: hit\nhits/many.txt:197: hit\nhits/many.txt:198: hit\nhits/many.txt:199: hit\nhits/many.txt:200: hit\n[stopped at 200 matches]",
+            "start": "hits/many.txt:1: hit\nhits/many.txt:2: hit\nhits/many.txt:3: hit\nhits/many.txt:4: hit\nhits/many.txt:5: hit\nhits/many.txt:6: hit\nhits/many.txt:7: hit\nhits/many.txt:8: hit\nhits/many.txt:9: hit\nhits/many.txt:10: hit\nhits/many.txt:11: hit\nhits/many.txt:12: hit\nhits/many.txt:13: hit\nhits/many.txt:14: hit\nhits/many.txt:15: hit\nhits/many.txt:16: hit\nhits/many.txt:17: hit\nhits/many.txt:18: hit\nhits/many.txt:19: hit\nhits/many.txt:20: hit\nhits/many.txt:21: hit\nhits/many.txt:22: hit\nhits/many.txt:23: hit\nhits/many.txt:24: hit\nhits/many.txt:25: hit\nhits/many.txt:26: hit\nhits/many.txt:27: hit\nhits/many.txt:28: hit\nhits/many.txt:29: hit\nhits/many.txt:30: hit\nhits/many.txt:31: hit\nhits/many.txt:32: hit\nhits/many.txt:33: hit\nhits/many.txt:34: hit\nhits/many.txt:35: hit\nhits/many.txt:36: hit\nhits/many.txt:37: hit\nhits/many.txt:38: hit\nhits/many.txt:39: hit\nhits/many.txt:40: hit\nhits/many.txt:41: hit\nhits/many.txt:42: hit\nhits/many.txt:43: hit\nhits/many.txt:44: hit\nhits/many.txt:45: hit\nhits/many.txt:46: h"
+          },
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "base64": "bmVlZGxl/w==",
+    "put": "mixed_in/blob.bin"
+  },
+  {
+    "arguments": {
+      "path": "mixed_in",
+      "pattern": "needle"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "No matches in the files read.\n[skipped 1 file: larger than 16 MB, not a regular file, or not text; `shell` with `grep -a` searches them]",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "content": [
+      [
+        "needle\n",
+        1
+      ]
+    ],
+    "put": "mixed_in/note.txt"
+  },
+  {
+    "arguments": {
+      "path": "mixed_in",
+      "pattern": "needle"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "mixed_in/note.txt:1: needle\n[skipped 1 file: larger than 16 MB, not a regular file, or not text; `shell` with `grep -a` searches them]",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "base64": "/w==",
+    "put": "mixed_in/other.bin"
+  },
+  {
+    "arguments": {
+      "path": "mixed_in",
+      "pattern": "needle"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "mixed_in/note.txt:1: needle\n[skipped 2 files: larger than 16 MB, not a regular file, or not text; `shell` with `grep -a` searches them]",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "search"
+  },
+  {
+    "arguments": {
+      "content": "fresh\n",
+      "path": "new/deep/file.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Created new/deep/file.txt.",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "write"
+  },
+  {
+    "holds": "new/deep/file.txt",
+    "outcome": "fresh\n"
+  },
+  {
+    "arguments": {
+      "content": "again\nand\n",
+      "path": "new/deep/file.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Replaced new/deep/file.txt, which had 1 line.",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "write"
+  },
+  {
+    "holds": "new/deep/file.txt",
+    "outcome": "again\nand\n"
+  },
+  {
+    "arguments": {
+      "content": "",
+      "path": "new/deep/file.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Replaced new/deep/file.txt, which had 2 lines.",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "write"
+  },
+  {
+    "content": [
+      [
+        "held\n",
+        1
+      ]
+    ],
+    "put": "unseen.txt"
+  },
+  {
+    "arguments": {
+      "content": "mine\n",
+      "path": "unseen.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`unseen.txt` has not been read by you since rig started, so nothing was written: read it, then write it again from what it holds now, or change part of it with `edit`",
+        "model_output": [
+          {
+            "text": "`unseen.txt` has not been read by you since rig started, so nothing was written: read it, then write it again from what it holds now, or change part of it with `edit`",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "write"
+  },
+  {
+    "holds": "unseen.txt",
+    "outcome": "held\n"
+  },
+  {
+    "arguments": {
+      "path": "unseen.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "held\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "content": "mine\n",
+      "path": "unseen.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Replaced unseen.txt, which had 1 line.",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "write"
+  },
+  {
+    "holds": "unseen.txt",
+    "outcome": "mine\n"
+  },
+  {
+    "content": [
+      [
+        "changed\n",
+        1
+      ]
+    ],
+    "put": "unseen.txt"
+  },
+  {
+    "arguments": {
+      "content": "over\n",
+      "path": "unseen.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`unseen.txt` changed since you last read or wrote it, so nothing was written: read it, then write it again from what it holds now, or change part of it with `edit`",
+        "model_output": [
+          {
+            "text": "`unseen.txt` changed since you last read or wrote it, so nothing was written: read it, then write it again from what it holds now, or change part of it with `edit`",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "write"
+  },
+  {
+    "holds": "unseen.txt",
+    "outcome": "changed\n"
+  },
+  {
+    "content": [
+      [
+        "1\n2\n3\n",
+        1
+      ]
+    ],
+    "put": "part.txt"
+  },
+  {
+    "arguments": {
+      "limit": 1,
+      "offset": 2,
+      "path": "part.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "2\n[1 more lines; read on with offset 3]\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "content": "all\n",
+      "path": "part.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Replaced part.txt, which had 3 lines.",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "write"
+  },
+  {
+    "holds": "part.txt",
+    "outcome": "all\n"
+  },
+  {
+    "content": [
+      [
+        "x\n",
+        1
+      ]
+    ],
+    "put": "one.txt"
+  },
+  {
+    "arguments": {
+      "path": "one.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "x\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "content": "y\n",
+      "path": "one.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Replaced one.txt, which had 1 line.",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "write"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "dot.png"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`dot.png` exists and is an image, which `read` does not show as text, so nothing was written: to replace it, remove it with `rm` in `shell`, then write it again",
+        "model_output": [
+          {
+            "text": "`dot.png` exists and is an image, which `read` does not show as text, so nothing was written: to replace it, remove it with `rm` in `shell`, then write it again",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "write"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "binary.dat"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`binary.dat` exists and is not UTF-8 text, which `read` does not show as text, so nothing was written: to replace it, remove it with `rm` in `shell`, then write it again",
+        "model_output": [
+          {
+            "text": "`binary.dat` exists and is not UTF-8 text, which `read` does not show as text, so nothing was written: to replace it, remove it with `rm` in `shell`, then write it again",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "write"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "large.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`large.txt` exists and is larger than 16 MB, which `read` does not show as text, so nothing was written: to replace it, remove it with `rm` in `shell`, then write it again",
+        "model_output": [
+          {
+            "text": "`large.txt` exists and is larger than 16 MB, which `read` does not show as text, so nothing was written: to replace it, remove it with `rm` in `shell`, then write it again",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "write"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "project"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "other",
+        "message": "{home}/project: not a regular file",
+        "model_output": [
+          {
+            "text": "{home}/project: not a regular file",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": null
+      }
+    },
+    "tool": "write"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "a.txt/b.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "other",
+        "message": "{home}/a.txt/b.txt: Not a directory (os error 20)",
+        "model_output": [
+          {
+            "text": "{home}/a.txt/b.txt: Not a directory (os error 20)",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": null
+      }
+    },
+    "tool": "write"
+  },
+  {
+    "content": [
+      [
+        "fixed\n",
+        1
+      ]
+    ],
+    "put": "locked.txt"
+  },
+  {
+    "bits": 292,
+    "mode": "locked.txt"
+  },
+  {
+    "arguments": {
+      "path": "locked.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "fixed\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "content": "x",
+      "path": "locked.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "permission_denied",
+        "message": "{home}/locked.txt: the file is read-only; leave it unchanged or ask the user",
+        "model_output": [
+          {
+            "text": "{home}/locked.txt: the file is read-only; leave it unchanged or ask the user",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "write"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "x",
+          "old_text": "fixed"
+        }
+      ],
+      "path": "locked.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "permission_denied",
+        "message": "{home}/locked.txt: the file is read-only; leave it unchanged or ask the user",
+        "model_output": [
+          {
+            "text": "{home}/locked.txt: the file is read-only; leave it unchanged or ask the user",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "link": "dangling.txt",
+    "to": "made.txt"
+  },
+  {
+    "arguments": {
+      "content": "through\n",
+      "path": "dangling.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Created dangling.txt.",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "write"
+  },
+  {
+    "holds": "made.txt",
+    "outcome": "through\n"
+  },
+  {
+    "arguments": {
+      "content": "",
+      "extra": 1,
+      "path": "~/a"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "failed to parse tool arguments: unknown field `extra`, expected `path` or `content` at line 1 column 21",
+        "model_output": [
+          {
+            "text": "failed to parse tool arguments: unknown field `extra`, expected `path` or `content` at line 1 column 21",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "write"
+  },
+  {
+    "content": [
+      [
+        "line 1\n",
+        1
+      ],
+      [
+        "line 2\n",
+        1
+      ],
+      [
+        "line 3\n",
+        1
+      ],
+      [
+        "line 4\n",
+        1
+      ],
+      [
+        "line 5\n",
+        1
+      ],
+      [
+        "line 6\n",
+        1
+      ],
+      [
+        "line 7\n",
+        1
+      ],
+      [
+        "line 8\n",
+        1
+      ],
+      [
+        "line 9\n",
+        1
+      ],
+      [
+        "line 10\n",
+        1
+      ],
+      [
+        "line 11\n",
+        1
+      ],
+      [
+        "line 12\n",
+        1
+      ],
+      [
+        "line 13\n",
+        1
+      ],
+      [
+        "line 14\n",
+        1
+      ],
+      [
+        "line 15\n",
+        1
+      ],
+      [
+        "line 16\n",
+        1
+      ],
+      [
+        "line 17\n",
+        1
+      ],
+      [
+        "line 18\n",
+        1
+      ],
+      [
+        "line 19\n",
+        1
+      ],
+      [
+        "line 20\n",
+        1
+      ],
+      [
+        "line 21\n",
+        1
+      ],
+      [
+        "line 22\n",
+        1
+      ],
+      [
+        "line 23\n",
+        1
+      ],
+      [
+        "line 24\n",
+        1
+      ],
+      [
+        "line 25\n",
+        1
+      ],
+      [
+        "line 26\n",
+        1
+      ],
+      [
+        "line 27\n",
+        1
+      ],
+      [
+        "line 28\n",
+        1
+      ],
+      [
+        "line 29\n",
+        1
+      ],
+      [
+        "line 30\n",
+        1
+      ],
+      [
+        "line 31\n",
+        1
+      ],
+      [
+        "line 32\n",
+        1
+      ],
+      [
+        "line 33\n",
+        1
+      ],
+      [
+        "line 34\n",
+        1
+      ],
+      [
+        "line 35\n",
+        1
+      ],
+      [
+        "line 36\n",
+        1
+      ],
+      [
+        "line 37\n",
+        1
+      ],
+      [
+        "line 38\n",
+        1
+      ],
+      [
+        "line 39\n",
+        1
+      ],
+      [
+        "line 40\n",
+        1
+      ],
+      [
+        "line 41\n",
+        1
+      ],
+      [
+        "line 42\n",
+        1
+      ],
+      [
+        "line 43\n",
+        1
+      ],
+      [
+        "line 44\n",
+        1
+      ],
+      [
+        "line 45\n",
+        1
+      ],
+      [
+        "line 46\n",
+        1
+      ],
+      [
+        "line 47\n",
+        1
+      ],
+      [
+        "line 48\n",
+        1
+      ],
+      [
+        "line 49\n",
+        1
+      ],
+      [
+        "line 50\n",
+        1
+      ],
+      [
+        "line 51\n",
+        1
+      ],
+      [
+        "line 52\n",
+        1
+      ],
+      [
+        "line 53\n",
+        1
+      ],
+      [
+        "line 54\n",
+        1
+      ],
+      [
+        "line 55\n",
+        1
+      ],
+      [
+        "line 56\n",
+        1
+      ],
+      [
+        "line 57\n",
+        1
+      ],
+      [
+        "line 58\n",
+        1
+      ],
+      [
+        "line 59\n",
+        1
+      ],
+      [
+        "line 60\n",
+        1
+      ]
+    ],
+    "put": "e.txt"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "line five\n",
+          "old_text": "line 5\n"
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited e.txt: line 5.\n[lines 2-8]\nline 2\nline 3\nline 4\nline five\nline 6\nline 7\nline 8",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "",
+          "old_text": "line 7\n"
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited e.txt: line 7 (-1 line).\n[lines 4-9]\nline 4\nline five\nline 6\nline 8\nline 9\nline 10",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "nine\nmore\nten",
+          "old_text": "line 9\nline 10"
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited e.txt: lines 8-10 (+1 line).\n[lines 5-13]\nline five\nline 6\nline 8\nnine\nmore\nten\nline 11\nline 12\nline 13",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "x",
+          "old_text": "line 1"
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`old_text` matches 10 places, starting at lines 1, 11, 12, 13, 14, 15, 16, 17 and 2 more; add the lines around the one to change so it matches once, or set `replace_all` to change every one. `{home}/e.txt` was not changed; fix the edit and send it again.",
+        "model_output": [
+          {
+            "text": "`old_text` matches 10 places, starting at lines 1, 11, 12, 13, 14, 15, 16, 17 and 2 more; add the lines around the one to change so it matches once, or set `replace_all` to change every one. `{home}/e.txt` was not changed; fix the edit and send it again.",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "x",
+          "old_text": "line 2",
+          "replace_all": true
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited e.txt: 11 replacements, lines 2, 20-29.\n[lines 1-5]\nline 1\nx\nline 3\nline 4\nline five\n[lines 17-32]\nline 17\nline 18\nline 19\nx0\nx1\nx2\nx3\nx4\nx5\nx6\nx7\nx8\nx9\nline 30\nline 31\nline 32",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "x",
+          "old_text": "nothing at all like"
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`old_text` was not found, not even ignoring trailing whitespace, and nothing in the file is close to it; check the path and the text. `{home}/e.txt` was not changed; fix the edit and send it again.",
+        "model_output": [
+          {
+            "text": "`old_text` was not found, not even ignoring trailing whitespace, and nothing in the file is close to it; check the path and the text. `{home}/e.txt` was not changed; fix the edit and send it again.",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "x",
+          "old_text": "line 30 "
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited e.txt: line 30.\nNote: `old_text` matched only after evening out trailing whitespace and quote, dash or space characters; copy text exactly next time\n[lines 27-33]\nx7\nx8\nx9\nx\nline 31\nline 32\nline 33",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "thirty",
+          "old_text": "line 31  \nline 32"
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited e.txt: line 31 (-1 line).\nNote: `old_text` matched only after evening out trailing whitespace and quote, dash or space characters; copy text exactly next time\n[lines 28-34]\nx8\nx9\nx\nthirty\nline 33\nline 34\nline 35",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`edits` is empty, so `{home}/e.txt` was not changed; give at least one {\"old_text\", \"new_text\"}",
+        "model_output": [
+          {
+            "text": "`edits` is empty, so `{home}/e.txt` was not changed; give at least one {\"old_text\", \"new_text\"}",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "x",
+          "old_text": ""
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`old_text` is empty; to add text, replace a nearby line with itself plus the new text. `{home}/e.txt` was not changed; fix the edit and send it again.",
+        "model_output": [
+          {
+            "text": "`old_text` is empty; to add text, replace a nearby line with itself plus the new text. `{home}/e.txt` was not changed; fix the edit and send it again.",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "a",
+          "old_text": "a"
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`old_text` and `new_text` are the same, so it changes nothing; drop it or fix `new_text`. `{home}/e.txt` was not changed; fix the edit and send it again.",
+        "model_output": [
+          {
+            "text": "`old_text` and `new_text` are the same, so it changes nothing; drop it or fix `new_text`. `{home}/e.txt` was not changed; fix the edit and send it again.",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "l",
+          "old_text": "line 40"
+        },
+        {
+          "new_text": "m",
+          "old_text": "line 40"
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "edits[1]: `old_text` was in the file, but edits[0], applied before it, changed that text; match the text as edits[0] leaves it, or make this change in edits[0]. No edit was applied, so `{home}/e.txt` was not changed. Send all 2 edits again, with this one fixed.",
+        "model_output": [
+          {
+            "text": "edits[1]: `old_text` was in the file, but edits[0], applied before it, changed that text; match the text as edits[0] leaves it, or make this change in edits[0]. No edit was applied, so `{home}/e.txt` was not changed. Send all 2 edits again, with this one fixed.",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "l",
+          "old_text": "line 41"
+        },
+        {
+          "new_text": "m",
+          "old_text": "zzz"
+        },
+        {
+          "new_text": "n",
+          "old_text": ""
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "2 of the 3 edits failed:\nedits[1]: `old_text` was not found, not even ignoring trailing whitespace, and nothing in the file is close to it; check the path and the text.\nedits[2]: `old_text` is empty; to add text, replace a nearby line with itself plus the new text.\nNo edit was applied, so `{home}/e.txt` was not changed. Send all 3 edits again, with these fixed.",
+        "model_output": [
+          {
+            "text": "2 of the 3 edits failed:\nedits[1]: `old_text` was not found, not even ignoring trailing whitespace, and nothing in the file is close to it; check the path and the text.\nedits[2]: `old_text` is empty; to add text, replace a nearby line with itself plus the new text.\nNo edit was applied, so `{home}/e.txt` was not changed. Send all 3 edits again, with these fixed.",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "line 43x",
+          "old_text": "line 42"
+        },
+        {
+          "new_text": "line 42\n",
+          "old_text": "line 43x\n"
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "the edits leave the file as it was; check `new_text`. `{home}/e.txt` was not changed; fix the call and send all of its edits again.",
+        "model_output": [
+          {
+            "text": "the edits leave the file as it was; check `new_text`. `{home}/e.txt` was not changed; fix the call and send all of its edits again.",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "a",
+          "old_text": "line 44"
+        },
+        {
+          "new_text": "b",
+          "old_text": "line 50"
+        },
+        {
+          "new_text": "c",
+          "old_text": "line 58"
+        },
+        {
+          "new_text": "",
+          "old_text": "line 60\n"
+        }
+      ],
+      "path": "e.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited e.txt: lines 43, 49, 57, line 58 (-1 line).\n[lines 40-52]\nline 41\nline 42\nline 43\na\nline 45\nline 46\nline 47\nline 48\nline 49\nb\nline 51\nline 52\nline 53\n[lines 54-58]\nline 55\nline 56\nline 57\nc\nline 59",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "holds": "e.txt",
+    "outcome": "line 1\nx\nline 3\nline 4\nline five\nline 6\nline 8\nnine\nmore\nten\nline 11\nline 12\nline 13\nline 14\nline 15\nline 16\nline 17\nline 18\nline 19\nx0\nx1\nx2\nx3\nx4\nx5\nx6\nx7\nx8\nx9\nx\nthirty\nline 33\nline 34\nline 35\nline 36\nline 37\nline 38\nline 39\nline 40\nline 41\nline 42\nline 43\na\nline 45\nline 46\nline 47\nline 48\nline 49\nb\nline 51\nline 52\nline 53\nline 54\nline 55\nline 56\nline 57\nc\nline 59\n"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "b",
+          "old_text": "a"
+        }
+      ],
+      "path": "missing.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "not_found",
+        "message": "{home}/missing.txt: no such file",
+        "model_output": [
+          {
+            "text": "{home}/missing.txt: no such file",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "b",
+          "old_text": "a"
+        }
+      ],
+      "path": "binary.dat"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "{home}/binary.dat is not a text file (not UTF-8); `file '{home}/binary.dat'` in `shell` shows what it is",
+        "model_output": [
+          {
+            "text": "{home}/binary.dat is not a text file (not UTF-8); `file '{home}/binary.dat'` in `shell` shows what it is",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "extra": 1,
+          "new_text": "b",
+          "old_text": "a"
+        }
+      ],
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "failed to parse tool arguments: unknown field `extra`, expected one of `old_text`, `new_text`, `replace_all` at line 1 column 18",
+        "model_output": [
+          {
+            "text": "failed to parse tool arguments: unknown field `extra`, expected one of `old_text`, `new_text`, `replace_all` at line 1 column 18",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "failed to parse tool arguments: missing field `edits` at line 1 column 16",
+        "model_output": [
+          {
+            "text": "failed to parse tool arguments: missing field `edits` at line 1 column 16",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "b",
+          "old_text": "a"
+        }
+      ],
+      "path": "."
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "{home} is not a regular file",
+        "model_output": [
+          {
+            "text": "{home} is not a regular file",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "B\n",
+          "old_text": "b\n"
+        }
+      ],
+      "path": "crlf.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited crlf.txt: line 2.\n[lines 1-2]\na\nB",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "holds": "crlf.txt",
+    "outcome": "a\r\nB\r\n"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "c",
+          "old_text": "a\r\nB"
+        }
+      ],
+      "path": "crlf.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited crlf.txt: line 1 (-1 line).\n[lines 1-1]\nc",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "holds": "crlf.txt",
+    "outcome": "c\r\n"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "ONE",
+          "old_text": "one"
+        }
+      ],
+      "path": "bom.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited bom.txt: line 1.\n[lines 1-2]\nONE\ntwo",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "holds": "bom.txt",
+    "outcome": "﻿ONE\ntwo\n"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "B",
+          "old_text": "b"
+        }
+      ],
+      "path": "mixed.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited mixed.txt: line 2.\n[lines 1-2]\na\nB",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "holds": "mixed.txt",
+    "outcome": "a\r\nB\n"
+  },
+  {
+    "content": [
+      [
+        "say “hi” — now  \nnext\n",
+        1
+      ]
+    ],
+    "put": "quotes.txt"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "bye",
+          "old_text": "say \"hi\" - now\nnext"
+        }
+      ],
+      "path": "quotes.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited quotes.txt: line 1 (-1 line).\nNote: `old_text` matched only after evening out trailing whitespace and quote, dash or space characters; copy text exactly next time\n[lines 1-1]\nbye",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "holds": "quotes.txt",
+    "outcome": "bye\n"
+  },
+  {
+    "content": [
+      [
+        "a  \nb\na \nb\n",
+        1
+      ]
+    ],
+    "put": "twice.txt"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "c",
+          "old_text": "a\nb"
+        }
+      ],
+      "path": "twice.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`old_text` does not match exactly, and loosely matches 2 places, starting at lines 1, 3; add the lines around the one to change so it matches once. `{home}/twice.txt` was not changed; fix the edit and send it again.",
+        "model_output": [
+          {
+            "text": "`old_text` does not match exactly, and loosely matches 2 places, starting at lines 1, 3; add the lines around the one to change so it matches once. `{home}/twice.txt` was not changed; fix the edit and send it again.",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "c",
+          "old_text": "a",
+          "replace_all": true
+        }
+      ],
+      "path": "twice.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited twice.txt: 2 replacements, lines 1, 3.\n[lines 1-4]\nc  \nb\nc \nb",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "content": [
+      [
+        "row 0\n",
+        1
+      ],
+      [
+        "row 1\n",
+        1
+      ],
+      [
+        "row 2\n",
+        1
+      ],
+      [
+        "row 3\n",
+        1
+      ],
+      [
+        "row 4\n",
+        1
+      ],
+      [
+        "row 5\n",
+        1
+      ],
+      [
+        "row 6\n",
+        1
+      ],
+      [
+        "row 7\n",
+        1
+      ],
+      [
+        "row 8\n",
+        1
+      ],
+      [
+        "row 9\n",
+        1
+      ],
+      [
+        "row 10\n",
+        1
+      ],
+      [
+        "row 11\n",
+        1
+      ],
+      [
+        "row 12\n",
+        1
+      ],
+      [
+        "row 13\n",
+        1
+      ],
+      [
+        "row 14\n",
+        1
+      ],
+      [
+        "row 15\n",
+        1
+      ],
+      [
+        "row 16\n",
+        1
+      ],
+      [
+        "row 17\n",
+        1
+      ],
+      [
+        "row 18\n",
+        1
+      ],
+      [
+        "row 19\n",
+        1
+      ],
+      [
+        "row 20\n",
+        1
+      ],
+      [
+        "row 21\n",
+        1
+      ],
+      [
+        "row 22\n",
+        1
+      ],
+      [
+        "row 23\n",
+        1
+      ],
+      [
+        "row 24\n",
+        1
+      ],
+      [
+        "row 25\n",
+        1
+      ],
+      [
+        "row 26\n",
+        1
+      ],
+      [
+        "row 27\n",
+        1
+      ],
+      [
+        "row 28\n",
+        1
+      ],
+      [
+        "row 29\n",
+        1
+      ],
+      [
+        "row 30\n",
+        1
+      ],
+      [
+        "row 31\n",
+        1
+      ],
+      [
+        "row 32\n",
+        1
+      ],
+      [
+        "row 33\n",
+        1
+      ],
+      [
+        "row 34\n",
+        1
+      ],
+      [
+        "row 35\n",
+        1
+      ],
+      [
+        "row 36\n",
+        1
+      ],
+      [
+        "row 37\n",
+        1
+      ],
+      [
+        "row 38\n",
+        1
+      ],
+      [
+        "row 39\n",
+        1
+      ],
+      [
+        "row 40\n",
+        1
+      ],
+      [
+        "row 41\n",
+        1
+      ],
+      [
+        "row 42\n",
+        1
+      ],
+      [
+        "row 43\n",
+        1
+      ],
+      [
+        "row 44\n",
+        1
+      ],
+      [
+        "row 45\n",
+        1
+      ],
+      [
+        "row 46\n",
+        1
+      ],
+      [
+        "row 47\n",
+        1
+      ],
+      [
+        "row 48\n",
+        1
+      ],
+      [
+        "row 49\n",
+        1
+      ],
+      [
+        "row 50\n",
+        1
+      ],
+      [
+        "row 51\n",
+        1
+      ],
+      [
+        "row 52\n",
+        1
+      ],
+      [
+        "row 53\n",
+        1
+      ],
+      [
+        "row 54\n",
+        1
+      ],
+      [
+        "row 55\n",
+        1
+      ],
+      [
+        "row 56\n",
+        1
+      ],
+      [
+        "row 57\n",
+        1
+      ],
+      [
+        "row 58\n",
+        1
+      ],
+      [
+        "row 59\n",
+        1
+      ],
+      [
+        "row 60\n",
+        1
+      ],
+      [
+        "row 61\n",
+        1
+      ],
+      [
+        "row 62\n",
+        1
+      ],
+      [
+        "row 63\n",
+        1
+      ],
+      [
+        "row 64\n",
+        1
+      ],
+      [
+        "row 65\n",
+        1
+      ],
+      [
+        "row 66\n",
+        1
+      ],
+      [
+        "row 67\n",
+        1
+      ],
+      [
+        "row 68\n",
+        1
+      ],
+      [
+        "row 69\n",
+        1
+      ],
+      [
+        "row 70\n",
+        1
+      ],
+      [
+        "row 71\n",
+        1
+      ],
+      [
+        "row 72\n",
+        1
+      ],
+      [
+        "row 73\n",
+        1
+      ],
+      [
+        "row 74\n",
+        1
+      ],
+      [
+        "row 75\n",
+        1
+      ],
+      [
+        "row 76\n",
+        1
+      ],
+      [
+        "row 77\n",
+        1
+      ],
+      [
+        "row 78\n",
+        1
+      ],
+      [
+        "row 79\n",
+        1
+      ],
+      [
+        "row 80\n",
+        1
+      ],
+      [
+        "row 81\n",
+        1
+      ],
+      [
+        "row 82\n",
+        1
+      ],
+      [
+        "row 83\n",
+        1
+      ],
+      [
+        "row 84\n",
+        1
+      ],
+      [
+        "row 85\n",
+        1
+      ],
+      [
+        "row 86\n",
+        1
+      ],
+      [
+        "row 87\n",
+        1
+      ],
+      [
+        "row 88\n",
+        1
+      ],
+      [
+        "row 89\n",
+        1
+      ],
+      [
+        "row 90\n",
+        1
+      ],
+      [
+        "row 91\n",
+        1
+      ],
+      [
+        "row 92\n",
+        1
+      ],
+      [
+        "row 93\n",
+        1
+      ],
+      [
+        "row 94\n",
+        1
+      ],
+      [
+        "row 95\n",
+        1
+      ],
+      [
+        "row 96\n",
+        1
+      ],
+      [
+        "row 97\n",
+        1
+      ],
+      [
+        "row 98\n",
+        1
+      ],
+      [
+        "row 99\n",
+        1
+      ]
+    ],
+    "put": "big.txt"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "new 0\nnew 1\nnew 2\nnew 3\nnew 4\nnew 5\nnew 6\nnew 7\nnew 8\nnew 9\nnew 10\nnew 11\nnew 12\nnew 13\nnew 14\nnew 15\nnew 16\nnew 17\nnew 18\nnew 19\nnew 20\nnew 21\nnew 22\nnew 23\nnew 24\nnew 25\nnew 26\nnew 27\nnew 28\nnew 29\nnew 30\nnew 31\nnew 32\nnew 33\nnew 34\nnew 35\nnew 36\nnew 37\nnew 38\nnew 39\nnew 40\nnew 41\nnew 42\nnew 43\nnew 44\nnew 45\nnew 46\nnew 47\nnew 48\nnew 49\n",
+          "old_text": "row 10\n"
+        }
+      ],
+      "path": "big.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited big.txt: lines 11-60 (+49 lines).\n[lines 8-63]\nrow 7\nrow 8\nrow 9\nnew 0\nnew 1\nnew 2\nnew 3\nnew 4\nnew 5\nnew 6\nnew 7\nnew 8\nnew 9\nnew 10\nnew 11\n[… 26 lines]\nnew 38\nnew 39\nnew 40\nnew 41\nnew 42\nnew 43\nnew 44\nnew 45\nnew 46\nnew 47\nnew 48\nnew 49\nrow 11\nrow 12\nrow 13",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "content": [
+      [
+        "r0.\n",
+        1
+      ],
+      [
+        "r1.\n",
+        1
+      ],
+      [
+        "r2.\n",
+        1
+      ],
+      [
+        "r3.\n",
+        1
+      ],
+      [
+        "r4.\n",
+        1
+      ],
+      [
+        "r5.\n",
+        1
+      ],
+      [
+        "r6.\n",
+        1
+      ],
+      [
+        "r7.\n",
+        1
+      ],
+      [
+        "r8.\n",
+        1
+      ],
+      [
+        "r9.\n",
+        1
+      ],
+      [
+        "r10.\n",
+        1
+      ],
+      [
+        "r11.\n",
+        1
+      ],
+      [
+        "r12.\n",
+        1
+      ],
+      [
+        "r13.\n",
+        1
+      ],
+      [
+        "r14.\n",
+        1
+      ],
+      [
+        "r15.\n",
+        1
+      ],
+      [
+        "r16.\n",
+        1
+      ],
+      [
+        "r17.\n",
+        1
+      ],
+      [
+        "r18.\n",
+        1
+      ],
+      [
+        "r19.\n",
+        1
+      ],
+      [
+        "r20.\n",
+        1
+      ],
+      [
+        "r21.\n",
+        1
+      ],
+      [
+        "r22.\n",
+        1
+      ],
+      [
+        "r23.\n",
+        1
+      ],
+      [
+        "r24.\n",
+        1
+      ],
+      [
+        "r25.\n",
+        1
+      ],
+      [
+        "r26.\n",
+        1
+      ],
+      [
+        "r27.\n",
+        1
+      ],
+      [
+        "r28.\n",
+        1
+      ],
+      [
+        "r29.\n",
+        1
+      ],
+      [
+        "r30.\n",
+        1
+      ],
+      [
+        "r31.\n",
+        1
+      ],
+      [
+        "r32.\n",
+        1
+      ],
+      [
+        "r33.\n",
+        1
+      ],
+      [
+        "r34.\n",
+        1
+      ],
+      [
+        "r35.\n",
+        1
+      ],
+      [
+        "r36.\n",
+        1
+      ],
+      [
+        "r37.\n",
+        1
+      ],
+      [
+        "r38.\n",
+        1
+      ],
+      [
+        "r39.\n",
+        1
+      ],
+      [
+        "r40.\n",
+        1
+      ],
+      [
+        "r41.\n",
+        1
+      ],
+      [
+        "r42.\n",
+        1
+      ],
+      [
+        "r43.\n",
+        1
+      ],
+      [
+        "r44.\n",
+        1
+      ],
+      [
+        "r45.\n",
+        1
+      ],
+      [
+        "r46.\n",
+        1
+      ],
+      [
+        "r47.\n",
+        1
+      ],
+      [
+        "r48.\n",
+        1
+      ],
+      [
+        "r49.\n",
+        1
+      ],
+      [
+        "r50.\n",
+        1
+      ],
+      [
+        "r51.\n",
+        1
+      ],
+      [
+        "r52.\n",
+        1
+      ],
+      [
+        "r53.\n",
+        1
+      ],
+      [
+        "r54.\n",
+        1
+      ],
+      [
+        "r55.\n",
+        1
+      ],
+      [
+        "r56.\n",
+        1
+      ],
+      [
+        "r57.\n",
+        1
+      ],
+      [
+        "r58.\n",
+        1
+      ],
+      [
+        "r59.\n",
+        1
+      ],
+      [
+        "r60.\n",
+        1
+      ],
+      [
+        "r61.\n",
+        1
+      ],
+      [
+        "r62.\n",
+        1
+      ],
+      [
+        "r63.\n",
+        1
+      ],
+      [
+        "r64.\n",
+        1
+      ],
+      [
+        "r65.\n",
+        1
+      ],
+      [
+        "r66.\n",
+        1
+      ],
+      [
+        "r67.\n",
+        1
+      ],
+      [
+        "r68.\n",
+        1
+      ],
+      [
+        "r69.\n",
+        1
+      ],
+      [
+        "r70.\n",
+        1
+      ],
+      [
+        "r71.\n",
+        1
+      ],
+      [
+        "r72.\n",
+        1
+      ],
+      [
+        "r73.\n",
+        1
+      ],
+      [
+        "r74.\n",
+        1
+      ],
+      [
+        "r75.\n",
+        1
+      ],
+      [
+        "r76.\n",
+        1
+      ],
+      [
+        "r77.\n",
+        1
+      ],
+      [
+        "r78.\n",
+        1
+      ],
+      [
+        "r79.\n",
+        1
+      ],
+      [
+        "r80.\n",
+        1
+      ],
+      [
+        "r81.\n",
+        1
+      ],
+      [
+        "r82.\n",
+        1
+      ],
+      [
+        "r83.\n",
+        1
+      ],
+      [
+        "r84.\n",
+        1
+      ],
+      [
+        "r85.\n",
+        1
+      ],
+      [
+        "r86.\n",
+        1
+      ],
+      [
+        "r87.\n",
+        1
+      ],
+      [
+        "r88.\n",
+        1
+      ],
+      [
+        "r89.\n",
+        1
+      ],
+      [
+        "r90.\n",
+        1
+      ],
+      [
+        "r91.\n",
+        1
+      ],
+      [
+        "r92.\n",
+        1
+      ],
+      [
+        "r93.\n",
+        1
+      ],
+      [
+        "r94.\n",
+        1
+      ],
+      [
+        "r95.\n",
+        1
+      ],
+      [
+        "r96.\n",
+        1
+      ],
+      [
+        "r97.\n",
+        1
+      ],
+      [
+        "r98.\n",
+        1
+      ],
+      [
+        "r99.\n",
+        1
+      ],
+      [
+        "r100.\n",
+        1
+      ],
+      [
+        "r101.\n",
+        1
+      ],
+      [
+        "r102.\n",
+        1
+      ],
+      [
+        "r103.\n",
+        1
+      ],
+      [
+        "r104.\n",
+        1
+      ],
+      [
+        "r105.\n",
+        1
+      ],
+      [
+        "r106.\n",
+        1
+      ],
+      [
+        "r107.\n",
+        1
+      ],
+      [
+        "r108.\n",
+        1
+      ],
+      [
+        "r109.\n",
+        1
+      ],
+      [
+        "r110.\n",
+        1
+      ],
+      [
+        "r111.\n",
+        1
+      ],
+      [
+        "r112.\n",
+        1
+      ],
+      [
+        "r113.\n",
+        1
+      ],
+      [
+        "r114.\n",
+        1
+      ],
+      [
+        "r115.\n",
+        1
+      ],
+      [
+        "r116.\n",
+        1
+      ],
+      [
+        "r117.\n",
+        1
+      ],
+      [
+        "r118.\n",
+        1
+      ],
+      [
+        "r119.\n",
+        1
+      ],
+      [
+        "r120.\n",
+        1
+      ],
+      [
+        "r121.\n",
+        1
+      ],
+      [
+        "r122.\n",
+        1
+      ],
+      [
+        "r123.\n",
+        1
+      ],
+      [
+        "r124.\n",
+        1
+      ],
+      [
+        "r125.\n",
+        1
+      ],
+      [
+        "r126.\n",
+        1
+      ],
+      [
+        "r127.\n",
+        1
+      ],
+      [
+        "r128.\n",
+        1
+      ],
+      [
+        "r129.\n",
+        1
+      ],
+      [
+        "r130.\n",
+        1
+      ],
+      [
+        "r131.\n",
+        1
+      ],
+      [
+        "r132.\n",
+        1
+      ],
+      [
+        "r133.\n",
+        1
+      ],
+      [
+        "r134.\n",
+        1
+      ],
+      [
+        "r135.\n",
+        1
+      ],
+      [
+        "r136.\n",
+        1
+      ],
+      [
+        "r137.\n",
+        1
+      ],
+      [
+        "r138.\n",
+        1
+      ],
+      [
+        "r139.\n",
+        1
+      ],
+      [
+        "r140.\n",
+        1
+      ],
+      [
+        "r141.\n",
+        1
+      ],
+      [
+        "r142.\n",
+        1
+      ],
+      [
+        "r143.\n",
+        1
+      ],
+      [
+        "r144.\n",
+        1
+      ],
+      [
+        "r145.\n",
+        1
+      ],
+      [
+        "r146.\n",
+        1
+      ],
+      [
+        "r147.\n",
+        1
+      ],
+      [
+        "r148.\n",
+        1
+      ],
+      [
+        "r149.\n",
+        1
+      ],
+      [
+        "r150.\n",
+        1
+      ],
+      [
+        "r151.\n",
+        1
+      ],
+      [
+        "r152.\n",
+        1
+      ],
+      [
+        "r153.\n",
+        1
+      ],
+      [
+        "r154.\n",
+        1
+      ],
+      [
+        "r155.\n",
+        1
+      ],
+      [
+        "r156.\n",
+        1
+      ],
+      [
+        "r157.\n",
+        1
+      ],
+      [
+        "r158.\n",
+        1
+      ],
+      [
+        "r159.\n",
+        1
+      ],
+      [
+        "r160.\n",
+        1
+      ],
+      [
+        "r161.\n",
+        1
+      ],
+      [
+        "r162.\n",
+        1
+      ],
+      [
+        "r163.\n",
+        1
+      ],
+      [
+        "r164.\n",
+        1
+      ],
+      [
+        "r165.\n",
+        1
+      ],
+      [
+        "r166.\n",
+        1
+      ],
+      [
+        "r167.\n",
+        1
+      ],
+      [
+        "r168.\n",
+        1
+      ],
+      [
+        "r169.\n",
+        1
+      ],
+      [
+        "r170.\n",
+        1
+      ],
+      [
+        "r171.\n",
+        1
+      ],
+      [
+        "r172.\n",
+        1
+      ],
+      [
+        "r173.\n",
+        1
+      ],
+      [
+        "r174.\n",
+        1
+      ],
+      [
+        "r175.\n",
+        1
+      ],
+      [
+        "r176.\n",
+        1
+      ],
+      [
+        "r177.\n",
+        1
+      ],
+      [
+        "r178.\n",
+        1
+      ],
+      [
+        "r179.\n",
+        1
+      ],
+      [
+        "r180.\n",
+        1
+      ],
+      [
+        "r181.\n",
+        1
+      ],
+      [
+        "r182.\n",
+        1
+      ],
+      [
+        "r183.\n",
+        1
+      ],
+      [
+        "r184.\n",
+        1
+      ],
+      [
+        "r185.\n",
+        1
+      ],
+      [
+        "r186.\n",
+        1
+      ],
+      [
+        "r187.\n",
+        1
+      ],
+      [
+        "r188.\n",
+        1
+      ],
+      [
+        "r189.\n",
+        1
+      ],
+      [
+        "r190.\n",
+        1
+      ],
+      [
+        "r191.\n",
+        1
+      ],
+      [
+        "r192.\n",
+        1
+      ],
+      [
+        "r193.\n",
+        1
+      ],
+      [
+        "r194.\n",
+        1
+      ],
+      [
+        "r195.\n",
+        1
+      ],
+      [
+        "r196.\n",
+        1
+      ],
+      [
+        "r197.\n",
+        1
+      ],
+      [
+        "r198.\n",
+        1
+      ],
+      [
+        "r199.\n",
+        1
+      ]
+    ],
+    "put": "spread.txt"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "s0.",
+          "old_text": "r0."
+        },
+        {
+          "new_text": "s15.",
+          "old_text": "r15."
+        },
+        {
+          "new_text": "s30.",
+          "old_text": "r30."
+        },
+        {
+          "new_text": "s45.",
+          "old_text": "r45."
+        },
+        {
+          "new_text": "s60.",
+          "old_text": "r60."
+        },
+        {
+          "new_text": "s75.",
+          "old_text": "r75."
+        },
+        {
+          "new_text": "s90.",
+          "old_text": "r90."
+        },
+        {
+          "new_text": "s105.",
+          "old_text": "r105."
+        },
+        {
+          "new_text": "s120.",
+          "old_text": "r120."
+        },
+        {
+          "new_text": "s135.",
+          "old_text": "r135."
+        },
+        {
+          "new_text": "s150.",
+          "old_text": "r150."
+        },
+        {
+          "new_text": "s165.",
+          "old_text": "r165."
+        },
+        {
+          "new_text": "s180.",
+          "old_text": "r180."
+        },
+        {
+          "new_text": "s195.",
+          "old_text": "r195."
+        }
+      ],
+      "path": "spread.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited spread.txt: lines 1, 16, 31, 46, 61, 76, 91, 106, and 6 more.\n[lines 1-4]\ns0.\nr1.\nr2.\nr3.\n[lines 13-19]\nr12.\nr13.\nr14.\ns15.\nr16.\nr17.\nr18.\n[lines 28-34]\nr27.\nr28.\nr29.\ns30.\nr31.\nr32.\nr33.\n[lines 43-49]\nr42.\nr43.\nr44.\ns45.\nr46.\nr47.\nr48.\n[lines 58-64]\nr57.\nr58.\nr59.\ns60.\nr61.\nr62.\nr63.\n[lines 73-79]\nr72.\nr73.\nr74.\ns75.\nr76.\nr77.\nr78.\n[lines 88-94]\nr87.\nr88.\nr89.\ns90.\nr91.\nr92.\nr93.\n[lines 103-109]\nr102.\nr103.\nr104.\ns105.\nr106.\nr107.\nr108.\n[lines 118-124]\nr117.\nr118.\nr119.\ns120.\nr121.\nr122.\nr123.\n[5 more changed places not shown; read them to see them]",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "content": [
+      [
+        "p",
+        5000
+      ],
+      [
+        "OLD",
+        1
+      ],
+      [
+        "q",
+        10
+      ],
+      [
+        "\nnext\n",
+        1
+      ]
+    ],
+    "put": "longline.txt"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "NEW",
+          "old_text": "OLD"
+        }
+      ],
+      "path": "longline.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited longline.txt: line 1.\n[lines 1-2]\npppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp [… cut at byte 300 of 5013; the change is at bytes 5001-5003: in `shell`, `sed -n '1p;1q' '{home}/longline.txt' | cut -b 301-5013 | LC_ALL=C fold -b -w 2000` shows bytes 301-5013]\nnext",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "x",
+          "old_text": "next\nmore\nof\nit"
+        }
+      ],
+      "path": "longline.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`old_text` was not found, not even ignoring trailing whitespace, and nothing in the file is close to it; check the path and the text. `{home}/longline.txt` was not changed; fix the edit and send it again.",
+        "model_output": [
+          {
+            "text": "`old_text` was not found, not even ignoring trailing whitespace, and nothing in the file is close to it; check the path and the text. `{home}/longline.txt` was not changed; fix the edit and send it again.",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "y",
+          "old_text": "ppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppx"
+        }
+      ],
+      "path": "longline.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`old_text` was not found, not even ignoring trailing whitespace, and nothing in the file is close to it; check the path and the text. `{home}/longline.txt` was not changed; fix the edit and send it again.",
+        "model_output": [
+          {
+            "text": "`old_text` was not found, not even ignoring trailing whitespace, and nothing in the file is close to it; check the path and the text. `{home}/longline.txt` was not changed; fix the edit and send it again.",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "content": [
+      [
+        "alpha\nbeta\n",
+        1
+      ]
+    ],
+    "put": "stale.txt"
+  },
+  {
+    "arguments": {
+      "path": "stale.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "alpha\nbeta\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "content": [
+      [
+        "gamma\ndelta\n",
+        1
+      ]
+    ],
+    "put": "stale.txt"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "x",
+          "old_text": "alpha"
+        }
+      ],
+      "path": "stale.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`old_text` was not found, not even ignoring trailing whitespace: `{home}/stale.txt` changed since it was last read, so read it again and copy `old_text` from what it holds now. `{home}/stale.txt` was not changed; fix the edit and send it again.",
+        "model_output": [
+          {
+            "text": "`old_text` was not found, not even ignoring trailing whitespace: `{home}/stale.txt` changed since it was last read, so read it again and copy `old_text` from what it holds now. `{home}/stale.txt` was not changed; fix the edit and send it again.",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "x",
+          "old_text": "gamma"
+        }
+      ],
+      "path": "stale.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited stale.txt: line 1.\n[lines 1-2]\nx\ndelta",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "holds": "stale.txt",
+    "outcome": "x\ndelta\n"
+  },
+  {
+    "content": [
+      [
+        "let value = compute(1);\nlet other = 2;\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\n",
+        1
+      ]
+    ],
+    "put": "near.txt"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "z",
+          "old_text": "let value = compute(2);\nlet other = 3;"
+        }
+      ],
+      "path": "near.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`old_text` was not found, not even ignoring trailing whitespace; copy it from the closest text in the file, shown below. `{home}/near.txt` was not changed; fix the edit and send it again.\nThe closest text to the `old_text` is lines 1-2:\nlet value = compute(1);\nlet other = 2;",
+        "model_output": [
+          {
+            "text": "`old_text` was not found, not even ignoring trailing whitespace; copy it from the closest text in the file, shown below. `{home}/near.txt` was not changed; fix the edit and send it again.\nThe closest text to the `old_text` is lines 1-2:\nlet value = compute(1);\nlet other = 2;",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "z",
+          "old_text": "let value = compute(2);"
+        },
+        {
+          "new_text": "z",
+          "old_text": "let other = 4;"
+        }
+      ],
+      "path": "near.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "2 of the 2 edits failed:\nedits[0]: `old_text` was not found, not even ignoring trailing whitespace; copy it from the closest text in the file, shown below.\nedits[1]: `old_text` was not found, not even ignoring trailing whitespace; copy it from the closest text in the file, shown below.\nNo edit was applied, so `{home}/near.txt` was not changed. Send all 2 edits again, with these fixed.\nThe closest text to the `old_text` of edits[0] is line 1:\nlet value = compute(1);\nThe closest text to the `old_text` of edits[1] is line 2:\nlet other = 2;",
+        "model_output": [
+          {
+            "text": "2 of the 2 edits failed:\nedits[0]: `old_text` was not found, not even ignoring trailing whitespace; copy it from the closest text in the file, shown below.\nedits[1]: `old_text` was not found, not even ignoring trailing whitespace; copy it from the closest text in the file, shown below.\nNo edit was applied, so `{home}/near.txt` was not changed. Send all 2 edits again, with these fixed.\nThe closest text to the `old_text` of edits[0] is line 1:\nlet value = compute(1);\nThe closest text to the `old_text` of edits[1] is line 2:\nlet other = 2;",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "z",
+          "old_text": "let value = compute(2);\nlet other = 3;\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\n"
+        }
+      ],
+      "path": "near.txt"
+    },
+    "outcome": {
+      "status": "error",
+      "value": {
+        "code": null,
+        "http_status": null,
+        "kind": "invalid_args",
+        "message": "`old_text` was not found, not even ignoring trailing whitespace; copy it from the closest text in the file, shown below. `{home}/near.txt` was not changed; fix the edit and send it again.\nThe closest text to the `old_text` is lines 1-20:\nlet value = compute(1);\nlet other = 2;\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx",
+        "model_output": [
+          {
+            "text": "`old_text` was not found, not even ignoring trailing whitespace; copy it from the closest text in the file, shown below. `{home}/near.txt` was not changed; fix the edit and send it again.\nThe closest text to the `old_text` is lines 1-20:\nlet value = compute(1);\nlet other = 2;\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx\nx",
+            "type": "text"
+          }
+        ],
+        "refusal": false,
+        "retryable": false
+      }
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "one\ntwo\nthree\nfour\n",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "read"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "1",
+          "old_text": "one"
+        }
+      ],
+      "path": "linked.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited linked.txt: line 1.\n[lines 1-4]\n1\ntwo\nthree\nfour",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "holds": "a.txt",
+    "outcome": "1\ntwo\nthree\nfour\n"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "",
+          "old_text": "1\n"
+        }
+      ],
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited a.txt: line 1 (-1 line).\n[lines 1-3]\ntwo\nthree\nfour",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "",
+          "old_text": "four\n"
+        }
+      ],
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited a.txt: line 2 (-1 line).\n[lines 1-2]\ntwo\nthree",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "arguments": {
+      "edits": [
+        {
+          "new_text": "",
+          "old_text": "two\nthree\n"
+        }
+      ],
+      "path": "a.txt"
+    },
+    "outcome": {
+      "status": "success",
+      "value": [
+        {
+          "text": "Edited a.txt: line 1 (-2 lines).",
+          "type": "text"
+        }
+      ]
+    },
+    "tool": "edit"
+  },
+  {
+    "holds": "a.txt",
+    "outcome": ""
+  }
+]
