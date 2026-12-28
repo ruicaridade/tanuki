@@ -137,11 +137,15 @@ impl Dispatcher {
             return PartHealth::working();
         }
 
-        if workers.iter().any(|worker| worker.online) {
+        if workers.iter().any(|worker| worker.online && worker.state == WorkerState::Draining) {
             return PartHealth::not_working(
-                "Its workers are draining or revoked.",
+                "Its workers are draining.",
                 "Resume one on the Profile tab of a bot that uses it.",
             );
+        }
+
+        if workers.iter().any(|worker| worker.online) {
+            return PartHealth::not_working("Its workers were revoked.", "Start a worker again.");
         }
 
         match workers.iter().map(|worker| worker.seen).max() {
@@ -429,8 +433,12 @@ mod tests {
         let worker = register(&dispatcher);
         assert_eq!(dispatcher.health(), PartHealth::working());
 
+        let resumes = |health: PartHealth| matches!(health.state, PartState::NotWorking { next_step, .. } if next_step.starts_with("Resume"));
         dispatcher.update_worker(worker, WorkerState::Draining);
+        assert!(resumes(dispatcher.health()));
+        dispatcher.update_worker(worker, WorkerState::Revoked);
         assert!(matches!(dispatcher.health().state, PartState::NotWorking { .. }));
+        assert!(!resumes(dispatcher.health()));
 
         dispatcher.update_worker(worker, WorkerState::Ready);
         let seen = utc_now() - SILENCE_LIMIT;
