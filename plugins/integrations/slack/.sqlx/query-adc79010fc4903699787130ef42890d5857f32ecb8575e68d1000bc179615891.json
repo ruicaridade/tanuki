@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE slack_apps\n        SET status = 'CREATED', failure_reason = NULL, app_id = $2, app_token_sealed = $3,\n            manifest_digest = $4, socket_mode = true, updated_at = now()\n        WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Varchar",
+        "Text",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "adc79010fc4903699787130ef42890d5857f32ecb8575e68d1000bc179615891"
+}

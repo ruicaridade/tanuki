@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE slack_apps\n        SET connected_at = NULL,\n            needs_person_since = CASE WHEN connected_at IS NULL THEN needs_person_since END",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "209e78f14a2f6c09623559fc8a0c63649ae41e6811d2d948b3f7dc011bbc762d"
+}

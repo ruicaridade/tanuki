@@ -1,34 +1,35 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
-use serde::{Deserialize, Serialize};
-use slack_morphism::SlackApiToken;
-use slack_morphism::api::SlackOAuthV2AccessTokenRequest;
+use chrono::{TimeDelta, Utc};
+use slack_morphism::{SlackApiToken, SlackApiTokenValue};
 use sqlx::PgConnection;
 use tanuki_plugin::BotProfile;
 use tanuki_plugin::protocol::{PluginBot, PluginEvent};
 use tracing::warn;
-use url::Url;
 use uuid::Uuid;
 
+use crate::api::TokenIdentity;
 use crate::defaults::default_subscriptions;
-use crate::desk::{CALLBACK_PATH, Desk};
-use crate::errors::{Failure, Result, SlackError};
+use crate::desk::Desk;
+use crate::errors::{Failure, Result, SlackApiError, SlackError};
 use crate::events::{
-    Event, SlackAppCreated, SlackAppDeleted, SlackAppDeletionFailed, SlackAppDeletionRequested,
-    SlackAppFailed, SlackAppForgotten, SlackAppInstalled, SlackAppRequested, SlackMessageRequested,
-    SlackReply, SlackWorkspaceRemoved,
+    Event, Place, SlackAppCreated, SlackAppDeleted, SlackAppDeletionFailed, SlackAppDeletionRequested,
+    SlackAppFailed, SlackAppForgotten, SlackAppInstalled, SlackAppRequested, SlackAppSwitchRequested,
+    SlackDisconnectionNoticeRequested, SlackMessageRequested, SlackReply, SlackWorkspaceRemoved,
 };
 use crate::manifest::{BOT_SCOPES, Manifest};
-use crate::models::{App, AppCredentials};
+use crate::messenger::Messenger;
+use crate::models::{App, CreatedApp, MISSING_APP_TOKEN};
 use crate::queries;
 use crate::schema::{SlackAppDetail, SlackAppStatus};
-use crate::wire::AppCreation;
+use crate::wire::{AppCreation, TokenOwner};
 use crate::workspaces::Workspaces;
 
-const AUTHORIZE_URL: &str = "https://slack.com/oauth/v2/authorize";
-const APP_REDIRECT_URL: &str = "https://slack.com/app_redirect";
-const INSTALL_LINK_LIFETIME: TimeDelta = TimeDelta::minutes(30);
+const APP_TOKEN: &str = "app token";
+const BOT_TOKEN: &str = "bot token";
+const WORKSPACE_GRANT: &str = "workspace grant";
+const TOKEN_KIND_REFUSED: &str = "not_allowed_token_type";
 const ANSWER_LIFETIME: TimeDelta = TimeDelta::days(7);
 const ICON_SIZE: u32 = 1024;
 const MINUTE: u64 = 60;
@@ -39,27 +40,14 @@ const DELETION_DELAYS: [Duration; 4] = [
     Duration::from_secs(6 * 60 * MINUTE),
 ];
 
-#[derive(Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct InstallState {
-    slack_app_id: Uuid,
-    install_id: Uuid,
-    issued_at: DateTime<Utc>,
-}
-
 pub struct Apps<'a> {
     pub desk: &'a Desk,
 }
 
 impl Apps<'_> {
     pub async fn list(&self, bot_id: Uuid) -> Result<Vec<SlackAppDetail>> {
-        let mut found = Vec::new();
-
-        for app in queries::list_bot_apps(&self.desk.db, bot_id).await? {
-            found.push(self.describe(&app).await?);
-        }
-
-        Ok(found)
+        let apps = queries::list_bot_apps(&self.desk.db, bot_id).await?;
+        Ok(apps.into_iter().map(App::detail).collect())
     }
 
     pub async fn connect(
@@ -71,19 +59,14 @@ impl Apps<'_> {
         self.desk.require().await?;
 
         let app = self.prepare(bot_id, team_id).await?;
-        let mut detail = self.describe(&app).await?;
+        let mut events = Vec::new();
 
-        if reply.is_some() {
-            detail.install_url = None;
+        if app.app_id.is_none() || reply.is_some() {
+            let team_id = team_id.to_owned();
+            events.push(SlackAppRequested { bot_id, team_id, slack_app_id: app.id, reply }.event()?);
         }
 
-        if app.app_id.is_some() && reply.is_none() {
-            return Ok((detail, Vec::new()));
-        }
-
-        let requested =
-            SlackAppRequested { bot_id, team_id: team_id.to_owned(), slack_app_id: app.id, reply };
-        Ok((detail, vec![requested.event()?]))
+        Ok((app.detail(), events))
     }
 
     pub async fn create_requested(&self, request: &SlackAppRequested) -> Result<Vec<PluginEvent>> {
@@ -103,7 +86,7 @@ impl Apps<'_> {
             return Ok(events);
         };
 
-        if let Some(text) = self.outcome(&app, &profile.bot.display_name).await? {
+        if let Some(text) = self.outcome(&app, &profile.bot.display_name) {
             let message = SlackMessageRequested {
                 place: reply.place.clone(),
                 text,
@@ -116,48 +99,158 @@ impl Apps<'_> {
         Ok(events)
     }
 
-    pub async fn install(&self, state: &str, code: Option<String>) -> Result<String> {
-        let code = code.ok_or_else(|| SlackError::install("Slack didn't install the app"))?;
-        let state = self.read_state(state).await?;
-        let mut transaction = self.desk.db.begin().await?;
+    pub async fn add_bot_token(
+        &self,
+        bot_id: Uuid,
+        team_id: &str,
+        token: &str,
+        email: Option<&str>,
+    ) -> Result<SlackAppDetail> {
+        self.desk.require().await?;
+        let app = self.find_created(bot_id, team_id).await?;
+        let refused = |error: SlackApiError| SlackError::token(error.explain(BOT_TOKEN));
 
-        let app = queries::find_app(&mut *transaction, state.slack_app_id).await?;
-        let app = app.ok_or_else(|| SlackError::install("the bot's Slack app no longer exists"))?;
+        let TokenIdentity { owner, scopes } = self.desk.api.identify(token).await.map_err(refused)?;
 
-        if !queries::update_app_install(&mut *transaction, app.id, state.install_id).await? {
-            return Err(SlackError::install("this install link was already used").into());
+        if owner.team_id.as_ref() != Some(&app.team_id) {
+            return Err(SlackError::token("that token belongs to another Slack workspace").into());
         }
 
-        let (Some(client_id), Some(client_secret)) = (app.client_id, app.client_secret_sealed) else {
-            return Err(SlackError::install("the bot's Slack app hasn't been created").into());
+        let (Some(bot_user_id), Some(slack_bot_id)) = (owner.user_id, owner.bot_id) else {
+            return Err(SlackError::token("that token belongs to no bot").into());
         };
 
-        let request = SlackOAuthV2AccessTokenRequest::new(
-            client_id.into(),
-            self.desk.open(&client_secret).await?.into(),
-            code.into(),
-        )
-        .with_redirect_uri(self.desk.url(CALLBACK_PATH)?.parse()?);
-        let installed = self.desk.api.exchange_code(&request).await;
-        let installed =
-            installed.map_err(|error| SlackError::install(format!("Slack refused the install: {error}")))?;
+        let missing: Vec<_> =
+            BOT_SCOPES.into_iter().filter(|scope| !scopes.iter().any(|known| known == scope)).collect();
 
-        if app.app_id.as_ref() != Some(&installed.app_id.0) || app.team_id != installed.team.id.0 {
-            return Err(SlackError::install("Slack installed a different app or workspace").into());
+        if !missing.is_empty() {
+            let reason = format!("the app needs reinstalling in Slack; it lacks {}", missing.join(", "));
+            return Err(SlackError::token(reason).into());
         }
 
-        let bot_user = installed.bot_user_id.ok_or_else(|| SlackError::install("Slack added no bot user"))?;
-        let token_sealed = self.desk.seal(&installed.access_token.0).await?;
-        queries::update_app_installed(&mut *transaction, app.id, &token_sealed, &bot_user.0).await?;
+        let api_token = SlackApiToken::new(SlackApiTokenValue(token.to_owned()));
+        let owner = self.desk.api.find_app_of_bot(&api_token, &slack_bot_id).await.map_err(refused)?;
 
-        let landing = [("app", &installed.app_id.0), ("team", &app.team_id)];
-        let landing = Url::parse_with_params(APP_REDIRECT_URL, landing)?;
-        let installed =
-            SlackAppInstalled { bot_id: app.bot_id, team_id: app.team_id, bot_user_id: bot_user.0 };
-        let key = format!("{}:{}", SlackAppInstalled::NAME, state.install_id);
-        self.desk.core.emit(vec![PluginEvent { key: Some(key), ..installed.event()? }]).await?;
+        if app.app_id.as_ref() != Some(&owner) {
+            return Err(SlackError::token("that token belongs to another Slack app").into());
+        }
+
+        let installer = match email {
+            Some(email) => self.desk.api.find_member_by_email(&api_token, email).await.ok(),
+            None => None,
+        };
+        let installer = installer.filter(|member| member.confirmed_email(&app.team_id).is_some());
+        let sealed = self.desk.seal(token).await?;
+        let mut transaction = self.desk.db.begin().await?;
+
+        let installed = queries::update_app_installed(
+            &mut *transaction,
+            app.id,
+            &sealed,
+            &bot_user_id,
+            installer.as_ref().map(|member| &*member.id),
+        );
+
+        if !installed.await? {
+            return Err(SlackError::BotAppNotFound { team_id: app.team_id }.into());
+        }
+
+        let installed = SlackAppInstalled { bot_id, team_id: app.team_id, bot_user_id };
+        self.desk.core.emit(vec![installed.event()?]).await?;
         transaction.commit().await?;
-        Ok(landing.into())
+        self.desk.signals.apps.notify_one();
+        Ok(queries::get_app(&self.desk.db, app.id).await?.detail())
+    }
+
+    pub async fn add_app_token(&self, bot_id: Uuid, team_id: &str, token: &str) -> Result<SlackAppDetail> {
+        self.desk.require().await?;
+        let app = self.find_created(bot_id, team_id).await?;
+
+        match self.desk.api.identify(token).await {
+            Ok(TokenIdentity { owner: TokenOwner { app_id: Some(owner), .. }, .. })
+                if app.app_id.as_ref() != Some(&owner) =>
+            {
+                return Err(SlackError::ForeignAppToken.into());
+            }
+            Err(error) if error.to_string() != TOKEN_KIND_REFUSED => {
+                return Err(SlackError::token(error.explain(APP_TOKEN)).into());
+            }
+            _ => {}
+        }
+
+        let sealed = self.desk.seal(token).await?;
+        let mut transaction = self.desk.db.begin().await?;
+
+        if !queries::update_app_token(&mut *transaction, app.id, &sealed).await? {
+            return Err(SlackError::BotAppNotFound { team_id: app.team_id }.into());
+        }
+
+        let switch = SlackAppSwitchRequested { bot_id, team_id: app.team_id, slack_app_id: app.id };
+        self.desk.core.emit(vec![switch.event()?]).await?;
+        transaction.commit().await?;
+        self.desk.signals.apps.notify_one();
+        Ok(queries::get_app(&self.desk.db, app.id).await?.detail())
+    }
+
+    pub async fn switch(&self, request: &SlackAppSwitchRequested, final_attempt: bool) -> Result {
+        let Some(app) = queries::find_app(&self.desk.db, request.slack_app_id).await? else {
+            return Ok(());
+        };
+        let Some(profile) = self.find_profile(app.bot_id).await? else {
+            return Ok(());
+        };
+
+        if app.needs_app_token() {
+            return if final_attempt { Ok(()) } else { Err(SlackError::AppTokenMissing.into()) };
+        }
+
+        match self.update_remote(&app, &profile).await {
+            Err(error) if final_attempt || error.needs_person() => {
+                let reason = format!("Socket Mode isn't on yet. {}", error.explain(WORKSPACE_GRANT));
+                warn!(app_id = app.app_id, reason, "slack app switch failed");
+                queries::update_app_switch_failed(&self.desk.db, app.id, &reason).await
+            }
+            switched => switched,
+        }
+    }
+
+    pub async fn post_disconnection_notice(
+        &self,
+        notice: SlackDisconnectionNoticeRequested,
+    ) -> Result<Vec<PluginEvent>> {
+        let SlackDisconnectionNoticeRequested { bot_id, team_id, user_id, app_ids } = notice;
+        let Some(problems) = self.describe_problems(&app_ids).await.map_err(Failure::unwritten)? else {
+            return Ok(Vec::new());
+        };
+
+        let dashboard = self.dashboard(&team_id);
+        let text = format!("{problems}\n\nSomeone who can edit the bot can fix this in {dashboard}");
+        let place = Place { bot_id, team_id, channel_id: user_id, thread_ts: None };
+        Ok(vec![Messenger { desk: self.desk }.post_message(place, &text, None, None).await?])
+    }
+
+    async fn describe_problems(&self, app_ids: &[String]) -> Result<Option<String>> {
+        let mut names_by_reason: BTreeMap<String, Vec<String>> = BTreeMap::new();
+
+        for app in queries::list_apps_by_app_ids(&self.desk.db, app_ids).await? {
+            if !app.needs_person() {
+                continue;
+            }
+
+            if let Some(bot) = self.desk.core.find_bot(app.bot_id).await? {
+                let reason = app.connection_error.unwrap_or_else(|| MISSING_APP_TOKEN.to_owned());
+                names_by_reason.entry(reason).or_default().push(bot.display_name);
+            }
+        }
+
+        let problems: Vec<_> = names_by_reason
+            .iter()
+            .map(|(reason, names)| {
+                let reason = reason.trim_end_matches('.');
+                format!("{} can't read messages in Slack: {reason}.", list_names(names))
+            })
+            .collect();
+        Ok((!problems.is_empty()).then(|| problems.join("\n\n")))
     }
 
     pub async fn sync(&self) -> Result<Vec<PluginEvent>> {
@@ -245,6 +338,7 @@ impl Apps<'_> {
         events.extend(finish_removal(&mut transaction, workspace.id).await?);
         record_answer(&mut transaction, operation_id, &events).await?;
         transaction.commit().await?;
+        self.desk.signals.apps.notify_one();
         Ok(events)
     }
 
@@ -342,8 +436,15 @@ impl Apps<'_> {
         Ok(app)
     }
 
+    async fn find_created(&self, bot_id: Uuid, team_id: &str) -> Result<App> {
+        let app = queries::find_bot_app(&self.desk.db, bot_id, team_id).await?;
+        let app = app.filter(|app| app.manageable_id().is_some());
+        Ok(app.ok_or_else(|| SlackError::BotAppNotFound { team_id: team_id.to_owned() })?)
+    }
+
     async fn request_deletion(&self, app: &App) -> Result<PluginEvent> {
         queries::update_app_awaiting_deletion(&self.desk.db, app.id, None).await?;
+        self.desk.signals.apps.notify_one();
         app.deletion().event()
     }
 
@@ -374,11 +475,11 @@ impl Apps<'_> {
 
     async fn create(&self, app: &App, profile: &BotProfile) -> Result<PluginEvent> {
         let (bot_id, team_id) = (app.bot_id, app.team_id.clone());
-        let manifest = Manifest::build(profile, self.desk)?;
+        let manifest = Manifest::build(profile)?;
 
-        let (token, AppCreation { app_id, credentials }) = match self.create_from(app, &manifest).await {
+        let (token, AppCreation { app_id, app_token }) = match self.create_from(app, &manifest).await {
             Err(Failure::Api(error)) => {
-                let reason = error.to_string();
+                let reason = error.explain(WORKSPACE_GRANT);
                 warn!(bot = profile.bot.name, reason, "slack app creation failed");
                 queries::update_app_failed(&self.desk.db, app.id, &reason).await?;
                 return SlackAppFailed { bot_id, team_id, reason }.event();
@@ -386,15 +487,14 @@ impl Apps<'_> {
             created => created?,
         };
 
-        let credentials = AppCredentials {
-            app_id: app_id.clone(),
-            client_id: credentials.client_id,
-            client_secret_sealed: self.desk.seal(&credentials.client_secret).await?,
-            signing_secret_sealed: self.desk.seal(&credentials.signing_secret).await?,
-            manifest_digest: manifest.digest(),
+        let app_token_sealed = match app_token {
+            Some(app_token) => Some(self.desk.seal(&app_token).await?),
+            None => None,
         };
+        let created =
+            CreatedApp { app_id: app_id.clone(), app_token_sealed, manifest_digest: manifest.digest() };
 
-        if !queries::update_app_credentials(&self.desk.db, app.id, &credentials).await? {
+        if !queries::update_app_created(&self.desk.db, app.id, &created).await? {
             self.desk.api.delete_app(&token, &app_id).await?;
             return Err(SlackError::WorkspaceRemoving { team_id }.into());
         }
@@ -416,31 +516,33 @@ impl Apps<'_> {
     }
 
     async fn update(&self, app: &App, profile: &BotProfile) -> Result {
-        let Some(app_id) = self.manageable_id(app).await? else {
+        let app_id = app.app_id.as_deref().unwrap_or_default();
+        tolerate(app_id, "update", self.update_remote(app, profile)).await.map(drop)
+    }
+
+    async fn update_remote(&self, app: &App, profile: &BotProfile) -> Result {
+        let Some(app_id) = self.manageable_id(app).await?.filter(|_| app.app_token_sealed.is_some()) else {
             return Ok(());
         };
 
-        let manifest = Manifest::build(profile, self.desk)?;
+        let manifest = Manifest::build(profile)?;
         let digest = manifest.digest();
 
-        if app.manifest_digest.as_ref() == Some(&digest) {
+        if app.socket_mode && app.manifest_digest.as_ref() == Some(&digest) {
             return Ok(());
         }
 
-        let updating = async {
-            let token = Workspaces { desk: self.desk }.config_token(app.workspace_id).await?;
-            Ok(self.desk.api.update_app(&token, app_id, &manifest).await?)
-        };
-        let Some(update) = tolerate(app_id, "update", updating).await? else {
-            return Ok(());
-        };
+        let token = Workspaces { desk: self.desk }.config_token(app.workspace_id).await?;
+        let update = self.desk.api.update_app(&token, app_id, &manifest).await?;
         let status = match update.permissions_updated {
             false => app.status,
             true if app.status.usable() => SlackAppStatus::Outdated,
             true => SlackAppStatus::Created,
         };
 
-        queries::update_app_manifest(&self.desk.db, app.id, &digest, status).await
+        queries::update_app_manifest(&self.desk.db, app.id, &digest, status).await?;
+        self.desk.signals.apps.notify_one();
+        Ok(())
     }
 
     async fn set_icon(&self, app: &App, profile: &BotProfile) -> Result {
@@ -483,68 +585,39 @@ impl Apps<'_> {
         Ok(self.desk.api.delete_app(&token, app_id).await?)
     }
 
-    async fn outcome(&self, app: &App, name: &str) -> Result<Option<String>> {
-        Ok(match (app.status, self.install_url(app).await?) {
-            (SlackAppStatus::Failed, _) => {
-                let reason = app.failure_reason.as_deref().unwrap_or("Slack gave no reason");
-                Some(format!("I couldn't create {name}'s Slack app: {reason}"))
-            }
-            (SlackAppStatus::AwaitingDeletion, _) => Some(format!(
-                "{name}'s Slack app is waiting to be deleted, so it can't be installed again yet."
-            )),
-            (SlackAppStatus::Installed, _) | (SlackAppStatus::Outdated, None) => {
-                Some(format!("{name}'s Slack app is already installed."))
-            }
-            (SlackAppStatus::Outdated, Some(url)) => Some(format!(
-                "{name}'s Slack app works, but it needs reinstalling to grant new permissions. \
-                A Slack admin needs to open this link within 30 minutes: {url}"
-            )),
-            (SlackAppStatus::Pending | SlackAppStatus::Created, url) => url.map(|url| {
-                format!(
-                    "{name}'s Slack app is ready. A Slack admin needs to open this link within 30 minutes \
-                    to install it: {url}"
-                )
-            }),
-        })
-    }
-
-    async fn describe(&self, app: &App) -> Result<SlackAppDetail> {
-        Ok(SlackAppDetail {
-            team_id: app.team_id.clone(),
-            status: app.status,
-            failure_reason: app.failure_reason.clone(),
-            app_id: app.app_id.clone(),
-            bot_user_id: app.bot_user_id.clone(),
-            install_url: self.install_url(app).await?,
-            updated_at: app.updated_at,
-        })
-    }
-
-    async fn install_url(&self, app: &App) -> Result<Option<String>> {
-        let Some(client_id) = app.client_id.as_ref().filter(|_| app.status.installable()) else {
-            return Ok(None);
-        };
-
-        if !self.desk.configured().await? {
-            return Ok(None);
+    fn dashboard(&self, team_id: &str) -> String {
+        match self.desk.dashboard_url(team_id) {
+            Some(url) => format!("Tanuki's dashboard: {url}"),
+            None => "Tanuki's dashboard, under Connections.".to_owned(),
         }
-
-        let state = InstallState { slack_app_id: app.id, install_id: app.install_id, issued_at: Utc::now() };
-        let query = [
-            ("client_id", client_id),
-            ("scope", &BOT_SCOPES.join(",")),
-            ("redirect_uri", &self.desk.url(CALLBACK_PATH)?),
-            ("state", &self.desk.seal(&serde_json::to_string(&state)?).await?),
-            ("team", &app.team_id),
-        ];
-        Ok(Some(Url::parse_with_params(AUTHORIZE_URL, query)?.into()))
     }
 
-    async fn read_state(&self, state: &str) -> Result<InstallState> {
-        let opened = self.desk.try_open(state).await?;
-        let state: Option<InstallState> = opened.and_then(|opened| serde_json::from_str(&opened).ok());
-        let state = state.filter(|state| Utc::now() - state.issued_at <= INSTALL_LINK_LIFETIME);
-        Ok(state.ok_or_else(|| SlackError::install("the install link is invalid or has expired"))?)
+    fn outcome(&self, app: &App, name: &str) -> Option<String> {
+        let dashboard = self.dashboard(&app.team_id);
+
+        Some(match app.status {
+            SlackAppStatus::Failed => {
+                let reason = app.failure_reason.as_deref().unwrap_or("Slack gave no reason");
+                format!("I couldn't create {name}'s Slack app: {reason}")
+            }
+            SlackAppStatus::AwaitingDeletion => {
+                format!("{name}'s Slack app is waiting to be deleted, so it can't be installed again yet.")
+            }
+            SlackAppStatus::Installed | SlackAppStatus::Outdated if app.needs_app_token() => {
+                format!("{name}'s Slack app can't read messages until it gets an app token in {dashboard}")
+            }
+            SlackAppStatus::Installed => format!("{name}'s Slack app is already installed."),
+            SlackAppStatus::Outdated => format!(
+                "{name}'s Slack app works, but it needs reinstalling to grant new permissions. Do that from \
+                {dashboard}"
+            ),
+            SlackAppStatus::Created => {
+                format!(
+                    "{name}'s Slack app is ready. Someone who can edit the bot can install it from {dashboard}"
+                )
+            }
+            SlackAppStatus::Pending => return None,
+        })
     }
 }
 
@@ -578,6 +651,13 @@ async fn record_answer(db: &mut PgConnection, operation_id: Uuid, events: &[Plug
 
 fn avatar_digest(bot: &PluginBot) -> Option<&str> {
     bot.avatar_url.as_deref()?.rsplit('/').next()?.strip_suffix(".png")
+}
+
+fn list_names(names: &[String]) -> String {
+    match names {
+        [others @ .., last] if !others.is_empty() => format!("{} and {last}", others.join(", ")),
+        names => names.concat(),
+    }
 }
 
 async fn tolerate<T>(app_id: &str, step: &str, work: impl Future<Output = Result<T>>) -> Result<Option<T>> {

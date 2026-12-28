@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE slack_apps\n        SET status = 'INSTALLED', failure_reason = NULL, bot_token_sealed = $2, bot_user_id = $3,\n            installer_user_id = $4,\n            connection_error = CASE WHEN status <> 'CREATED' THEN connection_error END,\n            needs_person_since = CASE WHEN status <> 'CREATED' THEN needs_person_since END,\n            disconnection_reported = disconnection_reported AND status <> 'CREATED', updated_at = now()\n        WHERE id = $1 AND status <> 'AWAITING_DELETION'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Varchar",
+        "Varchar"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fc03dfcae8afcb02089553c24f6af3f742e62cba5d1fa7395209f039852eb1a6"
+}

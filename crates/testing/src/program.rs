@@ -78,6 +78,7 @@ impl StandIn {
     }
 }
 
+#[derive(Clone)]
 pub struct Program {
     pub core: Arc<StandIn>,
     address: String,
@@ -166,11 +167,11 @@ impl Program {
         }
     }
 
-    pub async fn listen(&self) -> OpenListener<'_> {
+    pub async fn listen(&self) -> OpenListener {
         let listener_id = Uuid::now_v7();
         let request = ListenRequest { listener_id, core: self.access() };
         let sent = self.client.post(format!("{}/listen", self.address)).json(&request).send().await;
-        OpenListener { program: self, listener_id, response: sent.unwrap(), received: Vec::new() }
+        OpenListener { program: self.clone(), listener_id, response: sent.unwrap(), received: Vec::new() }
     }
 
     pub fn emitted(&self) -> Vec<PluginEvent> {
@@ -179,14 +180,14 @@ impl Program {
     }
 }
 
-pub struct OpenListener<'a> {
-    program: &'a Program,
+pub struct OpenListener {
+    program: Program,
     listener_id: Uuid,
     response: Response,
     received: Vec<u8>,
 }
 
-impl OpenListener<'_> {
+impl OpenListener {
     pub async fn batch(&mut self) -> (u64, Vec<PluginEvent>) {
         loop {
             match self.message().await {

@@ -9,14 +9,17 @@ export type SlackTeam = {
   team_id: string
   created_at: string
   removing: boolean
+  unreachable_apps: number
   undeleted_apps: UndeletedApp[]
 }
 export type SlackApp = {
   team_id: string
   status: string
-  install_url: string | null
   app_id: string | null
   failure_reason: string | null
+  needs_app_token: boolean
+  connected_at: string | null
+  connection_error: string | null
 }
 
 export const slackTeams = base + '/slack/workspaces'

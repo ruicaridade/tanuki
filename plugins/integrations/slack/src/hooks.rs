@@ -31,6 +31,8 @@ impl Hooks<'_> {
             "delete_apps" => apps.delete_all(read::<BotChanged>(call)?.bot_id).await,
             "subscribe_defaults" => apps.welcome(&read(call)?).await.map(done),
             "create_app" => apps.create_requested(&read(call)?).await,
+            "switch_app" => apps.switch(&read(call)?, call.final_attempt).await.map(done),
+            "post_disconnection_notice" => apps.post_disconnection_notice(read(call)?).await,
             "post_preview" => Messenger { desk: self.desk }.post_preview(&read(call)?).await.map(done),
             "remove_workspace" => {
                 let SlackWorkspaceRemovalRequested { team_id } = read(call)?;
@@ -40,7 +42,9 @@ impl Hooks<'_> {
             "report_kept_app" => self.report_kept_app(call).await.map(done),
             "forget_installation" => {
                 let app: SlackAppUninstalled = read(call)?;
-                queries::update_app_uninstalled(&self.desk.db, &app.app_id).await.map(done)
+                queries::update_app_uninstalled(&self.desk.db, &app.app_id).await?;
+                self.desk.signals.apps.notify_one();
+                Ok(Vec::new())
             }
             "show_typing" => self.show_typing(call).await,
             "keep_typing" => self.keep_typing(read(call)?).await,

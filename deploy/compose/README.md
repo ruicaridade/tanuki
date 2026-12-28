@@ -112,7 +112,7 @@ TANUKI_OPENAI_COMPATIBLE_ALLOW_HTTP=true
 The proxy, Caddy, passes on `/plugins/dashboard`, `/plugins/oidc/browser` and `/sign-in`, and answers 404 to everything else. A local installation passes on everything. List what else has to be reachable in `TANUKI_PUBLIC_PATHS`, separated by spaces:
 
 ```sh
-TANUKI_PUBLIC_PATHS="/events/slack /plugins/slack/oauth/callback /plugins/agent_access/mcp"
+TANUKI_PUBLIC_PATHS="/events/sentry /plugins/agent_access/mcp"
 ```
 
 Before the hostname becomes public, read the [checklist](../helm/tanuki/README.md#exposing-tanuki-to-the-internet). `--acme-server` names another certificate authority than Let's Encrypt.

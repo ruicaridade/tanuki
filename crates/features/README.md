@@ -221,7 +221,7 @@ A hook that runs without emitting anything leaves no event. While a hook is stil
 
 ## Receiving messages from a chat service
 
-- **Credentials.** Make the service an `Integration` when an admin pastes a token for each bot. Core then stores, seals and checks it. Keep your own tables only when the service creates its credentials itself, as Slack does when it installs an app.
+- **Credentials.** Make the service an `Integration` when an admin pastes a token for each bot. Core then stores, seals and checks it. Keep your own tables only when the service creates its credentials itself, as Slack does when it creates an app.
 - **Webhook.** A plugin has one address, `POST /events/<plugin>`. Put the bot's ID in the query string when each bot needs its own. In `receive`, find the bot with `scope.get::<dyn Bots>()`, call `unsealed` on `dyn ConnectionResolver` and read your plugin's entry with `ActiveConnection::read`.
 - **One bot per account.** A connection can be assigned to several bots. When the service allows one receiver per token, refuse the second in a hook on `BotConnectionAssigned`.
 - **People.** Return a `VerifiedIdentity` from `initiator` only when the service vouches for the email address. Otherwise let people link their account from the dashboard. `SecretSeal::seal` makes the link's code, and `open` with a maximum age refuses an old one.

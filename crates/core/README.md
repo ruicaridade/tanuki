@@ -253,7 +253,7 @@ This release is also stricter. Check these before you upgrade:
 - A bot that posts through a subscription needs one that names the channel.
 - Creating or sharing a bot, connecting it to a service and changing its settings in chat wait until a person confirms. An unanswered request expires after an hour.
 - An admin has to install each update of a skill package.
-- In Slack, guests and people from other workspaces can no longer use bots. Install links issued before the upgrade stop working.
+- In Slack, guests and people from other workspaces can no longer use bots. A bot whose Slack app existed before the upgrade reads nothing there until it has [an app token](../../plugins/integrations/slack/README.md#moving-an-app-to-socket-mode).
 
 ## Direct MCP clients
 

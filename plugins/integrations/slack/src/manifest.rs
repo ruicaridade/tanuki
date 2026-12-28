@@ -2,7 +2,6 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use tanuki_plugin::BotProfile;
 
-use crate::desk::{CALLBACK_PATH, Desk, EVENTS_PATH};
 use crate::errors::Result;
 
 const NAME_LIMIT: usize = 35;
@@ -69,7 +68,6 @@ struct AppHome {
 
 #[derive(Serialize)]
 struct Oauth<'a> {
-    redirect_urls: [String; 1],
     scopes: Scopes<'a>,
 }
 
@@ -88,14 +86,13 @@ struct Settings<'a> {
 
 #[derive(Serialize)]
 struct EventSubscriptions<'a> {
-    request_url: String,
     bot_events: &'a [&'a str],
 }
 
 pub struct Manifest(String);
 
 impl Manifest {
-    pub fn build(profile: &BotProfile, desk: &Desk) -> Result<Self> {
+    pub fn build(profile: &BotProfile) -> Result<Self> {
         let bot = &profile.bot;
         let document = Document {
             display_information: Display {
@@ -106,17 +103,11 @@ impl Manifest {
                 bot_user: BotUser { display_name: &bot.display_name, always_online: true },
                 app_home: AppHome { messages_tab_enabled: true, messages_tab_read_only_enabled: false },
             },
-            oauth_config: Oauth {
-                redirect_urls: [desk.url(CALLBACK_PATH)?],
-                scopes: Scopes { bot: &BOT_SCOPES },
-            },
+            oauth_config: Oauth { scopes: Scopes { bot: &BOT_SCOPES } },
             settings: Settings {
-                event_subscriptions: EventSubscriptions {
-                    request_url: desk.url(EVENTS_PATH)?,
-                    bot_events: &BOT_EVENTS,
-                },
+                event_subscriptions: EventSubscriptions { bot_events: &BOT_EVENTS },
                 org_deploy_enabled: false,
-                socket_mode_enabled: false,
+                socket_mode_enabled: true,
                 token_rotation_enabled: false,
             },
         };

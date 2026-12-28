@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE slack_apps SET disconnection_reported = true\n        WHERE id = $1 AND needs_person_since = $2 AND connected_at IS NULL AND NOT disconnection_reported",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "506f29e1150edc9e38ac34382ca45634b8531faf42fa4cd91ff8d26ede27c475"
+}

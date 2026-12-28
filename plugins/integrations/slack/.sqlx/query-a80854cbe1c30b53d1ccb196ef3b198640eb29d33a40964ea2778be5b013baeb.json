@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE slack_apps\n        SET status = 'CREATED', bot_token_sealed = NULL, connected_at = NULL, connection_error = NULL,\n            needs_person_since = NULL, disconnection_reported = false, updated_at = now()\n        WHERE app_id = $1 AND status <> 'AWAITING_DELETION'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a80854cbe1c30b53d1ccb196ef3b198640eb29d33a40964ea2778be5b013baeb"
+}

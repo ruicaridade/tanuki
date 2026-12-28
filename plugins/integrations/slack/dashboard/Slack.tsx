@@ -27,6 +27,51 @@ import {
 const awaitingDeletion = 'awaiting_deletion'
 const pollInterval = 4000
 
+const tokens = {
+  bot: {
+    field: 'bot_token',
+    path: '/bot-token',
+    page: '/oauth',
+    link: 'Install in Slack',
+    label: 'Bot User OAuth Token',
+    prefix: 'xoxb-',
+    hint: 'OAuth & Permissions → Install to Workspace, then copy the token.',
+  },
+  app: {
+    field: 'app_token',
+    path: '/app-token',
+    page: '/general',
+    link: 'Open in Slack',
+    label: 'App-level token',
+    prefix: 'xapp-',
+    hint: 'Basic Information → App-Level Tokens → Generate, with the connections:write scope.',
+  },
+}
+type TokenKind = keyof typeof tokens
+
+const isUsable = (app: SlackApp) => ['installed', 'outdated'].includes(app.status)
+const isSettled = (app: SlackApp) =>
+  isUsable(app)
+    ? app.needs_app_token || !!app.connected_at
+    : !['pending', awaitingDeletion].includes(app.status)
+
+const describe = (app: SlackApp) => {
+  if (isUsable(app) && !app.connected_at) {
+    if (app.needs_app_token) {
+      return 'Needs app token'
+    }
+    return app.connection_error ? 'Not connected' : 'Connecting…'
+  }
+  return app.status === 'installed' ? 'Connected' : label(app.status)
+}
+
+const findMissingToken = (app: SlackApp): TokenKind | undefined => {
+  if (app.needs_app_token) {
+    return 'app'
+  }
+  return ['created', 'outdated'].includes(app.status) ? 'bot' : undefined
+}
+
 export const SlackGrant = ({ onSaved }: { onSaved: (team: string) => void }) => {
   const [error, setError] = useState<Error>()
   const [saving, setSaving] = useState(false)
@@ -75,6 +120,54 @@ export const SlackGrant = ({ onSaved }: { onSaved: (team: string) => void }) => 
   )
 }
 
+const TokenForm = ({ kind, app, path }: { kind: TokenKind; app: SlackApp; path: string }) => {
+  const token = tokens[kind]
+  const save = useMutation({
+    mutationFn: (value: FormDataEntryValue | null) =>
+      request(path + '/' + encodeURIComponent(app.team_id) + token.path, 'PUT', {
+        [token.field]: value,
+      }),
+    onSuccess: refresh,
+  })
+  return (
+    <form
+      className="grid gap-2"
+      onSubmit={(event) => {
+        event.preventDefault()
+        save.mutate(new FormData(event.currentTarget).get('token'))
+      }}
+    >
+      <Label>
+        {token.label}
+        <Input
+          required
+          name="token"
+          placeholder={token.prefix + '…'}
+          pattern={token.prefix + '.+'}
+          title={'A token that starts with ' + token.prefix}
+          type="password"
+          autoComplete="new-password"
+          maxLength={2048}
+        />
+      </Label>
+      <p className="text-sm text-muted-foreground">{token.hint}</p>
+      {save.error && <Notice error={save.error} />}
+      <div className="flex flex-wrap gap-2">
+        <Button size="sm" disabled={save.isPending}>
+          Save
+        </Button>
+        {app.app_id && (
+          <Button asChild size="sm" variant="outline">
+            <a target="_blank" rel="noreferrer" href={slackAppSettings(app.app_id) + token.page}>
+              {token.link} <ExternalLink />
+            </a>
+          </Button>
+        )}
+      </div>
+    </form>
+  )
+}
+
 export const SlackBot = ({ bot, team, removing }: { bot: Bot; team: string; removing: boolean }) => {
   const path = slackApps(bot)
   const apps = useQuery({
@@ -82,12 +175,15 @@ export const SlackBot = ({ bot, team, removing }: { bot: Bot; team: string; remo
     queryFn: () => request<SlackApp[]>(path),
     staleTime: 0,
     gcTime: 0,
-    refetchInterval: (query) =>
-      query.state.data?.some((item) => ['pending', awaitingDeletion].includes(item.status))
-        ? pollInterval
-        : false,
+    refetchInterval: (query) => (query.state.data?.every(isSettled) === false ? pollInterval : false),
   })
   const app = apps.data?.find((item) => item.team_id === team)
+  const missing = app && !removing ? findMissingToken(app) : undefined
+  const problem =
+    app?.connection_error ?? (app?.status !== awaitingDeletion ? app?.failure_reason : undefined)
+  const [replacing, setReplacing] = useState(false)
+  const replaceable: TokenKind[] = replacing && problem ? ['app', 'bot'] : []
+  const kinds = missing ? [missing] : replaceable
   const connect = useMutation({
     mutationFn: () => request<SlackApp>(path, 'POST', { team_id: team }),
     onSuccess: async () => {
@@ -100,7 +196,7 @@ export const SlackBot = ({ bot, team, removing }: { bot: Bot; team: string; remo
         <Portrait bot={bot} size={24} />
         <strong className="truncate font-medium">{bot.display_name}</strong>
         <div className="ml-auto flex items-center gap-2">
-          {app && <Badge variant="secondary">{label(app.status)}</Badge>}
+          {app && <Badge variant="secondary">{describe(app)}</Badge>}
           {apps.data && !removing && (!app || app.status === 'failed') && (
             <Button
               size="sm"
@@ -111,11 +207,9 @@ export const SlackBot = ({ bot, team, removing }: { bot: Bot; team: string; remo
               {app ? 'Retry' : 'Create Slack app'}
             </Button>
           )}
-          {app?.install_url && (
-            <Button asChild size="sm">
-              <a target="_blank" rel="noreferrer" href={app.install_url}>
-                Install in Slack <ExternalLink />
-              </a>
+          {app?.connection_error && !missing && !replacing && (
+            <Button size="sm" variant="outline" onClick={() => setReplacing(true)}>
+              Replace tokens
             </Button>
           )}
           <Button
@@ -129,9 +223,8 @@ export const SlackBot = ({ bot, team, removing }: { bot: Bot; team: string; remo
           </Button>
         </div>
       </div>
-      {app?.failure_reason && app.status !== awaitingDeletion && (
-        <p className="text-sm text-destructive">{app.failure_reason}</p>
-      )}
+      {problem && <p className="text-sm text-destructive">{problem}</p>}
+      {app && kinds.map((kind) => <TokenForm key={kind} kind={kind} app={app} path={path} />)}
       {(apps.error || connect.error) && <Notice error={apps.error ?? connect.error} />}
     </div>
   )
@@ -280,9 +373,6 @@ export const SlackPanel = ({ team, workspace }: { team: string; workspace: Works
         <MessageSquare />
         <h2>Slack · {team}</h2>
       </div>
-      <p className="text-muted-foreground text-sm">
-        Each bot has its own Slack app, which a workspace admin installs.
-      </p>
       <div className="grid divide-y rounded-xl border bg-card [&>*]:px-4 [&>*]:py-3">
         {workspace.bots.map((bot) => (
           <SlackBot key={bot.id} bot={bot} team={team} removing={removing} />

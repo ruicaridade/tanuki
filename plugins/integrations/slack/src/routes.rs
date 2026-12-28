@@ -1,9 +1,8 @@
-use axum::extract::Query;
 use axum::http::{StatusCode, header};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use tanuki_plugin::Refusal;
 use tanuki_plugin::protocol::{PluginBot, PluginEvent, PluginUser, WebAnswer, WebRequest};
@@ -11,48 +10,17 @@ use tracing::error;
 
 use crate::apps::Apps;
 use crate::desk::Desk;
-use crate::errors::{Failure, Problem, Result, SlackError};
-use crate::intake::{Intake, Signature};
-use crate::schema::{AppId, SlackAppCreate, SlackChallengeDetail, SlackWorkspaceCreate, TeamId};
-use crate::wire::Envelope;
+use crate::errors::{Failure, Problem, Result};
+use crate::schema::{
+    AppId, SlackAppCreate, SlackAppTokenUpdate, SlackBotTokenUpdate, SlackWorkspaceCreate, TeamId,
+};
 use crate::workspaces::Workspaces;
-
-const EVENT_LIMIT: usize = 512 * 1024;
-
-#[derive(Deserialize)]
-struct InstallQuery {
-    state: String,
-    code: Option<String>,
-    error: Option<String>,
-}
 
 pub struct Routes<'a> {
     pub desk: &'a Desk,
 }
 
 impl Routes<'_> {
-    pub async fn receive(&self, request: &WebRequest) -> Result<WebAnswer> {
-        let intake = Intake { desk: self.desk };
-        let body = read_body(request)?;
-
-        if body.len() > EVENT_LIMIT {
-            return Err(SlackError::TooLarge { limit: EVENT_LIMIT }.into());
-        }
-
-        let body = str::from_utf8(&body).map_err(|_| SlackError::Event)?;
-
-        match intake.verify(Signature::read(&request.headers, body)?).await? {
-            Envelope::UrlVerification { challenge } => {
-                answer(StatusCode::OK, &SlackChallengeDetail { challenge }, Vec::new())
-            }
-            Envelope::EventCallback(callback) => {
-                let event = intake.read(*callback).await?;
-                Ok(empty(StatusCode::OK, event.into_iter().collect()))
-            }
-            Envelope::AppRateLimited { .. } => Ok(empty(StatusCode::OK, Vec::new())),
-        }
-    }
-
     pub async fn request(&self, request: &WebRequest) -> Result<WebAnswer> {
         let route = request.route.as_deref().unwrap_or(&request.path);
 
@@ -64,7 +32,8 @@ impl Routes<'_> {
             ("POST", "/workspaces/{team_id}/apps/{app_id}/forget") => self.forget_app(request).await,
             ("GET", "/bots/{name}/apps") => self.list_apps(request).await,
             ("POST", "/bots/{name}/apps") => self.connect_app(request).await,
-            ("GET", "/oauth/callback") => self.finish_install(request).await,
+            ("PUT", "/bots/{name}/apps/{team_id}/bot-token") => self.add_bot_token(request).await,
+            ("PUT", "/bots/{name}/apps/{team_id}/app-token") => self.add_app_token(request).await,
             _ => Ok(empty(StatusCode::NOT_FOUND, Vec::new())),
         }
     }
@@ -111,16 +80,21 @@ impl Routes<'_> {
         answer(StatusCode::ACCEPTED, &app, events)
     }
 
-    async fn finish_install(&self, request: &WebRequest) -> Result<WebAnswer> {
-        let address = format!("{}?{}", request.path, request.query).parse();
-        let address = address.map_err(|_| Failure::Malformed("the address can't be read".to_owned()))?;
-        let Query(query) = Query::<InstallQuery>::try_from_uri(&address)
-            .map_err(|rejection| Failure::Malformed(rejection.body_text()))?;
+    async fn add_bot_token(&self, request: &WebRequest) -> Result<WebAnswer> {
+        let team_id: TeamId = parameter(request, "team_id")?;
+        let SlackBotTokenUpdate { bot_token } = parse_body(request)?;
+        let apps = Apps { desk: self.desk };
+        let email = request.user.as_ref().map(|user| &*user.email);
+        let app = apps.add_bot_token(bot(request)?.id, &team_id, &bot_token, email).await?;
+        answer(StatusCode::OK, &app, Vec::new())
+    }
 
-        let code = query.code.filter(|_| query.error.is_none());
-        let landing = Apps { desk: self.desk }.install(&query.state, code).await?;
-        let headers = vec![(header::LOCATION.to_string(), landing)];
-        Ok(WebAnswer { headers, ..empty(StatusCode::SEE_OTHER, Vec::new()) })
+    async fn add_app_token(&self, request: &WebRequest) -> Result<WebAnswer> {
+        let team_id: TeamId = parameter(request, "team_id")?;
+        let SlackAppTokenUpdate { app_token } = parse_body(request)?;
+        let apps = Apps { desk: self.desk };
+        let app = apps.add_app_token(bot(request)?.id, &team_id, &app_token).await?;
+        answer(StatusCode::OK, &app, Vec::new())
     }
 }
 
