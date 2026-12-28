@@ -32,6 +32,7 @@ enum Slot {
     },
     Failed {
         reason: Unavailable,
+        environment: Environment,
         wait: Duration,
         until: Instant,
     },
@@ -62,7 +63,7 @@ impl Programs {
         self.open(name, &slot, environment).await
     }
 
-    pub async fn state(&self, name: &str) -> Option<ProgramState> {
+    pub async fn state(&self, name: &str, wanted: &Environment) -> Option<ProgramState> {
         let Some(slot) = self.slots.lock().await.get(name).cloned() else {
             return manifest::find(&self.folders, name).await.map(|_| ProgramState::Stopped);
         };
@@ -70,16 +71,18 @@ impl Programs {
             return Some(ProgramState::Starting);
         };
 
-        Some(match &mut *slot {
+        if let Slot::Running { process, .. } = &mut *slot
+            && process.is_running()
+        {
+            return Some(ProgramState::Running);
+        }
+
+        Some(match &*slot {
             Slot::Stopped => ProgramState::Stopped,
-            Slot::Running { process, .. } => {
-                if process.is_running() {
-                    ProgramState::Running
-                } else {
-                    ProgramState::Failed
-                }
+            Slot::Running { environment, .. } | Slot::Failed { environment, .. } if environment == wanted => {
+                ProgramState::Failed
             }
-            Slot::Failed { .. } => ProgramState::Failed,
+            Slot::Running { .. } | Slot::Failed { .. } => ProgramState::Stopped,
         })
     }
 
@@ -149,9 +152,14 @@ impl Programs {
         }
 
         match &*slot {
-            Slot::Failed { reason, until, .. } if Instant::now() < *until => return Err(reason.clone()),
-            Slot::Failed { wait: last, .. } => wait = (*last * 2).min(LONGEST_WAIT),
-            Slot::Running { .. } | Slot::Stopped => {}
+            Slot::Failed { reason, environment: given, wait: last, until } if *given == environment => {
+                if Instant::now() < *until {
+                    return Err(reason.clone());
+                }
+
+                wait = (*last * 2).min(LONGEST_WAIT);
+            }
+            Slot::Failed { .. } | Slot::Running { .. } | Slot::Stopped => {}
         }
 
         let started = match manifest::find(&self.folders, name).await {
@@ -169,7 +177,8 @@ impl Programs {
             }
             Err(reason) => {
                 warn!(plugin = name, %reason, "a plugin can't start");
-                *slot = Slot::Failed { reason: reason.clone(), wait, until: Instant::now() + wait };
+                let until = Instant::now() + wait;
+                *slot = Slot::Failed { reason: reason.clone(), environment, wait, until };
                 Err(reason)
             }
         }
@@ -240,13 +249,13 @@ mod tests {
         let restart = tokio::spawn(async move { restarting.port("stuck", environment(NEVER_LISTENS)).await });
 
         let answers = timeout(PATIENCE, async {
-            while programs.state("stuck").await != Some(ProgramState::Starting) {
+            while programs.state("stuck", &Environment::new()).await != Some(ProgramState::Starting) {
                 sleep(Duration::from_millis(10)).await;
             }
 
-            assert_eq!(programs.state("other").await, Some(ProgramState::Stopped));
+            assert_eq!(programs.state("other", &Environment::new()).await, Some(ProgramState::Stopped));
             programs.port("other", Environment::new()).await.unwrap();
-            assert_eq!(programs.state("other").await, Some(ProgramState::Running));
+            assert_eq!(programs.state("other", &Environment::new()).await, Some(ProgramState::Running));
         });
         answers.await.unwrap();
         assert!(!restart.is_finished());
@@ -262,11 +271,29 @@ mod tests {
         offer(&folder, "broken", &["false"]);
         let programs = Programs::new(vec![folder.path().to_owned()]);
 
-        assert_eq!(programs.state("broken").await, Some(ProgramState::Stopped));
+        assert_eq!(programs.state("broken", &Environment::new()).await, Some(ProgramState::Stopped));
         assert!(programs.slots.lock().await.is_empty());
-        assert_eq!(programs.state("unknown").await, None);
+        assert_eq!(programs.state("unknown", &Environment::new()).await, None);
 
         assert!(programs.port("broken", Environment::new()).await.is_err());
-        assert_eq!(programs.state("broken").await, Some(ProgramState::Failed));
+        assert_eq!(programs.state("broken", &Environment::new()).await, Some(ProgramState::Failed));
+    }
+
+    #[tokio::test]
+    async fn corrected_settings_forget_a_failure() {
+        let folder = tempdir().unwrap();
+        let program = current_exe().unwrap();
+        let guarded = ["sh", "-c", r#"[ -n "$CORRECTED" ] && exec "$0" "$@""#, program.to_str().unwrap()];
+        offer(&folder, "picky", &[&guarded, &LISTENER[..]].concat());
+        let programs = Programs::new(vec![folder.path().to_owned()]);
+
+        assert!(programs.port("picky", Environment::new()).await.is_err());
+        assert_eq!(programs.state("picky", &Environment::new()).await, Some(ProgramState::Failed));
+
+        let corrected = environment("CORRECTED");
+        assert_eq!(programs.state("picky", &corrected).await, Some(ProgramState::Stopped));
+        programs.port("picky", corrected.clone()).await.unwrap();
+        assert_eq!(programs.state("picky", &corrected).await, Some(ProgramState::Running));
+        programs.stop().await;
     }
 }

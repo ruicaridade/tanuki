@@ -54,7 +54,11 @@ async fn read_state(
         return StatusCode::UNAUTHORIZED.into_response();
     }
 
-    match passage.programs.state(&plugin).await {
+    let Some(environment) = read_environment(&headers) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+
+    match passage.programs.state(&plugin, &environment).await {
         Some(state) => Json(state).into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
     }
