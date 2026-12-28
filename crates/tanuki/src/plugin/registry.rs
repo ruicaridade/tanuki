@@ -76,6 +76,11 @@ impl PluginRegistry {
         }
 
         self.add_events(plugin.crate_name(), Some(&name))?;
+
+        for kind in plugin.events() {
+            self.add_event(kind, Some(&name))?;
+        }
+
         self.add_handled(&plugin)?;
         self.check_receipts(&plugin)?;
         check_posting(&plugin)?;
@@ -107,15 +112,21 @@ impl PluginRegistry {
             inventory::iter::<Registered>().map(|found| found.0).filter(|kind| kind.crate_name == crate_name);
 
         for kind in kinds {
-            if let Some(known) = self.kinds.insert(kind.name, kind)
-                && (known.type_id)() != (kind.type_id)()
-            {
-                return Err(PluginError::registration(format!("duplicate event type {:?}", kind.name)).into());
-            }
+            self.add_event(kind, owner)?;
+        }
 
-            if let Some(owner) = owner {
-                self.owners.entry(kind.name).or_insert_with(|| owner.to_owned());
-            }
+        Ok(())
+    }
+
+    fn add_event(&mut self, kind: &'static Kind, owner: Option<&str>) -> Result {
+        if let Some(known) = self.kinds.insert(kind.name, kind)
+            && !std::ptr::eq(known, kind)
+        {
+            return Err(PluginError::registration(format!("duplicate event type {:?}", kind.name)).into());
+        }
+
+        if let Some(owner) = owner {
+            self.owners.entry(kind.name).or_insert_with(|| owner.to_owned());
         }
 
         Ok(())

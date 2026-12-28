@@ -6,6 +6,7 @@ pub mod browser;
 pub mod computer;
 pub mod isolation;
 pub mod models;
+pub mod plugin;
 pub mod runtime;
 pub mod turns;
 
@@ -17,5 +18,6 @@ pub use browser::*;
 pub use computer::*;
 pub use isolation::*;
 pub use models::*;
+pub use plugin::*;
 pub use runtime::*;
 pub use turns::*;

@@ -31,6 +31,21 @@ pub async fn list_connections(db: &Db) -> Result<Vec<ConnectionListItem>> {
     Ok(query.fetch_all(db).await?)
 }
 
+pub async fn list_other_connections(
+    db: &Db,
+    plugin: &str,
+    connection_id: Uuid,
+) -> Result<Vec<(String, JsonObject)>> {
+    let query = query!(
+        r#"SELECT name, settings AS "settings: Json<JsonObject>" FROM connections
+        WHERE plugin = $1 AND id != $2 ORDER BY name"#,
+        plugin,
+        connection_id
+    );
+    let found = query.fetch_all(db).await?;
+    Ok(found.into_iter().map(|connection| (connection.name, connection.settings.0)).collect())
+}
+
 pub async fn create_connection(db: &Db, connection: ConnectionCreate<'_>) -> Result<Option<Connection>> {
     let query = query_as!(
         Connection,

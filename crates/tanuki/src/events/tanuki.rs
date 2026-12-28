@@ -2,7 +2,9 @@ use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
 use crate::event::event;
+use crate::events::WriteRequested;
 use crate::schema::JsonObject;
+use crate::schema::connection::BotConnectionVersion;
 use crate::schema::settings::SettingsSection;
 
 #[event("tanuki.started", trigger_fields(version))]
@@ -19,6 +21,14 @@ pub struct ModelsChanged {
 pub struct SettingsChanged {
     pub section: SettingsSection,
     pub changed_by: Uuid,
+}
+
+#[event("tanuki.delivery.requested", is(WriteRequested), starts_workflows = false)]
+pub struct DeliveryRequested {
+    pub binding: BotConnectionVersion,
+    pub plugin: String,
+    pub tool: String,
+    pub arguments: JsonObject,
 }
 
 #[event("schedule.fired", starts_workflows = false, upgrade = rename_slot)]

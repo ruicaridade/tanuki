@@ -14,7 +14,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  IMAGES: tanuki tanuki-worker tanuki-computer tanuki-computer-slim tanuki-kubernetes tanuki-docker
+  IMAGES: tanuki tanuki-plugins tanuki-worker tanuki-computer tanuki-computer-slim tanuki-kubernetes tanuki-docker
   SERVER: postgres://tanuki:tanuki@127.0.0.1:5432
 
 jobs:
@@ -165,7 +165,7 @@ jobs:
           base=$(cargo metadata --locked --no-deps --format-version 1 | jq --raw-output '.packages[] | select(.name == "tanuki") | .version')
           version="${base%.*}.$(git rev-list --first-parent --count "v$base..HEAD")"
           mkdir release
-          tar --create --gzip --file "release/tanuki-$version-linux-$(uname --machine).tar.gz" LICENSE --directory target/release tanuki tanuki-worker tanuki-computer tanuki-kubernetes tanuki-docker tanuki-acp
+          tar --create --gzip --file "release/tanuki-$version-linux-$(uname --machine).tar.gz" LICENSE --directory target/release tanuki tanuki-worker tanuki-computer tanuki-kubernetes tanuki-docker tanuki-acp tanuki-plugins tanuki-linear
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -186,6 +186,12 @@ jobs:
           - name: tanuki
             target: tanuki
             test: tanuki --version && ! ldd /usr/local/bin/tanuki-worker 2>&1 | grep 'not found'
+          - name: tanuki-plugins
+            target: plugins
+            test: >-
+              ! ldd /usr/local/bin/tanuki-plugins /usr/local/bin/tanuki-linear 2>&1 | grep 'not found'
+              && test -s "$TANUKI_BUNDLED_PLUGINS/linear/plugin.json"
+              && node --version && python3 --version && uv --version
           - name: tanuki-worker
             target: worker
             test: >-

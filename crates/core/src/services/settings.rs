@@ -1,4 +1,3 @@
-use tanuki::plugin::{linked, optional};
 use tanuki::prelude::*;
 use tanuki::schema::connection::PluginName;
 use tanuki::schema::mcp::{McpDeployment, McpToolDeclaration};
@@ -47,7 +46,7 @@ impl SettingsService {
         let chosen = Chosen::read(&self.db, &self.additions.fixed).await?;
         let fixed = &self.additions.fixed;
 
-        let plugins = optional().into_iter().map(|name| {
+        let plugins = self.additions.catalog.optional().into_iter().map(|name| {
             let locked = fixed.plugins.contains(name);
             let enabled = locked || chosen.plugins.iter().any(|plugin| plugin == name);
             PluginListItem { name: name.to_owned(), enabled, locked }
@@ -104,7 +103,7 @@ impl SettingsService {
     }
 
     pub async fn update_plugin(&self, name: &PluginName, enabled: bool, changed_by: Uuid) -> Result {
-        if !optional().contains(&**name) {
+        if !self.additions.catalog.optional().contains(&**name) {
             return Err(SettingsError::UnknownPlugin { name: name.clone() }.into());
         }
 
@@ -126,7 +125,7 @@ impl SettingsService {
     pub async fn create_mcp_server(&self, deployment: McpDeployment, changed_by: Uuid) -> Result {
         let name = &deployment.name;
 
-        if linked().contains(&**name)
+        if self.additions.catalog.is_known(name)
             || self.additions.fixed.plugins.contains(&**name)
             || !queries::create_added_mcp_server(&self.db, &deployment).await?
         {
@@ -204,12 +203,12 @@ impl SettingsService {
         let fixed = &self.additions.fixed;
 
         if let Some(name) = added
-            && let Err(error) = load(&[name.to_string()])
+            && let Err(error) = self.additions.catalog.load(name)
         {
             return Err(SettingsError::Unusable { reason: format!("{name} can't run: {error}") }.into());
         }
 
-        let (wanted, _) = Chosen::read(&self.db, fixed).await?.load();
+        let (wanted, _) = Chosen::read(&self.db, fixed).await?.load(&self.additions.catalog);
         let running = self.context.registry.plugins().iter();
         let kept = running.filter(|plugin| fixed.plugins.contains(plugin.name())).cloned();
 

@@ -35,7 +35,7 @@ If a proxy of your own already uses these ports, add [`--behind-proxy`](#behind-
 - **Opens only the proxy.** PostgreSQL, Core and everything else have no port on the machine. The proxy passes on the dashboard and the sign-in, and nothing else until you [add it](#the-way-in).
 - **Creates a password** for the administrator. `~/.tanuki/tanuki/tanuki password` shows it.
 
-The images come from `ghcr.io/ruicaridade` in the version you install. `--registry` names a mirror, which has to hold `tanuki`, `tanuki-worker`, `tanuki-docker` and `tanuki-computer-slim`, or `tanuki-computer` when the browser is on. `./install --help` lists every option, and you can [check the script first](../charts/tanuki/README.md#check-the-script-first).
+The images come from `ghcr.io/ruicaridade` in the version you install. `--registry` names a mirror, which has to hold `tanuki`, `tanuki-plugins`, `tanuki-worker`, `tanuki-docker` and `tanuki-computer-slim`, or `tanuki-computer` when the browser is on. `./install --help` lists every option, and you can [check the script first](../charts/tanuki/README.md#check-the-script-first).
 
 ## Look after it
 
@@ -62,10 +62,10 @@ Everything else goes to `docker compose` with the right files, such as `tanuki p
 | `workers/<name>.env` | One [worker](#workers) for each file, with secrets in `workers/<name>.secrets.env` |
 | `skills/<name>/`, `mcp.json` | [Skills for every bot and third-party MCP servers](../examples/folder/README.md#skills-and-mcp-servers) |
 | `templates/<name>/` | [Templates for new bots](../examples/folder/README.md#bot-templates) |
-| `plugins/<name>/` | [Plugins and model providers](../examples/folder/README.md#plugins-and-model-providers) that you wrote in Rust |
+| `plugins/<name>/` | [Plugins and model providers](../examples/folder/README.md#plugins-and-model-providers) of your own, in any language or in Rust |
 | `compose.yaml` | Optional. Merged over the shipped [Compose files](.), for anything else |
 
-Run `tanuki apply` after a change. It first checks the settings, skills, templates and servers, and restarts nothing when something is wrong with them. Put a value with a `$` in single quotes. These settings matter most:
+Run `tanuki apply` after a change. It first checks the settings, skills, templates, plugins and servers, and restarts nothing when something is wrong with them. Put a value with a `$` in single quotes. These settings matter most:
 
 | Setting | Meaning |
 | --- | --- |
@@ -239,4 +239,4 @@ Commands that a bot runs come on top, up to the limit of its computer, 1.5 GiB. 
 
 Use a machine with 2 GB of free memory. The installer lets one computer be awake at once on a machine with 4 GB, and more on a larger one. When all places are taken, a bot waits for one, and an unused computer makes room.
 
-The images take about 4.5 GB of disk, and 1 GB more with the browser. Claude Code takes another 350 MB, because its worker [downloads it](../charts/tanuki/README.md#claude-code-is-downloaded). Each bot's disk can grow to 10 GB.
+The images take about 4.9 GB of disk, and 1 GB more with the browser. Claude Code takes another 350 MB, because its worker [downloads it](../charts/tanuki/README.md#claude-code-is-downloaded). Each bot's disk can grow to 10 GB.

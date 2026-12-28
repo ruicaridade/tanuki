@@ -2,9 +2,9 @@ use std::iter::successors;
 
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
-use tanuki::prelude::*;
+use uuid::Uuid;
 
-use crate::schema::{CommentBody, Description, IssueDetail, Title};
+use crate::schema::IssueDetail;
 
 #[derive(Deserialize)]
 pub struct Nodes<T> {
@@ -148,8 +148,8 @@ pub struct Author {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IssueFields {
-    pub title: Option<Title>,
-    pub description: Option<Description>,
+    pub title: Option<String>,
+    pub description: Option<String>,
     pub priority: Option<u8>,
     pub assignee_id: Option<Option<String>>,
     pub state_id: Option<String>,
@@ -174,7 +174,7 @@ pub struct NewIssue<'a> {
 pub struct NewComment<'a> {
     pub id: Option<Uuid>,
     pub issue_id: &'a str,
-    pub body: CommentBody,
+    pub body: String,
     #[serde(flatten)]
     pub author: &'a Author,
 }

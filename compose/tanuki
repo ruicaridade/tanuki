@@ -129,7 +129,7 @@ build_own() {
   ! runs_only_computers || fail "This machine only runs computers."
   if ! compgen -G "$folder/plugins/*/Cargo.toml" > /dev/null; then
     rm -rf "$home/images"
-    say "There is no plugin in $folder/plugins, so Tanuki runs without one after: $home/tanuki apply"
+    say "There is nothing to build in $folder/plugins, so Tanuki runs without one after: $home/tanuki apply"
     return 0
   fi
 
@@ -149,7 +149,7 @@ build_own() {
 }
 
 take_folder() {
-  local copy=$home/folders/new revision
+  local copy=$home/folders/new manifest revision
 
   rm -rf "$copy"
   mkdir -p "$copy"
@@ -159,6 +159,11 @@ take_folder() {
   if [ -e "$folder/templates" ]; then
     cp -RL "$folder/templates" "$copy/" || fail "I can't read all of $folder/templates. Nothing was restarted."
   fi
+  for manifest in "$folder"/plugins/*/plugin.json; do
+    [ -f "$manifest" ] || continue
+    mkdir -p "$copy/plugins"
+    cp -RL "$(dirname "$manifest")" "$copy/plugins/" || fail "I can't read all of $(dirname "$manifest"). Nothing was restarted."
+  done
   if [ -e "$folder/mcp.json" ]; then
     cp -L "$folder/mcp.json" "$copy/" || fail "I can't read $folder/mcp.json. Nothing was restarted."
   fi
@@ -318,7 +323,7 @@ prepare() {
   fi
   [ -n "$(setting TANUKI_PUBLIC_URL)" ] || fail "$folder/tanuki.env needs TANUKI_PUBLIC_URL."
 
-  for name in TANUKI_SECRET_KEY TANUKI_DATABASE_PASSWORD TANUKI_COMPUTERS_ADAPTER_TOKEN; do
+  for name in TANUKI_SECRET_KEY TANUKI_DATABASE_PASSWORD TANUKI_COMPUTERS_ADAPTER_TOKEN TANUKI_PLUGIN_HOST_TOKEN; do
     [ -n "$(saved "$name")" ] || save "$name" "$(random)"
   done
   chmod 644 "$home/Caddyfile"

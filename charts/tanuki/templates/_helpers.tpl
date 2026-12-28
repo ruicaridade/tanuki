@@ -115,6 +115,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $runtimes | toJson -}}
 {{- end -}}
 
+{{- define "tanuki.pluginHost.secretName" -}}
+{{- default (printf "%s-plugins" (include "tanuki.fullname" .)) .Values.pluginHost.existingSecret -}}
+{{- end -}}
+
 {{- define "tanuki.workers.secretName" -}}
 {{- printf "%s-workers" (include "tanuki.fullname" .) -}}
 {{- end -}}
@@ -125,9 +129,9 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{- define "tanuki.folder.isInline" -}}
 {{- $folder := .Values.folder -}}
-{{- if or $folder.skills $folder.templates $folder.mcpServers -}}
+{{- if or $folder.skills $folder.templates $folder.plugins $folder.mcpServers -}}
 {{- if $folder.volume -}}
-{{- fail "folder.volume replaces folder.skills, folder.templates and folder.mcpServers, so put them in that volume" -}}
+{{- fail "folder.volume replaces folder.skills, folder.templates, folder.plugins and folder.mcpServers, so put them in that volume" -}}
 {{- end -}}
 true
 {{- end -}}
@@ -138,7 +142,7 @@ true
 {{- end -}}
 
 {{- define "tanuki.folder.collections" -}}
-{{- dict "skills" "SKILL.md" "templates" "BOT.md" | toJson -}}
+{{- dict "skills" "SKILL.md" "templates" "BOT.md" "plugins" "plugin.json" | toJson -}}
 {{- end -}}
 
 {{- define "tanuki.folder.data" -}}
@@ -244,6 +248,13 @@ true
 - name: TANUKI_PLUGINS
   value: {{ join "," . | quote }}
 {{- end }}
+- name: TANUKI_PLUGIN_HOST_URL
+  value: http://127.0.0.1:7438
+- name: TANUKI_PLUGIN_HOST_TOKEN
+  valueFrom:
+    secretKeyRef:
+      name: {{ include "tanuki.pluginHost.secretName" . }}
+      key: token
 {{- if include "tanuki.folder.isMounted" . }}
 - name: TANUKI_FOLDER
   value: /etc/tanuki

@@ -18,10 +18,10 @@ Judge every change against these five.
 
 ## Boundaries
 
-- Plugins depend on `crates/tanuki` and never on Core. Model providers depend on `tanuki-provider` only. Core and the worker never depend on each other. Never depend on `crates/macros` directly.
-- `crates/tanuki` and `crates/provider` are public APIs. Treat a removal or rename there as a breaking change.
+- A plugin with a `plugin.json` is a program of its own that depends on `crates/plugin` only, and the host in `crates/host` runs it. It gets no database session and answers Core over HTTP and MCP. Every other plugin depends on `crates/tanuki` and never on Core. Model providers depend on `tanuki-provider` only. Core and the worker never depend on each other. Never depend on `crates/macros` directly.
+- `crates/tanuki`, `crates/plugin`, `crates/provider`, `plugin.json` and the messages in `crates/protocol/src/plugin.rs` are public APIs. Treat a removal or rename there as a breaking change.
 - `crates/protocol` has no application logic or storage dependencies.
-- Core and its plugins share one process and one PostgreSQL transaction. Four things assume that: DBOS uses one executor name, the list of connected workers lives in memory, plugins receive the database session, and Core asks plugins questions directly, as `compose_turn`, `initiator` and `reads_answer` do. Don't add a fifth. Keep shared state in the database, and let plugins affect each other only through events.
+- Core and the plugins it links share one process and one PostgreSQL transaction. Four things assume that: DBOS uses one executor name, the list of connected workers lives in memory, plugins receive the database session, and Core asks plugins questions directly, as `compose_turn`, `initiator` and `reads_answer` do. Don't add a fifth. Keep shared state in the database, and let plugins affect each other only through events.
 
 ## Rust
 
@@ -60,6 +60,7 @@ Judge every change against these five.
 
 - A plugin's crate lives entirely in `plugins/<category>/<name>`, with its models, queries, events, prompts, routes, tools and migrations. Its tables start with its name and never hold a foreign key to another plugin's or Core's tables. A program that belongs to one plugin lives in its folder.
 - Everything about one model vendor belongs in its provider crate, such as its SDK, request fields, prices and old session formats.
+- All plugins that are programs run in one container beside Core, never one each. A plugin like this enforces its own settings on every call, returns its events with the result and expects to be stopped when nobody uses it.
 - A capability a bot uses through tools is a plugin. A service bots act in under their own identity is an `Integration`.
 - Keep connection credentials in Core. Never send them to workers, computers or chat. A model provider with `Accounts` signs in on the worker: Core passes on the link and the one-time code and never holds the login, and a bot's login never answers another bot.
 - Open clients and caches in `start`, supply them with `starting.supply` and close them with `starting.on_stop`. Never keep an optional started field on a plugin.

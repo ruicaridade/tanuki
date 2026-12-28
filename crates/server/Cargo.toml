@@ -36,7 +36,6 @@ default = [
     "github",
     "google-drive",
     "imessage",
-    "linear",
     "maintenance",
     "memory",
     "oidc",
@@ -65,7 +64,6 @@ datadog = ["dep:tanuki-datadog"]
 github = ["dep:tanuki-github"]
 google-drive = ["dep:tanuki-google-drive"]
 imessage = ["dep:tanuki-imessage"]
-linear = ["dep:tanuki-linear"]
 maintenance = ["dep:tanuki-maintenance"]
 memory = ["dep:tanuki-memory"]
 oidc = ["dep:tanuki-oidc"]
@@ -97,7 +95,6 @@ tanuki-datadog = { workspace = true, optional = true }
 tanuki-github = { workspace = true, optional = true }
 tanuki-google-drive = { workspace = true, optional = true }
 tanuki-imessage = { workspace = true, optional = true }
-tanuki-linear = { workspace = true, optional = true }
 tanuki-maintenance = { workspace = true, optional = true }
 tanuki-memory = { workspace = true, optional = true }
 tanuki-oidc = { workspace = true, optional = true }

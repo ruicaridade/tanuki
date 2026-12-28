@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["adapters/*", "crates/*", "examples/*/plugins/*", "plugins/*/*", "plugins/interfaces/agent_access/acp"]
+exclude = ["examples/folder/plugins/dice"]
 
 [workspace.package]
 version = "0.1.0"
@@ -43,6 +44,7 @@ tanuki-memory = { path = "plugins/capabilities/memory" }
 tanuki-oidc = { path = "plugins/identity/oidc" }
 tanuki-openai-compatible = { path = "plugins/models/openai_compatible" }
 tanuki-outcomes = { path = "plugins/automation/outcomes" }
+tanuki-plugin = { path = "crates/plugin" }
 tanuki-protocol = { path = "crates/protocol" }
 tanuki-provider = { path = "crates/provider" }
 tanuki-remote = { path = "plugins/harnesses/remote" }

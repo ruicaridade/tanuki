@@ -105,7 +105,7 @@ pub fn expand(arguments: Arguments, item: ItemStruct) -> syn::Result<TokenStream
                 upgrade: #upgrade,
                 parse: ::tanuki::event::parse_body::<#ident>,
                 dump: ::tanuki::event::dump_body::<#ident>,
-                schema: ::tanuki::event::schema_of::<#ident>,
+                schema: ::tanuki::event::EventSchema::Of(::tanuki::event::schema_of::<#ident>),
                 facets: &[
                     ::tanuki::event::Facet {
                         id: || ::std::any::TypeId::of::<#ident>(),

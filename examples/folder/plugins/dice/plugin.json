@@ -1,0 +1,6 @@
+{
+  "name": "dice",
+  "description": "Rolls dice for a bot",
+  "run": ["uv", "run", "--script", "main.py"],
+  "tools": [{ "name": "roll_dice", "description": "Roll dice and add them up.", "read_only": true }]
+}

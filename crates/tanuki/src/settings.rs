@@ -30,6 +30,13 @@ pub struct Settings {
     pub more_plugins: Vec<String>,
     #[serde(default)]
     pub folder: Option<PathBuf>,
+    #[serde(default)]
+    pub bundled_plugins: Option<PathBuf>,
+    #[serde(default)]
+    pub plugin_host_url: Option<Url>,
+    #[serde(default)]
+    #[garde(inner(custom(hard_to_guess)))]
+    pub plugin_host_token: Option<SecretString>,
     #[serde(default, deserialize_with = "names")]
     pub admin_emails: Vec<String>,
     #[serde(default)]

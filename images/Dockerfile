@@ -38,9 +38,19 @@ COPY --from=dashboard /source/plugins plugins
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/source/target,sharing=locked \
   distrust-cache \
   && cargo build --release --locked --package tanuki-server --package tanuki-computer --package tanuki-kubernetes --package tanuki-docker \
+    --package tanuki-plugin-host --package tanuki-linear \
   && mkdir /binaries \
   && cp target/release/tanuki target/release/tanuki-worker target/release/tanuki-computer target/release/tanuki-kubernetes \
-    target/release/tanuki-docker /binaries/
+    target/release/tanuki-docker target/release/tanuki-plugins target/release/tanuki-linear /binaries/
+
+
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS manifests
+COPY plugins/integrations /integrations
+RUN for manifest in /integrations/*/plugin.json; do \
+    folder=$(dirname "$manifest") && plugin=/plugins/$(basename "$folder") \
+      && mkdir --parents "$plugin" \
+      && cp --recursive "$manifest" $(find "$folder" -maxdepth 1 -name skills) "$plugin/" || exit 1; \
+  done
 
 
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS tanuki
@@ -48,8 +58,23 @@ RUN apt-get update \
   && apt-get install --yes --no-install-recommends ca-certificates \
   && rm --recursive /var/lib/apt/lists/*
 COPY --from=binaries /binaries/tanuki /binaries/tanuki-worker /usr/local/bin/
+COPY --from=manifests /plugins /usr/share/tanuki/plugins
+ENV TANUKI_BUNDLED_PLUGINS=/usr/share/tanuki/plugins
 USER 65532:65532
 CMD ["tanuki"]
+
+
+FROM node:24-trixie-slim@sha256:fc3d17e5f2086c620cceb5410af6a7b1e44e6e3079865fbd991101784c896fe6 AS plugins
+RUN apt-get update \
+  && apt-get install --yes --no-install-recommends ca-certificates python3 \
+  && rm --recursive /var/lib/apt/lists/*
+COPY --from=ghcr.io/astral-sh/uv:0.9@sha256:538e0b39736e7feae937a65983e49d2ab75e1559d35041f9878b7b7e51de91e4 /uv /uvx /usr/local/bin/
+COPY --from=binaries /binaries/tanuki-plugins /binaries/tanuki-linear /usr/local/bin/
+COPY --from=manifests /plugins /usr/share/tanuki/plugins
+RUN install --directory --owner=65532 --group=65532 --mode=700 /data
+ENV HOME=/data TANUKI_BUNDLED_PLUGINS=/usr/share/tanuki/plugins
+USER 65532:65532
+CMD ["tanuki-plugins"]
 
 
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS kubernetes

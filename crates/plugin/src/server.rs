@@ -1,0 +1,35 @@
+use std::io;
+use std::net::Ipv4Addr;
+
+use tokio::net::TcpListener;
+use tokio::signal::unix::{SignalKind, signal};
+use tracing::info;
+use tracing_subscriber::EnvFilter;
+
+use crate::Plugin;
+use crate::routes::router;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ServeError {
+    #[error("PORT must be the port to listen on")]
+    Port,
+    #[error(transparent)]
+    Io(#[from] io::Error),
+}
+
+pub async fn serve(plugin: impl Plugin) -> Result<(), ServeError> {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    tracing_subscriber::fmt().with_env_filter(filter).with_writer(io::stderr).init();
+
+    let port: u16 = std::env::var("PORT").ok().and_then(|port| port.parse().ok()).ok_or(ServeError::Port)?;
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await?;
+    let mut terminate = signal(SignalKind::terminate())?;
+    info!(port, "waiting for Tanuki");
+
+    axum::serve(listener, router(plugin))
+        .with_graceful_shutdown(async move {
+            terminate.recv().await;
+        })
+        .await?;
+    Ok(())
+}

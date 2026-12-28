@@ -31,6 +31,7 @@ sha2.workspace = true
 tanuki-github.workspace = true
 tanuki-google-drive.workspace = true
 tanuki-linear.workspace = true
+tanuki-plugin.workspace = true
 tanuki-schedules.workspace = true
 tanuki-sentry.workspace = true
 tanuki-testing.workspace = true

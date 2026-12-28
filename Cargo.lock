@@ -6813,6 +6813,7 @@ dependencies = [
  "hex",
  "hyper-util",
  "include_dir",
+ "jsonschema",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
@@ -7003,10 +7004,9 @@ dependencies = [
 name = "tanuki-linear"
 version = "0.1.0"
 dependencies = [
- "axum",
  "chrono",
  "garde",
- "include_dir",
+ "minijinja",
  "regex",
  "reqwest",
  "schemars 1.2.3",
@@ -7015,11 +7015,10 @@ dependencies = [
  "serde_json",
  "serde_with",
  "sha2 0.11.3",
- "sqlx",
- "tanuki",
+ "tanuki-plugin",
  "thiserror",
  "tokio",
- "utoipa",
+ "uuid",
 ]
 
 [[package]]
@@ -7125,6 +7124,45 @@ dependencies = [
  "thiserror",
  "tokio",
  "utoipa",
+]
+
+[[package]]
+name = "tanuki-plugin"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "garde",
+ "reqwest",
+ "rmcp",
+ "schemars 1.2.3",
+ "serde",
+ "serde_json",
+ "serde_path_to_error",
+ "tanuki-protocol",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "tanuki-plugin-host"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "envy",
+ "reqwest",
+ "rustix",
+ "secrecy",
+ "serde",
+ "serde_json",
+ "subtle",
+ "tanuki-protocol",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -7254,7 +7292,6 @@ dependencies = [
  "tanuki-github",
  "tanuki-google-drive",
  "tanuki-imessage",
- "tanuki-linear",
  "tanuki-maintenance",
  "tanuki-memory",
  "tanuki-oidc",
@@ -7426,6 +7463,7 @@ dependencies = [
  "tanuki-github",
  "tanuki-google-drive",
  "tanuki-linear",
+ "tanuki-plugin",
  "tanuki-schedules",
  "tanuki-sentry",
  "tanuki-testing",
