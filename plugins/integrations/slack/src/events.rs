@@ -2,19 +2,53 @@ use std::sync::LazyLock;
 
 use chrono::{DateTime, Utc};
 use regex::Regex;
-use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use tanuki::memory::{PUBLIC_MEMORY_ACTOR, private_memory_actor};
-use tanuki::prelude::*;
-use tanuki::schema::avatar::BotAvatar;
-use tanuki::schema::workflow::WorkflowResult;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use tanuki_plugin::protocol::{PluginConversation, PluginEvent, PluginOccurrence};
+use uuid::Uuid;
 
 use crate::NAME;
+use crate::avatar::BotAvatar;
+use crate::channels::Target;
+use crate::errors::Result;
 
+const POSTED: &str = "Slack message posted.";
 const DIRECT_CHANNEL: &str = "im";
 const PUBLIC_CHANNEL: &str = "channel";
+pub const PUBLIC_MEMORY_ACTOR: &str = "public";
+const PRIVATE_MEMORY_PREFIX: &str = "private";
+const MEMORY_ACTOR_LIMIT: usize = 100;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub trait Event: Serialize + DeserializeOwned {
+    const NAME: &'static str;
+
+    fn event(&self) -> Result<PluginEvent> {
+        Ok(PluginEvent {
+            event_type: Self::NAME.to_owned(),
+            data: serde_json::from_value(serde_json::to_value(self)?)?,
+            ..PluginEvent::default()
+        })
+    }
+
+    fn read(event: &PluginOccurrence) -> Option<Self> {
+        let data = Value::Object(event.data.clone());
+        (event.event_type == Self::NAME).then(|| serde_json::from_value(data).ok())?
+    }
+}
+
+macro_rules! events {
+    ($($event:ty => $name:literal),+ $(,)?) => {
+        $(
+            impl Event for $event {
+                const NAME: &'static str = $name;
+            }
+        )+
+    };
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Place {
     pub bot_id: Uuid,
     pub team_id: String,
@@ -22,28 +56,8 @@ pub struct Place {
     pub thread_ts: Option<String>,
 }
 
-macro_rules! happens_in_a_place {
-    ($($event:ty),+ $(,)?) => {
-        $(
-            impl BotEvent for $event {
-                fn bot_id(&self) -> Uuid {
-                    self.place.bot_id
-                }
-            }
-        )+
-    };
-}
-
-happens_in_a_place!(
-    SlackMessagePosted,
-    SlackMessageRequested,
-    SlackMessageFailed,
-    SlackFileShared,
-    SlackAvatarPreviewRequested,
-    SlackTypingExpired,
-);
-
-#[schema]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SlackAttachment {
     pub file_id: String,
     pub name: String,
@@ -56,7 +70,7 @@ pub struct SlackAttachment {
     pub lookup: bool,
 }
 
-#[event("slack.message.received", is(Conversational), store_unmatched = false)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackMessageReceived {
     pub team_id: String,
     pub channel_id: String,
@@ -102,17 +116,24 @@ impl SlackMessageReceived {
     }
 }
 
-impl Conversational for SlackMessageReceived {
-    fn conversation_key(&self) -> String {
+impl SlackMessageReceived {
+    pub fn conversation(&self) -> PluginConversation {
+        PluginConversation {
+            key: self.conversation_key(),
+            actor_id: actor(&self.team_id, self.user_id.as_deref().unwrap_or("unknown")),
+            memory_actor_id: self.memory_actor_id(),
+            author_bot_id: self.posted_by_bot_id,
+            starts_turn: true,
+            target: (!self.is_direct()).then(|| Target::answering(self).to_string()),
+        }
+    }
+
+    pub fn conversation_key(&self) -> String {
         let place = match self.thread_root() {
             Some(root) => root.to_owned(),
             None => moment(&self.ts).unwrap_or_default().date_naive().to_string(),
         };
         format!("{}{place}", channel_prefix(&self.team_id, &self.channel_id))
-    }
-
-    fn actor_id(&self) -> String {
-        actor(&self.team_id, self.user_id.as_deref().unwrap_or("unknown"))
     }
 
     fn memory_actor_id(&self) -> String {
@@ -122,29 +143,15 @@ impl Conversational for SlackMessageReceived {
 
         channel_actor(&self.team_id, &self.channel_id)
     }
-
-    fn author_bot_id(&self) -> Option<Uuid> {
-        self.posted_by_bot_id
-    }
 }
 
-#[event("slack.channel.restricted", is(VisibilityNarrowed))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackChannelRestricted {
     pub team_id: String,
     pub channel_id: String,
 }
 
-impl VisibilityNarrowed for SlackChannelRestricted {
-    fn conversation_prefix(&self) -> String {
-        channel_prefix(&self.team_id, &self.channel_id)
-    }
-
-    fn memory_actor_id(&self) -> String {
-        channel_actor(&self.team_id, &self.channel_id)
-    }
-}
-
-#[event("slack.reaction.changed", is(BotEvent, ReplyReaction), store_unmatched = false)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackReactionChanged {
     pub bot_id: Uuid,
     pub request_id: Uuid,
@@ -153,42 +160,14 @@ pub struct SlackReactionChanged {
     pub added: bool,
 }
 
-impl ReplyReaction for SlackReactionChanged {
-    fn request_id(&self) -> Uuid {
-        self.request_id
-    }
-
-    fn actor_id(&self) -> &str {
-        &self.actor_id
-    }
-
-    fn emoji(&self) -> &str {
-        &self.emoji
-    }
-
-    fn added(&self) -> bool {
-        self.added
-    }
-}
-
-#[event("slack.message.posted", is(WorkflowReceipt))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackMessagePosted {
     #[serde(flatten)]
     pub place: Place,
     pub ts: String,
 }
 
-impl WorkflowReceipt for SlackMessagePosted {
-    fn workflow_result(&self) -> Result<WorkflowResult> {
-        WorkflowResult::text("Slack message posted.")
-            .with("team_id", &self.place.team_id)?
-            .with("channel_id", &self.place.channel_id)?
-            .with("ts", &self.ts)?
-            .with("thread_ts", &self.place.thread_ts)
-    }
-}
-
-#[event("slack.message.requested", is(BotEvent))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackMessageRequested {
     #[serde(flatten)]
     pub place: Place,
@@ -199,14 +178,14 @@ pub struct SlackMessageRequested {
     pub visible_to: Option<String>,
 }
 
-#[event("slack.message.failed", is(BotEvent), trigger_fields(team_id, channel_id, uncertain), activity)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackMessageFailed {
     #[serde(flatten)]
     pub place: Place,
     pub uncertain: bool,
 }
 
-#[event("slack.file.shared", is(BotEvent))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackFileShared {
     #[serde(flatten)]
     pub place: Place,
@@ -215,7 +194,7 @@ pub struct SlackFileShared {
     pub size: usize,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SlackReply {
     #[serde(flatten)]
     pub place: Place,
@@ -224,7 +203,7 @@ pub struct SlackReply {
     pub visible_to: Option<String>,
 }
 
-#[event("slack.app.requested", is(BotEvent))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackAppRequested {
     pub bot_id: Uuid,
     pub team_id: String,
@@ -232,34 +211,35 @@ pub struct SlackAppRequested {
     pub reply: Option<SlackReply>,
 }
 
-#[event("slack.app.created", is(BotEvent))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackAppCreated {
     pub bot_id: Uuid,
     pub team_id: String,
     pub app_id: String,
 }
 
-#[event("slack.app.failed", is(BotEvent))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackAppFailed {
     pub bot_id: Uuid,
     pub team_id: String,
     pub reason: String,
 }
 
-#[event("slack.app.installed", is(BotEvent))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackAppInstalled {
     pub bot_id: Uuid,
     pub team_id: String,
     pub bot_user_id: String,
 }
 
-#[schema]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SlackUninstallReason {
     AppUninstalled,
     TokensRevoked,
 }
 
-#[event("slack.app.uninstalled", is(BotEvent))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackAppUninstalled {
     pub bot_id: Uuid,
     pub team_id: String,
@@ -267,14 +247,14 @@ pub struct SlackAppUninstalled {
     pub reason: SlackUninstallReason,
 }
 
-#[event("slack.app.deleted", is(BotEvent))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackAppDeleted {
     pub bot_id: Uuid,
     pub team_id: String,
     pub app_id: Option<String>,
 }
 
-#[event("slack.app_deletion.requested", is(BotEvent))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackAppDeletionRequested {
     pub bot_id: Uuid,
     pub team_id: String,
@@ -283,7 +263,7 @@ pub struct SlackAppDeletionRequested {
     pub repeats: usize,
 }
 
-#[event("slack.app.forgotten", is(BotEvent))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackAppForgotten {
     pub bot_id: Uuid,
     pub team_id: String,
@@ -291,7 +271,7 @@ pub struct SlackAppForgotten {
     pub forgotten_by: Uuid,
 }
 
-#[event("slack.app_deletion.failed", is(BotEvent), activity)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackAppDeletionFailed {
     pub bot_id: Uuid,
     pub team_id: String,
@@ -299,7 +279,7 @@ pub struct SlackAppDeletionFailed {
     pub reason: String,
 }
 
-#[event("slack.avatar_preview.requested", is(BotEvent))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackAvatarPreviewRequested {
     #[serde(flatten)]
     pub place: Place,
@@ -307,28 +287,66 @@ pub struct SlackAvatarPreviewRequested {
     pub avatar: BotAvatar,
 }
 
-#[event("slack.workspace.connected")]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackWorkspaceConnected {
     pub team_id: String,
     pub user_id: String,
 }
 
-#[event("slack.workspace_removal.requested")]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackWorkspaceRemovalRequested {
     pub team_id: String,
 }
 
-#[event("slack.workspace.removed")]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackWorkspaceRemoved {
     pub team_id: String,
 }
 
-#[event("slack.typing.expired", is(BotEvent))]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackTypingExpired {
     #[serde(flatten)]
     pub place: Place,
     pub request_id: Uuid,
     pub refreshes: u32,
+}
+
+events!(
+    SlackMessageReceived => "slack.message.received",
+    SlackChannelRestricted => "slack.channel.restricted",
+    SlackReactionChanged => "slack.reaction.changed",
+    SlackMessagePosted => "slack.message.posted",
+    SlackMessageRequested => "slack.message.requested",
+    SlackMessageFailed => "slack.message.failed",
+    SlackFileShared => "slack.file.shared",
+    SlackAppRequested => "slack.app.requested",
+    SlackAppCreated => "slack.app.created",
+    SlackAppFailed => "slack.app.failed",
+    SlackAppInstalled => "slack.app.installed",
+    SlackAppUninstalled => "slack.app.uninstalled",
+    SlackAppDeleted => "slack.app.deleted",
+    SlackAppDeletionRequested => "slack.app_deletion.requested",
+    SlackAppForgotten => "slack.app.forgotten",
+    SlackAppDeletionFailed => "slack.app_deletion.failed",
+    SlackAvatarPreviewRequested => "slack.avatar_preview.requested",
+    SlackWorkspaceConnected => "slack.workspace.connected",
+    SlackWorkspaceRemovalRequested => "slack.workspace_removal.requested",
+    SlackWorkspaceRemoved => "slack.workspace.removed",
+    SlackTypingExpired => "slack.typing.expired",
+);
+
+impl SlackMessagePosted {
+    pub fn receipt(&self) -> Result<PluginEvent> {
+        let Place { team_id, channel_id, thread_ts, .. } = &self.place;
+        let data =
+            json!({ "team_id": team_id, "channel_id": channel_id, "ts": self.ts, "thread_ts": thread_ts });
+
+        Ok(PluginEvent {
+            key: Some(message_key(Self::NAME, team_id, channel_id, &self.ts)),
+            result: Some(json!({ "text": POSTED, "data": data })),
+            ..self.event()?
+        })
+    }
 }
 
 pub fn message_key(event_type: &str, team_id: &str, channel_id: &str, ts: &str) -> String {
@@ -340,7 +358,13 @@ pub fn channel_prefix(team_id: &str, channel_id: &str) -> String {
 }
 
 pub fn channel_actor(team_id: &str, channel_id: &str) -> String {
-    private_memory_actor(&[NAME, team_id, channel_id])
+    let actor = format!("{PRIVATE_MEMORY_PREFIX}-{NAME}-{team_id}-{channel_id}");
+
+    if actor.chars().count() <= MEMORY_ACTOR_LIMIT {
+        return actor;
+    }
+
+    format!("{PRIVATE_MEMORY_PREFIX}-{}", hex::encode(Sha256::digest(actor)))
 }
 
 pub fn actor(team_id: &str, user_id: &str) -> String {

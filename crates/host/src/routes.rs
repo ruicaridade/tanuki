@@ -4,20 +4,29 @@ use std::sync::Arc;
 use axum::body::{Body, to_bytes};
 use axum::extract::{Path, Request, State};
 use axum::http::header::{AUTHORIZATION, CONNECTION, CONTENT_LENGTH, HOST, TRANSFER_ENCODING};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, HeaderName, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{any, get};
 use axum::{Json, Router};
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use reqwest::Client;
 use reqwest::redirect::Policy;
 use secrecy::{ExposeSecret, SecretString};
 use subtle::ConstantTimeEq;
-use tanuki_protocol::{LARGEST_PLUGIN_MESSAGE, PluginFailure};
+use tanuki_protocol::{LARGEST_PLUGIN_MESSAGE, PROGRAM_ENVIRONMENT, PluginFailure};
 
+use crate::process::Environment;
 use crate::programs::Programs;
 
-const KEPT_HERE: [axum::http::HeaderName; 5] =
-    [AUTHORIZATION, CONNECTION, CONTENT_LENGTH, HOST, TRANSFER_ENCODING];
+const KEPT_HERE: [HeaderName; 6] = [
+    AUTHORIZATION,
+    CONNECTION,
+    CONTENT_LENGTH,
+    HOST,
+    TRANSFER_ENCODING,
+    HeaderName::from_static(PROGRAM_ENVIRONMENT),
+];
 
 struct Passage {
     programs: Arc<Programs>,
@@ -44,7 +53,10 @@ async fn pass(
         return StatusCode::UNAUTHORIZED.into_response();
     }
 
-    let port = match passage.programs.port(&plugin).await {
+    let Some(environment) = read_environment(request.headers()) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    let port = match passage.programs.port(&plugin, environment).await {
         Ok(port) => port,
         Err(reason) => return unavailable(reason.to_string()),
     };
@@ -72,6 +84,13 @@ impl Passage {
         let given = given.and_then(|value| value.strip_prefix("Bearer ")).unwrap_or_default();
         given.as_bytes().ct_eq(self.token.expose_secret().as_bytes()).into()
     }
+}
+
+fn read_environment(headers: &HeaderMap) -> Option<Environment> {
+    let Some(given) = headers.get(PROGRAM_ENVIRONMENT) else {
+        return Some(Environment::new());
+    };
+    serde_json::from_slice(&BASE64_STANDARD.decode(given).ok()?).ok()
 }
 
 fn passed(headers: &HeaderMap) -> HeaderMap {

@@ -21,20 +21,30 @@ impl ToolCall {
     }
 }
 
+pub struct ToolImage {
+    pub data_base64: String,
+    pub media_type: String,
+}
+
 pub struct ToolAnswer {
     pub result: Value,
+    pub image: Option<ToolImage>,
     pub events: Vec<PluginEvent>,
 }
 
 impl ToolAnswer {
     pub fn new(result: &impl Serialize) -> Result<Self> {
         let result = serde_json::to_value(result).map_err(Refusal::permanent)?;
-        Ok(Self { result, events: Vec::new() })
+        Ok(Self { result, image: None, events: Vec::new() })
+    }
+
+    pub fn image(image: ToolImage) -> Self {
+        Self { result: Value::Null, image: Some(image), events: Vec::new() }
     }
 
     pub fn event(mut self, event_type: &str, data: Value) -> Self {
         let data = data.as_object().cloned().unwrap_or_default();
-        self.events.push(PluginEvent { event_type: event_type.to_owned(), key: None, data });
+        self.events.push(PluginEvent { event_type: event_type.to_owned(), data, ..PluginEvent::default() });
         self
     }
 }

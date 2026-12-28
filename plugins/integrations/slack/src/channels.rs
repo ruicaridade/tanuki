@@ -5,26 +5,17 @@ use std::sync::LazyLock;
 use futures::{StreamExt, future, stream};
 use regex::Regex;
 use serde_json::json;
-use tanuki::memory::PUBLIC_MEMORY_ACTOR;
-use tanuki::plugin::{Channel, FilePosting, OpenedChannel, Posting};
-use tanuki::prelude::*;
-use tanuki::queries::subscription as subscriptions;
-use tanuki::schema::channel::FileAbility;
-use tanuki::schema::permission::ArgumentRule;
-use tanuki::tracing::warn;
-use tanuki::turn::{SubscriptionRule, ToolRequirements};
+use tanuki_plugin::protocol::{PluginChannel, PluginOpenedChannel};
+use tracing::warn;
+use uuid::Uuid;
 
-use crate::api::SlackApi;
-use crate::conversations::equal;
-use crate::defaults::{CHANNEL_FIELD, TEAM_FIELD};
-use crate::events::{Place, SlackMessageReceived, channel_actor, channel_prefix};
-use crate::files::FILE_LIMIT;
+use crate::defaults::{CHANNEL_FIELD, Subscription, TEAM_FIELD};
+use crate::desk::Desk;
+use crate::errors::Result;
+use crate::events::{Event, PUBLIC_MEMORY_ACTOR, Place, SlackMessageReceived, channel_actor, channel_prefix};
 use crate::installations::{Installation, Installations};
 use crate::queries;
 
-const MESSAGE_CHARACTERS: usize = 12_000;
-const MESSAGE_FILES: usize = 10;
-const MESSAGE_BYTES: u64 = 2 * FILE_LIMIT;
 const LISTED_CHANNELS: usize = 40;
 const LOOKUPS: usize = 5;
 
@@ -36,7 +27,7 @@ pub struct Target {
 }
 
 impl Target {
-    pub fn read(target: &str, source: Option<&Occurrence>) -> Option<Self> {
+    pub fn read(target: &str, source: Option<&SlackMessageReceived>) -> Option<Self> {
         static TARGET: LazyLock<Regex> = LazyLock::new(|| {
             Regex::new(
                 r"^(?:https://app[.]slack[.]com/client/)?([TE][A-Z0-9]{1,31})/([CG][A-Z0-9]{1,31})(?:/([0-9]{1,16}[.][0-9]{1,15}))?/?$",
@@ -46,12 +37,10 @@ impl Target {
 
         let found = TARGET.captures(target)?;
         let (team_id, channel_id) = (&found[1], &found[2]);
-        let source = source
-            .and_then(Occurrence::on::<SlackMessageReceived>)
-            .filter(|message| message.team_id == team_id && message.channel_id == channel_id);
+        let source = source.filter(|message| message.team_id == team_id && message.channel_id == channel_id);
         let thread_ts = match found.get(3) {
             Some(thread) => Some(thread.as_str()),
-            None => source.as_ref().and_then(|message| message.thread_root()),
+            None => source.and_then(SlackMessageReceived::thread_root),
         };
 
         Some(Self {
@@ -85,84 +74,52 @@ impl Display for Target {
     }
 }
 
-pub fn posting() -> Posting {
-    let message = ToolPermission {
-        external_write: false,
-        ..ToolPermission::new(
-            "send_slack_message",
-            "Write in a Slack channel or thread it's subscribed to, other than the one it's answering.",
-        )
-    };
-    let file = ToolPermission::new(
-        "send_slack_file",
-        "Share files from its workspace in Slack, for people to download.",
-    );
-
-    Posting {
-        permission: message.arguments([TEAM_FIELD, CHANNEL_FIELD, "thread_ts", "text"]),
-        max_characters: Some(MESSAGE_CHARACTERS),
-        files: Some(FilePosting {
-            permission: file.arguments(["path", "text"]),
-            ability: FileAbility {
-                max_bytes: FILE_LIMIT,
-                max_total_bytes: MESSAGE_BYTES,
-                max_files: MESSAGE_FILES,
-            },
-        }),
-    }
+pub struct ChannelDirectory<'a> {
+    pub desk: &'a Desk,
 }
 
-#[derive(Service)]
-pub struct ChannelDirectory {
-    db: Db,
-    api: Dep<SlackApi>,
-    installations: Dep<Installations>,
-}
-
-impl ChannelDirectory {
-    pub async fn open(&self, bot: &Bot, target: &Target) -> Result<OpenedChannel> {
-        let apps = queries::list_bot_apps(&self.db, bot.id).await?;
-        let teams = apps.into_iter().filter(|app| app.status.usable()).map(|app| app.team_id).collect();
+impl ChannelDirectory<'_> {
+    pub async fn open(&self, bot_id: Uuid, target: &Target) -> Result<PluginOpenedChannel> {
+        let apps = queries::list_bot_apps(&self.desk.db, bot_id).await?;
+        let usable = apps.into_iter().filter(|app| app.status.usable());
+        let teams: BTreeSet<String> = usable.map(|app| app.team_id).collect();
         let arguments = json!({
             "team_id": target.team_id,
             "channel_id": target.channel_id,
             "thread_ts": target.thread_ts,
         });
+        let requirements = json!({
+            "constraints": [{ "argument": TEAM_FIELD, "values": teams }],
+            "subscription": {
+                "event_type": SlackMessageReceived::NAME,
+                "group": TEAM_FIELD,
+                "target": CHANNEL_FIELD,
+            },
+        });
 
-        Ok(OpenedChannel {
+        Ok(PluginOpenedChannel {
             target: target.to_string(),
             arguments: serde_json::from_value(arguments)?,
-            requirements: ToolRequirements {
-                constraints: vec![ArgumentRule {
-                    argument: TEAM_FIELD.to_owned(),
-                    values: Some(teams),
-                    prefix: None,
-                }],
-                subscription: Some(SubscriptionRule {
-                    event_type: SlackMessageReceived::NAME.to_owned(),
-                    group: TEAM_FIELD.to_owned(),
-                    target: CHANNEL_FIELD.to_owned(),
-                }),
-                ..ToolRequirements::default()
-            },
+            requirements: serde_json::from_value(requirements)?,
         })
     }
 
-    pub async fn list(&self, bot: &Bot) -> Result<Vec<Channel>> {
-        let subscribed = subscriptions::list_bot_subscriptions(&self.db, bot.id).await?;
-        let targets: BTreeSet<Target> = subscribed
-            .iter()
-            .filter(|subscription| subscription.event_type == SlackMessageReceived::NAME)
-            .filter_map(|subscription| {
-                let filter = &subscription.filter;
-                let place = format!("{}/{}", equal(filter, TEAM_FIELD)?, equal(filter, CHANNEL_FIELD)?);
-                Target::read(&place, None)
-            })
-            .collect();
+    pub async fn list(&self, bot_id: Uuid) -> Result<Vec<PluginChannel>> {
+        let mut targets = BTreeSet::new();
+
+        for subscription in self.desk.core.list_subscriptions(&[SlackMessageReceived::NAME]).await? {
+            let Subscription { bot_id: subscribed, filter } = serde_json::from_value(subscription)?;
+            let place = filter.equal(TEAM_FIELD).zip(filter.equal(CHANNEL_FIELD));
+
+            if let Some((team_id, channel_id)) = place.filter(|_| subscribed == bot_id) {
+                targets.extend(Target::read(&format!("{team_id}/{channel_id}"), None));
+            }
+        }
+
         let mut found = Vec::new();
 
         for target in targets.into_iter().take(LISTED_CHANNELS) {
-            if let Some(installed) = self.installations.find(bot.id, &target.team_id).await? {
+            if let Some(installed) = self.find(bot_id, &target).await? {
                 found.push((installed, target));
             }
         }
@@ -171,17 +128,21 @@ impl ChannelDirectory {
         Ok(described.buffered(LOOKUPS).filter_map(future::ready).collect().await)
     }
 
-    pub async fn describe(&self, bot: &Bot, target: Target) -> Result<Option<Channel>> {
-        match self.installations.find(bot.id, &target.team_id).await? {
+    pub async fn describe(&self, bot_id: Uuid, target: Target) -> Result<Option<PluginChannel>> {
+        match self.find(bot_id, &target).await? {
             Some(installed) => Ok(self.look_up(installed, target).await),
             None => Ok(None),
         }
     }
 
-    async fn look_up(&self, installed: Installation, target: Target) -> Option<Channel> {
+    async fn find(&self, bot_id: Uuid, target: &Target) -> Result<Option<Installation>> {
+        Installations { desk: self.desk }.find(bot_id, &target.team_id).await
+    }
+
+    async fn look_up(&self, installed: Installation, target: Target) -> Option<PluginChannel> {
         let Target { team_id, channel_id, .. } = &target;
 
-        let details = match self.api.read_channel(&installed, channel_id).await {
+        let details = match self.desk.api.read_channel(&installed, channel_id).await {
             Ok(details) if details.is_archived => return None,
             Ok(details) => Some(details),
             Err(error) => {
@@ -192,7 +153,7 @@ impl ChannelDirectory {
         let public = details.as_ref().is_some_and(|details| details.is_public());
         let name = details.and_then(|details| details.name);
 
-        Some(Channel {
+        Some(PluginChannel {
             label: name
                 .map_or_else(|| format!("Slack channel {channel_id}"), |name| format!("#{name} in Slack")),
             conversation_key: channel_prefix(team_id, channel_id),

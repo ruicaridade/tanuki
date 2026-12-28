@@ -2,7 +2,6 @@ use chrono::{DateTime, Utc};
 use reqwest::Method;
 use serde::Deserialize;
 use serde_json::json;
-use tanuki::prelude::*;
 
 use crate::errors::GoogleError;
 use crate::google::Google;

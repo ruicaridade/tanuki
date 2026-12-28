@@ -1,14 +1,12 @@
-use chrono::TimeDelta;
+use chrono::{SubsecRound, TimeDelta, Utc};
 use sha2::{Digest, Sha256};
-use tanuki::clock::utc_now;
-use tanuki::prelude::*;
-use tanuki::services::{Access, Bots};
+use tanuki_plugin::protocol::{PluginEvent, PluginUser};
+use uuid::Uuid;
 
-use crate::api::PhotonApi;
 use crate::connector::Connector;
-use crate::errors::MessageError;
+use crate::errors::{MessageError, Result};
 use crate::events::{
-    ImessageAccountLinked, ImessageAccountUnlinked, ImessageLinkRequested, ImessageRequested,
+    Event, ImessageAccountLinked, ImessageAccountUnlinked, ImessageLinkRequested, ImessageRequested,
 };
 use crate::models::Account;
 use crate::queries;
@@ -20,22 +18,17 @@ const LINK_LIFETIME: TimeDelta = TimeDelta::minutes(15);
 const LINKED: &str = "This number is linked to your Tanuki account. What can I do for you?";
 const EXPIRED: &str = "This code has expired. Create a new one under iMessage in Tanuki.";
 
-#[derive(Service)]
 pub struct Accounts {
-    db: Db,
-    api: Dep<PhotonApi>,
-    connector: Dep<Connector>,
-    bots: Dep<dyn Bots>,
-    access: Dep<dyn Access>,
-    events: EventSink,
+    pub connector: Connector,
 }
 
 impl Accounts {
-    pub async fn read(&self, user: &User) -> Result<ImessageDetail> {
-        let connected = queries::list_bots(&self.db).await?;
+    pub async fn read(&self, user: &PluginUser) -> Result<ImessageDetail> {
+        let Connector { db, core, .. } = &self.connector;
+        let connected = queries::list_bots(db).await?;
         let mut bots = Vec::new();
 
-        for bot in self.access.accessible(self.bots.list().await?, Some(user.id)).await? {
+        for bot in core.list_bots(Some(user.id)).await? {
             let Some(connected) = connected.iter().find(|connected| connected.bot_id == bot.id) else {
                 continue;
             };
@@ -48,47 +41,60 @@ impl Accounts {
             });
         }
 
-        let accounts = queries::list_accounts(&self.db, user.id).await?;
+        let accounts = queries::list_accounts(db, user.id).await?;
         Ok(ImessageDetail { bots, accounts: accounts.into_iter().map(Account::list_item).collect() })
     }
 
-    pub async fn create_link(&self, user: &User, bot: &Bot, handle: &Handle) -> Result<ImessageLinkDetail> {
-        let project = self.connector.require_project(bot.id).await?;
-        let number = self.api.assign_line(&project, handle.as_str()).await?;
+    pub async fn create_link(
+        &self,
+        user: &PluginUser,
+        bot_id: Uuid,
+        handle: &Handle,
+    ) -> Result<ImessageLinkDetail> {
+        let project = self.connector.require_project(bot_id).await?;
+        let number = self.connector.api.assign_line(&project, handle.as_str()).await?;
         let code = hex::encode(rand::random::<[u8; 16]>());
-        let expires_at = utc_now() + LINK_LIFETIME;
+        let expires_at = Utc::now().trunc_subsecs(6) + LINK_LIFETIME;
 
-        queries::update_link(&self.db, user.id, &digest(&code), expires_at).await?;
+        queries::update_link(&self.connector.db, user.id, &digest(&code), expires_at).await?;
         Ok(ImessageLinkDetail { number, text: format!("Link my Tanuki account: {code}"), expires_at })
     }
 
-    pub async fn link(&self, request: &ImessageLinkRequested) -> Result {
-        let Some(user_id) = queries::delete_link(&self.db, &request.digest).await? else {
-            return self.answer(request, EXPIRED).await;
+    pub async fn link(
+        &self,
+        request: &ImessageLinkRequested,
+        operation_id: Uuid,
+    ) -> Result<Vec<PluginEvent>> {
+        let answer = |text: &str| {
+            let answer = ImessageRequested { place: request.place.clone(), text: text.to_owned() };
+            answer.keyed(format!("{}:{operation_id}", ImessageRequested::NAME))
+        };
+        let mut transaction = self.connector.db.begin().await?;
+        let Some(user_id) = queries::delete_link(&mut *transaction, &request.digest).await? else {
+            return Ok(vec![answer(EXPIRED)]);
         };
 
-        let handle = request.handle.clone();
-        let account = Account { handle: handle.clone(), user_id, linked_at: utc_now() };
-        queries::update_account(&self.db, &account).await?;
+        let account = Account { handle: request.handle.clone(), user_id, linked_at: Utc::now() };
+        queries::update_account(&mut *transaction, &account).await?;
 
-        self.events.emit(ImessageAccountLinked { user_id, handle }).await?;
-        self.answer(request, LINKED).await
+        let linked = ImessageAccountLinked { user_id, handle: account.handle };
+        let linked = linked.keyed(format!("{}:{operation_id}", ImessageAccountLinked::NAME));
+        self.connector.core.emit(vec![linked, answer(LINKED)]).await?;
+
+        transaction.commit().await?;
+        Ok(Vec::new())
     }
 
-    pub async fn unlink(&self, user: &User, handle: &str) -> Result {
-        if !queries::delete_account(&self.db, user.id, handle).await? {
+    pub async fn unlink(&self, user: &PluginUser, handle: &str) -> Result {
+        let mut transaction = self.connector.db.begin().await?;
+
+        if !queries::delete_account(&mut *transaction, user.id, handle).await? {
             return Err(MessageError::AccountMissing.into());
         }
 
         let unlinked = ImessageAccountUnlinked { user_id: user.id, handle: handle.to_owned() };
-        self.events.emit(unlinked).await?;
-        Ok(())
-    }
-
-    async fn answer(&self, request: &ImessageLinkRequested, text: &str) -> Result {
-        let answer = ImessageRequested { place: request.place.clone(), text: text.to_owned() };
-        self.events.emit(answer).await?;
-        Ok(())
+        self.connector.core.emit(vec![unlinked.draft()]).await?;
+        Ok(transaction.commit().await?)
     }
 }
 

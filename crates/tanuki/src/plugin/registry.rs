@@ -6,7 +6,7 @@ use secrecy::ExposeSecret;
 use crate::error::Result;
 use crate::event::{Kind, Registered};
 use crate::events::{Conversational, TimedTrigger};
-use crate::hooks::declared_by;
+use crate::hooks::{HookedEvent, declared_by};
 use crate::plugin::{
     Computers, ConnectedPlugin, IdentitySource, Observer, Plugin, PluginError, Runtime, Sandbox, TurnSource,
 };
@@ -134,7 +134,8 @@ impl PluginRegistry {
 
     fn add_handled(&mut self, plugin: &Arc<dyn Plugin>) -> Result {
         let name = plugin.name();
-        let hooked: HashSet<_> = declared_by(plugin.clone()).iter().filter_map(|hook| hook.event).collect();
+        let hooked: HashSet<_> =
+            declared_by(plugin.clone()).into_iter().filter_map(|hook| hook.event).collect();
 
         for kind in plugin.handles() {
             if let Some(other) = self.handled.insert(kind.name, name.to_owned()) {
@@ -142,7 +143,9 @@ impl PluginRegistry {
                 return Err(PluginError::registration(reason).into());
             }
 
-            if !hooked.contains(&(kind.type_id)()) {
+            let named = HookedEvent::Named(kind.name.to_owned());
+
+            if !hooked.contains(&HookedEvent::Type((kind.type_id)())) && !hooked.contains(&named) {
                 let reason = format!("plugin {name:?} needs a hook for {:?}", kind.name);
                 return Err(PluginError::registration(reason).into());
             }

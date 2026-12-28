@@ -1,26 +1,18 @@
+use std::mem::take;
+
+use chrono::{DateTime, Utc};
 use garde::Validate;
 use jsonwebtoken::EncodingKey;
-use schemars::JsonSchema;
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
-use tanuki::prelude::*;
-use tanuki::schema::text::text;
-use tanuki::secrets::Password;
+use serde_json::Value;
+use tanuki_plugin::protocol::{ConnectionCheck, PluginConnection};
+use tanuki_plugin::{Refusal, parse};
+use uuid::Uuid;
 
+use crate::errors::Result;
+use crate::schema::text::text;
 use crate::schema::{GoogleEmail, GoogleId};
-
-const CLIENT_EMAIL: &str = "The service account's email, client_email in its JSON key";
-const PRIVATE_KEY: &str = "private_key in the JSON key, the PEM block with its line breaks";
-const NOTIFICATIONS: &str = "Optional replacement for polling. Use a dedicated Pub/Sub topic and push \
-    subscription, with the push token audience and service account email";
-const SUBJECT: &str = "A Google Workspace user for the service account to act as through domain-wide \
-    delegation, which an admin grants its client id with the drive.readonly scope, or the drive scope for \
-    connections that aren't read-only; null to act as the service account itself, which sees only what's \
-    shared with its email";
-const READ_ONLY: &str = "Offer only read tools, so bots can't create documents or comment";
-const DRIVES: &str = "Shared drive ids the bot may use; with none and all_drives off, it can use nothing";
-const ALL_DRIVES: &str = "Let the bot use everything the connection can see, including My Drive and files \
-    shared with it, instead of only the listed shared drives";
 
 text!(pub PrivateKeyId(1..=100) matching r"^[A-Za-z0-9]{1,100}$");
 text!(pub PushTopic(1..=500) matching r"^projects/[a-z0-9-]+/topics/[A-Za-z][A-Za-z0-9_.~%+-]+$");
@@ -34,26 +26,25 @@ pub struct PrivateKey(pub EncodingKey);
 impl TryFrom<SecretString> for PrivateKey {
     type Error = &'static str;
 
-    fn try_from(pem: SecretString) -> Result<Self, Self::Error> {
+    fn try_from(pem: SecretString) -> std::result::Result<Self, Self::Error> {
         EncodingKey::from_rsa_pem(pem.expose_secret().as_bytes())
             .map(Self)
             .map_err(|_| "must be the service account's PEM private key")
     }
 }
 
-#[derive(Clone, Deserialize, JsonSchema, Validate)]
+#[derive(Clone, Deserialize, Validate)]
 #[serde(deny_unknown_fields)]
 #[garde(allow_unvalidated)]
 pub struct GoogleDriveCredential {
-    #[schemars(title = "Service account email", description = CLIENT_EMAIL)]
     pub client_email: GoogleEmail,
-    #[schemars(description = "private_key_id in the JSON key")]
     pub private_key_id: PrivateKeyId,
-    #[schemars(with = "Password", description = PRIVATE_KEY)]
     pub private_key: PrivateKey,
 }
 
-#[schema]
+#[derive(Clone, Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct GoogleDriveNotifications {
     pub topic: PushTopic,
     pub subscription: PushSubscription,
@@ -61,14 +52,13 @@ pub struct GoogleDriveNotifications {
     pub service_account: GoogleEmail,
 }
 
-#[schema]
+#[derive(Clone, Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct GoogleDriveSettings {
-    #[schemars(title = "Use Google Workspace push instead of polling", description = NOTIFICATIONS)]
     pub notifications: Option<GoogleDriveNotifications>,
-    #[schemars(title = "Delegated user email", description = SUBJECT)]
     pub subject: Option<GoogleEmail>,
     #[serde(default = "read_only")]
-    #[schemars(description = READ_ONLY)]
     pub read_only: bool,
 }
 
@@ -76,14 +66,13 @@ fn read_only() -> bool {
     true
 }
 
-#[schema]
-#[derive(Default)]
+#[derive(Clone, Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct GoogleDriveBotSettings {
     #[serde(default)]
-    #[schemars(title = "Shared drive IDs", description = DRIVES)]
     pub drives: Vec<GoogleId>,
     #[serde(default)]
-    #[schemars(title = "Allow all drives", description = ALL_DRIVES)]
     pub all_drives: bool,
 }
 
@@ -95,4 +84,58 @@ impl GoogleDriveBotSettings {
     pub fn allows_any(&self) -> bool {
         self.all_drives || !self.drives.is_empty()
     }
+}
+
+pub struct Connection {
+    pub id: Uuid,
+    pub credential: GoogleDriveCredential,
+    pub settings: GoogleDriveSettings,
+    updated_at: Option<DateTime<Utc>>,
+}
+
+pub struct Assignment {
+    pub connection: Connection,
+    pub bot_settings: GoogleDriveBotSettings,
+    assigned_at: Option<DateTime<Utc>>,
+}
+
+impl Connection {
+    pub fn read(held: PluginConnection) -> Result<Self> {
+        Ok(Self {
+            id: held.id,
+            credential: parse(Value::Object(held.credential))?,
+            settings: parse(Value::Object(held.settings))?,
+            updated_at: held.updated_at,
+        })
+    }
+
+    pub fn to_check(check: ConnectionCheck) -> Result<Self> {
+        let (credential, settings) = (Value::Object(check.credential), Value::Object(check.settings));
+        Ok(Self {
+            id: Uuid::new_v4(),
+            credential: parse(credential)?,
+            settings: parse(settings)?,
+            updated_at: None,
+        })
+    }
+
+    pub fn updated_at(&self) -> Result<DateTime<Utc>> {
+        dated(self.updated_at)
+    }
+}
+
+impl Assignment {
+    pub fn read(mut held: PluginConnection) -> Result<Self> {
+        let bot_settings = parse(Value::Object(take(&mut held.bot_settings)))?;
+        let assigned_at = held.assigned_at;
+        Ok(Self { connection: Connection::read(held)?, bot_settings, assigned_at })
+    }
+
+    pub fn assigned_at(&self) -> Result<DateTime<Utc>> {
+        dated(self.assigned_at)
+    }
+}
+
+fn dated(moment: Option<DateTime<Utc>>) -> Result<DateTime<Utc>> {
+    moment.ok_or_else(|| Refusal::new("Tanuki didn't say when the connection changed").into())
 }

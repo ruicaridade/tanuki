@@ -1,150 +1,86 @@
+use rmcp::model::{CallToolResult, ContentBlock};
 use serde::Deserialize;
-use serde_json::Value;
-use tanuki::prelude::*;
-use tanuki::schema::mcp::{McpContent, McpResult};
-use tanuki::schema::{JsonObject, parse};
-use tanuki::turn::ReceiptOf;
+use serde_json::{Value, json};
 use url::Url;
 
 use crate::errors::GithubError;
-use crate::events::{CommentCreated, PullRequestOpened, ReviewSubmitted};
-use crate::schema::{CommentInput, PullRequestOpen, PullRequestReview};
+use crate::schema::{PullRequestOpen, PullRequestReview};
 
 #[derive(Deserialize)]
 struct Mutation {
-    id: Option<Value>,
     html_url: Option<String>,
     url: Option<String>,
 }
 
 impl Mutation {
-    fn read(result: &McpResult) -> Result<Self> {
-        if !result.structured_content.is_null() {
-            return Ok(Self::deserialize(&result.structured_content)?);
+    fn read(result: &CallToolResult) -> Option<Self> {
+        if let Some(structured) = result.structured_content.as_ref().filter(|content| !content.is_null()) {
+            return Self::deserialize(structured).ok();
         }
 
-        let text = result.content.iter().find_map(|content| match content {
-            McpContent::Text { text } => Some(text),
-            _ => None,
-        });
-        Ok(serde_json::from_str(text.ok_or(GithubError::Unreceipted)?)?)
+        let text = result.content.iter().find_map(ContentBlock::as_text)?;
+        serde_json::from_str(&text.text).ok()
     }
 
-    fn id(&self) -> Result<u64> {
-        let id = match &self.id {
-            Some(Value::String(text)) => text.parse().ok(),
-            Some(number) => number.as_u64(),
-            None => None,
-        };
-        Ok(id.ok_or(GithubError::Unreceipted)?)
-    }
-
-    fn link(self, web_url: &str) -> Result<Url> {
-        let link = self.html_url.or(self.url).and_then(|link| Url::parse(&link).ok());
-        let web = Url::parse(web_url)?;
-        Ok(link.filter(|link| link.origin() == web.origin()).ok_or(GithubError::Unreceipted)?)
+    fn link(self, web_url: &str) -> Option<Url> {
+        let link = Url::parse(&self.html_url.or(self.url)?).ok()?;
+        (link.origin() == Url::parse(web_url).ok()?.origin()).then_some(link)
     }
 }
 
-#[derive(Clone)]
-pub struct Receipts {
-    pub bot_id: Uuid,
-    pub connection_id: Uuid,
-    pub web_url: String,
+pub fn opened(
+    request: &PullRequestOpen,
+    result: &CallToolResult,
+    web_url: &str,
+) -> Result<Value, GithubError> {
+    let url = Mutation::read(result).and_then(|created| created.link(web_url));
+    let url = url.ok_or(GithubError::Unreceipted)?;
+    let number = url.path().trim_end_matches('/').rsplit('/').next();
+    let number: u64 = number.and_then(|number| number.parse().ok()).ok_or(GithubError::Unreceipted)?;
+
+    Ok(json!({
+        "repository": format!("{}/{}", request.owner, request.repo),
+        "number": number,
+        "head": request.head,
+        "base": request.base,
+        "draft": request.draft,
+        "url": url,
+    }))
 }
 
-impl Receipts {
-    pub fn with<E: Emit + 'static>(
-        &self,
-        read: fn(&Self, JsonObject, &McpResult) -> Result<E>,
-    ) -> Option<ReceiptOf> {
-        let receipts = self.clone();
-        Some(Arc::new(move |arguments, result| {
-            Ok(read(&receipts, arguments.clone(), result)?.into_occurrence())
-        }))
-    }
+pub fn reviewed(request: &PullRequestReview, web_url: &str) -> Value {
+    let repository = format!("{}/{}", request.owner, request.repo);
+    let url = format!("{web_url}/{repository}/pull/{}", request.number);
 
-    pub fn commented(&self, arguments: JsonObject, result: &McpResult) -> Result<CommentCreated> {
-        let request: CommentInput = parse(arguments.into())?;
-        let created = Mutation::read(result)?;
-        Ok(self.comment(request, created.id()?, created.link(&self.web_url)?.into()))
-    }
-
-    pub fn comment(&self, request: CommentInput, comment_id: u64, url: String) -> CommentCreated {
-        CommentCreated {
-            bot_id: self.bot_id,
-            connection_id: self.connection_id,
-            repository: format!("{}/{}", request.owner, request.repo),
-            number: request.issue_number,
-            comment_id,
-            url,
-        }
-    }
-
-    pub fn opened(&self, arguments: JsonObject, result: &McpResult) -> Result<PullRequestOpened> {
-        let request: PullRequestOpen = parse(arguments.into())?;
-        let url = Mutation::read(result)?.link(&self.web_url)?;
-        let number = url.path().trim_end_matches('/').rsplit('/').next();
-        let number = number.and_then(|number| number.parse().ok()).ok_or(GithubError::Unreceipted)?;
-
-        Ok(PullRequestOpened {
-            bot_id: self.bot_id,
-            connection_id: self.connection_id,
-            repository: format!("{}/{}", request.owner, request.repo),
-            number,
-            head: request.head.into_inner(),
-            base: request.base.into_inner(),
-            draft: request.draft,
-            url: url.into(),
-        })
-    }
-
-    pub fn reviewed(&self, arguments: JsonObject, _result: &McpResult) -> Result<ReviewSubmitted> {
-        let request: PullRequestReview = parse(arguments.into())?;
-        let repository = format!("{}/{}", request.owner, request.repo);
-        let url = format!("{}/{repository}/pull/{}", self.web_url, request.number);
-
-        Ok(ReviewSubmitted {
-            bot_id: self.bot_id,
-            connection_id: self.connection_id,
-            repository,
-            number: request.number,
-            review_id: None,
-            state: request.event.state().to_owned(),
-            url,
-        })
-    }
+    json!({
+        "repository": repository,
+        "number": request.number,
+        "review_id": null,
+        "state": request.event.state(),
+        "url": url,
+    })
 }
 
 #[cfg(test)]
 mod tests {
-    use serde_json::json;
-    use tanuki::prelude::*;
-    use tanuki::schema::mcp::McpResult;
+    use rmcp::model::CallToolResult;
+    use serde_json::{Value, from_value, json};
 
-    use super::Receipts;
+    use super::opened;
 
-    fn opened(url: &str) -> Option<(u64, String)> {
-        let receipts = Receipts {
-            bot_id: Uuid::now_v7(),
-            connection_id: Uuid::now_v7(),
-            web_url: "https://github.example.org".to_owned(),
-        };
+    fn receipt(url: &str) -> Option<Value> {
         let request = json!({
             "owner": "acme", "repo": "app", "head": "scout/fix", "base": "main", "title": "Fix",
         });
-        let result = McpResult { structured_content: json!({ "url": url }), ..McpResult::default() };
-
-        receipts
-            .opened(serde_json::from_value(request).unwrap(), &result)
-            .ok()
-            .map(|event| (event.number, event.url))
+        let result = CallToolResult::structured(json!({ "url": url }));
+        opened(&from_value(request).unwrap(), &result, "https://github.example.org").ok()
     }
 
     #[test]
     fn a_pull_request_link_comes_only_from_the_configured_address() {
         let link = "https://github.example.org/acme/app/pull/7";
-        assert_eq!(opened(link), Some((7, link.to_owned())));
+        let event = receipt(link).unwrap();
+        assert_eq!((&event["number"], &event["url"]), (&json!(7), &json!(link)));
 
         for elsewhere in [
             "https://example.org/acme/app/pull/7",
@@ -152,7 +88,7 @@ mod tests {
             "https://github.example.org:8443/acme/app/pull/7",
             "https://github.example.org@example.org/acme/app/pull/7",
         ] {
-            assert_eq!(opened(elsewhere), None, "{elsewhere}");
+            assert_eq!(receipt(elsewhere), None, "{elsewhere}");
         }
     }
 }

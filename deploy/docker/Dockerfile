@@ -52,7 +52,7 @@ COPY deploy/docker/plugin-programs /usr/local/bin/
 RUN for manifest in plugins/*/*/plugin.json; do \
     folder=$(dirname "$manifest") && plugin=/plugins/$(basename "$folder") \
       && mkdir --parents "$plugin" \
-      && cp --recursive "$manifest" $(find "$folder" -maxdepth 1 -name skills) "$plugin/" || exit 1; \
+      && cp --recursive "$manifest" $(find "$folder" -maxdepth 1 "(" -name skills -o -name migrations ")") "$plugin/" || exit 1; \
   done
 RUN --mount=type=bind,from=binaries,source=/binaries,target=/binaries \
   mkdir /programs && cd /binaries && cp tanuki-plugins $(cd /source && plugin-programs) /programs/

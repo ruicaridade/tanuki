@@ -1,7 +1,7 @@
-use tanuki::schema::subscription::{ConditionValue, SubscriptionFilter, SubscriptionOperator};
+use serde_json::Value;
 
 use crate::google::files::File;
-use crate::schema::GoogleId;
+use crate::schema::{GoogleId, SubscriptionFilter, SubscriptionOperator};
 
 const MISFIT: &str = "use folder_id for a folder's direct children and file_id for an individual file";
 
@@ -15,16 +15,16 @@ impl Target {
     pub fn of(filter: &SubscriptionFilter) -> Option<Self> {
         let mut scopes = filter.conditions.iter().filter(|condition| {
             let equals = matches!(condition.operator, SubscriptionOperator::Equals);
-            equals && matches!(&*condition.field, "file_id" | "folder_id")
+            equals && matches!(condition.field.as_str(), "file_id" | "folder_id")
         });
         let (Some(scope), None, false) = (scopes.next(), scopes.next(), filter.in_conversation) else {
             return None;
         };
-        let Some(ConditionValue::Text(id)) = &scope.value else {
+        let Some(Value::String(id)) = &scope.value else {
             return None;
         };
 
-        Some(Self { id: id.parse().ok()?, folder: &*scope.field == "folder_id" })
+        Some(Self { id: id.clone().try_into().ok()?, folder: scope.field == "folder_id" })
     }
 
     pub fn misfit(&self, file: &File) -> Option<&'static str> {

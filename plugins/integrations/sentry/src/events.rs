@@ -1,58 +1,28 @@
-use tanuki::prelude::*;
-use tanuki::schema::connection::BotConnectionVersion;
+use serde::Serialize;
+use serde_json::Value;
+use tanuki_plugin::protocol::{ConnectionVersion, PluginContext, PluginEvent};
+use tanuki_plugin::{Refusal, Result};
+use uuid::Uuid;
 
+use crate::connection::Assignment;
 use crate::schema::IssueReference;
 
-#[event(
-    "sentry.issue_status.changed",
-    is(BotEvent),
-    trigger_fields(organization, issue.project, issue.short_id, issue.url, status)
-)]
-pub struct IssueStatusChanged {
-    pub bot_id: Uuid,
-    pub connection_id: Uuid,
-    pub organization: String,
-    pub issue: IssueReference,
-    pub status: String,
-    pub changed_by: Option<Uuid>,
+pub const REGRESSED: &str = "sentry.issue.regressed";
+
+const STATUS_CHANGED: &str = "sentry.issue_status.changed";
+const ASSIGNED: &str = "sentry.issue.assigned";
+const NOTE_ADDED: &str = "sentry.note.added";
+
+pub enum Change {
+    Status(String),
+    Assignee(Option<String>),
+    Note(String),
 }
 
-#[event(
-    "sentry.issue.assigned",
-    is(BotEvent),
-    trigger_fields(organization, issue.project, issue.short_id, issue.url)
-)]
-pub struct IssueAssigned {
-    pub bot_id: Uuid,
-    pub connection_id: Uuid,
-    pub organization: String,
-    pub issue: IssueReference,
-    pub assignee: Option<String>,
-    pub assigned_by: Option<Uuid>,
-}
-
-#[event(
-    "sentry.note.added",
-    is(BotEvent),
-    trigger_fields(organization, issue.project, issue.short_id, issue.url)
-)]
-pub struct NoteAdded {
-    pub bot_id: Uuid,
-    pub connection_id: Uuid,
-    pub organization: String,
-    pub issue: IssueReference,
-    pub note_id: String,
-    pub added_by: Option<Uuid>,
-}
-
-#[event(
-    "sentry.issue.regressed",
-    is(BotEvent, WorkflowSignal),
-    trigger_fields(organization, project, environment, issue_id)
-)]
+#[derive(Serialize)]
 pub struct IssueRegressed {
     pub bot_id: Uuid,
-    pub binding: BotConnectionVersion,
+    pub binding: ConnectionVersion,
     pub message: String,
     pub organization: String,
     pub project: String,
@@ -61,12 +31,55 @@ pub struct IssueRegressed {
     pub transition_id: String,
 }
 
-impl WorkflowSignal for IssueRegressed {
-    fn message(&self) -> &str {
-        &self.message
-    }
+#[derive(Serialize)]
+struct IssueChanged<'a> {
+    bot_id: Uuid,
+    connection_id: Uuid,
+    organization: &'a str,
+    issue: &'a IssueReference,
+    #[serde(flatten)]
+    change: Details,
+}
 
-    fn signalled_by(&self) -> &BotConnectionVersion {
-        &self.binding
+#[derive(Serialize)]
+#[serde(untagged)]
+enum Details {
+    Status { status: String, changed_by: Option<Uuid> },
+    Assignee { assignee: Option<String>, assigned_by: Option<Uuid> },
+    Note { note_id: String, added_by: Option<Uuid> },
+}
+
+impl Change {
+    pub fn event(
+        self,
+        context: &PluginContext,
+        assignment: &Assignment,
+        issue: &IssueReference,
+    ) -> Result<PluginEvent> {
+        let (connection_id, person) = (assignment.connection_id, context.speaker_user_id);
+        let (event_type, key, change) = match self {
+            Self::Status(status) => (STATUS_CHANGED, None, Details::Status { status, changed_by: person }),
+            Self::Assignee(assignee) => (ASSIGNED, None, Details::Assignee { assignee, assigned_by: person }),
+            Self::Note(note_id) => {
+                let key = format!("{NOTE_ADDED}:{connection_id}:{note_id}");
+                (NOTE_ADDED, Some(key), Details::Note { note_id, added_by: person })
+            }
+        };
+        let organization = &assignment.settings.organization;
+
+        event(
+            event_type,
+            key,
+            &IssueChanged { bot_id: context.bot.id, connection_id, organization, issue, change },
+        )
     }
+}
+
+pub fn event(event_type: &str, key: Option<String>, data: &impl Serialize) -> Result<PluginEvent> {
+    let data = match serde_json::to_value(data) {
+        Ok(Value::Object(data)) => data,
+        _ => return Err(Refusal::permanent(format!("{event_type} couldn't be written"))),
+    };
+
+    Ok(PluginEvent { event_type: event_type.to_owned(), key, data, ..PluginEvent::default() })
 }

@@ -2,7 +2,9 @@ pub mod desk;
 pub mod sentry;
 pub mod services;
 
-use std::path::PathBuf;
+use std::fs;
+use std::os::unix::fs::symlink;
+use std::path::Path;
 use std::time::Duration;
 
 use rcgen::{KeyPair, PKCS_RSA_SHA256};
@@ -23,6 +25,7 @@ use tanuki_testing::{
     Database, Running, Shutdown, Tanuki, create_bot, scope, settings, tool_context, wait_for,
 };
 use tanuki_workflows::Workflows;
+use tempfile::TempDir;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 
@@ -35,6 +38,7 @@ pub const WORKFLOWS: &str = "/plugins/workflows/bots/clerk";
 
 const HOST_TOKEN: &str = "a token that only the plugin host and Tanuki know";
 const PLUGINS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../plugins/integrations");
+const PROGRAMS: [&str; 4] = ["github", "google_drive", "linear", "sentry"];
 const PATIENCE: Duration = Duration::from_secs(20);
 const PAUSE: Duration = Duration::from_millis(50);
 
@@ -45,37 +49,39 @@ pub struct Office {
     pub posted: Posted,
     client: Client,
     address: String,
-    servers: [JoinHandle<()>; 3],
+    servers: [JoinHandle<()>; 4],
     _database: Database,
+    _bundled: TempDir,
 }
 
 impl Office {
     pub async fn open() -> Self {
         let (database, posted) = (Database::create().await, Posted::default());
         let (outside, services) = serve(services::router(posted.clone())).await;
-        let hosted = Router::new().nest("/linear", tanuki_plugin::router(services::linear(&outside)));
+        let hosted = Router::new()
+            .nest("/github", tanuki_plugin::router(services::github(&outside)))
+            .nest("/google_drive", tanuki_plugin::router(services::google_drive(&outside)))
+            .nest("/linear", tanuki_plugin::router(services::linear(&outside)))
+            .nest("/sentry", tanuki_plugin::router(sentry::plugin()));
         let (host, plugins) = serve(hosted).await;
+        let bundled = bundle();
+        let (questions, listener) = bind().await;
         let assemble = || {
             let settings = Settings {
                 admin_emails: vec![ADMIN.to_owned()],
-                plugins: vec!["linear".to_owned()],
-                bundled_plugins: Some(PathBuf::from(PLUGINS)),
+                plugins: PROGRAMS.map(str::to_owned).to_vec(),
+                bundled_plugins: Some(bundled.path().to_owned()),
                 plugin_host_url: Some(host.parse().unwrap()),
+                plugin_api_url: Some(questions.parse().unwrap()),
                 plugin_host_token: Some(HOST_TOKEN.to_owned().into()),
                 secret_key: Some(Uuid::now_v7().to_string().into()),
                 ..settings(&database.url)
             };
-            Tanuki::new(settings)
-                .unwrap()
-                .plugin(services::github(&outside))
-                .plugin(services::google_drive(&outside))
-                .plugin(sentry::plugin())
-                .plugin(Schedules)
-                .plugin(Workflows::default())
-                .plugin(Desk)
+            Tanuki::new(settings).unwrap().plugin(Schedules).plugin(Workflows::default()).plugin(Desk)
         };
         assemble().migrate().await.unwrap();
         let running = assemble().start().await.unwrap();
+        let answers = tokio::spawn(answer(listener, running.questions.clone()));
         let (address, tanuki) = serve(running.router.clone()).await;
 
         let office = Self {
@@ -85,8 +91,9 @@ impl Office {
             posted,
             client: Client::new(),
             address,
-            servers: [services, plugins, tanuki],
+            servers: [services, plugins, answers, tanuki],
             _database: database,
+            _bundled: bundled,
         };
         office.connect().await;
         office
@@ -250,10 +257,38 @@ impl Answer {
     }
 }
 
-async fn serve(router: Router) -> (String, JoinHandle<()>) {
+fn bundle() -> TempDir {
+    let (bundled, plugins) = (TempDir::new().unwrap(), Path::new(PLUGINS));
+
+    for name in PROGRAMS.into_iter().filter(|name| *name != "sentry") {
+        symlink(plugins.join(name), bundled.path().join(name)).unwrap();
+    }
+
+    let manifest = fs::read_to_string(plugins.join("sentry/plugin.json")).unwrap();
+    let mut manifest: Value = serde_json::from_str(&manifest).unwrap();
+
+    for event in manifest["events"].as_array_mut().unwrap() {
+        event.as_object_mut().unwrap().remove("needs");
+    }
+
+    let sentry = bundled.path().join("sentry");
+    fs::create_dir(&sentry).unwrap();
+    fs::write(sentry.join("plugin.json"), manifest.to_string()).unwrap();
+    bundled
+}
+
+async fn bind() -> (String, TcpListener) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    (address, tokio::spawn(async move { tanuki::axum::serve(listener, router).await.unwrap() }))
+    (format!("http://{}", listener.local_addr().unwrap()), listener)
+}
+
+async fn answer(listener: TcpListener, router: Router) {
+    tanuki::axum::serve(listener, router).await.unwrap();
+}
+
+async fn serve(router: Router) -> (String, JoinHandle<()>) {
+    let (address, listener) = bind().await;
+    (address, tokio::spawn(answer(listener, router)))
 }
 
 async fn find_admin(running: &Running) -> User {

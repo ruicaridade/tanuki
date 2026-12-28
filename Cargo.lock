@@ -5783,6 +5783,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "sha1_smol"
+version = "1.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bbfa15b3dddfee50a0fff136974b3e1bde555604ba463834a7eb7deb6417705d"
+
+[[package]]
 name = "sha2"
 version = "0.10.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6706,18 +6712,20 @@ dependencies = [
 name = "tanuki-composio"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "futures",
  "garde",
- "include_dir",
  "regex",
  "reqwest",
  "schemars 1.2.3",
  "secrecy",
  "serde",
  "serde_json",
- "tanuki",
+ "tanuki-plugin",
  "thiserror",
+ "tokio",
  "url",
+ "uuid",
 ]
 
 [[package]]
@@ -6807,9 +6815,11 @@ dependencies = [
  "futures",
  "garde",
  "hex",
+ "hmac 0.13.0",
  "hyper-util",
  "include_dir",
  "jsonschema",
+ "jsonwebtoken 12.0.0",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
@@ -6899,22 +6909,26 @@ name = "tanuki-github"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
+ "envy",
+ "futures",
  "garde",
- "include_dir",
  "octocrab",
- "rcgen",
+ "regex",
  "reqwest",
+ "rmcp",
  "schemars 1.2.3",
  "secrecy",
  "serde",
  "serde_json",
  "sqlx",
- "tanuki",
- "tanuki-testing",
+ "tanuki-plugin",
  "thiserror",
  "tokio",
+ "tracing",
  "url",
+ "uuid",
 ]
 
 [[package]]
@@ -6927,7 +6941,6 @@ dependencies = [
  "csv",
  "garde",
  "hex",
- "include_dir",
  "indexmap 2.15.0",
  "jsonwebtoken 12.0.0",
  "pdf_oxide",
@@ -6942,10 +6955,10 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "sqlx",
- "tanuki",
- "tanuki-testing",
+ "tanuki-plugin",
  "thiserror",
  "tokio",
+ "uuid",
  "zip",
 ]
 
@@ -6953,25 +6966,26 @@ dependencies = [
 name = "tanuki-imessage"
 version = "0.1.0"
 dependencies = [
- "axum",
  "base64 0.22.1",
  "chrono",
  "garde",
  "hex",
  "hmac 0.13.0",
- "include_dir",
  "rand 0.10.5",
  "regex",
  "reqwest",
- "schemars 1.2.3",
  "secrecy",
  "serde",
  "serde_json",
+ "serde_path_to_error",
  "sha2 0.11.3",
  "sqlx",
- "tanuki",
+ "tanuki-plugin",
  "thiserror",
+ "tokio",
+ "tracing",
  "url",
+ "uuid",
 ]
 
 [[package]]
@@ -7095,6 +7109,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "base64 0.22.1",
  "garde",
  "minijinja",
  "reqwest",
@@ -7103,11 +7118,13 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_path_to_error",
+ "sqlx",
  "tanuki-protocol",
  "thiserror",
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -7115,6 +7132,7 @@ name = "tanuki-plugin-host"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "envy",
  "reqwest",
  "rustix",
@@ -7133,6 +7151,7 @@ dependencies = [
 name = "tanuki-protocol"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "ip_network",
  "rust_decimal",
  "schemars 1.2.3",
@@ -7208,13 +7227,13 @@ dependencies = [
 name = "tanuki-sentry"
 version = "0.1.0"
 dependencies = [
- "axum",
+ "base64 0.22.1",
  "chrono",
  "garde",
  "hex",
  "hmac 0.13.0",
- "include_dir",
  "parse_link_header",
+ "regex",
  "reqwest",
  "schemars 1.2.3",
  "secrecy",
@@ -7222,11 +7241,12 @@ dependencies = [
  "serde_json",
  "serde_with",
  "sha2 0.11.3",
- "sqlx",
- "tanuki",
+ "strum 0.28.0",
+ "tanuki-plugin",
  "thiserror",
  "tokio",
  "url",
+ "uuid",
 ]
 
 [[package]]
@@ -7243,23 +7263,16 @@ dependencies = [
  "tanuki-chat",
  "tanuki-claude-code",
  "tanuki-codex",
- "tanuki-composio",
  "tanuki-computers",
  "tanuki-core",
  "tanuki-dashboard",
- "tanuki-github",
- "tanuki-google-drive",
- "tanuki-imessage",
  "tanuki-maintenance",
  "tanuki-memory",
  "tanuki-openai-compatible",
  "tanuki-outcomes",
  "tanuki-remote",
  "tanuki-schedules",
- "tanuki-sentry",
  "tanuki-skill-packages",
- "tanuki-slack",
- "tanuki-telegram",
  "tanuki-worker",
  "tanuki-workflows",
  "tokio",
@@ -7292,6 +7305,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "backon",
+ "base64 0.22.1",
  "chrono",
  "futures",
  "garde",
@@ -7299,7 +7313,6 @@ dependencies = [
  "hmac 0.13.0",
  "hyper-rustls",
  "hyper-util",
- "include_dir",
  "moka",
  "regex",
  "reqwest",
@@ -7307,40 +7320,43 @@ dependencies = [
  "schemars 1.2.3",
  "serde",
  "serde_json",
+ "serde_path_to_error",
  "sha2 0.11.3",
  "slack-morphism",
  "sqlx",
- "tanuki",
- "tanuki-testing",
+ "strum 0.28.0",
+ "tanuki-plugin",
  "thiserror",
  "tokio",
+ "tracing",
  "unicode-normalization",
  "url",
+ "uuid",
 ]
 
 [[package]]
 name = "tanuki-telegram"
 version = "0.1.0"
 dependencies = [
- "axum",
  "base64 0.22.1",
  "chrono",
  "garde",
  "hex",
- "include_dir",
  "rand 0.10.5",
  "regex",
  "reqwest",
- "schemars 1.2.3",
  "secrecy",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "sqlx",
  "subtle",
- "tanuki",
+ "tanuki-plugin",
  "thiserror",
+ "tokio",
+ "tracing",
  "url",
+ "uuid",
 ]
 
 [[package]]
@@ -8063,6 +8079,7 @@ dependencies = [
  "getrandom 0.4.4",
  "js-sys",
  "serde_core",
+ "sha1_smol",
  "wasm-bindgen",
 ]
 

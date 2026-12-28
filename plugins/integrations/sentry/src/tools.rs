@@ -1,125 +1,131 @@
-use tanuki::prelude::*;
+use serde_json::Value;
+use tanuki_plugin::protocol::ResolvedTool;
+use tanuki_plugin::{Refusal, Result, Tool, ToolAnswer, ToolCall, tool};
 
-use crate::events::{IssueAssigned, IssueStatusChanged, NoteAdded};
+use crate::client::SentryApi;
+use crate::connection::Assignment;
+use crate::errors::SentryError;
+use crate::events::Change;
 use crate::issues::SentryIssues;
 use crate::schema::{
-    EventDetail, EventListItem, EventRead, IssueAssign, IssueDetail, IssueEvents, IssueListItem, IssueRead,
-    IssueSearch, IssueStatusUpdate, NoteCreate, NoteDetail, ProjectListItem,
+    EventRead, IssueAssign, IssueEvents, IssueRead, IssueSearch, IssueStatusUpdate, NoInput, NoteCreate,
 };
 
-pub struct SentryReadTool {
-    issues: Arc<SentryIssues>,
+const LIST_PROJECTS: &str = "list_sentry_projects";
+const SEARCH: &str = "search_sentry_issues";
+const READ_ISSUE: &str = "read_sentry_issue";
+const LIST_EVENTS: &str = "list_sentry_issue_events";
+const READ_EVENT: &str = "read_sentry_event";
+const SET_STATUS: &str = "set_sentry_issue_status";
+const ASSIGN: &str = "assign_sentry_issue";
+const ADD_NOTE: &str = "add_sentry_note";
+const ISSUE: &str = "issue";
+
+pub const READS: [&str; 5] = [LIST_PROJECTS, SEARCH, READ_ISSUE, LIST_EVENTS, READ_EVENT];
+
+pub fn list() -> Vec<Tool> {
+    vec![
+        tool::<NoInput>(LIST_PROJECTS, "List the Sentry projects you can see."),
+        tool::<IssueSearch>(
+            SEARCH,
+            "Search Sentry issues with Sentry's query syntax, as is:unresolved level:error \
+            or a message fragment. Returns issues with their short ids and links.",
+        ),
+        tool::<IssueRead>(
+            READ_ISSUE,
+            "Read a Sentry issue with one of its events: stack trace with in-app source lines, tags, \
+            release, environment and the latest breadcrumbs.",
+        ),
+        tool::<IssueEvents>(LIST_EVENTS, "List a Sentry issue's recent events, newest first."),
+        tool::<EventRead>(
+            READ_EVENT,
+            "Read one Sentry event by project and event id, trimmed like read_sentry_issue.",
+        ),
+        tool::<IssueStatusUpdate>(
+            SET_STATUS,
+            "Resolve, unresolve or ignore a Sentry issue. Ignored issues come back if they escalate. \
+            Change an issue only when someone asks.",
+        ),
+        tool::<IssueAssign>(
+            ASSIGN,
+            "Assign a Sentry issue to a member or team, or unassign it. Change an issue only when someone asks.",
+        ),
+        tool::<NoteCreate>(ADD_NOTE, "Add a note to a Sentry issue's activity. Post only when someone asks."),
+    ]
 }
 
-#[tools("sentry", read_only)]
-impl SentryReadTool {
-    pub fn new(issues: Arc<SentryIssues>) -> Self {
-        Self { issues }
-    }
+pub async fn call(api: &SentryApi, call: &ToolCall) -> Result<ToolAnswer> {
+    let (assignment, issues) = open(api, call)?;
+    let name = call.name.as_str();
 
-    #[tool("List the Sentry projects you can see.")]
-    async fn list_sentry_projects(&self) -> Result<Vec<ProjectListItem>> {
-        Ok(self.issues.list_projects().await?)
-    }
+    let (mut answer, change, issue) = match name {
+        LIST_PROJECTS => {
+            call.read::<NoInput>()?;
+            return ToolAnswer::new(&issues.list_projects().await?);
+        }
+        SEARCH => return ToolAnswer::new(&issues.search(&call.read()?).await?),
+        READ_ISSUE => return ToolAnswer::new(&issues.read(&call.read()?).await?),
+        LIST_EVENTS => return ToolAnswer::new(&issues.list_events(&call.read()?).await?),
+        READ_EVENT => return ToolAnswer::new(&issues.read_event(&call.read()?).await?),
+        SET_STATUS => {
+            let update: IssueStatusUpdate = call.read()?;
+            let issue = issues.changeable(&update.issue, name).await?;
+            let issue = issues.update_status(issue, update.status).await?;
+            (ToolAnswer::new(&issue)?, Change::Status(update.status.to_string()), issue.reference())
+        }
+        ASSIGN => {
+            let assignment: IssueAssign = call.read()?;
+            let assignee: Option<String> = assignment.assignee.map(Into::into);
+            let issue = issues.changeable(&assignment.issue, name).await?;
+            let issue = issues.assign(issue, assignee.clone()).await?;
+            (ToolAnswer::new(&issue)?, Change::Assignee(assignee), issue.reference())
+        }
+        ADD_NOTE => {
+            let note: NoteCreate = call.read()?;
+            let issue = issues.changeable(&note.issue, name).await?;
+            let created = issues.add_note(issue, &note.text).await?;
+            (ToolAnswer::new(&created)?, Change::Note(created.id.clone()), created.issue.reference())
+        }
+        name => return Err(unknown(name)),
+    };
 
-    #[tool(
-        "Search Sentry issues with Sentry's query syntax, as is:unresolved level:error \
-        or a message fragment. Returns issues with their short ids and links."
-    )]
-    async fn search_sentry_issues(&self, search: IssueSearch) -> Result<Vec<IssueListItem>> {
-        Ok(self.issues.search(&search).await?)
-    }
-
-    #[tool(
-        "Read a Sentry issue with one of its events: stack trace with in-app source lines, tags, \
-        release, environment and the latest breadcrumbs."
-    )]
-    async fn read_sentry_issue(&self, read: IssueRead) -> Result<IssueDetail> {
-        Ok(self.issues.read(&read).await?)
-    }
-
-    #[tool("List a Sentry issue's recent events, newest first.")]
-    async fn list_sentry_issue_events(&self, request: IssueEvents) -> Result<Vec<EventListItem>> {
-        Ok(self.issues.list_events(&request).await?)
-    }
-
-    #[tool("Read one Sentry event by project and event id, trimmed like read_sentry_issue.")]
-    async fn read_sentry_event(&self, read: EventRead) -> Result<EventDetail> {
-        Ok(self.issues.read_event(&read).await?)
-    }
+    answer.events.push(change.event(&call.context, &assignment, &issue)?);
+    Ok(answer)
 }
 
-pub struct SentryWriteTool {
-    issues: Arc<SentryIssues>,
-    connection_id: Uuid,
-    organization: String,
+pub async fn resolve(api: &SentryApi, call: ToolCall) -> Result<Option<ResolvedTool>> {
+    if READS.contains(&call.name.as_str()) {
+        return Ok(None);
+    }
+
+    let (_, issues) = open(api, &call)?;
+    let denied = || SentryError::Denied { tool: call.name.clone() };
+    let reference = call.arguments.get(ISSUE).and_then(Value::as_str).ok_or_else(denied)?;
+    let issue = issues.changeable(reference, &call.name).await?;
+
+    let mut arguments = call.arguments;
+    arguments.insert(ISSUE.to_owned(), issue.id.into());
+    Ok(Some(ResolvedTool { permission: None, arguments }))
 }
 
-#[tools("sentry")]
-impl SentryWriteTool {
-    pub fn new(issues: Arc<SentryIssues>, connection_id: Uuid, organization: String) -> Self {
-        Self { issues, connection_id, organization }
+fn open(api: &SentryApi, call: &ToolCall) -> Result<(Assignment, SentryIssues)> {
+    let name = call.name.as_str();
+
+    if !READS.contains(&name) && ![SET_STATUS, ASSIGN, ADD_NOTE].contains(&name) {
+        return Err(unknown(name));
     }
 
-    #[tool(
-        "Resolve, unresolve or ignore a Sentry issue. Ignored issues come back if they escalate. \
-        Change an issue only when someone asks."
-    )]
-    async fn set_sentry_issue_status(
-        &self,
-        context: &ToolContext,
-        update: IssueStatusUpdate,
-    ) -> Result<IssueListItem> {
-        let issue = self.issues.update_status(&update).await?;
-        let changed = IssueStatusChanged {
-            bot_id: context.bot.id,
-            connection_id: self.connection_id,
-            organization: self.organization.clone(),
-            issue: issue.reference(),
-            status: update.status.to_string(),
-            changed_by: context.initiator_user_id,
-        };
+    let assignment = Assignment::read(&call.context)?;
 
-        context.events.emit(changed).await?;
-        Ok(issue)
+    if assignment.settings.read_only && !READS.contains(&name) {
+        return Err(SentryError::ReadOnly.into());
     }
 
-    #[tool(
-        "Assign a Sentry issue to a member or team, or unassign it. Change an issue only when someone asks."
-    )]
-    async fn assign_sentry_issue(
-        &self,
-        context: &ToolContext,
-        assignment: IssueAssign,
-    ) -> Result<IssueListItem> {
-        let issue = self.issues.assign(&assignment).await?;
-        let assigned = IssueAssigned {
-            bot_id: context.bot.id,
-            connection_id: self.connection_id,
-            organization: self.organization.clone(),
-            issue: issue.reference(),
-            assignee: assignment.assignee.map(Into::into),
-            assigned_by: context.initiator_user_id,
-        };
+    let client = api.connect(&assignment.credential, &assignment.settings);
+    let issues = SentryIssues::new(client, assignment.bot_settings.clone());
+    Ok((assignment, issues))
+}
 
-        context.events.emit(assigned).await?;
-        Ok(issue)
-    }
-
-    #[tool("Add a note to a Sentry issue's activity. Post only when someone asks.")]
-    async fn add_sentry_note(&self, context: &ToolContext, note: NoteCreate) -> Result<NoteDetail> {
-        let created = self.issues.add_note(&note).await?;
-        let key = format!("sentry.note.added:{}:{}", self.connection_id, created.id);
-        let added = NoteAdded {
-            bot_id: context.bot.id,
-            connection_id: self.connection_id,
-            organization: self.organization.clone(),
-            issue: created.issue.reference(),
-            note_id: created.id.clone(),
-            added_by: context.initiator_user_id,
-        };
-
-        context.events.emit(added.keyed(key)).await?;
-        Ok(created)
-    }
+fn unknown(name: &str) -> Refusal {
+    Refusal::refused(format!("no tool is named {name:?}"))
 }

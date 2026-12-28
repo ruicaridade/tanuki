@@ -1,3 +1,4 @@
+pub mod connections;
 mod dispatch;
 mod polling;
 mod push;
@@ -7,56 +8,62 @@ mod target;
 
 use indexmap::IndexMap;
 use reqwest::StatusCode;
-use tanuki::clock::utc_now;
-use tanuki::models::Connection;
-use tanuki::prelude::*;
-use tanuki::schema::{JsonObject, parse};
-use tanuki::secrets::SecretSeal;
+use sqlx::PgPool;
+use tanuki_plugin::Core;
+use tanuki_plugin::protocol::PluginEvent;
+use uuid::Uuid;
 
-use crate::errors::{GoogleError, WatchError};
+use crate::errors::{GoogleError, Result};
 use crate::events::{CHANGES, POLLED};
 use crate::google::files::File;
 use crate::google::{Google, GoogleClients};
 use crate::models::Watcher;
 use crate::queries;
-use crate::schema::{GoogleDriveBotSettings, GoogleDriveSettings};
+use crate::schema::{Connection, GoogleDriveBotSettings};
 use crate::watches::target::Target;
 
-pub use requests::SyncRequests;
+pub use dispatch::author;
+pub use requests::SyncRequester;
+pub use status::{compose, refuses};
 
 type Targets = IndexMap<Target, Vec<Watcher>>;
 
-#[derive(Service)]
-pub struct WatchService {
-    db: Db,
-    events: EventSink,
-    clients: Dep<GoogleClients>,
-    seal: Dep<SecretSeal>,
+pub struct WatchService<'a> {
+    pub db: &'a PgPool,
+    pub core: &'a Core,
+    pub clients: &'a GoogleClients,
 }
 
-impl WatchService {
-    pub async fn synchronize(&self, connection_id: Uuid) -> Result {
-        let Some(connection) = queries::find_connection(&self.db, connection_id).await? else {
-            return queries::delete_snapshots(&self.db, connection_id, &[]).await;
+impl WatchService<'_> {
+    pub async fn synchronize(&self, connection_id: Uuid, operation_id: Uuid) -> Result<Vec<PluginEvent>> {
+        let Some(held) = connections::find_connection(self.core, connection_id).await? else {
+            self.forget(connection_id).await?;
+            return Ok(Vec::new());
         };
-        let settings: GoogleDriveSettings = parse(connection.settings.0.clone().into())?;
+        let connection = Connection::read(held)?;
 
-        match settings.notifications {
+        match connection.settings.notifications.clone() {
             Some(notifications) => {
                 let targets = self.targets(connection_id, &watched_events()).await?;
-                self.renew_watches(&connection, &notifications, targets).await
+                self.renew_watches(connection, &notifications, targets, operation_id).await
             }
             None => {
                 let targets = self.targets(connection_id, &POLLED).await?;
-                self.poll(&connection, targets).await
+                self.poll(connection, targets, operation_id).await
             }
         }
+    }
+
+    async fn forget(&self, connection_id: Uuid) -> Result {
+        queries::delete_snapshots(self.db, connection_id, &[]).await?;
+        queries::delete_report(self.db, connection_id).await?;
+        Ok(())
     }
 
     async fn targets(&self, connection_id: Uuid, event_types: &[&str]) -> Result<Targets> {
         let mut targets = Targets::new();
 
-        for watcher in queries::list_watchers(&self.db, connection_id, event_types, utc_now()).await? {
+        for watcher in connections::list_watchers(self.core, connection_id, event_types).await? {
             if let Some(target) = Target::of(&watcher.filter) {
                 targets.entry(target).or_default().push(watcher);
             }
@@ -64,26 +71,16 @@ impl WatchService {
 
         Ok(targets)
     }
-
-    fn open(&self, connection: &Connection) -> Result<Google> {
-        self.open_google(connection.id, &connection.credential, &connection.settings)
-    }
-
-    fn open_google(&self, connection_id: Uuid, credential: &str, settings: &JsonObject) -> Result<Google> {
-        let credential = parse(serde_json::from_str(&self.seal.open(credential)?)?)?;
-        Ok(self.clients.open(connection_id, credential, &parse(settings.clone().into())?))
-    }
 }
 
 impl Watcher {
-    fn sees(&self, file: &File) -> Result<bool> {
+    fn sees(&self, file: &File) -> bool {
         sees(&self.bot_settings, file)
     }
 }
 
-fn sees(bot_settings: &JsonObject, file: &File) -> Result<bool> {
-    let settings: GoogleDriveBotSettings = parse(bot_settings.clone().into())?;
-    Ok(!file.trashed && settings.allows(file.drive_id.as_deref()))
+fn sees(settings: &GoogleDriveBotSettings, file: &File) -> bool {
+    !file.trashed && settings.allows(file.drive_id.as_deref())
 }
 
 fn watched_events() -> Vec<&'static str> {
@@ -95,8 +92,4 @@ async fn find_file(google: &Google, file_id: &str) -> Result<Option<File>, Googl
         Err(error) if error.status_code() == Some(StatusCode::NOT_FOUND) => Ok(None),
         answer => answer.map(Some),
     }
-}
-
-fn is_survivable(error: &Error) -> bool {
-    error.is::<WatchError>() || error.find::<GoogleError>().is_some_and(GoogleError::is_request)
 }

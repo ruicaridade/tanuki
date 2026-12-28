@@ -6,9 +6,9 @@ use jsonwebtoken::{Algorithm, Header, encode};
 use reqwest::{Client, Response, StatusCode};
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
-use tanuki::clock::utc_now;
-use tanuki::prelude::*;
+use uuid::Uuid;
 
+use crate::clock::utc_now;
 use crate::errors::GoogleError;
 use crate::schema::GoogleDriveCredential;
 

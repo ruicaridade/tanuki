@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n            SELECT 1 FROM pg_namespace\n            WHERE nspname = 'public' AND has_schema_privilege($1::text, oid, 'CREATE')\n        ) AS \"allowed!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "allowed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7d3128eba55d73401b7bbb1bc1233135c35c6a7601ac0a34b675a95d08a8b75d"
+}

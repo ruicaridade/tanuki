@@ -4,10 +4,16 @@ use garde::Validate;
 use octocrab::auth::EncodingKey;
 use schemars::JsonSchema;
 use secrecy::{ExposeSecret, SecretString};
-use serde::Deserialize;
-use tanuki::prelude::*;
-use tanuki::schema::text::text;
-use tanuki::secrets::Password;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use tanuki_plugin::protocol::{PluginBot, PluginConnection, PluginContext};
+use tanuki_plugin::{Refusal, Result, parse};
+use uuid::Uuid;
+
+use crate::text::text;
+
+pub type JsonObject = Map<String, Value>;
 
 const OWNER: &str = "Organization or user the GitHub App is installed on";
 const REPOSITORY: &str = "Repository name within the connection's owner, as tanuki for owner/tanuki";
@@ -15,15 +21,15 @@ const BRANCH: &str = "Unqualified branch name, as scout/fix-login";
 const NUMBER: &str = "Issue or pull request number";
 const PATH: &str = "File path relative to the repository root";
 
-text!(pub Owner(1..=39) matching r"^[A-Za-z0-9][A-Za-z0-9-]*$");
-text!(pub RepositoryName(1..=100) matching r"^(\.{0,2}[A-Za-z0-9_-]|\.{3})[A-Za-z0-9._-]*$");
-text!(pub Branch(1..=200) matching r"^[A-Za-z0-9._/-]+$");
-text!(pub BranchPrefix(2..=101) matching r"^[A-Za-z0-9._-][A-Za-z0-9._/-]*/$");
-text!(pub CommitSha(40..=40) matching r"^[0-9a-f]+$");
-text!(pub FilePath(1..=1000) matching r"^[^/\x00][^\x00]*$");
-text!(pub Title(1..=256));
-text!(pub Prose(1..=65000));
-text!(pub ManifestCode(1..=200) matching r"^[A-Za-z0-9_-]+$");
+text!(Owner(1..=39) matching r"^[A-Za-z0-9][A-Za-z0-9-]*$");
+text!(RepositoryName(1..=100) matching r"^(\.{0,2}[A-Za-z0-9_-]|\.{3})[A-Za-z0-9._-]*$");
+text!(Branch(1..=200) matching r"^[A-Za-z0-9._/-]+$");
+text!(BranchPrefix(2..=101) matching r"^[A-Za-z0-9._-][A-Za-z0-9._/-]*/$");
+text!(CommitSha(40..=40) matching r"^[0-9a-f]+$");
+text!(FilePath(1..=1000) matching r"^[^/\x00][^\x00]*$");
+text!(Title(1..=256));
+text!(Prose(1..=65000));
+text!(ManifestCode(1..=200) matching r"^[A-Za-z0-9_-]+$");
 
 #[derive(Clone, Deserialize)]
 #[serde(try_from = "SecretString")]
@@ -38,58 +44,115 @@ impl TryFrom<SecretString> for PrivateKey {
     }
 }
 
-#[derive(Deserialize, JsonSchema, Validate)]
+#[derive(Deserialize, Validate)]
 #[serde(deny_unknown_fields)]
 #[garde(allow_unvalidated)]
 pub struct GithubCredential {
     #[garde(range(min = 1))]
     pub app_id: u64,
-    #[schemars(with = "Password")]
     pub private_key: PrivateKey,
-    pub slug: Option<String>,
-    #[schemars(with = "Option<Password>")]
-    pub webhook_secret: Option<SecretString>,
-    pub client_id: Option<String>,
-    #[schemars(with = "Option<Password>")]
-    pub client_secret: Option<SecretString>,
+    #[serde(rename = "slug")]
+    _slug: Option<String>,
+    #[serde(rename = "webhook_secret")]
+    _webhook_secret: Option<SecretString>,
+    #[serde(rename = "client_id")]
+    _client_id: Option<String>,
+    #[serde(rename = "client_secret")]
+    _client_secret: Option<SecretString>,
 }
 
-#[schema]
+#[derive(Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct GithubConnectionSettings {
-    #[schemars(description = OWNER)]
     pub owner: Owner,
-    #[schemars(description = "Id of the bot this GitHub App belongs to; an App is one bot's identity, \
-        so no other bot may use this connection")]
     pub bot_id: Uuid,
 }
 
-#[schema]
+#[derive(Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct GithubBotSettings {
     #[serde(default)]
-    #[schemars(description = "Let the bot approve pull requests")]
     pub approvals: bool,
     #[serde(default = "yes")]
-    #[schemars(description = "Open every pull request as a draft")]
     pub draft_only: bool,
-    #[schemars(description = "Branches the bot may push to start with this; defaults to '<bot name>/'")]
     pub branch_prefix: Option<BranchPrefix>,
-    #[schemars(
-        description = "Repositories the bot may use; omit for every repository the app is installed on"
-    )]
     pub repositories: Option<BTreeSet<RepositoryName>>,
 }
 
-#[schema]
+pub struct Assignment {
+    pub connection_id: Uuid,
+    pub settings: GithubConnectionSettings,
+    pub bot_settings: GithubBotSettings,
+    pub branch_prefix: String,
+}
+
+impl Assignment {
+    pub fn read(bot: &PluginBot, held: &PluginConnection) -> Result<Option<Self>> {
+        let settings: GithubConnectionSettings = parse(Value::Object(held.settings.clone()))?;
+        let bot_settings: GithubBotSettings = parse(Value::Object(held.bot_settings.clone()))?;
+
+        if settings.bot_id != bot.id {
+            return Ok(None);
+        }
+
+        let branch_prefix = match &bot_settings.branch_prefix {
+            Some(prefix) => prefix.to_string(),
+            None => format!("{}/", bot.name),
+        };
+        Ok(Some(Self { connection_id: held.id, settings, bot_settings, branch_prefix }))
+    }
+
+    pub fn allows(&self, repository: &RepositoryName) -> bool {
+        self.bot_settings.repositories.as_ref().is_none_or(|allowed| allowed.contains(repository))
+    }
+}
+
+pub fn normalized<T>(arguments: JsonObject) -> Result<(T, JsonObject)>
+where
+    T: DeserializeOwned + Serialize + Validate<Context = ()>,
+{
+    let input: T = parse(Value::Object(arguments))?;
+    let mut normalized: JsonObject =
+        serde_json::to_value(&input).and_then(serde_json::from_value).map_err(Refusal::permanent)?;
+    normalized.retain(|_, value| !value.is_null());
+    Ok((input, normalized))
+}
+
+pub fn held(context: &PluginContext) -> Result<&PluginConnection> {
+    context.connection.as_ref().ok_or_else(|| Refusal::refused("GitHub needs a connection"))
+}
+
+#[derive(Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct CommentPost {
-    #[schemars(description = REPOSITORY)]
     pub repository: RepositoryName,
     #[garde(range(min = 1))]
-    #[schemars(description = NUMBER)]
     pub number: u64,
     pub body: Prose,
 }
 
-#[schema]
+#[derive(Deserialize, Serialize)]
+pub struct Binding {
+    pub bot_id: Uuid,
+    pub connection_id: Uuid,
+    #[serde(flatten)]
+    versions: JsonObject,
+}
+
+#[derive(Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
+pub struct CommentRequested {
+    pub binding: Binding,
+    pub draft: CommentPost,
+}
+
+#[derive(Deserialize, JsonSchema, Serialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct CommentInput {
     #[schemars(description = OWNER)]
     pub owner: Owner,
@@ -101,7 +164,9 @@ pub struct CommentInput {
     pub body: Prose,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Serialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct BranchCreate {
     #[schemars(description = OWNER)]
     pub owner: Owner,
@@ -115,7 +180,9 @@ pub struct BranchCreate {
     pub from_branch: Option<Branch>,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Serialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct PullRequestOpen {
     #[schemars(description = OWNER)]
     pub owner: Owner,
@@ -134,12 +201,13 @@ pub struct PullRequestOpen {
     pub draft: bool,
 }
 
-#[schema]
+#[derive(Clone, Copy, Deserialize, JsonSchema, Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum ReviewMethod {
     Create,
 }
 
-#[schema]
+#[derive(Clone, Copy, Deserialize, JsonSchema, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub enum ReviewEvent {
     Comment,
@@ -157,7 +225,9 @@ impl ReviewEvent {
     }
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Serialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct PullRequestReview {
     #[schemars(description = OWNER)]
     pub owner: Owner,
@@ -176,7 +246,9 @@ pub struct PullRequestReview {
     pub body: String,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Serialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct FileAddition {
     #[schemars(description = PATH)]
     pub path: FilePath,
@@ -184,13 +256,17 @@ pub struct FileAddition {
     pub contents: String,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Serialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct FileDeletion {
     #[schemars(description = PATH)]
     pub path: FilePath,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Serialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct FileChanges {
     #[serde(default)]
     pub additions: Vec<FileAddition>,
@@ -198,14 +274,18 @@ pub struct FileChanges {
     pub deletions: Vec<FileDeletion>,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Serialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct CommitMessage {
     pub headline: Prose,
     #[serde(default)]
     pub body: String,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Serialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct CommitChanges {
     #[schemars(description = OWNER)]
     pub owner: Owner,
@@ -219,21 +299,22 @@ pub struct CommitChanges {
     pub file_changes: FileChanges,
 }
 
-#[schema]
+#[derive(Deserialize, Serialize)]
 pub struct CommitDetail {
     pub oid: String,
     pub url: String,
 }
 
-#[schema]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetupStart {
-    #[schemars(description = OWNER)]
     pub owner: Option<Owner>,
     #[serde(default)]
     pub personal: bool,
 }
 
-#[schema]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SetupCallback {
     pub code: ManifestCode,
     pub state: String,

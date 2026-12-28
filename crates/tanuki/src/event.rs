@@ -23,6 +23,7 @@ pub use tanuki_macros::event;
 
 pub type Body = Arc<dyn Any + Send + Sync>;
 pub type Payload = Map<String, Value>;
+pub type ParseBody = dyn Fn(Value) -> serde_json::Result<Body> + Send + Sync;
 
 pub trait Event: Serialize + DeserializeOwned + JsonSchema + Clone + Send + Sync + 'static {
     const NAME: &'static str;
@@ -63,7 +64,7 @@ pub struct Kind {
     pub counts_as_hop: bool,
     pub starts_workflows: bool,
     pub upgrade: Option<fn(Payload) -> Payload>,
-    pub parse: fn(Value) -> serde_json::Result<Body>,
+    pub parse: &'static ParseBody,
     pub dump: fn(&Body) -> serde_json::Result<Value>,
     pub schema: EventSchema,
     pub facets: &'static [Facet],
@@ -257,6 +258,14 @@ impl Occurrence {
 
     pub fn name(&self) -> &'static str {
         self.kind.name
+    }
+
+    pub fn body(&self) -> &Body {
+        &self.body
+    }
+
+    pub fn with_body(self, body: Body) -> Self {
+        Self { body, ..self }
     }
 
     pub fn id(&self) -> Uuid {

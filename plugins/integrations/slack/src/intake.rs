@@ -1,15 +1,13 @@
-use axum::http::HeaderMap;
 use chrono::Utc;
 use slack_morphism::SlackSigningSecret;
 use slack_morphism::signature_verifier::SlackEventSignatureVerifier;
-use tanuki::event::Draft;
-use tanuki::prelude::*;
-use tanuki::secrets::SecretSeal;
+use tanuki_plugin::protocol::PluginEvent;
 
-use crate::errors::SlackError;
+use crate::desk::Desk;
+use crate::errors::{Result, SlackError};
 use crate::events::{
-    SlackAppUninstalled, SlackChannelRestricted, SlackMessagePosted, SlackMessageReceived,
-    SlackReactionChanged, SlackUninstallReason, actor, mentioned_users, message_key, moment,
+    Event, SlackAppUninstalled, SlackChannelRestricted, SlackMessageReceived, SlackReactionChanged,
+    SlackUninstallReason, actor, mentioned_users, message_key, moment,
 };
 use crate::files::read_attachments;
 use crate::models::App;
@@ -28,8 +26,11 @@ pub struct Signature<'a> {
 }
 
 impl<'a> Signature<'a> {
-    pub fn read(headers: &'a HeaderMap, body: &'a str) -> Result<Self, SlackError> {
-        let header = |name| headers.get(name)?.to_str().ok().filter(|value| !value.is_empty());
+    pub fn read(headers: &'a [(String, String)], body: &'a str) -> Result<Self, SlackError> {
+        let header = |name: &str| {
+            let found = headers.iter().find(|(known, _)| known.eq_ignore_ascii_case(name));
+            found.map(|(_, value)| &**value).filter(|value| !value.is_empty())
+        };
         let timestamp =
             header(SlackEventSignatureVerifier::SLACK_SIGNED_TIMESTAMP).ok_or(SlackError::Signature)?;
         let hash =
@@ -49,15 +50,11 @@ impl<'a> Signature<'a> {
     }
 }
 
-#[derive(Service)]
-pub struct Intake {
-    db: Db,
-    context: Dep<Context>,
-    seal: Dep<SecretSeal>,
-    events: EventSink,
+pub struct Intake<'a> {
+    pub desk: &'a Desk,
 }
 
-impl Intake {
+impl Intake<'_> {
     pub async fn verify(&self, signature: Signature<'_>) -> Result<Envelope> {
         let envelope = serde_json::from_str(signature.body).map_err(|_| SlackError::Event)?;
 
@@ -74,26 +71,22 @@ impl Intake {
         if trusted { Ok(envelope) } else { Err(SlackError::Signature.into()) }
     }
 
-    pub async fn read(&self, callback: Callback) -> Result<Option<Occurrence>> {
-        let Some(app) = queries::find_app_by_app_id(&self.db, &callback.api_app_id).await? else {
+    pub async fn read(&self, callback: Callback) -> Result<Option<PluginEvent>> {
+        let Some(app) = queries::find_app_by_app_id(&self.desk.db, &callback.api_app_id).await? else {
             return Ok(None);
         };
 
-        Ok(match &*callback.event.kind {
-            "message" if callback.event.subtype.as_deref() == Some(RESTRICTED) => {
-                restricted(callback).map(Emit::into_occurrence)
-            }
-            "message" => self.read_message(&app, callback).await?.map(Emit::into_occurrence),
-            "reaction_added" => self.read_reaction(callback, true).await?.map(Emit::into_occurrence),
-            "reaction_removed" => self.read_reaction(callback, false).await?.map(Emit::into_occurrence),
-            "app_uninstalled" => {
-                Some(uninstalled(&app, callback, SlackUninstallReason::AppUninstalled).into_occurrence())
-            }
+        match &*callback.event.kind {
+            "message" if callback.event.subtype.as_deref() == Some(RESTRICTED) => restricted(callback),
+            "message" => self.read_message(&app, callback).await,
+            "reaction_added" => self.read_reaction(callback, true).await,
+            "reaction_removed" => self.read_reaction(callback, false).await,
+            "app_uninstalled" => uninstalled(&app, callback, SlackUninstallReason::AppUninstalled),
             "tokens_revoked" if revokes_bot(&app, &callback) => {
-                Some(uninstalled(&app, callback, SlackUninstallReason::TokensRevoked).into_occurrence())
+                uninstalled(&app, callback, SlackUninstallReason::TokensRevoked)
             }
-            _ => None,
-        })
+            _ => Ok(None),
+        }
     }
 
     async fn expects_challenge(&self, signature: &Signature<'_>) -> Result<bool> {
@@ -101,30 +94,37 @@ impl Intake {
             return Ok(false);
         }
 
-        if queries::exists_app_awaiting_secret(&self.db).await? {
+        if queries::exists_app_awaiting_secret(&self.desk.db).await? {
             return Ok(true);
         }
 
-        let secrets = queries::list_signing_secrets(&self.db).await?;
-        Ok(secrets.iter().any(|sealed| self.signed(signature, sealed)))
+        let secrets = queries::list_signing_secrets(&self.desk.db).await?;
+
+        for sealed in &secrets {
+            if self.signed(signature, sealed).await? {
+                return Ok(true);
+            }
+        }
+
+        Ok(false)
     }
 
     async fn sent_by(&self, app_id: &str, team_id: &str, signature: &Signature<'_>) -> Result<bool> {
-        let app = queries::find_app_by_app_id(&self.db, app_id).await?;
+        let app = queries::find_app_by_app_id(&self.desk.db, app_id).await?;
         let sealed = app.filter(|app| app.team_id == team_id).and_then(|app| app.signing_secret_sealed);
-        Ok(sealed.is_some_and(|sealed| self.signed(signature, &sealed)))
+
+        match sealed {
+            Some(sealed) => self.signed(signature, &sealed).await,
+            None => Ok(false),
+        }
     }
 
-    fn signed(&self, signature: &Signature<'_>, sealed: &str) -> bool {
-        let secret = self.seal.open(sealed).ok().filter(|secret| !secret.trim().is_empty());
-        secret.is_some_and(|secret| signature.made_with(secret))
+    async fn signed(&self, signature: &Signature<'_>, sealed: &str) -> Result<bool> {
+        let secret = self.desk.try_open(sealed).await?.filter(|secret| !secret.trim().is_empty());
+        Ok(secret.is_some_and(|secret| signature.made_with(secret)))
     }
 
-    async fn read_message(
-        &self,
-        receiver: &App,
-        callback: Callback,
-    ) -> Result<Option<Draft<SlackMessageReceived>>> {
+    async fn read_message(&self, receiver: &App, callback: Callback) -> Result<Option<PluginEvent>> {
         let Callback { team_id, event: body, .. } = callback;
         let (Some(ts), Some(channel_id), Some(receiver)) = (body.ts, body.channel, &receiver.bot_user_id)
         else {
@@ -136,7 +136,7 @@ impl Intake {
         }
 
         let author = match &body.user {
-            Some(user_id) => queries::find_app_by_bot_user(&self.db, &team_id, user_id).await?,
+            Some(user_id) => queries::find_app_by_bot_user(&self.desk.db, &team_id, user_id).await?,
             None => None,
         };
         let key = message_key(SlackMessageReceived::NAME, &team_id, &channel_id, &ts);
@@ -157,31 +157,14 @@ impl Intake {
         };
         message.direct_to_user_id = message.is_direct().then(|| receiver.clone());
 
-        if author.is_none() {
-            return Ok(Some(message.keyed(key)));
-        }
-
-        self.link_echo(message.keyed(key)).await.map(Some)
+        Ok(Some(PluginEvent {
+            key: Some(key),
+            conversation: Some(message.conversation()),
+            ..message.event()?
+        }))
     }
 
-    async fn link_echo(&self, echo: Draft<SlackMessageReceived>) -> Result<Draft<SlackMessageReceived>> {
-        let SlackMessageReceived { team_id, channel_id, ts, .. } = &echo.body;
-        let key = message_key(SlackMessagePosted::NAME, team_id, channel_id, ts);
-
-        let Some(posted) = self.events.log().find(&self.db, &key).await? else {
-            return Ok(echo.hops(self.context.settings.hop_limit.saturating_sub(1)));
-        };
-
-        let mut echo = echo.caused_by(&posted.envelope).hops(posted.envelope.hops);
-        echo.envelope.trace_parent = posted.envelope.trace_parent;
-        Ok(echo)
-    }
-
-    async fn read_reaction(
-        &self,
-        callback: Callback,
-        added: bool,
-    ) -> Result<Option<Draft<SlackReactionChanged>>> {
+    async fn read_reaction(&self, callback: Callback, added: bool) -> Result<Option<PluginEvent>> {
         let Callback { api_app_id, team_id, event_id, event: body } = callback;
         let (Some(item), Some(user_id), Some(emoji), Some(moment)) =
             (body.item, body.user, body.reaction, body.event_ts.as_deref().and_then(moment))
@@ -192,19 +175,21 @@ impl Intake {
             return Ok(None);
         };
 
-        let reply = queries::find_reply_target(&self.db, &api_app_id, channel_id, ts, &user_id).await?;
+        let reply = queries::find_reply_target(&self.desk.db, &api_app_id, channel_id, ts, &user_id).await?;
 
-        Ok(reply.map(|reply| {
-            SlackReactionChanged {
-                bot_id: reply.bot_id,
-                request_id: reply.request_id,
-                actor_id: actor(&team_id, &user_id),
-                emoji,
-                added,
-            }
-            .keyed(format!("{}:{team_id}:{event_id}", SlackReactionChanged::NAME))
-            .occurred_at(moment)
-        }))
+        let Some(reply) = reply else {
+            return Ok(None);
+        };
+
+        let changed = SlackReactionChanged {
+            bot_id: reply.bot_id,
+            request_id: reply.request_id,
+            actor_id: actor(&team_id, &user_id),
+            emoji,
+            added,
+        };
+        let key = Some(format!("{}:{team_id}:{event_id}", SlackReactionChanged::NAME));
+        Ok(Some(PluginEvent { key, occurred_at: Some(moment), ..changed.event()? }))
     }
 }
 
@@ -213,17 +198,55 @@ fn revokes_bot(app: &App, callback: &Callback) -> bool {
     revoked.zip(app.bot_user_id.as_ref()).is_some_and(|(tokens, user_id)| tokens.bot.contains(user_id))
 }
 
-fn restricted(callback: Callback) -> Option<Draft<SlackChannelRestricted>> {
+fn restricted(callback: Callback) -> Result<Option<PluginEvent>> {
     let Callback { team_id, event, .. } = callback;
-    let (channel_id, ts) = (event.channel?, event.ts?);
-    let key = message_key(SlackChannelRestricted::NAME, &team_id, &channel_id, &ts);
+    let (Some(channel_id), Some(ts)) = (event.channel, event.ts) else {
+        return Ok(None);
+    };
 
-    Some(SlackChannelRestricted { team_id, channel_id }.keyed(key))
+    let key = Some(message_key(SlackChannelRestricted::NAME, &team_id, &channel_id, &ts));
+    let restricted = SlackChannelRestricted { team_id, channel_id };
+    Ok(Some(PluginEvent { key, ..restricted.event()? }))
 }
 
-fn uninstalled(app: &App, callback: Callback, reason: SlackUninstallReason) -> Draft<SlackAppUninstalled> {
+fn uninstalled(app: &App, callback: Callback, reason: SlackUninstallReason) -> Result<Option<PluginEvent>> {
     let Callback { api_app_id, team_id, event_id, .. } = callback;
-    let key = format!("{}:{team_id}:{event_id}", SlackAppUninstalled::NAME);
+    let key = Some(format!("{}:{team_id}:{event_id}", SlackAppUninstalled::NAME));
+    let uninstalled = SlackAppUninstalled { bot_id: app.bot_id, team_id, app_id: api_app_id, reason };
+    Ok(Some(PluginEvent { key, ..uninstalled.event()? }))
+}
 
-    SlackAppUninstalled { bot_id: app.bot_id, team_id, app_id: api_app_id, reason }.keyed(key)
+#[cfg(test)]
+mod tests {
+    use hmac::{Hmac, KeyInit, Mac};
+    use sha2::Sha256;
+
+    use super::*;
+
+    const SECRET: &str = "signing secret";
+    const HOUR: i64 = 60 * 60;
+
+    fn sign(body: &str, age: i64) -> Vec<(String, String)> {
+        let timestamp = (Utc::now().timestamp() - age).to_string();
+        let signed = Hmac::<Sha256>::new_from_slice(SECRET.as_bytes())
+            .unwrap()
+            .chain_update(format!("v0:{timestamp}:{body}"));
+        let hash = format!("v0={}", hex::encode(signed.finalize().into_bytes()));
+
+        vec![("X-Slack-Request-Timestamp".to_owned(), timestamp), ("X-Slack-Signature".to_owned(), hash)]
+    }
+
+    #[test]
+    fn an_event_needs_a_recent_signature() {
+        let recent = sign("{}", 0);
+        let signature = Signature::read(&recent, "{}").unwrap();
+        let altered = Signature::read(&recent, "{ }").unwrap();
+
+        assert!(signature.made_with(SECRET.to_owned()));
+        assert!(!signature.made_with("another secret".to_owned()));
+        assert!(!altered.made_with(SECRET.to_owned()));
+        assert!(Signature::read(&[], "{}").is_err());
+        assert!(Signature::read(&sign("{}", HOUR), "{}").is_err());
+        assert!(Signature::read(&sign("{}", -HOUR), "{}").is_err());
+    }
 }

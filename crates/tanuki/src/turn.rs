@@ -19,7 +19,7 @@ use uuid::Uuid;
 use crate::checkpoints::Journal;
 use crate::error::{Failure, Result};
 use crate::event::Occurrence;
-use crate::plugin::CatalogEntry;
+use crate::plugin::{CatalogEntry, ComputerUse};
 use crate::protocol::{ComputerReadiness, HarnessMessage, TurnUsage};
 use crate::schema::mcp::{McpRequest, McpResponse, McpResult};
 use crate::schema::permission::{ArgumentRule, EnforcedValue};
@@ -200,13 +200,21 @@ impl PluginTurn {
 }
 
 #[derive(Default)]
-pub struct TurnWorkspace(OnceLock<Arc<dyn Computer>>);
+pub struct TurnWorkspace {
+    computer: OnceLock<Arc<dyn Computer>>,
+    wanted: OnceLock<ComputerUse>,
+}
 
 pub struct KeepingExisting<'a>(pub &'a TurnWorkspace);
 
 impl TurnWorkspace {
-    pub fn open(&self, computer: Arc<dyn Computer>) {
-        let _ = self.0.set(computer);
+    pub fn open(&self, computer: Arc<dyn Computer>, wanted: ComputerUse) {
+        let _ = self.computer.set(computer);
+        let _ = self.wanted.set(wanted);
+    }
+
+    pub fn wanted(&self) -> Option<ComputerUse> {
+        self.wanted.get().copied()
     }
 
     async fn store(&self, path: &str, data: Bytes, keep: bool) -> Result {
@@ -231,7 +239,7 @@ impl TurnWorkspace {
     }
 
     pub async fn send(&self, request: ComputerRequest) -> Result<ComputerReply> {
-        let computer = self.0.get().ok_or(WorkspaceError::Missing)?;
+        let computer = self.computer.get().ok_or(WorkspaceError::Missing)?;
         let deadline = Instant::now() + WAKE_LIMIT;
 
         loop {

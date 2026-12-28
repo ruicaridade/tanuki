@@ -1,6 +1,6 @@
 # Telegram
 
-Add `telegram` to `TANUKI_PLUGINS` to let people talk to a bot in Telegram, in private chats and groups.
+Turn Telegram on in the dashboard, or list `telegram` in `TANUKI_PLUGINS`, to let people talk to a bot in private chats and groups. It runs as [a program of its own](../../README.md#a-plugin-as-its-own-program).
 
 ## Connect a bot
 
@@ -31,11 +31,13 @@ Someone who hasn't linked an account gets a short explanation instead of an answ
 
 | File | Holds |
 | --- | --- |
-| [`lib.rs`](src/lib.rs) | The plugin, its roles and hooks |
+| [`plugin.json`](plugin.json) | What Tanuki knows without starting the program: events, hooks, routes, the permission and the connection's form |
+| [`lib.rs`](src/lib.rs) | The plugin, and what each hook does |
 | [`connection.rs`](src/connection.rs) | The token, and the webhook secret derived from it |
 | [`connector.rs`](src/connector.rs) | Registering webhooks and the default subscription |
 | [`intake.rs`](src/intake.rs), [`wire.rs`](src/wire.rs) | Turning an update into an event |
 | [`accounts.rs`](src/accounts.rs) | Linking Telegram accounts to people |
 | [`messenger.rs`](src/messenger.rs), [`api.rs`](src/api.rs) | Replies, notices, the typing sign and the calls to Telegram |
+| [`routes.rs`](src/routes.rs), [`web.rs`](src/web.rs) | The dashboard's requests |
 
-To use a [local Bot API server](https://core.telegram.org/bots/api#using-a-local-bot-api-server), pass `Telegram::at("https://…")?` to `Tanuki::plugin`.
+The bot's token goes only to `api.telegram.org`. The client follows no redirects, because one would carry the token to another host. To use a [local Bot API server](https://core.telegram.org/bots/api#using-a-local-bot-api-server), build a program of your own that serves `Telegram::at("https://…")?`.

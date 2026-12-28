@@ -48,13 +48,11 @@ tanuki-chat = { path = "crates/features/chat" }
 tanuki-claude-code = { path = "plugins/models/claude_code" }
 tanuki-codex = { path = "plugins/models/codex" }
 tanuki-computer = { path = "crates/computer" }
-tanuki-composio = { path = "plugins/integrations/composio" }
 tanuki-computers = { path = "crates/features/computers" }
 tanuki-core = { path = "crates/core" }
 tanuki-dashboard = { path = "crates/features/dashboard" }
 tanuki-github = { path = "plugins/integrations/github" }
 tanuki-google-drive = { path = "plugins/integrations/google_drive" }
-tanuki-imessage = { path = "plugins/integrations/imessage" }
 tanuki-linear = { path = "plugins/integrations/linear" }
 tanuki-macros = { path = "crates/macros" }
 tanuki-maintenance = { path = "crates/features/maintenance" }
@@ -68,8 +66,6 @@ tanuki-remote = { path = "crates/features/remote" }
 tanuki-schedules = { path = "crates/features/schedules" }
 tanuki-sentry = { path = "plugins/integrations/sentry" }
 tanuki-skill-packages = { path = "crates/features/skill_packages" }
-tanuki-slack = { path = "plugins/integrations/slack" }
-tanuki-telegram = { path = "plugins/integrations/telegram" }
 tanuki-testing = { path = "crates/testing" }
 tanuki-worker = { path = "crates/worker" }
 tanuki-workflows = { path = "crates/features/workflows" }
@@ -175,7 +171,7 @@ tracing-opentelemetry = "0.34"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-normalization = "0.1"
 url = { version = "2", features = ["serde"] }
-uuid = { version = "1", features = ["serde", "v4", "v7"] }
+uuid = { version = "1", features = ["serde", "v4", "v5", "v7"] }
 xshell = "0.2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 

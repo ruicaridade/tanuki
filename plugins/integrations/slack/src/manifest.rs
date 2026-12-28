@@ -1,8 +1,9 @@
 use serde::Serialize;
 use sha2::{Digest, Sha256};
-use tanuki::prelude::*;
+use tanuki_plugin::BotProfile;
 
-use crate::setup::{CALLBACK_PATH, EVENTS_PATH, Setup};
+use crate::desk::{CALLBACK_PATH, Desk, EVENTS_PATH};
+use crate::errors::Result;
 
 const NAME_LIMIT: usize = 35;
 const DESCRIPTION_LIMIT: usize = 140;
@@ -94,23 +95,24 @@ struct EventSubscriptions<'a> {
 pub struct Manifest(String);
 
 impl Manifest {
-    pub fn build(bot: &Bot, setup: &Setup) -> Result<Self> {
+    pub fn build(profile: &BotProfile, desk: &Desk) -> Result<Self> {
+        let bot = &profile.bot;
         let document = Document {
             display_information: Display {
                 name: bot.display_name.chars().take(NAME_LIMIT).collect(),
-                description: shorten(&bot.description, DESCRIPTION_LIMIT),
+                description: shorten(&profile.description, DESCRIPTION_LIMIT),
             },
             features: Features {
                 bot_user: BotUser { display_name: &bot.display_name, always_online: true },
                 app_home: AppHome { messages_tab_enabled: true, messages_tab_read_only_enabled: false },
             },
             oauth_config: Oauth {
-                redirect_urls: [setup.url(CALLBACK_PATH)?],
+                redirect_urls: [desk.url(CALLBACK_PATH)?],
                 scopes: Scopes { bot: &BOT_SCOPES },
             },
             settings: Settings {
                 event_subscriptions: EventSubscriptions {
-                    request_url: setup.url(EVENTS_PATH)?,
+                    request_url: desk.url(EVENTS_PATH)?,
                     bot_events: &BOT_EVENTS,
                 },
                 org_deploy_enabled: false,

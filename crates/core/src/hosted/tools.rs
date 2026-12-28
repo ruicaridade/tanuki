@@ -4,14 +4,22 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use rmcp::model::{CallToolResult, ContentBlock};
 use serde_json::Value;
+use tanuki::error::Unexpected;
 use tanuki::prelude::*;
-use tanuki::protocol::{CONTEXT_META, EVENTS_META, FAILURE_META, PluginContext, PluginEvent, PluginFailure};
+use tanuki::protocol::{
+    CONTEXT_META, EVENTS_META, FAILURE_META, PluginConnection, PluginEvent, PluginFailure, PluginPermission,
+    PluginPermissionGroup, ResolveAnswer, ResolveRequest, ToolDecision,
+};
 use tanuki::schema::JsonObject;
-use tanuki::tool::{ToolImage, ToolOutput, ToolScope, ToolSpec, Toolset};
+use tanuki::schema::permission::{Decision, PermissionGroup};
+use tanuki::tool::{ResolvedCall, ToolImage, ToolOutput, ToolSpec, Toolset};
 use tanuki::turn::McpServer;
 
-use crate::hosted::host::{HostError, PluginRefusal};
-use crate::hosted::manifest::Definition;
+use crate::hosted::definition::specify;
+use crate::hosted::events::About;
+use crate::hosted::fields::Fields;
+use crate::hosted::host::{HostError, PluginRefusal, QUESTION_LIMIT, WORK_LIMIT};
+use crate::hosted::plugin::HostedPlugin;
 use crate::mcp::{Called, call_tool, list_tools};
 
 #[derive(Debug, thiserror::Error, Failure)]
@@ -22,62 +30,68 @@ pub enum HostedToolError {
     #[error("the plugin's tools take an object")]
     #[failure(permanent, name = "PluginArgumentsError")]
     Arguments,
+    #[error("{plugin} named a permission that isn't its own: {name:?}")]
+    #[failure(permanent, unwritten, name = "PluginPermissionError")]
+    Permission { plugin: String, name: String },
+    #[error("{plugin} describes the arguments of {tool} wrongly: {reason}")]
+    #[failure(permanent, unwritten, name = "PluginSchemaError")]
+    Schema { plugin: String, tool: String, reason: String },
 }
 
 pub struct HostedTools {
-    definition: &'static Definition,
-    context: PluginContext,
+    plugin: HostedPlugin,
+    connection: Option<PluginConnection>,
     server: McpServer,
     specs: Vec<ToolSpec>,
 }
 
 impl HostedTools {
     pub async fn open(
-        definition: &'static Definition,
-        context: PluginContext,
-        server: McpServer,
+        plugin: &HostedPlugin,
+        connection: Option<PluginConnection>,
         offered: Option<&[String]>,
     ) -> Result<Self> {
+        let server = plugin.program.tools();
         let is_offered = |name: &str| offered.is_none_or(|offered| offered.iter().any(|tool| tool == name));
         let specs = list_tools(&server)
             .await?
             .into_iter()
             .filter_map(|tool| {
-                let declared = definition.tool(&tool.name)?;
-                let wanted = declared.server.is_none() && is_offered(&declared.name);
+                let declared = plugin.definition.tool(&tool.name)?;
+                let wanted = declared.permission.server.is_none() && is_offered(&declared.permission.name);
                 let described = tool.description.as_deref().unwrap_or_default();
                 let schema = Value::Object(Arc::unwrap_or_clone(tool.input_schema));
-                wanted.then(|| describe(declared, described, schema))
+                wanted.then(|| specify(declared, described, schema))
             })
             .collect();
 
-        Ok(Self { definition, context, server, specs })
+        Ok(Self { plugin: plugin.clone(), connection, server, specs })
     }
 
     async fn record(&self, context: &ToolContext, events: Value) -> Result {
-        let plugin = self.definition.name();
-        let refused = |reason: String| HostedToolError::Event { plugin: plugin.to_owned(), reason };
+        let refused = |reason: String| HostedToolError::Event { plugin: self.name(), reason };
         let events: Vec<PluginEvent> =
             serde_json::from_value(events).map_err(|error| refused(error.to_string()))?;
-        let connection_id = self.context.connection.as_ref().map(|connection| connection.id);
+        let about = About {
+            bot_id: Some(context.bot.id),
+            connection_id: self.connection.as_ref().map(|connection| connection.id),
+        };
 
-        for event in events {
-            let unknown = || refused(format!("{:?} isn't in its manifest", event.event_type));
-            let kind = self.definition.kind(&event.event_type).ok_or_else(unknown)?;
-            let occurrence = kind
-                .occurrence(event, context.bot.id, connection_id)
-                .map_err(|error| refused(error.to_string()))?;
-            context.events.emit(occurrence).await?;
-        }
+        self.plugin.record(&context.events, events, about).await.map_err(|error| match error.internal() {
+            true => error,
+            false => refused(error.to_string()).into(),
+        })
+    }
 
-        Ok(())
+    fn name(&self) -> String {
+        self.plugin.label().to_owned()
     }
 }
 
 #[async_trait]
 impl Toolset for HostedTools {
     fn plugin(&self) -> &'static str {
-        self.definition.name()
+        self.plugin.label()
     }
 
     fn specs(&self) -> &[ToolSpec] {
@@ -89,17 +103,19 @@ impl Toolset for HostedTools {
             return Err(HostedToolError::Arguments.into());
         };
 
-        let sent = PluginContext { operation_id: context.operation_id, ..self.context.clone() };
+        let (sent, _) = self.plugin.describe_call(context, self.connection.clone(), false, WORK_LIMIT)?;
         let meta = JsonObject::from_iter([(CONTEXT_META.to_owned(), serde_json::to_value(sent)?)]);
-        let plugin = || self.definition.name().to_owned();
+        context.events.db().release().await?;
 
         let result = match call_tool(&self.server, name, arguments, meta).await {
             Called::Answered(result) => *result,
-            Called::Unsent(reason) => return Err(HostError::Unavailable { plugin: plugin(), reason }.into()),
+            Called::Unsent(reason) => {
+                return Err(HostError::Unavailable { plugin: self.name(), reason }.into());
+            }
             Called::Refused(message) => {
                 return Err(PluginRefusal(PluginFailure { message, ..PluginFailure::default() }).into());
             }
-            Called::Lost => return Err(HostError::Lost { plugin: plugin() }.into()),
+            Called::Lost => return Err(HostError::Lost { plugin: self.name() }.into()),
         };
         let mut meta = result.meta.clone().map(|meta| meta.0).unwrap_or_default();
 
@@ -116,24 +132,84 @@ impl Toolset for HostedTools {
 
         output(&result)
     }
+
+    async fn resolve(
+        &self,
+        context: &ToolContext,
+        name: &str,
+        arguments: Value,
+    ) -> Result<Option<ResolvedCall>> {
+        let Some(tool) = self.plugin.definition.tool(name).filter(|tool| tool.resolves) else {
+            return Ok(None);
+        };
+        let Value::Object(arguments) = arguments else {
+            return Err(HostedToolError::Arguments.into());
+        };
+
+        if let Some(offered) = self.specs.iter().find(|spec| spec.name == name) {
+            Fields::new(&offered.input_schema)
+                .map_err(|reason| HostedToolError::Schema {
+                    plugin: self.name(),
+                    tool: name.to_owned(),
+                    reason,
+                })?
+                .check(&arguments)?;
+        }
+
+        let (described, _) =
+            self.plugin.describe_call(context, self.connection.clone(), false, QUESTION_LIMIT)?;
+        let question = ResolveRequest { context: described, tool: name.to_owned(), arguments };
+        context.events.db().release().await?;
+
+        let ResolveAnswer { resolved } =
+            self.plugin.program.require("resolve", &question, QUESTION_LIMIT).await?;
+        let Some(resolved) = resolved else {
+            return Ok(None);
+        };
+        let permission = match resolved.permission {
+            Some(permission) => read_permission(self.plugin.label(), permission)?,
+            None => tool.permission.clone(),
+        };
+
+        Ok(Some(ResolvedCall { permission, arguments: resolved.arguments }))
+    }
 }
 
-fn describe(declared: &'static ToolPermission, described: &str, input_schema: Value) -> ToolSpec {
-    let description = if declared.description.is_empty() { described } else { &declared.description };
+pub fn read_permission(plugin: &str, given: PluginPermission) -> Result<ToolPermission> {
+    let own = |name: String| {
+        let refused = HostedToolError::Permission { plugin: plugin.to_owned(), name: name.clone() };
+        let is_own = name.strip_prefix(plugin).is_some_and(|rest| rest.starts_with('.'));
+        name.parse().ok().filter(|_| is_own).ok_or(refused)
+    };
+    let group = match given.group {
+        Some(PluginPermissionGroup { name, at_most }) => {
+            Some(PermissionGroup { name: own(name)?, at_most: read_decision(at_most) })
+        }
+        None => None,
+    };
 
-    ToolSpec {
-        name: &declared.name,
-        previous_name: None,
-        description: description.to_owned(),
-        scope: ToolScope::Always,
-        level: declared.level,
-        external_write: declared.external_write,
-        read_only: declared.read_only,
-        confirm: declared.confirm,
-        opt_in: false,
-        requires_workspace: false,
-        input_schema,
-        output_schema: || Value::Bool(true),
+    Ok(ToolPermission {
+        name: own(given.name)?,
+        external_write: given.external_write && !given.read_only,
+        read_only: given.read_only,
+        group,
+        ..ToolPermission::new(plugin, given.description)
+    })
+}
+
+fn read_decision(decision: ToolDecision) -> Decision {
+    match decision {
+        ToolDecision::Allow => Decision::Allow,
+        ToolDecision::Approval => Decision::Approval,
+        ToolDecision::Deny => Decision::Deny,
+    }
+}
+
+pub fn show_decision(decision: Decision) -> ToolDecision {
+    match decision {
+        Decision::Allow => ToolDecision::Allow,
+        Decision::Approval => ToolDecision::Approval,
+        Decision::Deny => ToolDecision::Deny,
     }
 }
 
@@ -143,7 +219,7 @@ fn output(result: &CallToolResult) -> Result<ToolOutput> {
 
     match (image, &result.structured_content) {
         (Some(image), _) if text.is_empty() => {
-            let data = BASE64_STANDARD.decode(&image.data).map_err(tanuki::error::Unexpected::new)?;
+            let data = BASE64_STANDARD.decode(&image.data).map_err(Unexpected::new)?;
             Ok(ToolOutput::Image(ToolImage { data, media_type: image.mime_type.clone() }))
         }
         (_, Some(structured)) if text.is_empty() => Ok(ToolOutput::Text(structured.to_string())),

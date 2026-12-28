@@ -1,66 +1,65 @@
-use tanuki::clock::utc_now;
-use tanuki::prelude::*;
-use tanuki::schema::parse;
+use std::collections::BTreeSet;
 
+use chrono::{DateTime, Utc};
+use tanuki_plugin::protocol::{PluginEvent, PluginOccurrence};
+use uuid::Uuid;
+
+use crate::errors::Result;
 use crate::events::{
-    Change, ChangeKind, GoogleDocCreated, GoogleDriveCommentAdded, GoogleDriveCommentCreated,
-    GoogleDriveFileCreated, GoogleDriveFileModified, GoogleDriveFileUpdated, GoogleDriveFileUploaded,
-    GoogleDriveNotificationReceived,
+    COMMENT_CREATED, Change, ChangeKind, FILE_CREATED, FILE_MODIFIED, GoogleDriveNotificationReceived,
+    comment_key, document_key, keyed, read, update_key, upload_key,
 };
 use crate::google::files::File;
 use crate::models::Watcher;
-use crate::queries;
-use crate::schema::GoogleDriveSettings;
+use crate::schema::Connection;
 use crate::watches::target::Target;
-use crate::watches::{WatchService, find_file};
+use crate::watches::{WatchService, connections, find_file};
 
-impl WatchService {
-    pub async fn dispatch(&self, notification: &On<GoogleDriveNotificationReceived>) -> Result {
+impl WatchService<'_> {
+    pub async fn dispatch(&self, event: &PluginOccurrence) -> Result<Option<PluginEvent>> {
+        let notification: GoogleDriveNotificationReceived = read(event)?;
         let connection_id = notification.connection_id;
-        let (Some(connection), Some(kind)) = (
-            queries::find_connection(&self.db, connection_id).await?,
+        let (Some(held), Some(kind)) = (
+            connections::find_connection(self.core, connection_id).await?,
             ChangeKind::of_workspace(&notification.change),
         ) else {
-            return Ok(());
+            return Ok(None);
         };
-        let settings: GoogleDriveSettings = parse(connection.settings.0.clone().into())?;
-        let is_current = connection.updated_at <= notification.occurred_at()
-            && settings.notifications.is_none() == notification.polled_subscriptions.is_some();
+        let connection = Connection::read(held)?;
+        let is_current = connection.updated_at()? <= event.occurred_at
+            && connection.settings.notifications.is_none() == notification.polled_subscriptions.is_some();
 
         if !is_current {
-            return Ok(());
+            return Ok(None);
         }
 
-        let watchers = queries::list_watchers(&self.db, connection_id, &[kind.event], utc_now()).await?;
+        let watchers = connections::list_watchers(self.core, connection_id, &[kind.event]).await?;
 
         if watchers.is_empty() {
-            return Ok(());
+            return Ok(None);
         }
 
-        let file = find_file(&self.open(&connection)?, &notification.file_id).await?;
+        let file = find_file(&self.clients.open(connection), &notification.file_id).await?;
         let Some(file) = file.filter(|file| !file.trashed) else {
-            return Ok(());
+            return Ok(None);
         };
-        let author = self.find_author(notification, kind, &file).await?;
-        let mut told = Vec::new();
-
-        for watcher in watchers {
-            if Some(watcher.bot_id) != author && is_told(&watcher, notification, &file)? {
-                told.push(watcher.subscription_id);
-            }
-        }
+        let author = self.find_author(&notification, kind, &file).await?;
+        let told = watchers.iter().filter(|watcher| {
+            Some(watcher.bot_id) != author && is_told(watcher, &notification, event.occurred_at, &file)
+        });
+        let told: BTreeSet<Uuid> = told.map(|watcher| watcher.subscription_id).collect();
 
         if told.is_empty() {
-            return Ok(());
+            return Ok(None);
         }
 
-        let mut change = (kind.report)(Change::new(notification, file));
-        change.envelope.key = Some(format!("{}:{}", kind.event, notification.id()));
-        change.envelope.occurred_at = notification.occurred_at();
-        change.envelope.subscriptions = Some(told.into_iter().collect());
-
-        self.events.emit(change).await?;
-        Ok(())
+        let change = Change::new(notification, file);
+        Ok(Some(PluginEvent {
+            occurred_at: Some(event.occurred_at),
+            conversation: Some(change.conversation()),
+            subscription_ids: Some(told),
+            ..keyed(kind.event, format!("{}:{}", kind.event, event.id), &change)?
+        }))
     }
 
     async fn find_author(
@@ -71,26 +70,21 @@ impl WatchService {
     ) -> Result<Option<Uuid>> {
         let connection_id = notification.connection_id;
         let keys = match kind.event {
-            GoogleDriveFileCreated::NAME => vec![
-                GoogleDriveFileUploaded::key(connection_id, &file.id),
-                GoogleDocCreated::key(connection_id, &file.id),
-            ],
-            GoogleDriveFileModified::NAME => {
+            FILE_CREATED => vec![upload_key(connection_id, &file.id), document_key(connection_id, &file.id)],
+            FILE_MODIFIED => {
                 let version = file.version.iter();
-                version.map(|version| GoogleDriveFileUpdated::key(connection_id, &file.id, version)).collect()
+                version.map(|version| update_key(connection_id, &file.id, version)).collect()
             }
-            GoogleDriveCommentCreated::NAME => {
+            COMMENT_CREATED => {
                 let comment = notification.comment_id.iter();
-                comment
-                    .map(|comment| GoogleDriveCommentAdded::key(connection_id, &file.id, comment))
-                    .collect()
+                comment.map(|comment| comment_key(connection_id, &file.id, comment)).collect()
             }
             _ => Vec::new(),
         };
 
         for key in keys {
-            if let Some(written) = self.events.log().find(&self.db, &key).await? {
-                return Ok(written.acting_bot());
+            if let Some(written) = self.core.find_event(&key).await? {
+                return Ok(author(&written));
             }
         }
 
@@ -98,15 +92,20 @@ impl WatchService {
     }
 }
 
+pub fn author(written: &PluginOccurrence) -> Option<Uuid> {
+    written.data.get("bot_id")?.as_str()?.parse().ok()
+}
+
 fn is_told(
     watcher: &Watcher,
-    notification: &On<GoogleDriveNotificationReceived>,
+    notification: &GoogleDriveNotificationReceived,
+    occurred_at: DateTime<Utc>,
     file: &File,
-) -> Result<bool> {
+) -> bool {
     let polled = notification.polled_subscriptions.as_ref();
     let subscribed = polled.is_none_or(|subscriptions| subscriptions.contains(&watcher.subscription_id));
-    let was_watching = watcher.created_at.max(watcher.assigned_at) <= notification.occurred_at();
+    let was_watching = watcher.created_at.max(watcher.assigned_at) <= occurred_at;
     let covered = Target::of(&watcher.filter).is_some_and(|target| target.covers(file));
 
-    Ok(subscribed && was_watching && covered && watcher.sees(file)?)
+    subscribed && was_watching && covered && watcher.sees(file)
 }

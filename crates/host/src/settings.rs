@@ -5,7 +5,7 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
 use tanuki_protocol::PLUGIN_HOST_PORT;
 
-pub const TOKEN: &str = "TANUKI_PLUGIN_HOST_TOKEN";
+const TOKEN: &str = "TANUKI_PLUGIN_HOST_TOKEN";
 
 const PLUGINS: &str = "plugins";
 const SHORTEST_TOKEN: usize = 32;

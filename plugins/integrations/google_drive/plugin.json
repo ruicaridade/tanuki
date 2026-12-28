@@ -1,0 +1,2392 @@
+{
+  "name": "google_drive",
+  "description": "Google Drive through a service account: search and read Docs, Sheets, Slides, Office files and PDFs with their comments and suggestions, move files to and from the bot's workspace, and optionally upload, replace, create Docs and comment",
+  "run": [
+    "tanuki-google-drive"
+  ],
+  "database": true,
+  "connection": {
+    "checkable": true,
+    "credential": {
+      "additionalProperties": false,
+      "properties": {
+        "client_email": {
+          "description": "The service account's email, client_email in its JSON key",
+          "maxLength": 320,
+          "minLength": 3,
+          "pattern": "^[^@\\s]{1,64}@[^@\\s]{1,255}$",
+          "title": "Service account email",
+          "type": "string"
+        },
+        "private_key": {
+          "description": "private_key in the JSON key, the PEM block with its line breaks",
+          "format": "password",
+          "type": "string",
+          "writeOnly": true,
+          "pattern": "-----BEGIN (RSA )?PRIVATE KEY-----[\\s\\S]+-----END (RSA )?PRIVATE KEY-----"
+        },
+        "private_key_id": {
+          "description": "private_key_id in the JSON key",
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9]{1,100}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "client_email",
+        "private_key_id",
+        "private_key"
+      ],
+      "title": "GoogleDriveCredential",
+      "type": "object"
+    },
+    "settings": {
+      "$defs": {
+        "GoogleDriveNotifications": {
+          "additionalProperties": false,
+          "properties": {
+            "audience": {
+              "maxLength": 500,
+              "minLength": 1,
+              "type": "string"
+            },
+            "service_account": {
+              "maxLength": 320,
+              "minLength": 3,
+              "pattern": "^[^@\\s]{1,64}@[^@\\s]{1,255}$",
+              "type": "string"
+            },
+            "subscription": {
+              "maxLength": 500,
+              "minLength": 1,
+              "pattern": "^projects/[a-z0-9-]+/subscriptions/[A-Za-z][A-Za-z0-9_.~%+-]+$",
+              "type": "string"
+            },
+            "topic": {
+              "maxLength": 500,
+              "minLength": 1,
+              "pattern": "^projects/[a-z0-9-]+/topics/[A-Za-z][A-Za-z0-9_.~%+-]+$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "topic",
+            "subscription",
+            "audience",
+            "service_account"
+          ],
+          "type": "object"
+        }
+      },
+      "additionalProperties": false,
+      "properties": {
+        "notifications": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/GoogleDriveNotifications"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional replacement for polling. Use a dedicated Pub/Sub topic and push subscription, with the push token audience and service account email",
+          "title": "Use Google Workspace push instead of polling"
+        },
+        "read_only": {
+          "default": true,
+          "description": "Offer only read tools, so bots can't create documents or comment",
+          "type": "boolean"
+        },
+        "subject": {
+          "description": "A Google Workspace user for the service account to act as through domain-wide delegation, which an admin grants its client id with the drive.readonly scope, or the drive scope for connections that aren't read-only; null to act as the service account itself, which sees only what's shared with its email",
+          "maxLength": 320,
+          "minLength": 3,
+          "pattern": "^[^@\\s]{1,64}@[^@\\s]{1,255}$",
+          "title": "Delegated user email",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "GoogleDriveSettings",
+      "type": "object"
+    },
+    "bot_settings": {
+      "additionalProperties": false,
+      "properties": {
+        "all_drives": {
+          "default": false,
+          "description": "Let the bot use everything the connection can see, including My Drive and files shared with it, instead of only the listed shared drives",
+          "title": "Allow all drives",
+          "type": "boolean"
+        },
+        "drives": {
+          "default": [],
+          "description": "Shared drive ids the bot may use; with none and all_drives off, it can use nothing",
+          "items": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_-]{1,200}$",
+            "type": "string"
+          },
+          "title": "Shared drive IDs",
+          "type": "array"
+        }
+      },
+      "title": "GoogleDriveBotSettings",
+      "type": "object"
+    }
+  },
+  "tools": [
+    {
+      "name": "edit_word_copy",
+      "description": "Edit a workspace DOCX into a new local copy. Specify exact plain text, replacement and expected count (default one). Matches across styled runs, including tables and headers. Skips fields and pending revisions. Use tracked=false to fill a template. Upload the result separately.",
+      "result_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "replacements": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tracked": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "path",
+          "replacements",
+          "tracked"
+        ],
+        "title": "WordEditDetail",
+        "type": "object"
+      },
+      "requires_workspace": true
+    },
+    {
+      "name": "list_google_shared_drives",
+      "description": "List the Google shared drives you can use.",
+      "read_only": true,
+      "result_schema": {
+        "$defs": {
+          "GoogleSharedDriveListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/GoogleSharedDriveListItem"
+        },
+        "title": "Array_of_GoogleSharedDriveListItem",
+        "type": "array"
+      }
+    },
+    {
+      "name": "search_google_drive",
+      "description": "Search Google Drive by words in file names and contents, name, kind, folder or shared drive. Without words, returns the most recently modified files first; with a folder alone, lists it.",
+      "read_only": true,
+      "result_schema": {
+        "$defs": {
+          "GoogleDriveFileListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "drive": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "folder": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "modified_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "mime_type",
+              "modified_at",
+              "url",
+              "drive",
+              "folder"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "files": {
+            "items": {
+              "$ref": "#/$defs/GoogleDriveFileListItem"
+            },
+            "type": "array"
+          },
+          "incomplete": {
+            "description": "Google Drive has more matches or didn't search everywhere; narrow the search",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "files",
+          "incomplete"
+        ],
+        "title": "GoogleDriveSearchDetail",
+        "type": "object"
+      }
+    },
+    {
+      "name": "read_google_drive_file",
+      "description": "Read a Google Drive file as text with every comment, reply, note and suggestion: Google Docs, Sheets (every sheet, with row numbers and column letters) and Slides (with speaker notes), Word, Excel and PowerPoint files, PDFs and text files, with headers, footers and footnotes. In the text, <ins> and <del> mark suggested or tracked insertions and deletions, including table rows and cells, <format> suggested or tracked formatting changes (its change attribute says what changes) and ¶ an inserted or deleted paragraph break, with their author and date when the file records them; <textbox> holds a text box's contents; Excel's tracked changes come last. <comment id=\"...\"> marks the text a comment is anchored to, and a Google Doc suggestion's discussion comes as a comment of kind suggestion. Comments come with the first part, and when there are more, read_google_drive_comments gives the rest from next_comment_cursor. Long files come in parts, so pass next_offset to go on. Notices say what Google withheld.",
+      "read_only": true,
+      "result_schema": {
+        "$defs": {
+          "GoogleDriveComment": {
+            "additionalProperties": false,
+            "properties": {
+              "author": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/$defs/GoogleDriveCommentKind"
+              },
+              "location": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "quoted": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "replies": {
+                "items": {
+                  "$ref": "#/$defs/GoogleDriveReply"
+                },
+                "type": "array"
+              },
+              "resolved": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "author",
+              "text",
+              "created_at",
+              "quoted",
+              "location",
+              "resolved",
+              "status",
+              "replies"
+            ],
+            "type": "object"
+          },
+          "GoogleDriveCommentKind": {
+            "enum": [
+              "drive_comment",
+              "comment",
+              "note",
+              "annotation",
+              "suggestion"
+            ],
+            "type": "string"
+          },
+          "GoogleDriveFileListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "drive": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "folder": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "modified_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "mime_type",
+              "modified_at",
+              "url",
+              "drive",
+              "folder"
+            ],
+            "type": "object"
+          },
+          "GoogleDriveReply": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "author": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "author",
+              "text",
+              "created_at",
+              "action"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "comments": {
+            "items": {
+              "$ref": "#/$defs/GoogleDriveComment"
+            },
+            "type": "array"
+          },
+          "content": {
+            "type": "string"
+          },
+          "file": {
+            "$ref": "#/$defs/GoogleDriveFileListItem"
+          },
+          "format": {
+            "type": "string"
+          },
+          "length": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "next_comment_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "next_offset": {
+            "format": "uint",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "offset": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file",
+          "format",
+          "content",
+          "offset",
+          "next_offset",
+          "length",
+          "comments",
+          "next_comment_cursor",
+          "notices"
+        ],
+        "title": "GoogleDriveFileDetail",
+        "type": "object"
+      }
+    },
+    {
+      "name": "read_google_drive_comments",
+      "description": "Read a Google Drive file's comments, notes and annotations without its text, or more of them from next_comment_cursor or next_cursor. Notices say what couldn't be read.",
+      "read_only": true,
+      "result_schema": {
+        "$defs": {
+          "GoogleDriveComment": {
+            "additionalProperties": false,
+            "properties": {
+              "author": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/$defs/GoogleDriveCommentKind"
+              },
+              "location": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "quoted": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "replies": {
+                "items": {
+                  "$ref": "#/$defs/GoogleDriveReply"
+                },
+                "type": "array"
+              },
+              "resolved": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "author",
+              "text",
+              "created_at",
+              "quoted",
+              "location",
+              "resolved",
+              "status",
+              "replies"
+            ],
+            "type": "object"
+          },
+          "GoogleDriveCommentKind": {
+            "enum": [
+              "drive_comment",
+              "comment",
+              "note",
+              "annotation",
+              "suggestion"
+            ],
+            "type": "string"
+          },
+          "GoogleDriveFileListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "drive": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "folder": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "modified_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "mime_type",
+              "modified_at",
+              "url",
+              "drive",
+              "folder"
+            ],
+            "type": "object"
+          },
+          "GoogleDriveReply": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "author": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "author",
+              "text",
+              "created_at",
+              "action"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "comments": {
+            "items": {
+              "$ref": "#/$defs/GoogleDriveComment"
+            },
+            "type": "array"
+          },
+          "file": {
+            "$ref": "#/$defs/GoogleDriveFileListItem"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notices": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "file",
+          "comments",
+          "next_cursor",
+          "notices"
+        ],
+        "title": "GoogleDriveCommentPage",
+        "type": "object"
+      }
+    },
+    {
+      "name": "download_google_drive_file",
+      "description": "Save a Google Drive file into your workspace, to work on it with your shell or send it to someone. Google Docs, Sheets and Slides are saved as Word, Excel and PowerPoint files, or as PDF.",
+      "read_only": true,
+      "result_schema": {
+        "$defs": {
+          "GoogleDriveFileListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "drive": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "folder": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "mime_type": {
+                "type": "string"
+              },
+              "modified_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "mime_type",
+              "modified_at",
+              "url",
+              "drive",
+              "folder"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "file": {
+            "$ref": "#/$defs/GoogleDriveFileListItem"
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "size": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "file",
+          "path",
+          "mime_type",
+          "size"
+        ],
+        "title": "GoogleDriveFileDownloadDetail",
+        "type": "object"
+      },
+      "requires_workspace": true
+    },
+    {
+      "name": "upload_google_drive_file",
+      "description": "Upload a file from your workspace to a Google Drive folder, optionally converting it to a Google Doc, Sheet or Slides. Upload only when someone asks.",
+      "requires_workspace": true,
+      "resolves": true
+    },
+    {
+      "name": "update_google_drive_file",
+      "description": "Replace a Google Drive file's contents with a file from your workspace, keeping its link, sharing and comments, and adding a version to its history. Replace only when someone asks.",
+      "requires_workspace": true,
+      "resolves": true
+    },
+    {
+      "name": "create_google_doc",
+      "description": "Create a Google Doc from Markdown in a folder. Create documents only when someone asks.",
+      "resolves": true
+    },
+    {
+      "name": "add_google_drive_comment",
+      "description": "Post a comment on the whole Google Drive file. It is visible to others with access and cannot be anchored to a passage. Quote the relevant text or cite its location. Only post when the user or saved workflow explicitly asks for comments on the file.",
+      "resolves": true
+    },
+    {
+      "name": "list_google_drive_watches",
+      "description": "Check which Drive subscriptions are active and when push subscriptions expire. Polling starts after the first successful scan. STALE means recent scans have not succeeded.",
+      "read_only": true
+    }
+  ],
+  "events": [
+    {
+      "type": "google_drive.approval.cancelled",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveApprovalCancelled",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.approval.completed",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveApprovalCompleted",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.approval.created",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveApprovalCreated",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.approval.responded",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveApprovalResponded",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.comment.added",
+      "schema": {
+        "$defs": {
+          "GoogleDriveFileReference": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "added_by": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "comment_id": {
+            "type": "string"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "file": {
+            "$ref": "#/$defs/GoogleDriveFileReference"
+          }
+        },
+        "required": [
+          "bot_id",
+          "connection_id",
+          "file",
+          "comment_id"
+        ],
+        "title": "GoogleDriveCommentAdded",
+        "type": "object"
+      },
+      "trigger_fields": [
+        "file.id"
+      ],
+      "store_unmatched": true
+    },
+    {
+      "type": "google_drive.comment.created",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveCommentCreated",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.comment.edited",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveCommentEdited",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.comment.reopened",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveCommentReopened",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.comment.resolved",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveCommentResolved",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.document.created",
+      "schema": {
+        "$defs": {
+          "GoogleDriveFileReference": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "created_by": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "document": {
+            "$ref": "#/$defs/GoogleDriveFileReference"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "source_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bot_id",
+          "connection_id",
+          "document",
+          "folder"
+        ],
+        "title": "GoogleDocCreated",
+        "type": "object"
+      },
+      "trigger_fields": [
+        "document.id",
+        "folder"
+      ],
+      "store_unmatched": true
+    },
+    {
+      "type": "google_drive.document.requested",
+      "schema": {
+        "$defs": {
+          "BotConnectionVersion": {
+            "additionalProperties": false,
+            "properties": {
+              "bot_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "connection_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "connection_updated_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "bot_id",
+              "connection_id",
+              "id",
+              "updated_at",
+              "connection_updated_at"
+            ],
+            "type": "object"
+          },
+          "GoogleDocCreate": {
+            "additionalProperties": false,
+            "properties": {
+              "folder": {
+                "description": "The folder to create the document in",
+                "maxLength": 200,
+                "minLength": 1,
+                "pattern": "^[A-Za-z0-9_-]{1,200}$",
+                "type": "string"
+              },
+              "markdown": {
+                "description": "The document's content as Markdown, which Google converts to a Google Doc",
+                "maxLength": 500000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "name": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "folder",
+              "markdown"
+            ],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "binding": {
+            "$ref": "#/$defs/BotConnectionVersion"
+          },
+          "draft": {
+            "$ref": "#/$defs/GoogleDocCreate"
+          },
+          "source_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "binding",
+          "draft"
+        ],
+        "title": "GoogleDocRequested",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true
+    },
+    {
+      "type": "google_drive.file.created",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveFileCreated",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.file.modified",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveFileModified",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.file.moved",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveFileMoved",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.file.renamed",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveFileRenamed",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.file.updated",
+      "schema": {
+        "$defs": {
+          "GoogleDriveFileReference": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "file": {
+            "$ref": "#/$defs/GoogleDriveFileReference"
+          },
+          "updated_by": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bot_id",
+          "connection_id",
+          "file"
+        ],
+        "title": "GoogleDriveFileUpdated",
+        "type": "object"
+      },
+      "trigger_fields": [
+        "file.id"
+      ],
+      "store_unmatched": true
+    },
+    {
+      "type": "google_drive.file.uploaded",
+      "schema": {
+        "$defs": {
+          "GoogleDriveFileReference": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "file": {
+            "$ref": "#/$defs/GoogleDriveFileReference"
+          },
+          "folder": {
+            "type": "string"
+          },
+          "source_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uploaded_by": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bot_id",
+          "connection_id",
+          "file",
+          "folder"
+        ],
+        "title": "GoogleDriveFileUploaded",
+        "type": "object"
+      },
+      "trigger_fields": [
+        "file.id",
+        "folder"
+      ],
+      "store_unmatched": true
+    },
+    {
+      "type": "google_drive.notification.received",
+      "schema": {
+        "properties": {
+          "change": {
+            "type": "string"
+          },
+          "comment_id": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "polled_subscriptions": {
+            "default": null,
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ],
+            "uniqueItems": true
+          },
+          "resource_id": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "change",
+          "file_id"
+        ],
+        "title": "GoogleDriveNotificationReceived",
+        "type": "object"
+      },
+      "trigger_fields": [
+        "change",
+        "file_id"
+      ],
+      "store_unmatched": true
+    },
+    {
+      "type": "google_drive.permission.created",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDrivePermissionCreated",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.permission.deleted",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDrivePermissionDeleted",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.permission.edited",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDrivePermissionEdited",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.poll.failed",
+      "schema": {
+        "properties": {
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "status_code": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "target_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection_id",
+          "target_id"
+        ],
+        "title": "GoogleDrivePollFailed",
+        "type": "object"
+      },
+      "store_unmatched": true
+    },
+    {
+      "type": "google_drive.reply.created",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveReplyCreated",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.reply.edited",
+      "schema": {
+        "properties": {
+          "comment_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "drive_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "folder_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mime_type": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "connection_id",
+          "file_id",
+          "mime_type",
+          "name"
+        ],
+        "title": "GoogleDriveReplyEdited",
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": true,
+      "conversational": true
+    },
+    {
+      "type": "google_drive.sync.completed",
+      "schema": {
+        "properties": {
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "targets": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "connection_id",
+          "targets"
+        ],
+        "title": "GoogleDriveSyncCompleted",
+        "type": "object"
+      },
+      "trigger_fields": [
+        "targets"
+      ],
+      "store_unmatched": true
+    },
+    {
+      "type": "google_drive.sync.requested",
+      "schema": {
+        "properties": {
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "connection_id"
+        ],
+        "title": "GoogleDriveSyncRequested",
+        "type": "object"
+      },
+      "store_unmatched": true
+    }
+  ],
+  "hooks": [
+    {
+      "name": "create_document",
+      "event": "google_drive.document.requested",
+      "external_write": true
+    },
+    {
+      "name": "restore_watches",
+      "event": "tanuki.started"
+    },
+    {
+      "name": "renew_watches",
+      "event": "schedule.fired",
+      "when": {
+        "name": "google_drive.watches"
+      }
+    },
+    {
+      "name": "poll_files",
+      "event": "schedule.fired",
+      "when": {
+        "name": "google_drive.poll"
+      }
+    },
+    {
+      "name": "refresh_connection",
+      "event": "connection.updated",
+      "when": {
+        "plugin": "google_drive"
+      }
+    },
+    {
+      "name": "assign_watches",
+      "event": "bot.connection.assigned",
+      "when": {
+        "plugin": "google_drive"
+      }
+    },
+    {
+      "name": "unassign_watches",
+      "event": "bot.connection.unassigned",
+      "when": {
+        "plugin": "google_drive"
+      }
+    },
+    {
+      "name": "add_watch",
+      "event": "bot.subscription.created",
+      "when": {
+        "event_type": [
+          "google_drive.approval.cancelled",
+          "google_drive.approval.completed",
+          "google_drive.approval.created",
+          "google_drive.approval.responded",
+          "google_drive.comment.created",
+          "google_drive.comment.edited",
+          "google_drive.comment.reopened",
+          "google_drive.comment.resolved",
+          "google_drive.file.created",
+          "google_drive.file.modified",
+          "google_drive.file.moved",
+          "google_drive.file.renamed",
+          "google_drive.permission.created",
+          "google_drive.permission.deleted",
+          "google_drive.permission.edited",
+          "google_drive.reply.created",
+          "google_drive.reply.edited"
+        ]
+      }
+    },
+    {
+      "name": "remove_watch",
+      "event": "bot.subscription.deleted",
+      "when": {
+        "event_type": [
+          "google_drive.approval.cancelled",
+          "google_drive.approval.completed",
+          "google_drive.approval.created",
+          "google_drive.approval.responded",
+          "google_drive.comment.created",
+          "google_drive.comment.edited",
+          "google_drive.comment.reopened",
+          "google_drive.comment.resolved",
+          "google_drive.file.created",
+          "google_drive.file.modified",
+          "google_drive.file.moved",
+          "google_drive.file.renamed",
+          "google_drive.permission.created",
+          "google_drive.permission.deleted",
+          "google_drive.permission.edited",
+          "google_drive.reply.created",
+          "google_drive.reply.edited"
+        ]
+      }
+    },
+    {
+      "name": "sync_watches",
+      "event": "google_drive.sync.requested",
+      "partition": "drive:{connection_id}"
+    },
+    {
+      "name": "dispatch_change",
+      "event": "google_drive.notification.received",
+      "partition": "drive:{connection_id}:{file_id}"
+    }
+  ],
+  "schedules": [
+    {
+      "name": "google_drive.watches",
+      "cron": "0 0 * * * *"
+    },
+    {
+      "name": "google_drive.poll",
+      "cron": "0 * * * * *"
+    }
+  ],
+  "webhook": true,
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/bots/{name}/folders",
+      "access": [
+        "admin",
+        "editable_bot"
+      ],
+      "dashboard": true
+    }
+  ],
+  "subscription_check": true,
+  "related_events": true,
+  "action": {
+    "label": "Create Google Doc",
+    "title_label": "Document title",
+    "target_hint": "Paste a Google Drive folder link or ID. Each run creates a new document.",
+    "tool": "create_google_doc",
+    "receipt": "google_drive.document.created"
+  },
+  "external_delivery": true
+}

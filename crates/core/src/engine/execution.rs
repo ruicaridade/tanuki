@@ -262,6 +262,7 @@ impl Execution {
         let scope = scope.supply(Arc::new(HookContext {
             event: event.clone(),
             events: events.clone(),
+            attempt: attempt.number,
             final_attempt: attempt.last,
             operation_id,
             journal,

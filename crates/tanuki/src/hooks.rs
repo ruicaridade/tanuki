@@ -9,7 +9,7 @@ use uuid::Uuid;
 use crate::checkpoints::Journal;
 use crate::db::Db;
 use crate::error::{Failure, Result};
-use crate::event::{EventSink, Occurrence, On};
+use crate::event::{EventSink, Kind, Occurrence, On};
 use crate::scope::{FromScope, Key, Scope, ScopeError};
 
 pub use tanuki_macros::hooks;
@@ -69,6 +69,7 @@ impl Schedule {
 pub struct HookContext {
     pub event: Occurrence,
     pub events: EventSink,
+    pub attempt: u32,
     pub final_attempt: bool,
     pub operation_id: Option<Uuid>,
     pub journal: Option<Arc<Journal>>,
@@ -131,10 +132,25 @@ pub trait HookSource: Send + Sync {
     fn resolve(&self, name: &str) -> Option<Hook>;
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub enum HookedEvent {
+    Type(TypeId),
+    Named(String),
+}
+
+impl HookedEvent {
+    fn is(&self, kind: &Kind) -> bool {
+        match self {
+            Self::Type(wanted) => kind.facets.iter().any(|facet| (facet.id)() == *wanted),
+            Self::Named(name) => kind.name == name,
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct Hook {
     pub name: String,
-    pub event: Option<TypeId>,
+    pub event: Option<HookedEvent>,
     pub needs: Vec<Key>,
     pub queue: Option<&'static str>,
     pub external_write: bool,
@@ -166,8 +182,37 @@ impl Hook {
     }
 
     pub fn on<T: ?Sized + Send + Sync + 'static>(owner: &str, name: &str) -> HookBuilder<T> {
-        let hook = Self { event: Some(TypeId::of::<T>()), ..Self::named(format!("{owner}.{name}")) };
+        let hook = Self {
+            event: Some(HookedEvent::Type(TypeId::of::<T>())),
+            ..Self::named(format!("{owner}.{name}"))
+        };
         HookBuilder { hook, event: PhantomData }
+    }
+
+    pub fn on_event<F>(
+        owner: &str,
+        name: &str,
+        event_type: impl Into<String>,
+        run: impl Fn(Occurrence, Scope) -> F + Send + Sync + 'static,
+    ) -> Self
+    where
+        F: Future<Output = Result> + Send + 'static,
+    {
+        Self {
+            event: Some(HookedEvent::Named(event_type.into())),
+            run: Arc::new(move |event, scope| Box::pin(run(event, scope))),
+            ..Self::named(format!("{owner}.{name}"))
+        }
+    }
+
+    pub fn only_when(mut self, test: impl Fn(&Occurrence) -> bool + Send + Sync + 'static) -> Self {
+        self.tests.push(Arc::new(test));
+        self
+    }
+
+    pub fn partitioned_by(mut self, key: impl Fn(&Occurrence) -> String + Send + Sync + 'static) -> Self {
+        self.partition = Some(Arc::new(move |event| Some(key(event))));
+        self
     }
 
     pub fn for_subscription<F>(
@@ -186,7 +231,7 @@ impl Hook {
     }
 
     pub fn matches(&self, event: &Occurrence) -> bool {
-        self.event.is_some_and(|wanted| event.kind().facets.iter().any(|facet| (facet.id)() == wanted))
+        self.event.as_ref().is_some_and(|wanted| wanted.is(event.kind()))
             && self.tests.iter().all(|test| test(event))
     }
 

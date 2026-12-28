@@ -1,0 +1,419 @@
+{
+  "name": "composio",
+  "description": "The apps a person connected in Composio, such as Gmail or Notion, each under its own rules",
+  "run": [
+    "tanuki-composio"
+  ],
+  "connection": {
+    "checkable": true,
+    "credential": {
+      "additionalProperties": false,
+      "properties": {
+        "api_key": {
+          "description": "A Composio Connect consumer key, which starts with ck_. It reaches every app that its account connected.",
+          "format": "password",
+          "type": "string",
+          "writeOnly": true,
+          "pattern": "^ck_[!-~]*$"
+        }
+      },
+      "required": [
+        "api_key"
+      ],
+      "type": "object"
+    },
+    "settings": {
+      "additionalProperties": false,
+      "type": "object"
+    },
+    "bot_settings": {
+      "additionalProperties": false,
+      "type": "object"
+    }
+  },
+  "tools": [
+    {
+      "name": "composio_list_apps",
+      "description": "List the apps you may use through Composio, with your rules and the signed-in accounts of each.",
+      "read_only": true,
+      "result_schema": {
+        "$defs": {
+          "AccountListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name"
+            ],
+            "type": "object"
+          },
+          "AppListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "accounts": {
+                "description": "Accounts that are signed in",
+                "items": {
+                  "$ref": "#/$defs/AccountListItem"
+                },
+                "type": "array"
+              },
+              "problem": {
+                "description": "Why the accounts couldn't be read",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rules": {
+                "$ref": "#/$defs/AppRules"
+              }
+            },
+            "required": [
+              "rules",
+              "accounts",
+              "problem"
+            ],
+            "type": "object"
+          },
+          "AppRules": {
+            "additionalProperties": false,
+            "properties": {
+              "app": {
+                "maxLength": 60,
+                "minLength": 1,
+                "pattern": "^[a-z0-9][a-z0-9_-]*$",
+                "type": "string"
+              },
+              "reads": {
+                "$ref": "#/$defs/Decision",
+                "description": "What happens when the bot runs a tool that Composio marks as only reading"
+              },
+              "tools": {
+                "additionalProperties": false,
+                "description": "Tools with a rule of their own",
+                "patternProperties": {
+                  "^[A-Z0-9][A-Z0-9_-]*$": {
+                    "$ref": "#/$defs/Decision"
+                  }
+                },
+                "type": "object"
+              },
+              "writes": {
+                "$ref": "#/$defs/Decision",
+                "description": "What happens when the bot runs any other tool of the app"
+              }
+            },
+            "required": [
+              "app",
+              "reads",
+              "writes",
+              "tools"
+            ],
+            "type": "object"
+          },
+          "Decision": {
+            "enum": [
+              "allow",
+              "approval",
+              "deny"
+            ],
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/$defs/AppListItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "apps"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "composio_search_tools",
+      "description": "Find tools of connected apps by what they do. Each match says whether you may run it. Read a match with composio_read_tool before you run it.",
+      "read_only": true,
+      "result_schema": {
+        "$defs": {
+          "Decision": {
+            "enum": [
+              "allow",
+              "approval",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "ToolKind": {
+            "oneOf": [
+              {
+                "const": "read",
+                "description": "Composio marks it as only reading",
+                "type": "string"
+              },
+              {
+                "const": "write",
+                "description": "Composio marks it as making changes",
+                "type": "string"
+              },
+              {
+                "const": "unmarked",
+                "description": "Composio doesn't say, so it is treated as making changes",
+                "type": "string"
+              }
+            ]
+          },
+          "ToolListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "app": {
+                "maxLength": 60,
+                "minLength": 1,
+                "pattern": "^[a-z0-9][a-z0-9_-]*$",
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "kind": {
+                "$ref": "#/$defs/ToolKind"
+              },
+              "rule": {
+                "$ref": "#/$defs/Decision",
+                "description": "Whether you may run it, need an owner's approval each time, or can't"
+              },
+              "tool": {
+                "maxLength": 120,
+                "minLength": 1,
+                "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "tool",
+              "app",
+              "description",
+              "kind",
+              "rule"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "tools": {
+            "items": {
+              "$ref": "#/$defs/ToolListItem"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tools"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "composio_read_tool",
+      "description": "Read what a tool of a connected app does and which arguments it takes.",
+      "read_only": true,
+      "result_schema": {
+        "$defs": {
+          "Decision": {
+            "enum": [
+              "allow",
+              "approval",
+              "deny"
+            ],
+            "type": "string"
+          },
+          "ToolKind": {
+            "oneOf": [
+              {
+                "const": "read",
+                "description": "Composio marks it as only reading",
+                "type": "string"
+              },
+              {
+                "const": "write",
+                "description": "Composio marks it as making changes",
+                "type": "string"
+              },
+              {
+                "const": "unmarked",
+                "description": "Composio doesn't say, so it is treated as making changes",
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "app": {
+            "maxLength": 60,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9_-]*$",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "input_schema": {
+            "additionalProperties": true,
+            "description": "JSON schema of the arguments that composio_run_tool takes for it",
+            "type": "object"
+          },
+          "kind": {
+            "$ref": "#/$defs/ToolKind"
+          },
+          "rule": {
+            "$ref": "#/$defs/Decision",
+            "description": "Whether you may run it, need an owner's approval each time, or can't"
+          },
+          "tool": {
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tool",
+          "app",
+          "description",
+          "kind",
+          "rule",
+          "input_schema"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "composio_run_tool",
+      "description": "Run one tool of a connected app. The bot's owner decides which apps and tools you may run and which wait for approval.",
+      "resolves": true,
+      "result_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "result": {
+            "description": "What the app answered, or the start of it as text when truncated"
+          },
+          "tool": {
+            "maxLength": 120,
+            "minLength": 1,
+            "pattern": "^[A-Z0-9][A-Z0-9_-]*$",
+            "type": "string"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "tool",
+          "account",
+          "result",
+          "truncated"
+        ],
+        "type": "object"
+      }
+    }
+  ],
+  "open_permissions": [
+    {
+      "pattern": "composio\\.(?P<app>[a-z0-9][a-z0-9_-]{0,59})\\.read",
+      "except": "composio\\.(?:c[_-]*o[_-]*m[_-]*p[_-]*o[_-]*s[_-]*i[_-]*o[_-]*|c[_-]*o[_-]*d[_-]*e[_-]*i[_-]*n[_-]*t[_-]*e[_-]*r[_-]*p[_-]*r[_-]*e[_-]*t[_-]*e[_-]*r[_-]*|s[_-]*h[_-]*e[_-]*l[_-]*l[_-]*t[_-]*o[_-]*o[_-]*l[_-]*|f[_-]*i[_-]*l[_-]*e[_-]*t[_-]*o[_-]*o[_-]*l[_-]*|w[_-]*o[_-]*r[_-]*k[_-]*s[_-]*p[_-]*a[_-]*c[_-]*e[_-]*t[_-]*o[_-]*o[_-]*l[_-]*)\\..*",
+      "description": "Use tools that only read in {app}",
+      "external_write": false,
+      "read_only": true
+    },
+    {
+      "pattern": "composio\\.(?P<app>[a-z0-9][a-z0-9_-]{0,59})\\.write",
+      "except": "composio\\.(?:c[_-]*o[_-]*m[_-]*p[_-]*o[_-]*s[_-]*i[_-]*o[_-]*|c[_-]*o[_-]*d[_-]*e[_-]*i[_-]*n[_-]*t[_-]*e[_-]*r[_-]*p[_-]*r[_-]*e[_-]*t[_-]*e[_-]*r[_-]*|s[_-]*h[_-]*e[_-]*l[_-]*l[_-]*t[_-]*o[_-]*o[_-]*l[_-]*|f[_-]*i[_-]*l[_-]*e[_-]*t[_-]*o[_-]*o[_-]*l[_-]*|w[_-]*o[_-]*r[_-]*k[_-]*s[_-]*p[_-]*a[_-]*c[_-]*e[_-]*t[_-]*o[_-]*o[_-]*l[_-]*)\\..*",
+      "description": "Use every other tool in {app}",
+      "external_write": true,
+      "read_only": false
+    },
+    {
+      "pattern": "composio\\.(?P<app>[a-z0-9][a-z0-9_-]{0,59})\\.(?P<tool>[A-Z0-9][A-Z0-9_-]{0,119})",
+      "except": "composio\\.(?:c[_-]*o[_-]*m[_-]*p[_-]*o[_-]*s[_-]*i[_-]*o[_-]*|c[_-]*o[_-]*d[_-]*e[_-]*i[_-]*n[_-]*t[_-]*e[_-]*r[_-]*p[_-]*r[_-]*e[_-]*t[_-]*e[_-]*r[_-]*|s[_-]*h[_-]*e[_-]*l[_-]*l[_-]*t[_-]*o[_-]*o[_-]*l[_-]*|f[_-]*i[_-]*l[_-]*e[_-]*t[_-]*o[_-]*o[_-]*l[_-]*|w[_-]*o[_-]*r[_-]*k[_-]*s[_-]*p[_-]*a[_-]*c[_-]*e[_-]*t[_-]*o[_-]*o[_-]*l[_-]*)\\..*|composio\\.[^.]*\\.COMPOSIO_.*",
+      "description": "Run {tool} in {app}",
+      "external_write": true,
+      "read_only": false,
+      "group": {
+        "name": "composio.{app}.write",
+        "at_most": "approval"
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "composio.sign_in_link.opened",
+      "starts_workflows": false,
+      "schema": {
+        "type": "object",
+        "required": [
+          "bot_id",
+          "connection_id",
+          "user_id",
+          "app"
+        ],
+        "properties": {
+          "bot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connection_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "app": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60,
+            "pattern": "^[a-z0-9][a-z0-9_-]*$"
+          }
+        }
+      }
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/bots/{name}/apps",
+      "access": [
+        "owned_bot"
+      ]
+    },
+    {
+      "method": "POST",
+      "path": "/bots/{name}/apps/{app}/links",
+      "access": [
+        "admin",
+        "owned_bot"
+      ]
+    }
+  ]
+}

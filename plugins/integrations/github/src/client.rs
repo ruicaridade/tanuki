@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
@@ -10,12 +11,11 @@ use reqwest::redirect::Policy;
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tanuki::clock::utc_now;
-use tanuki::error::Unexpected;
-use tanuki::prelude::*;
+use tanuki_plugin::{Refusal, Result};
 use tokio::sync::Mutex;
+use uuid::Uuid;
 
-use crate::Github;
+use crate::account::GithubAccount;
 use crate::errors::GithubError;
 use crate::schema::{
     CommentInput, CommitChanges, CommitDetail, GithubCredential, ManifestCode, Owner, RepositoryName,
@@ -39,11 +39,11 @@ struct InstallationKey {
 }
 
 impl InstallationKey {
-    fn of(connection: &ActiveConnection<Github>) -> Self {
+    fn of(account: &GithubAccount) -> Self {
         Self {
-            connection_id: connection.id,
-            app_id: connection.credential.app_id,
-            owner: connection.settings.owner.to_lowercase(),
+            connection_id: account.assignment.connection_id,
+            app_id: account.credential.app_id,
+            owner: account.assignment.settings.owner.to_lowercase(),
         }
     }
 }
@@ -121,26 +121,25 @@ pub struct GithubApi {
     rest: Octocrab,
     graphql: Octocrab,
     graphql_url: String,
-    margin: TimeDelta,
     installations: Mutex<HashMap<InstallationKey, Arc<Installation>>>,
 }
 
 impl GithubApi {
-    pub fn new(settings: &GithubSettings, turn_timeout: TimeDelta) -> Result<Self> {
+    pub fn new(settings: &GithubSettings) -> Result<Self> {
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs_f64(settings.timeout))
             .redirect(Policy::none())
             .default_headers(HeaderMap::from_iter([(ACCEPT, HeaderValue::from_static(MEDIA_TYPE))]))
-            .build()?;
+            .build()
+            .map_err(Refusal::permanent)?;
         let client = |url: &str| -> octocrab::Result<Octocrab> {
             Octocrab::builder().base_uri(url)?.build_with_reqwest(http.clone())
         };
 
         Ok(Self {
-            rest: client(&settings.api_url).map_err(Unexpected::new)?,
-            graphql: client(&settings.graphql_url).map_err(Unexpected::new)?,
+            rest: client(&settings.api_url).map_err(Refusal::permanent)?,
+            graphql: client(&settings.graphql_url).map_err(Refusal::permanent)?,
             graphql_url: settings.graphql_url.clone(),
-            margin: turn_timeout + TOKEN_SLACK,
             installations: Mutex::default(),
         })
     }
@@ -164,16 +163,12 @@ impl GithubApi {
         Ok(found.ok_or_else(|| GithubError::NotInstalled { owner: owner.to_string() })?.id)
     }
 
-    pub async fn token(
-        &self,
-        connection: &ActiveConnection<Github>,
-        request: TokenRequest,
-    ) -> Answer<SecretString> {
-        let key = InstallationKey::of(connection);
+    pub async fn token(&self, account: &GithubAccount, request: &TokenRequest) -> Answer<SecretString> {
+        let key = InstallationKey::of(account);
         let known = self.installations.lock().await.get(&key).cloned();
 
         if let Some(installation) = known {
-            match self.issue(connection, &installation, &request).await {
+            match self.issue(account, &installation, request).await {
                 Err(error) if error.status() == Some(NOT_FOUND) => {
                     self.installations.lock().await.remove(&key);
                 }
@@ -181,19 +176,14 @@ impl GithubApi {
             }
         }
 
-        let id = self.find_installation(&connection.credential, &connection.settings.owner).await?;
+        let id = self.find_installation(&account.credential, &account.assignment.settings.owner).await?;
         let installation = Arc::new(Installation { id, tokens: Mutex::default() });
         self.installations.lock().await.insert(key, installation.clone());
-        self.issue(connection, &installation, &request).await
+        self.issue(account, &installation, request).await
     }
 
-    pub async fn forget(
-        &self,
-        connection: &ActiveConnection<Github>,
-        request: &TokenRequest,
-        refused: &SecretString,
-    ) {
-        let key = InstallationKey::of(connection);
+    pub async fn forget(&self, account: &GithubAccount, request: &TokenRequest, refused: &SecretString) {
+        let key = InstallationKey::of(account);
         let Some(installation) = self.installations.lock().await.get(&key).cloned() else {
             return;
         };
@@ -258,21 +248,22 @@ impl GithubApi {
 
     async fn issue(
         &self,
-        connection: &ActiveConnection<Github>,
+        account: &GithubAccount,
         installation: &Installation,
         request: &TokenRequest,
     ) -> Answer<SecretString> {
         let mut tokens = installation.tokens.lock().await;
 
-        if let Some(held) = tokens.get(request).filter(|held| held.expires_at - self.margin > utc_now()) {
+        if let Some(held) = tokens.get(request).filter(|held| held.expires_at - TOKEN_SLACK > Utc::now()) {
             return Ok(held.token.clone());
         }
 
         let route = format!("/app/installations/{}/access_tokens", installation.id);
-        let issued: AccessToken = as_app(&self.rest, &connection.credential)?
-            .post(route, Some(request))
-            .await
-            .map_err(|error| GithubError::failed("issue an installation token", error))?;
+        let issued: AccessToken =
+            as_app(&self.rest, &account.credential)?
+                .post(route, Some(request))
+                .await
+                .map_err(|error| GithubError::failed("issue an installation token", error))?;
 
         tokens.insert(request.clone(), issued.clone());
         Ok(issued.token)

@@ -1,0 +1,557 @@
+{
+  "name": "github",
+  "description": "GitHub, as the bot's own GitHub App: read code, issues and pull requests, create branches, commit to the bot's branches, open pull requests, review and comment",
+  "run": [
+    "tanuki-github"
+  ],
+  "database": true,
+  "environment": [
+    "TANUKI_GITHUB_OWNER",
+    "TANUKI_GITHUB_API_URL",
+    "TANUKI_GITHUB_GRAPHQL_URL",
+    "TANUKI_GITHUB_WEB_URL",
+    "TANUKI_GITHUB_MCP_URL",
+    "TANUKI_GITHUB_MCP_TOOLSETS",
+    "TANUKI_GITHUB_TIMEOUT"
+  ],
+  "connection": {
+    "checkable": true,
+    "credential": {
+      "additionalProperties": false,
+      "properties": {
+        "app_id": {
+          "minimum": 1,
+          "type": "integer",
+          "description": "The GitHub App's ID"
+        },
+        "client_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "client_secret": {
+          "format": "password",
+          "type": [
+            "string",
+            "null"
+          ],
+          "writeOnly": true
+        },
+        "private_key": {
+          "format": "password",
+          "type": "string",
+          "writeOnly": true,
+          "description": "The App's private key in PEM format",
+          "pattern": "-----BEGIN (RSA )?PRIVATE KEY-----"
+        },
+        "slug": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "webhook_secret": {
+          "format": "password",
+          "type": [
+            "string",
+            "null"
+          ],
+          "writeOnly": true
+        }
+      },
+      "required": [
+        "app_id",
+        "private_key"
+      ],
+      "type": "object"
+    },
+    "settings": {
+      "additionalProperties": false,
+      "properties": {
+        "bot_id": {
+          "description": "Id of the bot this GitHub App belongs to; an App is one bot's identity, so no other bot may use this connection",
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}$"
+        },
+        "owner": {
+          "description": "Organization or user the GitHub App is installed on",
+          "maxLength": 39,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "owner",
+        "bot_id"
+      ],
+      "type": "object"
+    },
+    "bot_settings": {
+      "additionalProperties": false,
+      "properties": {
+        "approvals": {
+          "default": false,
+          "description": "Let the bot approve pull requests",
+          "type": "boolean"
+        },
+        "branch_prefix": {
+          "description": "Branches the bot may push to start with this; defaults to '<bot name>/'",
+          "maxLength": 101,
+          "minLength": 2,
+          "pattern": "^[A-Za-z0-9._-][A-Za-z0-9._/-]*/$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "draft_only": {
+          "default": true,
+          "description": "Open every pull request as a draft",
+          "type": "boolean"
+        },
+        "repositories": {
+          "description": "Repositories the bot may use; omit for every repository the app is installed on",
+          "items": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^(\\.{0,2}[A-Za-z0-9_-]|\\.{3})[A-Za-z0-9._-]*$",
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    }
+  },
+  "tools": [
+    {
+      "name": "github_create_commit_on_branch",
+      "description": "Call GitHub createCommitOnBranch with additions, deletions and the expected head SHA.",
+      "resolves": true
+    },
+    {
+      "name": "github_add_issue_comment",
+      "description": "Comment on an issue or pull request.",
+      "resolves": true
+    },
+    {
+      "name": "github_create_branch",
+      "description": "Create a branch under the bot prefix.",
+      "resolves": true
+    },
+    {
+      "name": "github_create_pull_request",
+      "description": "Open a pull request from a bot branch.",
+      "resolves": true
+    },
+    {
+      "name": "github_pull_request_review_write",
+      "description": "Submit a review for a specific commit.",
+      "resolves": true,
+      "constraints": [
+        {
+          "argument": "method",
+          "values": [
+            "create"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "github_get_file_contents",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_get_commit",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_list_commits",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_list_branches",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_list_tags",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_list_releases",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_get_release_by_tag",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_get_latest_release",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_get_tag",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_issue_read",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_list_issues",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_pull_request_read",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_list_pull_requests",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_actions_get",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_actions_list",
+      "read_only": true,
+      "resolves": true
+    },
+    {
+      "name": "github_get_job_logs",
+      "read_only": true,
+      "resolves": true
+    }
+  ],
+  "events": [
+    {
+      "type": "github.commit.created",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "sha": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "connection_id",
+          "repository",
+          "branch",
+          "sha",
+          "url"
+        ],
+        "type": "object"
+      },
+      "trigger_fields": [
+        "repository",
+        "branch",
+        "sha",
+        "url"
+      ]
+    },
+    {
+      "type": "github.pull_request.opened",
+      "schema": {
+        "properties": {
+          "base": {
+            "type": "string"
+          },
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "draft": {
+            "type": "boolean"
+          },
+          "head": {
+            "type": "string"
+          },
+          "number": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "connection_id",
+          "repository",
+          "number",
+          "head",
+          "base",
+          "draft",
+          "url"
+        ],
+        "type": "object"
+      },
+      "trigger_fields": [
+        "repository",
+        "number",
+        "head",
+        "base",
+        "draft",
+        "url"
+      ]
+    },
+    {
+      "type": "github.review.submitted",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "number": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "review_id": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "state": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "connection_id",
+          "repository",
+          "number",
+          "state",
+          "url"
+        ],
+        "type": "object"
+      },
+      "trigger_fields": [
+        "repository",
+        "number",
+        "state",
+        "url"
+      ]
+    },
+    {
+      "type": "github.comment.requested",
+      "schema": {
+        "$defs": {
+          "BotConnectionVersion": {
+            "additionalProperties": false,
+            "properties": {
+              "bot_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "connection_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "connection_updated_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "bot_id",
+              "connection_id",
+              "id",
+              "updated_at",
+              "connection_updated_at"
+            ],
+            "type": "object"
+          },
+          "CommentPost": {
+            "additionalProperties": false,
+            "properties": {
+              "body": {
+                "maxLength": 65000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "number": {
+                "description": "Issue or pull request number",
+                "format": "uint64",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "repository": {
+                "description": "Repository name within the connection's owner, as tanuki for owner/tanuki",
+                "maxLength": 100,
+                "minLength": 1,
+                "pattern": "^(\\.{0,2}[A-Za-z0-9_-]|\\.{3})[A-Za-z0-9._-]*$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "repository",
+              "number",
+              "body"
+            ],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "binding": {
+            "$ref": "#/$defs/BotConnectionVersion"
+          },
+          "draft": {
+            "$ref": "#/$defs/CommentPost"
+          }
+        },
+        "required": [
+          "binding",
+          "draft"
+        ],
+        "type": "object"
+      },
+      "starts_workflows": false
+    },
+    {
+      "type": "github.comment.created",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "comment_id": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "number": {
+            "format": "uint64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "connection_id",
+          "repository",
+          "number",
+          "comment_id",
+          "url"
+        ],
+        "type": "object"
+      },
+      "trigger_fields": [
+        "repository",
+        "number",
+        "url"
+      ]
+    }
+  ],
+  "hooks": [
+    {
+      "name": "forget_setup",
+      "event": "bot.deleted"
+    },
+    {
+      "name": "post_comment",
+      "event": "github.comment.requested",
+      "external_write": true
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/bots/{name}/app",
+      "access": [
+        "admin"
+      ]
+    },
+    {
+      "method": "GET",
+      "path": "/apps/callback",
+      "access": [
+        "public"
+      ]
+    }
+  ],
+  "action": {
+    "label": "GitHub comment",
+    "target_hint": "Paste an issue or pull request link, or enter owner/repository#123.",
+    "tool": "github_add_issue_comment",
+    "receipt": "github.comment.created"
+  }
+}

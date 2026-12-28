@@ -726,7 +726,7 @@ restore_commands() {
 export PGUSER="$POSTGRES_USER"
 dropdb --maintenance-db postgres --if-exists --force "${POSTGRES_DB}_restoring"
 createdb --maintenance-db postgres "${POSTGRES_DB}_restoring"
-pg_restore --dbname "${POSTGRES_DB}_restoring" --exit-on-error
+pg_restore --dbname "${POSTGRES_DB}_restoring" --no-owner --exit-on-error
 dropdb --maintenance-db postgres --if-exists --force "${POSTGRES_DB}_replaced"
 psql --dbname postgres --quiet --single-transaction --set ON_ERROR_STOP=1 \
   --command "ALTER DATABASE \"$POSTGRES_DB\" RENAME TO \"${POSTGRES_DB}_replaced\"" \

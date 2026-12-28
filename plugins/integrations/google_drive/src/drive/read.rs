@@ -1,11 +1,10 @@
 use reqwest::StatusCode;
-use tanuki::prelude::*;
 use tokio::sync::Semaphore;
 use tokio::task::spawn_blocking;
 
 use crate::documents::{self, Extract};
 use crate::drive::{Drive, require_size};
-use crate::errors::{DriveError, FormatError, GoogleError};
+use crate::errors::{DriveError, FormatError, GoogleError, Result};
 use crate::google::documents::DocumentView;
 use crate::google::files::{DOCUMENT_TYPE, File, PRESENTATION_TYPE, SPREADSHEET_TYPE};
 use crate::schema::{GoogleDriveFileDetail, GoogleDriveFileRead};

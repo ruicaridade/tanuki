@@ -8,6 +8,7 @@ pub mod event;
 pub mod health;
 pub mod message_file;
 pub mod model;
+pub mod plugin_database;
 pub mod session;
 pub mod settings;
 pub mod skill;

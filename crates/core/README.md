@@ -43,6 +43,7 @@ Admins change limits, plugins and MCP servers [in the dashboard](#settings-in-th
 | `TANUKI_PLUGINS` | The plugins to enable, separated by commas. Admins can add others, but not turn these off. |
 | `TANUKI_MORE_PLUGINS` | More of them, for a deployment that already sets a default list. |
 | `TANUKI_PLUGIN_HOST_URL`, `TANUKI_PLUGIN_HOST_TOKEN` | Where the host of [plugins that run as programs](../../plugins/README.md#a-plugin-as-its-own-program) listens, and the token of at least 32 characters it shares with Core. |
+| `TANUKI_PLUGIN_API_ADDRESS`, `TANUKI_PLUGIN_API_URL` | Where Core answers those plugins, `127.0.0.1:7439` by default, and the address they use for it when they run on another machine or container. Never publish it. |
 | `TANUKI_BUNDLED_PLUGINS` | The folder with the `plugin.json` of each bundled one. The images set it. |
 | `TANUKI_FOLDER` | A folder with [`skills` and `mcp.json`](../../examples/folder/README.md#skills-and-mcp-servers) of your own. Core reads it when it starts, and doesn't start when something in it is wrong. |
 | `TANUKI_HOST`, `TANUKI_PORT` | Where Core listens, `127.0.0.1` and `7434` by default. |
@@ -88,6 +89,20 @@ Admins find these under **Settings → General**. Anything also set by an enviro
 | `PUT`, `DELETE /settings/mcp-servers/{name}` | Changes or removes it. |
 | `POST /settings/mcp-servers/tools` | Lists the tools of a server from `name`, `url` and an optional `token`, which isn't stored. |
 | `POST /settings/restart` | Restarts Core once the running turns finish. |
+
+### Plugins with data of their own
+
+A plugin that runs as a program and stores data gets its own schema and login in the same database. `tanuki migrate` creates both, so Core's login needs `CREATEROLE`:
+
+```sql
+ALTER ROLE tanuki CREATEROLE;
+```
+
+The bundled PostgreSQL needs nothing. `migrate` also takes away everyone's right to create tables in the schema `public`, which old servers grant.
+
+The passwords come from `TANUKI_SECRET_KEY`. Run `tanuki migrate` after you change the key or restore a backup. Restore with `pg_restore --no-owner`, because a backup doesn't hold the logins.
+
+The first `migrate` moves the tables of a plugin that used to be linked into Core. Stop Core first. An older release can't find them afterwards, so going back takes the backup from before.
 
 ### Client addresses
 

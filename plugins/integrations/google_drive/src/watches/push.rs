@@ -1,30 +1,32 @@
-use tanuki::models::Connection;
-use tanuki::prelude::*;
+use tanuki_plugin::protocol::PluginEvent;
+use uuid::Uuid;
 
-use crate::errors::WatchError;
-use crate::events::{ChangeKind, GoogleDriveSyncCompleted};
+use crate::errors::{Error, Result, WatchError};
+use crate::events::{ChangeKind, GoogleDriveSyncCompleted, SYNC_COMPLETED, keyed};
 use crate::google::Google;
+use crate::google::files::File;
 use crate::google::watches::{Watch, WatchCreate};
 use crate::models::Watcher;
-use crate::queries;
-use crate::schema::GoogleDriveNotifications;
+use crate::schema::{Connection, GoogleDriveNotifications};
 use crate::watches::target::Target;
-use crate::watches::{Targets, WatchService, find_file, is_survivable};
+use crate::watches::{Targets, WatchService, connections, find_file};
 
-impl WatchService {
+impl WatchService<'_> {
     pub(super) async fn renew_watches(
         &self,
-        connection: &Connection,
+        connection: Connection,
         notifications: &GoogleDriveNotifications,
         targets: Targets,
-    ) -> Result {
-        queries::delete_snapshots(&self.db, connection.id, &[]).await?;
+        operation_id: Uuid,
+    ) -> Result<Vec<PluginEvent>> {
+        let connection_id = connection.id;
+        self.forget(connection_id).await?;
 
-        if queries::exists_shared_topic(&self.db, connection.id, notifications).await? {
+        if connections::exists_shared_topic(self.core, connection_id, notifications).await? {
             return Err(WatchError::SharedTopic.into());
         }
 
-        let google = self.open(connection)?;
+        let google = self.clients.open(connection);
         let mut watches = google.list_watches(&notifications.topic).await?;
         let mut failures = Vec::new();
         let mut active = 0;
@@ -34,14 +36,14 @@ impl WatchService {
 
             match renew_watch(&google, &notifications.topic, &target, &watchers, watch).await {
                 Ok(watched) => active += usize::from(watched),
-                Err(error) if is_survivable(&error) => failures.push(error),
+                Err(error) if error.is_survivable() => failures.push(error),
                 Err(error) => return Err(error),
             }
         }
 
         for unused in watches.values() {
             match google.delete_watch(unused).await {
-                Err(error) if error.is_request() => failures.push(error.into()),
+                Err(error) if error.is_request() => failures.push(Error::from(error)),
                 answer => answer?,
             }
         }
@@ -49,11 +51,11 @@ impl WatchService {
         let count = failures.len();
 
         if let Some(first) = failures.into_iter().next() {
-            return Err(WatchError::Sync { count, first }.into());
+            return Err(WatchError::Sync { count, first: Box::new(first) }.into());
         }
 
-        self.events.emit(GoogleDriveSyncCompleted { connection_id: connection.id, targets: active }).await?;
-        Ok(())
+        let completed = GoogleDriveSyncCompleted { connection_id, targets: active };
+        Ok(vec![keyed(SYNC_COMPLETED, format!("{SYNC_COMPLETED}:{operation_id}"), &completed)?])
     }
 }
 
@@ -65,7 +67,7 @@ async fn renew_watch(
     watch: Option<Watch>,
 ) -> Result<bool> {
     let types = match find_file(google, &target.id).await? {
-        Some(file) => visible_types(watchers, |watcher| watcher.sees(&file))?,
+        Some(file) => visible_types(watchers, &file),
         None => Vec::new(),
     };
 
@@ -83,16 +85,12 @@ async fn renew_watch(
     Ok(!types.is_empty())
 }
 
-fn visible_types(watchers: &[Watcher], sees: impl Fn(&Watcher) -> Result<bool>) -> Result<Vec<&'static str>> {
-    let mut types = Vec::new();
-
-    for watcher in watchers {
-        if sees(watcher)? {
-            types.extend(ChangeKind::of_event(&watcher.event_type).map(|kind| kind.workspace));
-        }
-    }
+fn visible_types(watchers: &[Watcher], file: &File) -> Vec<&'static str> {
+    let visible = watchers.iter().filter(|watcher| watcher.sees(file));
+    let kinds = visible.filter_map(|watcher| ChangeKind::of_event(&watcher.event_type));
+    let mut types: Vec<&str> = kinds.map(|kind| kind.workspace).collect();
 
     types.sort_unstable();
     types.dedup();
-    Ok(types)
+    types
 }

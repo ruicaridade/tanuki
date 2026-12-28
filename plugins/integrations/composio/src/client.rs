@@ -3,12 +3,11 @@ use std::time::Duration;
 
 use regex::Regex;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
+use reqwest::redirect::Policy;
 use reqwest::{Client, Response, StatusCode};
 use serde::de::DeserializeOwned;
-use serde_json::{Value, json};
-use tanuki::failures::WriteOutcome;
-use tanuki::prelude::*;
-use tanuki::schema::JsonObject;
+use serde_json::{Map, Value, json};
+use tanuki_plugin::WriteOutcome;
 use url::{Host, Url};
 
 use crate::answers::{
@@ -27,9 +26,12 @@ const EVENT_STREAM: &str = "text/event-stream";
 const ANSWER_BYTES: usize = 8 * 1024 * 1024;
 const UNREADABLE: &str = "its answer had an unexpected shape";
 const REASON_LIMIT: usize = 500;
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const METADATA_TIMEOUT: Duration = Duration::from_secs(30);
 const RUN_TIMEOUT: Duration = Duration::from_secs(90);
 const NOT_ACCEPTED: [i64; 4] = [-32700, -32600, -32601, -32602];
+
+type Answer<T> = Result<T, ComposioError>;
 
 static CONNECTED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"connected the apps: ([a-z0-9_, -]+)").expect("a valid pattern"));
@@ -74,7 +76,7 @@ pub struct ComposioServer {
 }
 
 impl ComposioServer {
-    pub fn new(http: Client, endpoint: Url) -> Result<Self> {
+    pub fn new(endpoint: Url) -> Answer<Self> {
         let is_loopback = match endpoint.host() {
             Some(Host::Ipv4(address)) => address.is_loopback(),
             Some(Host::Ipv6(address)) => address.is_loopback(),
@@ -82,10 +84,11 @@ impl ComposioServer {
         };
 
         if endpoint.scheme() != "https" && !is_loopback {
-            return Err(ComposioError::Address.into());
+            return Err(ComposioError::Address);
         }
 
-        Ok(Self { http, endpoint })
+        let http = Client::builder().connect_timeout(CONNECT_TIMEOUT).redirect(Policy::none()).build();
+        Ok(Self { http: http.expect("the platform's certificates can be read"), endpoint })
     }
 
     pub fn open(&self, credential: ComposioCredential) -> ComposioApi {
@@ -105,21 +108,21 @@ pub struct RunResult {
 }
 
 impl ComposioApi {
-    pub async fn check(&self) -> Result {
+    pub async fn check(&self) -> Answer<()> {
         let offered = self.meta_tools().await?;
         let needed = [MetaTool::Search, MetaTool::Schemas, MetaTool::Connections, MetaTool::Run];
 
         for tool in needed {
             if offered.tools.iter().all(|found| found.name != tool.name()) {
                 let reason = format!("it doesn't offer {}", tool.name());
-                return Err(ComposioError::Refused { reason }.into());
+                return Err(ComposioError::Refused { reason });
             }
         }
 
         Ok(())
     }
 
-    pub async fn suggested_apps(&self) -> Result<Vec<AppSlug>> {
+    pub async fn suggested_apps(&self) -> Answer<Vec<AppSlug>> {
         let offered = self.meta_tools().await?;
         let search = offered.tools.into_iter().find(|tool| tool.name == MetaTool::Search.name());
         let description = search.map(|tool| tool.description).unwrap_or_default();
@@ -127,34 +130,38 @@ impl ComposioApi {
         Ok(named.unwrap_or_default().split(',').filter_map(|app| app.trim().parse().ok()).collect())
     }
 
-    pub async fn search(&self, use_case: &str) -> Result<Search> {
+    pub async fn search(&self, use_case: &str) -> Answer<Search> {
         let query = json!({ "queries": [{ "use_case": use_case }], "session": { "generate_id": true } });
         self.call(MetaTool::Search, query).await
     }
 
-    pub async fn schema(&self, tool: &ToolSlug) -> Result<ToolSchema> {
+    pub async fn schema(&self, tool: &ToolSlug) -> Answer<ToolSchema> {
         let wanted = json!({ "tool_slugs": [tool], "include": ["input_schema"] });
         let Envelope { data, error, .. } = self.open(MetaTool::Schemas, wanted).await?;
         let mut found: Schemas = serde_json::from_value(data)
             .map_err(|_| MetaTool::Schemas.failed(WriteOutcome::Uncertain, shorten(error.as_ref())))?;
-        let schema =
-            found.tool_schemas.remove(tool.as_str()).filter(|found| found.tool_slug == tool.as_str());
-        Ok(schema.ok_or_else(|| ComposioError::UnknownTool { tool: tool.clone() })?)
+        let schema = found.tool_schemas.remove(&**tool).filter(|found| found.tool_slug == **tool);
+        schema.ok_or_else(|| ComposioError::UnknownTool { tool: tool.clone() })
     }
 
-    pub async fn accounts(&self, app: &AppSlug) -> Result<Vec<Account>> {
+    pub async fn accounts(&self, app: &AppSlug) -> Answer<Vec<Account>> {
         let accounts = self.manage(app, "list").await?.accounts;
         Ok(accounts.into_iter().filter(Account::is_active).collect())
     }
 
-    pub async fn sign_in_link(&self, app: &AppSlug) -> Result<Url> {
+    pub async fn sign_in_link(&self, app: &AppSlug) -> Answer<Url> {
         let offered = self.manage(app, "add").await?.redirect_url;
         let link = offered.and_then(|link| Url::parse(&link).ok()).filter(is_composio);
         let reason = || format!("it gave no sign-in link for {app}");
-        Ok(link.ok_or_else(|| ComposioError::Refused { reason: reason() })?)
+        link.ok_or_else(|| ComposioError::Refused { reason: reason() })
     }
 
-    pub async fn run(&self, tool: &ToolSlug, account: &str, arguments: &JsonObject) -> Result<RunResult> {
+    pub async fn run(
+        &self,
+        tool: &ToolSlug,
+        account: &str,
+        arguments: &Map<String, Value>,
+    ) -> Answer<RunResult> {
         let call = json!({
             "tools": [{ "tool_slug": tool, "account": account, "arguments": arguments }],
             "sync_response_to_workbench": false,
@@ -164,9 +171,9 @@ impl ComposioApi {
         let [Execution { tool_slug, response, error }] = <[Execution; 1]>::try_from(results)
             .map_err(|_| ComposioError::Uncertain { reason: shorten(error.as_ref()) })?;
 
-        if tool_slug != tool.as_str() {
+        if tool_slug != **tool {
             let reason = "it answered about another tool".to_owned();
-            return Err(ComposioError::Uncertain { reason }.into());
+            return Err(ComposioError::Uncertain { reason });
         }
 
         let refused = response.get("successful") == Some(&Value::Bool(false));
@@ -175,33 +182,33 @@ impl ComposioApi {
         if error.is_some() || refused {
             let error = error.or_else(|| response.get("error").cloned());
             let reason = shorten(error.as_ref());
-            return Err(ComposioError::Failed { tool: tool.clone(), reason }.into());
+            return Err(ComposioError::Failed { tool: tool.clone(), reason });
         }
 
         Ok(RunResult { response, is_partial: remote_file_info.is_some_and(|file| !file.is_null()) })
     }
 
-    async fn manage(&self, app: &AppSlug, action: &str) -> Result<AppConnections> {
+    async fn manage(&self, app: &AppSlug, action: &str) -> Answer<AppConnections> {
         let request = json!({ "toolkits": [{ "name": app, "action": action }] });
         let mut found: Connections = self.call(MetaTool::Connections, request).await?;
-        Ok(found.results.remove(app.as_str()).unwrap_or_default())
+        Ok(found.results.remove(&**app).unwrap_or_default())
     }
 
-    async fn meta_tools(&self) -> Result<MetaTools> {
-        Ok(self.ask(MetaTool::Search, "tools/list", json!({})).await?)
+    async fn meta_tools(&self) -> Answer<MetaTools> {
+        self.ask(MetaTool::Search, "tools/list", json!({})).await
     }
 
-    async fn call<T: DeserializeOwned>(&self, tool: MetaTool, arguments: Value) -> Result<T> {
+    async fn call<T: DeserializeOwned>(&self, tool: MetaTool, arguments: Value) -> Answer<T> {
         let Envelope { successful, data, error } = self.open(tool, arguments).await?;
 
         if !successful {
-            return Err(tool.failed(WriteOutcome::Uncertain, shorten(error.as_ref())).into());
+            return Err(tool.failed(WriteOutcome::Uncertain, shorten(error.as_ref())));
         }
 
-        Ok(serde_json::from_value(data).map_err(|_| tool.failed(WriteOutcome::Uncertain, UNREADABLE))?)
+        serde_json::from_value(data).map_err(|_| tool.failed(WriteOutcome::Uncertain, UNREADABLE))
     }
 
-    async fn open(&self, tool: MetaTool, arguments: Value) -> Result<Envelope, ComposioError> {
+    async fn open(&self, tool: MetaTool, arguments: Value) -> Answer<Envelope> {
         let call = json!({ "name": tool.name(), "arguments": arguments });
         let answer: CallAnswer = self.ask(tool, "tools/call", call).await?;
         let text = answer.content.first().map(|content| content.text.as_str()).unwrap_or_default();
@@ -211,12 +218,7 @@ impl ComposioApi {
         })
     }
 
-    async fn ask<T: DeserializeOwned>(
-        &self,
-        tool: MetaTool,
-        method: &str,
-        params: Value,
-    ) -> Result<T, ComposioError> {
+    async fn ask<T: DeserializeOwned>(&self, tool: MetaTool, method: &str, params: Value) -> Answer<T> {
         let request = json!({ "jsonrpc": "2.0", "id": REQUEST_ID, "method": method, "params": params });
         let sent = self
             .http
@@ -250,7 +252,7 @@ impl ComposioApi {
     }
 }
 
-async fn read_answer(tool: MetaTool, mut response: Response) -> Result<RpcAnswer, ComposioError> {
+async fn read_answer(tool: MetaTool, mut response: Response) -> Answer<RpcAnswer> {
     let content_type = response.headers().get(CONTENT_TYPE).and_then(|value| value.to_str().ok());
     let is_stream = content_type.is_some_and(|kind| kind.starts_with(EVENT_STREAM));
     let mut body = Vec::new();

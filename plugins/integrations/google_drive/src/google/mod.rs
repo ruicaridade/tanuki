@@ -7,18 +7,19 @@ pub mod presentations;
 pub mod spreadsheets;
 pub mod watches;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::TimeDelta;
 use reqwest::Client;
 use reqwest::redirect::Policy;
-use tanuki::prelude::*;
 
 use crate::google::auth::{ServiceAccount, Tokens};
-use crate::schema::{GoogleDriveCredential, GoogleDriveSettings};
+use crate::schema::Connection;
 
 pub use crate::google::client::GoogleClient as Google;
 
+const TOKEN_SLACK: TimeDelta = TimeDelta::minutes(2);
 const READ_SCOPE: &str = "https://www.googleapis.com/auth/drive.readonly";
 const WRITE_SCOPE: &str = "https://www.googleapis.com/auth/drive";
 
@@ -50,8 +51,9 @@ impl Default for Endpoints {
 }
 
 impl Endpoints {
-    pub fn http(&self) -> Result<Client> {
-        Ok(Client::builder().redirect(Policy::none()).timeout(self.timeout).build()?)
+    pub fn http(&self) -> Client {
+        let http = Client::builder().redirect(Policy::none()).timeout(self.timeout).build();
+        http.expect("the platform's certificates can be read")
     }
 }
 
@@ -62,17 +64,13 @@ pub struct GoogleClients {
 }
 
 impl GoogleClients {
-    pub fn new(http: Client, endpoints: &Endpoints, margin: TimeDelta) -> Self {
-        let tokens = Arc::new(Tokens::new(&endpoints.token, margin));
+    pub fn new(http: Client, endpoints: &Endpoints) -> Self {
+        let tokens = Arc::new(Tokens::new(&endpoints.token, TOKEN_SLACK));
         Self { http, endpoints: Arc::new(endpoints.clone()), tokens }
     }
 
-    pub fn open(
-        &self,
-        connection_id: Uuid,
-        credential: GoogleDriveCredential,
-        settings: &GoogleDriveSettings,
-    ) -> Google {
+    pub fn open(&self, connection: Connection) -> Google {
+        let Connection { id: connection_id, credential, settings, .. } = connection;
         let account = ServiceAccount {
             connection_id,
             credential,

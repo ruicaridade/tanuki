@@ -11,13 +11,11 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-axum.workspace = true
 base64.workspace = true
 chrono.workspace = true
 csv.workspace = true
 garde.workspace = true
 hex.workspace = true
-include_dir.workspace = true
 indexmap.workspace = true
 jsonwebtoken.workspace = true
 pdf_oxide.workspace = true
@@ -31,11 +29,12 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
-tanuki.workspace = true
+tanuki-plugin = { workspace = true, features = ["database"] }
 thiserror.workspace = true
 tokio.workspace = true
+uuid.workspace = true
 zip.workspace = true
 
 [dev-dependencies]
+axum.workspace = true
 rcgen.workspace = true
-tanuki-testing.workspace = true

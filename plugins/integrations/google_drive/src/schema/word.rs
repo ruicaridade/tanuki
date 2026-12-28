@@ -1,9 +1,14 @@
-use tanuki::prelude::*;
-use tanuki::schema::text::text;
+use garde::Validate;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+
+use crate::schema::text::text;
 
 text!(pub WordPath(1..=500) matching r"(?i)\.docx$");
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct WordReplacement {
     #[garde(length(chars, min = 1, max = 4000))]
     pub find: String,
@@ -18,7 +23,9 @@ fn once() -> usize {
     1
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct WordEdit {
     pub path: WordPath,
     #[garde(length(min = 1, max = 100), dive)]
@@ -31,7 +38,7 @@ fn tracked() -> bool {
     true
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct WordEditDetail {
     pub path: String,
     pub replacements: usize,

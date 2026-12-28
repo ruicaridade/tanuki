@@ -1,88 +1,99 @@
-use tanuki::clock::utc_now;
-use tanuki::events::TurnDelivery;
-use tanuki::prelude::*;
-use tanuki::schema::connection::UnsealedConnection;
-use tanuki::schema::subscription::{SubscriptionCondition, SubscriptionCreate, SubscriptionFilter};
-use tanuki::secrets::SecretSeal;
-use tanuki::services::{Author, Bots, ConnectionResolver, Subscriptions};
+use std::sync::Arc;
+
+use chrono::{DateTime, Utc};
+use serde_json::{Map, Value, json};
+use sqlx::PgPool;
+use tanuki_plugin::protocol::{PluginConnection, PluginEvent, PluginFailure};
+use tanuki_plugin::{Core, Refusal};
 use url::Url;
+use uuid::Uuid;
 
-use crate::api::{PhotonApi, refused};
+use crate::api::PhotonApi;
 use crate::connection::Project;
-use crate::errors::MessageError;
-use crate::events::{ImessageBotConnected, ImessageBotRefused, ImessageReceived, ImessageWebhookRequested};
+use crate::errors::{MessageError, Result};
+use crate::events::{
+    Event, ImessageBotConnected, ImessageBotRefused, ImessageReceived, ImessageWebhookRequested,
+};
 use crate::models::ConnectedBot;
-use crate::{Imessage, NAME, queries};
+use crate::{NAME, queries};
 
-const BOT_FIELD: &str = "bot_id";
 const ENABLED: &str = "enabled";
+const RELEASE_SECONDS: u64 = 5;
 
 struct Webhook {
     destination_id: String,
     secret_sealed: String,
 }
 
-#[derive(Service)]
 pub struct Connector {
-    db: Db,
-    api: Dep<PhotonApi>,
-    bots: Dep<dyn Bots>,
-    connections: Dep<dyn ConnectionResolver>,
-    subscriptions: Dep<dyn Subscriptions>,
-    seal: Dep<SecretSeal>,
-    context: Dep<Context>,
-    events: EventSink,
+    pub db: PgPool,
+    pub api: Arc<PhotonApi>,
+    pub core: Core,
 }
 
 impl Connector {
     pub async fn require_project(&self, bot_id: Uuid) -> Result<Project> {
-        let bot = self.bots.find(bot_id).await?.ok_or(MessageError::Disconnected)?;
-        let connection = self.find_connection(&bot).await?.ok_or(MessageError::Disconnected)?;
-        Ok(Project::new(connection.credential, connection.settings))
+        let found = self.core.bot_connection(bot_id).await;
+        let connection = found.map_err(nothing_written)?.ok_or(MessageError::Disconnected)?;
+        Ok(Project::read(connection.credential, connection.settings)?)
     }
 
-    pub async fn request(&self, bot_id: Uuid) -> Result {
-        self.events.emit(ImessageWebhookRequested { bot_id }).await?;
-        Ok(())
-    }
+    pub async fn request(&self, bot_id: Uuid, previous: Option<Uuid>) -> Result<Vec<PluginEvent>> {
+        let mut requests = vec![ImessageWebhookRequested { bot_id }.draft()];
 
-    pub async fn request_all(&self) -> Result {
-        for connected in queries::list_bots(&self.db).await? {
-            self.request(connected.bot_id).await?;
+        if let Some(previous) = previous {
+            requests.extend(self.request_sharing(previous).await?);
         }
 
-        Ok(())
+        Ok(requests)
     }
 
-    pub async fn request_sharing(&self, connection_id: Uuid) -> Result {
-        for connected in queries::list_bots(&self.db).await? {
-            if connected.connection_id == connection_id {
-                self.request(connected.bot_id).await?;
-            }
-        }
-
-        Ok(())
+    pub async fn request_all(&self) -> Result<Vec<PluginEvent>> {
+        let connected = queries::list_bots(&self.db).await?;
+        Ok(connected.iter().map(|bot| ImessageWebhookRequested { bot_id: bot.bot_id }.draft()).collect())
     }
 
-    pub async fn forget(&self, bot_id: Uuid) -> Result {
-        let Some(forgotten) = queries::find_bot(&self.db, bot_id).await? else {
+    pub async fn request_sharing(&self, connection_id: Uuid) -> Result<Vec<PluginEvent>> {
+        let sharing = queries::list_sharing_bots(&self.db, connection_id).await?;
+        Ok(sharing.into_iter().map(|bot_id| ImessageWebhookRequested { bot_id }.draft()).collect())
+    }
+
+    pub async fn forget(&self, bot_id: Uuid, operation_id: Uuid, forgotten_at: DateTime<Utc>) -> Result {
+        let mut transaction = self.db.begin().await?;
+        let Some(connection_id) = queries::delete_bot(&mut *transaction, bot_id, forgotten_at).await? else {
             return Ok(());
         };
 
-        queries::delete_bot(&self.db, bot_id).await?;
-        self.request_sharing(forgotten.connection_id).await
+        let sharing = queries::list_sharing_bots(&mut *transaction, connection_id).await?;
+        let requests: Vec<_> = sharing
+            .into_iter()
+            .map(|bot_id| PluginEvent {
+                key: Some(format!("{}:{operation_id}:{bot_id}", ImessageWebhookRequested::NAME)),
+                delay_seconds: Some(RELEASE_SECONDS),
+                ..ImessageWebhookRequested { bot_id }.draft()
+            })
+            .collect();
+
+        if !requests.is_empty() {
+            self.core.emit(requests).await?;
+        }
+
+        Ok(transaction.commit().await?)
     }
 
-    pub async fn connect(&self, bot_id: Uuid, final_attempt: bool) -> Result {
-        let Some(bot) = self.bots.find(bot_id).await? else {
-            return Ok(());
-        };
-        let Some(connection) = self.find_connection(&bot).await? else {
-            return self.forget(bot_id).await;
+    pub async fn connect(
+        &self,
+        bot_id: Uuid,
+        operation_id: Uuid,
+        final_attempt: bool,
+    ) -> Result<Vec<PluginEvent>> {
+        let Some(connection) = self.core.bot_connection(bot_id).await? else {
+            self.forget(bot_id, operation_id, Utc::now()).await?;
+            return Ok(Vec::new());
         };
 
-        let connection_id = connection.id;
-        let project = Project::new(connection.credential, connection.settings);
+        let PluginConnection { id: connection_id, credential, settings, .. } = connection;
+        let project = Project::read(credential, settings)?;
         let known = queries::find_bot(&self.db, bot_id)
             .await?
             .filter(|known| known.project_id.as_ref() == Some(&project.id));
@@ -95,41 +106,54 @@ impl Connector {
             problem: None,
         };
 
-        match self.register(&bot, &project, known.as_ref()).await {
+        match self.register(bot_id, &project, known.as_ref()).await {
             Ok(webhook) => {
                 connected.project_id = Some(project.id);
                 connected.destination_id = Some(webhook.destination_id);
                 connected.secret_sealed = Some(webhook.secret_sealed);
-                queries::update_bot(&self.db, &connected, utc_now()).await?;
 
-                if known.is_some() {
-                    return Ok(());
+                let mut transaction = self.db.begin().await?;
+                queries::update_bot(&mut *transaction, &connected, Utc::now()).await?;
+
+                if known.is_none() {
+                    self.announce(bot_id, operation_id).await?;
                 }
 
-                self.subscriptions.ensure(&bot, answer_people(&bot), &Author::system(NAME)).await?;
-                self.events.emit(ImessageBotConnected { bot_id }).await?;
+                transaction.commit().await?;
+                Ok(Vec::new())
             }
-            Err(error) if final_attempt || cannot_work(&error) => {
+            Err(error) if final_attempt || error.cannot_work() => {
                 let reason = error.to_string();
 
-                if let Some(known) = known.filter(|_| !cannot_work(&error)) {
+                if let Some(known) = known.filter(|_| !error.cannot_work()) {
                     connected = ConnectedBot { connection_id, ..known };
                 }
 
                 connected.problem = Some(reason.clone());
-                queries::update_bot(&self.db, &connected, utc_now()).await?;
-                self.events.emit(ImessageBotRefused { bot_id, reason }).await?;
+                queries::update_bot(&self.db, &connected, Utc::now()).await?;
+                Ok(vec![ImessageBotRefused { bot_id, reason }.draft()])
             }
-            Err(error) => return Err(error),
+            Err(error) => Err(error),
         }
+    }
 
+    async fn announce(&self, bot_id: Uuid, operation_id: Uuid) -> Result {
+        self.core.ensure_subscription(bot_id, &answer_people(bot_id)).await?;
+
+        let key = format!("{}:{operation_id}", ImessageBotConnected::NAME);
+        self.core.emit(vec![ImessageBotConnected { bot_id }.keyed(key)]).await?;
         Ok(())
     }
 
-    async fn register(&self, bot: &Bot, project: &Project, known: Option<&ConnectedBot>) -> Result<Webhook> {
-        let url = webhook_url(self.context.settings.public_url.as_ref(), bot.id)?;
+    async fn register(
+        &self,
+        bot_id: Uuid,
+        project: &Project,
+        known: Option<&ConnectedBot>,
+    ) -> Result<Webhook> {
+        let url = webhook_url(self.core.public_url(), bot_id)?;
 
-        if queries::exists_other_bot(&self.db, &project.id, bot.id).await? {
+        if queries::exists_other_bot(&self.db, &project.id, bot_id).await? {
             return Err(MessageError::ProjectTaken.into());
         }
 
@@ -163,38 +187,34 @@ impl Connector {
             None => self.api.rotate_secret(project, &created.id).await?,
         };
 
-        Ok(Webhook { destination_id: created.id, secret_sealed: self.seal.seal(&secret)? })
-    }
-
-    async fn find_connection(&self, bot: &Bot) -> Result<Option<ActiveConnection<Imessage>>> {
-        let connection: Option<UnsealedConnection> = self.connections.unsealed(bot).await?.remove(NAME);
-        connection.map(ActiveConnection::read).transpose()
+        Ok(Webhook { destination_id: created.id, secret_sealed: self.core.seal(&secret).await? })
     }
 }
 
-fn cannot_work(error: &Error) -> bool {
-    error.is::<MessageError>() || refused(error)
+pub fn nothing_written(Refusal(failure): Refusal) -> Refusal {
+    Refusal(PluginFailure { unwritten: true, ..failure })
 }
 
-pub fn listens_to_itself(bot: &Bot, filter: &SubscriptionFilter) -> bool {
-    filter.conditions.contains(&SubscriptionCondition::equals(BOT_FIELD, bot.id.to_string()))
+pub fn listens_to_itself(bot_id: Uuid, subscription: &Map<String, Value>) -> bool {
+    let conditions = subscription.get("filter").and_then(|filter| filter["conditions"].as_array());
+    conditions.is_some_and(|conditions| conditions.contains(&from_people_of(bot_id)))
 }
 
-fn answer_people(bot: &Bot) -> SubscriptionCreate {
-    SubscriptionCreate {
-        event_type: ImessageReceived::NAME.parse().expect("an event name fits"),
-        filter: SubscriptionFilter {
-            conditions: vec![SubscriptionCondition::equals(BOT_FIELD, bot.id.to_string())],
-            in_conversation: false,
-        },
-        instruction: None,
-        delivery: TurnDelivery::Origin,
-        expires_at: None,
-    }
+fn from_people_of(bot_id: Uuid) -> Value {
+    json!({ "field": "bot_id", "operator": "equals", "value": bot_id })
 }
 
-fn webhook_url(public_url: Option<&Url>, bot_id: Uuid) -> Result<Url, MessageError> {
-    let public_url = public_url.filter(|url| url.scheme() == "https").ok_or(MessageError::Address)?;
+fn answer_people(bot_id: Uuid) -> Value {
+    json!({
+        "event_type": ImessageReceived::NAME,
+        "filter": { "conditions": [from_people_of(bot_id)], "in_conversation": false },
+        "delivery": "origin",
+    })
+}
+
+fn webhook_url(public_url: &str, bot_id: Uuid) -> Result<Url, MessageError> {
+    let public_url = Url::parse(public_url).ok().filter(|url| url.scheme() == "https");
+    let public_url = public_url.ok_or(MessageError::Address)?;
     let mut webhook = public_url.join(&format!("/events/{NAME}")).map_err(|_| MessageError::Address)?;
 
     webhook.query_pairs_mut().append_pair("bot", &bot_id.to_string());

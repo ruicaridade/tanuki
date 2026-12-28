@@ -1,0 +1,439 @@
+{
+  "name": "imessage",
+  "description": "iMessage through Photon, with a number of its own that people write to",
+  "run": [
+    "tanuki-imessage"
+  ],
+  "database": true,
+  "connection": {
+    "checkable": true,
+    "credential": {
+      "additionalProperties": false,
+      "properties": {
+        "api_key": {
+          "description": "A Photon project key that can read and write the project and its platforms",
+          "format": "password",
+          "type": "string",
+          "writeOnly": true,
+          "pattern": "^pho_sk_[!-~]*$"
+        }
+      },
+      "required": [
+        "api_key"
+      ],
+      "type": "object"
+    },
+    "settings": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "description": "The Photon project's ID, which starts with pho_prj_",
+          "pattern": "^\\s*pho_prj_[0-9a-z]{1,56}\\s*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id"
+      ],
+      "type": "object"
+    }
+  },
+  "events": [
+    {
+      "type": "imessage.message.received",
+      "schema": {
+        "properties": {
+          "attachments": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "line_id": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "sent_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "space_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "space_id",
+          "line_id",
+          "message_id",
+          "sent_at",
+          "handle",
+          "text",
+          "attachments"
+        ],
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "conversational": true,
+      "store_unmatched": false
+    },
+    {
+      "type": "imessage.stranger.wrote",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "line_id": {
+            "type": "string"
+          },
+          "space_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "space_id",
+          "line_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "imessage.link.requested",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "handle": {
+            "type": "string"
+          },
+          "line_id": {
+            "type": "string"
+          },
+          "space_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "space_id",
+          "line_id",
+          "handle",
+          "digest"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "imessage.account.linked",
+      "schema": {
+        "properties": {
+          "handle": {
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "handle"
+        ],
+        "type": "object"
+      },
+      "personal": true
+    },
+    {
+      "type": "imessage.account.unlinked",
+      "schema": {
+        "properties": {
+          "handle": {
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "handle"
+        ],
+        "type": "object"
+      },
+      "personal": true
+    },
+    {
+      "type": "imessage.message.requested",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "line_id": {
+            "type": "string"
+          },
+          "space_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "space_id",
+          "line_id",
+          "text"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "imessage.message.posted",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "line_id": {
+            "type": "string"
+          },
+          "message_id": {
+            "type": "string"
+          },
+          "space_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "space_id",
+          "line_id",
+          "message_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "imessage.typing.expired",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "line_id": {
+            "type": "string"
+          },
+          "refreshes": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "space_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "space_id",
+          "line_id",
+          "request_id",
+          "refreshes"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "imessage.webhook.requested",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "imessage.bot.connected",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id"
+        ],
+        "type": "object"
+      },
+      "activity": true
+    },
+    {
+      "type": "imessage.bot.refused",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "activity": true
+    }
+  ],
+  "hooks": [
+    {
+      "name": "refresh_webhooks",
+      "event": "tanuki.started"
+    },
+    {
+      "name": "request_webhook",
+      "event": "bot.connection.assigned",
+      "when": {
+        "plugin": "imessage"
+      }
+    },
+    {
+      "name": "renew_webhooks",
+      "event": "connection.updated",
+      "when": {
+        "plugin": "imessage"
+      }
+    },
+    {
+      "name": "forget_connection",
+      "event": "bot.connection.unassigned",
+      "when": {
+        "plugin": "imessage"
+      }
+    },
+    {
+      "name": "forget_bot",
+      "event": "bot.deleted"
+    },
+    {
+      "name": "connect_webhook",
+      "event": "imessage.webhook.requested",
+      "partition": "imessage:webhooks"
+    },
+    {
+      "name": "link_account",
+      "event": "imessage.link.requested"
+    },
+    {
+      "name": "answer_stranger",
+      "event": "imessage.stranger.wrote",
+      "external_write": true,
+      "silent_failure": true
+    },
+    {
+      "name": "post_requested",
+      "event": "imessage.message.requested",
+      "external_write": true
+    },
+    {
+      "name": "show_typing",
+      "event": "bot.turn.requested",
+      "when": {
+        "origin_plugin": "imessage",
+        "delivery": "origin"
+      },
+      "silent_failure": true
+    },
+    {
+      "name": "keep_typing",
+      "event": "imessage.typing.expired",
+      "silent_failure": true
+    }
+  ],
+  "webhook": true,
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/",
+      "access": [
+        "user"
+      ],
+      "dashboard": true
+    },
+    {
+      "method": "POST",
+      "path": "/bots/{name}/links",
+      "access": [
+        "user",
+        "usable_bot"
+      ],
+      "dashboard": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/accounts/{handle}",
+      "access": [
+        "user"
+      ],
+      "dashboard": true
+    }
+  ],
+  "subscription_check": true,
+  "chat": {
+    "origin": "imessage.message.received",
+    "receipt": "imessage.message.posted",
+    "receipt_text": "iMessage posted.",
+    "target_hint": "Paste a chat's pho_spc_… and its line's pho_usr_…, with a / between them.",
+    "channels": {
+      "permission": {
+        "name": "send_imessage",
+        "description": "Write in an iMessage chat it's in, other than the one it's answering.",
+        "external_write": false,
+        "arguments": [
+          "line_id",
+          "space_id",
+          "text"
+        ]
+      },
+      "max_characters": 32000
+    }
+  }
+}

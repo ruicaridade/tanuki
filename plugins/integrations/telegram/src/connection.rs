@@ -2,13 +2,10 @@ use std::sync::LazyLock;
 
 use garde::Validate;
 use regex::Regex;
-use schemars::JsonSchema;
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
-use tanuki::prelude::*;
-use tanuki::secrets::Password;
 
 static TOKEN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[0-9]{5,20}:[A-Za-z0-9_-]{30,64}$").expect("a valid pattern"));
@@ -43,10 +40,9 @@ impl TryFrom<SecretString> for BotToken {
     }
 }
 
-#[derive(Deserialize, JsonSchema, Validate)]
+#[derive(Deserialize, Validate)]
 #[serde(deny_unknown_fields)]
 #[garde(allow_unvalidated)]
 pub struct TelegramCredential {
-    #[schemars(with = "Password", description = "The bot's token from @BotFather in Telegram")]
     pub bot_token: BotToken,
 }

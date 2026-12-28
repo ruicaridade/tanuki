@@ -48,6 +48,10 @@ pub trait ReplyChannel: Plugin {
         None
     }
 
+    fn answers_kind(&self, kind: &Kind) -> bool {
+        kind.is::<Self::Origin>()
+    }
+
     async fn replies(&self, scope: &Scope) -> Result<Dep<dyn Replies<Self::Origin>>>;
 }
 
@@ -63,7 +67,7 @@ impl<T: ReplyChannel> AnswersPeople for T {
     }
 
     fn answers(&self, kind: &Kind) -> bool {
-        kind.is::<T::Origin>()
+        self.answers_kind(kind)
     }
 }
 

@@ -1,0 +1,1276 @@
+{
+  "name": "sentry",
+  "description": "Sentry: find errors and read their stack traces, tags and breadcrumbs",
+  "run": [
+    "tanuki-sentry"
+  ],
+  "environment": [
+    "TANUKI_SENTRY_WEBHOOK"
+  ],
+  "external_delivery": true,
+  "connection": {
+    "checkable": true,
+    "credential_bound_fields": [
+      "base_url"
+    ],
+    "credential": {
+      "additionalProperties": false,
+      "properties": {
+        "token": {
+          "description": "An internal integration's token with Project, Issue & Event and Organization read access; add Issue & Event write access for connections that aren't read-only",
+          "format": "password",
+          "type": "string",
+          "writeOnly": true,
+          "pattern": "^[!-~]+$"
+        }
+      },
+      "required": [
+        "token"
+      ],
+      "type": "object"
+    },
+    "settings": {
+      "additionalProperties": false,
+      "properties": {
+        "base_url": {
+          "default": "https://sentry.io/",
+          "description": "Sentry's address: https://sentry.io, a regional URL such as https://de.sentry.io, or a self-hosted server",
+          "format": "uri",
+          "type": "string",
+          "pattern": "^[hH][tT][tT][pP][sS]://[^/?#]"
+        },
+        "organization": {
+          "description": "The organization's slug",
+          "maxLength": 100,
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "type": "string"
+        },
+        "read_only": {
+          "default": true,
+          "description": "Offer only read tools, even when the token could change issues",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "organization"
+      ],
+      "type": "object"
+    },
+    "bot_settings": {
+      "additionalProperties": false,
+      "properties": {
+        "projects": {
+          "default": [],
+          "description": "Project slugs the bot may see; empty means every project",
+          "items": {
+            "maxLength": 100,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9_-]*$",
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "tools": [
+    {
+      "name": "list_sentry_projects",
+      "description": "List the Sentry projects you can see.",
+      "read_only": true,
+      "result_schema": {
+        "$defs": {
+          "ProjectListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "platform": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "slug": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "slug",
+              "name",
+              "platform"
+            ],
+            "type": "object"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/ProjectListItem"
+        },
+        "type": "array"
+      }
+    },
+    {
+      "name": "search_sentry_issues",
+      "description": "Search Sentry issues with Sentry's query syntax, as is:unresolved level:error or a message fragment. Returns issues with their short ids and links.",
+      "read_only": true,
+      "result_schema": {
+        "$defs": {
+          "IssueListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "assigned_to": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "culprit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "events": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "first_seen": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "last_seen": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "level": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "project": {
+                "type": "string"
+              },
+              "short_id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "substatus": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "users": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "short_id",
+              "title",
+              "culprit",
+              "status",
+              "substatus",
+              "level",
+              "project",
+              "events",
+              "users",
+              "first_seen",
+              "last_seen",
+              "assigned_to",
+              "url"
+            ],
+            "type": "object"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/IssueListItem"
+        },
+        "type": "array"
+      }
+    },
+    {
+      "name": "read_sentry_issue",
+      "description": "Read a Sentry issue with one of its events: stack trace with in-app source lines, tags, release, environment and the latest breadcrumbs.",
+      "read_only": true,
+      "result_schema": {
+        "$defs": {
+          "Breadcrumb": {
+            "additionalProperties": false,
+            "properties": {
+              "category": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "data": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "level": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "message": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "timestamp": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "timestamp",
+              "category",
+              "level",
+              "message",
+              "data"
+            ],
+            "type": "object"
+          },
+          "EventDetail": {
+            "additionalProperties": false,
+            "properties": {
+              "breadcrumbs": {
+                "items": {
+                  "$ref": "#/$defs/Breadcrumb"
+                },
+                "type": "array"
+              },
+              "environment": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "event_id": {
+                "type": "string"
+              },
+              "exceptions": {
+                "items": {
+                  "$ref": "#/$defs/Exception"
+                },
+                "type": "array"
+              },
+              "issue_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "message": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "occurred_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "omitted_breadcrumbs": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "platform": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "project": {
+                "type": "string"
+              },
+              "release": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "request": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/WebRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "tags": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "thread": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/Thread"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "event_id",
+              "issue_id",
+              "project",
+              "title",
+              "message",
+              "platform",
+              "occurred_at",
+              "release",
+              "environment",
+              "tags",
+              "exceptions",
+              "thread",
+              "request",
+              "breadcrumbs",
+              "omitted_breadcrumbs"
+            ],
+            "type": "object"
+          },
+          "Exception": {
+            "additionalProperties": false,
+            "properties": {
+              "frames": {
+                "items": {
+                  "$ref": "#/$defs/Frame"
+                },
+                "type": "array"
+              },
+              "handled": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "omitted_frames": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "value",
+              "handled",
+              "frames",
+              "omitted_frames"
+            ],
+            "type": "object"
+          },
+          "Frame": {
+            "additionalProperties": false,
+            "properties": {
+              "context": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "function": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "in_app": {
+                "type": "boolean"
+              },
+              "line": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "location": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "location",
+              "function",
+              "line",
+              "in_app",
+              "context"
+            ],
+            "type": "object"
+          },
+          "IssueListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "assigned_to": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "culprit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "events": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "first_seen": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "last_seen": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "level": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "project": {
+                "type": "string"
+              },
+              "short_id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "substatus": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "title": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              },
+              "users": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "short_id",
+              "title",
+              "culprit",
+              "status",
+              "substatus",
+              "level",
+              "project",
+              "events",
+              "users",
+              "first_seen",
+              "last_seen",
+              "assigned_to",
+              "url"
+            ],
+            "type": "object"
+          },
+          "Thread": {
+            "additionalProperties": false,
+            "properties": {
+              "frames": {
+                "items": {
+                  "$ref": "#/$defs/Frame"
+                },
+                "type": "array"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "omitted_frames": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "name",
+              "frames",
+              "omitted_frames"
+            ],
+            "type": "object"
+          },
+          "WebRequest": {
+            "additionalProperties": false,
+            "properties": {
+              "method": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "method",
+              "url"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/EventDetail"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "issue": {
+            "$ref": "#/$defs/IssueListItem"
+          }
+        },
+        "required": [
+          "issue",
+          "event"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_sentry_issue_events",
+      "description": "List a Sentry issue's recent events, newest first.",
+      "read_only": true,
+      "result_schema": {
+        "$defs": {
+          "EventListItem": {
+            "additionalProperties": false,
+            "properties": {
+              "environment": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "event_id": {
+                "type": "string"
+              },
+              "message": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "occurred_at": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "release": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "event_id",
+              "occurred_at",
+              "message",
+              "release",
+              "environment"
+            ],
+            "type": "object"
+          }
+        },
+        "items": {
+          "$ref": "#/$defs/EventListItem"
+        },
+        "type": "array"
+      }
+    },
+    {
+      "name": "read_sentry_event",
+      "description": "Read one Sentry event by project and event id, trimmed like read_sentry_issue.",
+      "read_only": true,
+      "result_schema": {
+        "$defs": {
+          "Breadcrumb": {
+            "additionalProperties": false,
+            "properties": {
+              "category": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "data": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "level": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "message": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "timestamp": {
+                "format": "date-time",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "timestamp",
+              "category",
+              "level",
+              "message",
+              "data"
+            ],
+            "type": "object"
+          },
+          "Exception": {
+            "additionalProperties": false,
+            "properties": {
+              "frames": {
+                "items": {
+                  "$ref": "#/$defs/Frame"
+                },
+                "type": "array"
+              },
+              "handled": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "omitted_frames": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "type",
+              "value",
+              "handled",
+              "frames",
+              "omitted_frames"
+            ],
+            "type": "object"
+          },
+          "Frame": {
+            "additionalProperties": false,
+            "properties": {
+              "context": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "function": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "in_app": {
+                "type": "boolean"
+              },
+              "line": {
+                "format": "int64",
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "location": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "location",
+              "function",
+              "line",
+              "in_app",
+              "context"
+            ],
+            "type": "object"
+          },
+          "Thread": {
+            "additionalProperties": false,
+            "properties": {
+              "frames": {
+                "items": {
+                  "$ref": "#/$defs/Frame"
+                },
+                "type": "array"
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "omitted_frames": {
+                "format": "uint",
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "name",
+              "frames",
+              "omitted_frames"
+            ],
+            "type": "object"
+          },
+          "WebRequest": {
+            "additionalProperties": false,
+            "properties": {
+              "method": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "method",
+              "url"
+            ],
+            "type": "object"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "breadcrumbs": {
+            "items": {
+              "$ref": "#/$defs/Breadcrumb"
+            },
+            "type": "array"
+          },
+          "environment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "exceptions": {
+            "items": {
+              "$ref": "#/$defs/Exception"
+            },
+            "type": "array"
+          },
+          "issue_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "occurred_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "omitted_breadcrumbs": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "platform": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "project": {
+            "type": "string"
+          },
+          "release": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/WebRequest"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "tags": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "thread": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Thread"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "event_id",
+          "issue_id",
+          "project",
+          "title",
+          "message",
+          "platform",
+          "occurred_at",
+          "release",
+          "environment",
+          "tags",
+          "exceptions",
+          "thread",
+          "request",
+          "breadcrumbs",
+          "omitted_breadcrumbs"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "set_sentry_issue_status",
+      "description": "Resolve, unresolve or ignore a Sentry issue. Ignored issues come back if they escalate. Change an issue only when someone asks.",
+      "resolves": true
+    },
+    {
+      "name": "assign_sentry_issue",
+      "description": "Assign a Sentry issue to a member or team, or unassign it. Change an issue only when someone asks.",
+      "resolves": true
+    },
+    {
+      "name": "add_sentry_note",
+      "description": "Add a note to a Sentry issue's activity. Post only when someone asks.",
+      "resolves": true
+    }
+  ],
+  "events": [
+    {
+      "type": "sentry.issue_status.changed",
+      "schema": {
+        "type": "object",
+        "required": [
+          "bot_id",
+          "connection_id",
+          "organization",
+          "issue",
+          "status"
+        ],
+        "properties": {
+          "bot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connection_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "issue": {
+            "type": "object",
+            "required": [
+              "id",
+              "short_id",
+              "project",
+              "url"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "short_id": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "status": {
+            "type": "string"
+          },
+          "changed_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "trigger_fields": [
+        "organization",
+        "issue.project",
+        "issue.short_id",
+        "issue.url",
+        "status"
+      ]
+    },
+    {
+      "type": "sentry.issue.assigned",
+      "schema": {
+        "type": "object",
+        "required": [
+          "bot_id",
+          "connection_id",
+          "organization",
+          "issue"
+        ],
+        "properties": {
+          "bot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connection_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "issue": {
+            "type": "object",
+            "required": [
+              "id",
+              "short_id",
+              "project",
+              "url"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "short_id": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "assignee": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "assigned_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "trigger_fields": [
+        "organization",
+        "issue.project",
+        "issue.short_id",
+        "issue.url"
+      ]
+    },
+    {
+      "type": "sentry.note.added",
+      "schema": {
+        "type": "object",
+        "required": [
+          "bot_id",
+          "connection_id",
+          "organization",
+          "issue",
+          "note_id"
+        ],
+        "properties": {
+          "bot_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "connection_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "issue": {
+            "type": "object",
+            "required": [
+              "id",
+              "short_id",
+              "project",
+              "url"
+            ],
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "short_id": {
+                "type": "string"
+              },
+              "project": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "note_id": {
+            "type": "string"
+          },
+          "added_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          }
+        }
+      },
+      "trigger_fields": [
+        "organization",
+        "issue.project",
+        "issue.short_id",
+        "issue.url"
+      ]
+    },
+    {
+      "type": "sentry.issue.regressed",
+      "signal": true,
+      "needs": "TANUKI_SENTRY_WEBHOOK",
+      "schema": {
+        "$defs": {
+          "BotConnectionVersion": {
+            "additionalProperties": false,
+            "properties": {
+              "bot_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "connection_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "connection_updated_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "required": [
+              "bot_id",
+              "connection_id",
+              "id",
+              "updated_at",
+              "connection_updated_at"
+            ],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "binding": {
+            "$ref": "#/$defs/BotConnectionVersion"
+          },
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "environment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "issue_id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "project": {
+            "type": "string"
+          },
+          "transition_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "binding",
+          "message",
+          "organization",
+          "project",
+          "issue_id",
+          "transition_id"
+        ],
+        "type": "object"
+      },
+      "trigger_fields": [
+        "organization",
+        "project",
+        "environment",
+        "issue_id"
+      ]
+    }
+  ],
+  "webhook": true,
+  "subscription_check": true
+}

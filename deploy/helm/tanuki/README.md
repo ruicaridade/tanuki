@@ -185,7 +185,7 @@ The chart generates these Secrets on the first install and reads them back from 
 
 A Secret that the chart generated earlier has the right keys and survives the switch, so you can name that one.
 
-With `postgresql.enabled: false`, set `TANUKI_DATABASE_URL` through `env` and add `?sslmode=verify-full` when the server offers TLS. The bundled PostgreSQL doesn't, so keep it on a trusted cluster network.
+With `postgresql.enabled: false`, set `TANUKI_DATABASE_URL` through `env` and add `?sslmode=verify-full` when the server offers TLS. The bundled PostgreSQL doesn't, so keep it on a trusted cluster network. The user in your URL needs [`CREATEROLE`](../../../crates/core/README.md#plugins-with-data-of-their-own).
 
 ## Images
 

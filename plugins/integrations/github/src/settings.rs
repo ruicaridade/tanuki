@@ -1,8 +1,11 @@
 use garde::Validate;
 use serde::Deserialize;
+use tanuki_plugin::{Refusal, Result};
 use url::{Host, Url};
 
 use crate::schema::Owner;
+
+const PREFIX: &str = "TANUKI_GITHUB_";
 
 #[derive(Clone, Deserialize, Validate)]
 #[garde(allow_unvalidated)]
@@ -29,6 +32,12 @@ pub struct GithubSettings {
 }
 
 impl GithubSettings {
+    pub fn load() -> Result<Self> {
+        let settings: Self = envy::prefixed(PREFIX).from_env().map_err(Refusal::permanent)?;
+        settings.validate().map_err(Refusal::permanent)?;
+        Ok(settings)
+    }
+
     pub fn web(&self) -> &str {
         self.web_url.trim_end_matches('/')
     }

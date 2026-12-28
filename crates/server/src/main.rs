@@ -6,28 +6,14 @@ use tanuki_agent_access as _;
 use tanuki_archive as _;
 use tanuki_auth as _;
 use tanuki_chat as _;
-#[cfg(feature = "composio")]
-use tanuki_composio as _;
 use tanuki_computers as _;
 use tanuki_dashboard as _;
-#[cfg(feature = "github")]
-use tanuki_github as _;
-#[cfg(feature = "google-drive")]
-use tanuki_google_drive as _;
-#[cfg(feature = "imessage")]
-use tanuki_imessage as _;
 use tanuki_maintenance as _;
 use tanuki_memory as _;
 use tanuki_outcomes as _;
 use tanuki_remote::RemoteHarness;
 use tanuki_schedules as _;
-#[cfg(feature = "sentry")]
-use tanuki_sentry as _;
 use tanuki_skill_packages as _;
-#[cfg(feature = "slack")]
-use tanuki_slack as _;
-#[cfg(feature = "telegram")]
-use tanuki_telegram as _;
 use tanuki_workflows as _;
 
 #[derive(Parser)]

@@ -1,74 +1,108 @@
-use tanuki::prelude::*;
-use tanuki::services::{Access, Bots};
+use tanuki_plugin::protocol::{PluginBot, PluginContext};
+use tanuki_plugin::{Refusal, Tool, ToolAnswer, ToolCall, tool};
+use uuid::Uuid;
 
 use crate::apps::Apps;
-use crate::errors::SlackError;
-use crate::events::{Place, SlackAvatarPreviewRequested, SlackMessageReceived, SlackReply};
+use crate::desk::Desk;
+use crate::errors::{Result, SlackError};
+use crate::events::{Event, SlackAvatarPreviewRequested, SlackMessageReceived, SlackReply};
 use crate::installations::Installations;
-use crate::schema::{SlackAppDetail, SlackAvatarPreview, SlackAvatarPreviewCreate, SlackBotAppCreate};
+use crate::schema::{SlackAvatarPreview, SlackAvatarPreviewCreate, SlackBotAppCreate};
 use crate::workspaces::Workspaces;
 
-#[derive(Service)]
-pub struct SlackAppTool {
-    bots: Dep<dyn Bots>,
-    access: Dep<dyn Access>,
-    workspaces: Dep<Workspaces>,
-    apps: Dep<Apps>,
-    installations: Dep<Installations>,
+pub const CONNECT_SLACK_APP: &str = "connect_slack_app";
+pub const PREVIEW_AVATAR: &str = "preview_avatar";
+
+pub fn declared() -> Vec<Tool> {
+    vec![
+        tool::<SlackBotAppCreate>(
+            CONNECT_SLACK_APP,
+            "Create a bot's own Slack app, or return the one it already has, in a workspace Tanuki has \
+            been granted. Leave team_id out to use the workspace this conversation is in. In a Slack \
+            conversation the install link goes to the person who asked, as a message only they can see, once \
+            the app is ready. Elsewhere it's the result's install_url; while the status is pending, call this \
+            again in a moment to get it. A Slack admin must open the link within 30 minutes. Until the app is \
+            installed the bot can't read or post in Slack.",
+        ),
+        tool::<SlackAvatarPreviewCreate>(
+            PREVIEW_AVATAR,
+            "Draw an avatar from preset parts and post the picture into this Slack conversation, under the \
+            bot's display name. Nothing is saved until create_bot or update_bot gets the avatar.",
+        ),
+    ]
 }
 
-#[tools("slack", external_write = false)]
-impl SlackAppTool {
-    #[tool(
-        "Create a bot's own Slack app, or return the one it already has, in a workspace Tanuki has \
-        been granted. Leave team_id out to use the workspace this conversation is in. In a Slack \
-        conversation the install link goes to the person who asked, as a message only they can see, once \
-        the app is ready. Elsewhere it's the result's install_url; while the status is pending, call this \
-        again in a moment to get it. A Slack admin must open the link within 30 minutes. Until the app is \
-        installed the bot can't read or post in Slack."
-    )]
-    async fn connect_slack_app(
-        &self,
-        context: &ToolContext,
-        request: SlackBotAppCreate,
-    ) -> Result<SlackAppDetail> {
-        let bot = self.bots.get(&request.bot).await?;
+pub struct SlackAppTool<'a> {
+    pub desk: &'a Desk,
+}
 
-        for user_id in context.participants.all() {
-            self.access.require(&bot, user_id, BotAccessLevel::Edit).await?;
+impl SlackAppTool<'_> {
+    pub async fn call(&self, call: &ToolCall) -> Result<ToolAnswer> {
+        match &*call.name {
+            CONNECT_SLACK_APP => self.connect_slack_app(&call.context, call.read()?).await,
+            PREVIEW_AVATAR => self.preview_avatar(&call.context, call.read()?).await,
+            name => Err(Refusal::refused(format!("no tool is named {name:?}")).into()),
         }
-
-        let origin = context.origin.as_ref();
-        let team_id = self.workspaces.choose_team(request.team_id.map(Into::into), origin).await?;
-        let reply = origin
-            .and_then(Occurrence::on::<SlackMessageReceived>)
-            .map(|message| reply_to(&message, context.bot.id, context.speaker_user_id()))
-            .transpose()?;
-
-        self.apps.connect(&bot, &team_id, reply).await
     }
 
-    #[tool(
-        "Draw an avatar from preset parts and post the picture into this Slack conversation, under the \
-        bot's display name. Nothing is saved until create_bot or update_bot gets the avatar.",
-        scope = Origin
-    )]
+    async fn connect_slack_app(
+        &self,
+        context: &PluginContext,
+        request: SlackBotAppCreate,
+    ) -> Result<ToolAnswer> {
+        let bot = self.find_editable_bot(&request.bot, &context.participants).await?;
+        let origin = asked_from(context);
+        let team_id = request.team_id.map(Into::into);
+        let team_id = Workspaces { desk: self.desk }.choose_team(team_id, origin.as_ref()).await?;
+        let reply =
+            origin.map(|message| reply_to(&message, context.bot.id, context.speaker_user_id)).transpose()?;
+
+        let (app, events) = Apps { desk: self.desk }.connect(bot.id, &team_id, reply).await?;
+        Ok(ToolAnswer { events, ..ToolAnswer::new(&app)? })
+    }
+
     async fn preview_avatar(
         &self,
-        context: &ToolContext,
+        context: &PluginContext,
         preview: SlackAvatarPreviewCreate,
-    ) -> Result<SlackAvatarPreview> {
-        let place = asked_from(context).ok_or(SlackError::Target {
+    ) -> Result<ToolAnswer> {
+        let origin = asked_from(context).ok_or(SlackError::Target {
             reason: "avatar previews can only be shown in a Slack conversation",
         })?;
+        let place = origin.place(context.bot.id);
         let shown =
             SlackAvatarPreview { channel_id: place.channel_id.clone(), thread_ts: place.thread_ts.clone() };
 
-        self.installations.require(place.bot_id, &place.team_id).await?;
+        Installations { desk: self.desk }.require(place.bot_id, &place.team_id).await?;
 
         let title = preview.display_name.into();
-        context.events.emit(SlackAvatarPreviewRequested { place, title, avatar: preview.avatar }).await?;
-        Ok(shown)
+        let requested = SlackAvatarPreviewRequested { place, title, avatar: preview.avatar }.event()?;
+        Ok(ToolAnswer { events: vec![requested], ..ToolAnswer::new(&shown)? })
+    }
+
+    async fn find_editable_bot(&self, name: &str, participants: &[Uuid]) -> Result<PluginBot> {
+        let core = &self.desk.core;
+        let missing = || SlackError::BotNotFound { name: name.to_owned() };
+        let bot = core.list_bots(None).await?.into_iter().find(|bot| bot.name == name).ok_or_else(missing)?;
+
+        if participants.is_empty() || participants.contains(&Uuid::nil()) {
+            return Err(missing().into());
+        }
+
+        for user_id in participants {
+            if core.may_edit(bot.id, *user_id).await? {
+                continue;
+            }
+
+            if !core.may_use(bot.id, *user_id).await? {
+                return Err(missing().into());
+            }
+
+            let user = core.get_user(*user_id).await?.ok_or_else(missing)?;
+            return Err(SlackError::BotNotEditable { email: user.email, bot: bot.name }.into());
+        }
+
+        Ok(bot)
     }
 }
 
@@ -88,9 +122,8 @@ fn reply_to(
     Ok(SlackReply { place: message.aside(bot_id), initiator_user_id, visible_to: Some(asker) })
 }
 
-fn asked_from(context: &ToolContext) -> Option<Place> {
-    let origin = context.origin.as_ref()?.on::<SlackMessageReceived>()?;
-    Some(origin.place(context.bot.id))
+fn asked_from(context: &PluginContext) -> Option<SlackMessageReceived> {
+    SlackMessageReceived::read(context.origin.as_ref()?)
 }
 
 #[cfg(test)]

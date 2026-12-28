@@ -13,13 +13,13 @@ workspace = true
 [dependencies]
 axum.workspace = true
 backon.workspace = true
+base64.workspace = true
 chrono.workspace = true
 futures.workspace = true
 garde.workspace = true
 hex.workspace = true
 hyper-rustls.workspace = true
 hyper-util.workspace = true
-include_dir.workspace = true
 moka.workspace = true
 regex.workspace = true
 reqwest.workspace = true
@@ -27,15 +27,18 @@ rustls.workspace = true
 schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+serde_path_to_error.workspace = true
 sha2.workspace = true
 slack-morphism.workspace = true
 sqlx.workspace = true
-tanuki.workspace = true
+strum.workspace = true
+tanuki-plugin = { workspace = true, features = ["database"] }
 thiserror.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 unicode-normalization.workspace = true
 url.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 hmac.workspace = true
-tanuki-testing.workspace = true

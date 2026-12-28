@@ -1,9 +1,10 @@
 use garde::Validate;
 use reqwest::header::HeaderValue;
-use schemars::JsonSchema;
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
-use tanuki::secrets::Password;
+use serde_json::Value;
+use tanuki_plugin::protocol::PluginConnection;
+use tanuki_plugin::{Result, parse};
 
 #[derive(Clone, Deserialize)]
 #[serde(try_from = "SecretString")]
@@ -18,7 +19,7 @@ impl Key {
 impl TryFrom<SecretString> for Key {
     type Error = &'static str;
 
-    fn try_from(key: SecretString) -> Result<Self, Self::Error> {
+    fn try_from(key: SecretString) -> std::result::Result<Self, Self::Error> {
         let key = key.expose_secret();
         let printable = key.bytes().all(|byte| byte.is_ascii_graphic());
 
@@ -32,14 +33,15 @@ impl TryFrom<SecretString> for Key {
     }
 }
 
-#[derive(Deserialize, JsonSchema, Validate)]
+#[derive(Deserialize, Validate)]
 #[serde(deny_unknown_fields)]
 #[garde(allow_unvalidated)]
 pub struct ComposioCredential {
-    #[schemars(
-        with = "Password",
-        description = "A Composio Connect consumer key, which starts with ck_. It reaches every app that \
-            its account connected."
-    )]
     pub api_key: Key,
+}
+
+impl ComposioCredential {
+    pub fn read(connection: &PluginConnection) -> Result<Self> {
+        parse(Value::Object(connection.credential.clone()))
+    }
 }

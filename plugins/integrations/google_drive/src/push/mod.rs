@@ -1,3 +1,4 @@
+mod keys;
 mod message;
 mod verifier;
 

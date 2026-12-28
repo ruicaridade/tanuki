@@ -1,0 +1,1221 @@
+{
+  "name": "slack",
+  "description": "Gives each bot its own Slack app to read and answer messages with",
+  "run": [
+    "tanuki-slack"
+  ],
+  "database": true,
+  "webhook": true,
+  "subscription_check": true,
+  "tools": [
+    {
+      "name": "connect_slack_app",
+      "description": "Create a bot's own Slack app, or return the one it already has, in a workspace Tanuki has been granted. Leave team_id out to use the workspace this conversation is in. In a Slack conversation the install link goes to the person who asked, as a message only they can see, once the app is ready. Elsewhere it's the result's install_url; while the status is pending, call this again in a moment to get it. A Slack admin must open the link within 30 minutes. Until the app is installed the bot can't read or post in Slack.",
+      "external_write": false,
+      "result_schema": {
+        "$defs": {
+          "SlackAppStatus": {
+            "enum": [
+              "pending",
+              "created",
+              "installed",
+              "outdated",
+              "failed",
+              "awaiting_deletion"
+            ],
+            "type": "string"
+          }
+        },
+        "additionalProperties": false,
+        "properties": {
+          "app_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bot_user_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "failure_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "install_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/$defs/SlackAppStatus"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "team_id",
+          "status",
+          "failure_reason",
+          "app_id",
+          "bot_user_id",
+          "install_url",
+          "updated_at"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "preview_avatar",
+      "description": "Draw an avatar from preset parts and post the picture into this Slack conversation, under the bot's display name. Nothing is saved until create_bot or update_bot gets the avatar.",
+      "external_write": false,
+      "result_schema": {
+        "additionalProperties": false,
+        "properties": {
+          "channel_id": {
+            "type": "string"
+          },
+          "thread_ts": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "channel_id",
+          "thread_ts"
+        ],
+        "type": "object"
+      }
+    }
+  ],
+  "events": [
+    {
+      "type": "slack.message.received",
+      "schema": {
+        "$defs": {
+          "SlackAttachment": {
+            "additionalProperties": false,
+            "properties": {
+              "file_id": {
+                "type": "string"
+              },
+              "lookup": {
+                "default": false,
+                "type": "boolean"
+              },
+              "mimetype": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": "string"
+              },
+              "path": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "size": {
+                "format": "uint64",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "skipped": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "file_id",
+              "name"
+            ],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "author_is_bot": {
+            "type": "boolean"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "channel_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direct_to_user_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "files": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/SlackAttachment"
+            },
+            "type": "array"
+          },
+          "is_thread_reply": {
+            "type": "boolean"
+          },
+          "mentioned_user_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "posted_by_bot_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "thread_ts": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ts": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "team_id",
+          "channel_id",
+          "ts",
+          "author_is_bot",
+          "mentioned_user_ids",
+          "is_thread_reply",
+          "text"
+        ],
+        "type": "object"
+      },
+      "starts_workflows": false,
+      "store_unmatched": false,
+      "conversational": true
+    },
+    {
+      "type": "slack.message.requested",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "initiator_user_id": {
+            "default": null,
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "thread_ts": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "visible_to": {
+            "default": null,
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "channel_id",
+          "text"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.message.posted",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "thread_ts": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ts": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "channel_id",
+          "ts"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.message.failed",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "thread_ts": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "uncertain": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "channel_id",
+          "uncertain"
+        ],
+        "type": "object"
+      },
+      "trigger_fields": [
+        "team_id",
+        "channel_id",
+        "uncertain"
+      ],
+      "activity": true
+    },
+    {
+      "type": "slack.file.shared",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "file_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "thread_ts": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "channel_id",
+          "file_id",
+          "name",
+          "size"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.reaction.changed",
+      "schema": {
+        "properties": {
+          "actor_id": {
+            "type": "string"
+          },
+          "added": {
+            "type": "boolean"
+          },
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "emoji": {
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "request_id",
+          "actor_id",
+          "emoji",
+          "added"
+        ],
+        "type": "object"
+      },
+      "store_unmatched": false,
+      "reaction": true
+    },
+    {
+      "type": "slack.channel.restricted",
+      "schema": {
+        "properties": {
+          "channel_id": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "team_id",
+          "channel_id"
+        ],
+        "type": "object"
+      },
+      "narrows": {
+        "conversation_prefix": "slack:{team_id}:{channel_id}:",
+        "memory_actor_id": "private-slack-{team_id}-{channel_id}"
+      }
+    },
+    {
+      "type": "slack.typing.expired",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "refreshes": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "thread_ts": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "channel_id",
+          "request_id",
+          "refreshes"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.avatar_preview.requested",
+      "schema": {
+        "$defs": {
+          "AvatarAnimal": {
+            "enum": [
+              "tanuki",
+              "fox",
+              "cat",
+              "shiba",
+              "bunny",
+              "panda",
+              "bear",
+              "koala",
+              "otter",
+              "tiger",
+              "red_panda",
+              "mouse",
+              "frog",
+              "axolotl",
+              "penguin",
+              "seal"
+            ],
+            "type": "string"
+          },
+          "AvatarColor": {
+            "enum": [
+              "tangerine",
+              "lemon",
+              "lime",
+              "mint",
+              "sky",
+              "grape",
+              "rose",
+              "cocoa",
+              "slate"
+            ],
+            "type": "string"
+          },
+          "AvatarExtra": {
+            "enum": [
+              "bowtie",
+              "scarf",
+              "bell",
+              "bandana",
+              "flower",
+              "star",
+              "blush",
+              "freckles"
+            ],
+            "type": "string"
+          },
+          "AvatarEyes": {
+            "enum": [
+              "open",
+              "wide",
+              "sparkle",
+              "happy",
+              "closed",
+              "wink",
+              "lidded",
+              "dots"
+            ],
+            "type": "string"
+          },
+          "AvatarGlasses": {
+            "enum": [
+              "round",
+              "square",
+              "shades",
+              "hearts"
+            ],
+            "type": "string"
+          },
+          "AvatarHat": {
+            "enum": [
+              "leaf",
+              "sprout",
+              "duck",
+              "yuzu",
+              "beret",
+              "beanie",
+              "wizard",
+              "crown",
+              "cap",
+              "party",
+              "tophat",
+              "chef",
+              "antenna"
+            ],
+            "type": "string"
+          },
+          "AvatarMouth": {
+            "enum": [
+              "smile",
+              "grin",
+              "oh",
+              "smirk",
+              "flat",
+              "cat",
+              "blep",
+              "fang"
+            ],
+            "type": "string"
+          },
+          "BotAvatar": {
+            "additionalProperties": false,
+            "properties": {
+              "animal": {
+                "$ref": "#/$defs/AvatarAnimal"
+              },
+              "color": {
+                "$ref": "#/$defs/AvatarColor",
+                "default": "mint",
+                "description": "Pastel backdrop behind the animal."
+              },
+              "extra": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AvatarExtra"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "eyes": {
+                "$ref": "#/$defs/AvatarEyes",
+                "default": "open"
+              },
+              "glasses": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AvatarGlasses"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "hat": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AvatarHat"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "mouth": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/AvatarMouth"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": "smile"
+              }
+            },
+            "required": [
+              "animal"
+            ],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "avatar": {
+            "$ref": "#/$defs/BotAvatar"
+          },
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "channel_id": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "thread_ts": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "channel_id",
+          "title",
+          "avatar"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.app.requested",
+      "schema": {
+        "$defs": {
+          "SlackReply": {
+            "properties": {
+              "bot_id": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "channel_id": {
+                "type": "string"
+              },
+              "initiator_user_id": {
+                "format": "uuid",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "team_id": {
+                "type": "string"
+              },
+              "thread_ts": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "visible_to": {
+                "default": null,
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "bot_id",
+              "team_id",
+              "channel_id"
+            ],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reply": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SlackReply"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slack_app_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "slack_app_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.app.created",
+      "schema": {
+        "properties": {
+          "app_id": {
+            "type": "string"
+          },
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "app_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.app.failed",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "reason"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.app.installed",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "bot_user_id": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "bot_user_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.app.uninstalled",
+      "schema": {
+        "$defs": {
+          "SlackUninstallReason": {
+            "enum": [
+              "app_uninstalled",
+              "tokens_revoked"
+            ],
+            "type": "string"
+          }
+        },
+        "properties": {
+          "app_id": {
+            "type": "string"
+          },
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "$ref": "#/$defs/SlackUninstallReason"
+          },
+          "team_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "app_id",
+          "reason"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.app.deleted",
+      "schema": {
+        "properties": {
+          "app_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.app.forgotten",
+      "schema": {
+        "properties": {
+          "app_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "forgotten_by": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "forgotten_by"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.app_deletion.requested",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "repeats": {
+            "default": 0,
+            "format": "uint",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "slack_app_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "slack_app_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.app_deletion.failed",
+      "schema": {
+        "properties": {
+          "app_id": {
+            "type": "string"
+          },
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "app_id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "activity": true
+    },
+    {
+      "type": "slack.workspace.connected",
+      "schema": {
+        "properties": {
+          "team_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "team_id",
+          "user_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.workspace_removal.requested",
+      "schema": {
+        "properties": {
+          "team_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.workspace.removed",
+      "schema": {
+        "properties": {
+          "team_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "team_id"
+        ],
+        "type": "object"
+      }
+    }
+  ],
+  "hooks": [
+    {
+      "name": "sync_apps",
+      "event": "tanuki.started"
+    },
+    {
+      "name": "update_apps",
+      "event": "bot.updated"
+    },
+    {
+      "name": "update_icons",
+      "event": "bot.avatar.changed"
+    },
+    {
+      "name": "delete_apps",
+      "event": "bot.deleted"
+    },
+    {
+      "name": "subscribe_defaults",
+      "event": "slack.app.installed"
+    },
+    {
+      "name": "create_app",
+      "event": "slack.app.requested",
+      "partition": "slack-app:{slack_app_id}",
+      "external_write": true
+    },
+    {
+      "name": "post_preview",
+      "event": "slack.avatar_preview.requested",
+      "external_write": true
+    },
+    {
+      "name": "remove_workspace",
+      "event": "slack.workspace_removal.requested"
+    },
+    {
+      "name": "delete_app",
+      "event": "slack.app_deletion.requested",
+      "partition": "slack-app:{slack_app_id}"
+    },
+    {
+      "name": "report_kept_app",
+      "event": "slack.app_deletion.failed"
+    },
+    {
+      "name": "forget_installation",
+      "event": "slack.app.uninstalled"
+    },
+    {
+      "name": "show_typing",
+      "event": "bot.turn.requested",
+      "when": {
+        "origin_plugin": "slack",
+        "delivery": "origin"
+      },
+      "silent_failure": true
+    },
+    {
+      "name": "keep_typing",
+      "event": "slack.typing.expired",
+      "silent_failure": true
+    },
+    {
+      "name": "post_requested",
+      "event": "slack.message.requested",
+      "external_write": true
+    },
+    {
+      "name": "record_lost_message",
+      "event": "tanuki.hook.failed",
+      "when": {
+        "hook": "slack.post_requested"
+      }
+    }
+  ],
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/workspaces",
+      "access": [
+        "admin"
+      ],
+      "dashboard": true
+    },
+    {
+      "method": "PUT",
+      "path": "/workspaces",
+      "access": [
+        "admin"
+      ],
+      "dashboard": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/workspaces/{team_id}",
+      "access": [
+        "admin"
+      ],
+      "dashboard": true
+    },
+    {
+      "method": "POST",
+      "path": "/workspaces/{team_id}/forget",
+      "access": [
+        "admin"
+      ],
+      "dashboard": true
+    },
+    {
+      "method": "POST",
+      "path": "/workspaces/{team_id}/apps/{app_id}/forget",
+      "access": [
+        "admin"
+      ],
+      "dashboard": true
+    },
+    {
+      "method": "GET",
+      "path": "/bots/{name}/apps",
+      "access": [
+        "editable_bot"
+      ],
+      "dashboard": true
+    },
+    {
+      "method": "POST",
+      "path": "/bots/{name}/apps",
+      "access": [
+        "editable_bot"
+      ],
+      "dashboard": true
+    },
+    {
+      "method": "GET",
+      "path": "/oauth/callback",
+      "access": [
+        "public"
+      ]
+    }
+  ],
+  "chat": {
+    "origin": "slack.message.received",
+    "receipt": "slack.message.posted",
+    "receipt_text": "Slack message posted.",
+    "target_hint": "Paste an app.slack.com/client link or T…/C… with an optional /thread timestamp. A matching source thread in this channel is reused.",
+    "channels": {
+      "permission": {
+        "name": "send_slack_message",
+        "description": "Write in a Slack channel or thread it's subscribed to, other than the one it's answering.",
+        "external_write": false,
+        "arguments": [
+          "channel_id",
+          "team_id",
+          "text",
+          "thread_ts"
+        ]
+      },
+      "max_characters": 12000,
+      "files": {
+        "permission": {
+          "name": "send_slack_file",
+          "description": "Share files from its workspace in Slack, for people to download.",
+          "arguments": [
+            "path",
+            "text"
+          ]
+        },
+        "ability": {
+          "max_bytes": 26214400,
+          "max_total_bytes": 52428800,
+          "max_files": 10
+        }
+      }
+    }
+  }
+}

@@ -24,26 +24,12 @@ default = [
     "bedrock",
     "claude-code",
     "codex",
-    "composio",
-    "github",
-    "google-drive",
-    "imessage",
     "openai-compatible",
-    "sentry",
-    "slack",
-    "telegram",
 ]
 bedrock = ["dep:tanuki-bedrock"]
 claude-code = ["dep:tanuki-claude-code"]
 codex = ["dep:tanuki-codex"]
-composio = ["dep:tanuki-composio"]
-github = ["dep:tanuki-github"]
-google-drive = ["dep:tanuki-google-drive"]
-imessage = ["dep:tanuki-imessage"]
 openai-compatible = ["dep:tanuki-openai-compatible"]
-sentry = ["dep:tanuki-sentry"]
-slack = ["dep:tanuki-slack"]
-telegram = ["dep:tanuki-telegram"]
 
 [dependencies]
 clap.workspace = true
@@ -56,22 +42,15 @@ tanuki-bedrock = { workspace = true, optional = true }
 tanuki-chat.workspace = true
 tanuki-claude-code = { workspace = true, optional = true }
 tanuki-codex = { workspace = true, optional = true }
-tanuki-composio = { workspace = true, optional = true }
 tanuki-computers.workspace = true
 tanuki-dashboard.workspace = true
-tanuki-github = { workspace = true, optional = true }
-tanuki-google-drive = { workspace = true, optional = true }
-tanuki-imessage = { workspace = true, optional = true }
 tanuki-maintenance.workspace = true
 tanuki-memory.workspace = true
 tanuki-openai-compatible = { workspace = true, optional = true }
 tanuki-outcomes.workspace = true
 tanuki-remote.workspace = true
 tanuki-schedules.workspace = true
-tanuki-sentry = { workspace = true, optional = true }
 tanuki-skill-packages.workspace = true
-tanuki-slack = { workspace = true, optional = true }
-tanuki-telegram = { workspace = true, optional = true }
 tanuki-workflows.workspace = true
 tanuki-worker.workspace = true
 tanuki.workspace = true

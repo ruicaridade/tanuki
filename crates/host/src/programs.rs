@@ -9,7 +9,7 @@ use tokio::time::{Instant, interval};
 use tracing::{info, warn};
 
 use crate::manifest;
-use crate::process::Process;
+use crate::process::{Environment, Process};
 
 const IDLE_LIMIT: Duration = Duration::from_secs(60 * 60);
 const RETIRE_EVERY: Duration = Duration::from_secs(60);
@@ -25,7 +25,8 @@ enum Slot {
     #[default]
     Stopped,
     Running {
-        process: Process,
+        process: Box<Process>,
+        environment: Environment,
         used: Instant,
     },
     Failed {
@@ -45,9 +46,9 @@ impl Programs {
         Self { folders, slots: Mutex::default() }
     }
 
-    pub async fn port(&self, name: &str) -> Result<u16, Unavailable> {
+    pub async fn port(&self, name: &str, environment: Environment) -> Result<u16, Unavailable> {
         if let Some(slot) = self.slots.lock().await.get(name).cloned() {
-            return self.open(name, &slot).await;
+            return self.open(name, &slot, environment).await;
         }
 
         if manifest::find(&self.folders, name).await.is_none() {
@@ -55,7 +56,7 @@ impl Programs {
         }
 
         let slot = self.slots.lock().await.entry(name.to_owned()).or_default().clone();
-        self.open(name, &slot).await
+        self.open(name, &slot, environment).await
     }
 
     pub async fn retire(&self) {
@@ -95,35 +96,51 @@ impl Programs {
         stopping.join_all().await;
     }
 
-    async fn open(&self, name: &str, slot: &Mutex<Slot>) -> Result<u16, Unavailable> {
+    async fn open(
+        &self,
+        name: &str,
+        slot: &Mutex<Slot>,
+        environment: Environment,
+    ) -> Result<u16, Unavailable> {
         let mut slot = slot.lock().await;
         let mut wait = SHORTEST_WAIT;
 
-        match &mut *slot {
-            Slot::Running { process, used } => {
-                if process.is_running() {
-                    *used = Instant::now();
-                    return Ok(process.port);
-                }
+        if let Slot::Running { process, environment: given, used } = &mut *slot {
+            let is_running = process.is_running();
 
+            if is_running && *given == environment {
+                *used = Instant::now();
+                return Ok(process.port);
+            }
+
+            if is_running {
+                info!(plugin = name, "the settings of a plugin changed, so it starts again");
+            } else {
                 warn!(plugin = name, "a plugin ended, so it starts again");
             }
+
+            if let Slot::Running { process, .. } = std::mem::take(&mut *slot) {
+                process.stop().await;
+            }
+        }
+
+        match &*slot {
             Slot::Failed { reason, until, .. } if Instant::now() < *until => return Err(reason.clone()),
             Slot::Failed { wait: last, .. } => wait = (*last * 2).min(LONGEST_WAIT),
-            Slot::Stopped => {}
+            Slot::Running { .. } | Slot::Stopped => {}
         }
 
         let started = match manifest::find(&self.folders, name).await {
-            Some(program) => {
-                Process::start(name, &program).await.map_err(|error| Unavailable(error.to_string()))
-            }
+            Some(program) => Process::start(name, &program, &environment)
+                .await
+                .map_err(|error| Unavailable(error.to_string())),
             None => Err(missing(name)),
         };
 
         match started {
             Ok(process) => {
                 let port = process.port;
-                *slot = Slot::Running { process, used: Instant::now() };
+                *slot = Slot::Running { process: Box::new(process), environment, used: Instant::now() };
                 Ok(port)
             }
             Err(reason) => {

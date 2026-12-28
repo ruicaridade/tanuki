@@ -1,10 +1,8 @@
 use std::cmp::Reverse;
 
-use tanuki::prelude::*;
-
 use crate::documents::PDF_TYPE;
 use crate::drive::Drive;
-use crate::errors::DriveError;
+use crate::errors::{DriveError, Result};
 use crate::google::files::{DOCUMENT_TYPE, FOLDER_TYPE, Listing, PRESENTATION_TYPE, SPREADSHEET_TYPE};
 use crate::schema::{GoogleDriveFileKind, GoogleDriveSearch, GoogleDriveSearchDetail};
 

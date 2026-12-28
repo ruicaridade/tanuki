@@ -1,4 +1,20 @@
-# Sentry regression alerts
+# Sentry
+
+Turn Sentry on in the dashboard, or list `sentry` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md#a-plugin-as-its-own-program). Create a connection with the organization, the server address and an internal integration's token, then assign it to a bot. [`plugin.json`](plugin.json) lists the tools, the events and the settings of a connection and a bot.
+
+A connection is read-only until an admin turns that off. A bot limited to some projects can't read or change issues of others: Tanuki looks up the issue's project before each change. The token goes only to the connection's address, and the client follows no redirects.
+
+| File | Holds |
+| --- | --- |
+| [`lib.rs`](src/lib.rs) | The plugin: what a turn gets, how a connection is checked and how a webhook is answered |
+| [`connection.rs`](src/connection.rs) | Credentials, address, projects and the webhook's settings |
+| [`tools.rs`](src/tools.rs), [`schema.rs`](src/schema.rs) | The tools, and what each one takes and returns |
+| [`issues.rs`](src/issues.rs) | Which issues and projects a bot may see and change |
+| [`client.rs`](src/client.rs), [`wire.rs`](src/wire.rs) | The requests to Sentry, and the parts of its answers that are used |
+| [`details.rs`](src/details.rs) | How an event is cut down to what fits a model's context |
+| [`webhook.rs`](src/webhook.rs), [`subscription.rs`](src/subscription.rs) | Regressions that Sentry reports, and which triggers a bot may have |
+
+## Regression alerts
 
 The normal connection is enough to search issues and inspect their current `substatus`. To react when an issue regresses, enable `sentry` and `workflows` and configure an incoming integration. Use a dedicated installation for one organization. Connect each bot to that organization and restrict its project list as appropriate.
 

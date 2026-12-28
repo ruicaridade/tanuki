@@ -1,0 +1,526 @@
+{
+  "name": "telegram",
+  "description": "A Telegram bot of its own, which people write to in private chats and groups",
+  "run": [
+    "tanuki-telegram"
+  ],
+  "database": true,
+  "connection": {
+    "checkable": true,
+    "credential": {
+      "type": "object",
+      "required": [
+        "bot_token"
+      ],
+      "properties": {
+        "bot_token": {
+          "description": "The bot's token from @BotFather in Telegram",
+          "type": "string",
+          "format": "password",
+          "writeOnly": true,
+          "pattern": "^[0-9]{5,20}:[A-Za-z0-9_-]{30,64}$"
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "events": [
+    {
+      "type": "telegram.account.linked",
+      "schema": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "telegram_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "telegram_id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "personal": true
+    },
+    {
+      "type": "telegram.account.unlinked",
+      "schema": {
+        "properties": {
+          "telegram_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "telegram_id"
+        ],
+        "type": "object"
+      },
+      "personal": true
+    },
+    {
+      "type": "telegram.bot.connected",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "username"
+        ],
+        "type": "object"
+      },
+      "activity": true
+    },
+    {
+      "type": "telegram.bot.refused",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "activity": true
+    },
+    {
+      "type": "telegram.link.requested",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "chat_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "telegram_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "topic_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bot_id",
+          "chat_id",
+          "telegram_id",
+          "name",
+          "digest"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "telegram.message.posted",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "chat_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "topic_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bot_id",
+          "chat_id",
+          "message_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "telegram.message.received",
+      "schema": {
+        "$defs": {
+          "QuotedMessage": {
+            "additionalProperties": false,
+            "properties": {
+              "author": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "author",
+              "text"
+            ],
+            "type": "object"
+          }
+        },
+        "properties": {
+          "addressed": {
+            "type": "boolean"
+          },
+          "attachments": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "chat_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "chat_title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direct": {
+            "type": "boolean"
+          },
+          "message_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "quoted": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/QuotedMessage"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sender_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "sender_name": {
+            "type": "string"
+          },
+          "sent_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "topic_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bot_id",
+          "chat_id",
+          "message_id",
+          "sent_at",
+          "sender_id",
+          "sender_name",
+          "direct",
+          "addressed",
+          "text",
+          "attachments"
+        ],
+        "type": "object"
+      },
+      "conversational": true,
+      "starts_workflows": false,
+      "store_unmatched": false
+    },
+    {
+      "type": "telegram.message.requested",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "chat_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "text": {
+            "type": "string"
+          },
+          "topic_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bot_id",
+          "chat_id",
+          "text"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "telegram.stranger.wrote",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "chat_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reply_to": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "topic_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bot_id",
+          "chat_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "telegram.typing.expired",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "chat_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "message_id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "refreshes": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "topic_id": {
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "bot_id",
+          "chat_id",
+          "message_id",
+          "request_id",
+          "refreshes"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "telegram.webhook.requested",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id"
+        ],
+        "type": "object"
+      }
+    }
+  ],
+  "hooks": [
+    {
+      "name": "refresh_webhooks",
+      "event": "tanuki.started"
+    },
+    {
+      "name": "request_webhook",
+      "event": "bot.connection.assigned",
+      "when": {
+        "plugin": "telegram"
+      }
+    },
+    {
+      "name": "renew_webhooks",
+      "event": "connection.updated",
+      "when": {
+        "plugin": "telegram",
+        "credential_changed": true
+      }
+    },
+    {
+      "name": "forget_connection",
+      "event": "bot.connection.unassigned",
+      "when": {
+        "plugin": "telegram"
+      }
+    },
+    {
+      "name": "forget_bot",
+      "event": "bot.deleted"
+    },
+    {
+      "name": "connect_webhook",
+      "event": "telegram.webhook.requested",
+      "partition": "telegram:webhooks"
+    },
+    {
+      "name": "link_account",
+      "event": "telegram.link.requested"
+    },
+    {
+      "name": "answer_stranger",
+      "event": "telegram.stranger.wrote",
+      "external_write": true,
+      "silent_failure": true
+    },
+    {
+      "name": "post_requested",
+      "event": "telegram.message.requested",
+      "external_write": true
+    },
+    {
+      "name": "show_typing",
+      "event": "bot.turn.requested",
+      "when": {
+        "origin_plugin": "telegram",
+        "delivery": "origin"
+      },
+      "silent_failure": true
+    },
+    {
+      "name": "keep_typing",
+      "event": "telegram.typing.expired",
+      "silent_failure": true
+    }
+  ],
+  "webhook": true,
+  "routes": [
+    {
+      "method": "GET",
+      "path": "/",
+      "access": [
+        "user"
+      ],
+      "dashboard": true
+    },
+    {
+      "method": "POST",
+      "path": "/bots/{name}/links",
+      "access": [
+        "user",
+        "usable_bot"
+      ],
+      "dashboard": true
+    },
+    {
+      "method": "DELETE",
+      "path": "/accounts/{telegram_id}",
+      "access": [
+        "user"
+      ],
+      "dashboard": true
+    }
+  ],
+  "subscription_check": true,
+  "chat": {
+    "origin": "telegram.message.received",
+    "receipt": "telegram.message.posted",
+    "receipt_text": "Telegram message posted.",
+    "target_hint": "Paste a chat's number, with /topic when the group has topics.",
+    "channels": {
+      "permission": {
+        "name": "send_telegram_message",
+        "description": "Write in a Telegram chat it's in, other than the one it's answering.",
+        "external_write": false,
+        "arguments": [
+          "chat_id",
+          "topic_id",
+          "text"
+        ]
+      },
+      "max_characters": 32000
+    }
+  }
+}

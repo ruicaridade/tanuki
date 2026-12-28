@@ -1,3 +1,4 @@
+use std::net::{Ipv4Addr, SocketAddr};
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 
@@ -10,6 +11,7 @@ use serde::{Deserialize, Deserializer};
 use url::Url;
 
 use crate::error::{Error, Result, Unexpected};
+use crate::protocol::PLUGIN_API_PORT;
 use crate::schema::mcp::{McpDeployment, McpGrant};
 use crate::secrets::hard_to_guess;
 
@@ -37,6 +39,10 @@ pub struct Settings {
     #[serde(default)]
     #[garde(inner(custom(hard_to_guess)))]
     pub plugin_host_token: Option<SecretString>,
+    #[serde(default = "Settings::plugin_api_address")]
+    pub plugin_api_address: SocketAddr,
+    #[serde(default)]
+    pub plugin_api_url: Option<Url>,
     #[serde(default, deserialize_with = "names")]
     pub admin_emails: Vec<String>,
     #[serde(default)]
@@ -89,6 +95,24 @@ pub struct Settings {
 impl Settings {
     pub fn load() -> Result<Self> {
         from_env("TANUKI_")
+    }
+
+    pub fn plugin_api_url(&self) -> String {
+        if let Some(url) = &self.plugin_api_url {
+            return url.as_str().trim_end_matches('/').to_owned();
+        }
+
+        let mut address = self.plugin_api_address;
+
+        if address.ip().is_unspecified() {
+            address.set_ip(Ipv4Addr::LOCALHOST.into());
+        }
+
+        format!("http://{address}")
+    }
+
+    fn plugin_api_address() -> SocketAddr {
+        (Ipv4Addr::LOCALHOST, PLUGIN_API_PORT).into()
     }
 
     fn turn_timeout() -> u64 {

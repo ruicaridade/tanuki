@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT relname::text AS \"name!\" FROM pg_class\n            JOIN pg_namespace ON pg_namespace.oid = relnamespace\n        WHERE nspname = $1 AND relkind IN ('r', 'p') AND pg_get_userbyid(relowner) != $2\n        ORDER BY relname",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Name",
+        "Name"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "eae1dc1d59faa75052051796db9e6383d59d16331bf93db8a70c3cabccbf4451"
+}

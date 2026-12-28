@@ -6,7 +6,7 @@ Everything the bot reads or writes passes through Composio, which also holds the
 
 ## Setting it up
 
-1. List `composio` in `TANUKI_PLUGINS`.
+1. Turn Composio on in the dashboard, or list `composio` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md#a-plugin-as-its-own-program).
 2. Create a connection with a Composio Connect consumer key, which starts with `ck_`. The key reaches every app its account connected, so give each person's key its own connection. Project keys don't work.
 3. Assign the connection to a bot and open the bot's **Apps** tab.
 4. Turn on the Composio tools and add the apps the bot may use.
@@ -43,9 +43,10 @@ Tools that run code or manage Composio itself can't be searched, allowed or run.
 
 | File | Holds |
 | --- | --- |
+| [`plugin.json`](plugin.json) | What Tanuki knows without starting the program: the tools, the names of the rules for apps, the routes and the connection's form |
 | [`catalog.rs`](src/catalog.rs), [`rules.rs`](src/rules.rs) | How a tool becomes a permission, what is blocked, and what a bot's owner decided |
 | [`tools.rs`](src/tools.rs), [`schema.rs`](src/schema.rs) | The bot's tools, and what each one takes and returns |
 | [`client.rs`](src/client.rs), [`answers.rs`](src/answers.rs) | The four requests Tanuki makes to Composio, and the parts of its answers that are used |
 | [`routes.rs`](src/routes.rs) | What the Apps tab reads, and sign-in links |
 
-Pass `Composio::at(builder, endpoint)?` to `Tanuki::plugin` to use your own HTTP client or address. The address must use HTTPS or loopback, and redirects are always off, because a redirect would carry the key to another host.
+The key goes only to Composio, over HTTPS, and redirects are always off, because one would carry the key to another host. `Composio::at(endpoint)?` takes another address for a program of your own; it must use HTTPS or loopback.

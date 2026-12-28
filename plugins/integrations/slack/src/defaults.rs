@@ -1,37 +1,60 @@
-use tanuki::events::TurnDelivery;
-use tanuki::prelude::*;
-use tanuki::schema::subscription::{
-    SubscriptionCondition, SubscriptionCreate, SubscriptionFilter, SubscriptionOperator,
-};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use uuid::Uuid;
 
-use crate::events::SlackMessageReceived;
+use crate::events::{Event, SlackMessageReceived};
 
 pub const TEAM_FIELD: &str = "team_id";
 pub const CHANNEL_FIELD: &str = "channel_id";
+const EQUALS: &str = "equals";
 
-pub fn default_subscriptions(team_id: &str, bot_user_id: &str) -> [SubscriptionCreate; 3] {
-    let team = SubscriptionCondition::equals(TEAM_FIELD, team_id);
-    let from_people = SubscriptionCondition::equals("author_is_bot", false);
-    let mentions = SubscriptionCondition {
-        operator: SubscriptionOperator::Contains,
-        ..SubscriptionCondition::equals("mentioned_user_ids", bot_user_id)
-    };
-    let direct = SubscriptionCondition::equals("direct_to_user_id", bot_user_id);
-    let replies = SubscriptionCondition::equals("is_thread_reply", true);
+#[derive(Deserialize)]
+pub struct Subscription {
+    pub bot_id: Uuid,
+    pub filter: Filter,
+}
+
+#[derive(Deserialize)]
+pub struct Filter {
+    #[serde(default)]
+    conditions: Vec<Condition>,
+}
+
+#[derive(Deserialize)]
+struct Condition {
+    field: String,
+    operator: String,
+    value: Option<Value>,
+}
+
+impl Filter {
+    pub fn equal(&self, field: &str) -> Option<&str> {
+        let conditions = self.conditions.iter().rev();
+        let mut equal = conditions.filter(|known| known.operator == EQUALS && known.field == field);
+        equal.find_map(|condition| condition.value.as_ref()?.as_str())
+    }
+}
+
+pub fn default_subscriptions(team_id: &str, bot_user_id: &str) -> [Value; 3] {
+    let team = json!({ "field": TEAM_FIELD, "operator": EQUALS, "value": team_id });
+    let from_people = json!({ "field": "author_is_bot", "operator": EQUALS, "value": false });
+    let mentions = json!({ "field": "mentioned_user_ids", "operator": "contains", "value": bot_user_id });
+    let direct = json!({ "field": "direct_to_user_id", "operator": EQUALS, "value": bot_user_id });
+    let replies = json!({ "field": "is_thread_reply", "operator": EQUALS, "value": true });
 
     [
-        subscription(vec![team.clone(), mentions], false),
-        subscription(vec![team.clone(), from_people.clone(), direct], false),
-        subscription(vec![team, from_people, replies], true),
+        subscription(json!([team, mentions]), false),
+        subscription(json!([team, from_people, direct]), false),
+        subscription(json!([team, from_people, replies]), true),
     ]
 }
 
-fn subscription(conditions: Vec<SubscriptionCondition>, in_conversation: bool) -> SubscriptionCreate {
-    SubscriptionCreate {
-        event_type: SlackMessageReceived::NAME.parse().expect("an event name fits"),
-        filter: SubscriptionFilter { conditions, in_conversation },
-        instruction: None,
-        delivery: TurnDelivery::Origin,
-        expires_at: None,
-    }
+fn subscription(conditions: Value, in_conversation: bool) -> Value {
+    json!({
+        "event_type": SlackMessageReceived::NAME,
+        "filter": { "conditions": conditions, "in_conversation": in_conversation },
+        "instruction": null,
+        "delivery": "origin",
+        "expires_at": null,
+    })
 }

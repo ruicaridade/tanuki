@@ -1,25 +1,11 @@
-use std::path::{Path, PathBuf};
+use std::collections::BTreeMap;
 
 use serde_json::Value;
 use tanuki::prelude::*;
-use tanuki::protocol::PLUGIN_MANIFEST;
+use tanuki::schema::JsonObject;
+use tanuki::schema::channel::FileAbility;
 use tanuki::schema::connection::PluginName;
-use tanuki::schema::{JsonObject, parse};
-use tanuki::skills::SkillDirectory;
-use tokio::fs;
-
-use crate::hosted::events::{self, HostedKind};
-use crate::hosted::fields::Fields;
-
-const SKILLS: &str = "skills";
-
-#[derive(Debug, thiserror::Error, Failure)]
-#[error("{} can't be used: {reason}", path.display())]
-#[failure(name = "PluginManifestError")]
-pub struct ManifestError {
-    path: PathBuf,
-    reason: String,
-}
+use tanuki::schema::permission::Decision;
 
 #[schema]
 pub struct Manifest {
@@ -29,15 +15,42 @@ pub struct Manifest {
     #[garde(length(min = 1), inner(length(min = 1)))]
     pub run: Vec<String>,
     #[serde(default)]
+    pub database: bool,
+    #[serde(default)]
+    pub environment: Vec<String>,
+    #[serde(default)]
     pub connection: Option<ConnectionManifest>,
     #[serde(default)]
     #[garde(dive)]
-    pub tools: Vec<ToolPermission>,
+    pub tools: Vec<ToolManifest>,
+    #[serde(default)]
+    #[garde(dive)]
+    pub open_permissions: Vec<OpenPermission>,
     #[serde(default)]
     #[garde(dive)]
     pub events: Vec<EventManifest>,
     #[serde(default)]
+    #[garde(dive)]
+    pub hooks: Vec<HookManifest>,
+    #[serde(default)]
+    #[garde(dive)]
+    pub schedules: Vec<ScheduleManifest>,
+    #[serde(default)]
+    pub webhook: bool,
+    #[serde(default)]
+    #[garde(dive)]
+    pub routes: Vec<RouteManifest>,
+    #[serde(default)]
+    pub subscription_check: bool,
+    #[serde(default)]
+    pub related_events: bool,
+    #[serde(default)]
+    pub external_delivery: bool,
+    #[serde(default)]
     pub action: Option<ActionManifest>,
+    #[serde(default)]
+    #[garde(dive)]
+    pub chat: Option<ChatManifest>,
 }
 
 #[schema]
@@ -55,6 +68,44 @@ pub struct ConnectionManifest {
 }
 
 #[schema]
+pub struct ToolManifest {
+    #[serde(flatten)]
+    #[garde(dive)]
+    pub permission: ToolPermission,
+    #[serde(default)]
+    pub requires_workspace: bool,
+    #[serde(default)]
+    pub resolves: bool,
+    #[serde(default)]
+    pub result_schema: Option<Value>,
+    #[serde(flatten)]
+    #[garde(custom(nothing_unknown))]
+    pub unknown: JsonObject,
+}
+
+#[schema]
+pub struct OpenPermission {
+    #[garde(length(min = 1, max = 500))]
+    pub pattern: String,
+    #[serde(default)]
+    pub except: Option<String>,
+    pub description: String,
+    #[serde(default = "yes")]
+    pub external_write: bool,
+    #[serde(default)]
+    pub read_only: bool,
+    #[serde(default)]
+    pub group: Option<GroupManifest>,
+}
+
+#[schema]
+pub struct GroupManifest {
+    pub name: String,
+    #[serde(default = "unlimited")]
+    pub at_most: Decision,
+}
+
+#[schema]
 pub struct EventManifest {
     #[serde(rename = "type")]
     #[garde(length(min = 1, max = 200))]
@@ -64,131 +115,121 @@ pub struct EventManifest {
     pub trigger_fields: Vec<String>,
     #[serde(default = "yes")]
     pub starts_workflows: bool,
+    #[serde(default)]
+    pub conversational: bool,
+    #[serde(default = "yes")]
+    pub store_unmatched: bool,
+    #[serde(default)]
+    pub activity: bool,
+    #[serde(default)]
+    pub signal: bool,
+    #[serde(default)]
+    pub reaction: bool,
+    #[serde(default)]
+    pub personal: bool,
+    #[serde(default)]
+    pub narrows: Option<NarrowsManifest>,
+    #[serde(default)]
+    pub needs: Option<String>,
+}
+
+#[schema]
+pub struct NarrowsManifest {
+    pub conversation_prefix: String,
+    pub memory_actor_id: String,
+}
+
+#[schema]
+pub struct HookManifest {
+    #[garde(pattern(r"^[a-z][a-z0-9_]{0,99}$"))]
+    pub name: String,
+    pub event: String,
+    #[serde(default)]
+    pub when: BTreeMap<String, Value>,
+    #[serde(default)]
+    pub partition: Option<String>,
+    #[serde(default)]
+    pub external_write: bool,
+    #[serde(default)]
+    pub silent_failure: bool,
+}
+
+#[schema]
+pub struct ScheduleManifest {
+    #[garde(length(min = 1, max = 100))]
+    pub name: String,
+    pub cron: String,
+}
+
+#[schema]
+pub enum RouteAccess {
+    User,
+    Admin,
+    UsableBot,
+    EditableBot,
+    OwnedBot,
+    Public,
+}
+
+#[schema]
+pub struct RouteManifest {
+    pub method: String,
+    #[garde(length(min = 1, max = 300))]
+    pub path: String,
+    #[garde(length(min = 1))]
+    pub access: Vec<RouteAccess>,
+    #[serde(default)]
+    pub dashboard: bool,
 }
 
 #[schema]
 pub struct ActionManifest {
     pub label: String,
+    #[serde(default)]
+    pub title_label: Option<String>,
     pub target_hint: String,
     pub tool: String,
     #[serde(default)]
     pub receipt: Option<String>,
 }
 
-pub struct ConnectionFields {
-    pub credential: Fields,
-    pub settings: Fields,
-    pub bot_settings: Fields,
-    pub bound: Vec<&'static str>,
+#[schema]
+pub struct ChatManifest {
+    pub origin: String,
+    #[serde(default)]
+    pub receipt: Option<String>,
+    #[serde(default)]
+    pub receipt_text: Option<String>,
+    #[serde(default)]
+    pub target_hint: String,
+    #[serde(default)]
+    #[garde(dive)]
+    pub channels: Option<ChannelsManifest>,
 }
 
-pub struct Definition {
-    pub manifest: Manifest,
-    pub connection: Option<ConnectionFields>,
-    pub kinds: Vec<HostedKind>,
-    pub skills: Option<SkillDirectory>,
+#[schema]
+pub struct ChannelsManifest {
+    #[garde(dive)]
+    pub permission: ToolPermission,
+    #[serde(default)]
+    pub max_characters: Option<usize>,
+    #[serde(default)]
+    #[garde(dive)]
+    pub files: Option<FilesManifest>,
 }
 
-impl Definition {
-    pub async fn read(folder: &Path) -> Result<Option<&'static Self>> {
-        let path = folder.join(PLUGIN_MANIFEST);
-
-        if !fs::try_exists(&path).await? {
-            return Ok(None);
-        }
-
-        let unusable = |reason: String| ManifestError { path: path.clone(), reason };
-        let content = fs::read(&path).await.map_err(|error| unusable(error.to_string()))?;
-        let content: Value = serde_json::from_slice(&content).map_err(|error| unusable(error.to_string()))?;
-        let mut manifest: Manifest = parse(content).map_err(|error| unusable(error.to_string()))?;
-
-        for tool in &mut manifest.tools {
-            tool.external_write &= !tool.read_only;
-        }
-
-        let skills = folder.join(SKILLS);
-        let skills = fs::try_exists(&skills).await?.then(|| SkillDirectory::folder(skills));
-        let definition = Self::new(manifest, skills).map_err(unusable)?;
-        Ok(Some(Box::leak(Box::new(definition))))
-    }
-
-    fn new(manifest: Manifest, skills: Option<SkillDirectory>) -> Result<Self, String> {
-        check_tools(&manifest)?;
-        check_action(&manifest)?;
-
-        let receipt = manifest.action.as_ref().and_then(|action| action.receipt.as_deref());
-        let kinds = manifest
-            .events
-            .iter()
-            .map(|event| events::declare(&manifest.name, event, receipt == Some(&*event.event_type)))
-            .collect::<Result<_, _>>()?;
-        let connection = match &manifest.connection {
-            Some(connection) => Some(ConnectionFields {
-                credential: Fields::new(&connection.credential)?,
-                settings: Fields::new(&connection.settings)?,
-                bot_settings: Fields::new(&connection.bot_settings)?,
-                bound: connection
-                    .credential_bound_fields
-                    .iter()
-                    .map(|field| &*Box::leak(field.clone().into_boxed_str()))
-                    .collect(),
-            }),
-            None => None,
-        };
-        let connected = connection.is_some();
-        let skills = skills.map(|skills| if connected { skills.connected() } else { skills });
-
-        Ok(Self { manifest, connection, kinds, skills })
-    }
-
-    pub fn name(&self) -> &str {
-        &self.manifest.name
-    }
-
-    pub fn kind(&self, event_type: &str) -> Option<&HostedKind> {
-        self.kinds.iter().find(|found| found.kind.name == event_type)
-    }
-
-    pub fn tool(&self, name: &str) -> Option<&ToolPermission> {
-        self.manifest.tools.iter().find(|tool| *tool.name == *name)
-    }
+#[schema]
+pub struct FilesManifest {
+    #[garde(dive)]
+    pub permission: ToolPermission,
+    pub ability: FileAbility,
 }
 
-fn check_tools(manifest: &Manifest) -> Result<(), String> {
-    for tool in &manifest.tools {
-        if let Some(server) = &tool.server
-            && !tool.name.starts_with(&format!("{server}_"))
-        {
-            return Err(format!(
-                "{:?} comes from {server:?}, so its name starts with {server}_",
-                tool.name.as_str()
-            ));
-        }
+fn nothing_unknown(unknown: &JsonObject, (): &()) -> garde::Result {
+    match unknown.keys().next() {
+        Some(name) => Err(garde::Error::new(format!("{name:?} isn't a field of a tool"))),
+        None => Ok(()),
     }
-
-    Ok(())
-}
-
-fn check_action(manifest: &Manifest) -> Result<(), String> {
-    let Some(action) = &manifest.action else {
-        return Ok(());
-    };
-
-    if manifest.connection.is_none() {
-        return Err("an action needs a connection".to_owned());
-    }
-
-    if !manifest.tools.iter().any(|tool| *tool.name == *action.tool && tool.server.is_none()) {
-        return Err(format!("the action uses {:?}, which isn't one of the plugin's own tools", action.tool));
-    }
-
-    if let Some(receipt) = &action.receipt
-        && !manifest.events.iter().any(|event| event.event_type == *receipt)
-    {
-        return Err(format!("the action's receipt {receipt:?} isn't one of the plugin's events"));
-    }
-
-    Ok(())
 }
 
 fn no_fields() -> Value {
@@ -202,4 +243,8 @@ fn no_fields() -> Value {
 
 fn yes() -> bool {
     true
+}
+
+fn unlimited() -> Decision {
+    Decision::Allow
 }

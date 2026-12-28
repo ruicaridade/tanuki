@@ -53,7 +53,7 @@ pub struct ToolSpec {
     pub opt_in: bool,
     pub requires_workspace: bool,
     pub input_schema: Value,
-    pub output_schema: fn() -> Value,
+    pub output_schema: Value,
 }
 
 impl ToolSpec {

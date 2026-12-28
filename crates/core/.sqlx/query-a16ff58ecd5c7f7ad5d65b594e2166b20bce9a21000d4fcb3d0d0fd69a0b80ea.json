@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT relname::text AS \"name!\" FROM pg_class\n        WHERE relnamespace = current_schema()::regnamespace AND relkind IN ('r', 'p')\n            AND EXISTS (SELECT 1 FROM unnest($1::text[]) AS prefix WHERE starts_with(relname::text, prefix))\n        ORDER BY relname",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a16ff58ecd5c7f7ad5d65b594e2166b20bce9a21000d4fcb3d0d0fd69a0b80ea"
+}

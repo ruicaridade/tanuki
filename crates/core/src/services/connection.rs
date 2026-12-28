@@ -99,6 +99,7 @@ impl Connections for ConnectionService {
     async fn check(&self, plugin: &str, name: &str) -> Result {
         let integration = self.integration(plugin)?;
         let connection = self.get(plugin, name).await?;
+        self.db.release().await?;
         let checked = async {
             let credential = serde_json::from_str(&self.secrets.open(&connection.credential)?)?;
             integration.check(credential, connection.settings.0).await

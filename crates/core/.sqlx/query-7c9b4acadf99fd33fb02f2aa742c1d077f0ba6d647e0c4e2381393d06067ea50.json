@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n            SELECT 1 FROM pg_db_role_setting\n                JOIN pg_roles ON pg_roles.oid = setrole\n                JOIN pg_database ON pg_database.oid = setdatabase\n            WHERE rolname = $1 AND datname = current_database()\n                AND EXISTS (SELECT 1 FROM unnest(setconfig) AS setting WHERE setting LIKE 'search_path=%')\n        ) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Name"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7c9b4acadf99fd33fb02f2aa742c1d077f0ba6d647e0c4e2381393d06067ea50"
+}

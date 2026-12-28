@@ -1,6 +1,6 @@
 # iMessage
 
-Add `imessage` to `TANUKI_PLUGINS` to let people text a bot in iMessage. It goes through [Photon](https://photon.codes), which runs the phone lines, so Photon sees every message. This plugin uses Photon's 2.0 API, which is a preview.
+Turn iMessage on in the dashboard, or list `imessage` in `TANUKI_PLUGINS`, to let people text a bot in iMessage. It runs as [a program of its own](../../README.md#a-plugin-as-its-own-program). It goes through [Photon](https://photon.codes), which runs the phone lines, so Photon sees every message. This plugin uses Photon's 2.0 API, which is a preview.
 
 ## Connect a bot
 
@@ -33,9 +33,12 @@ Once linked, you're known to every bot, but you still need a number from each. N
 
 | File | Holds |
 | --- | --- |
-| [`lib.rs`](src/lib.rs) | The plugin, its roles and hooks |
+| [`plugin.json`](plugin.json) | What Tanuki knows without starting the program: its events, hooks, routes, chat permission and the connection form |
+| [`lib.rs`](src/lib.rs) | The plugin, and which code answers each of Tanuki's calls |
 | [`connection.rs`](src/connection.rs) | The project's ID and key |
 | [`connector.rs`](src/connector.rs) | Registering webhooks and the default subscription |
 | [`intake.rs`](src/intake.rs), [`signature.rs`](src/signature.rs), [`wire.rs`](src/wire.rs) | Checking an event and turning it into Tanuki's own |
-| [`accounts.rs`](src/accounts.rs) | Linking numbers to people |
+| [`accounts.rs`](src/accounts.rs), [`routes.rs`](src/routes.rs) | Linking numbers to people, and the dashboard's routes |
 | [`messenger.rs`](src/messenger.rs), [`api.rs`](src/api.rs) | Replies, notices, the typing sign and the calls to Photon |
+
+Tanuki may call a hook again when it lost the answer. A hook that deletes a row therefore stores its events with Tanuki first, under a key, and commits after that.

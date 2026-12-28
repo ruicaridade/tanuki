@@ -40,7 +40,7 @@ pub fn router(posted: Posted) -> Router {
 
 pub fn github(address: &str) -> Github {
     let settings = json!({ "api_url": address, "mcp_url": null });
-    Github::new(serde_json::from_value::<GithubSettings>(settings).unwrap())
+    Github::new(serde_json::from_value::<GithubSettings>(settings).unwrap()).unwrap()
 }
 
 pub fn google_drive(address: &str) -> GoogleDrive {
