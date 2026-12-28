@@ -48,7 +48,9 @@ impl Programs {
     }
 
     pub async fn port(&self, name: &str, environment: Environment) -> Result<u16, Unavailable> {
-        if let Some(slot) = self.slots.lock().await.get(name).cloned() {
+        let known = self.slots.lock().await.get(name).cloned();
+
+        if let Some(slot) = known {
             return self.open(name, &slot, environment).await;
         }
 
@@ -180,18 +182,84 @@ fn missing(name: &str) -> Unavailable {
 
 #[cfg(test)]
 mod tests {
+    use std::env::{current_exe, var, var_os};
     use std::fs;
+    use std::net::TcpListener;
+    use std::thread::park;
 
-    use tempfile::tempdir;
+    use serde_json::json;
+    use tempfile::{TempDir, tempdir};
+    use tokio::time::{sleep, timeout};
 
     use super::*;
+
+    const PATIENCE: Duration = Duration::from_secs(10);
+    const NEVER_LISTENS: &str = "NEVER_LISTENS";
+    const LISTENER: [&str; 4] =
+        ["programs::tests::the_listener_of_the_other_tests", "--exact", "--ignored", "--nocapture"];
+
+    fn offer(folder: &TempDir, name: &str, run: &[&str]) {
+        let plugin = folder.path().join(name);
+        fs::create_dir(&plugin).unwrap();
+        let manifest = json!({ "name": name, "run": run });
+        fs::write(plugin.join("plugin.json"), manifest.to_string()).unwrap();
+    }
+
+    fn offer_listener(folder: &TempDir, name: &str) {
+        let program = current_exe().unwrap();
+        offer(folder, name, &[&[program.to_str().unwrap()], &LISTENER[..]].concat());
+    }
+
+    fn environment(variable: &str) -> Environment {
+        Environment::from([(variable.to_owned(), "yes".to_owned())])
+    }
+
+    #[test]
+    #[ignore = "other tests run it as a plugin"]
+    fn the_listener_of_the_other_tests() {
+        let Some(port) = var("PORT").ok().and_then(|port| port.parse::<u16>().ok()) else {
+            return;
+        };
+        let _listener =
+            var_os(NEVER_LISTENS).is_none().then(|| TcpListener::bind(("127.0.0.1", port)).unwrap());
+
+        loop {
+            park();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_restart_that_hangs_leaves_other_plugins_alone() {
+        let folder = tempdir().unwrap();
+        offer_listener(&folder, "stuck");
+        offer_listener(&folder, "other");
+        let programs = Arc::new(Programs::new(vec![folder.path().to_owned()]));
+        programs.port("stuck", Environment::new()).await.unwrap();
+
+        let restarting = programs.clone();
+        let restart = tokio::spawn(async move { restarting.port("stuck", environment(NEVER_LISTENS)).await });
+
+        let answers = timeout(PATIENCE, async {
+            while programs.state("stuck").await != Some(ProgramState::Starting) {
+                sleep(Duration::from_millis(10)).await;
+            }
+
+            assert_eq!(programs.state("other").await, Some(ProgramState::Stopped));
+            programs.port("other", Environment::new()).await.unwrap();
+            assert_eq!(programs.state("other").await, Some(ProgramState::Running));
+        });
+        answers.await.unwrap();
+        assert!(!restart.is_finished());
+
+        restart.abort();
+        let _ = restart.await;
+        programs.stop().await;
+    }
 
     #[tokio::test]
     async fn asking_for_the_state_starts_nothing() {
         let folder = tempdir().unwrap();
-        let plugin = folder.path().join("broken");
-        fs::create_dir(&plugin).unwrap();
-        fs::write(plugin.join("plugin.json"), r#"{ "name": "broken", "run": ["false"] }"#).unwrap();
+        offer(&folder, "broken", &["false"]);
         let programs = Programs::new(vec![folder.path().to_owned()]);
 
         assert_eq!(programs.state("broken").await, Some(ProgramState::Stopped));
