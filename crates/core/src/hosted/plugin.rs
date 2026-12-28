@@ -208,6 +208,10 @@ impl Roles for HostedPlugin {
         self.definition.is_observed().then_some(self)
     }
 
+    fn dashboard_frontend(&self) -> Option<&dyn DashboardFrontend> {
+        self.definition.pages.map(|_| self as &dyn DashboardFrontend)
+    }
+
     fn dashboard_routes(&self) -> Option<&dyn DashboardRoutes> {
         let mut routes = self.definition.manifest.routes.iter();
         routes.any(|route| route.dashboard).then_some(self)

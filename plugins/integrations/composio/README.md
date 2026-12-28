@@ -6,7 +6,7 @@ Everything the bot reads or writes passes through Composio, which also holds the
 
 ## Setting it up
 
-1. Turn Composio on in the dashboard, or list `composio` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md#a-plugin-as-its-own-program).
+1. Turn Composio on in the dashboard, or list `composio` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md).
 2. Create a connection with a Composio Connect consumer key, which starts with `ck_`. The key reaches every app its account connected, so give each person's key its own connection. Project keys don't work.
 3. Assign the connection to a bot and open the bot's **Apps** tab.
 4. Turn on the Composio tools and add the apps the bot may use.

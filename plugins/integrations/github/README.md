@@ -1,6 +1,6 @@
 # GitHub
 
-Turn GitHub on in the dashboard, or list `github` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md#a-plugin-as-its-own-program). Install a GitHub App on the repositories the bot needs. Create a connection with the app ID, private key, owner and bot UUID. Each connection belongs to one bot. Assign the connection and grant individual tools in the bot's **Permissions** tab.
+Turn GitHub on in the dashboard, or list `github` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md). Install a GitHub App on the repositories the bot needs. Create a connection with the app ID, private key, owner and bot UUID. Each connection belongs to one bot. Assign the connection and grant individual tools in the bot's **Permissions** tab.
 
 Set `TANUKI_GITHUB_MCP_URL` to a trusted [GitHub MCP server](https://github.com/github/github-mcp-server/blob/main/docs/remote-server.md) that accepts your app installation tokens. The default is `https://api.githubcopilot.com/mcp/`. Verify the server and organization support the selected authentication method before rollout. The API, GraphQL, web and MCP addresses must use HTTPS, except on the same machine. The plugin calls that server itself, with a read-only token for reads and a separate installation token for allowed writes. Core and workers receive neither token. When the server can't be reached, a turn still offers commenting and committing.
 

@@ -18,9 +18,9 @@ members = [
     "crates/testing",
     "crates/worker",
     "crates/xtask",
-    "examples/*/plugins/*", "plugins/*/*",
+    "examples/parrot",
+    "plugins/*/*",
 ]
-exclude = ["examples/folder/plugins/dice"]
 
 [workspace.package]
 version = "0.1.0"

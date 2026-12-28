@@ -1,6 +1,6 @@
 # Google Drive
 
-Turn Google Drive on in the dashboard, or list `google_drive` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md#a-plugin-as-its-own-program). It lets bots search, read and comment on Google Drive through a service account, move files to and from their workspace, and start workflows when files change. A connection holds the service account key, an optional delegated `subject`, `read_only` and the push settings. Each bot chooses the shared drives it may use.
+Turn Google Drive on in the dashboard, or list `google_drive` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md). It lets bots search, read and comment on Google Drive through a service account, move files to and from their workspace, and start workflows when files change. A connection holds the service account key, an optional delegated `subject`, `read_only` and the push settings. Each bot chooses the shared drives it may use.
 
 [`plugin.json`](plugin.json) lists the tools, the events and the settings of a connection and a bot. The service account key goes only to Google's own endpoints, and the client follows no redirects.
 

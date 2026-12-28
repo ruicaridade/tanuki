@@ -104,7 +104,7 @@ Helm prints how to read the password. The chart in a checkout has no images of i
 
 ## Upgrade
 
-Run the installer again with the same `--context`. It backs up the database and then upgrades. When nothing would change, it does nothing. It refuses a release older than the one you run, and [images of your own](../../../examples/folder/README.md#upgrade) that were built for another one. It keeps your values, Secrets and disks.
+Run the installer again with the same `--context`. It backs up the database and then upgrades. When nothing would change, it does nothing. It refuses a release older than the one you run, and [images of your own](../../../plugins/README.md#adding-a-model-provider) that were built for another one. It keeps your values, Secrets and disks.
 
 Tanuki is offline while it restarts, and first finishes the turns that are running, for up to ten minutes.
 
@@ -194,7 +194,7 @@ The published chart runs the published images of its own version, for Linux on x
 | Image | Holds | Size on x64 |
 | --- | --- | --- |
 | `ghcr.io/ruicaridade/tanuki` | Core and the worker | 250 MB |
-| `ghcr.io/ruicaridade/tanuki-plugins` | [Plugins that run as programs](../../../plugins/README.md#a-plugin-as-its-own-program), with Python and Node.js | 350 MB |
+| `ghcr.io/ruicaridade/tanuki-plugins` | [Plugins that run as programs](../../../plugins/README.md#a-plugin-in-one-file), with Python and Node.js | 350 MB |
 | `ghcr.io/ruicaridade/tanuki-worker` | The worker and the `codex` program | 440 MB |
 | `ghcr.io/ruicaridade/tanuki-kubernetes` | The [adapter](#computers) that runs computers | 95 MB |
 | `ghcr.io/ruicaridade/tanuki-computer` | What a [computer](#computers) runs, with Chromium and Playwright | 2.0 GB |
@@ -225,7 +225,7 @@ No published image holds the `claude` program, because its licence doesn't allow
 
 ### Your own skills, MCP servers and plugins
 
-[A folder of your own](../../../examples/folder/README.md#in-a-cluster) holds what you write yourself. `folder` gives Core your skills, templates, plugins in any language and third-party MCP servers without a build. Admins can also add MCP servers and turn on bundled plugins [in the dashboard](../../../crates/core/README.md#settings-in-the-dashboard). Plugins and model providers in Rust are built into images on top of a release, which you name in `image` and `workerImage`.
+[A folder of your own](../../../examples/folder/README.md#in-a-cluster) holds what you write yourself. `folder` gives Core your skills, templates, plugins and third-party MCP servers. Admins can also add MCP servers and turn on bundled plugins [in the dashboard](../../../crates/core/README.md#settings-in-the-dashboard). A [model provider of your own](../../../plugins/README.md#adding-a-model-provider) is built into a worker image, which you name in the worker's `image`.
 
 ### Build your own images
 

@@ -9,9 +9,10 @@ use tanuki::settings::Settings;
 use tanuki::tracing::info;
 use tokio::fs;
 
+use crate::folder::is_hidden;
 use crate::hosted::access::Access;
 use crate::hosted::database::{PluginDatabase, PluginDatabaseError};
-use crate::hosted::definition::Definition;
+use crate::hosted::definition::{Definition, ManifestError};
 use crate::hosted::host::{Host, HostError, Program};
 use crate::hosted::plugin::HostedPlugin;
 
@@ -31,7 +32,7 @@ impl Catalog {
         let mut hosted = BTreeMap::new();
 
         for folder in settings.bundled_plugins.iter().chain(&own) {
-            for definition in read_definitions(folder).await? {
+            for definition in read_definitions(folder, Some(folder) == own.as_ref()).await? {
                 let name = definition.name();
 
                 if linked().contains(name) || hosted.insert(name, definition).is_some() {
@@ -126,7 +127,7 @@ impl Catalog {
     }
 }
 
-async fn read_definitions(folder: &Path) -> Result<Vec<&'static Definition>> {
+async fn read_definitions(folder: &Path, all_are_plugins: bool) -> Result<Vec<&'static Definition>> {
     if !fs::try_exists(folder).await? {
         return Ok(Vec::new());
     }
@@ -146,7 +147,13 @@ async fn read_definitions(folder: &Path) -> Result<Vec<&'static Definition>> {
     folders.sort();
 
     for folder in folders {
-        found.extend(Definition::read(&folder).await?);
+        match Definition::read(&folder).await? {
+            Some(definition) => found.push(definition),
+            None if all_are_plugins && !is_hidden(&folder) => {
+                return Err(ManifestError::missing(&folder).into());
+            }
+            None => {}
+        }
     }
 
     Ok(found)

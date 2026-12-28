@@ -8,3 +8,5 @@ publish = false
 [dependencies]
 serde_json.workspace = true
 tanuki-provider.workspace = true
+tanuki-worker.workspace = true
+tokio.workspace = true

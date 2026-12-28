@@ -78,7 +78,7 @@ The worker itself runs no command for a bot. Other processes of its account can'
 
 ## Model providers
 
-A model provider is a crate that implements `Provider` from [`tanuki-provider`](../provider) and names itself with `provider!`. The [plugin guide](../../plugins/README.md#adding-a-model-provider) shows a complete one. It can live in any repository. The binary decides which ones it holds:
+A model provider is a crate that implements `Provider` from [`tanuki-provider`](../provider) and names itself with `provider!`. The [plugin guide](../../plugins/README.md#adding-a-model-provider) shows a complete one, and [`parrot`](../../examples/parrot) is a worker with a provider of its own. It can live in any repository. The binary decides which ones it holds:
 
 ```rust
 use std::process::ExitCode;

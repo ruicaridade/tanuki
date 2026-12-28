@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use xshell::{Shell, cmd};
 
 use crate::errors::Result;
+use crate::folder;
 
 const TEST_DATABASE: &str = "postgres://tanuki:tanuki@127.0.0.1:5432/postgres";
 const DASHBOARD: &str = "crates/features/dashboard/web";
@@ -67,6 +68,7 @@ pub fn audit(shell: &Shell) -> Result {
 pub fn check(shell: &Shell) -> Result {
     lint(shell)?;
     test(shell)?;
+    folder::check(shell)?;
     cmd!(shell, "npm run --prefix {DASHBOARD} check").run()?;
     Ok(cmd!(shell, "prek run --all-files").run()?)
 }

@@ -1,6 +1,6 @@
 # Sentry
 
-Turn Sentry on in the dashboard, or list `sentry` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md#a-plugin-as-its-own-program). Create a connection with the organization, the server address and an internal integration's token, then assign it to a bot. [`plugin.json`](plugin.json) lists the tools, the events and the settings of a connection and a bot.
+Turn Sentry on in the dashboard, or list `sentry` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md). Create a connection with the organization, the server address and an internal integration's token, then assign it to a bot. [`plugin.json`](plugin.json) lists the tools, the events and the settings of a connection and a bot.
 
 A connection is read-only until an admin turns that off. A bot limited to some projects can't read or change issues of others: Tanuki looks up the issue's project before each change. The token goes only to the connection's address, and the client follows no redirects.
 

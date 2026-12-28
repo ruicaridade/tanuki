@@ -1,25 +1,14 @@
 # Tanuki Core
 
-Core runs the API, event processing and workflow engine in one process. A binary links the plugins it needs, declares its worker pools and starts Core. A [worker](../worker/README.md) claims each model turn. You can also [connect an MCP client](#direct-mcp-clients) directly to Core.
+Core runs the API, event processing and workflow engine in one process. Its [plugins](../../plugins/README.md) run as programs beside it. A [worker](../worker/README.md) claims each model turn. You can also [connect an MCP client](#direct-mcp-clients) directly to Core.
 
 ## Run
 
-The [server](../server) crate builds `tanuki`, the default binary, with Tanuki's own [features](../features) and every bundled plugin. Set `TANUKI_PLUGINS` to the ones you want, as in `TANUKI_PLUGINS=memory,slack`. [A folder of your own](../../examples/folder/README.md) adds skills, MCP servers and plugins to it. To configure a plugin in code, write your own `main`:
-
-```rust
-use tanuki_core::Tanuki;
-
-#[tokio::main]
-async fn main() -> tanuki::Result {
-    Tanuki::from_env()?.plugin(Tally::default()).skills("skills").run().await
-}
-```
-
-The dashboard's pages are built with Node.js before Cargo embeds them, so a Git dependency on Tanuki has none. To serve the dashboard from your own binary, check Tanuki out at a fixed commit, depend on its crates by `path` and run `npm ci --ignore-scripts` and `npm run build` in `crates/features/dashboard/web` before `cargo build`. Tanuki's repository uses SHA-256 hashes, so Git can't add it as a submodule to a SHA-1 repository.
+The [server](../server) crate builds `tanuki`, with Tanuki's own [features](../features). Set `TANUKI_PLUGINS` to the ones you want, as in `TANUKI_PLUGINS=memory,slack`. [A folder of your own](../../examples/folder/README.md) adds skills, MCP servers and plugins to it.
 
 `tanuki check` reads the settings and the folder, says what is wrong and changes nothing.
 
-`plugin` registers a plugin, `skills` adds a folder of skills for every bot and `migrate` brings the database up to date instead of starting the server. The [plugin guide](../../plugins/README.md) shows how to write a plugin and set up its crate. Register [third-party MCP integrations](../../plugins/README.md#third-party-mcp-integrations) through `TANUKI_MCP_SERVERS` and grant each bot the tools it needs.
+`tanuki migrate` brings the database up to date instead of starting the server. The [plugin guide](../../plugins/README.md) shows how to write a plugin. Register [third-party MCP integrations](../../plugins/README.md#third-party-mcp-integrations) through `TANUKI_MCP_SERVERS` and grant each bot the tools it needs.
 
 Each [release](https://github.com/ruicaridade/tanuki/releases) has the `tanuki`, `tanuki-worker`, `tanuki-computer`, `tanuki-plugins` and [`tanuki-acp`](../features/agent_access/acp/README.md) binaries for Linux on x64 and ARM64. Check a download against its checksum and the record of the workflow that built it:
 
@@ -42,7 +31,7 @@ Admins change limits, plugins and MCP servers [in the dashboard](#settings-in-th
 | `TANUKI_ADMIN_EMAILS` | The admins' email addresses, separated by commas. |
 | `TANUKI_PLUGINS` | The plugins to enable, separated by commas. Admins can add others, but not turn these off. |
 | `TANUKI_MORE_PLUGINS` | More of them, for a deployment that already sets a default list. |
-| `TANUKI_PLUGIN_HOST_URL`, `TANUKI_PLUGIN_HOST_TOKEN` | Where the host of [plugins that run as programs](../../plugins/README.md#a-plugin-as-its-own-program) listens, and the token of at least 32 characters it shares with Core. |
+| `TANUKI_PLUGIN_HOST_URL`, `TANUKI_PLUGIN_HOST_TOKEN` | Where the host of [plugins that run as programs](../../plugins/README.md) listens, and the token of at least 32 characters it shares with Core. |
 | `TANUKI_PLUGIN_API_ADDRESS`, `TANUKI_PLUGIN_API_URL` | Where Core answers those plugins, `127.0.0.1:7439` by default, and the address they use for it when they run on another machine or container. Never publish it. |
 | `TANUKI_BUNDLED_PLUGINS` | The folder with the `plugin.json` of each bundled one. The images set it. |
 | `TANUKI_FOLDER` | A folder with [`skills` and `mcp.json`](../../examples/folder/README.md#skills-and-mcp-servers) of your own. Core reads it when it starts, and doesn't start when something in it is wrong. |
@@ -78,7 +67,7 @@ Admins find these under **Settings → General**. Anything also set by an enviro
 
 **Restart** waits for running turns and starts Core again in the same process, so nothing needs a deploy. A plugin that lacks its environment variables can't be turned on. If the added plugins and servers keep Core from starting, it starts without them and shows why on that page.
 
-`tanuki migrate` creates the tables of every linked plugin whose environment variables are set, so turning one on needs no migration.
+`tanuki migrate` creates the tables of every feature and plugin that can run, so turning one on needs no migration.
 
 | Route | Purpose |
 | --- | --- |
@@ -293,9 +282,9 @@ Tanuki turns messages, schedules and changes in connected services into durable 
 
 | Folder | What it holds |
 | --- | --- |
-| [`crates/tanuki`](../tanuki) | Everything a plugin is built from: events, hooks, roles, tools, turns, dependency injection and the shared schemas, models and queries |
+| [`crates/tanuki`](../tanuki) | Everything a feature is built from: events, hooks, roles, tools, turns, dependency injection and the shared schemas, models and queries |
 | `crates/core` | The application: events, workflows, bots, sessions, steering, permissions, approvals, telemetry and delivery |
-| [`crates/plugin`](../plugin) | What a [plugin that runs as a program](../../plugins/README.md#a-plugin-as-its-own-program) is built from in Rust |
+| [`crates/plugin`](../plugin) | What a [plugin that runs as a program](../../plugins/README.md) is built from in Rust |
 | [`crates/host`](../host) | `tanuki-plugins`, the program that starts those plugins and passes calls on to them |
 | [`crates/provider`](../provider) | What a [model provider](../../plugins/README.md#adding-a-model-provider) is built from. A provider runs in the worker, never in Core |
 | [`crates/worker`](../worker/README.md) | Claims a turn that fits its models and runs the agent loop on Rig. It calls tools through Core over MCP and runs no command for a bot |
@@ -303,12 +292,12 @@ Tanuki turns messages, schedules and changes in connected services into durable 
 | [`crates/adapter`](../adapter), [`crates/docker`](../docker), [`crates/kubernetes`](../kubernetes) | What an adapter is built from, and one program per place that computers can run |
 | [`crates/protocol`](../protocol) | The messages between Core, plugins, workers, computers and adapters |
 | [`crates/macros`](../macros) | The attributes that `crates/tanuki` re-exports |
-| [`crates/server`](../server) | The default binaries, `tanuki` and `tanuki-worker`, with every feature and one Cargo feature for each integration and model provider |
+| [`crates/server`](../server) | The default binaries, `tanuki` and `tanuki-worker`, with every feature and one Cargo feature for each model provider |
 | [`crates/xtask`](../xtask) | `cargo xtask`, which builds, checks and runs a checkout. `cargo xtask help` lists its commands |
-| [`crates/features`](../features) | Tanuki's own features, such as the dashboard, memory and workflows. Each is a crate built like a plugin and always linked |
-| [`plugins`](../../plugins/README.md) | One crate per integration and model provider |
+| [`crates/features`](../features) | Tanuki's own features, such as the dashboard, memory and workflows. Each is a crate that Core always links |
+| [`plugins`](../../plugins/README.md) | One program per integration, and one crate per model provider |
 | [`deploy/compose`](../../deploy/compose/README.md), [`deploy/helm/tanuki`](../../deploy/helm/tanuki/README.md) | Running everything on one machine with Docker, or in a cluster |
-| [`examples/folder`](../../examples/folder/README.md) | What a user keeps outside this repository |
+| [`examples`](../../examples) | A folder that a user keeps outside this repository, and a worker with a model provider of one's own |
 
 In `crates/core/src`, `engine` runs hooks for events, `turns` holds what a bot turn needs, `policy` decides what a bot may do and `mcp` serves and calls tools. `routers`, `services`, `queries`, `hooks` and `tools` hold one file per feature.
 

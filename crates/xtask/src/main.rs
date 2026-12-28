@@ -6,7 +6,6 @@ mod project;
 mod queries;
 mod worker_image;
 
-use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
@@ -54,19 +53,8 @@ enum Command {
     Check,
     #[command(about = "Check what the Helm chart renders")]
     CheckChart,
-    #[command(about = "Build and run the example folder on top of a release")]
-    CheckFolder {
-        #[arg(long, help = "The latest release by default")]
-        version: Option<String>,
-        #[arg(long, default_value = "ghcr.io/ruicaridade")]
-        registry: String,
-    },
-    #[command(about = "Move the compiled dependencies of a folder's plugins between Docker and a file")]
-    FolderCache {
-        #[arg(value_enum)]
-        direction: folder::Direction,
-        directory: PathBuf,
-    },
+    #[command(about = "Check that Tanuki accepts the example folder and refuses a broken one")]
+    CheckFolder,
     #[command(about = "Check that an image doesn't hold Claude Code")]
     CheckWorkerImage { image: String },
 }
@@ -103,8 +91,7 @@ fn run(command: Command) -> Result {
         Command::Audit => project::audit(&shell),
         Command::Check => project::check(&shell),
         Command::CheckChart => chart::check(&shell),
-        Command::CheckFolder { version, registry } => folder::check(&shell, version, &registry),
-        Command::FolderCache { direction, directory } => folder::cache(&shell, direction, &directory),
+        Command::CheckFolder => folder::check(&shell),
         Command::CheckWorkerImage { image } => worker_image::check(&shell, &image),
     }
 }

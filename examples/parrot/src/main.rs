@@ -1,4 +1,5 @@
 use std::convert::Infallible;
+use std::process::ExitCode;
 
 use serde_json::{Value, json};
 use tanuki_provider::rig_core::completion::{CompletionRequest, CompletionResponse, Usage};
@@ -13,7 +14,12 @@ const SEND_MESSAGE: &str = "send_message";
 
 tanuki_provider::provider!("parrot", Parrot::from_environment);
 
-pub struct Parrot;
+#[tokio::main]
+async fn main() -> ExitCode {
+    tanuki_worker::run().await
+}
+
+struct Parrot;
 
 impl Parrot {
     async fn from_environment() -> Result<Self, Infallible> {

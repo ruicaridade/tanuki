@@ -3,7 +3,7 @@ set -euo pipefail
 
 sources=(crates plugins)
 known=target/checksum-of-sources
-checksum=$(find "${sources[@]}" -path plugins/own -prune -o -path '*/node_modules' -prune -o -type f -print0 | LC_ALL=C sort --zero-terminated | xargs --null sha256sum | sha256sum)
+checksum=$(find "${sources[@]}" -path '*/node_modules' -prune -o -type f -print0 | LC_ALL=C sort --zero-terminated | xargs --null sha256sum | sha256sum)
 
 if [ "$(cat "$known" 2> /dev/null)" != "$checksum" ]; then
   find "${sources[@]}" -path '*/node_modules' -prune -o -type f -exec touch {} +

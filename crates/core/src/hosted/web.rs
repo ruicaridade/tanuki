@@ -51,6 +51,12 @@ impl DashboardRoutes for HostedPlugin {
     }
 }
 
+impl DashboardFrontend for HostedPlugin {
+    fn dashboard_assets(&self) -> DashboardAssets {
+        self.definition.pages.unwrap_or_default()
+    }
+}
+
 impl HostedPlugin {
     pub fn web_routes(&self, only_dashboard: bool) -> Router {
         let routes = self.definition.manifest.routes.iter();

@@ -97,35 +97,18 @@ jobs:
   own-folder:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
 
-      - name: Restore the compiled dependencies
-        id: dependencies
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
-          path: target/own-folder
-          key: own-folder-${{ hashFiles('deploy/docker/Dockerfile', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
-          restore-keys: own-folder-${{ hashFiles('deploy/docker/Dockerfile', 'rust-toolchain.toml') }}-
-
-      - if: steps.dependencies.outputs.cache-matched-key != ''
-        run: cargo xtask folder-cache restore target/own-folder
+          shared-key: check
+          save-if: false
 
       - run: cargo xtask check-folder
-
-      - name: Pack the compiled dependencies
-        if: steps.dependencies.outputs.cache-hit != 'true'
-        run: cargo xtask folder-cache save target/own-folder
-
-      - name: Save the compiled dependencies
-        if: steps.dependencies.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
-        with:
-          path: target/own-folder
-          key: ${{ steps.dependencies.outputs.cache-primary-key }}
 
   build:
     name: build (${{ matrix.architecture }})
@@ -365,16 +348,13 @@ jobs:
           path: release
           merge-multiple: true
 
-      - name: Pin the scripts to this release
+      - name: Pin the installer to this release
         run: |
-          for script in deploy/install deploy/compose/build; do
-            pinned=release/$(basename "$script")
-            sed "s/^release=\"\"$/release=$VERSION/" "$script" > "$pinned"
-            chmod 755 "$pinned"
-            grep --quiet --line-regexp "release=$VERSION" "$pinned"
-          done
+          sed "s/^release=\"\"$/release=$VERSION/" deploy/install > release/install
+          chmod 755 release/install
+          grep --quiet --line-regexp "release=$VERSION" release/install
 
-      - run: sha256sum -- *.tar.gz build install > SHA256SUMS
+      - run: sha256sum -- *.tar.gz install > SHA256SUMS
         working-directory: release
 
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6

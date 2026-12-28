@@ -1,6 +1,6 @@
 # Datadog
 
-Turn Datadog on in the dashboard, or list `datadog` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md#a-plugin-as-its-own-program). Create a connection with the organization’s site, API key and a read-only application key, then assign it to a bot.
+Turn Datadog on in the dashboard, or list `datadog` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md). Create a connection with the organization’s site, API key and a read-only application key, then assign it to a bot.
 
 The bot can query logs, metrics, traces, monitors and Error Tracking. A bot’s default service narrows searches unless it names a different service. Use the application key’s permissions to control access. [`plugin.json`](plugin.json) lists the tools and the settings of a connection and a bot.
 
