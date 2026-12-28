@@ -1,14 +1,12 @@
 use std::collections::BTreeMap;
 
-use secrecy::SecretString;
-use tanuki::plugin::integration::delivery_target;
-use tanuki::prelude::*;
-use tanuki::schema::permission::ArgumentRule;
-use tanuki::turn::{ResourceFact, TokenIssuer};
+use serde_json::Value;
+use tanuki_plugin::protocol::{PluginBot, PluginConnection, PluginContext};
+use tanuki_plugin::{Result, parse};
 
-use crate::client::{Comment, GithubApi, TokenRequest};
-use crate::schema::{CommentInput, CommitChanges, CommitDetail};
-use crate::{Github, NAME};
+use crate::client::TokenRequest;
+use crate::errors::GithubError;
+use crate::schema::{Assignment, GithubCredential, JsonObject, held};
 
 #[derive(Clone, Copy)]
 pub enum TokenAccess {
@@ -39,79 +37,44 @@ impl TokenAccess {
 }
 
 pub struct GithubAccount {
-    pub connection: ActiveConnection<Github>,
-    api: Dep<GithubApi>,
+    pub assignment: Assignment,
+    pub credential: GithubCredential,
 }
 
 impl GithubAccount {
-    pub fn new(api: Dep<GithubApi>, connection: ActiveConnection<Github>) -> Self {
-        Self { connection, api }
+    pub fn of(context: &PluginContext) -> Result<Option<Self>> {
+        Self::read(&context.bot, held(context)?)
     }
 
-    pub fn repository_rules(&self) -> Vec<ArgumentRule> {
-        let owner = self.connection.settings.owner.to_string();
-        let repositories = self.connection.bot_settings.repositories.as_ref();
-        let repositories = repositories.map(|names| names.iter().map(ToString::to_string));
+    pub fn read(bot: &PluginBot, held: &PluginConnection) -> Result<Option<Self>> {
+        let Some(assignment) = Assignment::read(bot, held)? else {
+            return Ok(None);
+        };
 
-        [Some(allowed("owner", [owner])), repositories.map(|names| allowed("repo", names))]
-            .into_iter()
-            .flatten()
-            .collect()
+        Ok(Some(Self { assignment, credential: parse(Value::Object(held.credential.clone()))? }))
     }
 
-    pub async fn token(&self, access: TokenAccess) -> Result<SecretString> {
-        Ok(self.api.token(&self.connection, self.token_request(access)).await?)
+    pub fn require(&self, tool: &str, arguments: &JsonObject, further: bool) -> Result<(), GithubError> {
+        let Assignment { settings, bot_settings, .. } = &self.assignment;
+        let given = |name: &str| arguments.get(name).and_then(Value::as_str);
+        let is_owner = given("owner") == Some(&settings.owner);
+        let is_allowed = bot_settings.repositories.as_ref().is_none_or(|allowed| {
+            given("repo").is_some_and(|repository| allowed.iter().any(|name| **name == *repository))
+        });
+
+        if is_owner && is_allowed && further {
+            Ok(())
+        } else {
+            Err(GithubError::Denied { tool: tool.to_owned() })
+        }
     }
 
-    fn token_request(&self, access: TokenAccess) -> TokenRequest {
-        let repositories = self.connection.bot_settings.repositories.clone();
+    pub fn owns(&self, branch: &str) -> bool {
+        branch.starts_with(&self.assignment.branch_prefix)
+    }
+
+    pub fn token_request(&self, access: TokenAccess) -> TokenRequest {
+        let repositories = self.assignment.bot_settings.repositories.clone();
         TokenRequest { repositories, permissions: access.permissions() }
     }
-
-    pub async fn default_branch(&self, repository: String) -> Result<ResourceFact> {
-        let token = self.token(TokenAccess::Read).await?;
-        let branch = self.api.default_branch(token, &self.connection.settings.owner, &repository).await?;
-        Ok(ResourceFact { identity: repository, scope: branch, additional_scopes: Vec::new() })
-    }
-
-    pub async fn commit(&self, changes: &CommitChanges) -> Result<CommitDetail> {
-        let token = self.token(TokenAccess::Write).await?;
-        Ok(self.api.commit(token, changes).await?)
-    }
-
-    pub async fn comment(&self, comment: &CommentInput) -> Result<Comment> {
-        let token = self.token(TokenAccess::Write).await?;
-        Ok(self.api.comment(token, comment).await?)
-    }
-}
-
-pub struct GithubTokens {
-    pub account: Arc<GithubAccount>,
-    pub access: TokenAccess,
-}
-
-#[async_trait]
-impl TokenIssuer for GithubTokens {
-    async fn issue(&self) -> Result<SecretString> {
-        self.account.token(self.access).await
-    }
-
-    async fn forget(&self, refused: &SecretString) {
-        let GithubAccount { api, connection } = &*self.account;
-        api.forget(connection, &self.account.token_request(self.access), refused).await;
-    }
-}
-
-#[provider]
-async fn delivery_account(scope: Scope, api: Dep<GithubApi>) -> Result<Arc<GithubAccount>> {
-    let (_, connection) = delivery_target(NAME, &scope).await?;
-    Ok(Arc::new(GithubAccount::new(api, connection)))
-}
-
-pub fn allowed(argument: &str, values: impl IntoIterator<Item = String>) -> ArgumentRule {
-    ArgumentRule { argument: argument.to_owned(), values: Some(values.into_iter().collect()), prefix: None }
-}
-
-pub fn prefixed(argument: &str, prefix: &str) -> ArgumentRule {
-    ArgumentRule { argument: argument.to_owned(), values: None, prefix: Some(prefix.to_owned()) }
 }

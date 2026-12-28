@@ -1,7 +1,6 @@
 mod account;
 mod client;
 mod errors;
-mod events;
 mod queries;
 mod receipts;
 mod routes;
@@ -9,45 +8,43 @@ mod schema;
 mod settings;
 mod setup;
 mod target;
+mod text;
 mod tools;
-mod turn;
+mod upstream;
 
-use std::sync::LazyLock;
+use std::collections::BTreeMap;
+use std::sync::{PoisonError, RwLock};
 
-use chrono::TimeDelta;
-use include_dir::{Dir, include_dir};
-use serde_json::json;
-use tanuki::http::Router;
-use tanuki::prelude::*;
-use tanuki::prompts::Prompts;
-use tanuki::schema::connection::BotConnectionVersion;
-use tanuki::schema::workflow::WorkflowDelivery;
-use tanuki::schema::{Invalid, parse, validate};
-use tanuki::services::{Deliveries, DeliveryCheck};
-use tanuki::settings::from_env;
-use tanuki::turn::ToolRequirements;
-
-use crate::account::{GithubAccount, allowed};
-use crate::client::GithubApi;
-use crate::events::{CommentCreated, CommentRequested};
-use crate::receipts::Receipts;
-use crate::schema::{
-    CommentInput, CommentPost, GithubBotSettings, GithubConnectionSettings, GithubCredential,
+use futures::join;
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tanuki_plugin::protocol::{
+    ConnectionCheck, DeliveryAnswer, DeliveryRequest, HookCall, PluginContext, PluginEvent, PluginFailure,
+    ResolvedTool, TurnOffer, WebAnswer, WebRequest,
 };
+use tanuki_plugin::{
+    Core, Plugin, Refusal, Result, Tool, ToolAnswer, ToolCall, async_trait, database, parse, render,
+};
+use tokio::sync::OnceCell;
+
+use crate::account::{GithubAccount, TokenAccess};
+use crate::client::GithubApi;
+use crate::errors::{GithubError, SetupError};
+use crate::schema::{
+    Assignment, CommentInput, CommentRequested, GithubConnectionSettings, GithubCredential, JsonObject, held,
+    normalized,
+};
+use crate::setup::SetupService;
 use crate::target::IssueReference;
-use crate::tools::GithubTool;
+use crate::tools::{COMMENT, COMMENTED, COMMIT, GithubTools};
+use crate::upstream::Upstream;
 
 pub use crate::settings::GithubSettings;
 
 const NAME: &str = "github";
-const COMMENT: (&str, &str) = ("add_issue_comment", "Comment on an issue or pull request.");
-const REVIEW: (&str, &str) = ("pull_request_review_write", "Submit a review for a specific commit.");
-const WRITES: [(&str, &str); 4] = [
-    COMMENT,
-    ("create_branch", "Create a branch under the bot prefix."),
-    ("create_pull_request", "Open a pull request from a bot branch."),
-    REVIEW,
-];
+const CONNECTED: &str = include_str!("../prompts/github.md.j2");
+const UNAVAILABLE: &str = include_str!("../prompts/unavailable.md.j2");
+const WRITES: [&str; 3] = ["create_branch", "create_pull_request", "pull_request_review_write"];
 const READS: [&str; 16] = [
     "get_file_contents",
     "get_commit",
@@ -67,197 +64,182 @@ const READS: [&str; 16] = [
     "get_job_logs",
 ];
 
-static MIGRATIONS: Migrator = sqlx::migrate!();
-static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
-static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATES));
-
-#[plugin("github", roles(Integration, IntegrationAction))]
 pub struct Github {
     settings: GithubSettings,
+    api: GithubApi,
+    db: OnceCell<PgPool>,
+    reads: RwLock<BTreeMap<String, Tool>>,
 }
 
 impl Github {
-    pub fn new(settings: GithubSettings) -> Self {
-        Self { settings }
+    pub fn new(settings: GithubSettings) -> Result<Self> {
+        let api = GithubApi::new(&settings)?;
+        Ok(Self { settings, api, db: OnceCell::new(), reads: RwLock::default() })
     }
-}
 
-impl Load for Github {
-    fn load() -> Result<Self> {
-        Ok(Self::new(from_env("TANUKI_GITHUB_")?))
+    pub fn load() -> Result<Self> {
+        Self::new(GithubSettings::load()?)
+    }
+
+    async fn db(&self) -> Result<PgPool> {
+        self.db.get_or_try_init(async || database()).await.cloned()
+    }
+
+    async fn discover(&self, account: &GithubAccount) -> Vec<String> {
+        let upstream = Upstream { api: &self.api, settings: &self.settings, account };
+        let (reads, writes) = join!(
+            upstream.discover(TokenAccess::Read, &READS),
+            upstream.discover(TokenAccess::Write, &WRITES),
+        );
+        let offered = reads.iter().chain(&writes).map(|tool| tool.name.to_string()).collect();
+
+        let mut known = self.reads.write().unwrap_or_else(PoisonError::into_inner);
+        known.extend(reads.into_iter().map(|tool| (tool.name.to_string(), tool)));
+        offered
+    }
+
+    async fn post_comment(&self, call: HookCall) -> Result<Vec<PluginEvent>> {
+        let CommentRequested { binding, draft } = parse(Value::Object(call.event.data))?;
+        let core = Core::from(call.core);
+        let bot = core.find_bot(binding.bot_id).await.map_err(unsent)?;
+        let held = core.bot_connection(binding.bot_id).await.map_err(unsent)?;
+        let held = held.filter(|held| held.id == binding.connection_id);
+        let (Some(bot), Some(held)) = (bot, held) else {
+            return Err(GithubError::Changed.into());
+        };
+
+        let account = GithubAccount::read(&bot, &held)?.ok_or(GithubError::OtherBot)?;
+        let tools = GithubTools { api: &self.api, settings: &self.settings, account: &account };
+        let requested = json!({
+            "binding": binding,
+            "tool": COMMENT,
+            "arguments": {
+                "owner": account.assignment.settings.owner,
+                "repo": draft.repository,
+                "issue_number": draft.number,
+                "body": draft.body,
+            },
+        });
+        let arguments = core.ask("deliveries/require", &requested).await.map_err(unsent)?;
+        let arguments = tools.allowed(COMMENT, arguments).await?;
+        let (_, created) = tools.post_comment(&parse(arguments.into())?).await?;
+
+        Ok(vec![PluginEvent {
+            event_type: COMMENTED.to_owned(),
+            data: created.as_object().cloned().unwrap_or_default(),
+            bot_id: Some(binding.bot_id),
+            connection_id: Some(held.id),
+            ..PluginEvent::default()
+        }])
     }
 }
 
 #[async_trait]
 impl Plugin for Github {
-    fn permissions(&self) -> Vec<ToolPermission> {
-        let mut permissions = GithubTool::permissions();
-        permissions.extend(WRITES.map(|(tool, description)| write_permission(tool, description)));
-        permissions.extend(READS.map(|tool| ToolPermission::upstream(NAME, tool, "").read_only()));
-        permissions
+    fn tools(&self) -> Vec<Tool> {
+        let reads = self.reads.read().unwrap_or_else(PoisonError::into_inner);
+        tools::list().into_iter().chain(reads.values().cloned()).collect()
     }
 
-    fn migrations(&self) -> Option<&'static Migrator> {
-        Some(&MIGRATIONS)
+    async fn turn(&self, context: PluginContext) -> Result<TurnOffer> {
+        let Some(account) = GithubAccount::of(&context)? else {
+            let reason = json!({ "reason": GithubError::OtherBot.to_string() });
+            return Ok(TurnOffer {
+                instructions: Some(render(UNAVAILABLE, reason)?),
+                tools: Some(Vec::new()),
+                servers: Vec::new(),
+            });
+        };
+
+        let Assignment { settings, bot_settings, branch_prefix, .. } = &account.assignment;
+        let instructions = render(
+            CONNECTED,
+            json!({
+                "owner": settings.owner,
+                "repositories": bot_settings.repositories,
+                "prefix": branch_prefix,
+                "draft_only": bot_settings.draft_only,
+                "approvals": bot_settings.approvals,
+            }),
+        )?;
+        let mut tools = self.discover(&account).await;
+        tools.extend([COMMENT, COMMIT].map(str::to_owned));
+
+        Ok(TurnOffer { instructions: Some(instructions), tools: Some(tools), servers: Vec::new() })
     }
 
-    fn routes(&self) -> Router {
-        routes::router()
+    async fn resolve(&self, call: ToolCall) -> Result<Option<ResolvedTool>> {
+        let account = GithubAccount::of(&call.context)?.ok_or(GithubError::OtherBot)?;
+        let tools = GithubTools { api: &self.api, settings: &self.settings, account: &account };
+        let arguments = tools.allowed(&call.name, call.arguments).await?;
+        Ok(Some(ResolvedTool { permission: None, arguments }))
     }
 
-    async fn start(&self, starting: &mut Starting) -> Result {
-        validate(&self.settings)?;
+    async fn call(&self, call: ToolCall) -> Result<ToolAnswer> {
+        let account = GithubAccount::of(&call.context)?.ok_or(GithubError::OtherBot)?;
+        GithubTools { api: &self.api, settings: &self.settings, account: &account }.call(call).await
+    }
 
-        let turn_timeout = TimeDelta::seconds(starting.context.settings.turn_timeout.cast_signed());
+    async fn check(&self, connection: ConnectionCheck) -> Result {
+        let credential: GithubCredential = parse(Value::Object(connection.credential))?;
+        let settings: GithubConnectionSettings = parse(Value::Object(connection.settings))?;
 
-        starting.supply(Arc::new(self.settings.clone()));
-        starting.supply(Arc::new(GithubApi::new(&self.settings, turn_timeout)?));
+        self.api.find_installation(&credential, &settings.owner).await?;
         Ok(())
     }
-}
 
-#[async_trait]
-impl Integration for Github {
-    type Credential = GithubCredential;
-    type Settings = GithubConnectionSettings;
-    type BotSettings = GithubBotSettings;
+    async fn deliver(&self, delivery: DeliveryRequest) -> Result<DeliveryAnswer> {
+        let context = &delivery.context;
+        let nowhere = Ok(DeliveryAnswer::default());
+        let Some(assignment) = Assignment::read(&context.bot, held(context)?)? else {
+            return nowhere;
+        };
+        let owner = &assignment.settings.owner;
+        let issue = IssueReference::parse(&delivery.target, self.settings.web())
+            .filter(|issue| issue.owner.eq_ignore_ascii_case(owner) && assignment.allows(&issue.repository));
+        let Some(IssueReference { repository, number, .. }) = issue else {
+            return nowhere;
+        };
 
-    const CHECKABLE: bool = true;
-
-    fn description(&self) -> String {
-        "GitHub, as the bot's own GitHub App: read code, issues and pull requests, create branches, \
-        commit to the bot's branches, open pull requests, review and comment"
-            .to_owned()
+        let (_, arguments) = normalized::<CommentInput>(JsonObject::from_iter([
+            ("owner".to_owned(), json!(owner)),
+            ("repo".to_owned(), json!(repository)),
+            ("issue_number".to_owned(), number.into()),
+            ("body".to_owned(), delivery.text.into()),
+        ]))?;
+        Ok(DeliveryAnswer { arguments: Some(arguments) })
     }
 
-    async fn check_connection(
-        &self,
-        credential: GithubCredential,
-        settings: GithubConnectionSettings,
-    ) -> Result {
-        let api = GithubApi::new(&self.settings, TimeDelta::zero())?;
-        api.find_installation(&credential, &settings.owner).await?;
-        Ok(())
-    }
+    async fn hook(&self, call: HookCall) -> Result<Vec<PluginEvent>> {
+        match call.hook.as_str() {
+            "forget_setup" => {
+                let bot_id = call.event.data.get("bot_id").and_then(Value::as_str);
+                let bot_id = bot_id.and_then(|id| id.parse().ok());
+                let bot_id = bot_id.ok_or_else(|| Refusal::permanent("the event names no bot"))?;
 
-    async fn integrate(
-        &self,
-        scope: &Scope,
-        context: &ToolContext,
-        connection: ActiveConnection<Self>,
-    ) -> Result<PluginTurn> {
-        if connection.settings.bot_id != context.bot.id {
-            let reason = json!({ "reason": "This GitHub App belongs to a different bot." });
-            return Ok(PluginTurn::default().instructions(PROMPTS.render("unavailable.md.j2", reason)?));
+                queries::delete_bot_setup(&self.db().await?, bot_id).await.map_err(SetupError::stored)?;
+                Ok(Vec::new())
+            }
+            "post_comment" => self.post_comment(call).await,
+            name => Err(Refusal::refused(format!("no hook is named {name:?}"))),
         }
+    }
 
-        let account = GithubAccount::new(scope.get().await?, connection);
-        turn::compose(&self.settings, Arc::new(account), &context.bot)
+    async fn request(&self, request: WebRequest) -> Result<WebAnswer> {
+        let setups = SetupService {
+            core: request.core.clone().into(),
+            db: self.db().await?,
+            api: &self.api,
+            settings: &self.settings,
+        };
+        routes::answer(setups, &request).await
     }
 }
 
-impl ActionInfo for Github {
-    fn action_label(&self) -> Option<&'static str> {
-        Some("GitHub comment")
-    }
-
-    fn target_hint(&self) -> &'static str {
-        "Paste an issue or pull request link, or enter owner/repository#123."
-    }
-
-    fn receipt(&self) -> Option<&'static Kind> {
-        Some(CommentCreated::kind())
-    }
+fn upstream_name(tool: &str) -> Option<&str> {
+    tool.strip_prefix(NAME)?.strip_prefix('_')
 }
 
-#[async_trait]
-impl IntegrationAction for Github {
-    fn delivery_permission(&self) -> ToolPermission {
-        write_permission(COMMENT.0, COMMENT.1)
-    }
-
-    async fn prepare(
-        &self,
-        _scope: &Scope,
-        binding: BotConnectionVersion,
-        settings: GithubConnectionSettings,
-        bot_settings: GithubBotSettings,
-        delivery: WorkflowDelivery,
-    ) -> Result<Option<Occurrence>> {
-        if settings.bot_id != binding.bot_id {
-            return Ok(None);
-        }
-
-        let Some(issue) = IssueReference::parse(&delivery.target, self.settings.web())
-            .filter(|issue| issue.owner.eq_ignore_ascii_case(&settings.owner))
-        else {
-            return Ok(None);
-        };
-        let IssueReference { repository, number, .. } = issue;
-
-        if bot_settings.repositories.is_some_and(|allowed| !allowed.contains(&repository)) {
-            return Ok(None);
-        }
-
-        let body = delivery.text.try_into().map_err(|reason: String| Invalid::new("body", reason))?;
-        let draft = CommentPost { repository, number, body };
-        Ok(Some(CommentRequested { binding, draft }.into_occurrence()))
-    }
-}
-
-#[hooks]
-impl Github {
-    #[hook]
-    async fn forget_setup(&self, bot: On<BotDeleted>, db: Db) -> Result {
-        queries::delete_bot_setup(&db, bot.bot_id).await
-    }
-
-    #[hook(external_write)]
-    async fn post_comment(
-        &self,
-        request: On<CommentRequested>,
-        account: Dep<GithubAccount>,
-        deliveries: Dep<dyn Deliveries>,
-        events: EventSink,
-    ) -> Result {
-        let CommentPost { repository, number, body } = request.draft.clone();
-        let comment = CommentInput {
-            owner: account.connection.settings.owner.clone(),
-            repo: repository,
-            issue_number: number,
-            body,
-        };
-        let check = DeliveryCheck {
-            bot_id: request.binding.bot_id,
-            plugin: NAME.to_owned(),
-            binding: Some(request.binding.clone()),
-            permission: self.delivery_permission(),
-            arguments: serde_json::from_value(serde_json::to_value(comment)?)?,
-            requirements: ToolRequirements {
-                constraints: account.repository_rules(),
-                ..ToolRequirements::default()
-            },
-        };
-
-        let comment: CommentInput = parse(deliveries.require(check).await?.into())?;
-        let posted = account.comment(&comment).await?;
-        let receipts = Receipts {
-            bot_id: request.binding.bot_id,
-            connection_id: account.connection.id,
-            web_url: self.settings.web().to_owned(),
-        };
-
-        events.emit(receipts.comment(comment, posted.id, posted.html_url)).await?;
-        Ok(())
-    }
-}
-
-fn write_permission(tool: &str, description: &str) -> ToolPermission {
-    let mut permission = ToolPermission::upstream(NAME, tool, description);
-
-    if tool == REVIEW.0 {
-        permission.constraints = vec![allowed("method", ["create".to_owned()])];
-    }
-
-    permission
+fn unsent(Refusal(failure): Refusal) -> Refusal {
+    Refusal(PluginFailure { unwritten: true, ..failure })
 }

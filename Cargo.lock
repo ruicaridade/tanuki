@@ -6909,22 +6909,26 @@ name = "tanuki-github"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "chrono",
+ "envy",
+ "futures",
  "garde",
- "include_dir",
  "octocrab",
- "rcgen",
+ "regex",
  "reqwest",
+ "rmcp",
  "schemars 1.2.3",
  "secrecy",
  "serde",
  "serde_json",
  "sqlx",
- "tanuki",
- "tanuki-testing",
+ "tanuki-plugin",
  "thiserror",
  "tokio",
+ "tracing",
  "url",
+ "uuid",
 ]
 
 [[package]]
@@ -7263,7 +7267,6 @@ dependencies = [
  "tanuki-computers",
  "tanuki-core",
  "tanuki-dashboard",
- "tanuki-github",
  "tanuki-google-drive",
  "tanuki-maintenance",
  "tanuki-memory",

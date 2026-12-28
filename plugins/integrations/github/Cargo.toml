@@ -12,21 +12,23 @@ workspace = true
 
 [dependencies]
 axum.workspace = true
+base64.workspace = true
 chrono.workspace = true
+envy.workspace = true
+futures.workspace = true
 garde.workspace = true
-include_dir.workspace = true
 octocrab.workspace = true
+regex.workspace = true
 reqwest.workspace = true
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client-reqwest"] }
 schemars.workspace = true
 secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
-tanuki.workspace = true
+tanuki-plugin = { workspace = true, features = ["database"] }
 thiserror.workspace = true
 tokio.workspace = true
+tracing.workspace = true
 url.workspace = true
-
-[dev-dependencies]
-rcgen.workspace = true
-tanuki-testing.workspace = true
+uuid.workspace = true

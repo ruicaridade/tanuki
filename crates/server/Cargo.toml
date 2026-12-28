@@ -24,14 +24,12 @@ default = [
     "bedrock",
     "claude-code",
     "codex",
-    "github",
     "google-drive",
     "openai-compatible",
 ]
 bedrock = ["dep:tanuki-bedrock"]
 claude-code = ["dep:tanuki-claude-code"]
 codex = ["dep:tanuki-codex"]
-github = ["dep:tanuki-github"]
 google-drive = ["dep:tanuki-google-drive"]
 openai-compatible = ["dep:tanuki-openai-compatible"]
 
@@ -48,7 +46,6 @@ tanuki-claude-code = { workspace = true, optional = true }
 tanuki-codex = { workspace = true, optional = true }
 tanuki-computers.workspace = true
 tanuki-dashboard.workspace = true
-tanuki-github = { workspace = true, optional = true }
 tanuki-google-drive = { workspace = true, optional = true }
 tanuki-maintenance.workspace = true
 tanuki-memory.workspace = true

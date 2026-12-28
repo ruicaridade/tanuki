@@ -1,31 +1,37 @@
 use std::error::Error as StandardError;
 
+use axum::http::StatusCode;
 use octocrab::Error as ClientError;
-use tanuki::failures::WriteOutcome;
-use tanuki::prelude::*;
+use tanuki_plugin::protocol::PluginFailure;
+use tanuki_plugin::{Refusal, WriteOutcome};
+use tracing::error;
 
 const REASON: usize = 500;
 
-#[derive(Debug, thiserror::Error, Failure)]
+#[derive(Debug, thiserror::Error)]
 pub enum GithubError {
     #[error("GitHub refused to {action} ({status}): {reason}")]
-    #[failure(name = "GithubApiError")]
     Api { action: &'static str, status: u16, reason: String },
     #[error("GitHub refused to {action} ({status}): {reason}")]
-    #[failure(unwritten, name = "GithubUnavailableError")]
     Unavailable { action: &'static str, status: u16, reason: String },
     #[error("GitHub refused to {action} ({status}): {reason}")]
-    #[failure(unwritten, permanent, name = "GithubRefusedError")]
     Refused { action: &'static str, status: u16, reason: String },
     #[error("the GitHub App's private key can't sign requests; an admin needs to replace it")]
-    #[failure(unwritten, permanent, name = "GithubCredentialError")]
     Credential,
     #[error("the GitHub App isn't installed on '{owner}'; install it there first")]
-    #[failure(unwritten, permanent, name = "GithubInstallationNotFoundError")]
     NotInstalled { owner: String },
     #[error("GitHub's answer doesn't say what it created")]
-    #[failure(name = "GithubReceiptError")]
     Unreceipted,
+    #[error("Upstream tool unavailable")]
+    Unreached,
+    #[error("GitHub may have done this, but its answer was lost")]
+    Lost,
+    #[error("Arguments denied by tool policy: {tool}")]
+    Denied { tool: String },
+    #[error("This GitHub App belongs to a different bot.")]
+    OtherBot,
+    #[error("The bot connection changed before delivery.")]
+    Changed,
 }
 
 impl GithubError {
@@ -61,6 +67,23 @@ impl GithubError {
     }
 }
 
+impl From<GithubError> for Refusal {
+    fn from(error: GithubError) -> Self {
+        let (permanent, unwritten) = match &error {
+            GithubError::Api { .. } => (false, false),
+            GithubError::Unavailable { .. } | GithubError::Unreached => (false, true),
+            GithubError::Unreceipted | GithubError::Lost => (true, false),
+            GithubError::Refused { .. }
+            | GithubError::Credential
+            | GithubError::NotInstalled { .. }
+            | GithubError::Denied { .. }
+            | GithubError::OtherBot
+            | GithubError::Changed => (true, true),
+        };
+        Self(PluginFailure { message: error.to_string(), permanent, unwritten })
+    }
+}
+
 fn unanswered<'a>(error: &'a (dyn StandardError + 'static)) -> Option<&'a reqwest::Error> {
     error.downcast_ref().or_else(|| unanswered(error.source()?))
 }
@@ -73,33 +96,62 @@ fn describe(error: &reqwest::Error) -> &'static str {
     }
 }
 
-#[derive(Debug, thiserror::Error, Failure)]
+#[derive(Debug, thiserror::Error)]
 pub enum SetupError {
     #[error("GitHub App setup needs TANUKI_PUBLIC_URL and TANUKI_SECRET_KEY")]
-    #[failure(status = SERVICE_UNAVAILABLE, name = "GithubSetupUnavailableError")]
     Unavailable,
     #[error("pass owner, or set TANUKI_GITHUB_OWNER, to name the organization or user for the app")]
-    #[failure(status = BAD_REQUEST, name = "GithubOwnerMissingError")]
     OwnerMissing,
     #[error("GitHub App setup failed: {reason}")]
-    #[failure(status = BAD_REQUEST, name = "GithubSetupError")]
     Failed { reason: String },
     #[error(
         "bot '{bot}' was connected to GitHub while this setup ran, so the new App wasn't kept; \
         delete it on GitHub, settle which connection the bot keeps, and start again"
     )]
-    #[failure(status = CONFLICT, name = "GithubSetupConflictError")]
     Conflict { bot: String },
     #[error("GitHub couldn't finish creating the App; wait a moment and start the setup again")]
-    #[failure(status = BAD_GATEWAY, name = "GithubUpstreamError")]
     Upstream,
     #[error("Tanuki couldn't reach GitHub to create the App; wait a moment and start the setup again")]
-    #[failure(status = SERVICE_UNAVAILABLE, name = "GithubUnreachableError")]
     Unreachable,
+    #[error("only a Tanuki admin can do this")]
+    AdminRequired,
+    #[error("no bot is named '{name}', or the person asking has no access to it")]
+    BotMissing { name: String },
+    #[error("{reason}")]
+    Malformed { reason: String },
+    #[error(transparent)]
+    Internal(#[from] Refusal),
+}
+
+impl From<SetupError> for Refusal {
+    fn from(error: SetupError) -> Self {
+        match error {
+            SetupError::Internal(refusal) => refusal,
+            error => Self::refused(error),
+        }
+    }
 }
 
 impl SetupError {
     pub fn failed(reason: impl Into<String>) -> Self {
         Self::Failed { reason: reason.into() }
+    }
+
+    pub fn stored(error: sqlx::Error) -> Self {
+        error!(?error, "the setup can't be stored");
+        Self::Internal(Refusal::new("the setup can't be stored right now"))
+    }
+
+    pub fn status(&self) -> Option<StatusCode> {
+        Some(match self {
+            Self::Unavailable | Self::Unreachable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::OwnerMissing | Self::Failed { .. } => StatusCode::BAD_REQUEST,
+            Self::Conflict { .. } => StatusCode::CONFLICT,
+            Self::Upstream => StatusCode::BAD_GATEWAY,
+            Self::AdminRequired => StatusCode::FORBIDDEN,
+            Self::BotMissing { .. } => StatusCode::NOT_FOUND,
+            Self::Malformed { .. } => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Internal(_) => return None,
+        })
     }
 }
