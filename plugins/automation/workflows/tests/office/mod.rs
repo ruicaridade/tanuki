@@ -2,6 +2,7 @@ pub mod desk;
 pub mod sentry;
 pub mod services;
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use rcgen::{KeyPair, PKCS_RSA_SHA256};
@@ -32,6 +33,8 @@ use services::Posted;
 pub const ADMIN: &str = "admin@example.org";
 pub const WORKFLOWS: &str = "/plugins/workflows/bots/clerk";
 
+const HOST_TOKEN: &str = "a token that only the plugin host and Tanuki know";
+const PLUGINS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../integrations");
 const PATIENCE: Duration = Duration::from_secs(20);
 const PAUSE: Duration = Duration::from_millis(50);
 
@@ -42,7 +45,7 @@ pub struct Office {
     pub posted: Posted,
     client: Client,
     address: String,
-    servers: [JoinHandle<()>; 2],
+    servers: [JoinHandle<()>; 3],
     _database: Database,
 }
 
@@ -50,9 +53,15 @@ impl Office {
     pub async fn open() -> Self {
         let (database, posted) = (Database::create().await, Posted::default());
         let (outside, services) = serve(services::router(posted.clone())).await;
+        let hosted = Router::new().nest("/linear", tanuki_plugin::router(services::linear(&outside)));
+        let (host, plugins) = serve(hosted).await;
         let assemble = || {
             let settings = Settings {
                 admin_emails: vec![ADMIN.to_owned()],
+                plugins: vec!["linear".to_owned()],
+                bundled_plugins: Some(PathBuf::from(PLUGINS)),
+                plugin_host_url: Some(host.parse().unwrap()),
+                plugin_host_token: Some(HOST_TOKEN.to_owned().into()),
                 secret_key: Some(Uuid::now_v7().to_string().into()),
                 ..settings(&database.url)
             };
@@ -60,7 +69,6 @@ impl Office {
                 .unwrap()
                 .plugin(services::github(&outside))
                 .plugin(services::google_drive(&outside))
-                .plugin(services::linear(&outside))
                 .plugin(sentry::plugin())
                 .plugin(Schedules)
                 .plugin(Workflows::default())
@@ -77,7 +85,7 @@ impl Office {
             posted,
             client: Client::new(),
             address,
-            servers: [services, tanuki],
+            servers: [services, plugins, tanuki],
             _database: database,
         };
         office.connect().await;

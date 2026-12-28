@@ -21,7 +21,7 @@ dashboard:
 	npm run --prefix $(DASHBOARD) build
 
 build: dashboard
-	cargo build --release --locked --package tanuki-server --package tanuki-computer --package tanuki-kubernetes --package tanuki-docker --package tanuki-acp
+	cargo build --release --locked --package tanuki-server --package tanuki-computer --package tanuki-kubernetes --package tanuki-docker --package tanuki-acp --package tanuki-plugin-host --package tanuki-linear
 
 migrate:
 	cargo run --release --locked --bin tanuki -- migrate

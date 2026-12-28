@@ -22,7 +22,7 @@ spec:
       {{- if or .Values.signIn.enabled $inline (fromJsonArray $runtimes) }}
       annotations:
         {{- if $inline }}
-        checksum/folder: {{ list (include "tanuki.folder.data" .) .Values.folder.skills .Values.folder.templates | toJson | sha256sum }}
+        checksum/folder: {{ list (include "tanuki.folder.data" .) .Values.folder.skills .Values.folder.templates .Values.folder.plugins | toJson | sha256sum }}
         {{- end }}
         {{- if fromJsonArray $runtimes }}
         checksum/workers: {{ sha256sum $runtimes }}
@@ -108,6 +108,33 @@ spec:
             {{- if include "tanuki.folder.isMounted" . }}
             {{- include "tanuki.folder.mount" . | nindent 12 }}
             {{- end }}
+        - name: plugins
+          image: {{ include "tanuki.imageReference" (dict "repository" .Values.pluginHost.image.repository "tag" (default (include "tanuki.releaseTag" .) .Values.pluginHost.image.tag) "digest" .Values.pluginHost.image.digest) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - name: TANUKI_PLUGIN_HOST_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tanuki.pluginHost.secretName" . }}
+                  key: token
+            {{- if include "tanuki.folder.isMounted" . }}
+            - name: TANUKI_FOLDER
+              value: /etc/tanuki
+            {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.pluginHost.resources | nindent 12 }}
+          volumeMounts:
+            - name: plugins
+              mountPath: /tmp
+              subPath: tmp
+            - name: plugins
+              mountPath: /data
+              subPath: data
+            {{- if include "tanuki.folder.isMounted" . }}
+            {{- include "tanuki.folder.mount" . | nindent 12 }}
+            {{- end }}
         {{- range $worker := .Values.workers }}
         {{- if not $worker.url }}
         - name: worker-{{ required "worker name is required" $worker.name }}
@@ -141,6 +168,8 @@ spec:
         {{- end }}
       volumes:
         - name: tmp
+          emptyDir: {}
+        - name: plugins
           emptyDir: {}
         {{- if include "tanuki.folder.isMounted" . }}
         {{- include "tanuki.folder.volume" . | nindent 8 }}

@@ -173,12 +173,13 @@ It fits a few people. For a company, leave it off and connect your own identity 
 
 ## Secrets
 
-The chart generates these Secrets on the first install and reads them back from the cluster on every upgrade: `TANUKI_SECRET_KEY`, the PostgreSQL password, the token of each worker without a `secretName`, and the passwords of the built-in sign-in. `helm uninstall` keeps them. A renderer without cluster access, such as `helm template` in a GitOps pipeline, can't read them back and would generate new ones each time. Core could then no longer open its stored credentials or its database. Create the Secrets yourself and name them:
+The chart generates these Secrets on the first install and reads them back from the cluster on every upgrade: `TANUKI_SECRET_KEY`, the PostgreSQL password, the token of each worker without a `secretName`, the token of the plugin host, and the passwords of the built-in sign-in. `helm uninstall` keeps them. A renderer without cluster access, such as `helm template` in a GitOps pipeline, can't read them back and would generate new ones each time. Core could then no longer open its stored credentials or its database. Create the Secrets yourself and name them:
 
 | Value | Keys the Secret needs |
 | --- | --- |
 | `existingSecret` | `secret-key`, a long random value |
 | `postgresql.existingSecret` | `password`, and `database-url` as `postgresql://<user>:<password>@<service>:5432/<database>`, where `<service>` is the PostgreSQL Service |
+| `pluginHost.existingSecret` | `token`, a random value of at least 32 characters |
 | `workers[].secretName` | `token`, and register the token in [`TANUKI_RUNTIMES`](#workers) |
 | `signIn.existingSecret` | `config.yaml`, a Dex configuration whose issuer is `<publicUrl>/sign-in` and whose port is `signIn.port` |
 
@@ -193,6 +194,7 @@ The published chart runs the published images of its own version, for Linux on x
 | Image | Holds | Size on x64 |
 | --- | --- | --- |
 | `ghcr.io/ruicaridade/tanuki` | Core and the worker | 250 MB |
+| `ghcr.io/ruicaridade/tanuki-plugins` | [Plugins that run as programs](../../plugins/README.md#a-plugin-as-its-own-program), with Python and Node.js | 350 MB |
 | `ghcr.io/ruicaridade/tanuki-worker` | The worker and the `codex` program | 440 MB |
 | `ghcr.io/ruicaridade/tanuki-kubernetes` | The [adapter](#computers) that runs computers | 95 MB |
 | `ghcr.io/ruicaridade/tanuki-computer` | What a [computer](#computers) runs, with Chromium and Playwright | 2.0 GB |
@@ -202,6 +204,7 @@ Check that the release workflow built what you run:
 
 ```sh
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki:<version> --repo ruicaridade/tanuki
+gh attestation verify oci://ghcr.io/ruicaridade/tanuki-plugins:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki-worker:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki-kubernetes:<version> --repo ruicaridade/tanuki
 gh attestation verify oci://ghcr.io/ruicaridade/tanuki-computer:<version> --repo ruicaridade/tanuki
@@ -209,7 +212,7 @@ gh attestation verify oci://ghcr.io/ruicaridade/tanuki-computer-slim:<version> -
 gh attestation verify oci://ghcr.io/ruicaridade/charts/tanuki:<version> --repo ruicaridade/tanuki
 ```
 
-Set `image.digest`, `workerImage.digest`, `computers.image.digest`, `computers.adapter.image.digest` and `postgresql.image.digest` to a `sha256:` digest to run exactly the image you checked. A tag can be moved. A worker's `image` is a full reference and takes a digest directly, as in `registry.example/tanuki-runtime@sha256:...`.
+Set `image.digest`, `pluginHost.image.digest`, `workerImage.digest`, `computers.image.digest`, `computers.adapter.image.digest` and `postgresql.image.digest` to a `sha256:` digest to run exactly the image you checked. A tag can be moved. A worker's `image` is a full reference and takes a digest directly, as in `registry.example/tanuki-runtime@sha256:...`.
 
 ### Claude Code is downloaded
 
@@ -222,7 +225,7 @@ No published image holds the `claude` program, because its licence doesn't allow
 
 ### Your own skills, MCP servers and plugins
 
-[A folder of your own](../../examples/folder/README.md#in-a-cluster) holds what you write yourself. `folder` gives Core your skills and third-party MCP servers without a build. Admins can also add MCP servers and turn on bundled plugins [in the dashboard](../../crates/core/README.md#settings-in-the-dashboard). Plugins and model providers in Rust are built into images on top of a release, which you name in `image` and `workerImage`.
+[A folder of your own](../../examples/folder/README.md#in-a-cluster) holds what you write yourself. `folder` gives Core your skills, templates, plugins in any language and third-party MCP servers without a build. Admins can also add MCP servers and turn on bundled plugins [in the dashboard](../../crates/core/README.md#settings-in-the-dashboard). Plugins and model providers in Rust are built into images on top of a release, which you name in `image` and `workerImage`.
 
 ### Build your own images
 
@@ -230,18 +233,22 @@ To change Tanuki itself, build the images from [`images/Dockerfile`](../../image
 
 ```sh
 docker build --file images/Dockerfile --target tanuki --tag registry.example/tanuki:1 .
+docker build --file images/Dockerfile --target plugins --tag registry.example/tanuki-plugins:1 .
 docker build --file images/Dockerfile --target computer --tag registry.example/tanuki-computer:1 .
 docker build --file images/Dockerfile --target computer-slim --tag registry.example/tanuki-computer-slim:1 .
 docker build --file images/Dockerfile --target worker --tag registry.example/tanuki-worker:1 .
 docker build --file images/Dockerfile --target kubernetes --tag registry.example/tanuki-kubernetes:1 .
 ```
 
-Name them in `image`, `computers.image`, `computers.adapter.image` and `workerImage`, or name an image for one worker in its own `image`. All of them follow `image.tag` when their own tag is empty:
+Name them in `image`, `pluginHost.image`, `computers.image`, `computers.adapter.image` and `workerImage`, or name an image for one worker in its own `image`. All of them follow `image.tag` when their own tag is empty:
 
 ```yaml
 image:
   repository: registry.example/tanuki
   tag: "1"
+pluginHost:
+  image:
+    repository: registry.example/tanuki-plugins
 workerImage:
   repository: registry.example/tanuki-worker
 computers:

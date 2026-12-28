@@ -47,6 +47,11 @@ pub struct Facet {
     pub view: fn(Body) -> Body,
 }
 
+pub enum EventSchema {
+    Of(fn() -> Value),
+    Given(Value),
+}
+
 pub struct Kind {
     pub name: &'static str,
     pub crate_name: &'static str,
@@ -60,7 +65,7 @@ pub struct Kind {
     pub upgrade: Option<fn(Payload) -> Payload>,
     pub parse: fn(Value) -> serde_json::Result<Body>,
     pub dump: fn(&Body) -> serde_json::Result<Value>,
-    pub schema: fn() -> Value,
+    pub schema: EventSchema,
     pub facets: &'static [Facet],
 }
 
@@ -69,8 +74,15 @@ impl Kind {
         self.facets.iter().any(|facet| (facet.id)() == TypeId::of::<T>())
     }
 
+    pub fn schema(&self) -> Value {
+        match &self.schema {
+            EventSchema::Of(schema) => schema(),
+            EventSchema::Given(schema) => schema.clone(),
+        }
+    }
+
     pub fn fields(&self) -> Vec<String> {
-        let schema = (self.schema)();
+        let schema = self.schema();
         let properties = schema.get("properties").and_then(Value::as_object);
         properties.map(|fields| fields.keys().cloned().collect()).unwrap_or_default()
     }

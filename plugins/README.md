@@ -1,6 +1,6 @@
 # Plugins
 
-Each plugin is a crate in `plugins/<category>/<name>`. Enable the ones you want by name, as in `TANUKI_PLUGINS=chat,memory`.
+Each plugin is a crate in `plugins/<category>/<name>`, or [a program of its own](#a-plugin-as-its-own-program) in any language. Enable the ones you want by name, as in `TANUKI_PLUGINS=chat,memory`.
 
 | Category | Plugins |
 | --- | --- |
@@ -89,6 +89,55 @@ Copy the bundled plugin closest to yours.
 | A connected service | [Datadog](integrations/datadog) |
 | A model provider | [Bedrock](models/bedrock), or [Codex](models/codex) for one that drives a program |
 | A chat service or anything that replies | The [pager example](../crates/testing/examples/pager.rs), then [Slack](integrations/slack) |
+
+## A plugin as its own program
+
+A plugin can also run outside Core, in any language and without a build. It is a folder with a `plugin.json` and a program that serves its tools over MCP. [`dice`](../examples/folder/plugins/dice) is one in Python to copy, and [Linear](integrations/linear) one in Rust. Put yours in `plugins/<name>/` of [your own folder](../examples/folder/README.md#plugins-in-any-language).
+
+```json
+{
+  "name": "dice",
+  "description": "Rolls dice for a bot",
+  "run": ["uv", "run", "--script", "main.py"],
+  "tools": [{ "name": "roll_dice", "description": "Roll dice and add them up.", "read_only": true }]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `run` | The command, started in the plugin's folder. The image has Python, `uv` and Node.js |
+| `tools` | Every tool a bot can be granted. `read_only`, `confirm` and `external_write` work as in [Tool permissions](#tool-permissions). `server` marks a tool of an upstream MCP server, named as `<server>_<tool>` |
+| `connection` | JSON Schemas for `credential`, `settings` and `bot_settings`, which become the forms in the dashboard. `checkable` calls `/check` before a connection is saved. A change to a field in `credential_bound_fields` asks for the credential again |
+| `events` | The events the plugin emits: `type`, which starts with `<name>.`, `schema`, `trigger_fields` and `starts_workflows`. Core fills in `bot_id` and `connection_id` when the schema has them |
+| `action` | Lets a workflow deliver its result here: `label`, `target_hint`, the `tool` that writes and the event that is its `receipt` |
+
+A `skills/` folder next to it works as in any plugin.
+
+One program, the plugin host, runs all of them. It starts a plugin at its first call, starts it again if it ends, and stops it after an hour without use. The plugin listens on `127.0.0.1` at `PORT` and answers these requests. Only `/mcp` is required, and a 404 means that the plugin doesn't offer the rest.
+
+| Path | Asked | Answers |
+| --- | --- | --- |
+| `/mcp` | MCP over Streamable HTTP, without sessions | The tools |
+| `POST /turn` | Before a turn, with the context | `instructions` for the bot, the names of the `tools` it gets this turn, and upstream `servers` with `name`, `url` and `read_prefixes` |
+| `POST /check` | `credential` and `settings` | `{}` when they work |
+| `POST /token` | `context`, the `server`, and in `refused` the last token if the server refused it | The `token` for an upstream server |
+| `POST /deliver` | `context` without the credential, `target`, `text` and `title` | The `arguments` for the tool of `action`, or none when the bot may not write there |
+
+The context is `bot`, `connection` with its credential and settings, and `operation_id`, which stays the same when a call is retried. A tool call carries it in `_meta["tanuki/context"]`. A tool returns its events in `_meta["tanuki/events"]` as `{ "type", "key", "data" }`, and Core stores them in the same transaction as the result. A failure is `{ "message", "permanent", "unwritten" }`, in `_meta["tanuki/failure"]` of a tool's error or as the body of any other status than 200. `unwritten` promises that the service did nothing, so Core may try again.
+
+The plugin itself enforces what its settings allow, on every call. In Rust, [`tanuki-plugin`](../crates/plugin/src) does the wire format: implement `Plugin` and call `serve`.
+
+A plugin like this has no hooks, routes, tables or dashboard pages yet. Write it as a crate when it needs one.
+
+To run one from a checkout, start the host next to Core with the same token and folders:
+
+```sh
+export TANUKI_FOLDER=~/tanuki TANUKI_BUNDLED_PLUGINS=$PWD/plugins/integrations
+export TANUKI_PLUGIN_HOST_TOKEN=$(openssl rand -hex 32) TANUKI_PLUGIN_HOST_URL=http://127.0.0.1:7438
+cargo build --package tanuki-plugin-host --package tanuki-linear
+PATH=$PWD/target/debug:$PATH tanuki-plugins &
+TANUKI_MORE_PLUGINS=dice cargo run --bin tanuki
+```
 
 ## Setting up the crate
 

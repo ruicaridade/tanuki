@@ -70,7 +70,7 @@ With Docker:
 
 With --context:
   --chart <chart>        Another chart: a folder, an archive or an oci:// address
-  --folder <folder>      Take skills, templates and mcp.json from this folder
+  --folder <folder>      Take skills, templates, plugins and mcp.json from this folder
   --values <file>        More values for the chart. Can be repeated
   --timeout <duration>   How long to wait for Tanuki to start, 15m by default
 
@@ -425,6 +425,8 @@ write_overrides() {
     write_image image tanuki "$tag"
     write_image workerImage tanuki-worker ""
   fi
+  echo "pluginHost:"
+  write_image image tanuki-plugins "" | sed 's/^/  /'
   if [ -n "$folder" ]; then
     printf '%s\n' "folder:" "  mcpServers: []"
   fi
@@ -510,29 +512,35 @@ collect_values() {
 forget_folders() {
   awk '
     /^[^ ]/ { in_folder = ($0 == "folder:"); in_files = 0 }
-    in_folder && /^  [^ ]/ { in_files = ($1 == "skills:" || $1 == "templates:") }
+    in_folder && /^  [^ ]/ { in_files = ($1 == "skills:" || $1 == "templates:" || $1 == "plugins:") }
     !in_files
   ' "$work/values.yaml" > "$work/kept.yaml"
   mv "$work/kept.yaml" "$work/values.yaml"
 }
 
 collect_folder() {
+  local manifest
+
   [ -d "$folder" ] || fail "There is no folder $folder."
   if [ -e "$folder/mcp.json" ]; then
     values+=(--set-json "folder.mcpServers=$(cat "$(readable "$folder/mcp.json")")")
   fi
   collect_files skills "each skill is a folder with a SKILL.md."
   collect_files templates "each template is a folder with a BOT.md."
+  for manifest in "$folder"/plugins/*/plugin.json; do
+    [ -f "$manifest" ] || continue
+    collect_files plugins "each plugin is a folder with a plugin.json." "$(basename "$(dirname "$manifest")")"
+  done
 }
 
 collect_files() {
-  local kind=$1 expected=$2 file name
+  local kind=$1 expected=$2 only=${3:-} file name
 
   while read -r file; do
     name=$(printf '%s' "${file#"$folder/$kind/"}" | sed 's/[].,=[\\]/\\&/g')
     [[ $name == */* ]] || fail "$file: $expected"
     values+=(--set-file "folder.$kind.${name%%/*}.${name#*/}=$file")
-  done < <(find -L "$folder/$kind" -type f ! -name '.*' 2> /dev/null | LC_ALL=C sort)
+  done < <(find -L "$folder/$kind${only:+/$only}" \( -name '.?*' -o -name node_modules -o -name __pycache__ \) -prune -o -type f -print 2> /dev/null | LC_ALL=C sort)
 }
 
 image_in_use() {

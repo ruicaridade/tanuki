@@ -1,0 +1,295 @@
+{
+  "name": "linear",
+  "description": "Linear issues, projects and comments, through a Linear OAuth app with client credentials that acts as the bot",
+  "run": [
+    "tanuki-linear"
+  ],
+  "connection": {
+    "checkable": true,
+    "credential": {
+      "type": "object",
+      "required": [
+        "client_secret"
+      ],
+      "properties": {
+        "client_secret": {
+          "description": "The Linear OAuth app's client secret",
+          "format": "password",
+          "type": "string",
+          "writeOnly": true
+        }
+      },
+      "additionalProperties": false
+    },
+    "settings": {
+      "type": "object",
+      "required": [
+        "client_id"
+      ],
+      "properties": {
+        "client_id": {
+          "description": "The Linear OAuth app's client ID. Each connection needs its own app: Linear revokes an app's tokens when they're requested with different scopes, and a connection that shares one is unavailable",
+          "minLength": 1,
+          "type": "string"
+        },
+        "read_only": {
+          "default": true,
+          "description": "Only read Linear; turn off to let bots create and update issues and comment",
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "bot_settings": {
+      "type": "object",
+      "properties": {
+        "teams": {
+          "description": "Team keys this bot may write to; omit to allow every team the app can reach",
+          "items": {
+            "maxLength": 10,
+            "minLength": 1,
+            "pattern": "^[A-Za-z0-9_]+$",
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "tools": [
+    {
+      "name": "create_linear_issue",
+      "description": "Create a Linear issue in a team, posted as you. Returns its identifier and URL."
+    },
+    {
+      "name": "update_linear_issue",
+      "description": "Change a Linear issue's title, description, state, assignee, priority or labels. Only the fields you pass change."
+    },
+    {
+      "name": "comment_on_linear_issue",
+      "description": "Comment on a Linear issue, posted as you. Returns the comment's URL."
+    },
+    {
+      "name": "linear_get_issue",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_list_issues",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_list_comments",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_get_project",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_list_projects",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_get_team",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_list_teams",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_list_cycles",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_get_document",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_list_documents",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_search_documentation",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_list_issue_statuses",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_get_issue_status",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_list_issue_labels",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_list_project_labels",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_get_user",
+      "server": "linear",
+      "read_only": true
+    },
+    {
+      "name": "linear_list_users",
+      "server": "linear",
+      "read_only": true
+    }
+  ],
+  "events": [
+    {
+      "type": "linear.issue.created",
+      "schema": {
+        "type": "object",
+        "required": [
+          "bot_id",
+          "connection_id",
+          "issue_id",
+          "identifier",
+          "team",
+          "url"
+        ],
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "issue_id": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "trigger_fields": [
+        "team",
+        "identifier",
+        "url"
+      ]
+    },
+    {
+      "type": "linear.issue.updated",
+      "schema": {
+        "type": "object",
+        "required": [
+          "bot_id",
+          "connection_id",
+          "issue_id",
+          "identifier",
+          "team",
+          "url",
+          "fields"
+        ],
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "issue_id": {
+            "type": "string"
+          },
+          "team": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "trigger_fields": [
+        "team",
+        "identifier",
+        "url"
+      ]
+    },
+    {
+      "type": "linear.comment.created",
+      "schema": {
+        "type": "object",
+        "required": [
+          "bot_id",
+          "connection_id",
+          "comment_id",
+          "issue",
+          "url"
+        ],
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "comment_id": {
+            "type": "string"
+          },
+          "connection_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issue": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "trigger_fields": [
+        "issue",
+        "url"
+      ]
+    }
+  ],
+  "action": {
+    "label": "Linear comment",
+    "target_hint": "Paste a Linear issue link or enter its identifier, for example ENG-123.",
+    "tool": "comment_on_linear_issue",
+    "receipt": "linear.comment.created"
+  }
+}

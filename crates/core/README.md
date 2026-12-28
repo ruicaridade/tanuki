@@ -21,7 +21,7 @@ The dashboard's pages are built with Node.js before Cargo embeds them, so a Git 
 
 `plugin` registers a plugin, `skills` adds a folder of skills for every bot and `migrate` brings the database up to date instead of starting the server. The [plugin guide](../../plugins/README.md) shows how to write a plugin and set up its crate. Register [third-party MCP integrations](../../plugins/README.md#third-party-mcp-integrations) through `TANUKI_MCP_SERVERS` and grant each bot the tools it needs.
 
-Each [release](https://github.com/ruicaridade/tanuki/releases) has the `tanuki`, `tanuki-worker`, `tanuki-computer` and [`tanuki-acp`](../../plugins/interfaces/agent_access/acp/README.md) binaries for Linux on x64 and ARM64. Check a download against its checksum and the record of the workflow that built it:
+Each [release](https://github.com/ruicaridade/tanuki/releases) has the `tanuki`, `tanuki-worker`, `tanuki-computer`, `tanuki-plugins` and [`tanuki-acp`](../../plugins/interfaces/agent_access/acp/README.md) binaries for Linux on x64 and ARM64. Check a download against its checksum and the record of the workflow that built it:
 
 ```sh
 sha256sum --check --ignore-missing SHA256SUMS
@@ -40,8 +40,10 @@ Admins change limits, plugins and MCP servers [in the dashboard](#settings-in-th
 | `TANUKI_SECRET_KEY` | A persistent random key of at least 32 characters that seals connection credentials. Losing it makes them unreadable. |
 | `TANUKI_PUBLIC_URL` | The address people and services use to reach Core. |
 | `TANUKI_ADMIN_EMAILS` | The admins' email addresses, separated by commas. |
-| `TANUKI_PLUGINS` | The linked plugins to enable, separated by commas. Admins can add others, but not turn these off. |
+| `TANUKI_PLUGINS` | The plugins to enable, separated by commas. Admins can add others, but not turn these off. |
 | `TANUKI_MORE_PLUGINS` | More of them, for a deployment that already sets a default list. |
+| `TANUKI_PLUGIN_HOST_URL`, `TANUKI_PLUGIN_HOST_TOKEN` | Where the host of [plugins that run as programs](../../plugins/README.md#a-plugin-as-its-own-program) listens, and the token of at least 32 characters it shares with Core. |
+| `TANUKI_BUNDLED_PLUGINS` | The folder with the `plugin.json` of each bundled one. The images set it. |
 | `TANUKI_FOLDER` | A folder with [`skills` and `mcp.json`](../../examples/folder/README.md#skills-and-mcp-servers) of your own. Core reads it when it starts, and doesn't start when something in it is wrong. |
 | `TANUKI_HOST`, `TANUKI_PORT` | Where Core listens, `127.0.0.1` and `7434` by default. |
 | `TANUKI_HEALTH_PORT` | A second port that serves only the health probes, so a full connection limit can't make a healthy Core look dead. Unset by default. |
@@ -71,7 +73,7 @@ Admins find these under **Settings → General**. Anything also set by an enviro
 | Setting | Takes effect |
 | --- | --- |
 | Limits on spending, model requests and bots | At once |
-| Integrations and your own plugins that the binary links. The `built_in` ones, such as `memory`, are chosen only in `TANUKI_PLUGINS` | After a restart |
+| Integrations and your own plugins. The `built_in` ones, such as `memory`, are chosen only in `TANUKI_PLUGINS` | After a restart |
 | [MCP servers](../../plugins/README.md#third-party-mcp-integrations) and the tools bots may use | After a restart |
 
 **Restart** waits for running turns and starts Core again in the same process, so nothing needs a deploy. A plugin that lacks its environment variables can't be turned on. If the added plugins and servers keep Core from starting, it starts without them and shows why on that page.
@@ -279,11 +281,13 @@ Tanuki turns messages, schedules and changes in connected services into durable 
 | --- | --- |
 | [`crates/tanuki`](../tanuki) | Everything a plugin is built from: events, hooks, roles, tools, turns, dependency injection and the shared schemas, models and queries |
 | `crates/core` | The application: events, workflows, bots, sessions, steering, permissions, approvals, telemetry and delivery |
+| [`crates/plugin`](../plugin) | What a [plugin that runs as a program](../../plugins/README.md#a-plugin-as-its-own-program) is built from in Rust |
+| [`crates/host`](../host) | `tanuki-plugins`, the program that starts those plugins and passes calls on to them |
 | [`crates/provider`](../provider) | What a [model provider](../../plugins/README.md#adding-a-model-provider) is built from. A provider runs in the worker, never in Core |
 | [`crates/worker`](../worker/README.md) | Claims a turn that fits its models and runs the agent loop on Rig. It calls tools through Core over MCP and runs no command for a bot |
 | [`crates/computer`](../computer) | The program inside a bot's computer. It runs commands, serves files and keeps the browser |
 | [`crates/adapter`](../adapter), [`adapters`](../../adapters/README.md) | What an adapter is built from, and one program per place that computers can run |
-| [`crates/protocol`](../protocol) | The messages between Core, workers, computers and adapters |
+| [`crates/protocol`](../protocol) | The messages between Core, plugins, workers, computers and adapters |
 | [`crates/macros`](../macros) | The attributes that `crates/tanuki` re-exports |
 | [`crates/server`](../server) | The default binaries, `tanuki` and `tanuki-worker`, with one Cargo feature per plugin |
 | [`plugins`](../../plugins/README.md) | One crate per plugin |

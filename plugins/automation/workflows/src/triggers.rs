@@ -54,7 +54,7 @@ fn paths(kind: &Kind) -> impl Iterator<Item = (String, &'static str)> + use<> {
 
 pub fn field_type(kind: &Kind, field: &str) -> Option<FieldType> {
     let path = paths(kind).find_map(|(name, path)| (name == field).then_some(path)).unwrap_or(field);
-    find_type(&(kind.schema)(), path)
+    find_type(&kind.schema(), path)
 }
 
 fn find_type(schema: &Value, path: &str) -> Option<FieldType> {
@@ -108,7 +108,7 @@ pub fn option(registry: &PluginRegistry, kind: &Kind, admin: bool) -> Option<Tri
         return None;
     }
 
-    let schema = (kind.schema)();
+    let schema = kind.schema();
     let is_boolean = |path| find_type(&schema, path).is_some_and(|found| found.kind == FieldKind::Boolean);
     let scope = if kind.is::<dyn PersonalEvent>() {
         TriggerScope::Personal

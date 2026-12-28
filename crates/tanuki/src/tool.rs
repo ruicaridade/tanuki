@@ -109,7 +109,7 @@ impl ResolvedCall {
 pub trait Toolset: Send + Sync {
     fn plugin(&self) -> &'static str;
 
-    fn specs(&self) -> &'static [ToolSpec];
+    fn specs(&self) -> &[ToolSpec];
 
     async fn call(&self, context: &ToolContext, name: &str, arguments: Value) -> Result<ToolOutput>;
 

@@ -112,6 +112,10 @@ pub trait Plugin: Owner + Roles {
         None
     }
 
+    fn events(&self) -> Vec<&'static Kind> {
+        Vec::new()
+    }
+
     fn handles(&self) -> Vec<&'static Kind> {
         Vec::new()
     }
@@ -171,20 +175,15 @@ pub fn optional() -> BTreeSet<&'static str> {
     inventory::iter::<Discovered>().filter(|found| !found.built_in).map(|found| found.name).collect()
 }
 
-pub fn load(names: &[String]) -> Result<Vec<Arc<dyn Plugin>>> {
-    names
-        .iter()
-        .map(|name| {
-            let mut offered = inventory::iter::<Discovered>().filter(|found| found.name == name);
-            let found = offered.next().ok_or_else(|| {
-                PluginError::registration(format!("this program has no plugin named {name:?}"))
-            })?;
+pub fn load(name: &str) -> Result<Arc<dyn Plugin>> {
+    let mut offered = inventory::iter::<Discovered>().filter(|found| found.name == name);
+    let found = offered
+        .next()
+        .ok_or_else(|| PluginError::registration(format!("this program has no plugin named {name:?}")))?;
 
-            if offered.next().is_some() {
-                return Err(PluginError::registration(format!("two plugins are named {name:?}")).into());
-            }
+    if offered.next().is_some() {
+        return Err(PluginError::registration(format!("two plugins are named {name:?}")).into());
+    }
 
-            (found.load)()
-        })
-        .collect()
+    (found.load)()
 }

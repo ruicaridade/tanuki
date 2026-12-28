@@ -47,7 +47,7 @@ impl EventLog for EventStore {
     async fn append(&self, db: &Db, event: Occurrence, delay: Option<Duration>) -> Result {
         let kind = event.kind();
 
-        if self.plugins.kind(kind.name).is_none_or(|known| (known.type_id)() != (kind.type_id)()) {
+        if self.plugins.kind(kind.name).is_none_or(|known| !std::ptr::eq(known, kind)) {
             return Err(PluginError::registration(format!("unregistered event type {:?}", kind.name)).into());
         }
 

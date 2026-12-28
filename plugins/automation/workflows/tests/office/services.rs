@@ -31,7 +31,7 @@ pub fn router(posted: Posted) -> Router {
         .route("/app/installations", get(installations))
         .route("/app/installations/1/access_tokens", post(async || (StatusCode::CREATED, Json(installed))))
         .route("/repos/acme/tools/issues/42/comments", post(comment_on_github))
-        .route("/linear", post(answer_linear))
+        .route("/graphql", post(answer_linear))
         .route("/drive/v3/files/{id}", get(find_folder))
         .route("/upload/drive/v3/files", post(start_upload))
         .route("/upload", put(finish_upload))
@@ -59,7 +59,7 @@ pub fn google_drive(address: &str) -> GoogleDrive {
 pub fn linear(address: &str) -> Linear {
     Linear::at(tanuki_linear::Endpoints {
         grant: format!("{address}/token"),
-        graphql: format!("{address}/linear"),
+        graphql: format!("{address}/graphql"),
         mcp: format!("{address}/mcp"),
     })
 }

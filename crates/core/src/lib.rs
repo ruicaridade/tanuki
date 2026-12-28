@@ -5,6 +5,7 @@ mod edge;
 pub mod engine;
 mod folder;
 mod hooks;
+mod hosted;
 mod limits;
 mod mcp;
 pub mod migrations;

@@ -22,6 +22,7 @@ garde.workspace = true
 hex.workspace = true
 hyper-util.workspace = true
 include_dir.workspace = true
+jsonschema.workspace = true
 opentelemetry-otlp.workspace = true
 opentelemetry.workspace = true
 opentelemetry_sdk.workspace = true

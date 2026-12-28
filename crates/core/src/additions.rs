@@ -1,9 +1,9 @@
 use std::collections::BTreeSet;
 
-use tanuki::plugin::load;
 use tanuki::prelude::*;
 use tanuki::schema::mcp::McpDeployment;
 
+use crate::hosted::Catalog;
 use crate::mcp::McpIntegration;
 use crate::queries::settings as queries;
 
@@ -22,6 +22,7 @@ pub struct Additions {
     pub fixed: Fixed,
     pub chosen: Chosen,
     pub problems: Vec<String>,
+    pub catalog: Arc<Catalog>,
 }
 
 impl Chosen {
@@ -35,13 +36,13 @@ impl Chosen {
         Ok(Self { plugins, mcp_servers })
     }
 
-    pub fn load(&self) -> (Vec<Arc<dyn Plugin>>, Vec<String>) {
+    pub fn load(&self, catalog: &Catalog) -> (Vec<Arc<dyn Plugin>>, Vec<String>) {
         let mut loaded: Vec<Arc<dyn Plugin>> = Vec::new();
         let mut problems = Vec::new();
 
         for name in &self.plugins {
-            match load(std::slice::from_ref(name)) {
-                Ok(plugins) => loaded.extend(plugins),
+            match catalog.load(name) {
+                Ok(plugin) => loaded.push(plugin),
                 Err(error) => problems.push(format!("{name} can't run: {error}")),
             }
         }

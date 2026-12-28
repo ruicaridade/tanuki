@@ -10,7 +10,8 @@ Everything you write for Tanuki lives in one folder outside this repository: ski
 | [`tanuki.env`](tanuki.env) | Settings of Core and every plugin | No |
 | [`workers/<name>.env`](workers) | Settings of one worker and its model provider | No |
 | `secrets.env`, `workers/<name>.secrets.env` | The same, for secrets. [`.gitignore`](.gitignore) keeps them out of Git | No |
-| [`plugins/<name>/`](plugins) | A Rust crate with a plugin or a model provider | Yes |
+| [`plugins/<name>/`](plugins) with a `plugin.json` | A [plugin in any language](#plugins-in-any-language) | No |
+| [`plugins/<name>/`](plugins) with a `Cargo.toml` | A Rust crate with a plugin or a model provider | Yes |
 
 [Docker](../../compose/README.md) uses `~/tanuki`, or the folder you name with `--folder`. In a [cluster](#in-a-cluster), settings and workers are values of the chart, and the rest comes from this folder.
 
@@ -37,9 +38,13 @@ docker run --rm --volume ~/tanuki:/etc/tanuki:ro --env TANUKI_FOLDER=/etc/tanuki
 
 A template is what a new bot starts from. Put it in `templates/<name>/BOT.md`: the profile at the top, as in the [example](templates/release-writer/BOT.md), and the soul below it. Skills that only this bot needs go in `templates/<name>/skills/<skill>/`. Creating a bot copies everything, so a change to the template reaches only new bots. To change one of [Tanuki's own](../../crates/core/templates), copy its folder and keep the name. [Bot templates](../../crates/core/README.md#bot-templates) lists every field.
 
+## Plugins in any language
+
+A folder with a `plugin.json` and a program is a plugin. [`dice`](plugins/dice) is one in a single Python file, and the [plugin guide](../../plugins/README.md#a-plugin-as-its-own-program) lists what a plugin can do. After `tanuki apply`, turn it on under **Settings → General** in the dashboard. All plugins like this share one container, apart from Core and its database, and can read each other's files.
+
 ## Plugins and model providers
 
-A plugin is Rust, compiled into Tanuki on purpose: it runs with Core's rights, so build only code you trust. Each folder in `plugins` is one crate. Copy an example and change it, its `name` first:
+A crate is compiled into Tanuki on purpose: it runs with Core's rights, so build only code you trust. Each folder in `plugins` with a `Cargo.toml` is one crate. Copy an example and change it, its `name` first:
 
 - [`notes`](plugins/notes) is a plugin with a table, two tools, a route and a tab on the bot's profile.
 - [`parrot`](plugins/parrot) is a model provider that repeats what you say.
@@ -91,7 +96,7 @@ To go back to the released images, remove the crates from `plugins`, turn them o
 
 ## In a cluster
 
-The installer takes the skills, the templates and `mcp.json` from a folder:
+The installer takes the skills, the templates, the plugins with a `plugin.json` and `mcp.json` from a folder:
 
 ```sh
 ./install --context <name> --folder ~/tanuki
@@ -116,11 +121,17 @@ folder:
         ---
         display_name: Release Writer
         ...
+  plugins:
+    dice:
+      plugin.json: |
+        ...
+      main.py: |
+        ...
 ```
 
 `helm upgrade --set-file 'folder.skills.release-notes.SKILL\.md=skills/release-notes/SKILL.md'` reads one file instead.
 
-A ConfigMap carries them, which has room for 1 MB of text. For more, or for files that aren't text, put `skills`, `templates` and `mcp.json` in a volume and name it. Any kind of [volume](https://kubernetes.io/docs/concepts/storage/volumes/) works, such as a claim you filled yourself, or an image on clusters that can mount one. Restart Core after you change its content:
+A ConfigMap carries them, which has room for 1 MB of text. For more, or for files that aren't text, put `skills`, `templates`, `plugins` and `mcp.json` in a volume and name it. Any kind of [volume](https://kubernetes.io/docs/concepts/storage/volumes/) works, such as a claim you filled yourself, or an image on clusters that can mount one. Restart Core after you change its content:
 
 ```yaml
 folder:

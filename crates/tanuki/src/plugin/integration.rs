@@ -5,10 +5,11 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
+use crate::db::Db;
 use crate::error::{Failure, Result};
 use crate::event::Occurrence;
 use crate::events::WriteRequested;
-use crate::models::Bot;
+use crate::models::{Bot, BotConnection};
 use crate::plugin::{ActionInfo, Plugin};
 use crate::queries::bot as bots;
 use crate::queries::connection as connections;
@@ -176,25 +177,34 @@ pub trait IntegrationAction: Integration + ActionInfo {
     ) -> Result<Option<Occurrence>>;
 }
 
+pub async fn find_deliverable(
+    db: &Db,
+    bot: &Bot,
+    plugin: &str,
+    permission: &ToolPermission,
+) -> Result<Option<BotConnection>> {
+    let Some(assigned) = connections::find_bot_connection(db, bot.id, plugin).await? else {
+        return Ok(None);
+    };
+    let Some(control) = controls::find_control(db, bot.id).await?.filter(|control| !control.paused) else {
+        return Ok(None);
+    };
+
+    let decision = control.policy().decide(Some(plugin), permission, Some(&assigned.version()));
+    Ok((decision == Decision::Allow).then_some(assigned))
+}
+
 pub async fn plan<T: IntegrationAction>(
     plugin: &T,
     scope: &Scope,
     bot: &Bot,
     delivery: WorkflowDelivery,
 ) -> Result<Option<Occurrence>> {
-    let Some(assigned) = connections::find_bot_connection(scope.db(), bot.id, plugin.name()).await? else {
-        return Ok(None);
-    };
-    let Some(control) = controls::find_control(scope.db(), bot.id).await?.filter(|control| !control.paused)
-    else {
+    let permission = plugin.delivery_permission();
+    let Some(assigned) = find_deliverable(scope.db(), bot, plugin.name(), &permission).await? else {
         return Ok(None);
     };
     let binding = assigned.version();
-    let permission = plugin.delivery_permission();
-
-    if control.policy().decide(Some(plugin.name()), &permission, Some(&binding)) != Decision::Allow {
-        return Ok(None);
-    }
 
     let (Ok(settings), Ok(bot_settings)) =
         (parse(assigned.connection_settings.0.into()), parse(assigned.settings.0.into()))

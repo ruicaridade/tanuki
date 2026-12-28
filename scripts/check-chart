@@ -58,7 +58,7 @@ contains "cidr: 10.1.2.3/32" "${policies[@]}" --set-json 'networkPolicy.workerEg
 contains "cidr: 0.0.0.0/0" "${policies[@]}"
 contains '- "2001:db8::/32"' "${policies[@]}" --set-json 'networkPolicy.workerEgressExcept=["203.0.113.0/24","2001:db8::/32"]'
 
-lacks "kind: Secret" --set existingSecret=mine,postgresql.existingSecret=theirs,computers.adapter.existingSecret=ours
+lacks "kind: Secret" --set existingSecret=mine,postgresql.existingSecret=theirs,computers.adapter.existingSecret=ours,pluginHost.existingSecret=hosts
 contains "name: mine" --set existingSecret=mine,postgresql.existingSecret=theirs
 contains "name: theirs" --set existingSecret=mine,postgresql.existingSecret=theirs
 
@@ -105,6 +105,9 @@ contains 'tanuki:0.2.0-'"$own" --show-only templates/deployment.yaml --set "imag
 contains 'tanuki-computer:0.2.0"' "${computers[@]}" --set "image.tag=0.2.0-$own"
 contains 'tanuki-kubernetes:0.2.0"' "${computers[@]}" --set "image.tag=0.2.0-$own"
 
+contains "ghcr.io/ruicaridade/tanuki-plugins:0.2.0" --show-only templates/deployment.yaml --set "image.tag=0.2.0-$own"
+contains "name: hosts" --show-only templates/deployment.yaml --set pluginHost.existingSecret=hosts
+
 folder=(--show-only templates/deployment.yaml)
 lacks "TANUKI_FOLDER" "${folder[@]}"
 skill=(--set-file "folder.skills.release-notes.SKILL\.md=examples/folder/skills/release-notes/SKILL.md")
@@ -115,6 +118,9 @@ contains "claimName: mine" "${folder[@]}" --set folder.volume.persistentVolumeCl
 template=(--set-file "folder.templates.release-writer.BOT\.md=examples/folder/templates/release-writer/BOT.md")
 contains 'path: "folder/templates/release-writer/BOT.md"' "${folder[@]}" "${template[@]}"
 contains "display_name: Release Writer" --show-only templates/folder.yaml "${template[@]}"
+plugin=(--set-file "folder.plugins.dice.plugin\.json=examples/folder/plugins/dice/plugin.json")
+contains 'path: "folder/plugins/dice/plugin.json"' "${folder[@]}" "${plugin[@]}"
+refuses "has no plugin.json" --set 'folder.plugins.broken.main\.py=text'
 refuses "has no BOT.md" --set 'folder.templates.broken.notes\.md=text'
 refuses "has no SKILL.md" --set 'folder.skills.broken.notes\.md=text'
 refuses "folder.volume replaces" "${skill[@]}" --set folder.volume.persistentVolumeClaim.claimName=mine

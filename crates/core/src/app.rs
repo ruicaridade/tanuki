@@ -43,6 +43,7 @@ use crate::additions::{Additions, Chosen, Fixed};
 use crate::engine::store::unexpected;
 use crate::engine::{APPLICATION, Capacity, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
 use crate::folder::Folder;
+use crate::hosted::Catalog;
 use crate::mcp::McpIntegration;
 use crate::restart::{Restart, replace_process};
 use crate::telemetry::{Telemetry, answer_panic, log_access};
@@ -65,6 +66,7 @@ struct Prepared {
     skills: Vec<SkillDirectory>,
     templates: Templates,
     mcp_servers: Vec<McpDeployment>,
+    catalog: Arc<Catalog>,
 }
 
 struct Assembled {
@@ -92,6 +94,7 @@ impl Prepared {
 
 pub struct Tanuki {
     settings: Settings,
+    named: Vec<String>,
     plugins: Vec<Arc<dyn Plugin>>,
     skills: Vec<SkillDirectory>,
 }
@@ -99,9 +102,10 @@ pub struct Tanuki {
 impl Tanuki {
     pub fn new(settings: Settings) -> Result<Self> {
         let more = settings.more_plugins.iter().filter(|name| !settings.plugins.contains(name));
-        let names: Vec<_> = settings.plugins.iter().chain(more).cloned().collect();
-        let plugins = load(&names)?;
-        Ok(Self { settings, plugins, skills: vec![SkillDirectory::embedded(&SKILLS)] })
+        let names = settings.plugins.iter().chain(more).cloned();
+        let (loaded, named): (Vec<_>, Vec<_>) = names.partition(|name| linked().contains(&**name));
+        let plugins = loaded.iter().map(|name| load(name)).collect::<Result<_>>()?;
+        Ok(Self { settings, named, plugins, skills: vec![SkillDirectory::embedded(&SKILLS)] })
     }
 
     pub fn from_env() -> Result<Self> {
@@ -131,8 +135,8 @@ impl Tanuki {
                 continue;
             }
 
-            match load(&[name.to_owned()]) {
-                Ok(found) => plugins.extend(found),
+            match load(name) {
+                Ok(found) => plugins.push(found),
                 Err(error) => {
                     info!(plugin = name, %error, "left out the migrations of a plugin that can't run")
                 }
@@ -143,7 +147,8 @@ impl Tanuki {
     }
 
     async fn prepare(self) -> Result<Prepared> {
-        let Self { settings, mut plugins, mut skills } = self;
+        let Self { settings, named, mut plugins, mut skills } = self;
+        let catalog = Arc::new(Catalog::read(&settings).await?);
         let mut templates = Templates::bundled().await?;
         let mut mcp_servers = settings.mcp_servers.clone();
 
@@ -154,11 +159,15 @@ impl Tanuki {
             mcp_servers.extend(folder.mcp_servers);
         }
 
+        for name in &named {
+            plugins.push(catalog.load(name)?);
+        }
+
         for deployment in &mcp_servers {
             plugins.push(Arc::new(McpIntegration::new(deployment.clone())));
         }
 
-        Ok(Prepared { settings, plugins, skills, templates, mcp_servers })
+        Ok(Prepared { settings, plugins, skills, templates, mcp_servers, catalog })
     }
 
     pub async fn run(mut self) -> Result {
@@ -213,10 +222,15 @@ impl Tanuki {
         let chosen = Chosen::read(&db, &fixed).await?;
         db.commit().await?;
 
-        let (added, mut problems) = chosen.load();
+        let (added, mut problems) = chosen.load(&prepared.catalog);
 
         if !added.is_empty() {
-            let additions = Additions { fixed, chosen: chosen.clone(), problems: problems.clone() };
+            let additions = Additions {
+                fixed,
+                chosen: chosen.clone(),
+                problems: problems.clone(),
+                catalog: prepared.catalog.clone(),
+            };
 
             match launch(&prepared, added, additions, pool.clone()).await {
                 Ok(running) => return Ok(running),
@@ -228,7 +242,8 @@ impl Tanuki {
             }
         }
 
-        let additions = Additions { fixed: prepared.fixed(), chosen, problems };
+        let additions =
+            Additions { fixed: prepared.fixed(), chosen, problems, catalog: prepared.catalog.clone() };
         launch(&prepared, Vec::new(), additions, pool).await
     }
 }

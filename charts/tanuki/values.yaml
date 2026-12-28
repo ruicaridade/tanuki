@@ -21,9 +21,23 @@ adminEmails: []
 
 plugins: []
 
+pluginHost:
+  existingSecret: ""
+  image:
+    repository: ghcr.io/ruicaridade/tanuki-plugins
+    tag: ""
+    digest: ""
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 512Mi
+
 folder:
   skills: {}
   templates: {}
+  plugins: {}
   mcpServers: []
   volume: {}
   subPath: ""

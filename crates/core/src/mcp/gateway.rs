@@ -7,7 +7,10 @@ use reqwest::Client;
 use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
 use reqwest::redirect::Policy;
 use rmcp::ServiceExt;
-use rmcp::model::{CallToolRequestParams, ContentBlock, PaginatedRequestParams, Tool};
+use rmcp::model::{
+    CallToolRequestParams, CallToolResult, ContentBlock, MetaObject, PaginatedRequestParams,
+    RequestMetaObject, Tool,
+};
 use rmcp::service::{ClientInitializeError, RoleClient, RunningService, ServiceError};
 use rmcp::transport::streamable_http_client::{StreamableHttpClientTransportConfig, StreamableHttpError};
 use rmcp::transport::{DynamicTransportError, StreamableHttpClientTransport};
@@ -28,6 +31,7 @@ use crate::mcp::McpToolError;
 const READ_LIMIT: Duration = Duration::from_secs(30);
 const DISCOVERY_LIMIT: Duration = Duration::from_secs(10);
 const CALL_LIMIT: Duration = Duration::from_secs(60);
+const OWN_CALL_LIMIT: Duration = Duration::from_secs(90);
 const MAX_PAGES: usize = 20;
 const MAX_DESCRIPTION: usize = 4_000;
 const MAX_SCHEMA: usize = 64 * 1024;
@@ -105,6 +109,33 @@ pub async fn forward(
         warn!(tool = name, reason = error.name(), "MCP invocation failed");
         McpToolError::Gateway { reason: "Upstream MCP request failed" }.into()
     })
+}
+
+pub enum Called {
+    Answered(Box<CallToolResult>),
+    Unsent(String),
+    Refused(String),
+    Lost,
+}
+
+pub async fn list_tools(server: &McpServer) -> Result<Vec<Tool>> {
+    let listed = authorized(server, true, |connection| list_all(connection).boxed());
+    limited(DISCOVERY_LIMIT, listed).await
+}
+
+pub async fn call_tool(server: &McpServer, tool: &str, arguments: JsonObject, meta: JsonObject) -> Called {
+    let connection = match limited(DISCOVERY_LIMIT, connect(server, None)).await {
+        Ok(connection) => connection,
+        Err(error) => return Called::Unsent(error.to_string()),
+    };
+    let mut params = CallToolRequestParams::new(tool.to_owned()).with_arguments(arguments);
+    params.meta = Some(RequestMetaObject(MetaObject(meta)));
+
+    match timeout(OWN_CALL_LIMIT, connection.call_tool(params)).await {
+        Ok(Ok(result)) => Called::Answered(Box::new(result)),
+        Ok(Err(ServiceError::McpError(error))) => Called::Refused(error.message.into_owned()),
+        Ok(Err(_)) | Err(_) => Called::Lost,
+    }
 }
 
 async fn authorized<'a, T>(

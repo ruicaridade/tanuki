@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use chrono::{DateTime, TimeDelta, Utc};
@@ -9,14 +10,13 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use tanuki::clock::utc_now;
-use tanuki::failures::WriteOutcome;
-use tanuki::prelude::*;
-use tanuki::turn::TokenIssuer;
+use tanuki_plugin::WriteOutcome;
 use tokio::sync::Mutex;
+use uuid::Uuid;
 
-use crate::Linear;
+use crate::NAME;
 use crate::errors::{LinearError, capped, describe};
+use crate::schema::{Assignment, LinearCredential, LinearSettings};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const REFRESH_MARGIN: TimeDelta = TimeDelta::hours(1);
@@ -42,7 +42,7 @@ impl Default for Endpoints {
 }
 
 #[derive(Clone, Copy)]
-pub enum LinearScopes {
+enum LinearScopes {
     Read,
     Write,
 }
@@ -57,21 +57,31 @@ impl LinearScopes {
 }
 
 pub struct LinearApp {
-    pub connection_id: Uuid,
-    pub connection: String,
-    pub client_id: String,
-    pub client_secret: SecretString,
-    pub scopes: LinearScopes,
+    connection_id: Uuid,
+    connection: String,
+    client_id: String,
+    client_secret: SecretString,
+    scopes: LinearScopes,
 }
 
 impl LinearApp {
-    pub fn of(connection: &ActiveConnection<Linear>, scopes: LinearScopes) -> Self {
+    pub fn of(assignment: &Assignment) -> Self {
         Self {
-            connection_id: connection.id,
-            connection: connection.name.clone(),
-            client_id: connection.settings.client_id.clone(),
-            client_secret: connection.credential.client_secret.clone(),
-            scopes,
+            connection_id: assignment.connection_id,
+            connection: assignment.connection.clone(),
+            client_id: assignment.settings.client_id.clone(),
+            client_secret: assignment.client_secret.clone(),
+            scopes: if assignment.writable() { LinearScopes::Write } else { LinearScopes::Read },
+        }
+    }
+
+    pub fn to_check(credential: LinearCredential, settings: LinearSettings) -> Self {
+        Self {
+            connection_id: Uuid::nil(),
+            connection: NAME.to_owned(),
+            client_id: settings.client_id,
+            client_secret: credential.client_secret,
+            scopes: if settings.read_only { LinearScopes::Read } else { LinearScopes::Write },
         }
     }
 
@@ -123,36 +133,43 @@ struct GraphqlErrorDetails {
 }
 
 pub struct LinearClient {
+    pub endpoints: Endpoints,
     http: Client,
-    endpoints: Endpoints,
     tokens: Mutex<HashMap<Uuid, Arc<Mutex<Option<HeldToken>>>>>,
 }
 
+impl Default for LinearClient {
+    fn default() -> Self {
+        Self::new(Endpoints::default())
+    }
+}
+
 impl LinearClient {
-    pub fn new(endpoints: Endpoints) -> Result<Self> {
-        let http = Client::builder().timeout(TIMEOUT).redirect(Policy::none()).build()?;
-        Ok(Self { http, endpoints, tokens: Mutex::default() })
+    pub fn new(endpoints: Endpoints) -> Self {
+        let http = Client::builder().timeout(TIMEOUT).redirect(Policy::none()).build();
+        let http = http.expect("the platform's certificates can be read");
+        Self { http, endpoints, tokens: Mutex::default() }
     }
 
-    pub async fn token(&self, app: &LinearApp) -> Answer<SecretString> {
+    pub async fn token(&self, app: &LinearApp) -> Answer<String> {
         let slot = self.tokens.lock().await.entry(app.connection_id).or_default().clone();
         let mut held = slot.lock().await;
         let fingerprint = app.fingerprint();
         let usable = |token: &&HeldToken| {
-            token.fingerprint == fingerprint && token.expires_at - REFRESH_MARGIN > utc_now()
+            token.fingerprint == fingerprint && token.expires_at - REFRESH_MARGIN > Utc::now()
         };
 
         if let Some(token) = held.as_ref().filter(usable) {
-            return Ok(token.value.clone());
+            return Ok(token.value.expose_secret().to_owned());
         }
 
         let grant = self.mint(app).await?;
-        let expires_at = utc_now() + TimeDelta::seconds(grant.expires_in.into());
+        let expires_at = Utc::now() + TimeDelta::seconds(grant.expires_in.into());
         *held = Some(HeldToken { fingerprint, value: grant.access_token.clone(), expires_at });
-        Ok(grant.access_token)
+        Ok(grant.access_token.expose_secret().to_owned())
     }
 
-    async fn forget(&self, app: &LinearApp, rejected: &SecretString) {
+    pub async fn forget(&self, app: &LinearApp, rejected: &SecretString) {
         let Some(slot) = self.tokens.lock().await.get(&app.connection_id).cloned() else {
             return;
         };
@@ -182,13 +199,13 @@ impl LinearClient {
     }
 }
 
-pub struct LinearAccess {
-    client: Dep<LinearClient>,
+pub struct LinearAccess<'a> {
+    client: &'a LinearClient,
     app: LinearApp,
 }
 
-impl LinearAccess {
-    pub fn new(client: Dep<LinearClient>, app: LinearApp) -> Self {
+impl<'a> LinearAccess<'a> {
+    pub fn new(client: &'a LinearClient, app: LinearApp) -> Self {
         Self { client, app }
     }
 
@@ -225,25 +242,13 @@ impl LinearAccess {
             return Ok(response);
         }
 
-        self.forget(&token).await;
+        self.client.forget(&self.app, &token.into()).await;
         self.send(request, &self.client.token(&self.app).await?).await
     }
 
-    async fn send(&self, request: &Value, token: &SecretString) -> Answer<Response> {
-        let LinearClient { http, endpoints, .. } = &*self.client;
-        let sent =
-            http.post(&endpoints.graphql).bearer_auth(token.expose_secret()).json(request).send().await;
+    async fn send(&self, request: &Value, token: &str) -> Answer<Response> {
+        let LinearClient { http, endpoints, .. } = self.client;
+        let sent = http.post(&endpoints.graphql).bearer_auth(token).json(request).send().await;
         sent.map_err(|error| LinearError::unanswered(&error))
-    }
-}
-
-#[async_trait]
-impl TokenIssuer for LinearAccess {
-    async fn issue(&self) -> Result<SecretString> {
-        Ok(self.client.token(&self.app).await?)
-    }
-
-    async fn forget(&self, refused: &SecretString) {
-        self.client.forget(&self.app, refused).await;
     }
 }

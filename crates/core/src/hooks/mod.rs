@@ -1,3 +1,4 @@
+mod deliveries;
 mod notices;
 mod retention;
 mod subscriptions;
@@ -10,6 +11,7 @@ use std::sync::Arc;
 use tanuki::hooks::{HookSource, Owner, Schedule};
 use tanuki::plugin::PluginRegistry;
 
+use crate::hooks::deliveries::DeliveryHooks;
 use crate::hooks::notices::NoticeHooks;
 use crate::hooks::retention::RetentionHooks;
 use crate::hooks::subscriptions::SubscriptionHooks;
@@ -21,6 +23,7 @@ pub fn owners() -> Vec<Arc<dyn Owner>> {
     vec![
         Arc::new(TurnHooks),
         Arc::new(TaskHooks),
+        Arc::new(DeliveryHooks),
         Arc::new(NoticeHooks),
         Arc::new(RetentionHooks),
         Arc::new(VisibilityHooks),

@@ -1,37 +1,31 @@
-use tanuki::failures::WriteOutcome;
-use tanuki::prelude::*;
+use tanuki_plugin::protocol::PluginFailure;
+use tanuki_plugin::{Refusal, WriteOutcome};
 
 const REASON: usize = 500;
 
-#[derive(Debug, thiserror::Error, Failure)]
+#[derive(Debug, thiserror::Error)]
 pub enum LinearError {
     #[error("Linear refused connection '{connection}''s app credentials: {reason}")]
-    #[failure(unwritten, name = "LinearAuthError")]
     Unauthorized { connection: String, reason: String },
     #[error(
         "connection '{connection}' uses the same Linear OAuth app, and Linear revokes an app's tokens \
         when another connection asks for different access; give each connection its own app"
     )]
-    #[failure(name = "LinearSharedAppError")]
     SharedApp { connection: String },
     #[error("Linear rejected the request: {reason}")]
-    #[failure(name = "LinearApiError")]
     Api { reason: String },
     #[error("Linear rejected the request: {reason}")]
-    #[failure(unwritten, name = "LinearUnavailableError")]
     Unavailable { reason: String },
     #[error("Linear rejected the request: {reason}")]
-    #[failure(unwritten, permanent, name = "LinearRefusedError")]
     Refused { reason: String },
     #[error("Linear has no {kind} '{value}'")]
-    #[failure(name = "LinearLookupError")]
     NotFound { kind: String, value: String },
     #[error("Linear has several labels named '{name}'; pick one of {}", choices.join(", "))]
-    #[failure(name = "LinearAmbiguousLabelError")]
     AmbiguousLabel { name: String, choices: Vec<String> },
-    #[error("no bot has that avatar")]
-    #[failure(status = NOT_FOUND, name = "LinearAvatarNotFoundError")]
-    AvatarNotFound,
+    #[error("this bot may only write to {}, not {team}", allowed.join(", "))]
+    OtherTeam { team: String, allowed: Vec<String> },
+    #[error("this bot may only read Linear")]
+    ReadOnly,
 }
 
 impl LinearError {
@@ -56,6 +50,22 @@ impl LinearError {
     pub fn unanswered(error: &reqwest::Error) -> Self {
         let reason = format!("couldn't reach Linear ({})", describe(error));
         Self::write(WriteOutcome::unanswered(error), reason)
+    }
+}
+
+impl From<LinearError> for Refusal {
+    fn from(error: LinearError) -> Self {
+        let (permanent, unwritten) = match &error {
+            LinearError::Unauthorized { .. } | LinearError::Unavailable { .. } => (false, true),
+            LinearError::Refused { .. } | LinearError::OtherTeam { .. } | LinearError::ReadOnly => {
+                (true, true)
+            }
+            LinearError::SharedApp { .. }
+            | LinearError::Api { .. }
+            | LinearError::NotFound { .. }
+            | LinearError::AmbiguousLabel { .. } => (false, false),
+        };
+        Self(PluginFailure { message: error.to_string(), permanent, unwritten })
     }
 }
 

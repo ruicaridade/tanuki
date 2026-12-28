@@ -1,265 +1,194 @@
-mod access;
 mod client;
 mod errors;
-mod events;
 mod issues;
 mod labels;
-mod queries;
-mod routes;
 mod schema;
-mod tools;
 mod wire;
 
 use std::sync::LazyLock;
 
-use include_dir::{Dir, include_dir};
+use minijinja::syntax::SyntaxConfig;
+use minijinja::{Environment, UndefinedBehavior, context};
 use regex::Regex;
-use serde_json::json;
-use tanuki::http::OpenApiRouter;
-use tanuki::prelude::*;
-use tanuki::prompts::Prompts;
-use tanuki::queries::connection as connections;
-use tanuki::schema::connection::BotConnectionVersion;
-use tanuki::schema::parse;
-use tanuki::schema::permission::ArgumentRule;
-use tanuki::schema::workflow::WorkflowDelivery;
-use tanuki::services::{Deliveries, DeliveryCheck};
-use tanuki::turn::{McpServer, ServerToken, ToolRequirements};
+use serde_json::{Value, json};
+use tanuki_plugin::protocol::{
+    ConnectionCheck, DeliveryAnswer, DeliveryRequest, OfferedServer, PluginContext, TokenRequest, TurnOffer,
+};
+use tanuki_plugin::{Plugin, Refusal, Result, Tool, ToolAnswer, ToolCall, async_trait, parse, tool};
 
-use crate::access::writable;
-use crate::client::{LinearAccess, LinearApp, LinearClient, LinearScopes};
+use crate::client::{LinearApp, LinearClient};
 use crate::errors::LinearError;
-use crate::events::{CommentCreated, CommentRequested};
 use crate::issues::LinearIssues;
-use crate::schema::{CommentCreate, LinearBotSettings, LinearCredential, LinearSettings, TeamKey};
-use crate::tools::LinearTool;
+use crate::schema::{Assignment, CommentCreate, IssueCreate, IssuePatch, LinearCredential, LinearSettings};
 
 pub use crate::client::Endpoints;
 
 const NAME: &str = "linear";
+const CREATE: &str = "create_linear_issue";
+const UPDATE: &str = "update_linear_issue";
 const COMMENT: &str = "comment_on_linear_issue";
 const READ_PREFIXES: [&str; 4] = ["get_", "list_", "search_", "extract_"];
-const READS: [&str; 17] = [
-    "get_issue",
-    "list_issues",
-    "list_comments",
-    "get_project",
-    "list_projects",
-    "get_team",
-    "list_teams",
-    "list_cycles",
-    "get_document",
-    "list_documents",
-    "search_documentation",
-    "list_issue_statuses",
-    "get_issue_status",
-    "list_issue_labels",
-    "list_project_labels",
-    "get_user",
-    "list_users",
-];
+const CONNECTED: &str = "linear";
+const UNAVAILABLE: &str = "unavailable";
 
 static IDENTIFIER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new("^([A-Z0-9_]{1,10})-[1-9][0-9]*$").expect("a valid pattern"));
-static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
-static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATES));
+static PROMPTS: LazyLock<Environment> = LazyLock::new(|| {
+    let mut prompts = Environment::new();
+    let syntax = SyntaxConfig::builder().trim_blocks(true).lstrip_blocks(true).build();
+    prompts.set_syntax(syntax.expect("a valid syntax"));
+    prompts.set_undefined_behavior(UndefinedBehavior::Strict);
 
-#[plugin("linear", roles(Integration, IntegrationAction))]
+    for (name, template) in [
+        (CONNECTED, include_str!("../prompts/linear.md.j2")),
+        (UNAVAILABLE, include_str!("../prompts/unavailable.md.j2")),
+    ] {
+        prompts.add_template(name, template).expect("a valid template");
+    }
+
+    prompts
+});
+
 #[derive(Default)]
 pub struct Linear {
-    endpoints: Endpoints,
+    client: LinearClient,
 }
 
 impl Linear {
     pub fn at(endpoints: Endpoints) -> Self {
-        Self { endpoints }
+        Self { client: LinearClient::new(endpoints) }
     }
 }
 
 #[async_trait]
 impl Plugin for Linear {
-    fn permissions(&self) -> Vec<ToolPermission> {
-        let mut permissions = LinearTool::permissions();
-        permissions.extend(READS.map(|tool| ToolPermission::upstream(NAME, tool, "").read_only()));
-        permissions
+    fn tools(&self) -> Vec<Tool> {
+        vec![
+            tool::<IssueCreate>(
+                CREATE,
+                "Create a Linear issue in a team, posted as you. Returns its identifier and URL.",
+            ),
+            tool::<IssuePatch>(
+                UPDATE,
+                "Change a Linear issue's title, description, state, assignee, priority or labels. \
+                Only the fields you pass change.",
+            ),
+            tool::<CommentCreate>(
+                COMMENT,
+                "Comment on a Linear issue, posted as you. Returns the comment's URL.",
+            ),
+        ]
     }
 
-    fn routes(&self) -> OpenApiRouter {
-        routes::router()
-    }
+    async fn turn(&self, context: PluginContext) -> Result<TurnOffer> {
+        let assignment = Assignment::read(&context)?;
 
-    async fn start(&self, starting: &mut Starting) -> Result {
-        starting.supply(Arc::new(LinearClient::new(self.endpoints.clone())?));
-        Ok(())
-    }
-}
-
-#[async_trait]
-impl Integration for Linear {
-    type Credential = LinearCredential;
-    type Settings = LinearSettings;
-    type BotSettings = LinearBotSettings;
-
-    const CHECKABLE: bool = true;
-
-    fn description(&self) -> String {
-        "Linear issues, projects and comments, through a Linear OAuth app with client credentials \
-        that acts as the bot"
-            .to_owned()
-    }
-
-    async fn check_connection(&self, credential: LinearCredential, settings: LinearSettings) -> Result {
-        let app = LinearApp {
-            connection_id: Uuid::nil(),
-            connection: NAME.to_owned(),
-            client_id: settings.client_id,
-            client_secret: credential.client_secret,
-            scopes: if settings.read_only { LinearScopes::Read } else { LinearScopes::Write },
-        };
-
-        LinearClient::new(self.endpoints.clone())?.token(&app).await?;
-        Ok(())
-    }
-
-    async fn integrate(
-        &self,
-        scope: &Scope,
-        context: &ToolContext,
-        connection: ActiveConnection<Self>,
-    ) -> Result<PluginTurn> {
-        let (db, settings) = (scope.db(), &connection.settings);
-        let sharing = queries::list_connections_of_app(db, &settings.client_id, connection.id).await?;
-
-        if let Some(other) = sharing.into_iter().next() {
-            let reason = LinearError::SharedApp { connection: other }.to_string();
-            let instructions = PROMPTS.render("unavailable.md.j2", json!({ "reason": reason }))?;
-            return Ok(PluginTurn::default().instructions(instructions));
+        if let Some(other) = assignment.sharing_app() {
+            let reason = LinearError::SharedApp { connection: other.to_owned() }.to_string();
+            return Ok(TurnOffer {
+                instructions: Some(render(UNAVAILABLE, context! { reason })?),
+                tools: Some(Vec::new()),
+                servers: Vec::new(),
+            });
         }
 
-        let mut shared_with = connections::list_connected_bot_names(db, connection.id).await?;
-        shared_with.retain(|name| !settings.read_only && *name != context.bot.name);
-
-        let write = !settings.read_only && shared_with.is_empty();
-        let scopes = if write { LinearScopes::Write } else { LinearScopes::Read };
-        let client: Dep<LinearClient> = scope.get().await?;
-        let reader = Arc::new(LinearAccess::new(client.clone(), LinearApp::of(&connection, scopes)));
-        let instructions = PROMPTS.render(
-            "linear.md.j2",
-            json!({
-                "writable": write,
-                "teams": connection.bot_settings.teams,
-                "shared_with": shared_with,
-            }),
+        let writable = assignment.writable();
+        let shared_with: Vec<_> = assignment.shared_with().into_iter().map(str::to_owned).collect();
+        let instructions = render(
+            CONNECTED,
+            context! {
+                writable,
+                teams => &assignment.bot_settings.teams,
+                shared_with => shared_with,
+            },
         )?;
-        let turn = PluginTurn::default().instructions(instructions).server(McpServer {
-            token: ServerToken::Issued(reader),
-            read_prefixes: READ_PREFIXES.map(str::to_owned).into(),
-            ..McpServer::new(&self.endpoints.mcp, NAME)
-        });
 
-        if !write {
-            return Ok(turn);
+        Ok(TurnOffer {
+            instructions: Some(instructions),
+            tools: (!writable).then(Vec::new),
+            servers: vec![OfferedServer {
+                name: NAME.to_owned(),
+                url: self.client.endpoints.mcp.clone(),
+                read_prefixes: READ_PREFIXES.map(str::to_owned).into(),
+            }],
+        })
+    }
+
+    async fn call(&self, call: ToolCall) -> Result<ToolAnswer> {
+        let assignment = Assignment::read(&call.context)?;
+
+        if !assignment.writable() {
+            return Err(LinearError::ReadOnly.into());
         }
 
-        let core: Dep<Context> = scope.get().await?;
-        Ok(offer_writes(turn, Arc::new(LinearIssues::new(client, connection, &context.bot, &core))))
-    }
-}
+        let operation_id = call.context.operation_id;
+        let issues = LinearIssues::new(&self.client, assignment, &call.context.bot);
 
-impl ActionInfo for Linear {
-    fn action_label(&self) -> Option<&'static str> {
-        Some("Linear comment")
-    }
+        match call.name.as_str() {
+            CREATE => {
+                let issue = issues.create(call.read()?, operation_id).await?;
+                Ok(ToolAnswer::new(&issue)?.event("linear.issue.created", issue.event()))
+            }
+            UPDATE => {
+                let changes: IssuePatch = call.read()?;
+                let fields = changes.changed();
+                let issue = issues.update(changes).await?;
+                let answer = ToolAnswer::new(&issue)?;
 
-    fn target_hint(&self) -> &'static str {
-        "Paste a Linear issue link or enter its identifier, for example ENG-123."
-    }
+                if fields.is_empty() {
+                    return Ok(answer);
+                }
 
-    fn receipt(&self) -> Option<&'static Kind> {
-        Some(CommentCreated::kind())
-    }
-}
-
-#[async_trait]
-impl IntegrationAction for Linear {
-    fn delivery_permission(&self) -> ToolPermission {
-        let mut tools = LinearTool::permissions().into_iter();
-        tools.find(|tool| *tool.name == *COMMENT).expect("LinearTool comments on issues")
-    }
-
-    async fn prepare(
-        &self,
-        scope: &Scope,
-        binding: BotConnectionVersion,
-        settings: LinearSettings,
-        bot_settings: LinearBotSettings,
-        delivery: WorkflowDelivery,
-    ) -> Result<Option<Occurrence>> {
-        let issue = linked_issue(&delivery.target).unwrap_or(&delivery.target).to_uppercase();
-        let Some(team) = IDENTIFIER.captures(&issue).map(|found| found[1].to_owned()) else {
-            return Ok(None);
-        };
-
-        if bot_settings.teams.is_some_and(|teams| !teams.iter().any(|allowed| **allowed == *team))
-            || !writable(scope.db(), &settings, binding.connection_id).await?
-        {
-            return Ok(None);
+                let mut updated = issue.event();
+                updated["fields"] = fields.into();
+                Ok(answer.event("linear.issue.updated", updated))
+            }
+            COMMENT => {
+                let comment = issues.comment(call.read()?, operation_id).await?;
+                let created = json!({ "comment_id": comment.id, "issue": comment.issue, "url": comment.url });
+                Ok(ToolAnswer::new(&comment)?.event("linear.comment.created", created))
+            }
+            name => Err(Refusal::refused(format!("no tool is named {name:?}"))),
         }
-
-        let draft: CommentCreate = parse(json!({ "issue": issue, "body": delivery.text }))?;
-        Ok(Some(CommentRequested { binding, draft }.into_occurrence()))
     }
-}
 
-#[hooks]
-impl Linear {
-    #[hook(external_write)]
-    async fn post_comment(
-        &self,
-        request: On<CommentRequested>,
-        issues: Dep<LinearIssues>,
-        deliveries: Dep<dyn Deliveries>,
-        context: HookContext,
-    ) -> Result {
-        let bot_id = request.binding.bot_id;
-        let check = DeliveryCheck {
-            bot_id,
-            plugin: NAME.to_owned(),
-            binding: Some(request.binding.clone()),
-            permission: self.delivery_permission(),
-            arguments: serde_json::from_value(serde_json::to_value(&request.draft)?)?,
-            requirements: issues.clone().into_inner().on_allowed_team(),
-        };
+    async fn check(&self, connection: ConnectionCheck) -> Result {
+        let credential: LinearCredential = parse(Value::Object(connection.credential))?;
+        let settings: LinearSettings = parse(Value::Object(connection.settings))?;
+        let app = LinearApp::to_check(credential, settings);
 
-        let draft: CommentCreate = parse(deliveries.require(check).await?.into())?;
-        let comment = issues.comment(draft, context.operation_id).await?;
-
-        context.events.emit(CommentCreated::new(bot_id, issues.connection.id, comment)).await?;
+        LinearClient::new(self.client.endpoints.clone()).token(&app).await?;
         Ok(())
     }
+
+    async fn token(&self, request: TokenRequest) -> Result<Option<String>> {
+        let app = LinearApp::of(&Assignment::read(&request.context)?);
+
+        if let Some(refused) = request.refused {
+            self.client.forget(&app, &refused.into()).await;
+        }
+
+        Ok(Some(self.client.token(&app).await?))
+    }
+
+    async fn deliver(&self, delivery: DeliveryRequest) -> Result<DeliveryAnswer> {
+        let assignment = Assignment::planned(&delivery.context)?;
+        let issue = linked_issue(&delivery.target).unwrap_or(&delivery.target).to_uppercase();
+        let team = IDENTIFIER.captures(&issue).map(|found| found[1].to_owned());
+
+        if !team.is_some_and(|team| assignment.writable() && assignment.allows(&team)) {
+            return Ok(DeliveryAnswer::default());
+        }
+
+        let arguments = json!({ "issue": issue, "body": delivery.text });
+        let accepted = parse::<CommentCreate>(arguments.clone()).is_ok();
+        Ok(DeliveryAnswer { arguments: arguments.as_object().filter(|_| accepted).cloned() })
+    }
 }
 
-fn offer_writes(turn: PluginTurn, issues: Arc<LinearIssues>) -> PluginTurn {
-    let teams = issues.connection.bot_settings.teams.iter();
-    let creation = ToolRequirements {
-        constraints: teams.map(|teams| allowed("team", teams)).collect(),
-        ..ToolRequirements::default()
-    };
-
-    let mut turn = turn.tool(Arc::new(LinearTool::new(issues.clone())));
-    turn.requirements = [
-        ("create_linear_issue", creation),
-        ("update_linear_issue", issues.clone().on_allowed_team()),
-        (COMMENT, issues.on_allowed_team()),
-    ]
-    .map(|(tool, needed)| (tool.to_owned(), needed))
-    .into();
-    turn
-}
-
-fn allowed(argument: &str, teams: &[TeamKey]) -> ArgumentRule {
-    let values = teams.iter().map(TeamKey::to_string).collect();
-    ArgumentRule { argument: argument.to_owned(), values: Some(values), prefix: None }
+fn render(name: &str, values: minijinja::Value) -> Result<String> {
+    let rendered = PROMPTS.get_template(name).and_then(|template| template.render(values));
+    Ok(rendered.map_err(Refusal::permanent)?.trim().to_owned())
 }
 
 fn linked_issue(target: &str) -> Option<&str> {
