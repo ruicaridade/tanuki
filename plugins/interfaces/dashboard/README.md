@@ -35,7 +35,7 @@ Run `make dashboard` after adding frontend code, or `make build` for a release b
 
 The interface uses Inter in weights 400 to 700. `web/src/fonts` holds the Latin subset from `@fontsource-variable/inter`, cut to those weights with `fonttools varLib.instancer inter-latin-wght-normal.woff2 wght=400:700`.
 
-Keep feature APIs on the owning plugin. If the private dashboard needs an alias, take the role `DashboardRoutes` and return just those authenticated routes from `dashboard_routes()`. The dashboard mounts them under `/plugins/dashboard`. It also forwards Core’s connection and skill file routes, so a proxy only has to expose that one path.
+Keep feature APIs on the owning plugin. If the private dashboard needs an alias, take the role `DashboardRoutes` and return just those authenticated routes from `dashboard_routes()`. The dashboard mounts them under `/plugins/dashboard`. `request` sends every other address, such as `/bots` or `/plugins/reports/…`, through `/plugins/dashboard/api`, which passes it on for signed-in people only. So a proxy only has to expose that one path, and the routes of workers, events and MCP clients stay closed.
 
 ## Sign in
 
