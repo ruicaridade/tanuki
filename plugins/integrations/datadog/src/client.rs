@@ -2,7 +2,7 @@ use chrono::{DateTime, Utc};
 use reqwest::{Client, Method, RequestBuilder, Response, StatusCode};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use tanuki::prelude::*;
+use tanuki_plugin::Result;
 
 use crate::answers::{
     Buckets, Found, Issue, Issues, Item, Log, Metrics, Monitor, Monitors, Refusal, Span, Trace,
@@ -10,9 +10,9 @@ use crate::answers::{
 use crate::connection::{DatadogCredential, DatadogSite};
 use crate::errors::DatadogError;
 use crate::moment::Moment;
-use crate::schema::{IssueId, TraceId};
 
 const DETAIL_LIMIT: usize = 300;
+const LARGEST_ANSWER: usize = 32 * 1024 * 1024;
 const TRACE_FIELDS: &str = "error.message,error.type,error.stack,http.method,http.url,http.route,\
     http.status_code,db.statement,peer.service,version";
 
@@ -85,7 +85,7 @@ impl DatadogApi {
         send("search spans", self.post("/api/v2/spans/events/search").json(&search)).await
     }
 
-    pub async fn get_trace(&self, trace_id: &TraceId) -> Result<Trace> {
+    pub async fn get_trace(&self, trace_id: &str) -> Result<Trace> {
         let request =
             self.get(&format!("/api/v2/trace/{trace_id}")).query(&[("include_fields", TRACE_FIELDS)]);
         let found: Item<Trace> = send(&format!("read trace {trace_id}"), request).await?;
@@ -135,7 +135,7 @@ impl DatadogApi {
         send("search Error Tracking issues", request).await
     }
 
-    pub async fn get_issue(&self, issue_id: &IssueId) -> Result<Issue> {
+    pub async fn get_issue(&self, issue_id: &str) -> Result<Issue> {
         let request = self.get(&format!("/api/v2/error-tracking/issues/{issue_id}"));
         let found: Item<Issue> = send(&format!("read Error Tracking issue {issue_id}"), request).await?;
 
@@ -166,9 +166,23 @@ async fn send<T: DeserializeOwned>(action: &str, request: RequestBuilder) -> Res
         return Err(failed(refusal(response).await).into());
     }
 
-    let body = response.bytes().await.map_err(|error| failed(unanswered(&error).to_owned()))?;
+    let body = read(response).await.map_err(|reason| failed(reason.to_owned()))?;
     let answer = serde_json::from_slice(&body);
     Ok(answer.map_err(|_| failed("the response had an unexpected shape".to_owned()))?)
+}
+
+async fn read(mut response: Response) -> Result<Vec<u8>, &'static str> {
+    let mut body = Vec::new();
+
+    while let Some(chunk) = response.chunk().await.map_err(|error| unanswered(&error))? {
+        if body.len() + chunk.len() > LARGEST_ANSWER {
+            return Err("its answer was too large");
+        }
+
+        body.extend_from_slice(&chunk);
+    }
+
+    Ok(body)
 }
 
 fn unanswered(error: &reqwest::Error) -> &'static str {
@@ -191,7 +205,8 @@ async fn refusal(response: Response) -> String {
         }
         status => format!("it answered HTTP {}", status.as_u16()),
     };
-    let refusal: Refusal = response.json().await.unwrap_or_default();
+    let body = read(response).await.unwrap_or_default();
+    let refusal: Refusal = serde_json::from_slice(&body).unwrap_or_default();
     let messages: Vec<&str> = refusal.errors.iter().filter_map(Value::as_str).collect();
 
     if messages.is_empty() {

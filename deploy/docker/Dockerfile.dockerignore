@@ -8,6 +8,7 @@
 !deploy/docker/confined
 !deploy/docker/distrust-cache
 !deploy/docker/link-own-plugins
+!deploy/docker/plugin-programs
 !plugins
 !rust-toolchain.toml
 **/dist

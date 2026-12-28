@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+for manifest in plugins/*/*/plugin.json; do
+  echo "tanuki-$(basename "$(dirname "$manifest")" | tr _ -)"
+done

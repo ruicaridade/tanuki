@@ -6855,7 +6855,6 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "garde",
- "include_dir",
  "jiff 0.2.46",
  "regex",
  "reqwest",
@@ -6864,8 +6863,9 @@ dependencies = [
  "serde",
  "serde_json",
  "strum 0.28.0",
- "tanuki",
+ "tanuki-plugin",
  "thiserror",
+ "tokio",
 ]
 
 [[package]]
@@ -6987,7 +6987,6 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "garde",
- "minijinja",
  "regex",
  "reqwest",
  "schemars 1.2.3",
@@ -7109,6 +7108,7 @@ dependencies = [
  "async-trait",
  "axum",
  "garde",
+ "minijinja",
  "reqwest",
  "rmcp",
  "schemars 1.2.3",
@@ -7259,7 +7259,6 @@ dependencies = [
  "tanuki-computers",
  "tanuki-core",
  "tanuki-dashboard",
- "tanuki-datadog",
  "tanuki-github",
  "tanuki-google-drive",
  "tanuki-imessage",

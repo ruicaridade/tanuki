@@ -14,6 +14,7 @@ workspace = true
 async-trait.workspace = true
 axum.workspace = true
 garde.workspace = true
+minijinja.workspace = true
 reqwest.workspace = true
 rmcp = { workspace = true, features = ["server", "transport-streamable-http-server"] }
 schemars.workspace = true

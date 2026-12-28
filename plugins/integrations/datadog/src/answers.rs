@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
-use serde_json::Value;
-use tanuki::schema::JsonObject;
+use serde_json::{Map, Value};
+
+pub type JsonObject = Map<String, Value>;
 
 #[derive(Default, Deserialize)]
 #[serde(default)]

@@ -33,7 +33,6 @@ tanuki-composio = { path = "plugins/integrations/composio" }
 tanuki-computers = { path = "plugins/infrastructure/computers" }
 tanuki-core = { path = "crates/core" }
 tanuki-dashboard = { path = "plugins/interfaces/dashboard" }
-tanuki-datadog = { path = "plugins/integrations/datadog" }
 tanuki-github = { path = "plugins/integrations/github" }
 tanuki-google-drive = { path = "plugins/integrations/google_drive" }
 tanuki-imessage = { path = "plugins/integrations/imessage" }

@@ -1,0 +1,131 @@
+{
+  "name": "datadog",
+  "description": "Read-only Datadog: logs, APM spans and traces, metrics, monitors and Error Tracking issues",
+  "run": [
+    "tanuki-datadog"
+  ],
+  "connection": {
+    "checkable": true,
+    "credential_bound_fields": [
+      "site"
+    ],
+    "credential": {
+      "type": "object",
+      "required": [
+        "api_key",
+        "application_key"
+      ],
+      "properties": {
+        "api_key": {
+          "description": "An API key of the Datadog organization",
+          "format": "password",
+          "type": "string",
+          "writeOnly": true,
+          "pattern": "^[!-~]+$"
+        },
+        "application_key": {
+          "description": "An application key, ideally a service account's, scoped to read-only permissions",
+          "format": "password",
+          "type": "string",
+          "writeOnly": true,
+          "pattern": "^[!-~]+$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "site": {
+          "description": "The Datadog site the organization is hosted on",
+          "type": "string",
+          "enum": [
+            "datadoghq.com",
+            "us3.datadoghq.com",
+            "us5.datadoghq.com",
+            "datadoghq.eu",
+            "ap1.datadoghq.com",
+            "ap2.datadoghq.com",
+            "uk1.datadoghq.com",
+            "ddog-gov.com"
+          ],
+          "default": "datadoghq.com"
+        }
+      },
+      "additionalProperties": false
+    },
+    "bot_settings": {
+      "type": "object",
+      "properties": {
+        "service": {
+          "description": "Service the bot searches unless it names another",
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:/-]+$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "env": {
+          "description": "Environment the bot searches unless it names another",
+          "maxLength": 200,
+          "minLength": 1,
+          "pattern": "^[A-Za-z0-9_.:/-]+$",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  },
+  "tools": [
+    {
+      "name": "datadog_search_logs",
+      "description": "Search Datadog logs, newest first. Returns trimmed messages, status and key attributes; truncated is true when more logs matched.",
+      "read_only": true
+    },
+    {
+      "name": "datadog_count_logs",
+      "description": "Count Datadog logs matching a query, grouped by a facet, largest groups first.",
+      "read_only": true
+    },
+    {
+      "name": "datadog_search_spans",
+      "description": "Search indexed APM spans, newest first. Returns service, resource, duration, trace_id and key attributes; truncated is true when more spans matched.",
+      "read_only": true
+    },
+    {
+      "name": "datadog_read_trace",
+      "description": "Read an APM trace by ID. Large traces keep error spans, their parents and the slowest spans; truncated says when spans were left out.",
+      "read_only": true
+    },
+    {
+      "name": "datadog_query_metric",
+      "description": "Query a Datadog metric over time. Returns each series' min, max, average and last value with points averaged down to the requested count.",
+      "read_only": true
+    },
+    {
+      "name": "datadog_search_monitors",
+      "description": "Search Datadog monitors with their current state, such as 'status:alert' for those firing now.",
+      "read_only": true
+    },
+    {
+      "name": "datadog_read_monitor",
+      "description": "Read a Datadog monitor by ID: its query, message and the state of each group, failing ones first.",
+      "read_only": true
+    },
+    {
+      "name": "datadog_search_errors",
+      "description": "Search Datadog Error Tracking issues, most frequent first, with their counts and where they occur.",
+      "read_only": true
+    },
+    {
+      "name": "datadog_read_error",
+      "description": "Read a Datadog Error Tracking issue by ID.",
+      "read_only": true
+    }
+  ]
+}
