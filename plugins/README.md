@@ -124,7 +124,7 @@ One program, the plugin host, runs all of them. It starts a plugin at its first 
 | `POST /turn` | Before a turn, with the context | `instructions` for the bot, the names of the `tools` it gets this turn, and upstream `servers` with `name`, `url` and `read_prefixes` |
 | `POST /check` | `credential` and `settings` | `{}` when they work |
 | `POST /token` | `context`, the `server`, and in `refused` the last token if the server refused it | The `token` for an upstream server |
-| `POST /deliver` | `context`, `target`, `text` and `title` | The `arguments` for the tool of `action`, or none when the bot may not write there |
+| `POST /deliver` | `context` without the credential, `target`, `text` and `title` | The `arguments` for the tool of `action`, or none when the bot may not write there |
 | `POST /resolve` | `context`, `tool` and `arguments`, for a tool with `resolves` | `resolved` with the `permission` and `arguments` of the real call, as in [Running tools that aren't known in advance](#running-tools-that-arent-known-in-advance) |
 
 The context is `bot`, `connection` with its credential and settings, the `origin` event the turn answers, `speaker_user_id` and `participants`, and `operation_id`, which stays the same when a call is retried. A tool that checks people checks every one of `participants`. It refuses an empty list and the nil UUID, which stands for someone Tanuki doesn't know. A tool call carries the context in `_meta["tanuki/context"]`. A tool returns its events in `_meta["tanuki/events"]`, and Core stores them in the same transaction as the result. A failure is `{ "message", "permanent", "unwritten" }`, in `_meta["tanuki/failure"]` of a tool's error or as the body of any other status than 200. `unwritten` promises that the service did nothing, so Core may try again.
@@ -136,7 +136,8 @@ The plugin itself enforces what its settings allow, on every call. In Rust, [`ta
 ```json
 {
   "events": [{ "type": "dice.roll.requested", "schema": { "type": "object", "properties": { "bot_id": { "type": "string" }, "sides": { "type": "integer" } } } }],
-  "hooks": [{ "name": "roll", "event": "dice.roll.requested", "partition": "dice:{bot_id}", "external_write": true }],
+  "hooks": [{ "name": "roll", "event": "dice.roll.requested", "partition": "dice:{bot_id}", "external_write": true },
+    { "name": "clean", "event": "schedule.fired", "when": { "name": "dice.clean" } }],
   "schedules": [{ "name": "dice.clean", "cron": "0 0 4 * * *" }]
 }
 ```
@@ -156,7 +157,7 @@ An event's `type` starts with `<name>.`. Core fills in `bot_id` and `connection_
 | `narrows` | A conversation became private: `conversation_prefix` and `memory_actor_id`, as templates |
 | `needs` | A name from `environment`. The event isn't offered while it is unset |
 
-A hook works as [in a crate](#following-a-request) and can name the plugin's own events, its schedules and Core's. `when` compares fields of the event, as in `{ "credential_changed": true }`, and a list means any of its values. `partition` is a template over the fields. `external_write` and `silent_failure` mean the same as in Rust.
+A hook works as [in a crate](#following-a-request) and can name the plugin's own events and Core's. A schedule arrives as `schedule.fired`. `when` compares fields of the event, as in `{ "credential_changed": true }`, and a list means any of its values. `partition` is a template over the fields. `external_write` and `silent_failure` mean the same as in Rust.
 
 `POST /hook` gets `hook`, `event`, `operation_id`, `attempt` and `final_attempt`, and answers `{ "events": [] }`. Each event is `{ "type", "key", "data" }`, and can have `occurred_at`, `delay_seconds`, `bot_id`, `connection_id`, `subscription_ids`, which limits who it reaches, and `result` for a workflow that waits for it. The program commits its own work before it answers. When the answer is lost, Core calls again with the same `operation_id`, so make the work safe to repeat and give events a `key`.
 
@@ -179,11 +180,11 @@ A route answers at `/plugins/<name><path>`, and with `dashboard` for the dashboa
   "origin": "pager.message.received",
   "receipt": "pager.message.posted",
   "target_hint": "A pager number",
-  "channels": { "permission": { "name": "send_page", "description": "Page someone" }, "max_characters": 500 }
+  "channels": { "permission": { "name": "send_page", "description": "Page someone", "external_write": false, "arguments": ["target", "text"] }, "max_characters": 500 }
 }
 ```
 
-`origin` is the event that starts a conversation. It is `conversational`, and every one is emitted with `conversation`: `key`, `actor_id`, `memory_actor_id`, `starts_turn`, the `target` for writing there later, and `author_bot_id` when a bot wrote it. Core uses `author_bot_id` and a `receipt` with the same key to stop bots from answering each other forever. `channels` can have `files` with a `permission` and an `ability`.
+`origin` is the event that starts a conversation. It is `conversational`, and every one is emitted with `conversation`: `key`, `actor_id`, `memory_actor_id`, `starts_turn`, the `target` for writing there later, and `author_bot_id` when a bot wrote it. Core uses `author_bot_id` and a `receipt` with the same key to stop bots from answering each other forever. The `receipt` needs a field `bot_id`. The `arguments` of the permission name everything `open` answers and `text`. `channels` can have `files` with an `ability` and a `permission` whose `arguments` are `path` and `text`.
 
 | Path | Does |
 | --- | --- |
