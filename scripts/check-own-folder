@@ -26,7 +26,7 @@ if [ -z "$version" ]; then
 fi
 
 cp -R examples/folder "$work/folder"
-compose/build "$work/folder" --version "$version" --registry "$registry" --name "$name" --source "$source" > "$work/images"
+deploy/compose/build "$work/folder" --version "$version" --registry "$registry" --name "$name" --source "$source" > "$work/images"
 core=$(sed -n 's/^TANUKI_IMAGE=//p' "$work/images")
 worker=$(sed -n 's/^TANUKI_WORKER_IMAGE=//p' "$work/images")
 grep --quiet "^version=$version$" "$work/folder/plugins/tanuki.lock"
@@ -35,7 +35,7 @@ chmod -R a+rX "$work"
 
 docker network create --internal "$name" > /dev/null
 docker run --detach --name "$name" --network "$name" --env POSTGRES_PASSWORD=check \
-  "$(sed -n 's/^ *image: *\(postgres:.*\)$/\1/p' compose/compose.yaml)" > /dev/null
+  "$(sed -n 's/^ *image: *\(postgres:.*\)$/\1/p' deploy/compose/compose.yaml)" > /dev/null
 until docker exec "$name" pg_isready --quiet --host 127.0.0.1 --username postgres; do sleep 1; done
 
 run "$core" tanuki check

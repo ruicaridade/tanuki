@@ -8,7 +8,7 @@ repos:
       - id: check-merge-conflict
       - id: check-toml
       - id: check-yaml
-        exclude: ^charts/tanuki/templates/
+        exclude: ^deploy/helm/tanuki/templates/
       - id: end-of-file-fixer
       - id: trailing-whitespace
 
@@ -45,5 +45,5 @@ repos:
         name: helm chart
         entry: scripts/check-chart
         language: system
-        files: ^(charts/|scripts/check-chart$)
+        files: ^(deploy/helm/|scripts/check-chart$)
         pass_filenames: false

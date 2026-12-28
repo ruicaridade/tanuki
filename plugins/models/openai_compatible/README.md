@@ -57,7 +57,7 @@ Models that reason on OpenRouter and OpenAI offer the thinking levels in Rig's c
 
 The key goes only to the address you set, over HTTPS or to the worker's own machine. The worker follows no redirects, never logs the key and refuses to start when the address would expose it.
 
-Plain HTTP to another machine lets anyone on the way read and change conversations. `TANUKI_OPENAI_COMPATIBLE_ALLOW_HTTP=true` accepts that for a service on a network you trust, such as Ollama in the same cluster. A key is still refused there. The [chart](../../../charts/tanuki/README.md#a-model-server-in-the-cluster) shows the network rule such a worker needs.
+Plain HTTP to another machine lets anyone on the way read and change conversations. `TANUKI_OPENAI_COMPATIBLE_ALLOW_HTTP=true` accepts that for a service on a network you trust, such as Ollama in the same cluster. A key is still refused there. The [chart](../../../deploy/helm/tanuki/README.md#a-model-server-in-the-cluster) shows the network rule such a worker needs.
 
 ## Failures
 

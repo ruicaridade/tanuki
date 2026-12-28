@@ -126,7 +126,7 @@ Such a runtime needs exactly one worker, with storage that outlives it, because 
 
 ## Deploying
 
-See [deploying workers](../../charts/tanuki/README.md) for scaling, draining and revocation.
+See [deploying workers](../../deploy/helm/tanuki/README.md) for scaling, draining and revocation.
 
 ## Telemetry
 

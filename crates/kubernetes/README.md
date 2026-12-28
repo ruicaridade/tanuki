@@ -1,12 +1,12 @@
 # Computers in Kubernetes
 
-`tanuki-kubernetes` is an [adapter](../README.md) that runs each computer as a pod with a persistent disk. The [chart](../../charts/tanuki/README.md#computers) installs it as a Deployment of its own with its own service account. Core's pod has no access to the Kubernetes API.
+`tanuki-kubernetes` is an [adapter](../adapter/README.md) that runs each computer as a pod with a persistent disk. The [chart](../../deploy/helm/tanuki/README.md#computers) installs it as a Deployment of its own with its own service account. Core's pod has no access to the Kubernetes API.
 
 It creates and deletes pods, disks and Secrets in one namespace, and only those with its label. It can't read a Secret or run a command in a pod.
 
 ## Settings
 
-The chart sets these from its `computers` values. Each name starts with `TANUKI_KUBERNETES_`. The [settings of every adapter](../README.md#settings-of-every-adapter) come on top.
+The chart sets these from its `computers` values. Each name starts with `TANUKI_KUBERNETES_`. The [settings of every adapter](../adapter/README.md#settings-of-every-adapter) come on top.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -37,7 +37,7 @@ Name another class with `kata=my-class`. Leave a level out to refuse it: with `n
 
 ## Network
 
-The chart's network policies close everything but DNS and public addresses, and let only the adapter connect to a computer. Before it runs anything, a computer tries the Kubernetes API, the cloud's metadata address, Core, the adapter and the node it runs on, whose addresses come from Kubernetes. If one of the node's addresses is public, exclude it with [`computers.egressExcept`](../../charts/tanuki/README.md#network).
+The chart's network policies close everything but DNS and public addresses, and let only the adapter connect to a computer. Before it runs anything, a computer tries the Kubernetes API, the cloud's metadata address, Core, the adapter and the node it runs on, whose addresses come from Kubernetes. If one of the node's addresses is public, exclude it with [`computers.egressExcept`](../../deploy/helm/tanuki/README.md#network).
 
 EKS leaves two of these open in a Nitro sandbox, whatever the policies say, so [`nitro_check.sh`](src/nitro_check.sh) looks closer before the computer starts:
 

@@ -26,10 +26,9 @@ RUN apt-get update \
 WORKDIR /source
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .sqlx .sqlx
-COPY adapters adapters
 COPY crates crates
 COPY examples examples
-COPY images/distrust-cache /usr/local/bin/
+COPY deploy/docker/distrust-cache /usr/local/bin/
 
 
 FROM sources AS binaries
@@ -87,7 +86,7 @@ FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a63
 RUN apt-get update \
   && apt-get install --yes --no-install-recommends iproute2 nftables \
   && rm --recursive /var/lib/apt/lists/*
-COPY compose /compose
+COPY deploy/compose /compose
 COPY --from=binaries /binaries/tanuki-docker /usr/local/bin/
 ENTRYPOINT ["tanuki-docker"]
 
@@ -108,7 +107,7 @@ RUN apt-get update \
   && rm --recursive /var/lib/apt/lists/*
 COPY --from=codex /licenses/ /usr/share/doc/codex/
 COPY --from=codex /usr/local/bin/codex /usr/local/bin/
-COPY images/confined /usr/local/bin/
+COPY deploy/docker/confined /usr/local/bin/
 COPY --from=binaries /binaries/tanuki-worker /usr/local/bin/
 RUN install --directory --owner=65532 --group=65532 --mode=700 /data
 USER 65532:65532
@@ -167,7 +166,7 @@ USER 1000:1000
 FROM sources AS own-sources
 COPY plugins plugins
 COPY --from=own / plugins/own/
-COPY images/link-own-plugins /usr/local/bin/
+COPY deploy/docker/link-own-plugins /usr/local/bin/
 RUN --mount=type=cache,target=/usr/local/cargo/registry link-own-plugins
 
 
@@ -190,7 +189,7 @@ FROM postgres:19-trixie@sha256:a3b48114862b375a73475637947e96ac529f8833eb805f85e
 FROM own-sources AS own-binaries
 ENV CARGO_PROFILE_RELEASE_LTO=off
 COPY --from=own-dashboard /source/plugins plugins
-COPY images/build-own-plugins /usr/local/bin/
+COPY deploy/docker/build-own-plugins /usr/local/bin/
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,id=tanuki-own,target=/source/target,sharing=locked \
   --mount=type=bind,from=own-database,target=/postgres \
   distrust-cache && build-own-plugins

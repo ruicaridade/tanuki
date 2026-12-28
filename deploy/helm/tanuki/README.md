@@ -10,9 +10,9 @@ The health probes use their own `healthPort`, which no Service or policy opens, 
 
 On one server or a laptop without a cluster, [Docker](../../compose/README.md) needs much less memory than Kubernetes, and the installer sets it up. This chart is for a cluster you have, a plain k3s included.
 
-`./install --context <name>` installs into a cluster from your kubeconfig, after you confirm, with the values of [Install with Helm](#install-with-helm). It leaves publishing the address to [you](#ingress). `--folder` takes [your skills, templates and MCP servers](../../examples/folder/README.md#in-a-cluster). `./install --help` lists every option. Pass more [values](values.yaml) with `--values <file>`. They are kept, so give them once. Lists such as `plugins`, `workers` and `env` are replaced as a whole.
+`./install --context <name>` installs into a cluster from your kubeconfig, after you confirm, with the values of [Install with Helm](#install-with-helm). It leaves publishing the address to [you](#ingress). `--folder` takes [your skills, templates and MCP servers](../../../examples/folder/README.md#in-a-cluster). `./install --help` lists every option. Pass more [values](values.yaml) with `--values <file>`. They are kept, so give them once. Lists such as `plugins`, `workers` and `env` are replaced as a whole.
 
-With a mirror, name it with `--registry registry.example/tanuki`. It has to hold `charts/tanuki`, `tanuki`, `tanuki-worker`, `tanuki-kubernetes` and `tanuki-computer`, or `tanuki-computer-slim` when you turn the [browser](#browser) off. `--chart` takes the chart from elsewhere, such as a folder, and `--version` picks the release.
+With a mirror, name it with `--registry registry.example/tanuki`. It has to hold `deploy/helm/tanuki`, `tanuki`, `tanuki-worker`, `tanuki-kubernetes` and `tanuki-computer`, or `tanuki-computer-slim` when you turn the [browser](#browser) off. `--chart` takes the chart from elsewhere, such as a folder, and `--version` picks the release.
 
 ### Check the script first
 
@@ -100,11 +100,11 @@ helm upgrade --install tanuki oci://ghcr.io/ruicaridade/charts/tanuki --version 
   --namespace tanuki --create-namespace --values values.yaml
 ```
 
-Helm prints how to read the password. The chart in a checkout has no images of its own version, so set `image.tag` to a release or [build your own](#build-your-own-images) when you install from `charts/tanuki`.
+Helm prints how to read the password. The chart in a checkout has no images of its own version, so set `image.tag` to a release or [build your own](#build-your-own-images) when you install from `deploy/helm/tanuki`.
 
 ## Upgrade
 
-Run the installer again with the same `--context`. It backs up the database and then upgrades. When nothing would change, it does nothing. It refuses a release older than the one you run, and [images of your own](../../examples/folder/README.md#upgrade) that were built for another one. It keeps your values, Secrets and disks.
+Run the installer again with the same `--context`. It backs up the database and then upgrades. When nothing would change, it does nothing. It refuses a release older than the one you run, and [images of your own](../../../examples/folder/README.md#upgrade) that were built for another one. It keeps your values, Secrets and disks.
 
 Tanuki is offline while it restarts, and first finishes the turns that are running, for up to ten minutes.
 
@@ -194,7 +194,7 @@ The published chart runs the published images of its own version, for Linux on x
 | Image | Holds | Size on x64 |
 | --- | --- | --- |
 | `ghcr.io/ruicaridade/tanuki` | Core and the worker | 250 MB |
-| `ghcr.io/ruicaridade/tanuki-plugins` | [Plugins that run as programs](../../plugins/README.md#a-plugin-as-its-own-program), with Python and Node.js | 350 MB |
+| `ghcr.io/ruicaridade/tanuki-plugins` | [Plugins that run as programs](../../../plugins/README.md#a-plugin-as-its-own-program), with Python and Node.js | 350 MB |
 | `ghcr.io/ruicaridade/tanuki-worker` | The worker and the `codex` program | 440 MB |
 | `ghcr.io/ruicaridade/tanuki-kubernetes` | The [adapter](#computers) that runs computers | 95 MB |
 | `ghcr.io/ruicaridade/tanuki-computer` | What a [computer](#computers) runs, with Chromium and Playwright | 2.0 GB |
@@ -221,23 +221,23 @@ No published image holds the `claude` program, because its licence doesn't allow
 - **Network.** The worker needs HTTPS to `registry.npmjs.org`. The chart's [network policy](#network-policies) allows it. Behind a proxy, set `HTTPS_PROXY` in the worker's `env`.
 - **Disk.** The program takes 350 MB and another 170 MB while it is installed. The default `storage.size` of 1 GiB has room for both.
 - **When npm can't be reached,** the worker logs the reason and keeps trying. It takes no turns until the program is there.
-- **Without access to npm,** put the program in an image of your own and name it in [`TANUKI_CLAUDE_CODE_PROGRAM`](../../plugins/models/claude_code/README.md).
+- **Without access to npm,** put the program in an image of your own and name it in [`TANUKI_CLAUDE_CODE_PROGRAM`](../../../plugins/models/claude_code/README.md).
 
 ### Your own skills, MCP servers and plugins
 
-[A folder of your own](../../examples/folder/README.md#in-a-cluster) holds what you write yourself. `folder` gives Core your skills, templates, plugins in any language and third-party MCP servers without a build. Admins can also add MCP servers and turn on bundled plugins [in the dashboard](../../crates/core/README.md#settings-in-the-dashboard). Plugins and model providers in Rust are built into images on top of a release, which you name in `image` and `workerImage`.
+[A folder of your own](../../../examples/folder/README.md#in-a-cluster) holds what you write yourself. `folder` gives Core your skills, templates, plugins in any language and third-party MCP servers without a build. Admins can also add MCP servers and turn on bundled plugins [in the dashboard](../../../crates/core/README.md#settings-in-the-dashboard). Plugins and model providers in Rust are built into images on top of a release, which you name in `image` and `workerImage`.
 
 ### Build your own images
 
-To change Tanuki itself, build the images from [`images/Dockerfile`](../../images/Dockerfile) and push them to your registry:
+To change Tanuki itself, build the images from [`deploy/docker/Dockerfile`](../../docker/Dockerfile) and push them to your registry:
 
 ```sh
-docker build --file images/Dockerfile --target tanuki --tag registry.example/tanuki:1 .
-docker build --file images/Dockerfile --target plugins --tag registry.example/tanuki-plugins:1 .
-docker build --file images/Dockerfile --target computer --tag registry.example/tanuki-computer:1 .
-docker build --file images/Dockerfile --target computer-slim --tag registry.example/tanuki-computer-slim:1 .
-docker build --file images/Dockerfile --target worker --tag registry.example/tanuki-worker:1 .
-docker build --file images/Dockerfile --target kubernetes --tag registry.example/tanuki-kubernetes:1 .
+docker build --file deploy/docker/Dockerfile --target tanuki --tag registry.example/tanuki:1 .
+docker build --file deploy/docker/Dockerfile --target plugins --tag registry.example/tanuki-plugins:1 .
+docker build --file deploy/docker/Dockerfile --target computer --tag registry.example/tanuki-computer:1 .
+docker build --file deploy/docker/Dockerfile --target computer-slim --tag registry.example/tanuki-computer-slim:1 .
+docker build --file deploy/docker/Dockerfile --target worker --tag registry.example/tanuki-worker:1 .
+docker build --file deploy/docker/Dockerfile --target kubernetes --tag registry.example/tanuki-kubernetes:1 .
 ```
 
 Name them in `image`, `pluginHost.image`, `computers.image`, `computers.adapter.image` and `workerImage`, or name an image for one worker in its own `image`. All of them follow `image.tag` when their own tag is empty:
@@ -335,7 +335,7 @@ Work through this list before a hostname becomes public. The examples use Cloudf
 
 1. **Publish only what other services call.** That is `/events/<plugin>` for Slack, Sentry, Telegram, iMessage and Google Drive, the sign-in callbacks `/plugins/slack/oauth/callback` and `/plugins/github/apps/callback`, and Linear's bot pictures under `/plugins/linear/avatars/`. Leave out those you don't use. Each event path checks the sender's signature or token, and each callback checks a sealed, short-lived state.
 2. **Put the dashboard and the API behind an identity-aware proxy**, such as Cloudflare Access. Tanuki still decides who may do what.
-3. **Check the proxy's token in Core.** Enable [`cloudflare_access`](../../plugins/identity/cloudflare_access/README.md), which verifies the signed assertion on each request that needs a person and signs that person in. It refuses requests that also carry an `Authorization` header, so it replaces `oidc` on that hostname. If you keep [`oidc`](../../plugins/identity/oidc/README.md) behind another proxy, Core checks its own token but not the proxy's.
+3. **Check the proxy's token in Core.** Enable [`cloudflare_access`](../../../plugins/identity/cloudflare_access/README.md), which verifies the signed assertion on each request that needs a person and signs that person in. It refuses requests that also carry an `Authorization` header, so it replaces `oidc` on that hostname. If you keep [`oidc`](../../../plugins/identity/oidc/README.md) behind another proxy, Core checks its own token but not the proxy's.
 4. **Close the way around the edge.** Core should accept connections from the edge only. Use a tunnel, or limit the load balancer to the edge's addresses and turn on `networkPolicy`. Otherwise anyone who finds the address skips every rule you set.
 5. **Give workers their own route.** They send their pool's token and can't pass a browser sign-in. Use a private address, or a rule that admits `/plugins/<runtime>/` only from their networks.
 6. **Set `clientAddressHeader`** to the header in which the edge writes the caller's address, `cf-connecting-ip` at Cloudflare. Set it only when the edge overwrites that header and step 4 is done, because a direct caller can write any address in it.
@@ -357,7 +357,7 @@ Work through this list before a hostname becomes public. The examples use Cloudf
 
 ## Workers
 
-List the workers under `workers`. The chart creates a token for each and registers them in Core as [worker pools](../../plugins/harnesses/remote/README.md), under the worker's `runtimeName` or else its `provider`.
+List the workers under `workers`. The chart creates a token for each and registers them in Core as [worker pools](../../../plugins/harnesses/remote/README.md), under the worker's `runtimeName` or else its `provider`.
 
 To manage the tokens yourself, give every worker a `secretName`, an existing Secret with a `token` key. Then register the pools through `TANUKI_RUNTIMES`, taken from a Secret as well because it holds the tokens:
 
@@ -386,13 +386,13 @@ workers:
     models: ["my-model-id"]
 ```
 
-`provider` names the [model provider](../../crates/worker/README.md#model-providers). `models` can be left out when the provider lists its own, and takes [descriptions](../../crates/worker/README.md#models) as well as IDs.
+`provider` names the [model provider](../../../crates/worker/README.md#model-providers). `models` can be left out when the provider lists its own, and takes [descriptions](../../../crates/worker/README.md#models) as well as IDs.
 
 The worker's `name` labels the Kubernetes deployment. Set `runtimeName` to match the runtime's name in Core. For example, admins create models for this worker under `research`. When omitted, the worker uses the name of its provider.
 
 ### A hosted service
 
-[OpenAI-compatible services](../../plugins/models/openai_compatible/README.md), such as OpenRouter, take an address and a key from an existing Secret:
+[OpenAI-compatible services](../../../plugins/models/openai_compatible/README.md), such as OpenRouter, take an address and a key from an existing Secret:
 
 ```yaml
 workers:
@@ -445,7 +445,7 @@ networkPolicy:
 
 ### Workers with a disk
 
-A provider that [keeps a login for each bot](../../crates/worker/README.md#providers-with-accounts) needs a disk. `storage` creates a volume, mounts it at `mountPath` and limits the worker to one replica. `helm uninstall` keeps the volume:
+A provider that [keeps a login for each bot](../../../crates/worker/README.md#providers-with-accounts) needs a disk. `storage` creates a volume, mounts it at `mountPath` and limits the worker to one replica. `helm uninstall` keeps the volume:
 
 ```yaml
 workers:
@@ -470,23 +470,23 @@ Administrative controls are on the bot profile for the selected runtime. Each wo
 
 Requests and limits have defaults. Core with twelve plugins used 13 MiB idle and 47 MiB under four growing conversations and constant dashboard requests. A worker used 4 MiB idle and 39 MiB during turns. PostgreSQL used about 200 MiB. The 1 GiB limits leave room for files, which are held in memory on their way. There is no CPU limit, so a burst isn't throttled. Set `workers[].resources` to replace `workerResources` for one worker.
 
-On SIGTERM Core waits for claimed turns before it stops. Keep `lifecycle.terminationGracePeriodSeconds` at 600 or more. Workers must be able to reach the terminating pod during that time, so check that your ingress keeps routing to it. If they can't, turns [resume](../../plugins/harnesses/remote/README.md#recovery) on the new pod.
+On SIGTERM Core waits for claimed turns before it stops. Keep `lifecycle.terminationGracePeriodSeconds` at 600 or more. Workers must be able to reach the terminating pod during that time, so check that your ingress keeps routing to it. If they can't, turns [resume](../../../plugins/harnesses/remote/README.md#recovery) on the new pod.
 
 Worker registrations and controls are local to the running core process. Revoking a registration invalidates its live lease. To remove access permanently rotate that pool's secret and restart core after draining.
 
 ## Computers
 
-`computers.enabled` gives every bot [a computer of its own](../../plugins/infrastructure/computers/README.md), a pod with a persistent disk. It is on by default. Add `computers` to `TANUKI_PLUGINS` as well. The chart creates:
+`computers.enabled` gives every bot [a computer of its own](../../../plugins/infrastructure/computers/README.md), a pod with a persistent disk. It is on by default. Add `computers` to `TANUKI_PLUGINS` as well. The chart creates:
 
 - A namespace that holds nothing else, `<release>-computers` unless `computers.namespace` names one. It enforces the `restricted` Pod Security level. `helm uninstall` keeps it, because deleting it would delete the bots' files.
-- The [adapter](../../adapters/kubernetes/README.md) that runs the pods, as a Deployment named `<release>-computers`. Core reaches computers only through it.
+- The [adapter](../../../crates/kubernetes/README.md) that runs the pods, as a Deployment named `<release>-computers`. Core reaches computers only through it.
 - A service account for the adapter. In that namespace it creates, reads and deletes its own pods and disks, and creates and deletes its own Secrets. It can't read a Secret or run commands in a pod. A ClusterRole lets it list RuntimeClasses. No other pod of the chart has access to the Kubernetes API.
 - A Secret with the token and the certificate between Core and the adapter, kept across upgrades.
 - Network policies that close everything except DNS and public addresses to computers, let only the adapter connect to them, and let only Core connect to the adapter.
 
 Set `computers.createNamespace: false` to create the namespace yourself.
 
-To run computers somewhere else, such as on another server, set `computers.adapter.url` to the address of [an adapter there](../../adapters/README.md#core-and-computers-on-different-machines) and `computers.adapter.existingSecret` to a Secret with its `token`, and `certificate` if no public authority signed its certificate. The chart then creates none of the above.
+To run computers somewhere else, such as on another server, set `computers.adapter.url` to the address of [an adapter there](../../../crates/adapter/README.md#core-and-computers-on-different-machines) and `computers.adapter.existingSecret` to a Secret with its `token`, and `certificate` if no public authority signed its certificate. The chart then creates none of the above.
 
 ### Browser
 
@@ -500,7 +500,7 @@ computers:
 
 The browser's tools, their permissions and the live view then disappear, and computers run a smaller image, whose name is `computers.image.repository` with `-slim` at the end. If you set `computers.image.digest`, take the digest of that image.
 
-Chromium closes after `computers.browser.idleSeconds`, two minutes by default, when nobody uses or watches it. The [plugin's README](../../plugins/infrastructure/computers/README.md#browser) says what the bot notices.
+Chromium closes after `computers.browser.idleSeconds`, two minutes by default, when nobody uses or watches it. The [plugin's README](../../../plugins/infrastructure/computers/README.md#browser) says what the bot notices.
 
 ### Isolation
 
@@ -540,7 +540,7 @@ Your cluster's network plugin has to enforce network policies. Each computer che
 
 Each computer gets a disk of `computers.disk.gigabytes` from `storageClassName`. Choose a class whose volumes can move between nodes, or keep all computers on one node with `nodeSelector`. With zones, use a class with `WaitForFirstConsumer`.
 
-k3s's `local-path` puts the files on the node's own disk and doesn't enforce the size. The computer then [measures itself](../../plugins/infrastructure/computers/README.md#the-disk), which stops accidents but not a determined program, so leave free space on the node or use another class.
+k3s's `local-path` puts the files on the node's own disk and doesn't enforce the size. The computer then [measures itself](../../../plugins/infrastructure/computers/README.md#the-disk), which stops accidents but not a determined program, so leave free space on the node or use another class.
 
 `computers.awakeLimit` says how many can be awake at once. When all are busy, the next turn waits and the person is told. Multiply it by `computers.resources.limits.memory` to see what they can use at most.
 

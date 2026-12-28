@@ -1,6 +1,6 @@
 # Computers in Docker
 
-`tanuki-docker` is an [adapter](../README.md) that runs each computer as a Docker container with a volume. The [Compose setup](../../compose/README.md) installs it.
+`tanuki-docker` is an [adapter](../adapter/README.md) that runs each computer as a Docker container with a volume. The [Compose setup](../../deploy/compose/README.md) installs it.
 
 It is one program with three jobs, each in a container of its own:
 
@@ -28,7 +28,7 @@ A computer reaches public IPv4 addresses and DNS. The gateway closes the rest:
 
 An `offline` computer reaches nothing, not even DNS.
 
-The rules live inside the gateway's own network, so they don't depend on the server's firewall or change it. A gateway that starts lets nothing through until its rules are loaded, and closes everything when the scout has been silent for 30 seconds. Each computer also [checks for itself](../README.md#write-one) that these addresses are closed before it runs anything.
+The rules live inside the gateway's own network, so they don't depend on the server's firewall or change it. A gateway that starts lets nothing through until its rules are loaded, and closes everything when the scout has been silent for 30 seconds. Each computer also [checks for itself](../adapter/README.md#write-one) that these addresses are closed before it runs anything.
 
 ## Isolation
 
@@ -43,7 +43,7 @@ Docker without root is refused, because its networks can't hold these rules.
 
 ## Settings
 
-With Compose, put these in `tanuki.env`. Each name starts with `TANUKI_DOCKER_`. The [settings of every adapter](../README.md#settings-of-every-adapter) come on top.
+With Compose, put these in `tanuki.env`. Each name starts with `TANUKI_DOCKER_`. The [settings of every adapter](../adapter/README.md#settings-of-every-adapter) come on top.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |

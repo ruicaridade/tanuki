@@ -1,13 +1,13 @@
 # Computer adapters
 
-An adapter runs the [computers](../plugins/infrastructure/computers/README.md) of Tanuki's bots somewhere: in a cluster, on a server, at a cloud service. It is a program of its own. Core knows only its address and token, never what is behind it, so an adapter can run on another machine and in another network than Core.
+An adapter runs the [computers](../../plugins/infrastructure/computers/README.md) of Tanuki's bots somewhere: in a cluster, on a server, at a cloud service. It is a program of its own. Core knows only its address and token, never what is behind it, so an adapter can run on another machine and in another network than Core.
 
 | Adapter | Runs computers as |
 | --- | --- |
-| [`docker`](docker/README.md) | Containers on one Linux server |
-| [`kubernetes`](kubernetes/README.md) | Pods |
+| [`docker`](../docker/README.md) | Containers on one Linux server |
+| [`kubernetes`](../kubernetes/README.md) | Pods |
 
-One installation uses one adapter. Which one is only a setting of the [`computers` plugin](../plugins/infrastructure/computers/README.md#settings).
+One installation uses one adapter. Which one is only a setting of the [`computers` plugin](../../plugins/infrastructure/computers/README.md#settings).
 
 ## What each side decides
 
@@ -22,7 +22,7 @@ Core trusts an adapter to tell the truth about isolation. An adapter trusts Core
 
 ## Write one
 
-In Rust, depend on `tanuki-adapter`, implement its `Adapter` trait and pass it to `serve`. That crate brings the server, the token check, TLS, strict parsing, limits, the version check and the [passage](#the-passage) to computers. The [Kubernetes adapter](kubernetes/src) is the example to copy.
+In Rust, depend on `tanuki-adapter`, implement its `Adapter` trait and pass it to `serve`. That crate brings the server, the token check, TLS, strict parsing, limits, the version check and the [passage](#the-passage) to computers. The [Kubernetes adapter](../kubernetes/src) is the example to copy.
 
 ```rust
 #[tokio::main]
@@ -45,7 +45,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
 
 A computer has to get this from an adapter:
 
-- The image built from the `computer` or `computer-slim` target of [`images/Dockerfile`](../images/Dockerfile), depending on whether a browser is wanted. Its own program is the entry point.
+- The image built from the `computer` or `computer-slim` target of [`deploy/docker/Dockerfile`](../../deploy/docker/Dockerfile), depending on whether a browser is wanted. Its own program is the entry point.
 - User 1000 without capabilities or new privileges, a read-only root, and limits on processors, memory and processes.
 - A writable `/home/bot` that survives `stop` for a bot, and an empty one for `code`. A writable `/tmp` with a limit, and a `/dev/shm` for the browser.
 - A network that reaches public addresses and DNS, and no private address, no metadata service, nothing of the machine it runs on, no other computer, not Core and not the adapter. An `offline` computer reaches nothing.
@@ -69,7 +69,7 @@ Touch only what the adapter made itself, for example by looking for its own labe
 
 ## The protocol
 
-HTTP with JSON on port 7437, with `Authorization: Bearer <token>`. An adapter in another language can implement it directly. The types are in [`crates/protocol/src/adapter.rs`](../crates/protocol/src/adapter.rs), and unknown fields are refused on both sides.
+HTTP with JSON on port 7437, with `Authorization: Bearer <token>`. An adapter in another language can implement it directly. The types are in [`crates/protocol/src/adapter.rs`](../protocol/src/adapter.rs), and unknown fields are refused on both sides.
 
 | Request | Answer |
 | --- | --- |
@@ -108,7 +108,7 @@ Computers often need more memory than Core, or a machine that may be switched of
 Core ──HTTPS──▶ proxy on the other machine ──▶ adapter ──▶ computers
 ```
 
-With Docker there, [the installer](../compose/README.md#on-another-machine) does all of this. By hand:
+With Docker there, [the installer](../../deploy/compose/README.md#on-another-machine) does all of this. By hand:
 
 1. Put something in front of the adapter that ends HTTPS for a name you own, such as Caddy. It has to pass WebSockets through and must not close them within five minutes. For Caddy this is the whole configuration:
 
@@ -118,7 +118,7 @@ With Docker there, [the installer](../compose/README.md#on-another-machine) does
    }
    ```
 
-   Let only Core's address through the firewall to that port if you can. A port that Docker publishes isn't covered by `ufw` or `firewalld`: see [what works](../compose/README.md#close-the-port-to-everyone-else). Instead of a proxy, the adapter can serve HTTPS itself with `TANUKI_ADAPTER_CERTIFICATE` and `TANUKI_ADAPTER_KEY`. For a certificate that no public authority signed, give Core the same certificate in `TANUKI_COMPUTERS_ADAPTER_CERTIFICATE`.
+   Let only Core's address through the firewall to that port if you can. A port that Docker publishes isn't covered by `ufw` or `firewalld`: see [what works](../../deploy/compose/README.md#close-the-port-to-everyone-else). Instead of a proxy, the adapter can serve HTTPS itself with `TANUKI_ADAPTER_CERTIFICATE` and `TANUKI_ADAPTER_KEY`. For a certificate that no public authority signed, give Core the same certificate in `TANUKI_COMPUTERS_ADAPTER_CERTIFICATE`.
 2. Set `TANUKI_COMPUTERS_ADAPTER_URL=https://computers.example.com` and the same token in Core.
 
 A private network between the machines, such as WireGuard, works too. Computers themselves are never reachable from outside, and they can't reach the adapter.

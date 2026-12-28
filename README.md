@@ -16,7 +16,7 @@ It runs Tanuki in containers, gets a certificate and tells you how to sign in. I
 curl -fsSL https://github.com/ruicaridade/tanuki/releases/latest/download/install | bash -s -- --local
 ```
 
-Run the same command again to upgrade. You can [check the script first](charts/tanuki/README.md#check-the-script-first), read [what it sets up](compose), or [use Helm](charts/tanuki/README.md#install-with-helm) on a Kubernetes cluster.
+Run the same command again to upgrade. You can [check the script first](deploy/helm/tanuki/README.md#check-the-script-first), read [what it sets up](deploy/compose), or [use Helm](deploy/helm/tanuki/README.md#install-with-helm) on a Kubernetes cluster.
 
 ## How it works
 
@@ -60,6 +60,6 @@ sequenceDiagram
 
 Core keeps the event history and checkpoints completed work. If a workflow is interrupted, it can resume from a checkpoint. If a write may already have reached another service, Tanuki flags it for review before retrying.
 
-[Get started](crates/core) · [Run workers](crates/worker) · [Explore plugins](plugins) · [Deploy with Docker](compose) or [Kubernetes](charts/tanuki) · [Releases](https://github.com/ruicaridade/tanuki/releases)
+[Get started](crates/core) · [Run workers](crates/worker) · [Explore plugins](plugins) · [Deploy with Docker](deploy/compose) or [Kubernetes](deploy/helm/tanuki) · [Releases](https://github.com/ruicaridade/tanuki/releases)
 
 Tanuki is available under the [Apache License 2.0](LICENSE).

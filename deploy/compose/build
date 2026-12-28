@@ -119,9 +119,11 @@ download_source() {
 }
 
 build() {
-  local target=$1
+  local target=$1 dockerfile=$context/deploy/docker/Dockerfile
   shift
-  docker buildx build --progress "${BUILD_PROGRESS:-auto}" --file "$context/images/Dockerfile" --target "$target" \
+
+  [ -f "$dockerfile" ] || dockerfile=$context/images/Dockerfile
+  docker buildx build --progress "${BUILD_PROGRESS:-auto}" --file "$dockerfile" --target "$target" \
     --build-context "own=$folder/plugins" --build-arg "RELEASE=$version" "$@" "$context" >&2 \
     || fail "The build failed, and nothing else changed. The first error above says why."
 }
