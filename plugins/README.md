@@ -111,7 +111,7 @@ A plugin can also run outside Core, in any language and without a build. It is a
 | `external_delivery` | `true` lets a workflow that the plugin's events start deliver to other services |
 | `chat` | [Answers and channels](#chatting-from-a-program) |
 | `database` | `true` for [tables of its own](#storing-data-from-a-program) |
-| `environment` | The variables the program reads, such as `TANUKI_DICE_SIDES`. Set them on Core, which passes them on. The program sees no others of Tanuki's |
+| `environment` | The variables the program reads. Each starts with `TANUKI_<NAME>_`, such as `TANUKI_DICE_SIDES`. Set them on Core, which passes them on. The program sees no others of Tanuki's |
 | `open_permissions` | [Permissions with names that aren't known in advance](#running-tools-that-arent-known-in-advance), as `{ "pattern", "except", "description", "external_write", "read_only", "group" }`. A named group in the pattern fills `{name}` in the description and the group |
 
 A `skills/` folder next to it works as in any plugin.

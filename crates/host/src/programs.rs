@@ -25,7 +25,7 @@ enum Slot {
     #[default]
     Stopped,
     Running {
-        process: Process,
+        process: Box<Process>,
         environment: Environment,
         used: Instant,
     },
@@ -140,7 +140,7 @@ impl Programs {
         match started {
             Ok(process) => {
                 let port = process.port;
-                *slot = Slot::Running { process, environment, used: Instant::now() };
+                *slot = Slot::Running { process: Box::new(process), environment, used: Instant::now() };
                 Ok(port)
             }
             Err(reason) => {
