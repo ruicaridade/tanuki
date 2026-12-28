@@ -24,8 +24,6 @@ use tanuki_sentry as _;
 use tanuki_skill_packages as _;
 #[cfg(feature = "slack")]
 use tanuki_slack as _;
-#[cfg(feature = "telegram")]
-use tanuki_telegram as _;
 use tanuki_workflows as _;
 
 #[derive(Parser)]

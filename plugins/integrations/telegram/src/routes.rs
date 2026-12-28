@@ -1,38 +1,29 @@
-use tanuki::http::{CurrentUser, Json, Path, Router, StatusCode, UsableBot, delete, get, post};
-use tanuki::prelude::*;
+use reqwest::StatusCode;
+use tanuki_plugin::protocol::{WebAnswer, WebRequest};
 
 use crate::accounts::Accounts;
-use crate::schema::{TelegramDetail, TelegramLinkDetail};
+use crate::errors::{Result, TelegramError};
+use crate::web::{empty, json};
 
-pub fn router() -> Router {
-    Router::new()
-        .route("/", get(read_telegram))
-        .route("/bots/{name}/links", post(create_link))
-        .route("/accounts/{telegram_id}", delete(unlink_account))
+pub async fn serve(accounts: &Accounts, request: WebRequest) -> Result<WebAnswer> {
+    let user_id = request.user.ok_or(TelegramError::Unauthenticated)?.id;
+
+    match (request.method.as_str(), request.route.as_deref().unwrap_or_default()) {
+        ("GET", "/") => json(StatusCode::OK, &accounts.read(user_id).await?),
+        ("POST", "/bots/{name}/links") => {
+            let bot = request.bot.ok_or(TelegramError::Unauthenticated)?;
+            json(StatusCode::CREATED, &accounts.create_link(user_id, bot.id).await?)
+        }
+        ("DELETE", "/accounts/{telegram_id}") => {
+            let telegram_id = request.parameters.get("telegram_id").map(String::as_str).unwrap_or_default();
+            accounts.unlink(user_id, read_number(telegram_id)?).await?;
+            Ok(empty(StatusCode::NO_CONTENT))
+        }
+        _ => Err(TelegramError::RouteMissing),
+    }
 }
 
-async fn read_telegram(user: CurrentUser, accounts: Dep<Accounts>) -> Result<Json<TelegramDetail>> {
-    Ok(Json(accounts.read(&user).await?))
-}
-
-async fn create_link(
-    user: CurrentUser,
-    bot: UsableBot,
-    accounts: Dep<Accounts>,
-    db: Db,
-) -> Result<(StatusCode, Json<TelegramLinkDetail>)> {
-    let link = accounts.create_link(&user, &bot).await?;
-    db.commit().await?;
-    Ok((StatusCode::CREATED, Json(link)))
-}
-
-async fn unlink_account(
-    user: CurrentUser,
-    accounts: Dep<Accounts>,
-    db: Db,
-    Path(telegram_id): Path<i64>,
-) -> Result<StatusCode> {
-    accounts.unlink(&user, telegram_id).await?;
-    db.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
+fn read_number(value: &str) -> Result<i64> {
+    let malformed = |_| TelegramError::Malformed(format!("Invalid URL: Cannot parse `{value}` to a `i64`"));
+    value.parse().map_err(malformed)
 }

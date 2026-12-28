@@ -7272,7 +7272,6 @@ dependencies = [
  "tanuki-sentry",
  "tanuki-skill-packages",
  "tanuki-slack",
- "tanuki-telegram",
  "tanuki-worker",
  "tanuki-workflows",
  "tokio",
@@ -7335,25 +7334,25 @@ dependencies = [
 name = "tanuki-telegram"
 version = "0.1.0"
 dependencies = [
- "axum",
  "base64 0.22.1",
  "chrono",
  "garde",
  "hex",
- "include_dir",
  "rand 0.10.5",
  "regex",
  "reqwest",
- "schemars 1.2.3",
  "secrecy",
  "serde",
  "serde_json",
  "sha2 0.11.3",
  "sqlx",
  "subtle",
- "tanuki",
+ "tanuki-plugin",
  "thiserror",
+ "tokio",
+ "tracing",
  "url",
+ "uuid",
 ]
 
 [[package]]

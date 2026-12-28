@@ -1,115 +1,115 @@
-use std::time::Duration;
+use std::sync::Arc;
 
-use tanuki::prelude::*;
-use tanuki::services::Bots;
-use tanuki::tracing::warn;
+use tanuki_plugin::Core;
+use tanuki_plugin::protocol::{PluginEvent, ReplyAnswer, ReplyRequest, ReplyStep};
+use tracing::warn;
+use url::Url;
+use uuid::Uuid;
 
 use crate::api::TelegramApi;
-use crate::connector::Connector;
-use crate::events::{Place, TelegramMessagePosted, TelegramMessageReceived, TelegramTypingExpired};
+use crate::connection::BotToken;
+use crate::connector::find_token;
+use crate::errors::{Result, TelegramError};
+use crate::events::{
+    Event, Place, Spoken, TelegramMessagePosted, TelegramMessageReceived, TelegramTypingExpired, TurnSkipped,
+    read,
+};
 
-const THINKING_REFRESH: Duration = Duration::from_secs(25);
+const THINKING_REFRESH: u64 = 25;
 const ADMINS: &str = "a Tanuki admin";
+const HOP_LIMIT: &str = "I stopped, because bots kept answering each other.";
 
-#[derive(Service)]
-#[service(dyn Replies<TelegramMessageReceived>)]
 pub struct Messenger {
-    api: Dep<TelegramApi>,
-    connector: Dep<Connector>,
-    bots: Dep<dyn Bots>,
-    context: Dep<Context>,
-    events: EventSink,
+    pub api: Arc<TelegramApi>,
+    pub core: Core,
 }
 
-#[async_trait]
-impl Replies<TelegramMessageReceived> for Messenger {
-    async fn post_message(
-        &self,
-        message: &On<BotMessageRequested>,
-        origin: &On<TelegramMessageReceived>,
-    ) -> Result {
-        self.post(origin.place(), origin.answered_message(), &message.text).await
-    }
+impl Messenger {
+    pub async fn reply(&self, request: &ReplyRequest) -> Result<ReplyAnswer> {
+        let origin = TelegramMessageReceived::find(&request.origin)?;
+        let origin = origin.ok_or(TelegramError::ReplyOrigin(request.origin.id))?;
+        let (place, reply_to) = (origin.place(), origin.answered_message());
 
-    async fn post_notice(
-        &self,
-        notice: &On<BotNoticeRequested>,
-        origin: &On<TelegramMessageReceived>,
-    ) -> Result {
-        self.post(origin.place(), origin.answered_message(), &notice.text).await
-    }
+        let text = match request.step {
+            ReplyStep::PostMessage | ReplyStep::PostNotice => read::<Spoken>(&request.event)?.text,
+            ReplyStep::EndTurn => return Ok(ReplyAnswer::default()),
+            ReplyStep::MarkHopLimit => HOP_LIMIT.to_owned(),
+            ReplyStep::RefuseAccess => {
+                let turn = read::<TurnSkipped>(&request.event)?;
 
-    async fn mark_hop_limit(
-        &self,
-        _turn: &On<BotTurnSkipped>,
-        origin: &On<TelegramMessageReceived>,
-    ) -> Result {
-        let text = "I stopped, because bots kept answering each other.";
-        self.post(origin.place(), origin.answered_message(), text).await
-    }
-
-    async fn refuse_access(
-        &self,
-        turn: &On<BotTurnSkipped>,
-        origin: &On<TelegramMessageReceived>,
-    ) -> Result<bool> {
-        let Some(bot) = self.bots.find(turn.bot_id()).await? else {
-            return Ok(false);
+                match self.explain_refusal(&turn, origin.direct).await? {
+                    Some(text) => text,
+                    None => return Ok(ReplyAnswer::default()),
+                }
+            }
         };
 
-        if turn.turn.initiator_user_id.is_none() {
-            self.explain_linking(origin.place(), origin.answered_message()).await?;
-            return Ok(true);
+        Ok(ReplyAnswer { told: true, events: vec![self.post(place, reply_to, &text).await?] })
+    }
+
+    pub async fn post(&self, place: Place, reply_to: Option<i64>, text: &str) -> Result<PluginEvent> {
+        let token = self.require_token(place.bot_id).await?;
+        let message_id = self.api.send(&token, &place, reply_to, text).await?;
+        TelegramMessagePosted { place, message_id }.event()
+    }
+
+    pub fn explain_linking(&self) -> String {
+        let address = Url::parse(self.core.public_url()).ok();
+        let address = address.map(|url| format!(" at {url}")).unwrap_or_default();
+        format!(
+            "I only answer people I know. Sign in to Tanuki{address} and link this account under Channels."
+        )
+    }
+
+    pub async fn show_typing(
+        &self,
+        typing: TelegramTypingExpired,
+        direct: bool,
+    ) -> Result<Option<PluginEvent>> {
+        let token = self.require_token(typing.place.bot_id).await?;
+
+        if !direct {
+            if let Err(error) = self.api.show_typing(&token, &typing.place).await {
+                warn!(%error, "telegram typing failed");
+            }
+
+            return Ok(None);
+        }
+
+        if let Err(error) = self.api.show_thinking(&token, &typing.place, typing.message_id).await {
+            warn!(%error, "telegram typing failed");
+            return Ok(None);
+        }
+
+        let name = TelegramTypingExpired::NAME;
+        let expired = typing.keyed(format!("{name}:{}:{}", typing.request_id, typing.refreshes))?;
+        Ok(Some(PluginEvent { delay_seconds: Some(THINKING_REFRESH), ..expired }))
+    }
+
+    async fn explain_refusal(&self, turn: &TurnSkipped, direct: bool) -> Result<Option<String>> {
+        let bot = self.core.find_bot(turn.bot_id).await;
+        let bot = bot.map_err(|refusal| TelegramError::from(refusal).before_writing())?;
+        let Some(bot) = bot else {
+            return Ok(None);
+        };
+
+        if turn.initiator_user_id.is_none() {
+            return Ok(Some(self.explain_linking()));
         }
 
         let name = &bot.display_name;
         let owners = turn.owner_emails.join(" or ");
         let owners = if owners.is_empty() { ADMINS } else { &owners };
-        let text = if origin.direct {
+
+        Ok(Some(if direct {
             format!("You don't have access to {name} yet. Ask {owners} to share it with you.")
         } else {
             format!("You don't have access to {name} yet. Send me a private message to see who can share it.")
-        };
-
-        self.post(origin.place(), origin.answered_message(), &text).await?;
-        Ok(true)
-    }
-}
-
-impl Messenger {
-    pub async fn post(&self, place: Place, reply_to: Option<i64>, text: &str) -> Result {
-        let token = self.connector.require_token(place.bot_id).await?;
-        let message_id = self.api.send(&token, &place, reply_to, text).await?;
-        self.events.emit(TelegramMessagePosted { place, message_id }).await?;
-        Ok(())
+        }))
     }
 
-    pub async fn explain_linking(&self, place: Place, reply_to: Option<i64>) -> Result {
-        let address = self.context.settings.public_url.as_ref();
-        let address = address.map(|url| format!(" at {url}")).unwrap_or_default();
-        let text = format!(
-            "I only answer people I know. Sign in to Tanuki{address} and link this account under Channels."
-        );
-        self.post(place, reply_to, &text).await
-    }
-
-    pub async fn show_typing(&self, typing: TelegramTypingExpired, direct: bool) -> Result {
-        let token = self.connector.require_token(typing.place.bot_id).await?;
-
-        let shown = if direct {
-            self.api.show_thinking(&token, &typing.place, typing.message_id).await
-        } else {
-            self.api.show_typing(&token, &typing.place).await
-        };
-
-        match shown {
-            Ok(()) if direct => {
-                self.events.emit_after(THINKING_REFRESH, typing).await?;
-            }
-            Ok(()) => (),
-            Err(error) => warn!(%error, "telegram typing failed"),
-        }
-
-        Ok(())
+    async fn require_token(&self, bot_id: Uuid) -> Result<BotToken> {
+        let found = find_token(&self.core, bot_id).await;
+        found.map_err(TelegramError::before_writing)?.ok_or(TelegramError::Disconnected)
     }
 }

@@ -1,12 +1,65 @@
 use chrono::{DateTime, Utc};
-use schemars::JsonSchema;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use tanuki::memory::private_memory_actor;
-use tanuki::prelude::*;
+use serde_json::Value;
+use tanuki_plugin::protocol::{PluginConversation, PluginEvent, PluginOccurrence};
+use uuid::Uuid;
 
 use crate::NAME;
+use crate::errors::Result;
+use crate::text::private_memory_actor;
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub const TURN_OUTCOMES: [&str; 3] = ["bot.turn.completed", "bot.turn.skipped", "bot.turn.failed"];
+
+pub trait Event: Serialize {
+    const NAME: &'static str;
+
+    fn event(&self) -> Result<PluginEvent> {
+        Ok(PluginEvent {
+            event_type: Self::NAME.to_owned(),
+            data: serde_json::from_value(serde_json::to_value(self)?)?,
+            ..PluginEvent::default()
+        })
+    }
+
+    fn keyed(&self, key: String) -> Result<PluginEvent> {
+        Ok(PluginEvent { key: Some(key), ..self.event()? })
+    }
+}
+
+macro_rules! events {
+    ($($event:ty => $name:literal),+ $(,)?) => {
+        $(
+            impl Event for $event {
+                const NAME: &'static str = $name;
+            }
+        )+
+    };
+}
+
+events!(
+    TelegramMessageReceived => "telegram.message.received",
+    TelegramStrangerWrote => "telegram.stranger.wrote",
+    TelegramLinkRequested => "telegram.link.requested",
+    TelegramAccountLinked => "telegram.account.linked",
+    TelegramAccountUnlinked => "telegram.account.unlinked",
+    TelegramMessageRequested => "telegram.message.requested",
+    TelegramMessagePosted => "telegram.message.posted",
+    TelegramTypingExpired => "telegram.typing.expired",
+    TelegramWebhookRequested => "telegram.webhook.requested",
+    TelegramBotConnected => "telegram.bot.connected",
+    TelegramBotRefused => "telegram.bot.refused",
+);
+
+pub fn key_of<T: Event>(operation_id: Uuid) -> String {
+    format!("{}:{operation_id}", T::NAME)
+}
+
+pub fn read<T: DeserializeOwned>(event: &PluginOccurrence) -> Result<T> {
+    Ok(serde_json::from_value(Value::Object(event.data.clone()))?)
+}
+
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Place {
     pub bot_id: Uuid,
     pub chat_id: i64,
@@ -31,33 +84,13 @@ impl Place {
     }
 }
 
-macro_rules! happens_in_a_place {
-    ($($event:ty),+ $(,)?) => {
-        $(
-            impl BotEvent for $event {
-                fn bot_id(&self) -> Uuid {
-                    self.place.bot_id
-                }
-            }
-        )+
-    };
-}
-
-happens_in_a_place!(
-    TelegramStrangerWrote,
-    TelegramLinkRequested,
-    TelegramMessageRequested,
-    TelegramMessagePosted,
-    TelegramTypingExpired,
-);
-
-#[schema]
+#[derive(Serialize, Deserialize)]
 pub struct QuotedMessage {
     pub author: String,
     pub text: String,
 }
 
-#[event("telegram.message.received", is(Conversational), store_unmatched = false)]
+#[derive(Serialize, Deserialize)]
 pub struct TelegramMessageReceived {
     pub bot_id: Uuid,
     pub chat_id: i64,
@@ -75,6 +108,14 @@ pub struct TelegramMessageReceived {
 }
 
 impl TelegramMessageReceived {
+    pub fn find(event: &PluginOccurrence) -> Result<Option<Self>> {
+        if event.event_type != Self::NAME {
+            return Ok(None);
+        }
+
+        Ok(Some(read(event)?))
+    }
+
     pub fn place(&self) -> Place {
         Place { bot_id: self.bot_id, chat_id: self.chat_id, topic_id: self.topic_id }
     }
@@ -82,31 +123,30 @@ impl TelegramMessageReceived {
     pub fn answered_message(&self) -> Option<i64> {
         (!self.direct).then_some(self.message_id)
     }
-}
 
-impl Conversational for TelegramMessageReceived {
-    fn conversation_key(&self) -> String {
+    pub fn conversation(&self) -> PluginConversation {
+        let (bot_id, chat_id) = (self.bot_id.to_string(), self.chat_id.to_string());
         let topic = self.topic_id.map(|topic| format!(":{topic}")).unwrap_or_default();
-        format!("{NAME}:{}:{}{topic}:{}", self.bot_id, self.chat_id, self.sent_at.date_naive())
-    }
 
-    fn actor_id(&self) -> String {
-        format!("{NAME}-{}", self.sender_id)
-    }
-
-    fn memory_actor_id(&self) -> String {
-        private_memory_actor(&[NAME, &self.bot_id.to_string(), &self.chat_id.to_string()])
+        PluginConversation {
+            key: format!("{NAME}:{bot_id}:{chat_id}{topic}:{}", self.sent_at.date_naive()),
+            actor_id: format!("{NAME}-{}", self.sender_id),
+            memory_actor_id: private_memory_actor(&[NAME, &bot_id, &chat_id]),
+            author_bot_id: None,
+            starts_turn: true,
+            target: Some(self.place().target()),
+        }
     }
 }
 
-#[event("telegram.stranger.wrote", is(BotEvent))]
+#[derive(Serialize, Deserialize)]
 pub struct TelegramStrangerWrote {
     #[serde(flatten)]
     pub place: Place,
     pub reply_to: Option<i64>,
 }
 
-#[event("telegram.link.requested", is(BotEvent))]
+#[derive(Serialize, Deserialize)]
 pub struct TelegramLinkRequested {
     #[serde(flatten)]
     pub place: Place,
@@ -115,34 +155,34 @@ pub struct TelegramLinkRequested {
     pub digest: String,
 }
 
-#[event("telegram.account.linked", is(PersonalEvent))]
+#[derive(Serialize)]
 pub struct TelegramAccountLinked {
     pub user_id: Uuid,
     pub telegram_id: i64,
     pub name: String,
 }
 
-#[event("telegram.account.unlinked", is(PersonalEvent))]
+#[derive(Serialize)]
 pub struct TelegramAccountUnlinked {
     pub user_id: Uuid,
     pub telegram_id: i64,
 }
 
-#[event("telegram.message.requested", is(BotEvent))]
+#[derive(Serialize, Deserialize)]
 pub struct TelegramMessageRequested {
     #[serde(flatten)]
     pub place: Place,
     pub text: String,
 }
 
-#[event("telegram.message.posted", is(BotEvent))]
+#[derive(Serialize)]
 pub struct TelegramMessagePosted {
     #[serde(flatten)]
     pub place: Place,
     pub message_id: i64,
 }
 
-#[event("telegram.typing.expired", is(BotEvent))]
+#[derive(Serialize, Deserialize)]
 pub struct TelegramTypingExpired {
     #[serde(flatten)]
     pub place: Place,
@@ -151,19 +191,49 @@ pub struct TelegramTypingExpired {
     pub refreshes: u32,
 }
 
-#[event("telegram.webhook.requested", is(BotEvent))]
+#[derive(Serialize)]
 pub struct TelegramWebhookRequested {
     pub bot_id: Uuid,
 }
 
-#[event("telegram.bot.connected", is(BotEvent), activity)]
+#[derive(Serialize)]
 pub struct TelegramBotConnected {
     pub bot_id: Uuid,
     pub username: String,
 }
 
-#[event("telegram.bot.refused", is(BotEvent), activity)]
+#[derive(Serialize)]
 pub struct TelegramBotRefused {
     pub bot_id: Uuid,
     pub reason: String,
+}
+
+#[derive(Deserialize)]
+pub struct AboutBot {
+    pub bot_id: Uuid,
+}
+
+#[derive(Deserialize)]
+pub struct AboutConnection {
+    pub connection_id: Uuid,
+}
+
+#[derive(Deserialize)]
+pub struct TurnRequested {
+    pub origin_event_id: Uuid,
+}
+
+#[derive(Deserialize)]
+pub struct TurnSkipped {
+    pub bot_id: Uuid,
+    #[serde(default)]
+    pub initiator_user_id: Option<Uuid>,
+    #[serde(default)]
+    pub owner_emails: Vec<String>,
+}
+
+#[derive(Deserialize)]
+pub struct Spoken {
+    pub bot_id: Uuid,
+    pub text: String,
 }

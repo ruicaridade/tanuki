@@ -30,7 +30,6 @@ default = [
     "openai-compatible",
     "sentry",
     "slack",
-    "telegram",
 ]
 bedrock = ["dep:tanuki-bedrock"]
 claude-code = ["dep:tanuki-claude-code"]
@@ -41,7 +40,6 @@ google-drive = ["dep:tanuki-google-drive"]
 openai-compatible = ["dep:tanuki-openai-compatible"]
 sentry = ["dep:tanuki-sentry"]
 slack = ["dep:tanuki-slack"]
-telegram = ["dep:tanuki-telegram"]
 
 [dependencies]
 clap.workspace = true
@@ -68,7 +66,6 @@ tanuki-schedules.workspace = true
 tanuki-sentry = { workspace = true, optional = true }
 tanuki-skill-packages.workspace = true
 tanuki-slack = { workspace = true, optional = true }
-tanuki-telegram = { workspace = true, optional = true }
 tanuki-workflows.workspace = true
 tanuki-worker.workspace = true
 tanuki.workspace = true

@@ -11,22 +11,22 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-axum.workspace = true
 base64.workspace = true
 chrono.workspace = true
 garde.workspace = true
 hex.workspace = true
-include_dir.workspace = true
 rand.workspace = true
 regex.workspace = true
 reqwest.workspace = true
-schemars.workspace = true
 secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
 subtle.workspace = true
-tanuki.workspace = true
+tanuki-plugin = { workspace = true, features = ["database"] }
 thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
 url.workspace = true
+uuid.workspace = true
