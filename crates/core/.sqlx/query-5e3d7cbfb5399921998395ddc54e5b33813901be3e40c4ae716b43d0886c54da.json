@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT plugin, CASE WHEN held_until > now() THEN connected_at END AS connected_at,\n            last_error, last_error_at\n        FROM plugin_listeners WHERE plugin = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "plugin",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "plugin_listeners",
+            "name": "plugin"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "connected_at",
+        "type_info": "Timestamptz",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "last_error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "plugin_listeners",
+            "name": "last_error"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "last_error_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "plugin_listeners",
+            "name": "last_error_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      true,
+      true
+    ]
+  },
+  "hash": "5e3d7cbfb5399921998395ddc54e5b33813901be3e40c4ae716b43d0886c54da"
+}

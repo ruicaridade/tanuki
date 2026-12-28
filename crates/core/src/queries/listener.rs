@@ -22,6 +22,17 @@ pub async fn list_listeners(db: &Db) -> Result<Vec<PluginListener>> {
     Ok(query.fetch_all(db).await?)
 }
 
+pub async fn find_listener(db: &Db, plugin: &str) -> Result<Option<PluginListener>> {
+    let query = query_as!(
+        PluginListener,
+        "SELECT plugin, CASE WHEN held_until > now() THEN connected_at END AS connected_at,
+            last_error, last_error_at
+        FROM plugin_listeners WHERE plugin = $1",
+        plugin
+    );
+    Ok(query.fetch_optional(db).await?)
+}
+
 pub async fn create_listener(db: &Db, plugin: &str, listener_id: Uuid, seconds: f64) -> Result<bool> {
     let query = query!(
         "INSERT INTO plugin_listeners (plugin, listener_id, held_until)
