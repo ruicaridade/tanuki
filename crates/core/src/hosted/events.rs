@@ -104,7 +104,7 @@ pub fn declare(plugin: &str, event: &EventManifest, receipt: bool) -> Result<Hos
         counts_as_hop: true,
         starts_workflows: event.starts_workflows,
         upgrade: None,
-        parse: read,
+        parse: &read,
         dump: |body| Ok(Value::Object(hosted(body.clone()).fields.clone())),
         schema: EventSchema::Given(event.schema.clone()),
         facets: Vec::leak(facets),

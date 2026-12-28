@@ -347,7 +347,7 @@ async fn a_turn_reads_and_writes_files_on_a_computer_that_sleeps() {
     assert!(matches!(error.find(), Some(WorkspaceError::Asleep)));
 
     let files = TurnWorkspace::default();
-    files.open(computer);
+    files.open(computer, turn);
     files.write("reports/summary.txt", Bytes::from_static(b"done")).await.unwrap();
     assert_eq!(files.read("reports/summary.txt", 100).await.unwrap(), "done");
     assert!(files.read("reports/summary.txt", 2).await.is_err());
@@ -410,7 +410,9 @@ impl Computer for Deaf {
 async fn a_computer_that_is_up_but_never_answers_is_given_up() {
     let computer = Arc::new(Deaf::default());
     let files = TurnWorkspace::default();
-    files.open(computer.clone());
+    let wanted =
+        ComputerUse { bot_id: Uuid::now_v7(), turn_id: Uuid::now_v7(), policy: IsolationPolicy::default() };
+    files.open(computer.clone(), wanted);
 
     let error = timeout(Duration::from_secs(120), files.read("note", 10)).await.unwrap().unwrap_err();
     assert!(error.to_string().contains("doesn't answer"), "{error}");

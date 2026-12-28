@@ -189,7 +189,7 @@ pub fn expand(arguments: Arguments, mut item: ItemImpl) -> syn::Result<TokenStre
                 opt_in: #opt_in,
                 requires_workspace: #requires_workspace,
                 input_schema: ::tanuki::schema::json_schema::<#offered>(),
-                output_schema: <#output as ::tanuki::tool::IntoOutput>::schema,
+                output_schema: <#output as ::tanuki::tool::IntoOutput>::schema(),
             }
         });
 

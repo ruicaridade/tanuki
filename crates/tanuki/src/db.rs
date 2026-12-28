@@ -1,12 +1,13 @@
 use std::borrow::Cow;
 use std::fmt;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use futures::future::BoxFuture;
 use futures::stream::{BoxStream, StreamExt, TryStreamExt};
 use serde_json::Value;
 use sqlx::postgres::{PgPool, PgQueryResult, PgRow, PgStatement, PgTypeInfo};
-use sqlx::{Describe, Either, Execute, Executor, PgConnection, Postgres, SqlStr, Transaction};
+use sqlx::{Describe, Either, Execute, Executor, PgConnection, Postgres, SqlStr, Transaction, query_scalar};
 use tokio::sync::{MappedMutexGuard, Mutex, MutexGuard};
 
 use crate::error::Result;
@@ -35,11 +36,12 @@ type Step = Either<PgQueryResult, PgRow>;
 pub struct Db {
     pool: PgPool,
     transaction: Arc<Mutex<Option<Transaction<'static, Postgres>>>>,
+    savepoints: Arc<AtomicUsize>,
 }
 
 impl Db {
     pub fn new(pool: PgPool) -> Self {
-        Self { pool, transaction: Arc::default() }
+        Self { pool, transaction: Arc::default(), savepoints: Arc::default() }
     }
 
     pub fn separate(&self) -> Self {
@@ -62,6 +64,26 @@ impl Db {
         Ok(())
     }
 
+    pub async fn release(&self) -> Result {
+        let mut open = self.transaction.lock().await;
+        let Some(transaction) = open.as_mut().filter(|_| self.savepoints.load(Ordering::Acquire) == 0) else {
+            return Ok(());
+        };
+        let unused = query_scalar!(
+            r#"SELECT pg_current_xact_id_if_assigned() IS NULL AND NOT EXISTS (
+                SELECT 1 FROM pg_locks WHERE pid = pg_backend_pid() AND locktype = 'advisory'
+            ) AS "unused!""#
+        );
+
+        if unused.fetch_one(&mut **transaction).await?
+            && let Some(transaction) = open.take()
+        {
+            transaction.commit().await?;
+        }
+
+        Ok(())
+    }
+
     pub async fn nested<T>(&self, work: impl Future<Output = Result<T>>) -> Result<T> {
         if self.transaction.lock().await.is_none() {
             let outcome = work.await;
@@ -74,7 +96,9 @@ impl Db {
         }
 
         self.execute("SAVEPOINT nested").await?;
+        self.savepoints.fetch_add(1, Ordering::AcqRel);
         let outcome = work.await;
+        self.savepoints.fetch_sub(1, Ordering::AcqRel);
 
         if outcome.is_err() {
             self.execute("ROLLBACK TO SAVEPOINT nested").await?;

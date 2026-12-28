@@ -133,7 +133,7 @@ fn describe(declared: &'static ToolPermission, described: &str, input_schema: Va
         opt_in: false,
         requires_workspace: false,
         input_schema,
-        output_schema: || Value::Bool(true),
+        output_schema: Value::Bool(true),
     }
 }
 

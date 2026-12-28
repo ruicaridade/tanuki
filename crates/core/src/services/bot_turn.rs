@@ -142,6 +142,8 @@ impl BotTurnService {
         let session = self.open_session(context, &model).await?;
         let connected = self.connections.unsealed(&context.bot).await?;
         let library = self.skills.library(&context.bot).await?;
+        let computer = self.open_computer(&request, &model)?;
+        self.db.commit().await?;
         let (toolbox, mut opened) =
             self.tools.open(context.clone(), connected, request.limit.clone()).await?;
 
@@ -156,7 +158,6 @@ impl BotTurnService {
                 opened.instructions.extend(self.tasks.introduce_teammates(context).await?);
             }
 
-            let computer = self.open_computer(&request, &model)?;
             let turn = HarnessTurn {
                 computer,
                 instructions: self.instruct(&request, &opened.instructions, sends_messages)?,
@@ -311,7 +312,7 @@ impl BotTurnService {
         let computer = computers.map(|computers| computers.open(&shared, wanted));
         let computer = computer.ok_or_else(|| ControlStopped::new(NO_COMPUTERS))?;
 
-        workspace.open(computer.clone());
+        workspace.open(computer.clone(), wanted);
         Ok(Some(computer))
     }
 

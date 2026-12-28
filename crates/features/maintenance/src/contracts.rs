@@ -24,7 +24,7 @@ pub fn catalogue(registry: &PluginRegistry, options: &WorkflowAuthoringDetail, i
 
     let mentioned = list_mentioned(registry, options, intent);
     lines.extend(mentioned.iter().map(|tool| {
-        let contract = json!({ "input": tool.input_schema, "result": (tool.output_schema)() });
+        let contract = json!({ "input": tool.input_schema, "result": tool.output_schema });
         format!("Tool {} {contract}", tool.name)
     }));
 
@@ -167,7 +167,7 @@ fn check_observation(
     }
 
     let tool = registry.plugins().iter().flat_map(simulated).find(|tool| tool.name == name);
-    let contract = tool.and_then(|tool| jsonschema::validator_for(&(tool.output_schema)()).ok());
+    let contract = tool.and_then(|tool| jsonschema::validator_for(&tool.output_schema).ok());
     let contract = contract.ok_or_else(|| AnswerError::because("Tool contract unavailable."))?;
     let observation: Value = serde_json::from_str(observation).map_err(|_| AnswerError::Unreadable)?;
 
