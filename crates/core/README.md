@@ -226,7 +226,7 @@ A bot writes one line about its work with `set_status`, and people see the lates
 
 ### System status
 
-Admins see each part of Tanuki on the dashboard's **System** page: the database, the plugin host, every plugin, the workers, the computers and the sign-in. Each is working, not working or not set up, with the next step. `GET /system` returns the same list. Core checks the parts when someone asks, all at once, gives each 3 seconds and keeps the answer for 10. A stopped plugin stays stopped. While the database is down nobody can sign in, so use the health probes then.
+Admins see each part of Tanuki on the dashboard's **System** page: the database, the plugin host, every plugin, the workers, the computers and the sign-in. Each is working, not working or not set up, with the next step. `GET /system` returns the same list. Core checks the parts when someone asks, all at once, gives each 3 seconds and keeps the answer for 10. A stopped plugin stays stopped. Running MCP servers aren't checked, so one is listed only when Tanuki started without it. While the database is down nobody can sign in, so use the health probes then.
 
 ### Retention
 
