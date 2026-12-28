@@ -234,11 +234,11 @@ Text declared with `text!` refuses control characters other than tabs and line b
 
 Write numbered SQL files in `migrations/` and return `sqlx::migrate!()` from `migrations`. Table names start with the plugin's name. Each plugin keeps its own history in `tanuki_migrations_<plugin>`. A crate that registers several plugins returns one `schema_name` from all of them, so they share tables and a history. `tanuki migrate` applies Core's and then every enabled plugin's, and the startup probe fails while one is missing. Cargo doesn't notice a file added to an embedded folder, so name each of `migrations`, `prompts` and `skills` that the plugin has in a `build.rs`, as in `println!("cargo::rerun-if-changed=migrations");`.
 
-`query!` and `query_as!` check each statement against the database in `DATABASE_URL` when the crate compiles, or against the saved results in `.sqlx`. Run `make database` once, and `make prepare` after changing a query.
+`query!` and `query_as!` check each statement against the database in `DATABASE_URL` when the crate compiles, or against the saved results in the `.sqlx` folder of the crate. Run `cargo xtask database` once, and `cargo xtask prepare` after changing a query.
 
 ## Adding dashboard pages
 
-Export the pages of a bundled plugin from `dashboard/index.tsx`. A plugin that lets people talk to bots somewhere else exports a `channel` instead of a page, and its component becomes a section of the shared **Channels** page. `make dashboard` compiles them into the dashboard, which shows them while the plugin is enabled. The [dashboard's README](interfaces/dashboard/README.md#extend-the-dashboard) has an example.
+Export the pages of a bundled plugin from `dashboard/index.tsx`. A plugin that lets people talk to bots somewhere else exports a `channel` instead of a page, and its component becomes a section of the shared **Channels** page. `cargo xtask dashboard` compiles them into the dashboard, which shows them while the plugin is enabled. The [dashboard's README](interfaces/dashboard/README.md#extend-the-dashboard) has an example.
 
 A plugin that lives elsewhere builds its pages with the [dashboard SDK](interfaces/dashboard/web/sdk/README.md), takes the role `DashboardFrontend` and returns the built files, as [Memory](capabilities/memory) does:
 

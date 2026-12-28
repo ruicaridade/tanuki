@@ -35,4 +35,4 @@ The program says which reasoning levels each model has, and those are its thinki
 
 ## Changing the program's version
 
-The logins of all bots are on the worker's disk, so a message must never make the program read a file. `make test-programs` checks this with the `codex` program on your `PATH`, a fake API and no login. CI runs it with the version that [`images/Dockerfile`](../../../deploy/docker/Dockerfile) pins. Run it yourself when you use another version.
+The logins of all bots are on the worker's disk, so a message must never make the program read a file. `cargo xtask test --programs` checks this with the `codex` program on your `PATH`, a fake API and no login. CI runs it with the version that [`deploy/docker/Dockerfile`](../../../deploy/docker/Dockerfile) pins. Run it yourself when you use another version.

@@ -25,7 +25,6 @@ RUN apt-get update \
   && rm --recursive /var/lib/apt/lists/*
 WORKDIR /source
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
-COPY .sqlx .sqlx
 COPY crates crates
 COPY examples examples
 COPY deploy/docker/distrust-cache /usr/local/bin/

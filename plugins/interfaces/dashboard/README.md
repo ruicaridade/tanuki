@@ -31,7 +31,7 @@ A plugin that connects bots to a chat service exports a `channel` with a title, 
 
 See [DashboardExtension](web/src/extensions/types.ts) for bot tabs, actions, header controls, commands and connection forms. [Workflows](../../automation/workflows/dashboard/extensions.ts) demonstrates how a feature can define its own extension points. [Google Drive](../../integrations/google_drive/dashboard/index.tsx) contributes a trigger editor and connection controls.
 
-Run `make dashboard` after adding frontend code, or `make build` for a release binary with the compiled UI inside. A plugin maintained separately builds its pages with [the SDK](web/sdk/README.md) and embeds them in its own crate. Only bundle trusted code. The shell filters contributions using the registered plugins and current user. Enforce permissions on every API route.
+Run `cargo xtask dashboard` after adding frontend code, or `cargo xtask build` for a release binary with the compiled UI inside. A plugin maintained separately builds its pages with [the SDK](web/sdk/README.md) and embeds them in its own crate. Only bundle trusted code. The shell filters contributions using the registered plugins and current user. Enforce permissions on every API route.
 
 The interface uses Inter in weights 400 to 700. `web/src/fonts` holds the Latin subset from `@fontsource-variable/inter`, cut to those weights with `fonttools varLib.instancer inter-latin-wght-normal.woff2 wght=400:700`.
 
@@ -103,7 +103,7 @@ Press `Ctrl+K` or `⌘K` to search bots, pages and commands. Press `G` and then 
 
 ## Development
 
-The server compiles without the dashboard and answers `/plugins/dashboard/` with a 503 until it is built. Run `make setup` once and `make dashboard` before starting the server. A debug build reads the built files from disk, and a release build embeds them. For hot reload, run `npm run --prefix plugins/interfaces/dashboard/web dev` alongside the API. Register the development server’s callback URL too if using single sign-on.
+The server compiles without the dashboard and answers `/plugins/dashboard/` with a 503 until it is built. Run `cargo xtask setup` once and `cargo xtask dashboard` before starting the server. A debug build reads the built files from disk, and a release build embeds them. For hot reload, run `npm run --prefix plugins/interfaces/dashboard/web dev` alongside the API. Register the development server’s callback URL too if using single sign-on.
 
 The UI uses React, TypeScript, Tailwind, shadcn/ui and React Flow. Open **Appearance** to switch palettes and choose light, dark or system mode. Preferences stay in this browser. To experiment with a theme, edit the shadcn variables in [theme.css](web/src/theme.css). Use [shared components](web/src/components/ui) and semantic Tailwind utilities such as `bg-card` and `text-foreground` so pages and plugins follow the active palette.
 
