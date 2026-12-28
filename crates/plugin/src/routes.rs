@@ -189,11 +189,12 @@ impl<P: Plugin> ServerHandler for Tools<P> {
 
         let result = match self.0.call(call).await {
             Ok(answered) => {
-                let text = match answered.result {
-                    Value::String(text) => text,
-                    result => result.to_string(),
+                let content = match (answered.image, answered.result) {
+                    (Some(image), _) => ContentBlock::image(image.data_base64, image.media_type),
+                    (None, Value::String(text)) => ContentBlock::text(text),
+                    (None, result) => ContentBlock::text(result.to_string()),
                 };
-                let mut result = CallToolResult::success(vec![ContentBlock::text(text)]);
+                let mut result = CallToolResult::success(vec![content]);
                 result.meta = Some(about(EVENTS_META, json!(answered.events)));
                 result
             }

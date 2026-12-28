@@ -8,7 +8,7 @@ use reqwest::redirect::Policy;
 use reqwest::{Client, RequestBuilder, StatusCode};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use tanuki_protocol::{
     ConnectionAssignment, CoreAccess, PluginBot, PluginConnection, PluginContext, PluginEvent, PluginFailure,
     PluginOccurrence, PluginPermission, PluginUser, ToolDecision,
@@ -30,6 +30,16 @@ pub struct BotProfile {
     pub bot: PluginBot,
     pub description: String,
     pub avatar: Value,
+}
+
+#[derive(Clone, Serialize)]
+pub struct NewConnection {
+    pub name: String,
+    pub credential: Map<String, Value>,
+    pub settings: Map<String, Value>,
+    pub bot_id: Uuid,
+    pub bot_settings: Map<String, Value>,
+    pub user_id: Uuid,
 }
 
 #[derive(Clone)]
@@ -121,6 +131,10 @@ impl Core {
         }
 
         Ok(decisions)
+    }
+
+    pub async fn create_connection(&self, connection: &NewConnection) -> Result<Option<Uuid>> {
+        self.ask("connections/create", connection).await
     }
 
     pub async fn get_event(&self, event_id: Uuid) -> Result<Option<PluginOccurrence>> {

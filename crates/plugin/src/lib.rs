@@ -10,8 +10,8 @@ mod server;
 
 pub use async_trait::async_trait;
 pub use axum::Router;
-pub use call::{ToolAnswer, ToolCall, parse, tool};
-pub use core::{BotProfile, Core};
+pub use call::{ToolAnswer, ToolCall, ToolImage, parse, tool};
+pub use core::{BotProfile, Core, NewConnection};
 #[cfg(feature = "database")]
 pub use database::database;
 pub use outcome::WriteOutcome;
