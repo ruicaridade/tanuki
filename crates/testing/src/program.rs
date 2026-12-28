@@ -5,13 +5,13 @@ use axum::body::Bytes;
 use axum::http::{StatusCode, Uri};
 use axum::{Json, Router, serve};
 use chrono::Utc;
-use reqwest::Client;
+use reqwest::{Client, Response};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tanuki_plugin::protocol::{
-    CoreAccess, HookAnswer, HookCall, PluginBot, PluginEvent, PluginFailure, PluginOccurrence, PluginUser,
-    WebAnswer, WebRequest,
+    BatchConfirmation, CoreAccess, HookAnswer, HookCall, ListenRequest, ListenerMessage, PluginBot,
+    PluginEvent, PluginFailure, PluginOccurrence, PluginUser, WebAnswer, WebRequest,
 };
 use tanuki_plugin::{Plugin, router};
 use tokio::net::TcpListener;
@@ -166,9 +166,61 @@ impl Program {
         }
     }
 
+    pub async fn listen(&self) -> OpenListener<'_> {
+        let listener_id = Uuid::now_v7();
+        let request = ListenRequest { listener_id, core: self.access() };
+        let sent = self.client.post(format!("{}/listen", self.address)).json(&request).send().await;
+        OpenListener { program: self, listener_id, response: sent.unwrap(), received: Vec::new() }
+    }
+
     pub fn emitted(&self) -> Vec<PluginEvent> {
         let requests = self.core.requests("plugin-api/events/emit").into_iter();
         requests.flat_map(|asked| serde_json::from_value::<HookAnswer>(asked).unwrap().events).collect()
+    }
+}
+
+pub struct OpenListener<'a> {
+    program: &'a Program,
+    listener_id: Uuid,
+    response: Response,
+    received: Vec<u8>,
+}
+
+impl OpenListener<'_> {
+    pub async fn batch(&mut self) -> (u64, Vec<PluginEvent>) {
+        loop {
+            match self.message().await {
+                ListenerMessage::Alive => {}
+                ListenerMessage::Batch { id, events } => return (id, events),
+                ListenerMessage::Failed { failure } => panic!("the plugin can't listen: {}", failure.message),
+            }
+        }
+    }
+
+    pub async fn confirm(&self, batch_id: u64) {
+        self.answer(batch_id, None).await;
+    }
+
+    pub async fn refuse(&self, batch_id: u64) {
+        let failure = PluginFailure { permanent: true, unwritten: true, message: "refused".to_owned() };
+        self.answer(batch_id, Some(failure)).await;
+    }
+
+    async fn answer(&self, batch_id: u64, refused: Option<PluginFailure>) {
+        let confirmation = BatchConfirmation { listener_id: self.listener_id, batch_id, refused };
+        self.program.ask::<Value>("listen/confirm", &confirmation).await.unwrap();
+    }
+
+    async fn message(&mut self) -> ListenerMessage {
+        loop {
+            if let Some(end) = self.received.iter().position(|byte| *byte == b'\n') {
+                let line: Vec<u8> = self.received.drain(..=end).collect();
+                return serde_json::from_slice(&line).unwrap();
+            }
+
+            let part = self.response.chunk().await.unwrap().expect("the plugin stopped listening");
+            self.received.extend_from_slice(&part);
+        }
     }
 }
 

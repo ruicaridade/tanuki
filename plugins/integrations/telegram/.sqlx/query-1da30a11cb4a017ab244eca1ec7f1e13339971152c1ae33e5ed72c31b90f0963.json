@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM telegram_bots WHERE bot_id = $1 AND updated_at < $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1da30a11cb4a017ab244eca1ec7f1e13339971152c1ae33e5ed72c31b90f0963"
+}

@@ -4,8 +4,6 @@ use garde::Validate;
 use regex::Regex;
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
-use subtle::ConstantTimeEq;
 
 static TOKEN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^[0-9]{5,20}:[A-Za-z0-9_-]{30,64}$").expect("a valid pattern"));
@@ -17,14 +15,6 @@ pub struct BotToken(SecretString);
 impl BotToken {
     pub fn expose(&self) -> &str {
         self.0.expose_secret()
-    }
-
-    pub fn webhook_secret(&self) -> String {
-        hex::encode(Sha256::digest(format!("tanuki telegram webhook\n{}", self.expose())))
-    }
-
-    pub fn signed(&self, secret: &[u8]) -> bool {
-        self.webhook_secret().as_bytes().ct_eq(secret).into()
     }
 }
 

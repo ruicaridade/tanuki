@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT bot_id, connection_id, telegram_id, username, problem FROM telegram_bots WHERE bot_id = $1",
+  "query": "SELECT bot_id, connection_id, telegram_id, username, problem, updated_at\n        FROM telegram_bots WHERE bot_id = $1",
   "describe": {
     "columns": [
       {
@@ -57,6 +57,17 @@
             "name": "problem"
           }
         }
+      },
+      {
+        "ordinal": 5,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "telegram_bots",
+            "name": "updated_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -69,8 +80,9 @@
       false,
       true,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "3fa1b5a9fc9537134a38434645b0dc559651091a6eeefb14e8192bc532cac160"
+  "hash": "77e88e95ccb5c962e9530194f1de6775f6d552495d7f32209fa1e0abb6ec861a"
 }

@@ -442,8 +442,7 @@
     },
     {
       "name": "connect_webhook",
-      "event": "telegram.webhook.requested",
-      "partition": "telegram:webhooks"
+      "event": "telegram.webhook.requested"
     },
     {
       "name": "link_account",
@@ -475,7 +474,7 @@
       "silent_failure": true
     }
   ],
-  "webhook": true,
+  "listens": true,
   "routes": [
     {
       "method": "GET",

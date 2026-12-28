@@ -9,7 +9,7 @@ export default {
     'telegram.bot.refused': {
       label: 'Telegram bot not connected',
       trigger: 'Telegram bot not connected',
-      hint: 'When Telegram refuses a bot’s token or address',
+      hint: 'When a bot can’t receive Telegram messages',
     },
   },
   title: 'Telegram',

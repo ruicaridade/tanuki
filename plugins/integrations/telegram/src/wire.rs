@@ -1,5 +1,8 @@
+use std::time::Duration;
+
 use serde::Deserialize;
 use serde::de::IgnoredAny;
+use serde_json::Value;
 
 #[derive(Deserialize)]
 pub struct Answer<T> {
@@ -7,6 +10,22 @@ pub struct Answer<T> {
 }
 
 #[derive(Deserialize)]
+pub struct Refused {
+    parameters: Parameters,
+}
+
+#[derive(Deserialize)]
+struct Parameters {
+    retry_after: u64,
+}
+
+impl Refused {
+    pub fn retry_after(self) -> Option<Duration> {
+        Some(self.parameters.retry_after).filter(|seconds| *seconds > 0).map(Duration::from_secs)
+    }
+}
+
+#[derive(Clone, Deserialize)]
 pub struct Me {
     pub id: i64,
     pub username: String,
@@ -19,7 +38,8 @@ pub struct Sent {
 
 #[derive(Deserialize)]
 pub struct Update {
-    pub message: Option<Message>,
+    pub update_id: i64,
+    pub message: Option<Value>,
 }
 
 #[derive(Deserialize)]
