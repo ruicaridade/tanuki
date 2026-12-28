@@ -6,8 +6,6 @@ use tanuki_agent_access as _;
 use tanuki_archive as _;
 use tanuki_auth as _;
 use tanuki_chat as _;
-#[cfg(feature = "composio")]
-use tanuki_composio as _;
 use tanuki_computers as _;
 use tanuki_dashboard as _;
 #[cfg(feature = "github")]

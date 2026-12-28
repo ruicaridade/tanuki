@@ -6712,18 +6712,20 @@ dependencies = [
 name = "tanuki-composio"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "futures",
  "garde",
- "include_dir",
  "regex",
  "reqwest",
  "schemars 1.2.3",
  "secrecy",
  "serde",
  "serde_json",
- "tanuki",
+ "tanuki-plugin",
  "thiserror",
+ "tokio",
  "url",
+ "uuid",
 ]
 
 [[package]]
@@ -7258,7 +7260,6 @@ dependencies = [
  "tanuki-chat",
  "tanuki-claude-code",
  "tanuki-codex",
- "tanuki-composio",
  "tanuki-computers",
  "tanuki-core",
  "tanuki-dashboard",

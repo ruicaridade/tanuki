@@ -4,107 +4,78 @@ mod catalog;
 mod client;
 mod connection;
 mod errors;
-mod events;
 mod routes;
 mod rules;
 mod schema;
+mod text;
 mod tools;
 
-use std::sync::LazyLock;
-use std::time::Duration;
-
-use include_dir::{Dir, include_dir};
-use reqwest::redirect::Policy;
-use reqwest::{Client, ClientBuilder};
-use serde_json::json;
-use tanuki::http::Router;
-use tanuki::prelude::*;
-use tanuki::prompts::Prompts;
-use tanuki::tool::ToolSpec;
+use serde_json::{Value, json};
+use tanuki_plugin::protocol::{
+    ConnectionCheck, PluginContext, ResolvedTool, TurnOffer, WebAnswer, WebRequest,
+};
+use tanuki_plugin::{Plugin, Refusal, Result, Tool, ToolAnswer, ToolCall, async_trait, parse, render};
 use url::Url;
 
 use crate::client::ComposioServer;
 use crate::connection::ComposioCredential;
 use crate::rules::Rules;
-use crate::tools::ComposioTool;
+use crate::tools::ComposioTools;
 
 const NAME: &str = "composio";
 const ENDPOINT: &str = "https://connect.composio.dev/mcp";
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const INSTRUCTIONS: &str = include_str!("../prompts/composio.md.j2");
 
-static TEMPLATES: Dir = include_dir!("$CARGO_MANIFEST_DIR/prompts");
-static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATES));
-
-#[plugin("composio", roles(Integration))]
 pub struct Composio {
-    server: Arc<ComposioServer>,
+    server: ComposioServer,
 }
 
 impl Composio {
-    pub fn at(http: ClientBuilder, endpoint: Url) -> Result<Self> {
-        let http = http.redirect(Policy::none()).build()?;
-        Ok(Self { server: Arc::new(ComposioServer::new(http, endpoint)?) })
+    pub fn at(endpoint: Url) -> Result<Self> {
+        Ok(Self { server: ComposioServer::new(endpoint)? })
+    }
+
+    fn tools_of(&self, context: &PluginContext) -> Result<ComposioTools> {
+        let held = context.connection.as_ref();
+        let held = held.ok_or_else(|| Refusal::refused("this bot has no Composio connection"))?;
+        let api = self.server.open(ComposioCredential::read(held)?);
+        Ok(ComposioTools::new(api, Rules::of(context)?))
     }
 }
 
-impl Load for Composio {
-    fn load() -> Result<Self> {
+impl Default for Composio {
+    fn default() -> Self {
         let endpoint = Url::parse(ENDPOINT).expect("a valid address");
-        Self::at(Client::builder().connect_timeout(CONNECT_TIMEOUT), endpoint)
+        Self::at(endpoint).expect("an address that uses HTTPS")
     }
 }
 
 #[async_trait]
 impl Plugin for Composio {
-    fn permissions(&self) -> Vec<ToolPermission> {
-        ComposioTool::permissions()
+    fn tools(&self) -> Vec<Tool> {
+        tools::list()
     }
 
-    fn open_permission(&self, name: &str) -> Option<ToolPermission> {
-        catalog::permission(name)
+    async fn turn(&self, context: PluginContext) -> Result<TurnOffer> {
+        let apps = Rules::of(&context)?.usable_apps().await?;
+        let instructions = render(INSTRUCTIONS, json!({ "apps": apps }))?;
+        Ok(TurnOffer { instructions: Some(instructions), ..TurnOffer::default() })
     }
 
-    fn simulation_tools(&self) -> Vec<&'static [ToolSpec]> {
-        vec![ComposioTool::declared()]
+    async fn call(&self, call: ToolCall) -> Result<ToolAnswer> {
+        self.tools_of(&call.context)?.call(&call).await
     }
 
-    fn routes(&self) -> Router {
-        routes::router()
+    async fn resolve(&self, call: ToolCall) -> Result<Option<ResolvedTool>> {
+        self.tools_of(&call.context)?.resolve(&call).await
     }
 
-    async fn start(&self, starting: &mut Starting) -> Result {
-        starting.supply(self.server.clone());
-        Ok(())
-    }
-}
-
-#[async_trait]
-impl Integration for Composio {
-    type Credential = ComposioCredential;
-    type Settings = NoSettings;
-    type BotSettings = NoSettings;
-
-    const CHECKABLE: bool = true;
-
-    fn description(&self) -> String {
-        "The apps a person connected in Composio, such as Gmail or Notion, each under its own rules"
-            .to_owned()
+    async fn check(&self, connection: ConnectionCheck) -> Result {
+        let credential: ComposioCredential = parse(Value::Object(connection.credential))?;
+        Ok(self.server.open(credential).check().await?)
     }
 
-    async fn check_connection(&self, credential: ComposioCredential, _settings: NoSettings) -> Result {
-        self.server.open(credential).check().await
-    }
-
-    async fn integrate(
-        &self,
-        scope: &Scope,
-        context: &ToolContext,
-        connection: ActiveConnection<Self>,
-    ) -> Result<PluginTurn> {
-        let apps = Rules::read(scope.db(), context.bot.id).await?.usable_apps();
-        let instructions = PROMPTS.render("composio.md.j2", json!({ "apps": apps }))?;
-        let api = self.server.open(connection.credential);
-
-        Ok(PluginTurn::default().tool(Arc::new(ComposioTool::new(api))).instructions(instructions))
+    async fn request(&self, request: WebRequest) -> Result<WebAnswer> {
+        routes::answer(&self.server, request).await
     }
 }

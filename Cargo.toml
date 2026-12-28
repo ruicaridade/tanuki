@@ -48,7 +48,6 @@ tanuki-chat = { path = "crates/features/chat" }
 tanuki-claude-code = { path = "plugins/models/claude_code" }
 tanuki-codex = { path = "plugins/models/codex" }
 tanuki-computer = { path = "crates/computer" }
-tanuki-composio = { path = "plugins/integrations/composio" }
 tanuki-computers = { path = "crates/features/computers" }
 tanuki-core = { path = "crates/core" }
 tanuki-dashboard = { path = "crates/features/dashboard" }

@@ -1,8 +1,7 @@
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
-use serde_json::Value;
-use tanuki::schema::JsonObject;
+use serde_json::{Map, Value};
 
 use crate::catalog::{AppSlug, CatalogTool, ToolKind, ToolSlug};
 
@@ -85,11 +84,11 @@ pub struct ToolSchema {
     #[serde(default)]
     pub description: String,
     #[serde(default)]
-    pub input_schema: JsonObject,
+    pub input_schema: Map<String, Value>,
     #[serde(default)]
     tags: Vec<String>,
     #[serde(default)]
-    annotations: JsonObject,
+    annotations: Map<String, Value>,
 }
 
 impl ToolSchema {

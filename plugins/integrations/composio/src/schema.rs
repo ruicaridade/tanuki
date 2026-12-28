@@ -1,35 +1,33 @@
 use std::collections::BTreeMap;
 
-use serde_json::Value;
-use tanuki::prelude::*;
-use tanuki::schema::JsonObject;
-use tanuki::schema::permission::Decision;
-use tanuki::schema::text::text;
+use garde::Validate;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use tanuki_plugin::protocol::ToolDecision;
 
 use crate::answers::Account;
 use crate::catalog::{AppSlug, ToolKind, ToolSlug};
+use crate::text::text;
 
-text!(pub UseCase(1..=1000));
-text!(pub AccountName(1..=255));
+text!(UseCase(1..=1000));
+text!(AccountName(1..=255));
 
-#[schema]
+#[derive(Serialize)]
 pub struct AppRules {
     pub app: AppSlug,
-    #[schemars(description = "What happens when the bot runs a tool that Composio marks as only reading")]
-    pub reads: Decision,
-    #[schemars(description = "What happens when the bot runs any other tool of the app")]
-    pub writes: Decision,
-    #[schemars(description = "Tools with a rule of their own")]
-    pub tools: BTreeMap<ToolSlug, Decision>,
+    pub reads: ToolDecision,
+    pub writes: ToolDecision,
+    pub tools: BTreeMap<ToolSlug, ToolDecision>,
 }
 
 impl AppRules {
     pub fn is_usable(&self) -> bool {
-        [self.reads, self.writes].iter().chain(self.tools.values()).any(|rule| *rule != Decision::Deny)
+        [self.reads, self.writes].iter().chain(self.tools.values()).any(|rule| *rule != ToolDecision::Deny)
     }
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct AccountListItem {
     pub id: String,
     pub name: Option<String>,
@@ -41,21 +39,25 @@ impl From<Account> for AccountListItem {
     }
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct AppListItem {
     pub rules: AppRules,
-    #[schemars(description = "Accounts that are signed in")]
     pub accounts: Vec<AccountListItem>,
-    #[schemars(description = "Why the accounts couldn't be read")]
     pub problem: Option<String>,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+pub struct NoInput {}
+
+#[derive(Serialize)]
 pub struct AppList {
     pub apps: Vec<AppListItem>,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct ToolSearch {
     #[schemars(
         description = "What the tool should do, in English, such as 'search emails by sender'. Leave out \
@@ -66,40 +68,41 @@ pub struct ToolSearch {
     pub app: Option<AppSlug>,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct ToolListItem {
     pub tool: ToolSlug,
     pub app: AppSlug,
     pub description: String,
     pub kind: ToolKind,
-    #[schemars(description = "Whether you may run it, need an owner's approval each time, or can't")]
-    pub rule: Decision,
+    pub rule: ToolDecision,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct ToolMatches {
     pub tools: Vec<ToolListItem>,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct ToolRead {
     #[schemars(description = "Name from composio_search_tools, such as 'GMAIL_FETCH_EMAILS'")]
     pub tool: ToolSlug,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct ToolDetail {
     pub tool: ToolSlug,
     pub app: AppSlug,
     pub description: String,
     pub kind: ToolKind,
-    #[schemars(description = "Whether you may run it, need an owner's approval each time, or can't")]
-    pub rule: Decision,
-    #[schemars(description = "JSON schema of the arguments that composio_run_tool takes for it")]
-    pub input_schema: JsonObject,
+    pub rule: ToolDecision,
+    pub input_schema: Map<String, Value>,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct ToolRun {
     #[schemars(description = "Name from composio_search_tools, such as 'GMAIL_FETCH_EMAILS'")]
     pub tool: ToolSlug,
@@ -107,39 +110,37 @@ pub struct ToolRun {
     pub account: Option<AccountName>,
     #[serde(default)]
     #[schemars(description = "Arguments that match the input_schema from composio_read_tool")]
-    pub arguments: JsonObject,
+    pub arguments: Map<String, Value>,
 }
 
-#[schema]
+#[derive(Deserialize, Serialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct ResolvedRun {
     pub app: AppSlug,
     pub tool: ToolSlug,
     pub account: String,
     pub account_name: Option<String>,
-    pub arguments: JsonObject,
+    pub arguments: Map<String, Value>,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct ToolRunDetail {
     pub tool: ToolSlug,
     pub account: String,
-    #[schemars(description = "What the app answered, or the start of it as text when truncated")]
     pub result: Value,
     pub truncated: bool,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct BotAppsDetail {
     pub apps: Vec<AppListItem>,
-    #[schemars(description = "Apps that Composio says are connected and that have no rules yet")]
     pub suggested: Vec<AppSlug>,
-    #[schemars(description = "Why Composio couldn't be reached")]
     pub problem: Option<String>,
-    #[schemars(description = "Whether the caller can connect another account")]
     pub may_connect: bool,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct SignInLink {
     pub url: String,
 }
