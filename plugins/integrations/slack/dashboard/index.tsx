@@ -3,13 +3,23 @@ import { request } from '@/api'
 import type { DashboardExtension } from '@/extensions/types'
 import { slackTeams, type SlackTeam } from './api'
 const SlackPanel = lazy(() => import('./Slack').then((m) => ({ default: m.SlackPanel })))
+const subtitle = ({ removing, unreachable_apps: unreachable }: SlackTeam) => {
+  if (removing) {
+    return 'Slack workspace · Being removed'
+  }
+  if (unreachable) {
+    return `Slack workspace · ${unreachable} ${unreachable === 1 ? 'bot' : 'bots'} not connected`
+  }
+  return 'Slack workspace'
+}
+
 export default {
   connection: {
     description: 'Create a Slack app for each bot and install it in your workspace.',
     list: async () =>
       (await request<SlackTeam[]>(slackTeams)).map((team) => ({
         name: team.team_id,
-        subtitle: team.removing ? 'Slack workspace · Being removed' : 'Slack workspace',
+        subtitle: subtitle(team),
       })),
     create: lazy(() => import('./Slack').then((m) => ({ default: m.SlackGrant }))),
     detail: ({ name, workspace }) => <SlackPanel team={name} workspace={workspace} />,
