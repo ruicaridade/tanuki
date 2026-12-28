@@ -41,12 +41,12 @@ use crate::additions::{Additions, Chosen, Fixed};
 use crate::engine::store::unexpected;
 use crate::engine::{APPLICATION, Capacity, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
 use crate::folder::Folder;
-use crate::hosted::Catalog;
+use crate::hosted::{Access, Catalog};
 use crate::mcp::McpIntegration;
 use crate::restart::{Restart, replace_process};
 use crate::telemetry::{Telemetry, answer_panic, log_access};
 use crate::templates::Templates;
-use crate::{edge, hooks, migrations, routers, server};
+use crate::{edge, hooks, hosted, migrations, routers, server};
 
 const BODY_LIMIT: usize = 1024 * 1024;
 const BODY_TIMEOUT: Duration = Duration::from_secs(30);
@@ -195,6 +195,12 @@ impl Tanuki {
             serving.spawn(server::serve(listener, probes, PROBE_CONNECTIONS, pending()));
         }
 
+        if running.context.container.find::<Access>().is_some() {
+            let listener = TcpListener::bind(settings.plugin_api_address).await?;
+            let questions = questions(&running.context);
+            serving.spawn(server::serve(listener, questions, settings.connection_limit, pending()));
+        }
+
         let router = running.router.clone();
         serving.spawn(server::serve(listener, router, settings.connection_limit, stopping));
 
@@ -272,6 +278,11 @@ async fn launch(
     container.supply(context.clone());
     container.supply(Arc::new(PersonQuota::new(&context.settings)));
     container.supply(Arc::new(templates));
+
+    if let Some(access) = prepared.catalog.access() {
+        container.supply(access.clone());
+    }
+
     container.supply(Arc::new(additions));
     container.supply(Arc::new(Restart::default()));
     container.supply(hooks.clone());
@@ -417,6 +428,13 @@ fn router(context: &Arc<Context>) -> Router {
 
 fn probes(context: &Arc<Context>) -> Router {
     routers::probes().layer(from_fn_with_state(context.container.clone(), open_scope))
+}
+
+fn questions(context: &Arc<Context>) -> Router {
+    hosted::router()
+        .layer(from_fn_with_state(context.container.clone(), open_scope))
+        .layer(CatchPanicLayer::custom(answer_panic))
+        .layer(from_fn(log_access))
 }
 
 async fn open_scope(

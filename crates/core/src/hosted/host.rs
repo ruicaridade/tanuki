@@ -1,18 +1,25 @@
+use std::collections::BTreeMap;
 use std::time::Duration;
 
-use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderValue};
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
+use reqwest::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
 use reqwest::redirect::Policy;
-use reqwest::{Client, StatusCode};
+use reqwest::{Client, Response, StatusCode};
 use secrecy::{ExposeSecret, SecretString};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tanuki::prelude::*;
-use tanuki::protocol::PluginFailure;
+use tanuki::protocol::{CoreAccess, LARGEST_PLUGIN_MESSAGE, PROGRAM_ENVIRONMENT, PluginFailure};
 use tanuki::turn::McpServer;
 use tokio::time::{Instant, sleep};
 use url::Url;
 
-const CALL_LIMIT: Duration = Duration::from_secs(90);
+use crate::hosted::access::{Access, Grant};
+
+pub const QUESTION_LIMIT: Duration = Duration::from_secs(90);
+pub const WORK_LIMIT: Duration = Duration::from_secs(330);
+
 const HOST_START_LIMIT: Duration = Duration::from_secs(10);
 const PAUSE: Duration = Duration::from_millis(250);
 
@@ -29,9 +36,15 @@ pub enum HostError {
     #[error("{plugin} isn't available: {reason}")]
     #[failure(status = SERVICE_UNAVAILABLE, unwritten, name = "PluginUnavailableError")]
     Unavailable { plugin: String, reason: String },
+    #[error("{plugin} doesn't answer {path}")]
+    #[failure(permanent, unwritten, name = "PluginAnswerMissingError")]
+    NotAnswered { plugin: String, path: String },
     #[error("{plugin} answered with something Tanuki can't read")]
     #[failure(status = BAD_GATEWAY, name = "PluginAnswerError")]
     Unreadable { plugin: String },
+    #[error("{plugin} was asked, but its answer never came")]
+    #[failure(status = GATEWAY_TIMEOUT, name = "PluginAnswerOverdueError")]
+    Overdue { plugin: String },
     #[error("{plugin} may have done this, but its answer was lost")]
     #[failure(permanent, name = "PluginAnswerLostError")]
     Lost { plugin: String },
@@ -55,69 +68,129 @@ impl Failure for PluginRefusal {
     }
 }
 
-pub struct PluginHost {
-    url: String,
-    client: Client,
+pub struct Host {
+    pub url: Url,
+    pub token: SecretString,
+    pub access: Arc<Access>,
 }
 
-impl PluginHost {
-    pub fn new(url: &Url, token: &SecretString) -> Result<Self> {
-        let mut bearer: HeaderValue =
-            format!("Bearer {}", token.expose_secret()).parse().map_err(|_| HostError::Configuration)?;
-        bearer.set_sensitive(true);
+pub struct Program {
+    pub plugin: &'static str,
+    pub access: Arc<Access>,
+    url: String,
+    client: Client,
+    environment: BTreeMap<String, String>,
+}
+
+impl Program {
+    pub fn new(plugin: &'static str, host: &Host, environment: BTreeMap<String, String>) -> Result<Self> {
+        let Host { url, token, access } = host;
+        let given = BASE64_STANDARD.encode(serde_json::to_vec(&environment)?);
+        let headers = [
+            (AUTHORIZATION, secret(&format!("Bearer {}", token.expose_secret()))?),
+            (HeaderName::from_static(PROGRAM_ENVIRONMENT), secret(&given)?),
+        ];
 
         let client = Client::builder()
-            .default_headers(HeaderMap::from_iter([(AUTHORIZATION, bearer)]))
-            .timeout(CALL_LIMIT)
+            .default_headers(HeaderMap::from_iter(headers))
             .redirect(Policy::none())
             .no_proxy()
             .build()?;
-        Ok(Self { url: url.as_str().trim_end_matches('/').to_owned(), client })
+        let url = format!("{}/{plugin}", url.as_str().trim_end_matches('/'));
+        Ok(Self { plugin, access: access.clone(), url, client, environment })
     }
 
-    pub fn tools(&self, plugin: &str) -> McpServer {
-        let server = McpServer::new(format!("{}/{plugin}/mcp", self.url), plugin);
+    pub fn is_set(&self, variable: &str) -> bool {
+        self.environment.contains_key(variable)
+    }
+
+    pub fn tools(&self) -> McpServer {
+        let server = McpServer::new(format!("{}/mcp", self.url), self.plugin);
         McpServer { client: Some(self.client.clone()), ..server }
+    }
+
+    pub fn core(&self, limit: Duration, grant: Grant) -> Result<CoreAccess> {
+        self.access.issue(self.plugin, limit, grant)
+    }
+
+    pub async fn require<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        question: &impl Serialize,
+        limit: Duration,
+    ) -> Result<T> {
+        let missing = || HostError::NotAnswered { plugin: self.plugin.to_owned(), path: format!("/{path}") };
+        Ok(self.ask(path, question, limit).await?.ok_or_else(missing)?)
     }
 
     pub async fn ask<T: DeserializeOwned>(
         &self,
-        plugin: &str,
         path: &str,
         question: &impl Serialize,
+        limit: Duration,
     ) -> Result<Option<T>> {
-        let url = format!("{}/{plugin}/{path}", self.url);
-        let deadline = Instant::now() + HOST_START_LIMIT;
-
-        let response = loop {
-            match self.client.post(&url).json(question).send().await {
-                Ok(response) => break response,
-                Err(error) if error.is_connect() && Instant::now() < deadline => sleep(PAUSE).await,
-                Err(error) => {
-                    let reason = error.without_url().to_string();
-                    return Err(HostError::Unavailable { plugin: plugin.to_owned(), reason }.into());
-                }
-            }
-        };
-
-        let unreadable = || HostError::Unreadable { plugin: plugin.to_owned() };
+        let plugin = || self.plugin.to_owned();
+        let response = self.send(path, question, limit).await?;
         let status = response.status();
-        let body = response.bytes().await.map_err(|_| unreadable())?;
+        let body = read(response).await.ok_or_else(|| HostError::Overdue { plugin: plugin() })?;
 
         if status == StatusCode::NOT_FOUND {
             return Ok(None);
         }
 
-        if status.is_success() {
-            return Ok(Some(serde_json::from_slice(&body).map_err(|_| unreadable())?));
+        if status == StatusCode::GATEWAY_TIMEOUT {
+            return Err(HostError::Overdue { plugin: plugin() }.into());
         }
 
-        match serde_json::from_slice::<PluginFailure>(&body) {
-            Ok(failure) if status == StatusCode::BAD_GATEWAY => {
-                Err(HostError::Unavailable { plugin: plugin.to_owned(), reason: failure.message }.into())
+        let unreadable = |_| HostError::Unreadable { plugin: plugin() };
+
+        if status.is_success() {
+            return Ok(Some(serde_json::from_slice(&body).map_err(unreadable)?));
+        }
+
+        let failure: PluginFailure = serde_json::from_slice(&body).map_err(unreadable)?;
+
+        if status == StatusCode::BAD_GATEWAY {
+            return Err(HostError::Unavailable { plugin: plugin(), reason: failure.message }.into());
+        }
+
+        Err(PluginRefusal(failure).into())
+    }
+
+    async fn send(&self, path: &str, question: &impl Serialize, limit: Duration) -> Result<Response> {
+        let url = format!("{}/{path}", self.url);
+        let deadline = Instant::now() + HOST_START_LIMIT;
+
+        loop {
+            match self.client.post(&url).timeout(limit).json(question).send().await {
+                Ok(response) => return Ok(response),
+                Err(error) if error.is_connect() && Instant::now() < deadline => sleep(PAUSE).await,
+                Err(error) if error.is_connect() || error.is_builder() => {
+                    let reason = error.without_url().to_string();
+                    return Err(HostError::Unavailable { plugin: self.plugin.to_owned(), reason }.into());
+                }
+                Err(_) => return Err(HostError::Overdue { plugin: self.plugin.to_owned() }.into()),
             }
-            Ok(failure) => Err(PluginRefusal(failure).into()),
-            Err(_) => Err(unreadable().into()),
         }
     }
+}
+
+fn secret(value: &str) -> Result<HeaderValue> {
+    let mut value: HeaderValue = value.parse().map_err(|_| HostError::Configuration)?;
+    value.set_sensitive(true);
+    Ok(value)
+}
+
+async fn read(mut response: Response) -> Option<Vec<u8>> {
+    let mut content = Vec::new();
+
+    while let Some(part) = response.chunk().await.ok()? {
+        if content.len() + part.len() > LARGEST_PLUGIN_MESSAGE {
+            return None;
+        }
+
+        content.extend_from_slice(&part);
+    }
+
+    Some(content)
 }

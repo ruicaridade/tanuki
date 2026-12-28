@@ -1,10 +1,24 @@
+mod access;
+mod action;
 mod avatars;
 mod catalog;
+mod chat;
+mod definition;
 mod events;
 mod fields;
+mod hooks;
 mod host;
 mod manifest;
+mod permissions;
 mod plugin;
+mod questions;
+mod recall;
+mod template;
 mod tools;
+mod turn;
+mod web;
 
+pub use access::Access;
 pub use catalog::Catalog;
+pub use questions::router;
+pub use recall::recall;

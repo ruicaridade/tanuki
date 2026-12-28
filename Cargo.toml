@@ -175,7 +175,7 @@ tracing-opentelemetry = "0.34"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-normalization = "0.1"
 url = { version = "2", features = ["serde"] }
-uuid = { version = "1", features = ["serde", "v4", "v7"] }
+uuid = { version = "1", features = ["serde", "v4", "v5", "v7"] }
 xshell = "0.2"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 

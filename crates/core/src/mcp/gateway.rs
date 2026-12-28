@@ -31,7 +31,7 @@ use crate::mcp::McpToolError;
 const READ_LIMIT: Duration = Duration::from_secs(30);
 const DISCOVERY_LIMIT: Duration = Duration::from_secs(10);
 const CALL_LIMIT: Duration = Duration::from_secs(60);
-const OWN_CALL_LIMIT: Duration = Duration::from_secs(90);
+const OWN_CALL_LIMIT: Duration = Duration::from_secs(330);
 const MAX_PAGES: usize = 20;
 const MAX_DESCRIPTION: usize = 4_000;
 const MAX_SCHEMA: usize = 64 * 1024;

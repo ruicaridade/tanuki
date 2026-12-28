@@ -2,7 +2,7 @@ use sqlx::types::Json;
 use sqlx::{query, query_as};
 use tanuki::Result;
 use tanuki::db::Db;
-use tanuki::models::{Bot, Connection};
+use tanuki::models::{Bot, BotConnection, Connection};
 use tanuki::schema::JsonObject;
 use tanuki::schema::connection::ConnectionListItem;
 use uuid::Uuid;
@@ -44,6 +44,31 @@ pub async fn list_other_connections(
     );
     let found = query.fetch_all(db).await?;
     Ok(found.into_iter().map(|connection| (connection.name, connection.settings.0)).collect())
+}
+
+pub async fn list_plugin_connections(db: &Db, plugin: &str) -> Result<Vec<Connection>> {
+    let query = query_as!(
+        Connection,
+        r#"SELECT id, plugin, name, credential, settings AS "settings: _", created_by, created_at, updated_at
+        FROM connections WHERE plugin = $1 ORDER BY name"#,
+        plugin
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn list_plugin_assignments(db: &Db, plugin: &str) -> Result<Vec<BotConnection>> {
+    let query = query_as!(
+        BotConnection,
+        r#"SELECT assigned.id, assigned.bot_id, assigned.plugin, assigned.settings AS "settings: _",
+                assigned.assigned_by, assigned.updated_at, assigned.connection_id,
+                connections.name AS connection_name, connections.credential AS connection_credential,
+                connections.settings AS "connection_settings: _",
+                connections.updated_at AS connection_updated_at
+        FROM bot_connections AS assigned JOIN connections ON connections.id = assigned.connection_id
+        WHERE assigned.plugin = $1 ORDER BY assigned.id"#,
+        plugin
+    );
+    Ok(query.fetch_all(db).await?)
 }
 
 pub async fn create_connection(db: &Db, connection: ConnectionCreate<'_>) -> Result<Option<Connection>> {

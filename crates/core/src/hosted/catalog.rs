@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::env::var;
 use std::path::{Path, PathBuf};
 
 use tanuki::plugin::{linked, load, optional};
@@ -6,8 +7,9 @@ use tanuki::prelude::*;
 use tanuki::settings::Settings;
 use tokio::fs;
 
-use crate::hosted::host::{HostError, PluginHost};
-use crate::hosted::manifest::Definition;
+use crate::hosted::access::Access;
+use crate::hosted::definition::Definition;
+use crate::hosted::host::{Host, HostError, Program};
 use crate::hosted::plugin::HostedPlugin;
 
 const PLUGINS: &str = "plugins";
@@ -15,7 +17,7 @@ const PLUGINS: &str = "plugins";
 #[derive(Default)]
 pub struct Catalog {
     hosted: BTreeMap<&'static str, &'static Definition>,
-    host: Option<Arc<PluginHost>>,
+    host: Option<Host>,
 }
 
 impl Catalog {
@@ -35,7 +37,11 @@ impl Catalog {
         }
 
         let host = match (&settings.plugin_host_url, &settings.plugin_host_token) {
-            (Some(url), Some(token)) => Some(Arc::new(PluginHost::new(url, token)?)),
+            (Some(url), Some(token)) => Some(Host {
+                url: url.clone(),
+                token: token.clone(),
+                access: Arc::new(Access::new(settings, token)?),
+            }),
             _ => None,
         };
         Ok(Self { hosted, host })
@@ -54,9 +60,19 @@ impl Catalog {
             return load(name);
         };
 
-        let host = self.host.clone().ok_or_else(|| HostError::Missing { plugin: name.to_owned() })?;
-        Ok(Arc::new(HostedPlugin::new(definition, host)))
+        let host = self.host.as_ref().ok_or_else(|| HostError::Missing { plugin: name.to_owned() })?;
+        let program = Program::new(definition.name(), host, read_environment(definition))?;
+        Ok(Arc::new(HostedPlugin::new(definition, Arc::new(program))))
     }
+
+    pub fn access(&self) -> Option<&Arc<Access>> {
+        self.host.as_ref().map(|host| &host.access)
+    }
+}
+
+fn read_environment(definition: &Definition) -> BTreeMap<String, String> {
+    let read = |name: &String| Some((name.clone(), var(name).ok().filter(|value| !value.is_empty())?));
+    definition.manifest.environment.iter().filter_map(read).collect()
 }
 
 async fn read_definitions(folder: &Path) -> Result<Vec<&'static Definition>> {

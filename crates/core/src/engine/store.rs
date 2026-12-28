@@ -13,7 +13,8 @@ use tanuki::{Result, async_trait};
 use uuid::Uuid;
 
 use crate::engine::{APPLICATION, HookRegistry, RUN_HOOK, workflow_id};
-use crate::queries::event as records;
+use crate::hosted::recall;
+use crate::queries::event::{self as records, EventRecord};
 
 const ENQUEUE: &str = "SELECT dbos.enqueue_workflow(
     workflow_name => $1,
@@ -39,6 +40,14 @@ impl EventStore {
 
     pub async fn redeliver(&self, db: &Db, event_id: Uuid, run: &HookRun, retry_id: Uuid) -> Result {
         enqueue(db, event_id, run, &workflow_id(retry_id, &run.hook), None).await
+    }
+
+    async fn read(&self, db: &Db, record: Option<EventRecord>) -> Result<Option<Occurrence>> {
+        let Some(record) = record else {
+            return Ok(None);
+        };
+        let event = self.parse(&record.kind, record.payload.0)?;
+        recall(&self.plugins, db, event).await.map(Some)
     }
 }
 
@@ -68,13 +77,11 @@ impl EventLog for EventStore {
     }
 
     async fn get(&self, db: &Db, event_id: Uuid) -> Result<Option<Occurrence>> {
-        let record = records::find_event(db, event_id).await?;
-        record.map(|record| self.parse(&record.kind, record.payload.0)).transpose()
+        self.read(db, records::find_event(db, event_id).await?).await
     }
 
     async fn find(&self, db: &Db, key: &str) -> Result<Option<Occurrence>> {
-        let record = records::find_event_for_key(db, key).await?;
-        record.map(|record| self.parse(&record.kind, record.payload.0)).transpose()
+        self.read(db, records::find_event_for_key(db, key).await?).await
     }
 
     async fn exists_caused(&self, db: &Db, causation_id: Uuid, names: &[&str]) -> Result<bool> {
@@ -82,8 +89,13 @@ impl EventLog for EventStore {
     }
 
     async fn list_caused(&self, db: &Db, causation_id: Uuid, name: &str) -> Result<Vec<Occurrence>> {
-        let found = records::list_caused_events(db, causation_id, name).await?;
-        found.into_iter().map(|record| self.parse(&record.kind, record.payload.0)).collect()
+        let mut found = Vec::new();
+
+        for record in records::list_caused_events(db, causation_id, name).await? {
+            found.extend(self.read(db, Some(record)).await?);
+        }
+
+        Ok(found)
     }
 
     async fn resume(&self, workflow_id: &str, topic: &str, key: &str) -> Result {

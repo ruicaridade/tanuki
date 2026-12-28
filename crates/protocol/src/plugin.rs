@@ -7,6 +7,8 @@ use uuid::Uuid;
 
 pub const PLUGIN_MANIFEST: &str = "plugin.json";
 pub const PLUGIN_HOST_PORT: u16 = 7438;
+pub const PROGRAM_ENVIRONMENT: &str = "x-tanuki-environment";
+pub const PLUGIN_API_PORT: u16 = 7439;
 pub const LARGEST_PLUGIN_MESSAGE: usize = 8 * 1024 * 1024;
 pub const CONTEXT_META: &str = "tanuki/context";
 pub const EVENTS_META: &str = "tanuki/events";
