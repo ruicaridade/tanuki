@@ -252,7 +252,7 @@ fn texts(events: &[PluginEvent]) -> Vec<&str> {
     events.iter().map(|event| event.data["text"].as_str().unwrap()).collect()
 }
 
-async fn next(listener: &mut OpenListener<'_>) -> (u64, Vec<PluginEvent>) {
+async fn next(listener: &mut OpenListener) -> (u64, Vec<PluginEvent>) {
     timeout(PATIENCE, listener.batch()).await.expect("no message arrived")
 }
 

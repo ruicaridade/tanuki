@@ -22,6 +22,8 @@ mod routes;
 mod schema;
 mod socket;
 #[cfg(test)]
+mod socket_tests;
+#[cfg(test)]
 mod tests;
 mod text;
 mod tools;
