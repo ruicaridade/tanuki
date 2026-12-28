@@ -1,6 +1,7 @@
 *
 !Cargo.lock
 !Cargo.toml
+!deploy/compose
 !crates
 !examples
 !deploy/docker/confined
