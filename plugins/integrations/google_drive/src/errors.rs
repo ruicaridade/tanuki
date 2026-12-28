@@ -66,10 +66,11 @@ impl From<Error> for Refusal {
             Error::Google(GoogleError::Unavailable { .. } | GoogleError::Token { .. }) => {
                 Self::unwritten(message)
             }
-            Error::Google(GoogleError::Refused { .. } | GoogleError::Credential) => Self::refused(message),
+            Error::Google(GoogleError::Refused { .. } | GoogleError::Credential) | Error::Drive(_) => {
+                Self::refused(message)
+            }
             Error::Refused(refusal) => refusal,
             Error::Google(GoogleError::Request { .. })
-            | Error::Drive(_)
             | Error::Format(_)
             | Error::Watch(_)
             | Error::Request(_)
@@ -126,6 +127,13 @@ impl GoogleError {
             WriteOutcome::Uncertain => Self::Request { status, detail },
             WriteOutcome::Unavailable => Self::Unavailable { status, detail },
             WriteOutcome::Refused => Self::Refused { status, detail },
+        }
+    }
+
+    pub fn before_writing(self) -> Self {
+        match self {
+            Self::Request { status, detail } => Self::Unavailable { status, detail },
+            known => known,
         }
     }
 

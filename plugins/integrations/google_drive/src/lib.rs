@@ -19,8 +19,8 @@ use serde_json::{Value, json};
 use sqlx::PgPool;
 use tanuki_plugin::protocol::{
     ComposeRequest, ComposedTurn, ConnectionCheck, DeliveryAnswer, DeliveryRequest, EventQuestion, HookCall,
-    PluginContext, PluginConversation, PluginEvent, PluginOccurrence, SubscriptionCheck, TurnOffer,
-    WebAnswer, WebRequest,
+    PluginContext, PluginConversation, PluginEvent, PluginOccurrence, ResolvedTool, SubscriptionCheck,
+    TurnOffer, WebAnswer, WebRequest,
 };
 use tanuki_plugin::{
     Core, Plugin, Refusal, Result, Tool, ToolAnswer, ToolCall, async_trait, database, parse, render,
@@ -33,7 +33,9 @@ use crate::events::{Change, GoogleDocCreated, GoogleDocRequested, GoogleDriveSyn
 use crate::google::GoogleClients;
 use crate::google::files::Listing;
 use crate::push::PushVerifier;
-use crate::schema::{Connection, GoogleDocCreate, SubscriptionDraft};
+use crate::schema::{
+    Connection, GoogleDocCreate, GoogleDriveBotSettings, GoogleDriveSettings, SubscriptionDraft,
+};
 use crate::tools::{CREATE_DOCUMENT, LIST_WATCHES, READING};
 use crate::watches::{SyncRequester, WatchService, author, compose, connections};
 
@@ -178,6 +180,10 @@ impl Plugin for GoogleDrive {
         ToolAnswer::new(&self.watches(&core)?.status(&call.context.bot).await?)
     }
 
+    async fn resolve(&self, call: ToolCall) -> Result<Option<ResolvedTool>> {
+        tools::resolve(&self.clients, call).await
+    }
+
     async fn check(&self, connection: ConnectionCheck) -> Result {
         let google = self.clients.open(Connection::to_check(connection)?);
         let listing = Listing { query: "trashed = false", page_size: 1, ..Listing::default() };
@@ -187,9 +193,13 @@ impl Plugin for GoogleDrive {
     }
 
     async fn deliver(&self, delivery: DeliveryRequest) -> Result<DeliveryAnswer> {
-        let assignment = tools::assigned(&delivery.context)?;
+        let Some(connection) = delivery.context.connection else {
+            return Ok(DeliveryAnswer::default());
+        };
+        let settings: GoogleDriveSettings = parse(Value::Object(connection.settings))?;
+        let bot_settings: GoogleDriveBotSettings = parse(Value::Object(connection.bot_settings))?;
 
-        if assignment.connection.settings.read_only || !assignment.bot_settings.allows_any() {
+        if settings.read_only || !bot_settings.allows_any() {
             return Ok(DeliveryAnswer::default());
         }
 

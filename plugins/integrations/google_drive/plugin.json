@@ -799,20 +799,24 @@
     {
       "name": "upload_google_drive_file",
       "description": "Upload a file from your workspace to a Google Drive folder, optionally converting it to a Google Doc, Sheet or Slides. Upload only when someone asks.",
-      "requires_workspace": true
+      "requires_workspace": true,
+      "resolves": true
     },
     {
       "name": "update_google_drive_file",
       "description": "Replace a Google Drive file's contents with a file from your workspace, keeping its link, sharing and comments, and adding a version to its history. Replace only when someone asks.",
-      "requires_workspace": true
+      "requires_workspace": true,
+      "resolves": true
     },
     {
       "name": "create_google_doc",
-      "description": "Create a Google Doc from Markdown in a folder. Create documents only when someone asks."
+      "description": "Create a Google Doc from Markdown in a folder. Create documents only when someone asks.",
+      "resolves": true
     },
     {
       "name": "add_google_drive_comment",
-      "description": "Post a comment on the whole Google Drive file. It is visible to others with access and cannot be anchored to a passage. Quote the relevant text or cite its location. Only post when the user or saved workflow explicitly asks for comments on the file."
+      "description": "Post a comment on the whole Google Drive file. It is visible to others with access and cannot be anchored to a passage. Quote the relevant text or cite its location. Only post when the user or saved workflow explicitly asks for comments on the file.",
+      "resolves": true
     },
     {
       "name": "list_google_drive_watches",

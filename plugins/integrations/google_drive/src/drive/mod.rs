@@ -7,7 +7,7 @@ pub use transfer::{Created, edit_word};
 
 use reqwest::StatusCode;
 
-use crate::errors::{DriveError, Result};
+use crate::errors::{DriveError, GoogleError, Result};
 use crate::google::files::File;
 use crate::google::{Google, GoogleClients};
 use crate::schema::{Assignment, GoogleDriveBotSettings, GoogleSharedDriveListItem};
@@ -30,7 +30,7 @@ impl Drive {
         Ok(visible.map(|drive| GoogleSharedDriveListItem { id: drive.id, name: drive.name }).collect())
     }
 
-    async fn folder(&self, folder_id: &str) -> Result<File> {
+    pub async fn folder(&self, folder_id: &str) -> Result<File> {
         let folder = self.resolve(folder_id).await?;
 
         if !folder.is_folder() {
@@ -40,7 +40,7 @@ impl Drive {
         Ok(folder)
     }
 
-    async fn content(&self, file_id: &str) -> Result<File> {
+    pub async fn content(&self, file_id: &str) -> Result<File> {
         let file = self.resolve(file_id).await?;
 
         if file.is_folder() {
@@ -50,7 +50,7 @@ impl Drive {
         Ok(file)
     }
 
-    async fn resolve(&self, file_id: &str) -> Result<File> {
+    pub async fn resolve(&self, file_id: &str) -> Result<File> {
         let file = self.file(file_id).await?;
 
         match file.shortcut_target() {
@@ -62,7 +62,7 @@ impl Drive {
     async fn file(&self, file_id: &str) -> Result<File> {
         let found = match self.google.get_file(file_id).await {
             Err(error) if error.status_code() == Some(StatusCode::NOT_FOUND) => None,
-            answer => Some(answer?),
+            answer => Some(answer.map_err(GoogleError::before_writing)?),
         };
         let visible = found.filter(|file| self.settings.allows(file.drive_id.as_deref()));
 

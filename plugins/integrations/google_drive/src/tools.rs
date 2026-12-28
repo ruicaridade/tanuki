@@ -1,4 +1,4 @@
-use tanuki_plugin::protocol::{PluginContext, PluginEvent};
+use tanuki_plugin::protocol::{PluginContext, PluginEvent, ResolvedTool};
 use tanuki_plugin::{Core, Refusal, Result, Tool, ToolAnswer, ToolCall, tool};
 use uuid::Uuid;
 
@@ -24,6 +24,8 @@ const UPLOAD: &str = "upload_google_drive_file";
 const UPDATE: &str = "update_google_drive_file";
 pub const CREATE_DOCUMENT: &str = "create_google_doc";
 const ADD_COMMENT: &str = "add_google_drive_comment";
+
+const READ_ONLY: &str = "this Google Drive connection is read-only";
 
 pub const READING: [&str; 7] =
     [EDIT_WORD, LIST_DRIVES, SEARCH, READ_FILE, READ_COMMENTS, DOWNLOAD, LIST_WATCHES];
@@ -118,15 +120,38 @@ pub async fn call(clients: &GoogleClients, call: &ToolCall) -> Result<ToolAnswer
             let download: GoogleDriveFileDownload = call.read()?;
             ToolAnswer::new(&drive.download(&download, &Core::of(&call.context)?).await?)
         }
-        UPLOAD | UPDATE | CREATE_DOCUMENT | ADD_COMMENT if read_only => {
-            Err(Refusal::refused("this Google Drive connection is read-only"))
-        }
+        UPLOAD | UPDATE | CREATE_DOCUMENT | ADD_COMMENT if read_only => Err(Refusal::refused(READ_ONLY)),
         UPLOAD => upload(&drive, connection_id, call).await,
         UPDATE => update(&drive, connection_id, call).await,
         CREATE_DOCUMENT => create_document(&drive, connection_id, call).await,
         ADD_COMMENT => add_comment(&drive, connection_id, call).await,
         name => Err(Refusal::refused(format!("no tool is named {name:?}"))),
     }
+}
+
+pub async fn resolve(clients: &GoogleClients, call: ToolCall) -> Result<Option<ResolvedTool>> {
+    if READING.contains(&call.name.as_str()) {
+        return Ok(None);
+    }
+
+    let assignment = assigned(&call.context)?;
+
+    if assignment.connection.settings.read_only {
+        return Err(Refusal::refused(READ_ONLY));
+    }
+
+    let drive = Drive::open(clients, assignment);
+    let (argument, target) = match call.name.as_str() {
+        UPLOAD => ("folder", drive.folder(&call.read::<GoogleDriveFileUpload>()?.folder).await?),
+        CREATE_DOCUMENT => ("folder", drive.folder(&call.read::<GoogleDocCreate>()?.folder).await?),
+        UPDATE => ("file", drive.content(&call.read::<GoogleDriveFileUpdate>()?.file).await?),
+        ADD_COMMENT => ("file", drive.resolve(&call.read::<GoogleDriveCommentCreate>()?.file).await?),
+        name => return Err(Refusal::refused(format!("no tool is named {name:?}"))),
+    };
+
+    let mut arguments = call.arguments;
+    arguments.insert(argument.to_owned(), target.id.into());
+    Ok(Some(ResolvedTool { permission: None, arguments }))
 }
 
 pub fn assigned(context: &PluginContext) -> Result<Assignment> {
