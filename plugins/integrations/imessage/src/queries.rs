@@ -1,27 +1,27 @@
 use chrono::{DateTime, Utc};
-use sqlx::{query, query_as, query_scalar};
-use tanuki::prelude::*;
+use sqlx::{PgExecutor, Result, query, query_as, query_scalar};
+use uuid::Uuid;
 
 use crate::models::{Account, ConnectedBot};
 
-pub async fn list_bots(db: &Db) -> Result<Vec<ConnectedBot>> {
+pub async fn list_bots(db: impl PgExecutor<'_>) -> Result<Vec<ConnectedBot>> {
     let query = query_as!(
         ConnectedBot,
         "SELECT bot_id, connection_id, project_id, destination_id, secret_sealed, problem FROM imessage_bots ORDER BY bot_id"
     );
-    Ok(query.fetch_all(db).await?)
+    query.fetch_all(db).await
 }
 
-pub async fn find_bot(db: &Db, bot_id: Uuid) -> Result<Option<ConnectedBot>> {
+pub async fn find_bot(db: impl PgExecutor<'_>, bot_id: Uuid) -> Result<Option<ConnectedBot>> {
     let query = query_as!(
         ConnectedBot,
         "SELECT bot_id, connection_id, project_id, destination_id, secret_sealed, problem FROM imessage_bots WHERE bot_id = $1",
         bot_id
     );
-    Ok(query.fetch_optional(db).await?)
+    query.fetch_optional(db).await
 }
 
-pub async fn exists_other_bot(db: &Db, project_id: &str, bot_id: Uuid) -> Result<bool> {
+pub async fn exists_other_bot(db: impl PgExecutor<'_>, project_id: &str, bot_id: Uuid) -> Result<bool> {
     let query = query_scalar!(
         r#"SELECT EXISTS (
             SELECT 1 FROM imessage_bots WHERE project_id = $1 AND bot_id <> $2
@@ -29,10 +29,10 @@ pub async fn exists_other_bot(db: &Db, project_id: &str, bot_id: Uuid) -> Result
         project_id,
         bot_id
     );
-    Ok(query.fetch_one(db).await?)
+    query.fetch_one(db).await
 }
 
-pub async fn update_bot(db: &Db, bot: &ConnectedBot, now: DateTime<Utc>) -> Result {
+pub async fn update_bot(db: impl PgExecutor<'_>, bot: &ConnectedBot, now: DateTime<Utc>) -> Result<()> {
     let query = query!(
         "INSERT INTO imessage_bots (bot_id, connection_id, project_id, destination_id, secret_sealed,
             problem, updated_at)
@@ -51,26 +51,34 @@ pub async fn update_bot(db: &Db, bot: &ConnectedBot, now: DateTime<Utc>) -> Resu
     Ok(())
 }
 
-pub async fn delete_bot(db: &Db, bot_id: Uuid) -> Result {
-    query!("DELETE FROM imessage_bots WHERE bot_id = $1", bot_id).execute(db).await?;
-    Ok(())
+pub async fn list_sharing_bots(db: impl PgExecutor<'_>, connection_id: Uuid) -> Result<Vec<Uuid>> {
+    let query = query_scalar!(
+        "SELECT bot_id FROM imessage_bots WHERE connection_id = $1 ORDER BY bot_id",
+        connection_id
+    );
+    query.fetch_all(db).await
 }
 
-pub async fn list_accounts(db: &Db, user_id: Uuid) -> Result<Vec<Account>> {
+pub async fn delete_bot(db: impl PgExecutor<'_>, bot_id: Uuid) -> Result<Option<Uuid>> {
+    let query = query_scalar!("DELETE FROM imessage_bots WHERE bot_id = $1 RETURNING connection_id", bot_id);
+    query.fetch_optional(db).await
+}
+
+pub async fn list_accounts(db: impl PgExecutor<'_>, user_id: Uuid) -> Result<Vec<Account>> {
     let query = query_as!(
         Account,
         "SELECT handle, user_id, linked_at FROM imessage_accounts WHERE user_id = $1 ORDER BY linked_at",
         user_id
     );
-    Ok(query.fetch_all(db).await?)
+    query.fetch_all(db).await
 }
 
-pub async fn find_account_owner(db: &Db, handle: &str) -> Result<Option<Uuid>> {
+pub async fn find_account_owner(db: impl PgExecutor<'_>, handle: &str) -> Result<Option<Uuid>> {
     let query = query_scalar!("SELECT user_id FROM imessage_accounts WHERE handle = $1", handle);
-    Ok(query.fetch_optional(db).await?)
+    query.fetch_optional(db).await
 }
 
-pub async fn update_account(db: &Db, account: &Account) -> Result {
+pub async fn update_account(db: impl PgExecutor<'_>, account: &Account) -> Result<()> {
     let query = query!(
         "INSERT INTO imessage_accounts (handle, user_id, linked_at) VALUES ($1, $2, $3)
         ON CONFLICT (handle) DO UPDATE SET user_id = $2, linked_at = $3",
@@ -82,12 +90,17 @@ pub async fn update_account(db: &Db, account: &Account) -> Result {
     Ok(())
 }
 
-pub async fn delete_account(db: &Db, user_id: Uuid, handle: &str) -> Result<bool> {
+pub async fn delete_account(db: impl PgExecutor<'_>, user_id: Uuid, handle: &str) -> Result<bool> {
     let query = query!("DELETE FROM imessage_accounts WHERE handle = $1 AND user_id = $2", handle, user_id);
     Ok(query.execute(db).await?.rows_affected() > 0)
 }
 
-pub async fn update_link(db: &Db, user_id: Uuid, digest: &str, expires_at: DateTime<Utc>) -> Result {
+pub async fn update_link(
+    db: impl PgExecutor<'_>,
+    user_id: Uuid,
+    digest: &str,
+    expires_at: DateTime<Utc>,
+) -> Result<()> {
     let query = query!(
         "INSERT INTO imessage_links (user_id, digest, expires_at) VALUES ($1, $2, $3)
         ON CONFLICT (user_id) DO UPDATE SET digest = $2, expires_at = $3",
@@ -99,7 +112,7 @@ pub async fn update_link(db: &Db, user_id: Uuid, digest: &str, expires_at: DateT
     Ok(())
 }
 
-pub async fn exists_link(db: &Db, digest: &str, now: DateTime<Utc>) -> Result<bool> {
+pub async fn exists_link(db: impl PgExecutor<'_>, digest: &str, now: DateTime<Utc>) -> Result<bool> {
     let query = query_scalar!(
         r#"SELECT EXISTS (
             SELECT 1 FROM imessage_links WHERE digest = $1 AND expires_at > $2
@@ -107,10 +120,10 @@ pub async fn exists_link(db: &Db, digest: &str, now: DateTime<Utc>) -> Result<bo
         digest,
         now
     );
-    Ok(query.fetch_one(db).await?)
+    query.fetch_one(db).await
 }
 
-pub async fn delete_link(db: &Db, digest: &str) -> Result<Option<Uuid>> {
+pub async fn delete_link(db: impl PgExecutor<'_>, digest: &str) -> Result<Option<Uuid>> {
     let query = query_scalar!("DELETE FROM imessage_links WHERE digest = $1 RETURNING user_id", digest);
-    Ok(query.fetch_optional(db).await?)
+    query.fetch_optional(db).await
 }

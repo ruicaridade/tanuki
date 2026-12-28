@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use tanuki::prelude::*;
+use uuid::Uuid;
 
 pub struct ConnectedBot {
     pub bot_id: Uuid,

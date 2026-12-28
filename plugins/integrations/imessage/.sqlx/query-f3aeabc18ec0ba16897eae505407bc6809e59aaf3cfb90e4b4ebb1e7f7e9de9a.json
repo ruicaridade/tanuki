@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT bot_id FROM imessage_bots WHERE connection_id = $1 ORDER BY bot_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "imessage_bots",
+            "name": "bot_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f3aeabc18ec0ba16897eae505407bc6809e59aaf3cfb90e4b4ebb1e7f7e9de9a"
+}

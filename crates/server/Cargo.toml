@@ -27,7 +27,6 @@ default = [
     "composio",
     "github",
     "google-drive",
-    "imessage",
     "openai-compatible",
     "sentry",
     "slack",
@@ -39,7 +38,6 @@ codex = ["dep:tanuki-codex"]
 composio = ["dep:tanuki-composio"]
 github = ["dep:tanuki-github"]
 google-drive = ["dep:tanuki-google-drive"]
-imessage = ["dep:tanuki-imessage"]
 openai-compatible = ["dep:tanuki-openai-compatible"]
 sentry = ["dep:tanuki-sentry"]
 slack = ["dep:tanuki-slack"]
@@ -61,7 +59,6 @@ tanuki-computers.workspace = true
 tanuki-dashboard.workspace = true
 tanuki-github = { workspace = true, optional = true }
 tanuki-google-drive = { workspace = true, optional = true }
-tanuki-imessage = { workspace = true, optional = true }
 tanuki-maintenance.workspace = true
 tanuki-memory.workspace = true
 tanuki-openai-compatible = { workspace = true, optional = true }

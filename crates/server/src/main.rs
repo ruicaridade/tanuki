@@ -14,8 +14,6 @@ use tanuki_dashboard as _;
 use tanuki_github as _;
 #[cfg(feature = "google-drive")]
 use tanuki_google_drive as _;
-#[cfg(feature = "imessage")]
-use tanuki_imessage as _;
 use tanuki_maintenance as _;
 use tanuki_memory as _;
 use tanuki_outcomes as _;

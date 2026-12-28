@@ -1,9 +1,8 @@
-use axum::http::HeaderMap;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use chrono::Utc;
 use hmac::{Hmac, KeyInit, Mac};
 use sha2::Sha256;
-use tanuki::clock::utc_now;
 
 const SECRET_PREFIX: &str = "whsec_";
 const VERSION: &str = "v1,";
@@ -16,8 +15,11 @@ pub struct Signature {
 }
 
 impl Signature {
-    pub fn read(headers: &HeaderMap) -> Option<Self> {
-        let header = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
+    pub fn read(headers: &[(String, String)]) -> Option<Self> {
+        let header = |wanted: &str| {
+            let mut named = headers.iter().filter(|(name, _)| name.eq_ignore_ascii_case(wanted));
+            named.next().map(|(_, value)| value.as_str())
+        };
 
         Some(Self {
             id: header("webhook-id")?.to_owned(),
@@ -27,7 +29,7 @@ impl Signature {
     }
 
     pub fn covers(&self, secret: &str, body: &[u8]) -> bool {
-        let fresh = self.timestamp.abs_diff(utc_now().timestamp()) <= TOLERANCE;
+        let fresh = self.timestamp.abs_diff(Utc::now().timestamp()) <= TOLERANCE;
         let key = BASE64_STANDARD.decode(secret.strip_prefix(SECRET_PREFIX).unwrap_or(secret));
         let Some(mut signed) = key.ok().and_then(|key| Hmac::<Sha256>::new_from_slice(&key).ok()) else {
             return false;

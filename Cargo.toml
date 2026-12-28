@@ -54,7 +54,6 @@ tanuki-core = { path = "crates/core" }
 tanuki-dashboard = { path = "crates/features/dashboard" }
 tanuki-github = { path = "plugins/integrations/github" }
 tanuki-google-drive = { path = "plugins/integrations/google_drive" }
-tanuki-imessage = { path = "plugins/integrations/imessage" }
 tanuki-linear = { path = "plugins/integrations/linear" }
 tanuki-macros = { path = "crates/macros" }
 tanuki-maintenance = { path = "crates/features/maintenance" }

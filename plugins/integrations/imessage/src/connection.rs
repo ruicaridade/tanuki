@@ -1,15 +1,17 @@
+use std::sync::LazyLock;
+
 use garde::Validate;
+use regex::Regex;
 use reqwest::header::HeaderValue;
-use schemars::JsonSchema;
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
-use tanuki::prelude::*;
-use tanuki::secrets::Password;
-use tanuki::text;
+use serde_json::{Map, Value};
+use tanuki_plugin::parse;
 
 const KEY_PREFIX: &str = "pho_sk_";
 
-text!(pub ProjectId(1..=64, trim) matching r"^pho_prj_[0-9a-z]+$");
+static PROJECT: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new("^pho_prj_[0-9a-z]{1,56}$").expect("a valid pattern"));
 
 #[derive(Clone, Deserialize)]
 #[serde(try_from = "SecretString")]
@@ -35,21 +37,36 @@ impl TryFrom<SecretString> for ProjectKey {
     }
 }
 
-#[derive(Deserialize, JsonSchema, Validate)]
-#[serde(deny_unknown_fields)]
-#[garde(allow_unvalidated)]
-pub struct PhotonCredential {
-    #[schemars(
-        with = "Password",
-        description = "A Photon project key that can read and write the project and its platforms"
-    )]
-    pub api_key: ProjectKey,
+#[derive(Deserialize)]
+#[serde(try_from = "String")]
+struct ProjectId(String);
+
+impl TryFrom<String> for ProjectId {
+    type Error = &'static str;
+
+    fn try_from(id: String) -> Result<Self, Self::Error> {
+        let id = id.trim();
+
+        if !PROJECT.is_match(id) {
+            return Err("must be a Photon project's ID, which starts with pho_prj_");
+        }
+
+        Ok(Self(id.to_owned()))
+    }
 }
 
-#[schema]
-pub struct PhotonSettings {
-    #[schemars(description = "The Photon project's ID, which starts with pho_prj_")]
-    pub project_id: ProjectId,
+#[derive(Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
+struct PhotonCredential {
+    api_key: ProjectKey,
+}
+
+#[derive(Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
+struct PhotonSettings {
+    project_id: ProjectId,
 }
 
 pub struct Project {
@@ -58,7 +75,9 @@ pub struct Project {
 }
 
 impl Project {
-    pub fn new(credential: PhotonCredential, settings: PhotonSettings) -> Self {
-        Self { id: settings.project_id.into_inner(), key: credential.api_key }
+    pub fn read(credential: Map<String, Value>, settings: Map<String, Value>) -> tanuki_plugin::Result<Self> {
+        let PhotonCredential { api_key } = parse(credential.into())?;
+        let PhotonSettings { project_id } = parse(settings.into())?;
+        Ok(Self { id: project_id.0, key: api_key })
     }
 }
