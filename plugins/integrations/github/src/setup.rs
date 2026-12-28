@@ -222,3 +222,103 @@ fn refused(error: GithubError) -> SetupError {
         _ => SetupError::Upstream,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use axum::http::{StatusCode, header};
+    use base64::Engine;
+    use base64::engine::general_purpose::STANDARD;
+    use rcgen::{KeyPair, PKCS_RSA_SHA256};
+    use serde_json::Value;
+    use tanuki_plugin::protocol::WebAnswer;
+    use tanuki_testing::Database;
+    use tanuki_testing::program::{Program, StandIn, admin, plugin_bot};
+    use tokio::sync::OnceCell;
+
+    use super::*;
+    use crate::Github;
+
+    const CREATE_CONNECTION: &str = "plugin-api/connections/create";
+
+    fn text(answer: &WebAnswer) -> String {
+        String::from_utf8(STANDARD.decode(&answer.body_base64).unwrap()).unwrap()
+    }
+
+    fn state(page: &str) -> String {
+        let action = page.split("action=\"").nth(1).and_then(|rest| rest.split('"').next()).unwrap();
+        let action = Url::parse(&action.replace("&#x2f;", "/")).unwrap();
+        action.query_pairs().find(|(name, _)| name == "state").unwrap().1.into_owned()
+    }
+
+    #[tokio::test]
+    async fn a_setup_finishes_once_and_only_when_it_is_the_latest() {
+        let github = StandIn::open().await;
+        let app = json!({
+            "id": 1,
+            "slug": "scout",
+            "pem": KeyPair::generate_for(&PKCS_RSA_SHA256).unwrap().serialize_pem(),
+            "owner": { "login": "acme" },
+        });
+        github.answer("app-manifests/code/conversions", app);
+
+        let db = Database::migrated(concat!(env!("CARGO_MANIFEST_DIR"), "/migrations")).await;
+        let settings = serde_json::from_value(json!({ "api_url": github.address })).unwrap();
+        let plugin = Github { db: OnceCell::from(db), ..Github::new(settings).unwrap() };
+        let program = Program::start(plugin).await;
+
+        let (bot, admin) = (plugin_bot("scout"), admin());
+        let mut described = json!(bot);
+        described["description"] = "A bot made for a test".into();
+        for (question, answer) in [
+            ("bots/list", json!([bot])),
+            ("bots/find", json!(bot)),
+            ("bots/describe", described),
+            ("users/find", json!(admin)),
+            ("connections/of-bot", Value::Null),
+            ("connections/list", json!([])),
+            ("connections/create", json!(Uuid::now_v7())),
+        ] {
+            program.core.answer(&format!("plugin-api/{question}"), answer);
+        }
+
+        let begin = async || {
+            let mut request = program.web_request("GET", "/bots/{name}/app");
+            request.parameters = [("name".to_owned(), bot.name.clone())].into();
+            request.query = "owner=acme".to_owned();
+            request.user = Some(admin.clone());
+
+            let answer = program.request(&request).await;
+            assert_eq!(answer.status, StatusCode::OK, "{}", text(&answer));
+            state(&text(&answer))
+        };
+        let finish = async |state: &str| {
+            let mut address = Url::parse("https://tanuki.example.org").unwrap();
+            address.query_pairs_mut().append_pair("code", "code").append_pair("state", state);
+
+            let mut request = program.web_request("GET", "/apps/callback");
+            request.query = address.query().unwrap().to_owned();
+            program.request(&request).await
+        };
+        let (replaced, latest) = (begin().await, begin().await);
+
+        let refused = finish(&replaced).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+        assert!(text(&refused).contains("replaced"));
+        assert!(github.paths().is_empty());
+
+        let finished = finish(&latest).await;
+        assert_eq!(finished.status, StatusCode::SEE_OTHER, "{}", text(&finished));
+        let installation = "https://github.com/apps/scout/installations/new".to_owned();
+        assert_eq!(finished.headers, [(header::LOCATION.to_string(), installation)]);
+
+        let refused = finish(&latest).await;
+        assert_eq!(refused.status, StatusCode::BAD_REQUEST);
+        assert!(text(&refused).contains("already finished"));
+
+        let created = program.core.requests(CREATE_CONNECTION);
+        assert_eq!(created.len(), 1);
+        assert_eq!(created[0]["bot_id"], json!(bot.id));
+        assert_eq!(created[0]["user_id"], json!(admin.id));
+        assert_eq!(created[0]["settings"], json!({ "owner": "acme", "bot_id": bot.id }));
+    }
+}
