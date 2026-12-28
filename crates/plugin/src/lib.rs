@@ -1,5 +1,6 @@
 mod call;
 mod outcome;
+mod prompts;
 mod refusal;
 mod routes;
 mod server;
@@ -8,6 +9,7 @@ pub use async_trait::async_trait;
 pub use axum::Router;
 pub use call::{ToolAnswer, ToolCall, parse, tool};
 pub use outcome::WriteOutcome;
+pub use prompts::render;
 pub use refusal::{Refusal, Result};
 pub use rmcp::model::Tool;
 pub use routes::router;

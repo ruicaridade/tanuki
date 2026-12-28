@@ -13,7 +13,6 @@ workspace = true
 [dependencies]
 chrono.workspace = true
 garde.workspace = true
-include_dir.workspace = true
 jiff.workspace = true
 regex.workspace = true
 reqwest.workspace = true
@@ -22,5 +21,6 @@ secrecy.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 strum.workspace = true
-tanuki.workspace = true
+tanuki-plugin.workspace = true
 thiserror.workspace = true
+tokio.workspace = true

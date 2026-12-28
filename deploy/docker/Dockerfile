@@ -27,7 +27,7 @@ WORKDIR /source
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY crates crates
 COPY examples examples
-COPY deploy/docker/distrust-cache /usr/local/bin/
+COPY deploy/docker/distrust-cache deploy/docker/plugin-programs /usr/local/bin/
 
 
 FROM sources AS binaries
@@ -35,20 +35,25 @@ ENV SQLX_OFFLINE=true
 COPY --from=dashboard /source/plugins plugins
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/source/target,sharing=locked \
   distrust-cache \
+  && programs=$(plugin-programs) \
   && cargo build --release --locked --package tanuki-server --package tanuki-computer --package tanuki-kubernetes --package tanuki-docker \
-    --package tanuki-plugin-host --package tanuki-linear \
+    --package tanuki-plugin-host $(printf -- '--package %s ' $programs) \
   && mkdir /binaries \
   && cp target/release/tanuki target/release/tanuki-worker target/release/tanuki-computer target/release/tanuki-kubernetes \
-    target/release/tanuki-docker target/release/tanuki-plugins target/release/tanuki-linear /binaries/
+    target/release/tanuki-docker target/release/tanuki-plugins $(printf 'target/release/%s ' $programs) /binaries/
 
 
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS manifests
-COPY plugins/integrations /integrations
-RUN for manifest in /integrations/*/plugin.json; do \
+WORKDIR /source
+COPY plugins plugins
+COPY deploy/docker/plugin-programs /usr/local/bin/
+RUN for manifest in plugins/*/*/plugin.json; do \
     folder=$(dirname "$manifest") && plugin=/plugins/$(basename "$folder") \
       && mkdir --parents "$plugin" \
       && cp --recursive "$manifest" $(find "$folder" -maxdepth 1 -name skills) "$plugin/" || exit 1; \
   done
+RUN --mount=type=bind,from=binaries,source=/binaries,target=/binaries \
+  mkdir /programs && cd /binaries && cp tanuki-plugins $(cd /source && plugin-programs) /programs/
 
 
 FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS tanuki
@@ -67,7 +72,7 @@ RUN apt-get update \
   && apt-get install --yes --no-install-recommends ca-certificates python3 \
   && rm --recursive /var/lib/apt/lists/*
 COPY --from=ghcr.io/astral-sh/uv:0.9@sha256:538e0b39736e7feae937a65983e49d2ab75e1559d35041f9878b7b7e51de91e4 /uv /uvx /usr/local/bin/
-COPY --from=binaries /binaries/tanuki-plugins /binaries/tanuki-linear /usr/local/bin/
+COPY --from=manifests /programs /usr/local/bin/
 COPY --from=manifests /plugins /usr/share/tanuki/plugins
 RUN install --directory --owner=65532 --group=65532 --mode=700 /data
 ENV HOME=/data TANUKI_BUNDLED_PLUGINS=/usr/share/tanuki/plugins

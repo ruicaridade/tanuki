@@ -2,16 +2,16 @@ use std::cmp::Reverse;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::iter::successors;
 
-use tanuki::prelude::*;
+use tanuki_plugin::Result;
 
 use crate::answers::{TraceAttributes, TraceSpan};
-use crate::schema::{TraceDetail, TraceId, TraceSpanDetail};
+use crate::schema::{TraceDetail, TraceSpanDetail};
 use crate::summary::{OUTPUT_BUDGET, VALUE_LIMIT, attributes, clip, size};
 
 const SPAN_LIMIT: usize = 60;
 const NANOSECONDS_PER_MILLISECOND: f64 = 1_000_000.0;
 
-pub fn summarize(trace_id: TraceId, trace: TraceAttributes) -> Result<TraceDetail> {
+pub fn summarize(trace_id: String, trace: TraceAttributes) -> Result<TraceDetail> {
     let TraceAttributes { spans, is_truncated } = trace;
     let start = spans.iter().map(|span| span.start).min().unwrap_or_default();
     let end = spans.iter().map(|span| span.start + span.duration).max().unwrap_or_default();
@@ -19,7 +19,7 @@ pub fn summarize(trace_id: TraceId, trace: TraceAttributes) -> Result<TraceDetai
         spans.iter().map(|span| span.service.as_str()).filter(|service| !service.is_empty()).collect();
 
     let mut detail = TraceDetail {
-        trace_id: trace_id.into_inner(),
+        trace_id,
         span_count: spans.len(),
         error_count: spans.iter().filter(|span| span.error != 0).count(),
         services: services.into_iter().map(str::to_owned).collect(),

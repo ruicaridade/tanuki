@@ -1,16 +1,15 @@
 use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
-use tanuki::prelude::*;
-use tanuki::schema::text::text;
+use garde::Validate;
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
 
 use crate::moment::{Moment, Unit};
 
-text!(pub Facet(1..=200));
-text!(pub TraceId(1..=39) matching r"^(?:[0-9a-fA-F]{1,32}|[0-9]{1,39})$");
-text!(pub IssueId(1..=64) matching r"^[A-Za-z0-9-]+$");
-
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct LogSearch {
     #[serde(default = "everything")]
     #[schemars(description = "Log search query, such as 'status:error @http.status_code:500 timeout'")]
@@ -25,7 +24,9 @@ pub struct LogSearch {
     pub limit: usize,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct LogCount {
     #[serde(default = "everything")]
     #[schemars(description = "Log search query to count over")]
@@ -36,14 +37,17 @@ pub struct LogCount {
     #[serde(default = "now")]
     pub end: Moment,
     #[schemars(description = "Facet to group counts by, such as 'status', 'service' or '@error.kind'")]
-    pub facet: Facet,
+    #[garde(length(chars, min = 1, max = 200), custom(printable))]
+    pub facet: String,
     #[serde(default = "ten")]
     #[garde(range(min = 1, max = 50))]
     #[schemars(description = "How many top values to return")]
     pub limit: usize,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct SpanSearch {
     #[serde(default = "everything")]
     #[schemars(description = "Span search query, such as 'status:error resource_name:\"GET /orders\"'")]
@@ -58,13 +62,18 @@ pub struct SpanSearch {
     pub limit: usize,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct TraceRead {
     #[schemars(description = "Trace ID as hex or decimal, as a span's trace_id shows it")]
-    pub trace_id: TraceId,
+    #[garde(length(chars, min = 1, max = 39), pattern(r"^(?:[0-9a-fA-F]{1,32}|[0-9]{1,39})$"))]
+    pub trace_id: String,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct MetricQuery {
     #[schemars(description = "Metric query, such as \
         'sum:trace.http.request.errors{service:web,env:prod} by {resource_name}.as_count()'")]
@@ -80,7 +89,9 @@ pub struct MetricQuery {
     pub points: usize,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct MonitorSearch {
     #[serde(default)]
     #[schemars(description = "Monitor search query, such as 'status:alert' or 'service:web env:prod'")]
@@ -91,13 +102,17 @@ pub struct MonitorSearch {
     pub limit: usize,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct MonitorRead {
     #[garde(range(min = 1))]
     pub monitor_id: u64,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct IssueSearch {
     #[serde(default = "everything")]
     #[schemars(description = "Error search query, such as 'service:web @error.type:TimeoutError'")]
@@ -112,12 +127,15 @@ pub struct IssueSearch {
     pub limit: usize,
 }
 
-#[schema]
+#[derive(Deserialize, JsonSchema, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct IssueRead {
-    pub issue_id: IssueId,
+    #[garde(length(chars, min = 1, max = 64), pattern(r"^[A-Za-z0-9-]+$"))]
+    pub issue_id: String,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct LogMatches {
     pub query: String,
     pub logs: Vec<LogDetail>,
@@ -125,7 +143,7 @@ pub struct LogMatches {
     pub warnings: Vec<String>,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct LogDetail {
     pub timestamp: Option<DateTime<Utc>>,
     pub status: Option<String>,
@@ -136,7 +154,7 @@ pub struct LogDetail {
     pub tags: Vec<String>,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct LogCounts {
     pub query: String,
     pub facet: String,
@@ -144,13 +162,13 @@ pub struct LogCounts {
     pub warnings: Vec<String>,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct LogBucket {
     pub value: String,
     pub count: f64,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct SpanMatches {
     pub query: String,
     pub spans: Vec<SpanDetail>,
@@ -158,7 +176,7 @@ pub struct SpanMatches {
     pub warnings: Vec<String>,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct SpanDetail {
     pub trace_id: Option<String>,
     pub span_id: Option<String>,
@@ -173,7 +191,7 @@ pub struct SpanDetail {
     pub attributes: BTreeMap<String, String>,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct TraceDetail {
     pub trace_id: String,
     pub span_count: usize,
@@ -184,7 +202,7 @@ pub struct TraceDetail {
     pub truncated: bool,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct TraceSpanDetail {
     pub span_id: String,
     pub parent_id: String,
@@ -199,7 +217,7 @@ pub struct TraceSpanDetail {
     pub tags: BTreeMap<String, String>,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct MetricResult {
     pub query: String,
     pub series: Vec<SeriesDetail>,
@@ -207,7 +225,7 @@ pub struct MetricResult {
     pub error: Option<String>,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct SeriesDetail {
     pub metric: Option<String>,
     pub scope: Option<String>,
@@ -220,7 +238,7 @@ pub struct SeriesDetail {
     pub points: Vec<(DateTime<Utc>, Option<f64>)>,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct MonitorMatches {
     pub query: String,
     pub total: Option<usize>,
@@ -228,7 +246,7 @@ pub struct MonitorMatches {
     pub truncated: bool,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct MonitorListItem {
     pub id: u64,
     pub name: String,
@@ -240,7 +258,7 @@ pub struct MonitorListItem {
     pub last_triggered: Option<DateTime<Utc>>,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct MonitorDetail {
     pub id: u64,
     pub name: String,
@@ -255,7 +273,7 @@ pub struct MonitorDetail {
     pub groups_truncated: bool,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct MonitorGroupDetail {
     pub name: String,
     pub status: Option<String>,
@@ -263,14 +281,14 @@ pub struct MonitorGroupDetail {
     pub last_resolved: Option<DateTime<Utc>>,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct IssueMatches {
     pub query: String,
     pub issues: Vec<IssueDetail>,
     pub truncated: bool,
 }
 
-#[schema]
+#[derive(Serialize)]
 pub struct IssueDetail {
     pub id: String,
     pub state: Option<String>,
@@ -284,6 +302,13 @@ pub struct IssueDetail {
     pub last_seen_version: Option<String>,
     pub count: Option<u64>,
     pub impacted_users: Option<u64>,
+}
+
+fn printable(text: &str, _: &()) -> garde::Result {
+    match text.contains(|letter: char| letter.is_control()) {
+        true => Err(garde::Error::new("control characters aren't allowed")),
+        false => Ok(()),
+    }
 }
 
 fn everything() -> String {

@@ -159,7 +159,7 @@ jobs:
           base=$(cargo metadata --locked --no-deps --format-version 1 | jq --raw-output '.packages[] | select(.name == "tanuki") | .version')
           version="${base%.*}.$(git rev-list --first-parent --count "v$base..HEAD")"
           mkdir release
-          tar --create --gzip --file "release/tanuki-$version-linux-$(uname --machine).tar.gz" LICENSE --directory target/release tanuki tanuki-worker tanuki-computer tanuki-kubernetes tanuki-docker tanuki-acp tanuki-plugins tanuki-linear
+          tar --create --gzip --file "release/tanuki-$version-linux-$(uname --machine).tar.gz" LICENSE --directory target/release tanuki tanuki-worker tanuki-computer tanuki-kubernetes tanuki-docker tanuki-acp tanuki-plugins $(deploy/docker/plugin-programs)
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
@@ -183,8 +183,9 @@ jobs:
           - name: tanuki-plugins
             target: plugins
             test: >-
-              ! ldd /usr/local/bin/tanuki-plugins /usr/local/bin/tanuki-linear 2>&1 | grep 'not found'
-              && test -s "$TANUKI_BUNDLED_PLUGINS/linear/plugin.json"
+              ! ldd /usr/local/bin/tanuki-* 2>&1 | grep 'not found'
+              && for plugin in "$TANUKI_BUNDLED_PLUGINS"/*; do
+              command -v "$(node --print "require('$plugin/plugin.json').run[0]")" || exit 1; done
               && node --version && python3 --version && uv --version
           - name: tanuki-worker
             target: worker

@@ -2,13 +2,12 @@ use std::fmt::{Display, Formatter};
 use std::str::FromStr;
 use std::sync::LazyLock;
 
-use chrono::{DateTime, Datelike, TimeDelta, Utc};
+use chrono::{DateTime, Datelike, SubsecRound, TimeDelta, Utc};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use tanuki::clock::utc_now;
 
 const EXPECTED: &str = "'now', 'now-<n><s|m|h|d|w>' such as 'now-15m', or an ISO 8601 time";
 
@@ -41,8 +40,8 @@ pub enum Moment {
 impl Moment {
     pub fn resolve(self) -> DateTime<Utc> {
         match self {
-            Self::Now => utc_now(),
-            Self::Ago(amount, unit) => utc_now() - unit.times(amount),
+            Self::Now => current(),
+            Self::Ago(amount, unit) => current() - unit.times(amount),
             Self::At(time) => time,
         }
     }
@@ -103,6 +102,10 @@ impl From<Moment> for String {
     fn from(moment: Moment) -> Self {
         moment.to_string()
     }
+}
+
+fn current() -> DateTime<Utc> {
+    Utc::now().trunc_subsecs(6)
 }
 
 fn relative(text: &str) -> Option<Moment> {

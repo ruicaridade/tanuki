@@ -3,12 +3,11 @@ use std::sync::LazyLock;
 use garde::Validate;
 use regex::Regex;
 use reqwest::header::HeaderValue;
-use schemars::JsonSchema;
 use secrecy::{ExposeSecret, SecretString};
 use serde::Deserialize;
-use tanuki::prelude::*;
-use tanuki::schema::text::text;
-use tanuki::secrets::Password;
+use serde_json::Value;
+use tanuki_plugin::protocol::PluginContext;
+use tanuki_plugin::{Refusal, Result, parse};
 
 use crate::errors::DatadogError;
 
@@ -16,8 +15,6 @@ static QUOTED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"\\.|"(?:[^"\\]|\\.)*""#).expect("a valid pattern"));
 static NAMED: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:^|[^\w@./])(service|env):").expect("a valid pattern"));
-
-text!(pub TagValue(1..=200) matching r"^[A-Za-z0-9_.:/-]+$");
 
 #[derive(Clone, Deserialize)]
 #[serde(try_from = "SecretString")]
@@ -43,21 +40,15 @@ impl TryFrom<SecretString> for Key {
     }
 }
 
-#[derive(Deserialize, JsonSchema, Validate)]
+#[derive(Deserialize, Validate)]
 #[serde(deny_unknown_fields)]
 #[garde(allow_unvalidated)]
 pub struct DatadogCredential {
-    #[schemars(with = "Password", description = "An API key of the Datadog organization")]
     pub api_key: Key,
-    #[schemars(
-        with = "Password",
-        description = "An application key, ideally a service account's, scoped to read-only permissions"
-    )]
     pub application_key: Key,
 }
 
-#[schema]
-#[derive(Default)]
+#[derive(Clone, Copy, Default, Deserialize, strum::Display)]
 pub enum DatadogSite {
     #[default]
     #[serde(rename = "datadoghq.com")]
@@ -86,19 +77,40 @@ pub enum DatadogSite {
     Gov,
 }
 
-#[schema]
+#[derive(Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
+#[garde(allow_unvalidated)]
 pub struct DatadogSettings {
     #[serde(default)]
-    #[schemars(description = "The Datadog site the organization is hosted on")]
     pub site: DatadogSite,
 }
 
-#[schema]
+#[derive(Deserialize, Validate)]
+#[serde(deny_unknown_fields)]
 pub struct DatadogBotSettings {
-    #[schemars(description = "Service the bot searches unless it names another")]
-    pub service: Option<TagValue>,
-    #[schemars(description = "Environment the bot searches unless it names another")]
-    pub env: Option<TagValue>,
+    #[garde(length(chars, min = 1, max = 200), pattern(r"^[A-Za-z0-9_.:/-]+$"))]
+    pub service: Option<String>,
+    #[garde(length(chars, min = 1, max = 200), pattern(r"^[A-Za-z0-9_.:/-]+$"))]
+    pub env: Option<String>,
+}
+
+pub struct Assignment {
+    pub credential: DatadogCredential,
+    pub settings: DatadogSettings,
+    pub defaults: DatadogBotSettings,
+}
+
+impl Assignment {
+    pub fn read(context: &PluginContext) -> Result<Self> {
+        let held = context.connection.as_ref();
+        let held = held.ok_or_else(|| Refusal::refused("Datadog needs a connection"))?;
+
+        Ok(Self {
+            credential: parse(Value::Object(held.credential.clone()))?,
+            settings: parse(Value::Object(held.settings.clone()))?,
+            defaults: parse(Value::Object(held.bot_settings.clone()))?,
+        })
+    }
 }
 
 impl DatadogBotSettings {
@@ -140,7 +152,7 @@ mod tests {
     use super::*;
 
     fn scoped(query: &str) -> Option<String> {
-        let defaults = DatadogBotSettings { service: "shop".parse().ok(), env: None };
+        let defaults = DatadogBotSettings { service: Some("shop".to_owned()), env: None };
         defaults.scope(query).ok()
     }
 

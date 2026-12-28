@@ -7,14 +7,13 @@ use crate::errors::Result;
 
 const TEST_DATABASE: &str = "postgres://tanuki:tanuki@127.0.0.1:5432/postgres";
 const DASHBOARD: &str = "plugins/interfaces/dashboard/web";
-const PROGRAMS: [&str; 7] = [
+const PROGRAMS: [&str; 6] = [
     "tanuki-server",
     "tanuki-computer",
     "tanuki-kubernetes",
     "tanuki-docker",
     "tanuki-acp",
     "tanuki-plugin-host",
-    "tanuki-linear",
 ];
 
 pub fn root() -> PathBuf {
@@ -39,7 +38,8 @@ pub fn build_dashboard(shell: &Shell) -> Result {
 
 pub fn build(shell: &Shell) -> Result {
     build_dashboard(shell)?;
-    let packages = PROGRAMS.iter().flat_map(|program| ["--package", program]);
+    let plugins = cmd!(shell, "deploy/docker/plugin-programs").read()?;
+    let packages = PROGRAMS.into_iter().chain(plugins.lines()).flat_map(|program| ["--package", program]);
     Ok(cmd!(shell, "cargo build --release --locked {packages...}").run()?)
 }
 

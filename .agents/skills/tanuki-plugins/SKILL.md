@@ -9,13 +9,13 @@ description: Use when writing or extending a Tanuki plugin, adding an integratio
 
 Identify who initiates the action, whose credentials it uses and who consumes the result. Look for an existing plugin that owns that relationship.
 
-A plugin that only has tools, a connection, skills or events can be [a program of its own](../../../plugins/README.md#a-plugin-as-its-own-program) in any language, with a `plugin.json`. Copy [`dice`](../../../examples/folder/plugins/dice) or `plugins/integrations/linear`. One that needs hooks, routes, tables or dashboard pages is a crate.
+A plugin that only has tools, a connection, skills or events can be [a program of its own](../../../plugins/README.md#a-plugin-as-its-own-program) in any language, with a `plugin.json`. Copy [`dice`](../../../examples/folder/plugins/dice) or `plugins/integrations/datadog`, or `plugins/integrations/linear` for one that writes. One that needs hooks, routes, tables or dashboard pages is a crate.
 
 For a crate, read the relevant roles in `crates/tanuki/src/plugin`. A plugin depends on the `tanuki` crate, or a model provider on `tanuki-provider`, and never on `tanuki-core` or `tanuki-worker`. Search each candidate role for an implementation and a consumer. For example, `rg -n -w WorkflowAction crates plugins` shows both where an action is offered and how a workflow uses it. Choose the smallest combination that covers the behaviour.
 
 ## Follow one working path
 
-Start from the closest example. [`notes`](../../../examples/folder/plugins/notes) is the smallest with a table, tools, a route and a page. Copy Memory for tools and storage, Datadog for a connected service and the [pager example](../../../crates/testing/examples/pager.rs) for a chat service. Read the matching section of the [plugin guide](../../../plugins/README.md) before the code.
+Start from the closest example. [`notes`](../../../examples/folder/plugins/notes) is the smallest with a table, tools, a route and a page. Copy Memory for tools and storage, Datadog for a connected service as a program of its own, Sentry for one that needs hooks or routes, and the [pager example](../../../crates/testing/examples/pager.rs) for a chat service. Read the matching section of the [plugin guide](../../../plugins/README.md) before the code.
 
 Trace a comparable plugin from its `#[plugin]` declaration through its dependencies to one observable result. Follow each applicable role.
 

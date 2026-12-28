@@ -17,8 +17,6 @@ use tanuki_composio as _;
 use tanuki_computers as _;
 #[cfg(feature = "dashboard")]
 use tanuki_dashboard as _;
-#[cfg(feature = "datadog")]
-use tanuki_datadog as _;
 #[cfg(feature = "github")]
 use tanuki_github as _;
 #[cfg(feature = "google-drive")]

@@ -7,14 +7,12 @@ mod wire;
 
 use std::sync::LazyLock;
 
-use minijinja::syntax::SyntaxConfig;
-use minijinja::{Environment, UndefinedBehavior, context};
 use regex::Regex;
 use serde_json::{Value, json};
 use tanuki_plugin::protocol::{
     ConnectionCheck, DeliveryAnswer, DeliveryRequest, OfferedServer, PluginContext, TokenRequest, TurnOffer,
 };
-use tanuki_plugin::{Plugin, Refusal, Result, Tool, ToolAnswer, ToolCall, async_trait, parse, tool};
+use tanuki_plugin::{Plugin, Refusal, Result, Tool, ToolAnswer, ToolCall, async_trait, parse, render, tool};
 
 use crate::client::{LinearApp, LinearClient};
 use crate::errors::LinearError;
@@ -28,26 +26,11 @@ const CREATE: &str = "create_linear_issue";
 const UPDATE: &str = "update_linear_issue";
 const COMMENT: &str = "comment_on_linear_issue";
 const READ_PREFIXES: [&str; 4] = ["get_", "list_", "search_", "extract_"];
-const CONNECTED: &str = "linear";
-const UNAVAILABLE: &str = "unavailable";
+const CONNECTED: &str = include_str!("../prompts/linear.md.j2");
+const UNAVAILABLE: &str = include_str!("../prompts/unavailable.md.j2");
 
 static IDENTIFIER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new("^([A-Z0-9_]{1,10})-[1-9][0-9]*$").expect("a valid pattern"));
-static PROMPTS: LazyLock<Environment> = LazyLock::new(|| {
-    let mut prompts = Environment::new();
-    let syntax = SyntaxConfig::builder().trim_blocks(true).lstrip_blocks(true).build();
-    prompts.set_syntax(syntax.expect("a valid syntax"));
-    prompts.set_undefined_behavior(UndefinedBehavior::Strict);
-
-    for (name, template) in [
-        (CONNECTED, include_str!("../prompts/linear.md.j2")),
-        (UNAVAILABLE, include_str!("../prompts/unavailable.md.j2")),
-    ] {
-        prompts.add_template(name, template).expect("a valid template");
-    }
-
-    prompts
-});
 
 #[derive(Default)]
 pub struct Linear {
@@ -86,21 +69,20 @@ impl Plugin for Linear {
         if let Some(other) = assignment.sharing_app() {
             let reason = LinearError::SharedApp { connection: other.to_owned() }.to_string();
             return Ok(TurnOffer {
-                instructions: Some(render(UNAVAILABLE, context! { reason })?),
+                instructions: Some(render(UNAVAILABLE, json!({ "reason": reason }))?),
                 tools: Some(Vec::new()),
                 servers: Vec::new(),
             });
         }
 
         let writable = assignment.writable();
-        let shared_with: Vec<_> = assignment.shared_with().into_iter().map(str::to_owned).collect();
         let instructions = render(
             CONNECTED,
-            context! {
-                writable,
-                teams => &assignment.bot_settings.teams,
-                shared_with => shared_with,
-            },
+            json!({
+                "writable": writable,
+                "teams": assignment.bot_settings.teams,
+                "shared_with": assignment.shared_with(),
+            }),
         )?;
 
         Ok(TurnOffer {
@@ -184,11 +166,6 @@ impl Plugin for Linear {
         let accepted = parse::<CommentCreate>(arguments.clone()).is_ok();
         Ok(DeliveryAnswer { arguments: arguments.as_object().filter(|_| accepted).cloned() })
     }
-}
-
-fn render(name: &str, values: minijinja::Value) -> Result<String> {
-    let rendered = PROMPTS.get_template(name).and_then(|template| template.render(values));
-    Ok(rendered.map_err(Refusal::permanent)?.trim().to_owned())
 }
 
 fn linked_issue(target: &str) -> Option<&str> {

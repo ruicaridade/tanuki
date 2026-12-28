@@ -86,13 +86,13 @@ Copy the bundled plugin closest to yours.
 | To build | Copy |
 | --- | --- |
 | Tools, storage and a dashboard page | [Memory](capabilities/memory) |
-| A connected service | [Datadog](integrations/datadog) |
+| A connected service | [Datadog](integrations/datadog), [a program of its own](#a-plugin-as-its-own-program). [Sentry](integrations/sentry) if it needs hooks or routes |
 | A model provider | [Bedrock](models/bedrock), or [Codex](models/codex) for one that drives a program |
 | A chat service or anything that replies | The [pager example](../crates/testing/examples/pager.rs), then [Slack](integrations/slack) |
 
 ## A plugin as its own program
 
-A plugin can also run outside Core, in any language and without a build. It is a folder with a `plugin.json` and a program that serves its tools over MCP. [`dice`](../examples/folder/plugins/dice) is one in Python to copy, and [Linear](integrations/linear) one in Rust. Put yours in `plugins/<name>/` of [your own folder](../examples/folder/README.md#plugins-in-any-language).
+A plugin can also run outside Core, in any language and without a build. It is a folder with a `plugin.json` and a program that serves its tools over MCP. [`dice`](../examples/folder/plugins/dice) is one in Python to copy, and [Datadog](integrations/datadog) one in Rust. [Linear](integrations/linear) adds writes, events and an upstream MCP server. Put yours in `plugins/<name>/` of [your own folder](../examples/folder/README.md#plugins-in-any-language).
 
 ```json
 {
@@ -125,7 +125,9 @@ One program, the plugin host, runs all of them. It starts a plugin at its first 
 
 The context is `bot`, `connection` with its credential and settings, and `operation_id`, which stays the same when a call is retried. A tool call carries it in `_meta["tanuki/context"]`. A tool returns its events in `_meta["tanuki/events"]` as `{ "type", "key", "data" }`, and Core stores them in the same transaction as the result. A failure is `{ "message", "permanent", "unwritten" }`, in `_meta["tanuki/failure"]` of a tool's error or as the body of any other status than 200. `unwritten` promises that the service did nothing, so Core may try again.
 
-The plugin itself enforces what its settings allow, on every call. In Rust, [`tanuki-plugin`](../crates/plugin/src) does the wire format: implement `Plugin` and call `serve`.
+The plugin itself enforces what its settings allow, on every call. In Rust, [`tanuki-plugin`](../crates/plugin/src) does the wire format: implement `Plugin` and call `serve`. `parse` reads and checks settings, and `render` fills in a prompt template.
+
+To bundle one with Tanuki, put it in `plugins/<category>/<name>` and name its crate and program `tanuki-<name>`. The images and releases include every folder there with a `plugin.json`.
 
 A plugin like this has no hooks, routes, tables or dashboard pages yet. Write it as a crate when it needs one.
 

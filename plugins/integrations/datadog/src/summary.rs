@@ -4,12 +4,11 @@ use std::collections::BTreeMap;
 use chrono::{DateTime, Utc};
 use serde::Serialize;
 use serde_json::Value;
-use tanuki::prelude::*;
-use tanuki::schema::JsonObject;
+use tanuki_plugin::{Refusal, Result};
 
 use crate::answers::{
-    Bucket, Counts, Issue, Log, Meta, Monitor, MonitorGroup, MonitorSummary, Point, Series, Span, Unit,
-    Warning,
+    Bucket, Counts, Issue, JsonObject, Log, Meta, Monitor, MonitorGroup, MonitorSummary, Point, Series, Span,
+    Unit, Warning,
 };
 use crate::schema::{
     IssueDetail, LogBucket, LogDetail, MonitorDetail, MonitorGroupDetail, MonitorListItem, SeriesDetail,
@@ -44,7 +43,7 @@ pub fn fit<T: Serialize>(mut items: Vec<T>) -> Result<(Vec<T>, bool)> {
 }
 
 pub fn size(item: &impl Serialize) -> Result<usize> {
-    Ok(serde_json::to_string(item)?.len())
+    Ok(serde_json::to_string(item).map_err(Refusal::permanent)?.len())
 }
 
 pub fn clip(text: &str, limit: usize) -> String {
