@@ -69,7 +69,11 @@ async fn read_definitions(folder: &Path) -> Result<Vec<&'static Definition>> {
     let mut found = Vec::new();
 
     while let Some(entry) = entries.next_entry().await? {
-        folders.push(entry.path());
+        let path = entry.path();
+
+        if fs::metadata(&path).await?.is_dir() {
+            folders.push(path);
+        }
     }
 
     folders.sort();
