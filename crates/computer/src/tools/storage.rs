@@ -1,4 +1,3 @@
-use std::ffi::OsStr;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
@@ -47,10 +46,6 @@ pub fn read(path: &Path, limit: u64) -> io::Result<Contents> {
     Ok(Contents { bytes, size })
 }
 
-pub fn replace(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    publish(path, bytes, |temporary, target| temporary.persist(target).map_err(|error| error.error))
-}
-
 pub fn create(path: &Path, bytes: &[u8]) -> io::Result<Option<Contents>> {
     let created = publish(path, bytes, |temporary, target| {
         temporary.persist_noclobber(target).map_err(|error| error.error)
@@ -91,17 +86,16 @@ fn publish<T>(
         Err(error) if error.kind() == ErrorKind::NotFound => None,
         Err(error) => return Err(error),
     };
-    let name = target
-        .file_name()
-        .map(OsStr::to_string_lossy)
-        .ok_or_else(|| io::Error::new(ErrorKind::InvalidInput, "names no file"))?;
+    if target.file_name().is_none() {
+        return Err(io::Error::new(ErrorKind::InvalidInput, "names no file"));
+    }
 
     if let Some(folder) = target.parent() {
         fs::create_dir_all(folder)?;
     }
 
     let mode = if permissions.is_some() { 0o600 } else { 0o666 };
-    let temporary = target.with_file_name(format!(".{name}.{}.tmp", Uuid::new_v4()));
+    let temporary = target.with_file_name(format!(".{}.tmp", Uuid::new_v4().simple()));
     let temporary = TempPath::try_from_path(temporary)?;
     let mut file = OpenOptions::new().write(true).create_new(true).mode(mode).open(&temporary)?;
     file.write_all(bytes)?;

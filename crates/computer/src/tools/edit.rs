@@ -1,4 +1,5 @@
 use std::borrow::Cow;
+use std::io::{self, ErrorKind};
 use std::ops::Range;
 
 use tanuki_protocol::{EditArguments, MOST_TEXT_BYTES, Replacement};
@@ -10,9 +11,12 @@ use super::matching::{Miss, explain_ambiguous, locate, nearest};
 use super::paths::Home;
 use super::read::Endings;
 use super::seen::{Fingerprint, Seen};
-use super::storage;
+use super::storage::{self, Contents};
 
 const MARK: char = '\u{feff}';
+const ATTEMPTS: usize = 10;
+const UNSETTLED: &str = "the file kept changing while it was edited, so nothing was written; wait until \
+                         whatever writes to it is done, then send the edits again";
 
 struct Edited {
     text: String,
@@ -35,15 +39,13 @@ struct Decoded<'a> {
 pub fn edit(home: &Home, seen: &Seen, wanted: &EditArguments) -> Outcome<String> {
     let resolved = home.resolve(&wanted.path);
     let path = resolved.to_string_lossy();
-    let raw = storage::read(&resolved, MOST_TEXT_BYTES)
-        .and_then(storage::Contents::text)
-        .map_err(|error| unreadable(&path, &error))?;
-    let is_changed = seen.last(&resolved).is_some_and(|last| last != Fingerprint::of(raw.as_bytes()));
+    let contents = storage::read(&resolved, MOST_TEXT_BYTES).map_err(|error| unreadable(&path, &error))?;
 
-    let edited = apply(&path, &raw, &wanted.edits, is_changed)?;
-    storage::replace(&resolved, edited.text.as_bytes()).map_err(|error| {
-        seen.forget(&resolved);
-        failed(&path, &error)
+    let edited = settle(&path, contents, &wanted.edits, seen.last(&resolved), |bytes, held| {
+        storage::replace_seen(&resolved, bytes, held).map_err(|error| {
+            seen.forget(&resolved);
+            failed(&path, &error)
+        })
     })?;
     seen.saw(&resolved, edited.text.as_bytes());
 
@@ -57,6 +59,27 @@ pub fn edit(home: &Home, seen: &Seen, wanted: &EditArguments) -> Outcome<String>
     }
     reply += &edited.changes.show(&edited.text, shell_path(&path).as_deref());
     Ok(reply)
+}
+
+fn settle(
+    path: &str,
+    mut contents: Contents,
+    edits: &[Replacement],
+    last: Option<Fingerprint>,
+    mut replace: impl FnMut(&[u8], Fingerprint) -> Outcome<Option<Contents>>,
+) -> Outcome<Edited> {
+    for _ in 0..ATTEMPTS {
+        let raw = contents.text().map_err(|error| unreadable(path, &error))?;
+        let held = Fingerprint::of(raw.as_bytes());
+        let edited = apply(path, &raw, edits, last.is_some_and(|last| last != held))?;
+
+        match replace(edited.text.as_bytes(), held)? {
+            None => return Ok(edited),
+            Some(newer) => contents = newer,
+        }
+    }
+
+    Err(failed(path, &io::Error::new(ErrorKind::ResourceBusy, UNSETTLED)))
 }
 
 fn apply(path: &str, raw: &str, edits: &[Replacement], is_changed: bool) -> Outcome<Edited> {
@@ -225,5 +248,58 @@ impl<'a> Decoded<'a> {
     fn encode(&self, text: &str) -> String {
         let body = if self.is_crlf { text.replace('\n', "\r\n") } else { text.to_owned() };
         if self.is_marked { format!("{MARK}{body}") } else { body }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use super::*;
+
+    fn edit_while(change: impl Fn(usize, &str) -> Option<String>) -> (Outcome<Edited>, usize, String) {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("log.txt");
+        fs::write(&path, "one\n").unwrap();
+        let contents = storage::read(&path, MOST_TEXT_BYTES).unwrap();
+        let edits =
+            [Replacement { old_text: "one".to_owned(), new_text: "first".to_owned(), replace_all: false }];
+
+        let mut attempts = 0;
+        let edited = settle("log.txt", contents, &edits, None, |bytes, held| {
+            attempts += 1;
+            if let Some(changed) = change(attempts, &fs::read_to_string(&path).unwrap()) {
+                fs::write(&path, changed).unwrap();
+            }
+            storage::replace_seen(&path, bytes, held).map_err(|error| failed("log.txt", &error))
+        });
+        (edited, attempts, fs::read_to_string(&path).unwrap())
+    }
+
+    #[test]
+    fn an_edit_keeps_what_another_process_wrote_meanwhile() {
+        let (edited, attempts, held) =
+            edit_while(|attempt, now| (attempt <= 2).then(|| format!("{now}line {attempt}\n")));
+
+        assert_eq!(held, "first\nline 1\nline 2\n");
+        assert_eq!(edited.ok().unwrap().text, held);
+        assert_eq!(attempts, 3);
+    }
+
+    #[test]
+    fn an_edit_whose_text_disappears_meanwhile_changes_nothing() {
+        let (edited, _, held) = edit_while(|_, _| Some("two\n".to_owned()));
+
+        assert!(edited.err().unwrap().message.contains("`old_text` was not found"));
+        assert_eq!(held, "two\n");
+    }
+
+    #[test]
+    fn a_file_that_never_settles_is_left_alone() {
+        let (edited, attempts, held) = edit_while(|_, now| Some(format!("{now}more\n")));
+
+        assert!(edited.err().unwrap().message.contains("kept changing"));
+        assert_eq!(attempts, ATTEMPTS);
+        assert_eq!(held, format!("one\n{}", "more\n".repeat(ATTEMPTS)));
     }
 }

@@ -84,3 +84,25 @@ async fn file_tools_answer_as_recorded() {
         assert_eq!(outcome.as_ref(), step.get("outcome"), "step {number}: {step}");
     }
 }
+
+#[tokio::test]
+async fn a_file_with_the_longest_name_is_written_and_edited() {
+    let home = tempfile::tempdir().unwrap();
+    let (tools, turn, name) = (FileTools::new(home.path().to_owned()), Uuid::new_v4(), "n".repeat(255));
+    let steps = [
+        json!({"tool": "write", "arguments": {"path": name, "content": "one"}}),
+        json!({"tool": "write", "arguments": {"path": name, "content": "two"}}),
+        json!({"tool": "edit", "arguments": {
+            "path": name,
+            "edits": [{"old_text": "two", "new_text": "three"}],
+        }}),
+    ];
+
+    for step in &steps {
+        let reply = take(step, home.path(), &tools, turn).await.unwrap();
+        assert_eq!(reply["status"], "success", "{reply}");
+    }
+
+    assert_eq!(fs::read_to_string(home.path().join(&name)).unwrap(), "three");
+    assert_eq!(fs::read_dir(home.path()).unwrap().count(), 1);
+}
