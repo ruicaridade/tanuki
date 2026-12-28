@@ -161,7 +161,7 @@
         ],
         "type": "object"
       },
-      "starts_workflows": false
+      "personal": true
     },
     {
       "type": "imessage.account.unlinked",
@@ -181,7 +181,7 @@
         ],
         "type": "object"
       },
-      "starts_workflows": false
+      "personal": true
     },
     {
       "type": "imessage.message.requested",

@@ -50,9 +50,17 @@ pub async fn update_bot(db: impl PgExecutor<'_>, bot: &ConnectedBot, now: DateTi
     Ok(())
 }
 
-pub async fn delete_bot(db: impl PgExecutor<'_>, bot_id: Uuid) -> Result {
-    query!("DELETE FROM telegram_bots WHERE bot_id = $1", bot_id).execute(db).await?;
-    Ok(())
+pub async fn delete_bot(
+    db: impl PgExecutor<'_>,
+    bot_id: Uuid,
+    connected_before: DateTime<Utc>,
+) -> Result<Option<Uuid>> {
+    let query = query_scalar!(
+        "DELETE FROM telegram_bots WHERE bot_id = $1 AND updated_at < $2 RETURNING connection_id",
+        bot_id,
+        connected_before
+    );
+    Ok(query.fetch_optional(db).await?)
 }
 
 pub async fn list_accounts(db: impl PgExecutor<'_>, user_id: Uuid) -> Result<Vec<Account>> {

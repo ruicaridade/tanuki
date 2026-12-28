@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM imessage_bots WHERE bot_id = $1 RETURNING connection_id",
+  "query": "DELETE FROM imessage_bots WHERE bot_id = $1 AND updated_at < $2 RETURNING connection_id",
   "describe": {
     "columns": [
       {
@@ -17,12 +17,13 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Timestamptz"
       ]
     },
     "nullable": [
       false
     ]
   },
-  "hash": "4d074ef9f7d0caef9d577f647bddab754fc335a682a7f5cdb84ae97932dc86e6"
+  "hash": "35a5da7617a293d14118532888cc2f934dead9098018b42f9df123b4dbbddb33"
 }

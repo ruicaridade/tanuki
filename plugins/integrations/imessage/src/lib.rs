@@ -92,7 +92,7 @@ impl Plugin for Imessage {
             }
             "forget_connection" | "forget_bot" => {
                 let gone: BotGone = read(&event)?;
-                connector().forget(gone.bot_id, operation_id).await?;
+                connector().forget(gone.bot_id, operation_id, event.occurred_at).await?;
                 Vec::new()
             }
             "connect_webhook" => {

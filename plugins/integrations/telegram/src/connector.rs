@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use serde_json::{Value, json};
 use sqlx::{PgConnection, PgPool};
 use tanuki_plugin::protocol::PluginEvent;
@@ -17,6 +17,8 @@ use crate::events::{
 };
 use crate::models::ConnectedBot;
 use crate::{NAME, queries};
+
+const RELEASE_SECONDS: u64 = 5;
 
 pub struct Connection {
     id: Uuid,
@@ -40,18 +42,18 @@ impl Connector {
         self.list_sharing(&mut *self.db.acquire().await?, connection_id).await
     }
 
-    pub async fn replace(&self, bot_id: Uuid) -> Result {
+    pub async fn replace(&self, bot_id: Uuid, replaced_at: DateTime<Utc>) -> Result {
         let mut transaction = self.db.begin().await?;
-        let mut events = self.release(&mut transaction, bot_id).await?;
+        let mut events = self.release(&mut transaction, bot_id, replaced_at).await?;
 
         events.push(self.request(bot_id)?);
         self.core.emit(events).await?;
         Ok(transaction.commit().await?)
     }
 
-    pub async fn forget(&self, bot_id: Uuid) -> Result {
+    pub async fn forget(&self, bot_id: Uuid, forgotten_at: DateTime<Utc>) -> Result {
         let mut transaction = self.db.begin().await?;
-        let events = self.release(&mut transaction, bot_id).await?;
+        let events = self.release(&mut transaction, bot_id, forgotten_at).await?;
 
         if !events.is_empty() {
             self.core.emit(events).await?;
@@ -65,7 +67,7 @@ impl Connector {
             return Ok(());
         }
         let Some(connection) = find_connection(&self.core, bot_id).await? else {
-            return self.forget(bot_id).await;
+            return self.forget(bot_id, Utc::now()).await;
         };
 
         let known = queries::find_bot(&self.db, bot_id).await?;
@@ -124,13 +126,19 @@ impl Connector {
         Ok((me.id, me.username))
     }
 
-    async fn release(&self, db: &mut PgConnection, bot_id: Uuid) -> Result<Vec<PluginEvent>> {
-        let Some(forgotten) = queries::find_bot(&mut *db, bot_id).await? else {
+    async fn release(
+        &self,
+        db: &mut PgConnection,
+        bot_id: Uuid,
+        released_at: DateTime<Utc>,
+    ) -> Result<Vec<PluginEvent>> {
+        let Some(connection_id) = queries::delete_bot(&mut *db, bot_id, released_at).await? else {
             return Ok(Vec::new());
         };
 
-        queries::delete_bot(&mut *db, bot_id).await?;
-        self.list_sharing(db, forgotten.connection_id).await
+        let sharing = self.list_sharing(db, connection_id).await?;
+        let later = |event| PluginEvent { delay_seconds: Some(RELEASE_SECONDS), ..event };
+        Ok(sharing.into_iter().map(later).collect())
     }
 
     async fn list_sharing(&self, db: &mut PgConnection, connection_id: Uuid) -> Result<Vec<PluginEvent>> {

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use serde_json::{Map, Value, json};
 use sqlx::PgPool;
 use tanuki_plugin::protocol::{PluginConnection, PluginEvent, PluginFailure};
@@ -58,9 +58,9 @@ impl Connector {
         Ok(sharing.into_iter().map(|bot_id| ImessageWebhookRequested { bot_id }.draft()).collect())
     }
 
-    pub async fn forget(&self, bot_id: Uuid, operation_id: Uuid) -> Result {
+    pub async fn forget(&self, bot_id: Uuid, operation_id: Uuid, forgotten_at: DateTime<Utc>) -> Result {
         let mut transaction = self.db.begin().await?;
-        let Some(connection_id) = queries::delete_bot(&mut *transaction, bot_id).await? else {
+        let Some(connection_id) = queries::delete_bot(&mut *transaction, bot_id, forgotten_at).await? else {
             return Ok(());
         };
 
@@ -88,7 +88,7 @@ impl Connector {
         final_attempt: bool,
     ) -> Result<Vec<PluginEvent>> {
         let Some(connection) = self.core.bot_connection(bot_id).await? else {
-            self.forget(bot_id, operation_id).await?;
+            self.forget(bot_id, operation_id, Utc::now()).await?;
             return Ok(Vec::new());
         };
 
@@ -191,7 +191,7 @@ impl Connector {
     }
 }
 
-fn nothing_written(Refusal(failure): Refusal) -> Refusal {
+pub fn nothing_written(Refusal(failure): Refusal) -> Refusal {
     Refusal(PluginFailure { unwritten: true, ..failure })
 }
 

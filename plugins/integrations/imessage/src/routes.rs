@@ -18,8 +18,8 @@ pub async fn answer(accounts: &Accounts, request: &WebRequest) -> Result<WebAnsw
         }
         ("DELETE", Some("/accounts/{handle}")) => {
             let handle = request.parameters.get("handle").ok_or(MessageError::AccountMissing)?;
-            let unlinked = accounts.unlink(user, handle).await?;
-            Ok(WebAnswer { events: vec![unlinked], ..web::empty(StatusCode::NO_CONTENT) })
+            accounts.unlink(user, handle).await?;
+            Ok(web::empty(StatusCode::NO_CONTENT))
         }
         _ => Err(RequestError::Unknown.into()),
     }

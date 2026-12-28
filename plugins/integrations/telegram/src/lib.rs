@@ -79,8 +79,12 @@ impl Telegram {
             "renew_webhooks" => {
                 return connector.request_sharing(read::<AboutConnection>(&event)?.connection_id).await;
             }
-            "request_webhook" => connector.replace(read::<AboutBot>(&event)?.bot_id).await?,
-            "forget_connection" | "forget_bot" => connector.forget(read::<AboutBot>(&event)?.bot_id).await?,
+            "request_webhook" => {
+                connector.replace(read::<AboutBot>(&event)?.bot_id, event.occurred_at).await?
+            }
+            "forget_connection" | "forget_bot" => {
+                connector.forget(read::<AboutBot>(&event)?.bot_id, event.occurred_at).await?
+            }
             "connect_webhook" => connector.connect(read::<AboutBot>(&event)?.bot_id, final_attempt).await?,
             "link_account" => accounts.link(read(&event)?, operation_id).await?,
             "answer_stranger" => {

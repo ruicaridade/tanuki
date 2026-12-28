@@ -59,8 +59,16 @@ pub async fn list_sharing_bots(db: impl PgExecutor<'_>, connection_id: Uuid) -> 
     query.fetch_all(db).await
 }
 
-pub async fn delete_bot(db: impl PgExecutor<'_>, bot_id: Uuid) -> Result<Option<Uuid>> {
-    let query = query_scalar!("DELETE FROM imessage_bots WHERE bot_id = $1 RETURNING connection_id", bot_id);
+pub async fn delete_bot(
+    db: impl PgExecutor<'_>,
+    bot_id: Uuid,
+    connected_before: DateTime<Utc>,
+) -> Result<Option<Uuid>> {
+    let query = query_scalar!(
+        "DELETE FROM imessage_bots WHERE bot_id = $1 AND updated_at < $2 RETURNING connection_id",
+        bot_id,
+        connected_before
+    );
     query.fetch_optional(db).await
 }
 

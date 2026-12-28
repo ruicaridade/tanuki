@@ -85,12 +85,16 @@ impl Accounts {
         Ok(Vec::new())
     }
 
-    pub async fn unlink(&self, user: &PluginUser, handle: &str) -> Result<PluginEvent> {
-        if !queries::delete_account(&self.connector.db, user.id, handle).await? {
+    pub async fn unlink(&self, user: &PluginUser, handle: &str) -> Result {
+        let mut transaction = self.connector.db.begin().await?;
+
+        if !queries::delete_account(&mut *transaction, user.id, handle).await? {
             return Err(MessageError::AccountMissing.into());
         }
 
-        Ok(ImessageAccountUnlinked { user_id: user.id, handle: handle.to_owned() }.draft())
+        let unlinked = ImessageAccountUnlinked { user_id: user.id, handle: handle.to_owned() };
+        self.connector.core.emit(vec![unlinked.draft()]).await?;
+        Ok(transaction.commit().await?)
     }
 }
 

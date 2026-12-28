@@ -3,7 +3,7 @@ use tracing::warn;
 use url::Url;
 use uuid::Uuid;
 
-use crate::connector::Connector;
+use crate::connector::{Connector, nothing_written};
 use crate::errors::{MessageError, Result};
 use crate::events::{AccessRefused, Event, ImessagePosted, ImessageReceived, ImessageTypingExpired, Place};
 
@@ -37,7 +37,8 @@ impl Messenger {
     }
 
     pub async fn refuse_access(&self, place: Place, turn: AccessRefused) -> Result<Option<PluginEvent>> {
-        let Some(bot) = self.connector.core.find_bot(turn.bot_id).await? else {
+        let found = self.connector.core.find_bot(turn.bot_id).await;
+        let Some(bot) = found.map_err(nothing_written)? else {
             return Ok(None);
         };
 
