@@ -112,7 +112,7 @@ A provider can read an older format itself through `open_session` and `open_chec
 
 The worker sends Core a checkpoint before each model request and after each response that calls tools. Another worker can then continue the turn. On resume, it repeats an unfinished call to a Core tool with the same call ID, so Core can return the result it already has. Any other unfinished tool is reported to the model as interrupted. See [recovery](../features/remote/README.md#recovery) for Core's side. Core rejects a tool call without a checkpoint or a call ID.
 
-A conversation that fills 70% of the model's context window is summarized, and its latest messages are kept as they are. The same happens when the provider refuses a request as too long. If it still doesn't fit, the person is asked to start a new conversation or choose another model. The way it is summarized comes from [pi](https://github.com/badlogic/pi-mono), under [its license](licenses/compaction.txt).
+A conversation that fills 70% of the model's context window is summarized, and its latest messages are kept as they are. The same happens when the provider refuses a request as too long. If it still doesn't fit, the person is asked to start a new conversation or choose another model. The way it is summarized is ported from [Rig](https://github.com/0xPlaygrounds/rig), which took it from [pi](https://github.com/badlogic/pi-mono), under [their licenses](licenses/compaction.txt).
 
 ## Prices
 
