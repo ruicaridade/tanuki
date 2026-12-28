@@ -124,23 +124,25 @@ async fn listen(&self, listener: Listener) -> Result {
             continue;
         };
 
-        listener.deliver(updates.into_iter().map(read_update).collect()).await?;
+        listener.deliver_or_skip(updates.into_iter().map(read_update).collect()).await?;
         offset = last;
     }
 }
 ```
 
-`deliver` returns once Core has stored the events, all of them or none. Only then tell the service that they arrived. After an error, tell it nothing, so that it sends them again. When a service sends nothing twice, store what arrives in [tables of your own](#storing-data) first and delete it after `deliver`.
+`deliver_or_skip` returns once Core has stored the events. It logs and returns those that Core can never store, so that one of them doesn't hold up the others. Only then tell the service that they arrived. After an error, tell it nothing, so that it sends them again. When a service sends nothing twice, store what arrives in [tables of your own](#storing-data) first and delete it afterwards. `deliver` stores a batch completely or not at all.
 
-- **Keys.** Every event needs a `key`, because it can arrive twice. Core stores a key once.
-- **Size.** A batch holds up to 100 events and 1 MiB. `deliver` can run for several batches at once, and waits while eight are unconfirmed. Core stores them one after another.
-- **Refusals.** A `permanent` failure means that Core can't store the batch, as when an event isn't in the manifest. The same batch would fail again. Deliver its events one by one, and acknowledge the one that is refused, or it holds up everything after it.
+- **Keys.** Every event needs a `key`, because it can arrive twice. It starts with the event's type and a colon, as in `pager.message.received:<bot or account>:<message>`. All plugins and bots share one list of keys, and Core ignores an event whose key it already has. So put the bot or the account in it, or a message that two bots receive reaches only the first.
+- **Size.** A batch holds up to 100 events and 1 MiB, and a key 2,000 bytes. `deliver` can run for several batches at once, and waits while eight are unconfirmed. Core stores them one after another.
+- **Refusals.** A `permanent` failure means that Core can't store the batch, as when an event isn't in the manifest. The same batch would fail again. `deliver_or_skip` then delivers its events one by one. In another language do the same, and acknowledge the one that is refused, or it holds up everything after it.
 - **Ending.** Core drops `listen` when the request ends, as in a restart, and calls it again. Two never run at once. Hold a connection inside the future, or in a `JoinSet` that it owns, so that it ends too. A task from `tokio::spawn` would go on.
 - **Errors.** Return an error only when nothing can be received. Core tries again after a second, then ever later, up to a minute. When one of several connections fails, keep the others and try that one again yourself.
 - **Asking Core.** `listener.core()` is [`Core`](#asking-core) with a fresh token. Call it each time instead of keeping it.
 - **Changes.** The plugin's [hooks](#events-and-hooks) run in the same program. Declare them on `connection.updated`, `connection.deleted`, `bot.connection.assigned` and `bot.connection.unassigned`, and wake `listen` through a field of the plugin, such as a `tokio::sync::Notify`. While a new Tanuki replaces an old one, a hook can reach the other one's program, so list the connections again every few minutes too. Without a connection, wait instead of returning.
 
-Core records for each plugin since when it is connected and its last error, in the table `plugin_listeners`.
+The dashboard's **System** page shows since when a plugin is connected, or that it isn't. The table `plugin_listeners` also has its last error.
+
+All plugins run in one container as one user, so they trust each other. Another plugin there could take over a listener, read what arrives and send events in its name. Install only plugins you trust with every service.
 
 In another language, answer `POST /listen` with status 200 and one JSON object per line. The request holds a `listener_id` and [`core`](#asking-core).
 

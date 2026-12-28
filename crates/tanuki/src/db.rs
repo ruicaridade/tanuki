@@ -11,6 +11,7 @@ use sqlx::{Describe, Either, Execute, Executor, PgConnection, Postgres, SqlStr, 
 use tokio::sync::{MappedMutexGuard, Mutex, MutexGuard};
 
 use crate::error::Result;
+use crate::schema::JsonObject;
 
 const NUL: char = '\0';
 
@@ -22,12 +23,16 @@ pub fn storable_json(value: Value) -> Value {
     match value {
         Value::String(text) if text.contains(NUL) => text.replace(NUL, "").into(),
         Value::Array(items) => items.into_iter().map(storable_json).collect(),
-        Value::Object(fields) => fields
-            .into_iter()
-            .map(|(name, field)| (storable_text(&name).into_owned(), storable_json(field)))
-            .collect(),
+        Value::Object(fields) => storable_fields(fields).into(),
         plain => plain,
     }
+}
+
+pub fn storable_fields(fields: JsonObject) -> JsonObject {
+    fields
+        .into_iter()
+        .map(|(name, field)| (storable_text(&name).into_owned(), storable_json(field)))
+        .collect()
 }
 
 type Step = Either<PgQueryResult, PgRow>;

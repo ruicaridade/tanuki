@@ -179,8 +179,9 @@ impl Tanuki {
     }
 
     async fn serve(self) -> Result<Shutdown> {
-        let running = self.start().await?;
-        let settings = &running.context.settings;
+        let mut running = self.start().await?;
+        let context = running.context.clone();
+        let settings = &context.settings;
         let listener = TcpListener::bind((settings.host.as_str(), settings.port)).await?;
         info!(address = %listener.local_addr()?, version = running.context.version, "tanuki listening");
 
@@ -204,6 +205,7 @@ impl Tanuki {
 
         let router = running.router.clone();
         serving.spawn(server::serve(listener, router, settings.connection_limit, stopping));
+        running.listen();
 
         let restart = running.context.container.find::<Restart>().expect("Core supplies it");
         let shutdown = Shutdown::requested(&running.context.registry, &restart).await?;
@@ -297,7 +299,7 @@ async fn launch(
         Ok(execution) => Ok(Running {
             router: router(&context),
             questions: questions(&context),
-            listeners: Listeners::start(&context),
+            listeners: None,
             context,
             store,
             client,
@@ -356,7 +358,7 @@ pub struct Running {
     pub store: Arc<EventStore>,
     client: Client,
     execution: Arc<Execution>,
-    listeners: Listeners,
+    listeners: Option<Listeners>,
     starting: Starting,
 }
 
@@ -365,8 +367,15 @@ impl Running {
         self.context.container.log()
     }
 
+    pub fn listen(&mut self) {
+        self.listeners.get_or_insert_with(|| Listeners::start(&self.context));
+    }
+
     pub async fn stop(self, shutdown: Shutdown) {
-        self.listeners.stop().await;
+        if let Some(listeners) = self.listeners {
+            listeners.stop().await;
+        }
+
         self.execution.stop(shutdown.patience()).await;
         self.starting.stop().await;
         self.client.close().await;

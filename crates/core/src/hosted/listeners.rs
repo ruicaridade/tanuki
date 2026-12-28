@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use futures::FutureExt;
 use reqwest::Response;
+use sqlx::Error as DatabaseError;
 use tanuki::prelude::*;
 use tanuki::protocol::{
     BatchConfirmation, LARGEST_BATCH, LARGEST_BATCH_BYTES, LISTENER_SIGN_SECONDS, LISTENER_SILENCE_SECONDS,
@@ -31,6 +32,8 @@ const SHORTEST_WAIT: Duration = Duration::from_secs(1);
 const LONGEST_WAIT: Duration = Duration::from_secs(60);
 const LONGEST_ERROR: usize = 1000;
 const NEWLINE: u8 = b'\n';
+const DATA_EXCEPTION: &str = "22";
+const PROGRAM_LIMIT_EXCEEDED: &str = "54000";
 
 #[derive(Debug, thiserror::Error, Failure)]
 enum ListenerError {
@@ -113,9 +116,8 @@ impl PluginListener {
         while !self.stop.is_requested() {
             self.listener_id = Uuid::now_v7();
             let began = Instant::now();
-            let listened = AssertUnwindSafe(self.listen()).catch_unwind().await;
 
-            if let Err(error) = listened.unwrap_or_else(|_| Err(ListenerError::Panicked { plugin }.into())) {
+            if let Err(error) = self.caught(self.listen()).await {
                 warn!(plugin, ?error, "a plugin can't listen, so Tanuki tries again");
 
                 if began.elapsed() > LONGEST_WAIT {
@@ -126,6 +128,11 @@ impl PluginListener {
                 wait = (wait * 2).min(LONGEST_WAIT);
             }
         }
+    }
+
+    async fn caught(&self, work: impl Future<Output = Result>) -> Result {
+        let panicked = |_| Err(ListenerError::Panicked { plugin: self.plugin.label() }.into());
+        AssertUnwindSafe(work).catch_unwind().await.unwrap_or_else(panicked)
     }
 
     async fn pause(&self, wait: Duration) {
@@ -141,7 +148,7 @@ impl PluginListener {
             return Ok(());
         }
 
-        let listened = self.hold().await;
+        let listened = self.caught(self.hold()).await;
         let released = within(STORE_LIMIT, self.release(listened.as_ref().err())).await;
         listened.and(released)
     }
@@ -216,17 +223,15 @@ impl PluginListener {
     async fn take(&self, batch_id: u64, events: Vec<PluginEvent>) -> Result {
         let refused = match within(STORE_LIMIT, self.store(events)).await {
             Ok(()) => None,
-            Err(error) => match error.find::<EventRefused>() {
-                Some(refused) => {
-                    Some(PluginFailure { message: refused.to_string(), permanent: true, unwritten: true })
-                }
-                None => return Err(error),
-            },
+            Err(error) if error.permanent() || is_unstorable(&error) => {
+                warn!(plugin = self.plugin.label(), ?error, "refused a batch of events");
+                Some(PluginFailure { message: describe(&error), permanent: true, unwritten: true })
+            }
+            Err(error) => return Err(error),
         };
 
         if let Some(refused) = &refused {
             let error = PluginRefusal(refused.clone()).into();
-            warn!(plugin = self.plugin.label(), ?error, "refused a batch of events");
             within(STORE_LIMIT, self.record_error(&error)).await?;
         }
 
@@ -241,8 +246,8 @@ impl PluginListener {
             return Err(EventRefused::new(self.plugin.label(), reason).into());
         }
 
-        if let Some(event) = events.iter().find(|event| event.key.is_none()) {
-            let reason = "an event of a listener needs a key, because it can arrive twice";
+        if let Some(event) = events.iter().find(|event| !is_keyed(event)) {
+            let reason = format!("a listener's event needs a key that starts with {}:", event.event_type);
             return Err(EventRefused::new(&event.event_type, reason).into());
         }
 
@@ -336,6 +341,21 @@ impl Messages<'_> {
 
 async fn within<T>(limit: Duration, work: impl Future<Output = Result<T>>) -> Result<T> {
     timeout(limit, work).await.map_err(|_| ListenerError::Slow)?
+}
+
+fn is_keyed(event: &PluginEvent) -> bool {
+    let key = event.key.as_deref().and_then(|key| key.strip_prefix(&event.event_type));
+    key.and_then(|key| key.strip_prefix(':')).is_some_and(|own| !own.is_empty())
+}
+
+fn is_unstorable(error: &Error) -> bool {
+    match error.find::<DatabaseError>() {
+        Some(DatabaseError::Encode(_)) => true,
+        Some(DatabaseError::Database(problem)) => problem
+            .code()
+            .is_some_and(|code| code.starts_with(DATA_EXCEPTION) || code == PROGRAM_LIMIT_EXCEEDED),
+        _ => false,
+    }
 }
 
 fn describe(error: &Error) -> String {

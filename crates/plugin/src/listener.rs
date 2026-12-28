@@ -19,6 +19,7 @@ use tanuki_protocol::{
 use tokio::sync::mpsc::{self, WeakSender};
 use tokio::sync::{Mutex as AsyncMutex, Semaphore, oneshot, watch};
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep_until};
+use tracing::warn;
 use uuid::Uuid;
 
 use crate::Plugin;
@@ -47,11 +48,8 @@ impl Listener {
             return Err(Refusal::refused(format!("a batch holds at most {LARGEST_BATCH} events")));
         }
 
-        if let Some(event) = events.iter().find(|event| event.key.is_none()) {
-            return Err(Refusal::refused(format!(
-                "{} needs a key, because it can arrive twice",
-                event.event_type
-            )));
+        if let Some(PluginEvent { event_type, .. }) = events.iter().find(|event| !is_keyed(event)) {
+            return Err(Refusal::refused(format!("{event_type} needs a key that starts with {event_type}:")));
         }
 
         let connection = &self.0;
@@ -69,6 +67,36 @@ impl Listener {
         lines.send(line).await.map_err(|_| ended())?;
         drop(lines);
         confirmed.await.map_err(|_| ended())?
+    }
+
+    pub async fn deliver_or_skip(&self, events: Vec<PluginEvent>) -> Result<Vec<(PluginEvent, Refusal)>> {
+        let mut skipped = Vec::new();
+
+        for batch in events.chunks(LARGEST_BATCH) {
+            if batch.len() > 1 && self.is_delivered(batch).await? {
+                continue;
+            }
+
+            for event in batch {
+                match self.deliver(vec![event.clone()]).await {
+                    Err(refusal) if refusal.0.permanent => {
+                        warn!(event_type = event.event_type, %refusal, "skipped an event that Tanuki refuses");
+                        skipped.push((event.clone(), refusal));
+                    }
+                    delivered => delivered?,
+                }
+            }
+        }
+
+        Ok(skipped)
+    }
+
+    async fn is_delivered(&self, batch: &[PluginEvent]) -> Result<bool> {
+        match self.deliver(batch.to_vec()).await {
+            Ok(()) => Ok(true),
+            Err(Refusal(failure)) if failure.permanent => Ok(false),
+            Err(error) => Err(error),
+        }
     }
 }
 
@@ -282,6 +310,11 @@ fn write(message: &ListenerMessage) -> Result<Bytes> {
     let mut line = serde_json::to_vec(message).map_err(Refusal::permanent)?;
     line.push(b'\n');
     Ok(line.into())
+}
+
+fn is_keyed(event: &PluginEvent) -> bool {
+    let key = event.key.as_deref().and_then(|key| key.strip_prefix(&event.event_type));
+    key.and_then(|key| key.strip_prefix(':')).is_some_and(|own| !own.is_empty())
 }
 
 fn ended() -> Refusal {
