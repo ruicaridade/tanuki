@@ -24,7 +24,7 @@ use crate::schema::permission::ToolPermission;
 use crate::scope::Scope;
 use crate::tool::{ToolContext, ToolSpec};
 
-pub use crate::protocol::{ModelAlternative, ModelChoice};
+pub use crate::protocol::{ModelChoice, ThinkingLevel};
 pub use catalog::{CatalogEntry, ModelCatalog, ModelOffer};
 pub use channels::{Channel, Channels, FilePosting, OpenedChannel, Posting};
 pub use dashboard::{DashboardAssets, DashboardFrontend, DashboardRoutes};

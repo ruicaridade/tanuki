@@ -2,29 +2,18 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::num::NonZeroU32;
 
-use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use uuid::Uuid;
 
 use crate::accounts::AccountKind;
 use crate::activity::TurnActivity;
-use crate::models::ModelChoice;
+use crate::models::{ModelChoice, ThinkingLevel};
 use crate::turns::{HarnessResult, TurnUsage};
 
-pub const VERSION: u8 = 9;
+pub const VERSION: u8 = 10;
 pub const CALL_ID_META: &str = "tanuki/callId";
 pub const FILE_TOOLS: [&str; 4] = ["read", "write", "edit", "shell"];
-
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema, utoipa::ToSchema,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum BotThinking {
-    #[default]
-    Fast,
-    Deep,
-}
 
 pub fn is_runtime_name(name: &str) -> bool {
     name.len() <= 63
@@ -40,7 +29,15 @@ pub struct Registration {
     pub runtime: String,
     pub models: Vec<ModelChoice>,
     #[serde(default)]
+    pub unlisted: bool,
+    #[serde(default)]
     pub account: Option<AccountKind>,
+}
+
+impl Registration {
+    pub fn offers(&self, model: &str) -> bool {
+        self.unlisted || self.models.iter().any(|offered| offered.model_id == model)
+    }
 }
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -61,7 +58,8 @@ pub struct Assignment {
     pub state: Value,
     #[serde(default)]
     pub resume: Value,
-    pub thinking: BotThinking,
+    #[serde(default)]
+    pub thinking: Option<ThinkingLevel>,
     pub builtin_tools: BTreeSet<String>,
     pub isolated: bool,
     #[serde(default)]

@@ -1,0 +1,110 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, name, description, runtime, provider_model, thinking AS \"thinking: _\",\n            default_thinking AS \"default_thinking: _\", is_default\n        FROM models ORDER BY created_at, id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "models",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "models",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "models",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "runtime",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "models",
+            "name": "runtime"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "provider_model",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "models",
+            "name": "provider_model"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "thinking: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "models",
+            "name": "thinking"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "default_thinking: _",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "models",
+            "name": "default_thinking"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "is_default",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "models",
+            "name": "is_default"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "b351170d6cc7a59a8481346864d0b2a88b9ebef41f8039ed4c9e0976176eeddd"
+}

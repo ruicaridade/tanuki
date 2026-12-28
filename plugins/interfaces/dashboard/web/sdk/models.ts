@@ -25,8 +25,8 @@ export type Bot = {
   level: Level
   builtin: boolean
   can_join_teams: boolean
-  model_id: string
-  config: { thinking: string; builtin_tools: string[]; isolation?: Isolation }
+  model_id: string | null
+  config: { thinking: string | null; builtin_tools: string[]; isolation?: Isolation }
   avatar: Avatar
   portrait: string
   tools: string[]
@@ -38,8 +38,14 @@ export type Workspace = {
   logout_path: string | null
   user: { email: string; admin: boolean; id: string }
   bots: Bot[]
-  models: { name: string; id: string; worker_runtime: string | null }[]
-  default_model: string
+  models: {
+    name: string
+    id: string
+    worker_runtime: string | null
+    thinking: string[]
+    default_thinking: string | null
+  }[]
+  default_model: string | null
   tools: string[]
   plugins: string[]
 }

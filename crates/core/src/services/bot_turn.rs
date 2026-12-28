@@ -11,6 +11,7 @@ use tanuki::error::Failure;
 use tanuki::event::On;
 use tanuki::events::{BotMessageRequested, MessageDestination};
 use tanuki::memory::PUBLIC_MEMORY_ACTOR;
+use tanuki::models::Bot;
 use tanuki::plugin::{CatalogEntry, ComputerUse};
 use tanuki::protocol::{HarnessMessage, HarnessResult, MessagePart, MessageRole, TurnUsage};
 use tanuki::schema::channel::address;
@@ -39,6 +40,8 @@ const DELEGATE_TASKS: &str = "delegate_tasks";
 const OPEN_TEAM: &str = "open_team";
 const ASK_TEAMMATE: &str = "ask_teammate";
 const NO_COMPUTERS: &str = "I can't work because this deployment has no computers for bots";
+const NO_MODEL: &str =
+    "I have no model to think with yet. A Tanuki admin can add one under Models in the dashboard";
 const UNSENT: &str = "unsent";
 const UNANSWERED: Reminder = Reminder {
     nudge: "This is from Tanuki, not from a person. You ended your turn without sending a message here, so \
@@ -114,8 +117,10 @@ pub struct BotTurnService {
 
 impl BotTurnService {
     pub async fn take_isolated_turn(&self, request: TurnRequest) -> Result<TurnReply> {
-        let model_id = request.input.model_id.as_ref().unwrap_or(&request.context.bot.model_id);
-        let model = self.models.catalog().await?.get(model_id)?.clone();
+        let model = match &request.input.model_id {
+            Some(model_id) => self.models.catalog().await?.get(model_id)?.clone(),
+            None => self.find_model(&request.context.bot).await?,
+        };
         let toolbox = self.tools.empty(request.context.clone());
         let computer = self.open_computer(&request, &model)?;
         let turn = HarnessTurn {
@@ -133,7 +138,7 @@ impl BotTurnService {
 
     pub async fn take_turn(&self, request: TurnRequest, steer: Steer) -> Result<TurnReply> {
         let context = &request.context;
-        let model = self.models.catalog().await?.get(&context.bot.model_id)?.clone();
+        let model = self.find_model(&context.bot).await?;
         let session = self.open_session(context, &model).await?;
         let connected = self.connections.unsealed(&context.bot).await?;
         let library = self.skills.library(&context.bot).await?;
@@ -211,6 +216,21 @@ impl BotTurnService {
         let answered = answered.await;
         opened.release().await;
         answered
+    }
+
+    async fn find_model(&self, bot: &Bot) -> Result<CatalogEntry> {
+        let models = self.models.catalog().await?;
+        let model = models.find_for(bot).ok_or_else(|| ControlStopped::new(NO_MODEL))?;
+
+        if !model.offered {
+            let reason = format!(
+                "My model, {}, isn't available any more. My owner or a Tanuki admin can choose another",
+                model.choice.name
+            );
+            return Err(ControlStopped::new(reason).into());
+        }
+
+        Ok(model.clone())
     }
 
     async fn count_unfinished(&self, request: &TurnRequest) -> Result<Option<usize>> {

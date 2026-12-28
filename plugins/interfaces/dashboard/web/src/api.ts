@@ -8,8 +8,10 @@ export const botPath = (bot: Pick<Bot, 'name'>) => '/bots/' + encodeURIComponent
 export const editable = (bot: Bot) => bot.level !== Level.Use
 export const label = (name: string) =>
   identities[name]?.title ?? name.replaceAll(/[._]/g, ' ').replace(/^./, (c) => c.toUpperCase())
+export const findModel = (workspace: Workspace, id: string | null) =>
+  workspace.models.find((item) => item.id === (id ?? workspace.default_model))
 export const modelName = (workspace: Workspace, bot: Bot) =>
-  workspace.models.find((item) => item.id === bot.model_id)?.name ?? bot.model_id
+  findModel(workspace, bot.model_id)?.name ?? bot.model_id ?? 'No model'
 export const dateTime = (iso: string) =>
   new Date(iso).toLocaleString(undefined, {
     month: 'short',

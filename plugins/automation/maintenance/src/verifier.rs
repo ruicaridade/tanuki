@@ -2,6 +2,7 @@ use serde::de::DeserializeOwned;
 use tanuki::prelude::*;
 use tanuki::queries::{bot as bots, user as users};
 use tanuki::schema::parse;
+use tanuki::services::Models;
 use tanuki_schedules::events::{ScheduleTriggered, TimerReviewRequested};
 use tanuki_workflows::events::WorkflowReviewRequested;
 use tanuki_workflows::library::WorkflowLibrary;
@@ -44,6 +45,7 @@ pub struct Verifier {
     library: Dep<WorkflowLibrary>,
     publisher: Dep<WorkflowPublisher>,
     revisions: Dep<WorkflowRevisions>,
+    models: Dep<dyn Models>,
 }
 
 impl Verifier {
@@ -261,10 +263,12 @@ impl Verifier {
             return Ok(());
         };
 
-        let verifier = self.policy.verifier(&bot);
+        let models = self.models.catalog().await?;
+        let verifier = models.find_for(&bot).map(|model| self.policy.verifier(&model.model_id));
+        let fallbacks = &self.policy.verifier_fallbacks;
         let consultation = Consultation {
-            fallback_model_id: self.policy.verifier_fallbacks.get(&verifier).cloned(),
-            verifier_model_id: Some(verifier),
+            fallback_model_id: verifier.as_ref().and_then(|verifier| fallbacks.get(verifier)).cloned(),
+            verifier_model_id: verifier,
             ..consultation
         };
         self.ask(ExpectationsRequested { review: Review::of(incident), consultation }).await

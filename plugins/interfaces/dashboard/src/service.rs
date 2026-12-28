@@ -50,11 +50,13 @@ impl DashboardService {
         let mut plugins: Vec<_> = registry.plugins().iter().map(|plugin| plugin.name().to_owned()).collect();
         plugins.sort();
 
-        let offered = models.listed().map(|entry| ModelOption {
+        let offered = models.entries().iter().map(|entry| ModelOption {
             id: entry.model_id.clone(),
             worker_runtime: (!entry.runtime().worker_tokens().is_empty())
                 .then(|| entry.plugin.name().to_owned()),
             name: entry.choice.name.clone(),
+            thinking: entry.choice.thinking.clone(),
+            default_thinking: entry.choice.default_thinking.clone(),
         });
 
         Ok(WorkspaceDetail {
@@ -63,7 +65,7 @@ impl DashboardService {
             bots: self.visible_bots(user.id).await?,
             user,
             models: offered.collect(),
-            default_model: models.default_model_id.clone(),
+            default_model: models.default_model_id().map(str::to_owned),
             tools: registry.bot_tools().keys().map(|tool| (*tool).to_owned()).collect(),
             plugins,
         })

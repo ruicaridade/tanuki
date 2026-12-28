@@ -3,7 +3,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use rig_core::DynModel;
 use rig_core::catalog::ModelSpec;
-use rig_core::completion::{CacheRetention, CompletionRequest, CompletionResponse, OnUnsupported};
+use rig_core::completion::{CacheRetention, CompletionRequest, CompletionResponse, Effort, OnUnsupported};
 use rig_core::error::ProviderError;
 use rig_core::message::turn_failure;
 use rig_core::operation::Completion;
@@ -90,6 +90,7 @@ pub struct ChatModel {
     id: String,
     connection: Connection,
     cache: CacheRetention,
+    effort: Option<Effort>,
     fields: Option<Value>,
     context_window: Option<u32>,
     price: Option<Price>,
@@ -111,6 +112,7 @@ impl ChatModel {
             id,
             connection,
             cache: CacheRetention::Short,
+            effort: None,
             fields: None,
             context_window: None,
             price: None,
@@ -121,6 +123,10 @@ impl ChatModel {
 
     pub fn with_cache(self, cache: CacheRetention) -> Self {
         Self { cache, ..self }
+    }
+
+    pub fn with_effort(self, effort: Option<Effort>) -> Self {
+        Self { effort, ..self }
     }
 
     pub fn with_context_window(self, tokens: u32) -> Self {
@@ -180,6 +186,9 @@ impl ChatModel {
 
     pub async fn ask(&self, request: CompletionRequest) -> Result<CompletionResponse, ModelError> {
         let mut request = request.cache(self.cache).on_unsupported(OnUnsupported::Ignore);
+        if let Some(effort) = self.effort {
+            request = request.reasoning(effort);
+        }
         if let Some(fields) = &self.fields {
             request = request.additional_params(fields.clone());
         }

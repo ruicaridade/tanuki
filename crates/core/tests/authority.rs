@@ -182,14 +182,7 @@ impl ReplyChannel for Desk {
 #[async_trait]
 impl Runtime for Desk {
     fn models(&self) -> Vec<ModelChoice> {
-        vec![ModelChoice {
-            model_id: "model".to_owned(),
-            name: "Model".to_owned(),
-            summary: String::new(),
-            best_for: String::new(),
-            alternatives: Vec::new(),
-            deprecated: false,
-        }]
+        vec!["model".into()]
     }
 
     async fn dispatch(&self, turn: &HarnessTurn) -> Result<HarnessResult> {
@@ -234,7 +227,6 @@ impl Office {
         let tanuki = || {
             let mut settings = settings(&database.url);
             settings.admin_emails = vec![ADMIN.to_owned()];
-            settings.default_model_id = Some("desk:model".to_owned());
             settings.mcp_grants = serde_json::from_value(grant.clone()).unwrap();
             Tanuki::new(settings).unwrap().plugin(desk.clone())
         };

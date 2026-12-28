@@ -34,6 +34,9 @@ pub enum BotError {
     #[error("'{name}' leads the teams {teams}; give them another leader or delete them first")]
     #[failure(status = CONFLICT, name = "BotLeadsTeamsError")]
     LeadsTeams { name: String, teams: String },
+    #[error("{model} has no thinking level '{level}'; use one of {levels}")]
+    #[failure(status = UNPROCESSABLE_ENTITY, name = "BotThinkingError")]
+    Thinking { model: String, level: ThinkingLevel, levels: String },
 }
 
 pub fn require_custom(bot: &Bot) -> Result {
@@ -86,9 +89,8 @@ impl Bots for BotService {
             self.require_room(owner_id).await?;
         }
 
-        let models = self.models.catalog().await?;
-        let model_id = draft.model_id.map_or_else(|| models.default_model_id.clone(), String::from);
-        models.get(&model_id)?;
+        let model_id = draft.model_id.map(String::from);
+        self.require_model(model_id.as_deref(), draft.config.thinking.as_ref()).await?;
         self.require_tools(&draft.tools)?;
 
         let name = draft.name.into_inner();
@@ -115,8 +117,15 @@ impl Bots for BotService {
             self.require_free_name(name, self.is_admin(updated_by).await?).await?;
         }
 
-        if let Some(model_id) = changes.model_id.as_deref().filter(|model_id| *model_id != bot.model_id) {
-            self.models.catalog().await?.get(model_id)?;
+        let model_id = match changes.model_id {
+            Some(model_id) => model_id.map(String::from),
+            None => bot.model_id.clone(),
+        };
+        let thinking = changes.config.as_ref().and_then(|config| config.thinking.as_ref());
+        let thinking = thinking.filter(|level| bot.config.thinking.as_ref() != Some(level));
+
+        if model_id != bot.model_id || thinking.is_some() {
+            self.require_model(model_id.as_deref(), thinking).await?;
         }
 
         if let Some(tools) = &changes.tools {
@@ -133,7 +142,7 @@ impl Bots for BotService {
             display_name: changes.display_name.map_or(held.display_name, String::from),
             description: changes.description.map_or(held.description, String::from),
             soul: changes.soul.map_or(held.soul, String::from),
-            model_id: changes.model_id.map_or(held.model_id, String::from),
+            model_id,
             tools: changes.tools.map_or(held.tools, |tools| tools.into_iter().map(String::from).collect()),
             config: changes.config.unwrap_or(held.config),
             avatar: changes.avatar.unwrap_or(held.avatar),
@@ -162,12 +171,11 @@ impl Bots for BotService {
 
 impl BotService {
     async fn sync_builtin(&self, builtin: &BuiltinBot) -> Result {
-        let models = self.models.catalog().await?;
-        let definition = builtin.definition(&models.default_model_id);
+        let definition = builtin.definition();
 
         match queries::find_bot(&self.db, builtin.name).await? {
             None => self.save_new(&definition, None).await.map(drop),
-            Some(bot) if models.entries().is_empty() || self::definition(&bot) == definition => Ok(()),
+            Some(bot) if self::definition(&bot) == definition => Ok(()),
             Some(bot) => self.save(&bot, &definition).await.map(drop),
         }
     }
@@ -204,6 +212,26 @@ impl BotService {
 
         let user = users::find_user(&self.db, user_id).await?;
         Ok(user.is_some_and(|user| self.identities.is_admin(&user)))
+    }
+
+    async fn require_model(&self, model_id: Option<&str>, thinking: Option<&ThinkingLevel>) -> Result {
+        let models = self.models.catalog().await?;
+        let model = match model_id {
+            Some(model_id) => Some(models.get(model_id)?),
+            None => models.default_model_id().and_then(|model_id| models.find(model_id)),
+        };
+
+        let (Some(model), Some(level)) = (model, thinking) else {
+            return Ok(());
+        };
+
+        if model.choice.thinking.contains(level) {
+            return Ok(());
+        }
+
+        let levels: Vec<_> = model.choice.thinking.iter().map(ThinkingLevel::as_str).collect();
+        let (model, levels) = (model.choice.name.clone(), quoted(&levels));
+        Err(BotError::Thinking { model, level: level.clone(), levels }.into())
     }
 
     async fn require_free_name(&self, name: &str, admin: bool) -> Result {

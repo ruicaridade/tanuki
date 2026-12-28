@@ -47,7 +47,7 @@ Verifiers return structured cases. Conditional cases must show distinct outcomes
 
 ### Verifier configuration
 
-Use registered model IDs to select a primary verifier per bot model and one optional backup per primary verifier.
+Use the IDs of [created models](../../../crates/core/README.md#models) to select a primary verifier per bot model and one optional backup per primary verifier.
 
 ```rust
 let verifier = "provider:verifier-model".to_owned();

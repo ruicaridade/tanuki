@@ -5,7 +5,7 @@ use std::path::Path;
 
 use axum::Router;
 use serde_json::Value;
-use tanuki_protocol::{Assignment, BotThinking, VERSION};
+use tanuki_protocol::{Assignment, VERSION};
 use tokio::net::TcpListener;
 use uuid::Uuid;
 
@@ -37,7 +37,7 @@ pub fn assignment(runtime: &str, tools: &[&str]) -> Assignment {
         text: "What's the weather?".to_owned(),
         state: Value::Null,
         resume: Value::Null,
-        thinking: BotThinking::Fast,
+        thinking: None,
         builtin_tools: tools.iter().map(|tool| (*tool).to_owned()).collect::<BTreeSet<_>>(),
         isolated: false,
         live: false,

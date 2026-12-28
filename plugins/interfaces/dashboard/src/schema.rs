@@ -47,6 +47,8 @@ pub struct ModelOption {
     pub id: String,
     pub worker_runtime: Option<String>,
     pub name: String,
+    pub thinking: Vec<ThinkingLevel>,
+    pub default_thinking: Option<ThinkingLevel>,
 }
 
 #[schema]
@@ -61,7 +63,7 @@ pub struct WorkspaceDetail {
     pub user: UserDetail,
     pub bots: Vec<DashboardBot>,
     pub models: Vec<ModelOption>,
-    pub default_model: String,
+    pub default_model: Option<String>,
     pub tools: Vec<String>,
     pub plugins: Vec<String>,
 }

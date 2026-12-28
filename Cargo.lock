@@ -411,6 +411,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "aws-sdk-bedrock"
+version = "1.175.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2a81136315aa676a8f38a5ae237d873e1408081edbb835054cfad52757fb262e"
+dependencies = [
+ "arc-swap",
+ "aws-credential-types",
+ "aws-runtime",
+ "aws-smithy-async",
+ "aws-smithy-http",
+ "aws-smithy-json",
+ "aws-smithy-observability",
+ "aws-smithy-runtime",
+ "aws-smithy-runtime-api",
+ "aws-smithy-schema",
+ "aws-smithy-types",
+ "aws-types",
+ "fastrand",
+ "regex-lite",
+ "tracing",
+]
+
+[[package]]
 name = "aws-sdk-bedrockruntime"
 version = "1.161.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6486,6 +6509,7 @@ dependencies = [
  "serde_json",
  "serde_norway",
  "serde_path_to_error",
+ "serde_with",
  "sha2 0.11.3",
  "sqlx",
  "strum 0.28.0",
@@ -6601,6 +6625,7 @@ name = "tanuki-bedrock"
 version = "0.1.0"
 dependencies = [
  "aws-config",
+ "aws-sdk-bedrock",
  "aws-sdk-bedrockruntime",
  "axum",
  "base64 0.22.1",
@@ -6612,6 +6637,7 @@ dependencies = [
  "tanuki-provider",
  "thiserror",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

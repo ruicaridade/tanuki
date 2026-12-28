@@ -62,7 +62,11 @@ impl WorkerSettings {
         envy::from_iter::<_, RawSettings>(variables)?.try_into()
     }
 
-    pub fn offer(&self, provided: Vec<ModelChoice>) -> Result<Vec<ModelChoice>, SettingsError> {
+    pub fn offer(
+        &self,
+        provided: Vec<ModelChoice>,
+        unlisted: bool,
+    ) -> Result<Vec<ModelChoice>, SettingsError> {
         let describe = |chosen: &ChosenModel| match chosen {
             ChosenModel::Described(model) => model.clone(),
             ChosenModel::Named(id) => {
@@ -75,7 +79,7 @@ impl WorkerSettings {
             false => self.models.iter().map(describe).collect(),
         };
 
-        if offered.is_empty() {
+        if offered.is_empty() && !unlisted {
             return Err(SettingsError::NoModels);
         }
         if offered.len() > OFFERED_MODELS {

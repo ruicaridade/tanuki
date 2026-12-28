@@ -35,7 +35,7 @@ The program only talks to the model. Its own tools, settings files, memory, hook
 
 A conversation keeps its process for up to 30 minutes, which keeps the prompt cache warm. When the process is gone, a new one gets the conversation as a transcript.
 
-Fast thinking uses low effort and deep thinking uses high.
+The program says which effort levels each model has, and those are its thinking levels.
 
 ## Changing the program's version
 

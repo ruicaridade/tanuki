@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use tanuki::models::Bot;
-use tanuki::protocol::BotThinking;
 use tanuki::schema::access::BotAccessLevel;
 use tanuki::schema::avatar::{
     AvatarAnimal, AvatarColor, AvatarEyes, AvatarGlasses, AvatarHat, AvatarMouth, BotAvatar,
@@ -13,6 +12,8 @@ use tanuki::tool::{DeclaredTools, ToolGrant};
 use crate::prompts::PROMPTS;
 use crate::queries::bot::BotDefinition;
 use crate::tools::{BotBuilderTool, ConnectionTool, TeamBuilderTool};
+
+const THINKING: &str = "high";
 
 pub struct BuiltinBot {
     pub name: &'static str,
@@ -37,7 +38,7 @@ pub static BUILTIN_BOTS: [BuiltinBot; 1] = [BuiltinBot {
         let names: BTreeMap<_, _> = tools.map(|tool| (tool.name, tool.name)).collect();
         PROMPTS.render("geppetto.md.j2", names).expect("the prompt names only tools that exist")
     }),
-    config: || BotConfig { thinking: BotThinking::Deep, ..BotConfig::default() },
+    config: || BotConfig { thinking: THINKING.parse().ok(), ..BotConfig::default() },
     avatar: BotAvatar {
         animal: AvatarAnimal::Tanuki,
         color: AvatarColor::Cocoa,
@@ -60,13 +61,13 @@ impl BuiltinBot {
         bot.builtin.then(|| Self::named(&bot.name)).flatten()
     }
 
-    pub fn definition(&self, model_id: &str) -> BotDefinition {
+    pub fn definition(&self) -> BotDefinition {
         BotDefinition {
             name: self.name.to_owned(),
             display_name: self.display_name.to_owned(),
             description: self.description.to_owned(),
             soul: self.soul.clone(),
-            model_id: model_id.to_owned(),
+            model_id: None,
             tools: Vec::new(),
             config: (self.config)(),
             avatar: self.avatar.clone(),

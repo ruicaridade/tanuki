@@ -106,7 +106,7 @@ pub fn bot(name: &str) -> Bot {
         display_name: name.to_owned(),
         description: "A bot made for a test".to_owned(),
         soul: "You are a test bot.".to_owned(),
-        model_id: "test:model".to_owned(),
+        model_id: None,
         tools: Vec::new().into(),
         config: serde_json::from_value(json!({})).unwrap(),
         avatar: tanuki::avatars::default_for(name).into(),

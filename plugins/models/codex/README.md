@@ -31,7 +31,7 @@ A conversation keeps its process for up to 30 minutes, which keeps the prompt ca
 
 Codex reports the tokens of a request only after it has received the results of the tools that the request called. That usage is counted with the next request, and is missing when a turn ends on a tool call. Don't rely on a spending limit alone for these bots.
 
-Fast thinking uses low effort and deep thinking uses high.
+The program says which reasoning levels each model has, and those are its thinking levels. `ultra` is left out, because it hands work to agents of its own.
 
 ## Changing the program's version
 

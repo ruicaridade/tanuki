@@ -103,14 +103,7 @@ impl Plugin for Provider {
 #[async_trait]
 impl Runtime for Provider {
     fn models(&self) -> Vec<ModelChoice> {
-        vec![ModelChoice {
-            model_id: "model".to_owned(),
-            name: "Model".to_owned(),
-            summary: String::new(),
-            best_for: String::new(),
-            alternatives: Vec::new(),
-            deprecated: false,
-        }]
+        vec!["model".into()]
     }
 
     async fn dispatch(&self, turn: &HarnessTurn) -> Result<HarnessResult> {

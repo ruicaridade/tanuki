@@ -1,8 +1,10 @@
 use chrono::{DateTime, Utc};
+use serde_with::rust::double_option;
 use uuid::Uuid;
 
-use crate::protocol::{BotThinking, IsolationPolicy, ModelAlternative};
+use crate::protocol::{IsolationPolicy, ThinkingLevel};
 use crate::schema::avatar::BotAvatar;
+use crate::schema::model::ModelId;
 use crate::schema::schema;
 use crate::text;
 
@@ -11,9 +13,8 @@ text!(pub BotName(1..=32) matching r"^[a-z][a-z0-9_]{0,31}$");
 text!(pub BotDisplayName(1..=35, trim));
 text!(pub BotDescription(1..=500, trim));
 text!(pub BotSoul(1..=20000, trim));
-text!(pub BotModelId(1..=200, trim));
 text!(pub BotToolName(1..=50) matching r"^[a-z][a-z0-9_]{0,49}$");
-text!(pub BuilderModel(1..=266));
+text!(pub BuilderModel(1..=300));
 text!(pub BotMessageText(1..=50000));
 
 const HANDLE: &str = "Internal handle for tools, derived from display_name, as venue_scout from Venue Scout";
@@ -23,7 +24,7 @@ const DESCRIPTION: &str =
 const SOUL: &str = "Who the bot is, in the second person (You are ...): role, personality, voice, what it should \
     and shouldn't do, how it works with people. Only the lasting core; the bot remembers \
     conversations itself";
-const MODEL: &str = "A model name from list_models";
+const MODEL: &str = "A model name from list_models, or default to follow whichever model is the default";
 const TOOLS: &str = "Tool names from list_tools. Leave empty unless the bot needs them";
 const BUILTIN_TOOLS: &str = "Leave empty unless the bot needs them. \
     shell: run commands in its computer, to run code; \
@@ -33,8 +34,8 @@ const BUILTIN_TOOLS: &str = "Leave empty unless the bot needs them. \
     todo_write: keep a plan for long tasks; \
     subagent: do part of the work in a separate conversation; \
     web_fetch: read web pages";
-const THINKING: &str = "fast: quick answers, for most chat; \
-    deep: thinks longer first, for research, analysis, planning and tricky problems, but slower";
+const THINKING: &str = "How long the bot thinks before it answers: one of its model's thinking levels. \
+    A higher one suits research, analysis and planning, but is slower. Leave out for the model's default";
 const CAN_JOIN_TEAMS: &str = "Whether people can put the bot on teams, where other bots hand it work";
 
 #[schema]
@@ -58,7 +59,7 @@ pub struct BotConfig {
     pub builtin_tools: Vec<BotBuiltinTool>,
     #[serde(default)]
     #[schemars(description = THINKING)]
-    pub thinking: BotThinking,
+    pub thinking: Option<ThinkingLevel>,
 }
 
 #[schema]
@@ -69,7 +70,7 @@ pub struct BotCreate {
     pub description: BotDescription,
     pub soul: BotSoul,
     #[serde(default)]
-    pub model_id: Option<BotModelId>,
+    pub model_id: Option<ModelId>,
     #[serde(default)]
     pub tools: Vec<BotToolName>,
     #[serde(default)]
@@ -163,8 +164,12 @@ pub struct BotPatch {
     pub avatar: Option<BotAvatar>,
     #[serde(default)]
     pub soul: Option<BotSoul>,
-    #[serde(default)]
-    pub model_id: Option<BotModelId>,
+    #[serde(
+        default,
+        deserialize_with = "double_option::deserialize",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub model_id: Option<Option<ModelId>>,
     #[serde(default)]
     pub tools: Option<Vec<BotToolName>>,
     #[serde(default)]
@@ -189,7 +194,7 @@ pub struct BotDetail {
     pub display_name: String,
     pub description: String,
     pub soul: String,
-    pub model_id: String,
+    pub model_id: Option<String>,
     pub tools: Vec<String>,
     pub config: BotConfig,
     pub avatar: BotAvatar,
@@ -204,7 +209,7 @@ pub struct BotListItem {
     pub name: String,
     pub display_name: String,
     pub description: String,
-    pub model_id: String,
+    pub model_id: Option<String>,
     pub tools: Vec<String>,
     pub config: BotConfig,
     pub avatar: BotAvatar,
@@ -232,9 +237,9 @@ pub struct BotToolListItem {
 #[schema]
 pub struct BotModelListItem {
     pub name: String,
-    pub summary: String,
-    pub best_for: String,
-    pub alternatives: Vec<ModelAlternative>,
+    pub description: String,
+    pub thinking: Vec<ThinkingLevel>,
+    pub default_thinking: Option<ThinkingLevel>,
     pub default: bool,
 }
 

@@ -16,7 +16,7 @@ use tanuki_provider::rig_core::completion::{CompletionRequest, CompletionRespons
 use tanuki_provider::rig_core::message::{
     AssistantContent, ImageMediaType, Message, ToolName, ToolResultContent, UserContent,
 };
-use tanuki_provider::{BotThinking, ModelRequest, Provider, Uuid};
+use tanuki_provider::{ModelRequest, Provider, Uuid};
 use tempfile::{TempDir, tempdir};
 use tokio::net::TcpListener;
 
@@ -110,7 +110,7 @@ impl Worker {
             .messages(earlier.iter().cloned().map(Arc::new))
             .preamble(format!("Be brief. {}", self.mentions().join(" ")))
             .tools([tool]);
-        let wanted = ModelRequest { model: &self.model, thinking: BotThinking::Fast, bot };
+        let wanted = ModelRequest { model: &self.model, thinking: None, bot };
 
         self.codex.select(wanted).unwrap().ask(request).await.unwrap()
     }

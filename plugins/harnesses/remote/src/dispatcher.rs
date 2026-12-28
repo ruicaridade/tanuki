@@ -27,6 +27,7 @@ const POLL_TIMEOUT: Duration = Duration::from_secs(15);
 const FORGET_AFTER: TimeDelta = TimeDelta::hours(1);
 
 struct Worker {
+    pool: RuntimePool,
     registration: Registration,
     seen: DateTime<Utc>,
     state: WorkerState,
@@ -35,6 +36,10 @@ struct Worker {
 impl Worker {
     fn model_ids(&self) -> impl Iterator<Item = &str> {
         self.registration.models.iter().map(|model| model.model_id.as_str())
+    }
+
+    fn runs(&self, model: &str) -> bool {
+        self.registration.offers(model) && self.pool.allows(model)
     }
 }
 
@@ -217,7 +222,7 @@ impl Dispatcher {
     }
 
     fn register(&self, credential: &Credential, registration: Registration) -> Result {
-        self.admit(credential, &registration)?;
+        let pool = self.admit(credential, &registration)?;
 
         let (mut board, now) = (self.board(), utc_now());
 
@@ -227,6 +232,7 @@ impl Dispatcher {
 
         let busy = board.execution_of(registration.worker).is_some();
         let worker = board.workers.entry(registration.worker).or_insert_with(|| Worker {
+            pool: pool.clone(),
             registration: registration.clone(),
             seen: now,
             state: WorkerState::Ready,
@@ -288,7 +294,6 @@ impl Board {
             WorkerState::Ready => {}
         }
 
-        let models: Vec<_> = worker.model_ids().collect();
         let working = |lease: &&Lease| matches!(lease.holder, Holder::Worker(_));
         let busy: Vec<_> =
             self.leases.values().filter(working).map(|lease| lease.requirements.person).collect();
@@ -296,7 +301,7 @@ impl Board {
             .leases
             .values_mut()
             .filter(|lease| matches!(lease.holder, Holder::Awaited { announced: true, .. }))
-            .filter(|lease| models.contains(&lease.requirements.model.as_str()))
+            .filter(|lease| worker.runs(&lease.requirements.model))
             .min_by_key(|lease| busy.iter().filter(|person| **person == lease.requirements.person).count());
         let Some(lease) = suited else {
             return Ok(None);
@@ -382,6 +387,7 @@ mod tests {
             worker: Uuid::now_v7(),
             runtime: "example".to_owned(),
             models: vec!["model".into()],
+            unlisted: false,
             account: None,
         };
         let worker = registration.worker;

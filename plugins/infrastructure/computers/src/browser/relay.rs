@@ -149,7 +149,7 @@ impl Relay {
         }
 
         let catalog = scope.get::<dyn Models>().await?.catalog().await?;
-        let minimum = catalog.find(&bot.model_id).map(|model| model.runtime().minimum());
+        let minimum = catalog.find_for(bot).map(|model| model.runtime().minimum());
         Ok(minimum.unwrap_or_default().and(bot.config.isolation))
     }
 

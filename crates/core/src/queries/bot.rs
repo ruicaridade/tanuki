@@ -15,7 +15,7 @@ pub struct BotDefinition {
     pub display_name: String,
     pub description: String,
     pub soul: String,
-    pub model_id: String,
+    pub model_id: Option<String>,
     pub tools: Vec<String>,
     pub config: BotConfig,
     pub avatar: BotAvatar,

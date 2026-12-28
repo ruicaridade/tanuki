@@ -38,13 +38,14 @@ fn unsafe_settings_are_refused() {
 
 #[test]
 fn chosen_models_keep_what_the_provider_says_about_them() {
-    let described = ModelChoice { deprecated: true, ..ModelChoice::from("model-1") };
+    let described = ModelChoice::from("model-1").with_thinking(["low", "high"], Some("low"));
     let settings = parse(&[("models", r#"["model-1", "model-2"]"#)]).unwrap();
 
-    let offered = settings.offer(vec![described.clone(), "model-3".into()]).unwrap();
+    let offered = settings.offer(vec![described.clone(), "model-3".into()], false).unwrap();
 
     assert_eq!(offered, [described, "model-2".into()]);
-    assert!(parse(&[]).unwrap().offer(Vec::new()).is_err());
+    assert!(parse(&[]).unwrap().offer(Vec::new(), false).is_err());
+    assert!(parse(&[]).unwrap().offer(Vec::new(), true).is_ok());
 }
 
 #[test]

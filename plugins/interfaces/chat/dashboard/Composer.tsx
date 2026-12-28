@@ -1,24 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import {
-  ArrowUp,
-  ArrowUpRight,
-  Brain,
-  ChevronDown,
-  Maximize2,
-  Minimize2,
-  Square,
-  Zap,
-} from 'lucide-react'
-import { editable, modelName, type Bot, type Workspace } from '@/api'
+import { ArrowUp, Maximize2, Minimize2, Square } from 'lucide-react'
+import type { Bot } from '@/api'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Textarea } from '@/components/ui/textarea'
 import { cn } from '@/lib/utils'
-import { href } from '@/navigation'
 
 type Props = {
   bot: Bot
-  workspace: Workspace
   placeholder: string
   draft: string
   onDraft: (text: string) => void
@@ -59,7 +47,6 @@ const focusOnTyping = (event: KeyboardEvent, editor: HTMLTextAreaElement) => {
 
 export const Composer = ({
   bot,
-  workspace,
   placeholder,
   draft,
   onDraft,
@@ -73,10 +60,6 @@ export const Composer = ({
   const editor = useRef<HTMLTextAreaElement>(null)
   const [expanded, setExpanded] = useState(false)
   const disabled = loading || sending || !draft.trim()
-  const deep = bot.config.thinking === 'deep'
-  const Thinking = deep ? Brain : Zap
-  const model = modelName(workspace, bot)
-  const thinking = deep ? 'Deep' : 'Fast'
   const resize = expanded ? 'Collapse composer' : 'Expand composer'
   useEffect(() => {
     const field = editor.current
@@ -148,65 +131,30 @@ export const Composer = ({
         <span className="hidden text-xs @xl:inline pointer-coarse:invisible">
           Shift + Enter for a new line
         </span>
-        <Popover>
-          <PopoverTrigger asChild>
+        <div className="ml-auto flex items-center gap-1">
+          {working && (
             <Button
               type="button"
-              variant="ghost"
-              size="sm"
-              className="ml-auto min-w-0 shrink gap-1.5"
-              aria-label={model + ', ' + thinking + ' thinking'}
+              variant="secondary"
+              size="icon-sm"
+              aria-label={'Stop ' + bot.display_name}
+              title={'Stop ' + bot.display_name}
+              disabled={stopping}
+              onClick={onStop}
             >
-              <span className="truncate">{model}</span>
-              <Thinking className="size-3.5" />
-              <span className="hidden @sm:inline">{thinking}</span>
-              <ChevronDown className="size-3.5" />
+              <Square className="size-3.5 fill-current" />
             </Button>
-          </PopoverTrigger>
-          <PopoverContent
-            side="top"
-            align="end"
-            collisionPadding={12}
-            aria-label="Bot settings"
-            className="grid gap-3 text-sm"
-          >
-            <strong className="truncate">{bot.display_name}</strong>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2">
-              <dt className="text-muted-foreground">Model</dt>
-              <dd className="text-right wrap-anywhere">{model}</dd>
-              <dt className="text-muted-foreground">Thinking</dt>
-              <dd className="text-right">{thinking}</dd>
-            </dl>
-            <Button variant="secondary" size="sm" asChild>
-              <a href={href('bots', bot.name)}>
-                {editable(bot) && !bot.builtin ? 'Edit bot settings' : 'View bot profile'}
-                <ArrowUpRight />
-              </a>
-            </Button>
-          </PopoverContent>
-        </Popover>
-        {working && (
+          )}
           <Button
-            type="button"
-            variant="secondary"
+            className="disabled:bg-secondary disabled:text-muted-foreground"
             size="icon-sm"
-            aria-label={'Stop ' + bot.display_name}
-            title={'Stop ' + bot.display_name}
-            disabled={stopping}
-            onClick={onStop}
+            aria-label="Send message"
+            title="Send message (Enter)"
+            disabled={disabled}
           >
-            <Square className="size-3.5 fill-current" />
+            <ArrowUp className="size-4" />
           </Button>
-        )}
-        <Button
-          className="disabled:bg-secondary disabled:text-muted-foreground"
-          size="icon-sm"
-          aria-label="Send message"
-          title="Send message (Enter)"
-          disabled={disabled}
-        >
-          <ArrowUp className="size-4" />
-        </Button>
+        </div>
       </div>
     </form>
   )

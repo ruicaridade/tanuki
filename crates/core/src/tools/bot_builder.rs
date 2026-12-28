@@ -2,12 +2,15 @@ use tanuki::error::Unexpected;
 use tanuki::prelude::*;
 use tanuki::schema::access::{BotBuilderAccess, BotBuilderGrant, BotBuilderRevoke, BotGrantListItem};
 use tanuki::schema::bot::{
-    BotBuilderCreate, BotBuilderListItem, BotBuilderUpdate, BotCreate, BotDetail, BotModelId,
-    BotModelListItem, BotPatch, BotToolListItem,
+    BotBuilderCreate, BotBuilderListItem, BotBuilderUpdate, BotCreate, BotDetail, BotModelListItem, BotPatch,
+    BotToolListItem,
 };
+use tanuki::schema::model::ModelId;
 use tanuki::services::{Access, Bots, Models};
 
 use crate::tools::require_bot;
+
+const DEFAULT_MODEL: &str = "default";
 
 #[derive(Debug, thiserror::Error, Failure)]
 #[error("no person could be identified behind this turn, so nobody would own the bot")]
@@ -37,7 +40,10 @@ impl BotBuilderTool {
 
         let models = self.models.catalog().await?;
         let item = |bot: Bot| BotBuilderListItem {
-            model: models.name(&bot.model_id).to_owned(),
+            model: match &bot.model_id {
+                Some(id) => models.find(id).map_or_else(|| id.clone(), |model| model.choice.name.clone()),
+                None => DEFAULT_MODEL.to_owned(),
+            },
             name: bot.name,
             display_name: bot.display_name,
             description: bot.description,
@@ -50,20 +56,17 @@ impl BotBuilderTool {
     }
 
     #[tool(
-        "List the models a bot can use, by the name to show people, with a one-line summary and the default."
+        "List the models a bot can use, by the name to show people, with what each is for, its thinking \
+        levels and the default."
     )]
     async fn list_models(&self) -> Result<Vec<BotModelListItem>> {
         let models = self.models.catalog().await?;
-        let listed = models.entries().iter().filter_map(|entry| {
-            let default = entry.model_id == models.default_model_id;
-
-            (default || !entry.choice.deprecated).then(|| BotModelListItem {
-                name: entry.choice.name.clone(),
-                summary: entry.choice.summary.clone(),
-                best_for: entry.choice.best_for.clone(),
-                alternatives: entry.choice.alternatives.clone(),
-                default,
-            })
+        let listed = models.entries().iter().filter(|entry| entry.offered).map(|entry| BotModelListItem {
+            name: entry.choice.name.clone(),
+            description: entry.choice.summary.clone(),
+            thinking: entry.choice.thinking.clone(),
+            default_thinking: entry.choice.default_thinking.clone(),
+            default: models.default_model_id() == Some(&entry.model_id),
         });
         Ok(listed.collect())
     }
@@ -91,7 +94,7 @@ impl BotBuilderTool {
             display_name: Some(draft.display_name),
             description: draft.description,
             soul: draft.soul,
-            model_id: Some(self.model_id(&draft.model).await?),
+            model_id: self.model_id(&draft.model).await?,
             tools: draft.tools,
             config: draft.config,
             avatar: Some(draft.avatar),
@@ -166,9 +169,13 @@ impl BotBuilderTool {
         require_bot(&*self.bots, &*self.access, context, name, level).await
     }
 
-    async fn model_id(&self, name: &str) -> Result<BotModelId> {
+    async fn model_id(&self, name: &str) -> Result<Option<ModelId>> {
         let models = self.models.catalog().await?;
-        let model_id = models.named(name)?;
-        Ok(model_id.parse().map_err(Unexpected::new)?)
+
+        match models.named(name) {
+            Ok(model_id) => Ok(Some(model_id.parse().map_err(Unexpected::new)?)),
+            Err(_) if name == DEFAULT_MODEL => Ok(None),
+            Err(unknown) => Err(unknown),
+        }
     }
 }

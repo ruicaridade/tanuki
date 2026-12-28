@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::io;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -22,6 +21,7 @@ use crate::talk::ClaudeTalk;
 
 const NAME: &str = "Claude Code";
 const PRICES: &str = "anthropic";
+const SEPARATOR: &str = " · ";
 const STARTS_WITHIN: Duration = Duration::from_secs(60);
 
 #[derive(Clone)]
@@ -130,26 +130,27 @@ impl Accounts for ClaudeCode {
 }
 
 fn choices(models: &Value) -> Vec<ModelChoice> {
-    let mut choices = BTreeMap::new();
+    let mut choices: Vec<ModelChoice> = Vec::new();
 
     for model in models.as_array().into_iter().flatten() {
-        let alias = model["value"].as_str().unwrap_or_default();
-        let id = model["resolvedModel"].as_str().unwrap_or(alias);
-        if alias == "default" || !id.starts_with("claude-") {
+        let text = |field: &str| model[field].as_str().unwrap_or_default();
+        let id = model["resolvedModel"].as_str().unwrap_or(text("value"));
+        if !id.starts_with("claude-") || choices.iter().any(|known| known.model_id == id) {
             continue;
         }
 
-        let described = model["description"].as_str().unwrap_or_default();
-        let mut described = described.split(" · ");
-        let name = described.next().filter(|name| !name.is_empty()).unwrap_or(id);
-        choices.entry(id.to_owned()).or_insert_with(|| ModelChoice {
-            name: format!("Claude {name}"),
-            summary: described.next().map(|summary| format!("{summary}.")).unwrap_or_default(),
+        let described = text("description");
+        let (name, summary) = described.split_once(SEPARATOR).unwrap_or((text("displayName"), described));
+        let levels = model["supportedEffortLevels"].as_array().into_iter().flatten();
+        let choice = ModelChoice {
+            name: format!("Claude {}", if name.is_empty() { id } else { name }),
+            summary: if summary.is_empty() { String::new() } else { format!("{summary}.") },
             ..id.into()
-        });
+        };
+        choices.push(choice.with_thinking(levels.filter_map(Value::as_str), None));
     }
 
-    choices.into_values().collect()
+    choices
 }
 
 fn unusable(error: io::Error) -> ModelError {

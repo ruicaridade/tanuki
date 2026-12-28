@@ -126,7 +126,6 @@ export const Conversation = ({ place, workspace, draft, onDraft, onPrivate }: Pr
         {error && <Notice error={error} />}
         <Composer
           bot={bot}
-          workspace={workspace}
           placeholder={
             (needsInput ? 'Reply to ' : 'Message ') +
             (team?.name ?? bot.display_name) +

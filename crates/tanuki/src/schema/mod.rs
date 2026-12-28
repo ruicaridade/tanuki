@@ -8,6 +8,7 @@ pub mod conversation;
 pub mod hook;
 pub mod identity;
 pub mod mcp;
+pub mod model;
 pub mod permission;
 pub mod skill;
 pub mod subscription;

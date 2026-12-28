@@ -19,8 +19,8 @@ use tower::ServiceExt;
 const ADMIN: &str = "admin@example.org";
 const PERSON: &str = "person@example.org";
 const CLIENT_TOKEN: &str = "a client token that nobody can guess";
-const FREE: &str = "door:free";
-const UNPRICED: &str = "door:unpriced";
+const FREE: &str = "free";
+const UNPRICED: &str = "unpriced";
 
 #[plugin("door", roles(IdentitySource, Runtime))]
 #[derive(Clone, Default)]
@@ -44,20 +44,12 @@ impl IdentitySource for Door {
 #[async_trait]
 impl Runtime for Door {
     fn models(&self) -> Vec<ModelChoice> {
-        let model = |name: &str| ModelChoice {
-            model_id: name.to_owned(),
-            name: name.to_owned(),
-            summary: String::new(),
-            best_for: String::new(),
-            alternatives: Vec::new(),
-            deprecated: false,
-        };
-        vec![model("free"), model("unpriced")]
+        vec![FREE.into(), UNPRICED.into()]
     }
 
     async fn dispatch(&self, turn: &HarnessTurn) -> Result<HarnessResult> {
         let charge = turn.budget.reserve().await?.ok_or_else(|| Unexpected::new("nothing was charged"))?;
-        let cost = (turn.context.bot.model_id == FREE).then(|| 1.into());
+        let cost = (turn.model.choice.model_id == FREE).then(|| 1.into());
         turn.budget.settle(charge, cost).await?;
 
         turn.journal.resume(0);
@@ -95,7 +87,6 @@ impl Site {
         let tanuki = || {
             let mut settings = settings(&database.url);
             settings.admin_emails = vec![ADMIN.to_owned()];
-            settings.default_model_id = Some(FREE.to_owned());
             configure(&mut settings);
             Tanuki::new(settings).unwrap().plugin(Door)
         };

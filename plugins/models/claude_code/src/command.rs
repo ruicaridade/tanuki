@@ -1,8 +1,8 @@
 use std::path::Path;
 
 use serde_json::json;
+use tanuki_provider::ModelError;
 use tanuki_provider::programs::{Opening, isolated};
-use tanuki_provider::{BotThinking, ModelError};
 use tokio::process::Command;
 
 pub const SERVER: &str = "tanuki";
@@ -60,15 +60,11 @@ pub fn open(command: &mut Command, opening: &Opening, instructions: &Path) -> Re
     }
 
     let servers = json!({ "mcpServers": { SERVER: { "type": "sdk", "name": SERVER } } });
-    let effort = match opening.thinking {
-        BotThinking::Fast => "low",
-        BotThinking::Deep => "high",
-    };
     command
         .arg(format!("--mcp-config={servers}"))
         .arg(format!("--allowedTools=mcp__{SERVER}__*"))
         .arg(format!("--model={}", opening.model))
-        .arg(format!("--effort={effort}"))
+        .args(opening.thinking.iter().map(|effort| format!("--effort={effort}")))
         .arg("--system-prompt-file")
         .arg(instructions);
 

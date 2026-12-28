@@ -22,6 +22,7 @@ import {
   botPath,
   client,
   editable,
+  findModel,
   keys,
   label,
   Level,
@@ -33,6 +34,7 @@ import {
   type Workspace,
 } from '../api'
 import { go } from '../navigation'
+import { levelName, usual, usualName } from '../thinking'
 import { Button } from '@/components/ui/button'
 import { characterStyle } from '../ui/Character'
 import { Notice } from '../ui/Notice'
@@ -49,8 +51,8 @@ export type ProfileDraft = {
   avatar?: Avatar
   description?: string
   soul?: string
-  model_id?: string
-  thinking?: string
+  model_id?: string | null
+  thinking?: string | null
   isolation?: Isolation
   tools?: string[]
   can_join_teams?: boolean
@@ -84,8 +86,12 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
       .replace(/[^a-z0-9]+/g, '_')
       .slice(0, 32)
   const tools = draft?.tools ?? bot?.tools ?? []
-  const modelId = draft?.model_id ?? bot?.model_id ?? workspace.default_model
-  const runtime = workspace.models.find((model) => model.id === modelId)?.worker_runtime
+  const modelId = draft?.model_id === undefined ? (bot?.model_id ?? null) : draft.model_id
+  const model = findModel(workspace, modelId)
+  const standard = findModel(workspace, null)
+  const runtime = model?.worker_runtime
+  const wanted = draft?.thinking === undefined ? bot?.config.thinking : draft.thinking
+  const thinking = wanted && model?.thinking.includes(wanted) ? wanted : null
   const isolation = draft?.isolation ?? bot?.config.isolation ?? {}
   const update = (changes: ProfileDraft) => onChange({ ...draft, ...changes })
   const save = useMutation({
@@ -104,14 +110,13 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
         ...fields,
         name: bot ? undefined : slug,
         config:
-          thinking || isolation
+          thinking !== undefined || isolation
             ? {
                 ...bot?.config,
-                thinking: thinking ?? bot?.config.thinking,
+                thinking: thinking === undefined ? bot?.config.thinking : thinking,
                 isolation: isolation ?? bot?.config.isolation,
               }
             : undefined,
-        model_id: bot ? fields.model_id : (fields.model_id ?? workspace.default_model),
       })
     },
     onSuccess: async (saved) => {
@@ -249,33 +254,46 @@ export const Profile = ({ workspace, bot, draft, onChange }: Props) => {
                   className={propertyControl}
                   disabled={disabled}
                   name="model_id"
-                  value={modelId}
-                  required
-                  onValueChange={(value) => update({ model_id: value })}
+                  value={modelId ?? usual}
+                  onValueChange={(value) => {
+                    const id = value === usual ? null : value
+                    const levels = findModel(workspace, id)?.thinking
+                    update({
+                      model_id: id,
+                      ...(wanted && !levels?.includes(wanted) && { thinking: null }),
+                    })
+                  }}
                 >
+                  <SelectItem value={usual} hint={standard?.name ?? 'No model yet'}>
+                    Default
+                  </SelectItem>
                   {workspace.models.map((model) => (
                     <SelectItem key={model.id} value={model.id}>
                       {model.name}
                     </SelectItem>
                   ))}
-                  {bot && !workspace.models.some((model) => model.id === bot.model_id) && (
-                    <SelectItem value={bot.model_id}>{bot.model_id}</SelectItem>
-                  )}
+                  {modelId && !model && <SelectItem value={modelId}>{modelId}</SelectItem>}
                 </SelectField>
               </Property>
-              <Property name="Thinking">
-                <SelectField
-                  aria-label="Thinking"
-                  className={propertyControl}
-                  disabled={disabled}
-                  name="thinking"
-                  value={draft?.thinking ?? bot?.config.thinking ?? 'fast'}
-                  onValueChange={(value) => update({ thinking: value })}
-                >
-                  <SelectItem value="fast">Fast</SelectItem>
-                  <SelectItem value="deep">Deep</SelectItem>
-                </SelectField>
-              </Property>
+              {model && model.thinking.length > 0 && (
+                <Property name="Thinking">
+                  <SelectField
+                    aria-label="Thinking"
+                    className={propertyControl}
+                    disabled={disabled}
+                    name="thinking"
+                    value={thinking ?? usual}
+                    onValueChange={(value) => update({ thinking: value === usual ? null : value })}
+                  >
+                    <SelectItem value={usual}>{usualName(model.default_thinking)}</SelectItem>
+                    {model.thinking.map((level) => (
+                      <SelectItem key={level} value={level}>
+                        {levelName(level)}
+                      </SelectItem>
+                    ))}
+                  </SelectField>
+                </Property>
+              )}
             </PropertyGroup>
             {!bot?.builtin && (
               <PropertyGroup title="Teams">

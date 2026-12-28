@@ -55,8 +55,8 @@ impl MaintenancePolicy {
         self.audit_rate > 0.0 && self.audit_daily_limit > 0 && self.audit_daily_budget > Decimal::ZERO
     }
 
-    pub fn verifier(&self, bot: &Bot) -> String {
-        self.verifier_models.get(&bot.model_id).unwrap_or(&bot.model_id).clone()
+    pub fn verifier(&self, model_id: &str) -> String {
+        self.verifier_models.get(model_id).map_or_else(|| model_id.to_owned(), String::clone)
     }
 
     pub fn is_spent(&self, incident: &Incident) -> bool {
