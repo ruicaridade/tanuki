@@ -80,7 +80,11 @@ impl OidcVerifier {
     }
 
     pub async fn is_answered(&self) -> bool {
-        self.discovery.get(FRESH, self.discover()).await.is_ok()
+        let Ok(discovery) = self.discovery.get(FRESH, self.discover()).await else {
+            return false;
+        };
+
+        self.keys.are_readable(&discovery.jwks_uri).await
     }
 
     pub async fn identify(&self, token: &str) -> Result<VerifiedIdentity> {
