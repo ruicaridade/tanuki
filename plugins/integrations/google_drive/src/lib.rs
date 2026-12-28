@@ -34,7 +34,7 @@ use crate::google::GoogleClients;
 use crate::google::files::Listing;
 use crate::push::PushVerifier;
 use crate::schema::{
-    Connection, GoogleDocCreate, GoogleDriveBotSettings, GoogleDriveSettings, SubscriptionDraft,
+    Connection, GoogleDocCreate, GoogleDriveBotSettings, GoogleDriveSettings, GoogleId, SubscriptionDraft,
 };
 use crate::tools::{CREATE_DOCUMENT, LIST_WATCHES, READING};
 use crate::watches::{SyncRequester, WatchService, author, compose, connections};
@@ -205,6 +205,11 @@ impl Plugin for GoogleDrive {
 
         let DeliveryRequest { target, text, title, .. } = delivery;
         let folder = FOLDER_LINK.captures(&target).map_or(target.as_str(), |link| link.extract::<1>().1[0]);
+
+        if GoogleId::try_from(folder.to_owned()).is_err() {
+            return Ok(DeliveryAnswer::default());
+        }
+
         let arguments = GoogleDocCreate::prepare(title, folder.to_owned(), text)?;
         Ok(DeliveryAnswer { arguments: Some(arguments) })
     }
