@@ -17,7 +17,7 @@ pub struct SlackAppTool {
     installations: Dep<Installations>,
 }
 
-#[tools("slack", grant = BotBuilder, external_write = false)]
+#[tools("slack", external_write = false)]
 impl SlackAppTool {
     #[tool(
         "Create a bot's own Slack app, or return the one it already has, in a workspace Tanuki has \

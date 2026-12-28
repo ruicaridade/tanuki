@@ -3,7 +3,6 @@ use tanuki::prelude::*;
 use tanuki::schema::bot::{BotCreate, BotPatch, BotProfilePatch, BotToolName};
 use tanuki::services::{Access, Bots, Identities, Models};
 
-use crate::builtins::{BUILTIN_BOTS, BuiltinBot};
 use crate::queries::bot::{self as queries, BotDefinition};
 use crate::queries::{team as teams, user as users};
 use crate::services::quoted;
@@ -22,9 +21,6 @@ pub enum BotError {
     #[error("nobody may own more than {limit} bots they made; delete one first, or ask a Tanuki admin")]
     #[failure(status = CONFLICT, name = "BotLimitError")]
     TooMany { limit: u32 },
-    #[error("bot '{name}' is built in and can't be changed or deleted")]
-    #[failure(status = FORBIDDEN, name = "BuiltinBotError")]
-    Builtin { name: String },
     #[error("'{name}' isn't one of the tools bots can use; list the tools first")]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "BotToolError")]
     Tool { name: String },
@@ -37,14 +33,6 @@ pub enum BotError {
     #[error("{model} has no thinking level '{level}'; use one of {levels}")]
     #[failure(status = UNPROCESSABLE_ENTITY, name = "BotThinkingError")]
     Thinking { model: String, level: ThinkingLevel, levels: String },
-}
-
-pub fn require_custom(bot: &Bot) -> Result {
-    if bot.builtin {
-        return Err(BotError::Builtin { name: bot.name.clone() }.into());
-    }
-
-    Ok(())
 }
 
 #[derive(Service)]
@@ -60,14 +48,6 @@ pub struct BotService {
 
 #[async_trait]
 impl Bots for BotService {
-    async fn sync_builtins(&self) -> Result {
-        for builtin in &BUILTIN_BOTS {
-            self.sync_builtin(builtin).await?;
-        }
-
-        Ok(())
-    }
-
     async fn list(&self) -> Result<Vec<Bot>> {
         queries::list_bots(&self.db).await
     }
@@ -105,14 +85,12 @@ impl Bots for BotService {
             can_join_teams: draft.can_join_teams,
             name,
         };
-        let bot = self.save_new(&definition, Some(owner_id)).await?;
+        let bot = self.save_new(&definition, owner_id).await?;
         self.access.grant_owner(&bot, owner_id).await?;
         Ok(bot)
     }
 
     async fn update(&self, bot: &Bot, changes: BotPatch, updated_by: Option<Uuid>) -> Result<Bot> {
-        require_custom(bot)?;
-
         if let Some(name) = changes.name.as_deref().filter(|name| *name != bot.name) {
             self.require_free_name(name, self.is_admin(updated_by).await?).await?;
         }
@@ -161,7 +139,6 @@ impl Bots for BotService {
     }
 
     async fn delete(&self, bot: &Bot) -> Result {
-        require_custom(bot)?;
         self.require_no_leadership(bot).await?;
         queries::delete_bot(&self.db, bot.id).await?;
         self.events.emit(BotDeleted { bot_id: bot.id, name: bot.name.clone() }).await?;
@@ -170,17 +147,7 @@ impl Bots for BotService {
 }
 
 impl BotService {
-    async fn sync_builtin(&self, builtin: &BuiltinBot) -> Result {
-        let definition = builtin.definition();
-
-        match queries::find_bot(&self.db, builtin.name).await? {
-            None => self.save_new(&definition, None).await.map(drop),
-            Some(bot) if self::definition(&bot) == definition => Ok(()),
-            Some(bot) => self.save(&bot, &definition).await.map(drop),
-        }
-    }
-
-    async fn save_new(&self, definition: &BotDefinition, created_by: Option<Uuid>) -> Result<Bot> {
+    async fn save_new(&self, definition: &BotDefinition, created_by: Uuid) -> Result<Bot> {
         let bot = queries::create_bot(&self.db, definition, created_by).await?;
         self.events.emit(BotCreated { bot_id: bot.id, name: bot.name.clone() }).await?;
         self.announce_avatar(&bot).await?;
@@ -235,7 +202,7 @@ impl BotService {
     }
 
     async fn require_free_name(&self, name: &str, admin: bool) -> Result {
-        if BuiltinBot::named(name).is_some() || queries::exists_bot(&self.db, name).await? {
+        if queries::exists_bot(&self.db, name).await? {
             return Err(BotError::Exists { name: name.to_owned() }.into());
         }
 

@@ -6,6 +6,7 @@ use bytes::Bytes;
 use include_dir::Dir;
 use regex::Regex;
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
 use crate::error::{Failure, Result};
@@ -176,17 +177,24 @@ struct Manifest {
     when_to_use: Option<String>,
 }
 
-pub fn describe(name: &str, manifest: &[u8]) -> Result<String> {
-    let invalid = |reason: &str| SkillError::Manifest { reason: reason.to_owned() };
-    let text = std::str::from_utf8(manifest).map_err(|_| invalid("expected UTF-8 text"))?;
+pub fn read_document<T: DeserializeOwned>(document: &[u8]) -> Result<(T, String), String> {
+    let missing = "missing YAML front matter";
+    let text = std::str::from_utf8(document).map_err(|_| "expected UTF-8 text")?;
     let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
-    let front = text.strip_prefix("---\n").ok_or_else(|| invalid("missing YAML front matter"))?;
-    let (front, _) = front
+    let front = text.strip_prefix("---\n").ok_or(missing)?;
+    let (front, body) = front
         .split_once("\n---\n")
         .or_else(|| front.strip_suffix("\n---").map(|front| (front, "")))
-        .ok_or_else(|| invalid("missing YAML front matter"))?;
-    let read: Manifest =
-        serde_norway::from_str(front).map_err(|error| SkillError::Manifest { reason: error.to_string() })?;
+        .ok_or(missing)?;
+
+    let read = serde_norway::from_str(front).map_err(|error| error.to_string())?;
+    Ok((read, body.to_owned()))
+}
+
+pub fn describe(name: &str, manifest: &[u8]) -> Result<String> {
+    let invalid = |reason: &str| SkillError::Manifest { reason: reason.to_owned() };
+    let (read, _): (Manifest, _) =
+        read_document(manifest).map_err(|reason| SkillError::Manifest { reason })?;
 
     if read.name.as_deref().is_some_and(|declared| declared.trim() != name) {
         return Err(invalid("the name must match the skill directory").into());

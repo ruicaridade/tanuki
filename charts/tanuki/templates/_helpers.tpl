@@ -125,16 +125,20 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{- define "tanuki.folder.isInline" -}}
 {{- $folder := .Values.folder -}}
-{{- if or $folder.skills $folder.mcpServers -}}
+{{- if or $folder.skills $folder.templates $folder.mcpServers -}}
 {{- if $folder.volume -}}
-{{- fail "folder.volume replaces folder.skills and folder.mcpServers, so put them in that volume" -}}
+{{- fail "folder.volume replaces folder.skills, folder.templates and folder.mcpServers, so put them in that volume" -}}
 {{- end -}}
 true
 {{- end -}}
 {{- end -}}
 
 {{- define "tanuki.folder.key" -}}
-{{- printf "skill-%s" (sha256sum . | trunc 40) -}}
+{{- printf "file-%s" (sha256sum . | trunc 40) -}}
+{{- end -}}
+
+{{- define "tanuki.folder.collections" -}}
+{{- dict "skills" "SKILL.md" "templates" "BOT.md" | toJson -}}
 {{- end -}}
 
 {{- define "tanuki.folder.data" -}}
@@ -143,18 +147,20 @@ true
 {{- with .Values.folder.mcpServers -}}
 {{- $_ := set $data "mcp.json" (toJson .) -}}
 {{- end -}}
-{{- range $name, $files := .Values.folder.skills -}}
+{{- range $collection, $required := include "tanuki.folder.collections" . | fromJson -}}
+{{- range $name, $files := index $.Values.folder $collection -}}
 {{- if not (kindIs "map" $files) -}}
-{{- fail (printf "folder.skills.%s must hold its files by name, such as SKILL.md" $name) -}}
+{{- fail (printf "folder.%s.%s must hold its files by name, such as %s" $collection $name $required) -}}
 {{- end -}}
-{{- if not (hasKey $files "SKILL.md") -}}
-{{- fail (printf "folder.skills.%s has no SKILL.md" $name) -}}
+{{- if not (hasKey $files $required) -}}
+{{- fail (printf "folder.%s.%s has no %s" $collection $name $required) -}}
 {{- end -}}
 {{- range $path, $content := $files -}}
 {{- if not (kindIs "string" $content) -}}
-{{- fail (printf "folder.skills.%s: %s isn't text. Escape the dots of a file name in --set-file with a backslash" $name $path) -}}
+{{- fail (printf "folder.%s.%s: %s isn't text. Escape the dots of a file name in --set-file with a backslash" $collection $name $path) -}}
 {{- end -}}
-{{- $_ := set $data (include "tanuki.folder.key" (printf "%s/%s" $name $path)) $content -}}
+{{- $_ := set $data (include "tanuki.folder.key" (printf "%s/%s/%s" $collection $name $path)) $content -}}
+{{- end -}}
 {{- end -}}
 {{- end -}}
 {{- range $data -}}
@@ -182,10 +188,12 @@ true
       - key: mcp.json
         path: folder/mcp.json
       {{- end }}
-      {{- range $name, $files := .Values.folder.skills }}
+      {{- range $collection, $_ := include "tanuki.folder.collections" . | fromJson }}
+      {{- range $name, $files := index $.Values.folder $collection }}
       {{- range $path, $_ := $files }}
-      - key: {{ include "tanuki.folder.key" (printf "%s/%s" $name $path) }}
-        path: {{ printf "folder/skills/%s/%s" $name $path | quote }}
+      - key: {{ include "tanuki.folder.key" (printf "%s/%s/%s" $collection $name $path) }}
+        path: {{ printf "folder/%s/%s/%s" $collection $name $path | quote }}
+      {{- end }}
       {{- end }}
       {{- end }}
 {{- end }}

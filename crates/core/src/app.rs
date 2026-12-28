@@ -41,6 +41,7 @@ use crate::engine::{APPLICATION, Capacity, CronScheduler, EventStore, Execution,
 use crate::folder::Folder;
 use crate::mcp::McpIntegration;
 use crate::telemetry::{Telemetry, answer_panic, log_access};
+use crate::templates::Templates;
 use crate::{edge, hooks, migrations, routers, server};
 
 const TITLE: &str = "Tanuki";
@@ -52,6 +53,13 @@ const PROBE_CONNECTIONS: NonZeroU32 = NonZeroU32::new(64).expect("64 is not zero
 const SPARE_CONNECTIONS: u32 = 10;
 
 static SKILLS: Dir = include_dir!("$CARGO_MANIFEST_DIR/skills");
+
+struct Assembled {
+    settings: Settings,
+    registry: PluginRegistry,
+    skills: GlobalSkills,
+    templates: Templates,
+}
 
 pub struct Tanuki {
     settings: Settings,
@@ -91,14 +99,17 @@ impl Tanuki {
     }
 
     pub async fn migrate(self) -> Result {
-        let (settings, registry, _) = self.assemble().await?;
+        let Assembled { settings, registry, .. } = self.assemble().await?;
         migrations::migrate(&connect(&settings).await?, &registry).await
     }
 
-    async fn assemble(mut self) -> Result<(Settings, PluginRegistry, GlobalSkills)> {
+    async fn assemble(mut self) -> Result<Assembled> {
+        let mut templates = Templates::bundled().await?;
+
         if let Some(root) = &self.settings.folder {
             let folder = Folder::read(root).await?;
             self.skills.extend(folder.skills);
+            templates.extend(folder.templates);
 
             for deployment in folder.mcp_servers {
                 self.plugins.push(Arc::new(McpIntegration::new(deployment)));
@@ -107,7 +118,8 @@ impl Tanuki {
 
         let registry = PluginRegistry::new(self.plugins)?;
         let skills = GlobalSkills::load(&self.skills, registry.plugins()).await?;
-        Ok((self.settings, registry, skills))
+        let templates = templates.without_skills(&skills.names);
+        Ok(Assembled { settings: self.settings, registry, skills, templates })
     }
 
     pub async fn run(mut self) -> Result {
@@ -147,7 +159,7 @@ impl Tanuki {
     }
 
     pub async fn start(self) -> Result<Running> {
-        let (settings, registry, skills) = self.assemble().await?;
+        let Assembled { settings, registry, skills, templates } = self.assemble().await?;
         let registry = Arc::new(registry);
         let pool = connect(&settings).await?;
         migrations::migrate_engine(&pool).await?;
@@ -174,6 +186,7 @@ impl Tanuki {
         });
         container.supply(context.clone());
         container.supply(Arc::new(PersonQuota::new(&context.settings)));
+        container.supply(Arc::new(templates));
         container.supply(hooks.clone());
         container.supply(store.clone());
         container.supply(Arc::new(client.clone()));

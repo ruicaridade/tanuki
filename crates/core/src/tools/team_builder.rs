@@ -26,7 +26,7 @@ pub struct TeamBuilderTool {
     teams: Dep<TeamService>,
 }
 
-#[tools(grant = BotBuilder, external_write = false)]
+#[tools(opt_in, external_write = false)]
 impl TeamBuilderTool {
     #[tool(
         "List the teams the person you're talking to can see, with each one's purpose, leader and members. \

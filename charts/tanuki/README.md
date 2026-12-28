@@ -10,7 +10,7 @@ The health probes use their own `healthPort`, which no Service or policy opens, 
 
 On one server or a laptop without a cluster, [Docker](../../compose/README.md) needs much less memory than Kubernetes, and the installer sets it up. This chart is for a cluster you have, a plain k3s included.
 
-`./install --context <name>` installs into a cluster from your kubeconfig, after you confirm, with the values of [Install with Helm](#install-with-helm). It leaves publishing the address to [you](#ingress). `--folder` takes [your skills and MCP servers](../../examples/folder/README.md#in-a-cluster). `./install --help` lists every option. Pass more [values](values.yaml) with `--values <file>`. They are kept, so give them once. Lists such as `plugins`, `workers` and `env` are replaced as a whole.
+`./install --context <name>` installs into a cluster from your kubeconfig, after you confirm, with the values of [Install with Helm](#install-with-helm). It leaves publishing the address to [you](#ingress). `--folder` takes [your skills, templates and MCP servers](../../examples/folder/README.md#in-a-cluster). `./install --help` lists every option. Pass more [values](values.yaml) with `--values <file>`. They are kept, so give them once. Lists such as `plugins`, `workers` and `env` are replaced as a whole.
 
 With a mirror, name it with `--registry registry.example/tanuki`. It has to hold `charts/tanuki`, `tanuki`, `tanuki-worker`, `tanuki-kubernetes` and `tanuki-computer`, or `tanuki-computer-slim` when you turn the [browser](#browser) off. `--chart` takes the chart from elsewhere, such as a folder, and `--version` picks the release.
 

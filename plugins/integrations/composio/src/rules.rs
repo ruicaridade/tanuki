@@ -37,7 +37,7 @@ impl Rules {
     }
 
     fn app(&self, app: AppSlug) -> AppRules {
-        let decision = |name| self.policy.decision(Some(NAME), name, self.binding.as_ref());
+        let decision = |name| self.policy.decision(NAME, name, self.binding.as_ref());
         let grants = self.policy.tool_grants.iter().filter(|grant| &*grant.plugin == NAME);
         let tools = grants.filter_map(|grant| match catalog::read_name(&grant.tool)? {
             (found, catalog::Rule::Tool(slug)) if found == app => Some((slug, decision(&grant.tool))),

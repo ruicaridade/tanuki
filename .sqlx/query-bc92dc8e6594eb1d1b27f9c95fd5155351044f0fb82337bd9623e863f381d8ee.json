@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, name, display_name, description, soul, model_id,\n                tools AS \"tools: _\", config AS \"config: _\", avatar AS \"avatar: _\",\n                builtin, can_join_teams, created_at, updated_at\n        FROM bots WHERE id = $1",
+  "query": "UPDATE bots\n        SET name = $2, display_name = $3, description = $4, soul = $5, model_id = $6,\n            tools = $7, config = $8, avatar = $9, can_join_teams = $10, updated_at = now()\n        WHERE id = $1\n        RETURNING id, name, display_name, description, soul, model_id,\n            tools AS \"tools: _\", config AS \"config: _\", avatar AS \"avatar: _\",\n            open_to_everyone, can_join_teams, created_at, updated_at",
   "describe": {
     "columns": [
       {
@@ -104,12 +104,12 @@
       },
       {
         "ordinal": 9,
-        "name": "builtin",
+        "name": "open_to_everyone",
         "type_info": "Bool",
         "origin": {
           "Table": {
             "table": "bots",
-            "name": "builtin"
+            "name": "open_to_everyone"
           }
         }
       },
@@ -149,7 +149,16 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Varchar",
+        "Varchar",
+        "Text",
+        "Text",
+        "Varchar",
+        "Json",
+        "Jsonb",
+        "Jsonb",
+        "Bool"
       ]
     },
     "nullable": [
@@ -168,5 +177,5 @@
       false
     ]
   },
-  "hash": "dac4b5f6901e867431e1bef36716a99e4e7603c51660160e4d223c6c18da32ad"
+  "hash": "bc92dc8e6594eb1d1b27f9c95fd5155351044f0fb82337bd9623e863f381d8ee"
 }

@@ -23,6 +23,7 @@ plugins: []
 
 folder:
   skills: {}
+  templates: {}
   mcpServers: []
   volume: {}
   subPath: ""

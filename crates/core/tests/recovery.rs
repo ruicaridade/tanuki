@@ -230,8 +230,8 @@ async fn submit(running: &Running, folder: &Path) {
         .await
         .unwrap();
     query(
-        "INSERT INTO bots (id, name, display_name, description, soul, model_id, tools, builtin, avatar)
-        VALUES ($1, $2, $2, '', '', $3, '[]', false, $4)",
+        "INSERT INTO bots (id, name, display_name, description, soul, model_id, tools, avatar)
+        VALUES ($1, $2, $2, '', '', $3, '[]', $4)",
     )
     .bind(bot.id)
     .bind(&bot.name)

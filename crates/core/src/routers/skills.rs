@@ -13,7 +13,6 @@ use tanuki::skills::{FILE_LIMIT, SKILL_FILE, SkillError};
 use utoipa::IntoParams;
 
 use crate::models::Skill;
-use crate::services::bot::require_custom;
 use crate::services::bot_skill::{BotSkillService, read_text, require_text};
 use crate::skill_files::ARCHIVE_LIMIT;
 
@@ -181,7 +180,6 @@ async fn read_skill_file(
     Query(SkillFileQuery { path }): Query<SkillFileQuery>,
     skills: Dep<BotSkillService>,
 ) -> Result<Json<SkillFileDetail>> {
-    require_custom(&bot)?;
     let file = skills.read_file(&bot, &skill, &path).await?;
     let text = read_text(&skill, &path, file.content)?;
     require_text(&skill, &path, &text)?;

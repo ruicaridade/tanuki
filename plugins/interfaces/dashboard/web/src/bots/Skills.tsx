@@ -21,7 +21,7 @@ export type Skill = { name: string; description: string; files: { path: string }
 
 export const Skills = ({ bot }: { bot: Bot }) => {
   const input = useRef<HTMLInputElement>(null)
-  const canEdit = editable(bot) && !bot.builtin
+  const canEdit = editable(bot)
   const url = botPath(bot) + '/skills'
   const queryKey = keys.skills(bot.id)
   const draftKey = keys.skillDraft(bot.id)

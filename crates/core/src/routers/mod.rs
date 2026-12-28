@@ -10,6 +10,7 @@ mod skills;
 mod statuses;
 mod subscriptions;
 mod teams;
+mod templates;
 mod users;
 
 use tanuki::http::OpenApiRouter;
@@ -30,5 +31,6 @@ pub fn router() -> OpenApiRouter {
         .merge(statuses::router())
         .merge(subscriptions::router())
         .merge(teams::router())
+        .merge(templates::router())
         .merge(users::router())
 }

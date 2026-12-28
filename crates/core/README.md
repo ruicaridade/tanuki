@@ -85,6 +85,28 @@ The first time a provider offers up to 20 models, Core creates them for you. Fro
 | `GET /models/providers` | Lists what each provider offers |
 | `PUT /models/default` | Chooses the default |
 
+### Bot templates
+
+A new bot starts blank or from a template, which holds a profile, a soul, skills and the tool permissions it suggests. Creating a bot copies the template, so changing one later never changes a bot. Tanuki brings templates for [common engineering roles](templates), and [`templates/` in your own folder](../../examples/folder/README.md#bot-templates) adds more. One with the name of a bundled template replaces it.
+
+A template is a folder with a `BOT.md` and, optionally, `skills/<name>/SKILL.md`. The top of `BOT.md` is the profile and the rest is the soul:
+
+| Field | Holds |
+| --- | --- |
+| `display_name`, `description`, `avatar` | What people see |
+| `thinking` | A thinking level, used on the dashboard when the default model offers it |
+| `builtin_tools`, `tools` | The bot's tools, by the names in the API |
+| `permissions` | Tools with `allow`, `approval` or `deny` |
+
+A new bot gets the permissions right away. Those of an integration wait on its Permissions tab as suggestions until the bot is connected and an owner allows them. A template's skill is left out when every bot already has one of that name.
+
+| Route | What it does |
+| --- | --- |
+| `GET /bot-templates`, `GET /bot-templates/{name}` | Lists the templates, or returns one |
+| `POST /bot-templates/{name}/bots` | Creates a bot with that template's skills and permissions. The body is the same as for `POST /bots` |
+
+The `geppetto` template is a bot that makes other bots, and can use the templates too. `PUT /bots/{name}/openness`, or the switch on a bot's Access tab, lets everyone who can sign in use a bot.
+
 ### Spending
 
 An owner's own limits always win over the defaults. A model without a known price counts towards the request limit, and stops the bot only when its owner set a limit in dollars. Workers that don't report each model request aren't covered by the defaults.
@@ -119,7 +141,7 @@ Checks count towards all the limits above. When the budget runs out or a check f
 
 A team lets one bot, its leader, hand work to others. The leader's instructions list only the name and purpose of each team it leads. It picks one, calls `open_team` to see what each member is and does there, and names the team in `delegate_tasks`. Each task's `bot`, and the bot that checks it, must then be a member. The leader is an ordinary bot, so what makes it good at this is its soul and its model.
 
-A team has a name, a purpose, a leader and up to 50 members, each with a role that says what it does on this team. The leader is a member too, and can lead up to 20 teams. Manage teams on the dashboard's Teams page, by asking `geppetto`, which has a person confirm each change, or through the API:
+A team has a name, a purpose, a leader and up to 50 members, each with a role that says what it does on this team. The leader is a member too, and can lead up to 20 teams. Manage teams on the dashboard's Teams page, by asking a bot made from the [Geppetto template](#bot-templates), which has a person confirm each change, or through the API:
 
 | Route | Does |
 | --- | --- |
@@ -132,7 +154,7 @@ A team has a name, a purpose, a leader and up to 50 members, each with a role th
 | `GET /teams/{name}/threads/{thread_id}` | Returns the latest 50 entries of a thread, newest first, and the bots you can write to. `before` works here too. |
 | `POST /teams/{name}/threads/{thread_id}/messages` | Sends `text` to the bots it mentions, or to the leader. |
 
-Managing a team takes edit access to its leader, because the purpose and roles end up in what the leader reads, and use access to each bot that you add. Someone who can edit a member can always take it off the team. To keep a bot off teams altogether, turn off **Can join and lead teams** in its profile, or send `can_join_teams`. It has to leave its teams first. Built-in bots can't join any. A bot that leads a team can't be deleted until the team has another leader or is gone.
+Managing a team takes edit access to its leader, because the purpose and roles end up in what the leader reads, and use access to each bot that you add. Someone who can edit a member can always take it off the team. To keep a bot off teams altogether, turn off **Can join and lead teams** in its profile, or send `can_join_teams`. It has to leave its teams first. A bot that leads a team can't be deleted until the team has another leader or is gone.
 
 The leader starts the work, so its limits for [delegated work](#delegated-work) apply. Changing a team never raises them.
 
@@ -221,9 +243,9 @@ Keep tokens in deployment secrets. Send the token in the `Authorization` header 
 
 ### Check the grant
 
-Start with `geppetto` and `["list_bots", "list_models"]`. Call `tools/list` to see which tools the user can access. Tanuki checks permissions on every request and runs integrations under the bot's assigned accounts. Plugin tools also require an explicit [bot permission](../../plugins/README.md#tool-permissions). To let a client write in a channel, list `send_message` and the permission of the plugin that owns the channel, such as `send_slack_message`. A paused bot is unavailable, and so is a tool that an owner has to approve. A tool that a person confirms answers that it can only be used in a conversation with the bot.
+Start with a bot made from the [Geppetto template](#bot-templates) and `["list_bots", "list_models"]`. Call `tools/list` to see which tools the user can access. Tanuki checks permissions on every request and runs integrations under the bot's assigned accounts. Plugin tools also require an explicit [bot permission](../../plugins/README.md#tool-permissions). To let a client write in a channel, list `send_message` and the permission of the plugin that owns the channel, such as `send_slack_message`. A paused bot is unavailable, and so is a tool that an owner has to approve. A tool that a person confirms answers that it can only be used in a conversation with the bot.
 
-A deployment without a model provider can serve tools. Its built-in bot needs a [model](#models) before it can run a turn.
+A deployment without a model provider can serve tools. Its bots need a [model](#models) before they can run a turn.
 
 ## Architecture
 

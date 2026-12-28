@@ -33,6 +33,11 @@ pub struct BotGrantCreate {
 }
 
 #[schema]
+pub struct BotOpennessUpdate {
+    pub open_to_everyone: bool,
+}
+
+#[schema]
 pub struct BotGrantListItem {
     pub email: String,
     pub level: BotAccessLevel,

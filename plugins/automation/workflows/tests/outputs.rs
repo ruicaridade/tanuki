@@ -172,7 +172,7 @@ async fn a_step_that_cannot_deliver_is_blocked_and_reported() {
     let workflow_id = office.save(report(&office).await).await;
     office.give_home(workflow_id).await;
 
-    let connection = "/bots/geppetto/connections/google_drive";
+    let connection = "/bots/clerk/connections/google_drive";
     office.send(Method::DELETE, connection, Value::Null).await.expect(StatusCode::NO_CONTENT);
 
     let run_id = office.run_now(workflow_id).await;

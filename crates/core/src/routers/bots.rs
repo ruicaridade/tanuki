@@ -3,7 +3,7 @@ use tanuki::http::{
     UsableBot, routes,
 };
 use tanuki::prelude::*;
-use tanuki::schema::access::{BotGrantCreate, BotGrantListItem};
+use tanuki::schema::access::{BotGrantCreate, BotGrantListItem, BotOpennessUpdate};
 use tanuki::schema::bot::{BotCreate, BotDetail, BotListItem, BotPatch};
 use tanuki::schema::identity::UserEmail;
 use tanuki::services::{Access, Bots};
@@ -14,6 +14,7 @@ pub fn router() -> OpenApiRouter {
         .routes(routes!(read_bot, update_bot, delete_bot))
         .routes(routes!(list_grants, put_grant))
         .routes(routes!(delete_grant))
+        .routes(routes!(update_openness))
 }
 
 #[utoipa::path(
@@ -193,4 +194,30 @@ async fn delete_grant(
     access.revoke(&bot, &email, Some(user.id)).await?;
     db.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    put,
+    path = "/bots/{name}/openness",
+    tag = "bots",
+    params(("name" = String, Path)),
+    request_body = BotOpennessUpdate,
+    responses(
+        (status = OK, body = BotDetail),
+        (status = UNAUTHORIZED, body = ErrorDetail),
+        (status = FORBIDDEN, body = ErrorDetail),
+        (status = NOT_FOUND, body = ErrorDetail),
+        (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
+    )
+)]
+async fn update_openness(
+    bot: OwnedBot,
+    user: CurrentUser,
+    access: Dep<dyn Access>,
+    db: Db,
+    Json(change): Json<BotOpennessUpdate>,
+) -> Result<Json<BotDetail>> {
+    let updated = access.open(&bot, change.open_to_everyone, Some(user.id)).await?;
+    db.commit().await?;
+    Ok(Json(updated.detail()))
 }

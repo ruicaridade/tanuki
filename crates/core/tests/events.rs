@@ -15,9 +15,9 @@ use tanuki::schema::subscription::{
 };
 use tanuki::services::{Access, Author};
 use tanuki_core::engine::{HookRegistry, Shutdown};
-use tanuki_core::queries::{bot as bots, subscription as subscriptions};
+use tanuki_core::queries::subscription as subscriptions;
 use tanuki_core::{Running, Tanuki};
-use tanuki_testing::{Database, emit, scope, settings, wait_for};
+use tanuki_testing::{Database, create_bot, emit, scope, settings, wait_for};
 use tokio::net::TcpListener;
 
 const ADMIN: &str = "admin@example.org";
@@ -302,11 +302,9 @@ async fn a_failed_hook_waits_for_an_admin() {
 async fn a_rapid_follow_up_joins_the_conversation() {
     let database = Database::create().await;
     let running = start(&database, &Delivery::default()).await;
-    let started = wait_for(&running, &format!("tanuki.started:{}", running.context.version)).await;
-    settle(&running, &format!("{}:bots.sync_builtins", started.id())).await;
+    let bot = create_bot(&running, "clerk", "one@example.org").await;
 
     let scope = scope(&running);
-    let bot = bots::find_bot(scope.db(), "geppetto").await.unwrap().unwrap();
     let author = Author { name: "test".to_owned(), user_id: None, origin: SubscriptionOrigin::System };
     let mentioned = vec![SubscriptionCondition::equals("mentioned", true)];
 
@@ -407,11 +405,9 @@ async fn old_records_are_pruned() {
 async fn two_owners_cannot_remove_each_other() {
     let database = Database::create().await;
     let running = start(&database, &Delivery::default()).await;
-    let started = wait_for(&running, &format!("tanuki.started:{}", running.context.version)).await;
-    settle(&running, &format!("{}:bots.sync_builtins", started.id())).await;
+    let bot = create_bot(&running, "clerk", "one@example.org").await;
 
     let granting = scope(&running);
-    let bot = bots::find_bot(granting.db(), "geppetto").await.unwrap().unwrap();
     let access = granting.get::<dyn Access>().await.unwrap();
 
     for email in ["one@example.org", "two@example.org"] {

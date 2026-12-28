@@ -37,7 +37,6 @@ pub struct DashboardBot {
     pub bot: BotListItem,
     pub id: Uuid,
     pub level: BotAccessLevel,
-    pub builtin: bool,
     pub portrait: String,
     pub connections: Vec<String>,
 }

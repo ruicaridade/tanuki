@@ -1,10 +1,11 @@
 # A folder of your own
 
-Everything you write for Tanuki lives in one folder outside this repository: skills, connections to MCP servers, settings, plugins and model providers. An upgrade never changes it, and you can keep it in a Git repository of your own. This folder is a working example with one small thing of each kind.
+Everything you write for Tanuki lives in one folder outside this repository: skills, bot templates, connections to MCP servers, settings, plugins and model providers. An upgrade never changes it, and you can keep it in a Git repository of your own. This folder is a working example with one small thing of each kind.
 
 | Path | Holds | Needs a [build](#plugins-and-model-providers) |
 | --- | --- | --- |
 | [`skills/<name>/`](skills) | A skill for every bot: a `SKILL.md` and the files it needs | No |
+| [`templates/<name>/`](templates) | A [template for new bots](#bot-templates): a `BOT.md` and skills of its own | No |
 | [`mcp.json`](mcp.json) | [Third-party MCP servers](../../plugins/README.md#third-party-mcp-integrations) and the tools you allow | No |
 | [`tanuki.env`](tanuki.env) | Settings of Core and every plugin | No |
 | [`workers/<name>.env`](workers) | Settings of one worker and its model provider | No |
@@ -31,6 +32,10 @@ To check a folder without an installation:
 docker run --rm --volume ~/tanuki:/etc/tanuki:ro --env TANUKI_FOLDER=/etc/tanuki \
   --env TANUKI_DATABASE_URL=postgres://none ghcr.io/ruicaridade/tanuki:<version> tanuki check
 ```
+
+## Bot templates
+
+A template is what a new bot starts from. Put it in `templates/<name>/BOT.md`: the profile at the top, as in the [example](templates/release-writer/BOT.md), and the soul below it. Skills that only this bot needs go in `templates/<name>/skills/<skill>/`. Creating a bot copies everything, so a change to the template reaches only new bots. To change one of [Tanuki's own](../../crates/core/templates), copy its folder and keep the name. [Bot templates](../../crates/core/README.md#bot-templates) lists every field.
 
 ## Plugins and model providers
 
@@ -86,7 +91,7 @@ To go back to the released images, remove the crates from `plugins`, take their 
 
 ## In a cluster
 
-The installer takes the skills and `mcp.json` from a folder:
+The installer takes the skills, the templates and `mcp.json` from a folder:
 
 ```sh
 ./install --context <name> --folder ~/tanuki
@@ -105,11 +110,17 @@ folder:
         description: Write release notes.
         ---
         ...
+  templates:
+    release-writer:
+      BOT.md: |
+        ---
+        display_name: Release Writer
+        ...
 ```
 
 `helm upgrade --set-file 'folder.skills.release-notes.SKILL\.md=skills/release-notes/SKILL.md'` reads one file instead.
 
-A ConfigMap carries them, which has room for 1 MB of text. For more, or for files that aren't text, put `skills` and `mcp.json` in a volume and name it. Any kind of [volume](https://kubernetes.io/docs/concepts/storage/volumes/) works, such as a claim you filled yourself, or an image on clusters that can mount one. Restart Core after you change its content:
+A ConfigMap carries them, which has room for 1 MB of text. For more, or for files that aren't text, put `skills`, `templates` and `mcp.json` in a volume and name it. Any kind of [volume](https://kubernetes.io/docs/concepts/storage/volumes/) works, such as a claim you filled yourself, or an image on clusters that can mount one. Restart Core after you change its content:
 
 ```yaml
 folder:

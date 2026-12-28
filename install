@@ -64,13 +64,13 @@ With Docker:
   --port <port>          The local port, 7434 by default
   --listen <address>     With --computers, the only address of this machine to answer on, such as a VPN's
   --browser <on|off>     Whether bots can use a browser, which needs more disk and memory. Off by default
-  --folder <folder>      Your settings, skills, MCP servers and plugins, ~/tanuki by default
+  --folder <folder>      Your settings, skills, templates and plugins, ~/tanuki by default
   --name <name>          The name of the installation, tanuki by default
   --acme-server <url>    Another certificate authority than Let's Encrypt
 
 With --context:
   --chart <chart>        Another chart: a folder, an archive or an oci:// address
-  --folder <folder>      Take skills and mcp.json from this folder
+  --folder <folder>      Take skills, templates and mcp.json from this folder
   --values <file>        More values for the chart. Can be repeated
   --timeout <duration>   How long to wait for Tanuki to start, 15m by default
 
@@ -491,7 +491,7 @@ collect_values() {
   if [ "$installed" = true ]; then
     run_helm get values tanuki --output yaml > "$work/values.yaml"
     if [ -n "$folder" ]; then
-      forget_skills
+      forget_folders
     fi
   else
     write_defaults > "$work/values.yaml"
@@ -507,27 +507,32 @@ collect_values() {
   fi
 }
 
-forget_skills() {
+forget_folders() {
   awk '
-    /^[^ ]/ { in_folder = ($0 == "folder:"); in_skills = 0 }
-    in_folder && /^  [^ ]/ { in_skills = ($1 == "skills:") }
-    !in_skills
+    /^[^ ]/ { in_folder = ($0 == "folder:"); in_files = 0 }
+    in_folder && /^  [^ ]/ { in_files = ($1 == "skills:" || $1 == "templates:") }
+    !in_files
   ' "$work/values.yaml" > "$work/kept.yaml"
   mv "$work/kept.yaml" "$work/values.yaml"
 }
 
 collect_folder() {
-  local file name
-
   [ -d "$folder" ] || fail "There is no folder $folder."
   if [ -e "$folder/mcp.json" ]; then
     values+=(--set-json "folder.mcpServers=$(cat "$(readable "$folder/mcp.json")")")
   fi
+  collect_files skills "each skill is a folder with a SKILL.md."
+  collect_files templates "each template is a folder with a BOT.md."
+}
+
+collect_files() {
+  local kind=$1 expected=$2 file name
+
   while read -r file; do
-    name=$(printf '%s' "${file#"$folder/skills/"}" | sed 's/[].,=[\\]/\\&/g')
-    [[ $name == */* ]] || fail "$file: each skill is a folder with a SKILL.md."
-    values+=(--set-file "folder.skills.${name%%/*}.${name#*/}=$file")
-  done < <(find -L "$folder/skills" -type f ! -name '.*' 2> /dev/null | LC_ALL=C sort)
+    name=$(printf '%s' "${file#"$folder/$kind/"}" | sed 's/[].,=[\\]/\\&/g')
+    [[ $name == */* ]] || fail "$file: $expected"
+    values+=(--set-file "folder.$kind.${name%%/*}.${name#*/}=$file")
+  done < <(find -L "$folder/$kind" -type f ! -name '.*' 2> /dev/null | LC_ALL=C sort)
 }
 
 image_in_use() {
@@ -795,7 +800,7 @@ finish_chart() {
 }
 
 explain_first_steps() {
-  say "  1. Connect a model. Open Bots, choose Geppetto and sign in to Claude or ChatGPT on its profile."
+  say "  1. Open Bots, make a new bot from the Geppetto template and sign in to Claude or ChatGPT on its profile."
   say "  2. Open Chat, write to Geppetto and describe the bot you want."
   say
   say "Run this again to upgrade."
@@ -1009,7 +1014,7 @@ write_folder() {
     return 0
   fi
 
-  mkdir -p "$folder/workers" "$folder/skills" "$folder/plugins"
+  mkdir -p "$folder/workers" "$folder/skills" "$folder/templates" "$folder/plugins"
   (
     umask 022
     if [ ! -e "$folder/tanuki.env" ]; then
@@ -1023,7 +1028,7 @@ write_folder() {
     [ -e "$folder/.gitignore" ] || printf '%s\n' '*secrets.env' > "$folder/.gitignore"
   )
   [ -e "$folder/secrets.env" ] || : > "$folder/secrets.env"
-  chmod 755 "$folder" "$folder/workers" "$folder/skills" "$folder/plugins"
+  chmod 755 "$folder" "$folder/workers" "$folder/skills" "$folder/templates" "$folder/plugins"
 }
 
 write_settings() {
