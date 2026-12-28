@@ -116,6 +116,10 @@ impl HostedPlugin {
         let request = self.describe_request(&parts, headers, body, Asked::default()).await?;
         let answer = self.program.ask("receive", &request, QUESTION_LIMIT).await;
         let (response, events) = self.respond(answer.map_err(failed)?)?;
+        Ok(Ingress { response, events: self.take_in(scope, events).await? })
+    }
+
+    pub async fn take_in(&self, scope: &Scope, events: Vec<PluginEvent>) -> Result<Vec<Occurrence>> {
         let mut received = Vec::with_capacity(events.len());
 
         for (event, delay) in self.read_events(events, About::default())? {
@@ -127,7 +131,7 @@ impl HostedPlugin {
             }
         }
 
-        Ok(Ingress { response, events: received })
+        Ok(received)
     }
 
     async fn describe_request(

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE plugin_listeners SET connected_at = now() WHERE plugin = $1 AND listener_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "53616c57bfff6ff1e4f423f30e9b0f9e7f4cbdea95472beff86894401c3b486a"
+}

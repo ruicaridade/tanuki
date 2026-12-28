@@ -41,7 +41,7 @@ use crate::additions::{Additions, Chosen, Fixed};
 use crate::engine::store::unexpected;
 use crate::engine::{APPLICATION, Capacity, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
 use crate::folder::Folder;
-use crate::hosted::{Access, Catalog};
+use crate::hosted::{Access, Catalog, Listeners};
 use crate::mcp::McpIntegration;
 use crate::restart::{Restart, replace_process};
 use crate::services::SystemService;
@@ -297,6 +297,7 @@ async fn launch(
         Ok(execution) => Ok(Running {
             router: router(&context),
             questions: questions(&context),
+            listeners: Listeners::start(&context),
             context,
             store,
             client,
@@ -355,6 +356,7 @@ pub struct Running {
     pub store: Arc<EventStore>,
     client: Client,
     execution: Arc<Execution>,
+    listeners: Listeners,
     starting: Starting,
 }
 
@@ -364,6 +366,7 @@ impl Running {
     }
 
     pub async fn stop(self, shutdown: Shutdown) {
+        self.listeners.stop().await;
         self.execution.stop(shutdown.patience()).await;
         self.starting.stop().await;
         self.client.close().await;

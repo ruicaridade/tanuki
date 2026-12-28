@@ -42,6 +42,7 @@ Copy the one closest to yours.
 | `events` | [The events the plugin emits](#events-and-hooks) |
 | `hooks`, `schedules` | [Work it does when something happens](#events-and-hooks), or at set times |
 | `webhook`, `routes` | [What it serves over HTTP](#webhooks-and-routes) |
+| `listens` | `true` for a plugin that [listens to its service](#listening), so it needs no public address |
 | `action` | Lets a workflow deliver its result here: `label`, `title_label`, `target_hint`, the `tool` that writes and the event that is its `receipt` |
 | `external_delivery` | `true` lets a workflow that the plugin's events start deliver to other services |
 | `chat` | [Answers and channels](#chatting) |
@@ -53,7 +54,7 @@ Skills go in `skills/<name>/SKILL.md` next to it. With a `connection`, only bots
 
 ## The requests
 
-One program, the plugin host, runs all plugins. It starts a plugin at its first call, starts it again if it ends or its settings change, and stops it after an hour without use. Nothing in its memory lasts, and neither does a background task. The plugin listens on `127.0.0.1` at `PORT` and answers these requests. Only `/mcp` is required, and a 404 means that the plugin doesn't offer the rest.
+One program, the plugin host, runs all plugins. It starts a plugin at its first call, starts it again if it ends or its settings change, and stops it after an hour without an open request. Nothing in its memory lasts, and neither does a background task. To wait for something outside, [listen](#listening). The plugin listens on `127.0.0.1` at `PORT` and answers these requests. Only `/mcp` is required, and a 404 means that the plugin doesn't offer the rest.
 
 | Path | Asked | Answers |
 | --- | --- | --- |
@@ -62,6 +63,7 @@ One program, the plugin host, runs all plugins. It starts a plugin at its first 
 | `POST /check` | `credential` and `settings` | `{}` when they work |
 | `POST /token` | `context`, the `server`, and in `refused` the last token if the server refused it | The `token` for an upstream server |
 | `POST /deliver` | `context` without the credential, `target`, `text` and `title` | The `arguments` for the tool of `action`, or none when the bot may not write there |
+| `POST /listen`, `/listen/renew`, `/listen/confirm` | With `listens`: [one request that stays open](#listening), and what Core says about it | A stream of events, then `{}` |
 | `POST /resolve` | `context`, `tool` and `arguments`, for a tool with `resolves` | `resolved` with the `permission` and `arguments` of the real call, as in [Running tools that aren't known in advance](#running-tools-that-arent-known-in-advance) |
 
 The context is `bot`, `connection` with its credential and settings, the `origin` event the turn answers, `speaker_user_id` and `participants`, and `operation_id`, which stays the same when a call is retried. A tool that checks people checks every one of `participants`. It refuses an empty list and the nil UUID, which stands for someone Tanuki doesn't know. A tool call carries the context in `_meta["tanuki/context"]`. A tool returns its events in `_meta["tanuki/events"]`, and Core stores them in the same transaction as the result. A failure is `{ "message", "permanent", "unwritten" }`, in `_meta["tanuki/failure"]` of a tool's error or as the body of any other status than 200. `unwritten` promises that the service did nothing, so Core may try again.
@@ -107,6 +109,51 @@ With `"webhook": true`, `POST /events/<name>` reaches the program as `POST /rece
 ```
 
 A route answers at `/plugins/<name><path>`, and with `dashboard` for the dashboard too. Core checks `access` before it calls `POST /request`, and passes `user`, `bot` and `parameters`. All of the list must hold: `user`, `admin`, `usable_bot`, `editable_bot`, `owned_bot` or `public`. A `public` route returns nothing worth reading. The program checks everything else, and can answer with events too.
+
+## Listening
+
+Some services hand out events to whoever asks, by long polling or over a WebSocket that the plugin opens. With `"listens": true`, Core keeps one request open to the plugin for as long as the plugin is enabled, and the plugin sends the events back on it. In Rust, implement `listen`:
+
+```rust
+async fn listen(&self, listener: Listener) -> Result {
+    let mut offset = 0;
+
+    loop {
+        let updates = self.service.updates_after(offset).await?;
+        let Some(last) = updates.last().map(|update| update.id) else {
+            continue;
+        };
+
+        listener.deliver(updates.into_iter().map(read_update).collect()).await?;
+        offset = last;
+    }
+}
+```
+
+`deliver` returns once Core has stored the events, all of them or none. Only then tell the service that they arrived. After an error, tell it nothing, so that it sends them again. When a service sends nothing twice, store what arrives in [tables of your own](#storing-data) first and delete it after `deliver`.
+
+- **Keys.** Every event needs a `key`, because it can arrive twice. Core stores a key once.
+- **Size.** A batch holds up to 100 events and 1 MiB. `deliver` can run for several batches at once, and waits while eight are unconfirmed. Core stores them one after another.
+- **Refusals.** A `permanent` failure means that Core can't store the batch, as when an event isn't in the manifest. The same batch would fail again. Deliver its events one by one, and acknowledge the one that is refused, or it holds up everything after it.
+- **Ending.** Core drops `listen` when the request ends, as in a restart, and calls it again. Two never run at once. Hold a connection inside the future, or in a `JoinSet` that it owns, so that it ends too. A task from `tokio::spawn` would go on.
+- **Errors.** Return an error only when nothing can be received. Core tries again after a second, then ever later, up to a minute. When one of several connections fails, keep the others and try that one again yourself.
+- **Asking Core.** `listener.core()` is [`Core`](#asking-core) with a fresh token. Call it each time instead of keeping it.
+- **Changes.** The plugin's [hooks](#events-and-hooks) run in the same program. Declare them on `connection.updated`, `connection.deleted`, `bot.connection.assigned` and `bot.connection.unassigned`, and wake `listen` through a field of the plugin, such as a `tokio::sync::Notify`. While a new Tanuki replaces an old one, a hook can reach the other one's program, so list the connections again every few minutes too. Without a connection, wait instead of returning.
+
+Core records for each plugin since when it is connected and its last error, in the table `plugin_listeners`.
+
+In another language, answer `POST /listen` with status 200 and one JSON object per line. The request holds a `listener_id` and [`core`](#asking-core).
+
+| Line | Means |
+| --- | --- |
+| `{ "type": "alive" }` | The program still listens. Send it at once and every 15 seconds. After 45 seconds without a line, Core ends the request |
+| `{ "type": "batch", "id": 1, "events": [] }` | Events as a hook returns them. Count `id` up within one request |
+| `{ "type": "failed", "failure": { "message": "…" } }` | It can't listen, and why. End the answer after it |
+
+Core sends two short requests back, each with the `listener_id`. Answer them with `{}`, or with a failure when that request has ended.
+
+- `POST /listen/confirm` holds the `batch_id` and is sent after the events were stored. `refused` holds a failure instead when they weren't.
+- `POST /listen/renew` comes every 15 seconds with a new `core`. Stop listening after 45 seconds without either of the two, because another Tanuki may have taken over.
 
 ## Dashboard pages
 
@@ -177,12 +224,12 @@ Core keeps the files of a message until it is posted, for up to 7 days. Read the
 ## Connecting a chat service
 
 - **Credentials.** Declare a `connection` when an admin pastes a token for each bot. Core then stores, seals and checks it. Keep your own tables only when the service creates its credentials itself, as Slack does when it installs an app, and seal those with `secrets/seal`.
-- **Webhook.** A plugin has one address, `POST /events/<name>`. Put the bot's ID in the query string when each bot needs its own.
+- **Receiving.** [Listen](#listening) when the service offers long polling or a WebSocket, because that works without a public address. Otherwise take a webhook. A plugin has one address, `POST /events/<name>`. Put the bot's ID in the query string when each bot needs its own.
 - **One bot per account.** A connection can be assigned to several bots. When the service allows one receiver per token, refuse the second in a hook on `bot.connection.assigned`.
 - **People.** Answer `/initiator` with an email address only when the service vouches for it. Otherwise let people link their account from the dashboard.
 - **Visibility.** `memory_actor_id` says who may recall a message later. When a public room becomes private, emit an event that `narrows`.
 - **Repeats.** Give each event a key built from the service's message ID.
-- **Exposure.** Add the plugin to `ingress.eventPlugins` in the Helm chart. Other public addresses go in `ingress.publicPaths`.
+- **Exposure.** With a webhook, add the plugin to `ingress.eventPlugins` in the Helm chart. Other public addresses go in `ingress.publicPaths`.
 
 ## Storing data
 
@@ -192,7 +239,7 @@ Core needs `TANUKI_SECRET_KEY`, from which it derives the passwords, and [a logi
 
 ## Asking Core
 
-Each request holds `core`: a `url`, a `token` for the time of the call, the `public_url` people use, and `turn_timeout_seconds`. In a tool call it is in the context. Send `POST <url>/plugin-api/<question>` with the token as a bearer token and a JSON body. In Rust it is `Core`.
+Each request holds `core`: a `url`, a `token` for the time of the call, which a [listener](#listening) gets again and again, the `public_url` people use, and `turn_timeout_seconds`. In a tool call it is in the context. Send `POST <url>/plugin-api/<question>` with the token as a bearer token and a JSON body. In Rust it is `Core`.
 
 | Question | Answers |
 | --- | --- |

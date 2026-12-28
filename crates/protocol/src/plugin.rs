@@ -10,6 +10,10 @@ pub const PLUGIN_HOST_PORT: u16 = 7438;
 pub const PROGRAM_ENVIRONMENT: &str = "x-tanuki-environment";
 pub const PLUGIN_API_PORT: u16 = 7439;
 pub const LARGEST_PLUGIN_MESSAGE: usize = 8 * 1024 * 1024;
+pub const LARGEST_BATCH: usize = 100;
+pub const LARGEST_BATCH_BYTES: usize = 1024 * 1024;
+pub const LISTENER_SIGN_SECONDS: u64 = 15;
+pub const LISTENER_SILENCE_SECONDS: u64 = 45;
 pub const CONTEXT_META: &str = "tanuki/context";
 pub const EVENTS_META: &str = "tanuki/events";
 pub const FAILURE_META: &str = "tanuki/failure";
@@ -177,6 +181,34 @@ pub struct CoreAccess {
     pub token: String,
     pub public_url: String,
     pub turn_timeout_seconds: u64,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct ListenRequest {
+    pub listener_id: Uuid,
+    pub core: CoreAccess,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+pub enum ListenerMessage {
+    Alive,
+    Batch { id: u64, events: Vec<PluginEvent> },
+    Failed { failure: PluginFailure },
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct ListenerRenewal {
+    pub listener_id: Uuid,
+    pub core: CoreAccess,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct BatchConfirmation {
+    pub listener_id: Uuid,
+    pub batch_id: u64,
+    #[serde(default)]
+    pub refused: Option<PluginFailure>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

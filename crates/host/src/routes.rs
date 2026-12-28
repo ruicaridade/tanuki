@@ -10,6 +10,7 @@ use axum::routing::{any, get};
 use axum::{Json, Router};
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
+use futures::StreamExt;
 use reqwest::Client;
 use reqwest::redirect::Policy;
 use secrecy::{ExposeSecret, SecretString};
@@ -76,8 +77,8 @@ async fn pass(
     let Some(environment) = read_environment(request.headers()) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    let port = match passage.programs.port(&plugin, environment).await {
-        Ok(port) => port,
+    let open = match passage.programs.request(&plugin, environment).await {
+        Ok(open) => open,
         Err(reason) => return unavailable(reason.to_string()),
     };
     let (parts, body) = request.into_parts();
@@ -85,13 +86,16 @@ async fn pass(
         return StatusCode::PAYLOAD_TOO_LARGE.into_response();
     };
 
-    let url = format!("http://{}:{port}/{path}", Ipv4Addr::LOCALHOST);
+    let url = format!("http://{}:{}/{path}", Ipv4Addr::LOCALHOST, open.port);
     let sent = passage.client.request(parts.method, url).headers(passed(&parts.headers)).body(body);
 
     match sent.send().await {
         Ok(answer) => {
             let (status, headers) = (answer.status(), passed(answer.headers()));
-            (status, headers, Body::from_stream(answer.bytes_stream())).into_response()
+            let parts = answer.bytes_stream().inspect(move |_| {
+                let _ = &open;
+            });
+            (status, headers, Body::from_stream(parts)).into_response()
         }
         Err(error) if error.is_connect() => unavailable("it stopped answering".to_owned()),
         Err(_) => StatusCode::GATEWAY_TIMEOUT.into_response(),

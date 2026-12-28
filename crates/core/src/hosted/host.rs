@@ -14,7 +14,7 @@ use tanuki::protocol::{
     CoreAccess, LARGEST_PLUGIN_MESSAGE, PROGRAM_ENVIRONMENT, PluginFailure, ProgramState,
 };
 use tanuki::turn::McpServer;
-use tokio::time::{Instant, sleep};
+use tokio::time::{Instant, sleep, timeout};
 use url::Url;
 
 use crate::hosted::access::{Access, Grant};
@@ -153,40 +153,70 @@ impl Program {
         question: &impl Serialize,
         limit: Duration,
     ) -> Result<Option<T>> {
-        let plugin = || self.plugin.to_owned();
-        let response = self.send(path, question, limit).await?;
+        let response = self.send(path, question, Some(limit)).await?;
+        let Some(response) = self.check(response).await? else {
+            return Ok(None);
+        };
+
+        let body = self.read(response).await?;
+        Ok(Some(serde_json::from_slice(&body).map_err(|_| self.unreadable())?))
+    }
+
+    pub async fn open(&self, path: &str, question: &impl Serialize, limit: Duration) -> Result<Response> {
+        let opening = async { self.check(self.send(path, question, None).await?).await };
+        let overdue = |_| HostError::Overdue { plugin: self.plugin.to_owned() };
+        let missing = || HostError::NotAnswered { plugin: self.plugin.to_owned(), path: format!("/{path}") };
+        Ok(timeout(limit, opening).await.map_err(overdue)??.ok_or_else(missing)?)
+    }
+
+    pub fn unreadable(&self) -> HostError {
+        HostError::Unreadable { plugin: self.plugin.to_owned() }
+    }
+
+    async fn check(&self, response: Response) -> Result<Option<Response>> {
         let status = response.status();
-        let body = read(response).await.ok_or_else(|| HostError::Overdue { plugin: plugin() })?;
+
+        if status.is_success() {
+            return Ok(Some(response));
+        }
+
+        let body = self.read(response).await?;
 
         if status == StatusCode::NOT_FOUND {
             return Ok(None);
         }
 
         if status == StatusCode::GATEWAY_TIMEOUT {
-            return Err(HostError::Overdue { plugin: plugin() }.into());
+            return Err(HostError::Overdue { plugin: self.plugin.to_owned() }.into());
         }
 
-        let unreadable = |_| HostError::Unreadable { plugin: plugin() };
-
-        if status.is_success() {
-            return Ok(Some(serde_json::from_slice(&body).map_err(unreadable)?));
-        }
-
-        let failure: PluginFailure = serde_json::from_slice(&body).map_err(unreadable)?;
+        let failure: PluginFailure = serde_json::from_slice(&body).map_err(|_| self.unreadable())?;
 
         if status == StatusCode::BAD_GATEWAY {
-            return Err(HostError::Unavailable { plugin: plugin(), reason: failure.message }.into());
+            let (plugin, reason) = (self.plugin.to_owned(), failure.message);
+            return Err(HostError::Unavailable { plugin, reason }.into());
         }
 
         Err(PluginRefusal(failure).into())
     }
 
-    async fn send(&self, path: &str, question: &impl Serialize, limit: Duration) -> Result<Response> {
+    async fn read(&self, response: Response) -> Result<Vec<u8>> {
+        let overdue = || HostError::Overdue { plugin: self.plugin.to_owned() };
+        Ok(read(response).await.ok_or_else(overdue)?)
+    }
+
+    async fn send(&self, path: &str, question: &impl Serialize, limit: Option<Duration>) -> Result<Response> {
         let url = format!("{}/{path}", self.url);
         let deadline = Instant::now() + HOST_START_LIMIT;
 
         loop {
-            match self.client.post(&url).timeout(limit).json(question).send().await {
+            let request = self.client.post(&url).json(question);
+            let request = match limit {
+                Some(limit) => request.timeout(limit),
+                None => request,
+            };
+
+            match request.send().await {
                 Ok(response) => return Ok(response),
                 Err(error) if error.is_connect() && Instant::now() < deadline => sleep(PAUSE).await,
                 Err(error) if error.is_connect() || error.is_builder() => {
