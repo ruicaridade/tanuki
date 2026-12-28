@@ -85,10 +85,6 @@ impl AddAssign for Usage {
 }
 
 impl ChatReply {
-    pub fn is_answer(&self) -> bool {
-        self.content.iter().any(AssistantContent::is_answer)
-    }
-
     pub fn message(self) -> Message {
         Message::Assistant(AssistantMessage { content: self.content, vendor: self.vendor })
     }
