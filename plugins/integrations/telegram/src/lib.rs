@@ -5,18 +5,21 @@ mod connector;
 mod errors;
 mod events;
 mod intake;
+mod listening;
 mod messenger;
 mod models;
+mod poller;
 mod queries;
 mod routes;
 mod schema;
+#[cfg(test)]
+mod tests;
 mod text;
 mod web;
 mod wire;
 
 use std::sync::Arc;
 
-use reqwest::StatusCode;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tanuki_plugin::protocol::{
@@ -24,19 +27,21 @@ use tanuki_plugin::protocol::{
     PluginConversation, PluginEvent, PluginOpenedChannel, PostRequest, ReplyAnswer, ReplyRequest,
     SubscriptionCheck, WebAnswer, WebRequest,
 };
-use tanuki_plugin::{Core, Plugin, Refusal, Result, async_trait, database, parse, render};
+use tanuki_plugin::{Core, Listener, Plugin, Refusal, Result, async_trait, database, parse, render};
+use tokio::sync::Notify;
 
 use crate::accounts::Accounts;
 use crate::api::TelegramApi;
 use crate::connection::TelegramCredential;
-use crate::connector::{Connector, listens_to_itself};
+use crate::connector::listens_to_itself;
 use crate::errors::TelegramError;
 use crate::events::{
-    AboutBot, AboutConnection, Place, Spoken, TURN_OUTCOMES, TelegramMessageReceived,
-    TelegramMessageRequested, TelegramStrangerWrote, TelegramTypingExpired, TurnRequested, read,
+    AboutBot, Place, Spoken, TURN_OUTCOMES, TelegramMessageReceived, TelegramMessageRequested,
+    TelegramStrangerWrote, TelegramTypingExpired, TurnRequested, read,
 };
-use crate::intake::Intake;
+use crate::listening::Listening;
 use crate::messenger::Messenger;
+use crate::poller::Pace;
 
 const NAME: &str = "telegram";
 const ADDRESS: &str = "https://api.telegram.org";
@@ -47,6 +52,8 @@ const MESSAGE: &str = include_str!("../prompts/message.md.j2");
 pub struct Telegram {
     api: Arc<TelegramApi>,
     db: PgPool,
+    connections_changed: Notify,
+    pace: Pace,
 }
 
 impl Telegram {
@@ -56,7 +63,11 @@ impl Telegram {
 
     pub fn at(address: impl Into<String>) -> Result<Self> {
         let api = TelegramApi::new(address).map_err(Refusal::permanent)?;
-        Ok(Self { api: Arc::new(api), db: database()? })
+        Ok(Self::with(api, database()?, Pace::default()))
+    }
+
+    fn with(api: TelegramApi, db: PgPool, pace: Pace) -> Self {
+        Self { api: Arc::new(api), db, connections_changed: Notify::new(), pace }
     }
 
     fn messenger(&self, core: Core) -> Messenger {
@@ -68,24 +79,20 @@ impl Telegram {
     }
 
     async fn run(&self, call: HookCall) -> errors::Result<Vec<PluginEvent>> {
-        let HookCall { hook, event, operation_id, final_attempt, core, .. } = call;
+        let HookCall { hook, event, operation_id, core, .. } = call;
         let core = Core::from(core);
         let messenger = self.messenger(core.clone());
-        let accounts = self.accounts(core.clone());
-        let connector = Connector { db: self.db.clone(), api: self.api.clone(), core, operation_id };
+        let accounts = self.accounts(core);
 
         match hook.as_str() {
-            "refresh_webhooks" => return connector.request_all().await,
-            "renew_webhooks" => {
-                return connector.request_sharing(read::<AboutConnection>(&event)?.connection_id).await;
+            "refresh_webhooks" | "renew_webhooks" | "connect_webhook" => {
+                self.connections_changed.notify_one()
             }
-            "request_webhook" => {
-                connector.replace(read::<AboutBot>(&event)?.bot_id, event.occurred_at).await?
+            "request_webhook" | "forget_connection" | "forget_bot" => {
+                let AboutBot { bot_id } = read(&event)?;
+                queries::delete_bot(&self.db, bot_id, event.occurred_at).await?;
+                self.connections_changed.notify_one();
             }
-            "forget_connection" | "forget_bot" => {
-                connector.forget(read::<AboutBot>(&event)?.bot_id, event.occurred_at).await?
-            }
-            "connect_webhook" => connector.connect(read::<AboutBot>(&event)?.bot_id, final_attempt).await?,
             "link_account" => accounts.link(read(&event)?, operation_id).await?,
             "answer_stranger" => {
                 let TelegramStrangerWrote { place, reply_to } = read(&event)?;
@@ -124,12 +131,6 @@ impl Telegram {
         }
 
         Ok(Vec::new())
-    }
-
-    async fn take_in(&self, request: WebRequest) -> errors::Result<WebAnswer> {
-        let intake = Intake { db: self.db.clone(), core: request.core.clone().into() };
-        let event = intake.read(&request).await?;
-        Ok(WebAnswer { events: event.into_iter().collect(), ..web::empty(StatusCode::OK) })
     }
 
     async fn compose_turn(&self, request: ComposeRequest) -> errors::Result<ComposedTurn> {
@@ -197,8 +198,9 @@ impl Plugin for Telegram {
         Ok(self.run(call).await?)
     }
 
-    async fn receive(&self, request: WebRequest) -> Result<WebAnswer> {
-        Ok(web::answer(self.take_in(request).await)?)
+    async fn listen(&self, listener: Listener) -> Result {
+        let listening = Listening::new(listener, self.db.clone(), self.api.clone(), self.pace);
+        Ok(listening.run(&self.connections_changed).await?)
     }
 
     async fn request(&self, request: WebRequest) -> Result<WebAnswer> {

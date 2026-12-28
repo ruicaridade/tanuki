@@ -1,20 +1,20 @@
 use std::time::Duration;
 
 use reqwest::redirect::Policy;
-use reqwest::{Client, Response};
+use reqwest::{Client, Response, StatusCode};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tanuki_plugin::WriteOutcome;
-use url::Url;
 
 use crate::connection::BotToken;
 use crate::errors::{Result, TelegramError};
 use crate::events::Place;
 use crate::text::split_message;
-use crate::wire::{Answer, Me, Sent};
+use crate::wire::{Answer, Me, Refused, Sent, Update};
 
 const TIMEOUT: Duration = Duration::from_secs(30);
-const LARGEST_ANSWER: usize = 1024 * 1024;
+const LARGEST_ANSWER: usize = 8 * 1024 * 1024;
+const UPDATES_AT_ONCE: u32 = 20;
 const REASON: usize = 500;
 const RICH_LIMIT: usize = 32_000;
 const PLAIN_LIMIT: usize = 4_096;
@@ -26,19 +26,34 @@ pub struct TelegramApi {
 
 impl TelegramApi {
     pub fn new(address: impl Into<String>) -> reqwest::Result<Self> {
-        let http = Client::builder().timeout(TIMEOUT).redirect(Policy::none()).build()?;
+        let http = Client::builder().redirect(Policy::none()).build()?;
         Ok(Self { http, address: address.into() })
     }
 
     pub async fn get_me(&self, token: &BotToken) -> Result<Me> {
-        self.call(token, "getMe", json!({})).await
+        self.call(token, "getMe", json!({})).await.map_err(TelegramError::without_writing)
     }
 
-    pub async fn set_webhook(&self, token: &BotToken, url: &Url) -> Result {
-        let webhook =
-            json!({ "url": url, "secret_token": token.webhook_secret(), "allowed_updates": ["message"] });
-        self.call::<bool>(token, "setWebhook", webhook).await?;
-        Ok(())
+    pub async fn get_updates(
+        &self,
+        token: &BotToken,
+        offset: Option<i64>,
+        wait: Duration,
+    ) -> Result<Vec<Update>> {
+        let mut wanted =
+            json!({ "timeout": wait.as_secs(), "limit": UPDATES_AT_ONCE, "allowed_updates": ["message"] });
+
+        if let Some(offset) = offset {
+            wanted["offset"] = offset.into();
+        }
+
+        let updates = self.call_within(wait + TIMEOUT, token, "getUpdates", wanted).await;
+        updates.map_err(TelegramError::without_writing)
+    }
+
+    pub async fn delete_webhook(&self, token: &BotToken) -> Result {
+        let deleted = self.call::<bool>(token, "deleteWebhook", json!({ "drop_pending_updates": false }));
+        deleted.await.map(drop).map_err(TelegramError::without_writing)
     }
 
     pub async fn show_thinking(&self, token: &BotToken, place: &Place, draft_id: i64) -> Result {
@@ -102,17 +117,25 @@ impl TelegramApi {
         method: &'static str,
         body: Value,
     ) -> Result<T> {
+        self.call_within(TIMEOUT, token, method, body).await
+    }
+
+    async fn call_within<T: DeserializeOwned>(
+        &self,
+        limit: Duration,
+        token: &BotToken,
+        method: &'static str,
+        body: Value,
+    ) -> Result<T> {
         let url = format!("{}/bot{}/{method}", self.address, token.expose());
-        let sent = self.http.post(url).json(&body).send().await;
+        let sent = self.http.post(url).timeout(limit).json(&body).send().await;
         let response = sent.map_err(|error| {
             TelegramError::write(WriteOutcome::unanswered(&error), error.without_url().to_string())
         })?;
         let status = response.status();
 
         if !status.is_success() {
-            let body = read(response).await.unwrap_or_default();
-            let detail: String = String::from_utf8_lossy(&body).chars().take(REASON).collect();
-            return Err(TelegramError::write(WriteOutcome::answered(status), format!("{status} {detail}")));
+            return Err(refused(status, &read(response).await.unwrap_or_default()));
         }
 
         let body = read(response).await.map_err(uncertain)?;
@@ -133,6 +156,21 @@ async fn read(mut response: Response) -> Result<Vec<u8>, String> {
     }
 
     Ok(body)
+}
+
+fn refused(status: StatusCode, body: &[u8]) -> TelegramError {
+    if status == StatusCode::CONFLICT {
+        return TelegramError::Conflict;
+    }
+
+    let detail: String = String::from_utf8_lossy(body).chars().take(REASON).collect();
+    let reason = format!("{status} {detail}");
+    let retry_after = serde_json::from_slice::<Refused>(body).ok().and_then(Refused::retry_after);
+
+    match TelegramError::write(WriteOutcome::answered(status), reason) {
+        TelegramError::Unavailable { reason, .. } => TelegramError::Unavailable { reason, retry_after },
+        error => error,
+    }
 }
 
 fn uncertain(reason: String) -> TelegramError {

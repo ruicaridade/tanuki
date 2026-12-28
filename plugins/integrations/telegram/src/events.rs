@@ -46,7 +46,6 @@ events!(
     TelegramMessageRequested => "telegram.message.requested",
     TelegramMessagePosted => "telegram.message.posted",
     TelegramTypingExpired => "telegram.typing.expired",
-    TelegramWebhookRequested => "telegram.webhook.requested",
     TelegramBotConnected => "telegram.bot.connected",
     TelegramBotRefused => "telegram.bot.refused",
 );
@@ -192,11 +191,6 @@ pub struct TelegramTypingExpired {
 }
 
 #[derive(Serialize)]
-pub struct TelegramWebhookRequested {
-    pub bot_id: Uuid,
-}
-
-#[derive(Serialize)]
 pub struct TelegramBotConnected {
     pub bot_id: Uuid,
     pub username: String,
@@ -211,11 +205,6 @@ pub struct TelegramBotRefused {
 #[derive(Deserialize)]
 pub struct AboutBot {
     pub bot_id: Uuid,
-}
-
-#[derive(Deserialize)]
-pub struct AboutConnection {
-    pub connection_id: Uuid,
 }
 
 #[derive(Deserialize)]

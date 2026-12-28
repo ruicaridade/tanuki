@@ -1,3 +1,5 @@
+use std::time::Duration;
+
 use reqwest::StatusCode;
 use tanuki_plugin::protocol::PluginFailure;
 use tanuki_plugin::{Refusal, WriteOutcome};
@@ -7,12 +9,8 @@ pub type Result<T = (), E = TelegramError> = std::result::Result<T, E>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum TelegramError {
-    #[error("this update doesn't come from Telegram")]
-    Unverified,
     #[error("this request carries no credentials Tanuki recognises")]
     Unauthenticated,
-    #[error("the request body is larger than {limit} bytes")]
-    TooLarge { limit: usize },
     #[error("{0}")]
     Malformed(String),
     #[error("Not Found")]
@@ -27,12 +25,14 @@ pub enum TelegramError {
     AccountMissing,
     #[error("another bot already uses this token; create one bot in @BotFather for each")]
     TokenTaken,
-    #[error("Telegram can only reach Tanuki when TANUKI_PUBLIC_URL is an https address")]
-    Address,
+    #[error(
+        "another program receives this bot's messages; stop it, or create a bot of its own in @BotFather"
+    )]
+    Conflict,
     #[error("Telegram may have received the request: {reason}")]
     Uncertain { reason: String },
     #[error("Telegram is unavailable: {reason}")]
-    Unavailable { reason: String },
+    Unavailable { reason: String, retry_after: Option<Duration> },
     #[error("Telegram refused the request: {reason}")]
     Refused { reason: String },
     #[error(transparent)]
@@ -51,8 +51,26 @@ impl TelegramError {
 
         match outcome {
             WriteOutcome::Uncertain => Self::Uncertain { reason },
-            WriteOutcome::Unavailable => Self::Unavailable { reason },
+            WriteOutcome::Unavailable => Self::Unavailable { reason, retry_after: None },
             WriteOutcome::Refused => Self::Refused { reason },
+        }
+    }
+
+    pub fn without_writing(self) -> Self {
+        match self {
+            Self::Uncertain { reason } => Self::Unavailable { reason, retry_after: None },
+            error => error,
+        }
+    }
+
+    pub fn needs_a_person(&self) -> bool {
+        matches!(self, Self::TokenTaken | Self::Conflict | Self::Refused { .. })
+    }
+
+    pub fn retry_after(&self) -> Option<Duration> {
+        match self {
+            Self::Unavailable { retry_after, .. } => *retry_after,
+            _ => None,
         }
     }
 
@@ -63,15 +81,14 @@ impl TelegramError {
 
     pub fn status(&self) -> Option<StatusCode> {
         match self {
-            Self::Unverified | Self::Unauthenticated => Some(StatusCode::UNAUTHORIZED),
-            Self::TooLarge { .. } => Some(StatusCode::PAYLOAD_TOO_LARGE),
+            Self::Unauthenticated => Some(StatusCode::UNAUTHORIZED),
             Self::Malformed(_) => Some(StatusCode::UNPROCESSABLE_ENTITY),
             Self::Disconnected => Some(StatusCode::CONFLICT),
             Self::RouteMissing | Self::AccountMissing => Some(StatusCode::NOT_FOUND),
             Self::Event
             | Self::ReplyOrigin(_)
             | Self::TokenTaken
-            | Self::Address
+            | Self::Conflict
             | Self::Uncertain { .. }
             | Self::Unavailable { .. }
             | Self::Refused { .. }
@@ -90,12 +107,10 @@ impl From<TelegramError> for Refusal {
             TelegramError::Disconnected | TelegramError::Refused { .. } => (true, true),
             TelegramError::Event
             | TelegramError::TokenTaken
-            | TelegramError::Address
+            | TelegramError::Conflict
             | TelegramError::Uncertain { .. } => (true, false),
             TelegramError::Unavailable { .. } => (false, true),
-            TelegramError::Unverified
-            | TelegramError::Unauthenticated
-            | TelegramError::TooLarge { .. }
+            TelegramError::Unauthenticated
             | TelegramError::Malformed(_)
             | TelegramError::ReplyOrigin(_)
             | TelegramError::RouteMissing

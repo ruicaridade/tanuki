@@ -4,9 +4,10 @@ Turn Telegram on in the dashboard, or list `telegram` in `TANUKI_PLUGINS`, to le
 
 ## Connect a bot
 
-1. Set `TANUKI_PUBLIC_URL` to an `https` address that Telegram can reach, and let `/events/telegram` through your proxy without a sign-in. With the Helm chart, add `telegram` to `ingress.eventPlugins`.
-2. Send `/newbot` to [@BotFather](https://t.me/BotFather) in Telegram and copy the token. Create one Telegram bot for each Tanuki bot.
-3. In Tanuki, create a Telegram connection with the token and assign it to the bot. Tanuki registers the webhook. Telegram's section under **Channels** shows the bot's username, or why it isn't working.
+Tanuki asks Telegram for new messages, so it needs no public address.
+
+1. Send `/newbot` to [@BotFather](https://t.me/BotFather) in Telegram and copy the token. Create one Telegram bot for each Tanuki bot.
+2. In Tanuki, create a Telegram connection with the token and assign it to the bot. Telegram's section under **Channels** shows the bot's username, or why it isn't working.
 
 ## Link your account
 
@@ -25,16 +26,21 @@ Someone who hasn't linked an account gets a short explanation instead of an answ
 
 ## Good to know
 
-- Tanuki registers the webhooks again each time it starts. After fixing a problem, restart it or assign the connection again.
-- Removing the connection makes Tanuki refuse the bot's updates. Telegram keeps the webhook until you connect the token elsewhere or revoke it in @BotFather.
+- Telegram keeps messages for 24 hours, so a bot answers what people wrote while Tanuki was down for less than that.
+- Only one program can receive a bot's messages. Tanuki removes a webhook that the bot still has, and keeps the messages waiting there. When another program asks Telegram for them too, the bot's state says so.
+- Tanuki tries a bot with a problem again every minute, and at once when its connection changes.
+- Without `TANUKI_PUBLIC_URL`, everything works. The bot then tells strangers to sign in to Tanuki without saying where.
+- After going back to a release with webhooks, unassign each Telegram connection and assign it again, or its bot receives nothing. Take `telegram` out of `ingress.eventPlugins` and `/events/telegram` out of your proxy only once nobody will go back.
 - Replies are sent as [rich messages](https://core.telegram.org/bots/api#sendrichmessage). When Telegram refuses the formatting, Tanuki sends plain text, split as needed.
 
 | File | Holds |
 | --- | --- |
 | [`plugin.json`](plugin.json) | What Tanuki knows without starting the program: events, hooks, routes, the permission and the connection's form |
-| [`lib.rs`](src/lib.rs) | The plugin, and what each hook does |
-| [`connection.rs`](src/connection.rs) | The token, and the webhook secret derived from it |
-| [`connector.rs`](src/connector.rs) | Registering webhooks and the default subscription |
+| [`lib.rs`](src/lib.rs) | The plugin, and what each hook does. Some hooks and the event `telegram.webhook.requested` keep the names they had with webhooks, because they are stored |
+| [`connection.rs`](src/connection.rs) | The token |
+| [`listening.rs`](src/listening.rs) | One poller for each connected bot |
+| [`poller.rs`](src/poller.rs) | Asking Telegram for messages, and what happens when it refuses |
+| [`connector.rs`](src/connector.rs) | A bot's account and problem, and the default subscription |
 | [`intake.rs`](src/intake.rs), [`wire.rs`](src/wire.rs) | Turning an update into an event |
 | [`accounts.rs`](src/accounts.rs) | Linking Telegram accounts to people |
 | [`messenger.rs`](src/messenger.rs), [`api.rs`](src/api.rs) | Replies, notices, the typing sign and the calls to Telegram |

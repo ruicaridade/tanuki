@@ -1,62 +1,43 @@
 use chrono::{DateTime, Utc};
 use sqlx::PgPool;
 use tanuki_plugin::Core;
-use tanuki_plugin::protocol::{PluginEvent, WebRequest};
-use url::form_urlencoded;
+use tanuki_plugin::protocol::PluginEvent;
 use uuid::Uuid;
 
 use crate::accounts::digest;
-use crate::connector::find_token;
-use crate::errors::{Result, TelegramError};
+use crate::errors::Result;
 use crate::events::{
     Event, Place, QuotedMessage, TelegramLinkRequested, TelegramMessageReceived, TelegramStrangerWrote,
 };
-use crate::models::ConnectedBot;
 use crate::queries;
-use crate::web::read_body;
-use crate::wire::{ChatKind, Message, Sender, Update, one_line};
+use crate::wire::{ChatKind, Me, Message, Sender, Update, one_line};
 
-const SECRET_HEADER: &str = "x-telegram-bot-api-secret-token";
-const BODY_LIMIT: usize = 512 * 1024;
 const QUOTE_LIMIT: usize = 4_000;
 const STRANGER_INTERVAL: i64 = 60;
 
 pub struct Intake {
     pub db: PgPool,
     pub core: Core,
+    pub bot_id: Uuid,
+    pub me: Me,
 }
 
 impl Intake {
-    pub async fn read(&self, request: &WebRequest) -> Result<Option<PluginEvent>> {
-        let bot_id = find_recipient(&request.query).ok_or(TelegramError::Unverified)?;
-        let secret = find_header(request, SECRET_HEADER).ok_or(TelegramError::Unverified)?;
-        let body = read_body(&request.body_base64, BODY_LIMIT)?;
-        let token = find_token(&self.core, bot_id).await?.ok_or(TelegramError::Unverified)?;
-
-        if !token.signed(secret.as_bytes()) {
-            return Err(TelegramError::Unverified);
-        }
-
-        let connected = queries::find_bot(&self.db, bot_id).await?.ok_or(TelegramError::Unverified)?;
-        let update: Update = serde_json::from_slice(&body)?;
-
+    pub async fn read(&self, update: Update) -> Result<Option<PluginEvent>> {
         match update.message {
-            Some(message) => self.receive(&connected, message).await,
+            Some(message) => self.receive(serde_json::from_value(message)?).await,
             None => Ok(None),
         }
     }
 
-    async fn receive(&self, connected: &ConnectedBot, message: Message) -> Result<Option<PluginEvent>> {
-        let (Some(telegram_id), Some(username)) = (connected.telegram_id, &connected.username) else {
-            return Err(TelegramError::Unverified);
-        };
+    async fn receive(&self, message: Message) -> Result<Option<PluginEvent>> {
         let Some(sender) = message.from.as_ref().filter(|sender| !sender.is_bot) else {
             return Ok(None);
         };
 
         let direct = message.chat.kind == ChatKind::Private;
         let place = Place {
-            bot_id: connected.bot_id,
+            bot_id: self.bot_id,
             chat_id: message.chat.id,
             topic_id: message.message_thread_id.filter(|_| message.is_topic_message),
         };
@@ -67,11 +48,15 @@ impl Intake {
 
         let answers_bot = message.reply_to_message.as_ref().and_then(|answered| answered.from.as_ref());
         let addressed = direct
-            || answers_bot.is_some_and(|author| author.id == telegram_id)
-            || message.mentions(telegram_id, username);
+            || answers_bot.is_some_and(|author| author.id == self.me.id)
+            || message.mentions(self.me.id, &self.me.username);
 
         if queries::find_account_owner(&self.db, sender.id).await?.is_none() {
             return addressed.then(|| warn_stranger(place, sender, &message, direct)).transpose();
+        }
+
+        if self.has_used_link(&message, direct).await? {
+            return Ok(None);
         }
 
         let attachments = message.attachments();
@@ -113,16 +98,14 @@ impl Intake {
         message: &Message,
         direct: bool,
     ) -> Result<Option<PluginEvent>> {
-        let code = message.text.as_deref().and_then(|text| text.strip_prefix("/start "));
-
-        let Some(digest) = code.filter(|_| direct).map(|code| digest(code.trim())) else {
+        let Some(digest) = read_link(message, direct) else {
             return Ok(None);
         };
         if !queries::exists_link(&self.db, &digest, Utc::now()).await? {
             return Ok(None);
         }
 
-        let key = format!("{}:{digest}", TelegramLinkRequested::NAME);
+        let key = key_of_link(&digest);
         let request = TelegramLinkRequested {
             place: place.clone(),
             telegram_id: sender.id,
@@ -131,17 +114,22 @@ impl Intake {
         };
         Ok(Some(request.keyed(key)?))
     }
+
+    async fn has_used_link(&self, message: &Message, direct: bool) -> Result<bool> {
+        match read_link(message, direct) {
+            Some(digest) => Ok(self.core.find_event(&key_of_link(&digest)).await?.is_some()),
+            None => Ok(false),
+        }
+    }
 }
 
-fn find_recipient(query: &str) -> Option<Uuid> {
-    let mut recipients = form_urlencoded::parse(query.as_bytes()).filter(|(name, _)| name == "bot");
-    let recipient = recipients.next()?.1.parse().ok()?;
-    recipients.next().is_none().then_some(recipient)
+fn read_link(message: &Message, direct: bool) -> Option<String> {
+    let code = message.text.as_deref()?.strip_prefix("/start ").filter(|_| direct)?;
+    Some(digest(code.trim()))
 }
 
-fn find_header<'a>(request: &'a WebRequest, wanted: &str) -> Option<&'a str> {
-    let found = request.headers.iter().find(|(name, _)| name.eq_ignore_ascii_case(wanted));
-    found.map(|(_, value)| value.as_str())
+fn key_of_link(digest: &str) -> String {
+    format!("{}:{digest}", TelegramLinkRequested::NAME)
 }
 
 fn warn_stranger(place: Place, sender: &Sender, message: &Message, direct: bool) -> Result<PluginEvent> {

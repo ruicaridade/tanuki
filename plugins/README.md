@@ -29,7 +29,7 @@ Copy the one closest to yours.
 | Tools | [`dice`](../examples/folder/plugins/dice), in Python |
 | Storage, a route and a dashboard page | [`notes`](../examples/folder/plugins/notes), in Python |
 | A connected service | [Datadog](integrations/datadog), in Rust. [Linear](integrations/linear) adds writes, events and an upstream MCP server |
-| A chat service or anything that replies | [Telegram](integrations/telegram), in Rust |
+| A chat service or anything that replies | [Telegram](integrations/telegram), in Rust. It also [listens](#listening) |
 | A model provider | [`parrot`](../examples/parrot), [Bedrock](models/bedrock), or [Codex](models/codex) for one that drives a program |
 
 ## The manifest

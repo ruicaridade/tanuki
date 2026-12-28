@@ -7,7 +7,7 @@ use serde_json::json;
 use tanuki_plugin::protocol::WebAnswer;
 use tracing::error;
 
-use crate::errors::{Result, TelegramError};
+use crate::errors::Result;
 
 const JSON: &str = "application/json";
 
@@ -35,11 +35,4 @@ pub fn answer(answered: Result<WebAnswer>) -> Result<WebAnswer> {
     };
 
     json(status, &json!({ "detail": failed.to_string() }))
-}
-
-pub fn read_body(encoded: &str, limit: usize) -> Result<Vec<u8>> {
-    let malformed = |_| TelegramError::Malformed("the body isn't valid base64".to_owned());
-    let body = BASE64_STANDARD.decode(encoded).map_err(malformed)?;
-
-    if body.len() > limit { Err(TelegramError::TooLarge { limit }) } else { Ok(body) }
 }

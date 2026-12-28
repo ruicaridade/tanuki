@@ -23,10 +23,13 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 sqlx.workspace = true
-subtle.workspace = true
 tanuki-plugin = { workspace = true, features = ["database"] }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 url.workspace = true
 uuid.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tanuki-testing.workspace = true
