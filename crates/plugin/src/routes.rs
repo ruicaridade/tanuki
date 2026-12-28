@@ -41,7 +41,6 @@ pub fn router<P: Plugin>(plugin: P) -> Router {
         .route("/resolve", post(resolve::<P>))
         .route("/check", post(check::<P>))
         .route("/token", post(token::<P>))
-        .route("/resolve", post(resolve::<P>))
         .route("/deliver", post(deliver::<P>))
         .route("/hook", post(hook::<P>))
         .route("/receive", post(receive::<P>))
@@ -77,12 +76,6 @@ async fn check<P: Plugin>(State(plugin): State<Arc<P>>, Json(asked): Json<Connec
 
 async fn token<P: Plugin>(State(plugin): State<Arc<P>>, Json(request): Json<TokenRequest>) -> Response {
     answer(plugin.token(request).await.map(|token| TokenAnswer { token }))
-}
-
-async fn resolve<P: Plugin>(State(plugin): State<Arc<P>>, Json(asked): Json<ResolveRequest>) -> Response {
-    let ResolveRequest { context, tool, arguments } = asked;
-    let call = ToolCall { name: tool, arguments, context };
-    answer(plugin.resolve(call).await.map(|resolved| ResolveAnswer { resolved }))
 }
 
 async fn deliver<P: Plugin>(State(plugin): State<Arc<P>>, Json(delivery): Json<DeliveryRequest>) -> Response {
