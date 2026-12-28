@@ -2,6 +2,7 @@ mod call;
 mod core;
 #[cfg(feature = "database")]
 mod database;
+mod listener;
 mod outcome;
 mod prompts;
 mod refusal;
@@ -14,6 +15,7 @@ pub use call::{ToolAnswer, ToolCall, ToolImage, parse, tool};
 pub use core::{BotProfile, Core, NewConnection};
 #[cfg(feature = "database")]
 pub use database::database;
+pub use listener::Listener;
 pub use outcome::WriteOutcome;
 pub use prompts::render;
 pub use refusal::{Refusal, Result};
@@ -70,6 +72,10 @@ pub trait Plugin: Send + Sync + 'static {
 
     async fn receive(&self, _request: WebRequest) -> Result<WebAnswer> {
         Err(Refusal::refused("this plugin receives no events"))
+    }
+
+    async fn listen(&self, _listener: Listener) -> Result {
+        Err(Refusal::refused("this plugin doesn't listen"))
     }
 
     async fn request(&self, _request: WebRequest) -> Result<WebAnswer> {

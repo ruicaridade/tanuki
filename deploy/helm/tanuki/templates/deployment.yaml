@@ -64,6 +64,34 @@ spec:
             {{- include "tanuki.folder.mount" . | nindent 12 }}
             {{- end }}
         {{- end }}
+        - name: plugins
+          image: {{ include "tanuki.imageReference" (dict "repository" .Values.pluginHost.image.repository "tag" (default (include "tanuki.releaseTag" .) .Values.pluginHost.image.tag) "digest" .Values.pluginHost.image.digest) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          restartPolicy: Always
+          env:
+            - name: TANUKI_PLUGIN_HOST_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "tanuki.pluginHost.secretName" . }}
+                  key: token
+            {{- if include "tanuki.folder.isMounted" . }}
+            - name: TANUKI_FOLDER
+              value: /etc/tanuki
+            {{- end }}
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.pluginHost.resources | nindent 12 }}
+          volumeMounts:
+            - name: plugins
+              mountPath: /tmp
+              subPath: tmp
+            - name: plugins
+              mountPath: /data
+              subPath: data
+            {{- if include "tanuki.folder.isMounted" . }}
+            {{- include "tanuki.folder.mount" . | nindent 12 }}
+            {{- end }}
       containers:
         - name: tanuki
           image: {{ include "tanuki.image" . }}
@@ -105,33 +133,6 @@ spec:
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            {{- if include "tanuki.folder.isMounted" . }}
-            {{- include "tanuki.folder.mount" . | nindent 12 }}
-            {{- end }}
-        - name: plugins
-          image: {{ include "tanuki.imageReference" (dict "repository" .Values.pluginHost.image.repository "tag" (default (include "tanuki.releaseTag" .) .Values.pluginHost.image.tag) "digest" .Values.pluginHost.image.digest) | quote }}
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          env:
-            - name: TANUKI_PLUGIN_HOST_TOKEN
-              valueFrom:
-                secretKeyRef:
-                  name: {{ include "tanuki.pluginHost.secretName" . }}
-                  key: token
-            {{- if include "tanuki.folder.isMounted" . }}
-            - name: TANUKI_FOLDER
-              value: /etc/tanuki
-            {{- end }}
-          securityContext:
-            {{- toYaml .Values.securityContext | nindent 12 }}
-          resources:
-            {{- toYaml .Values.pluginHost.resources | nindent 12 }}
-          volumeMounts:
-            - name: plugins
-              mountPath: /tmp
-              subPath: tmp
-            - name: plugins
-              mountPath: /data
-              subPath: data
             {{- if include "tanuki.folder.isMounted" . }}
             {{- include "tanuki.folder.mount" . | nindent 12 }}
             {{- end }}

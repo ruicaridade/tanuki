@@ -470,7 +470,7 @@ Administrative controls are on the bot profile for the selected runtime. Each wo
 
 Requests and limits have defaults. Core with twelve plugins used 13 MiB idle and 47 MiB under four growing conversations and constant dashboard requests. A worker used 4 MiB idle and 39 MiB during turns. PostgreSQL used about 200 MiB. The 1 GiB limits leave room for files, which are held in memory on their way. There is no CPU limit, so a burst isn't throttled. Set `workers[].resources` to replace `workerResources` for one worker.
 
-On SIGTERM Core waits for claimed turns before it stops. Keep `lifecycle.terminationGracePeriodSeconds` at 600 or more. Workers must be able to reach the terminating pod during that time, so check that your ingress keeps routing to it. If they can't, turns [resume](../../../crates/features/remote/README.md#recovery) on the new pod.
+On SIGTERM Core waits for claimed turns before it stops. The plugin host is a sidecar that Kubernetes stops after Core, so these turns keep their tools. Keep `lifecycle.terminationGracePeriodSeconds` at 600 or more. Workers must be able to reach the terminating pod during that time, so check that your ingress keeps routing to it. If they can't, turns [resume](../../../crates/features/remote/README.md#recovery) on the new pod.
 
 Worker registrations and controls are local to the running core process. Revoking a registration invalidates its live lease. To remove access permanently rotate that pool's secret and restart core after draining.
 

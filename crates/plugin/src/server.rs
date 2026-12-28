@@ -1,12 +1,14 @@
 use std::io;
 use std::net::Ipv4Addr;
+use std::sync::Arc;
 
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
-use crate::routes::router;
+use crate::listener::Listening;
+use crate::routes::routes;
 use crate::{Plugin, Refusal};
 
 #[derive(Debug, thiserror::Error)]
@@ -29,9 +31,12 @@ pub async fn serve(plugin: impl Plugin) -> Result<(), ServeError> {
     let mut terminate = signal(SignalKind::terminate())?;
     info!(port, "waiting for Tanuki");
 
-    axum::serve(listener, router(plugin))
+    let listening = Arc::<Listening>::default();
+
+    axum::serve(listener, routes(plugin, listening.clone()))
         .with_graceful_shutdown(async move {
             terminate.recv().await;
+            listening.stop();
         })
         .await?;
     Ok(())

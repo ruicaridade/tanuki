@@ -38,6 +38,8 @@ pub struct Manifest {
     #[serde(default)]
     pub webhook: bool,
     #[serde(default)]
+    pub listens: bool,
+    #[serde(default)]
     #[garde(dive)]
     pub routes: Vec<RouteManifest>,
     #[serde(default)]

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE plugin_listeners\n        SET held_until = now() + make_interval(secs => $3)\n        WHERE plugin = $1 AND listener_id = $2 AND held_until > now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "28fb489a92980ba182b691f872126d1b76a326ef67ed41e4e2fe0cdd8bcf933f"
+}

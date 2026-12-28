@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO plugin_listeners (plugin, listener_id, held_until)\n        VALUES ($1, $2, now() + make_interval(secs => $3))\n        ON CONFLICT (plugin) DO UPDATE\n        SET listener_id = excluded.listener_id, held_until = excluded.held_until, connected_at = NULL\n        WHERE plugin_listeners.held_until IS NULL OR plugin_listeners.held_until <= now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ba936c601bcc5df0b0bffbe6729dcd1df6b9f463b28971e28ac24c346bcc640e"
+}

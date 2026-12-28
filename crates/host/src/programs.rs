@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex as SyncMutex, PoisonError};
 use std::time::Duration;
 
 use tanuki_protocol::ProgramState;
@@ -28,7 +28,7 @@ enum Slot {
     Running {
         process: Box<Process>,
         environment: Environment,
-        used: Instant,
+        usage: Arc<Usage>,
     },
     Failed {
         reason: Unavailable,
@@ -36,6 +36,34 @@ enum Slot {
         wait: Duration,
         until: Instant,
     },
+}
+
+struct Usage(SyncMutex<Instant>);
+
+impl Usage {
+    fn new() -> Arc<Self> {
+        Arc::new(Self(SyncMutex::new(Instant::now())))
+    }
+
+    fn end(&self) {
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
+    }
+
+    fn is_idle(self: &Arc<Self>) -> bool {
+        let ended = *self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        Arc::strong_count(self) == 1 && ended.elapsed() > IDLE_LIMIT
+    }
+}
+
+pub struct OpenRequest {
+    pub port: u16,
+    usage: Arc<Usage>,
+}
+
+impl Drop for OpenRequest {
+    fn drop(&mut self) {
+        self.usage.end();
+    }
 }
 
 pub struct Programs {
@@ -48,7 +76,7 @@ impl Programs {
         Self { folders, slots: Mutex::default() }
     }
 
-    pub async fn port(&self, name: &str, environment: Environment) -> Result<u16, Unavailable> {
+    pub async fn request(&self, name: &str, environment: Environment) -> Result<OpenRequest, Unavailable> {
         let known = self.slots.lock().await.get(name).cloned();
 
         if let Some(slot) = known {
@@ -91,19 +119,23 @@ impl Programs {
 
         loop {
             ticks.tick().await;
-            let slots: Vec<_> =
-                self.slots.lock().await.iter().map(|(name, slot)| (name.clone(), slot.clone())).collect();
+            self.stop_idle().await;
+        }
+    }
 
-            for (name, slot) in slots {
-                let Ok(mut slot) = slot.try_lock() else {
-                    continue;
-                };
-                let idle = matches!(&*slot, Slot::Running { used, .. } if used.elapsed() > IDLE_LIMIT);
+    async fn stop_idle(&self) {
+        let slots: Vec<_> =
+            self.slots.lock().await.iter().map(|(name, slot)| (name.clone(), slot.clone())).collect();
 
-                if idle && let Slot::Running { process, .. } = std::mem::take(&mut *slot) {
-                    info!(plugin = name, "stopping a plugin that nobody uses");
-                    process.stop().await;
-                }
+        for (name, slot) in slots {
+            let Ok(mut slot) = slot.try_lock() else {
+                continue;
+            };
+            let idle = matches!(&*slot, Slot::Running { usage, .. } if usage.is_idle());
+
+            if idle && let Slot::Running { process, .. } = std::mem::take(&mut *slot) {
+                info!(plugin = name, "stopping a plugin that nobody uses");
+                process.stop().await;
             }
         }
     }
@@ -128,16 +160,15 @@ impl Programs {
         name: &str,
         slot: &Mutex<Slot>,
         environment: Environment,
-    ) -> Result<u16, Unavailable> {
+    ) -> Result<OpenRequest, Unavailable> {
         let mut slot = slot.lock().await;
         let mut wait = SHORTEST_WAIT;
 
-        if let Slot::Running { process, environment: given, used } = &mut *slot {
+        if let Slot::Running { process, environment: given, usage } = &mut *slot {
             let is_running = process.is_running();
 
             if is_running && *given == environment {
-                *used = Instant::now();
-                return Ok(process.port);
+                return Ok(OpenRequest { port: process.port, usage: usage.clone() });
             }
 
             if is_running {
@@ -171,9 +202,9 @@ impl Programs {
 
         match started {
             Ok(process) => {
-                let port = process.port;
-                *slot = Slot::Running { process: Box::new(process), environment, used: Instant::now() };
-                Ok(port)
+                let (port, usage) = (process.port, Usage::new());
+                *slot = Slot::Running { process: Box::new(process), environment, usage: usage.clone() };
+                Ok(OpenRequest { port, usage })
             }
             Err(reason) => {
                 warn!(plugin = name, %reason, "a plugin can't start");
@@ -193,14 +224,18 @@ fn missing(name: &str) -> Unavailable {
 mod tests {
     use std::env::{current_exe, var, var_os};
     use std::fs;
-    use std::net::TcpListener;
-    use std::thread::park;
+    use std::io::{Read, Write};
+    use std::net::{Ipv4Addr, TcpListener as BlockingListener};
+    use std::thread::{self, park};
 
+    use reqwest::{Client, Response};
     use serde_json::json;
     use tempfile::{TempDir, tempdir};
-    use tokio::time::{sleep, timeout};
+    use tokio::net::TcpListener;
+    use tokio::time::{advance, pause, resume, sleep, timeout};
 
     use super::*;
+    use crate::routes::router;
 
     const PATIENCE: Duration = Duration::from_secs(10);
     const NEVER_LISTENS: &str = "NEVER_LISTENS";
@@ -229,8 +264,9 @@ mod tests {
         let Some(port) = var("PORT").ok().and_then(|port| port.parse::<u16>().ok()) else {
             return;
         };
-        let _listener =
-            var_os(NEVER_LISTENS).is_none().then(|| TcpListener::bind(("127.0.0.1", port)).unwrap());
+        let _listener = var_os(NEVER_LISTENS)
+            .is_none()
+            .then(|| BlockingListener::bind((Ipv4Addr::LOCALHOST, port)).unwrap());
 
         loop {
             park();
@@ -243,10 +279,11 @@ mod tests {
         offer_listener(&folder, "stuck");
         offer_listener(&folder, "other");
         let programs = Arc::new(Programs::new(vec![folder.path().to_owned()]));
-        programs.port("stuck", Environment::new()).await.unwrap();
+        programs.request("stuck", Environment::new()).await.unwrap();
 
         let restarting = programs.clone();
-        let restart = tokio::spawn(async move { restarting.port("stuck", environment(NEVER_LISTENS)).await });
+        let restart =
+            tokio::spawn(async move { restarting.request("stuck", environment(NEVER_LISTENS)).await });
 
         let answers = timeout(PATIENCE, async {
             while programs.state("stuck", &Environment::new()).await != Some(ProgramState::Starting) {
@@ -254,7 +291,7 @@ mod tests {
             }
 
             assert_eq!(programs.state("other", &Environment::new()).await, Some(ProgramState::Stopped));
-            programs.port("other", Environment::new()).await.unwrap();
+            programs.request("other", Environment::new()).await.unwrap();
             assert_eq!(programs.state("other", &Environment::new()).await, Some(ProgramState::Running));
         });
         answers.await.unwrap();
@@ -275,7 +312,7 @@ mod tests {
         assert!(programs.slots.lock().await.is_empty());
         assert_eq!(programs.state("unknown", &Environment::new()).await, None);
 
-        assert!(programs.port("broken", Environment::new()).await.is_err());
+        assert!(programs.request("broken", Environment::new()).await.is_err());
         assert_eq!(programs.state("broken", &Environment::new()).await, Some(ProgramState::Failed));
     }
 
@@ -287,13 +324,97 @@ mod tests {
         offer(&folder, "picky", &[&guarded, &LISTENER[..]].concat());
         let programs = Programs::new(vec![folder.path().to_owned()]);
 
-        assert!(programs.port("picky", Environment::new()).await.is_err());
+        assert!(programs.request("picky", Environment::new()).await.is_err());
         assert_eq!(programs.state("picky", &Environment::new()).await, Some(ProgramState::Failed));
 
         let corrected = environment("CORRECTED");
         assert_eq!(programs.state("picky", &corrected).await, Some(ProgramState::Stopped));
-        programs.port("picky", corrected.clone()).await.unwrap();
+        programs.request("picky", corrected.clone()).await.unwrap();
         assert_eq!(programs.state("picky", &corrected).await, Some(ProgramState::Running));
         programs.stop().await;
+    }
+
+    const PROGRAM: &str = "programs::tests::begins_answers_that_never_end";
+    const TOKEN: &str = "a token for the tests of the plugin host";
+    const ANSWER: &[u8] = b"HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n5\r\nalive\r\n";
+
+    #[test]
+    #[ignore = "it is the program that the other tests start"]
+    fn begins_answers_that_never_end() {
+        let port: u16 = var("PORT").unwrap().parse().unwrap();
+
+        for stream in BlockingListener::bind((Ipv4Addr::LOCALHOST, port)).unwrap().incoming() {
+            thread::spawn(move || {
+                let mut stream = stream.unwrap();
+
+                if stream.read(&mut [0; 4096]).is_ok_and(|size| size > 0) {
+                    stream.write_all(ANSWER).unwrap();
+                    let _ = stream.read_to_end(&mut Vec::new());
+                }
+            });
+        }
+    }
+
+    struct Hosting {
+        programs: Arc<Programs>,
+        address: String,
+        _folder: TempDir,
+    }
+
+    impl Hosting {
+        async fn start() -> Self {
+            let folder = TempDir::new().unwrap();
+            let program = current_exe().unwrap();
+            offer(&folder, "ears", &[program.to_str().unwrap(), "--exact", PROGRAM, "--ignored"]);
+
+            let programs = Arc::new(Programs::new(vec![folder.path().to_owned()]));
+            let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
+            let address = format!("http://{}/ears/listen", listener.local_addr().unwrap());
+            let router = router(programs.clone(), TOKEN.to_owned().into()).unwrap();
+            tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+            Self { programs, address, _folder: folder }
+        }
+
+        async fn ask(&self) -> Response {
+            let client = Client::builder().no_proxy().build().unwrap();
+            let mut response = client.post(&self.address).bearer_auth(TOKEN).send().await.unwrap();
+            assert_eq!(response.chunk().await.unwrap().unwrap(), "alive");
+            response
+        }
+
+        async fn slot(&self) -> Arc<Mutex<Slot>> {
+            self.programs.slots.lock().await["ears"].clone()
+        }
+
+        async fn is_running_after(&self, idle: Duration) -> bool {
+            pause();
+            advance(idle).await;
+            resume();
+            self.programs.stop_idle().await;
+            matches!(&*self.slot().await.lock().await, Slot::Running { .. })
+        }
+
+        async fn until_answered(&self) {
+            let slot = self.slot().await;
+            let is_open = async || matches!(&*slot.lock().await, Slot::Running { usage, .. } if Arc::strong_count(usage) > 1);
+            let answered = async {
+                while is_open().await {
+                    sleep(Duration::from_millis(10)).await;
+                }
+            };
+            timeout(Duration::from_secs(10), answered).await.unwrap();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_program_retires_only_an_hour_after_its_last_open_request() {
+        let hosting = Hosting::start().await;
+        let response = hosting.ask().await;
+        assert!(hosting.is_running_after(IDLE_LIMIT * 3).await);
+
+        drop(response);
+        hosting.until_answered().await;
+        assert!(hosting.is_running_after(IDLE_LIMIT / 2).await);
+        assert!(!hosting.is_running_after(IDLE_LIMIT).await);
     }
 }

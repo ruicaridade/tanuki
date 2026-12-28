@@ -22,12 +22,18 @@ use tanuki_protocol::{
     SubscriptionAnswer, SubscriptionCheck, TokenAnswer, TokenRequest, WebRequest,
 };
 
+use crate::listener::{Listening, listening_routes};
 use crate::{Plugin, Refusal, ToolCall};
 
 struct Tools<P>(Arc<P>);
 
 pub fn router<P: Plugin>(plugin: P) -> Router {
+    routes(plugin, Arc::default())
+}
+
+pub(crate) fn routes<P: Plugin>(plugin: P, listening: Arc<Listening>) -> Router {
     let plugin = Arc::new(plugin);
+    let listens = listening_routes(plugin.clone(), listening);
     let served = plugin.clone();
     let config = StreamableHttpServerConfig::default()
         .with_legacy_session_mode(false)
@@ -58,6 +64,7 @@ pub fn router<P: Plugin>(plugin: P) -> Router {
         .route("/mcp", any_service(tools))
         .layer(DefaultBodyLimit::max(LARGEST_PLUGIN_MESSAGE))
         .with_state(plugin)
+        .merge(listens)
 }
 
 async fn turn<P: Plugin>(State(plugin): State<Arc<P>>, Json(context): Json<PluginContext>) -> Response {
@@ -149,7 +156,7 @@ async fn post_to_channel<P: Plugin>(
     answer(plugin.post(asked).await.map(|events| HookAnswer { events }))
 }
 
-fn answer(answered: Result<impl serde::Serialize, Refusal>) -> Response {
+pub(crate) fn answer(answered: Result<impl serde::Serialize, Refusal>) -> Response {
     match answered {
         Ok(answer) => Json(answer).into_response(),
         Err(Refusal(failure)) => (StatusCode::UNPROCESSABLE_ENTITY, Json(failure)).into_response(),

@@ -44,7 +44,7 @@ A plugin is a folder with a `plugin.json` and a program, in any language and wit
 - [`dice`](plugins/dice) is a tool in a single Python file.
 - [`notes`](plugins/notes) has a table, two tools, a route and a tab on the bot's profile.
 
-The [plugin guide](../../plugins/README.md) lists what a plugin can do. After `tanuki apply`, turn it on under **Settings → General** in the dashboard, or with `TANUKI_MORE_PLUGINS=notes` in `tanuki.env`. All plugins share one container, apart from Core and its database, and can read each other's files. So install only those you trust.
+The [plugin guide](../../plugins/README.md) lists what a plugin can do. After `tanuki apply`, turn it on under **Settings → General** in the dashboard, or with `TANUKI_MORE_PLUGINS=notes` in `tanuki.env`. All plugins share one container, apart from Core and its database, and trust each other: one can read another's files, or [listen](../../plugins/README.md#listening) in its place. So install only those you trust.
 
 Model providers run in the worker and are [built into one of your own](../../plugins/README.md#adding-a-model-provider).
 

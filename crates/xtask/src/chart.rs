@@ -241,6 +241,7 @@ fn expect_own_images(expected: &mut Expectations) {
         "ghcr.io/ruicaridade/tanuki-plugins:0.2.0",
         &[&["--show-only", "templates/deployment.yaml", "--set", OWN]],
     );
+    expected.contains("restartPolicy: Always", &[&["--show-only", "templates/deployment.yaml"]]);
     expected.contains(
         "name: hosts",
         &[&["--show-only", "templates/deployment.yaml", "--set", "pluginHost.existingSecret=hosts"]],

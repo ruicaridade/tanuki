@@ -1,10 +1,13 @@
 use std::any::TypeId;
+use std::ops::RangeInclusive;
 use std::sync::Arc;
 
+use chrono::Datelike;
 use serde::Deserialize;
 use serde::de::Error as _;
 use serde_json::{Value, to_value};
 use tanuki::clock::utc_now;
+use tanuki::db::{storable_fields, storable_json};
 use tanuki::event::{Body, Envelope, EventSchema, Facet};
 use tanuki::memory::{PUBLIC_MEMORY_ACTOR, private_memory_actor};
 use tanuki::prelude::*;
@@ -28,6 +31,9 @@ const REACTION: [&str; 5] = [BOT, "request_id", "actor_id", "emoji", "added"];
 const SUMMARIES: [&str; 2] = ["text", "url"];
 const PRIVATE: &str = "private-";
 const HASH_LENGTH: usize = 64;
+const LONGEST_KEY: usize = 2000;
+const YEARS: RangeInclusive<i32> = 1..=9999;
+const LONGEST_DELAY: u64 = 10 * 366 * 24 * 60 * 60;
 
 #[derive(Debug, thiserror::Error, Failure)]
 #[error("{event_type} can't be recorded: {reason}")]
@@ -108,7 +114,8 @@ impl HostedKind {
     pub fn occurrence(&self, event: PluginEvent, about: About) -> Result<Occurrence> {
         let refused = |reason: String| EventRefused::new(self.kind.name, reason);
         let conversational = self.kind.is::<dyn Conversational>();
-        let mut fields = event.data;
+        check_envelope(&event).map_err(refused)?;
+        let mut fields = storable_fields(event.data);
         fields.retain(|name, _| ![CONVERSATION, RESULT].contains(&name.as_str()));
         let named =
             [(BOT, event.bot_id, about.bot_id), (CONNECTION, event.connection_id, about.connection_id)];
@@ -132,7 +139,7 @@ impl HostedKind {
         match &event.conversation {
             Some(conversation) if conversational => {
                 check_conversation(self.traits.plugin, conversation).map_err(refused)?;
-                fields.insert(CONVERSATION.to_owned(), to_value(conversation)?);
+                fields.insert(CONVERSATION.to_owned(), storable_json(to_value(conversation)?));
             }
             Some(_) => {
                 return Err(refused("only a conversational event has a conversation".to_owned()).into());
@@ -145,7 +152,7 @@ impl HostedKind {
 
         if let Some(result) = event.result {
             let result: WorkflowResult = parse(result).map_err(|error| refused(error.to_string()))?;
-            fields.insert(RESULT.to_owned(), to_value(result)?);
+            fields.insert(RESULT.to_owned(), storable_json(to_value(result)?));
         }
 
         let envelope = Envelope {
@@ -313,6 +320,28 @@ fn facets(traits: &Traits, about_bot: bool, conversational: bool, receipt: bool)
         (traits.requests_write, facet!(dyn WriteRequested)),
     ];
     offered.into_iter().filter(|(wanted, _)| *wanted).map(|(_, facet)| facet).collect()
+}
+
+fn check_envelope(event: &PluginEvent) -> Result<(), String> {
+    if let Some(key) = &event.key {
+        if key.is_empty() || key.contains('\0') {
+            return Err("its key is empty or holds a NUL character".to_owned());
+        }
+
+        if key.len() > LONGEST_KEY {
+            return Err(format!("its key is longer than {LONGEST_KEY} bytes"));
+        }
+    }
+
+    if event.occurred_at.is_some_and(|occurred_at| !YEARS.contains(&occurred_at.year())) {
+        return Err("it occurred in a year that can't be stored".to_owned());
+    }
+
+    if event.delay_seconds.is_some_and(|delay| delay > LONGEST_DELAY) {
+        return Err(format!("it can be delayed by at most {LONGEST_DELAY} seconds"));
+    }
+
+    Ok(())
 }
 
 fn check_conversation(plugin: &str, conversation: &PluginConversation) -> Result<(), String> {
