@@ -19,8 +19,8 @@ use slack_morphism::multipart_form::{
     FileMultipartData, create_multipart_file_content, generate_multipart_boundary,
 };
 use slack_morphism::{
-    ClientResult, SlackApiToken, SlackClient, SlackClientApiCallContext, SlackClientHttpConnector,
-    SlackMessageContent,
+    ClientResult, SlackApiToken, SlackClient, SlackClientApiCallContext, SlackClientHttpApiUri,
+    SlackClientHttpConnector, SlackMessageContent,
 };
 use tanuki_plugin::{Refusal, Result};
 use tokio::time::timeout;
@@ -74,6 +74,10 @@ pub struct SlackApi {
 
 impl SlackApi {
     pub fn connect() -> Result<Self> {
+        Self::reach(SlackClientHttpApiUri::SLACK_API_URI_STR)
+    }
+
+    pub fn reach(address: &str) -> Result<Self> {
         let mut http = HttpConnector::new();
         http.enforce_http(false);
         http.set_connect_timeout(Some(CONNECT_TIMEOUT));
@@ -81,9 +85,10 @@ impl SlackApi {
         let secured = HttpsConnectorBuilder::new()
             .with_provider_and_native_roots(rustls::crypto::aws_lc_rs::default_provider())
             .map_err(Refusal::permanent)?;
-        let connector = SlackClientHyperConnector::with_connector(
-            secured.https_only().enable_all_versions().wrap_connector(http),
-        );
+        let secured =
+            if address.starts_with("https://") { secured.https_only() } else { secured.https_or_http() };
+        let connector =
+            SlackClientHyperConnector::with_connector(secured.enable_all_versions().wrap_connector(http));
         let within_slack = Policy::custom(|attempt| {
             if attempt.previous().len() > REDIRECTS || !is_slack(attempt.url()) {
                 return attempt.stop();
@@ -94,7 +99,7 @@ impl SlackApi {
         let downloads = reqwest::Client::builder().timeout(DOWNLOAD_TIMEOUT).redirect(within_slack).build();
 
         Ok(Self {
-            client: SlackClient::new(connector),
+            client: SlackClient::new(connector.with_slack_api_url(address)),
             downloads: downloads.map_err(Refusal::permanent)?,
             channels: Cache::builder().max_capacity(KNOWN_CHANNELS).time_to_live(CHANNEL_LIFETIME).build(),
         })

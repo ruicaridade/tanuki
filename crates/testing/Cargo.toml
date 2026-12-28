@@ -11,15 +11,21 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+axum.workspace = true
+chrono.workspace = true
+reqwest.workspace = true
 rig-core = { workspace = true, features = ["test-utils"] }
+serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tanuki-core.workspace = true
+tanuki-plugin.workspace = true
 tanuki.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 tower.workspace = true
 url.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 garde.workspace = true

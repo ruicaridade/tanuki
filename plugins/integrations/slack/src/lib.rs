@@ -19,6 +19,8 @@ mod queries;
 mod replies;
 mod routes;
 mod schema;
+#[cfg(test)]
+mod tests;
 mod text;
 mod tools;
 mod transfers;

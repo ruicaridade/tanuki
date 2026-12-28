@@ -6906,6 +6906,7 @@ dependencies = [
  "futures",
  "garde",
  "octocrab",
+ "rcgen",
  "regex",
  "reqwest",
  "rmcp",
@@ -6915,6 +6916,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "tanuki-plugin",
+ "tanuki-testing",
  "thiserror",
  "tokio",
  "tracing",
@@ -6947,6 +6949,7 @@ dependencies = [
  "sha2 0.11.3",
  "sqlx",
  "tanuki-plugin",
+ "tanuki-testing",
  "thiserror",
  "tokio",
  "uuid",
@@ -7317,6 +7320,7 @@ dependencies = [
  "sqlx",
  "strum 0.28.0",
  "tanuki-plugin",
+ "tanuki-testing",
  "thiserror",
  "tokio",
  "tracing",
@@ -7354,16 +7358,22 @@ dependencies = [
 name = "tanuki-testing"
 version = "0.1.0"
 dependencies = [
+ "axum",
+ "chrono",
  "garde",
+ "reqwest",
  "rig-core",
+ "serde",
  "serde_json",
  "sqlx",
  "tanuki",
  "tanuki-core",
+ "tanuki-plugin",
  "thiserror",
  "tokio",
  "tower",
  "url",
+ "uuid",
 ]
 
 [[package]]

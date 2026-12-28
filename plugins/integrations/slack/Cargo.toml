@@ -42,3 +42,4 @@ uuid.workspace = true
 
 [dev-dependencies]
 hmac.workspace = true
+tanuki-testing.workspace = true

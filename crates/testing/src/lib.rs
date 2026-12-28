@@ -1,11 +1,14 @@
+pub mod program;
 pub mod rehearsal;
 pub mod rooms;
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::time::Duration;
 
 use serde_json::json;
-use sqlx::{AssertSqlSafe, Connection, PgConnection};
+use sqlx::migrate::Migrator;
+use sqlx::{AssertSqlSafe, Connection, PgConnection, PgPool};
 use tanuki::clock::utc_now;
 use tanuki::prelude::*;
 use tanuki::services::{Bots, Identities};
@@ -41,6 +44,12 @@ impl Database {
         url.set_path(&name);
         DROPPED_AFTER_THE_RUNTIME.with_borrow_mut(|leftovers| leftovers.push(Leftover { server, name }));
         Self { url: url.into() }
+    }
+
+    pub async fn migrated(migrations: &str) -> PgPool {
+        let pool = PgPool::connect(&Self::create().await.url).await.unwrap();
+        Migrator::new(Path::new(migrations)).await.unwrap().run(&pool).await.unwrap();
+        pool
     }
 }
 
