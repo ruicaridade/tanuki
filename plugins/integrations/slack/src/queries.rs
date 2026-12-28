@@ -310,7 +310,9 @@ pub async fn update_app_disconnected(
 ) -> Result {
     let query = query!(
         "UPDATE slack_apps SET connected_at = NULL, connection_error = $3,
-            needs_person_since = CASE WHEN $4 THEN coalesce(needs_person_since, now()) END
+            needs_person_since = CASE
+                WHEN $4 OR disconnection_reported THEN coalesce(needs_person_since, now())
+            END
         WHERE id = $1 AND app_token_sealed = $2 AND status IN ('INSTALLED', 'OUTDATED')",
         app.id,
         app.app_token_sealed,
