@@ -7,7 +7,7 @@ use crate::desk::Desk;
 use crate::errors::{Result, SlackError};
 use crate::events::{Event, SlackAvatarPreviewRequested, SlackMessageReceived, SlackReply};
 use crate::installations::Installations;
-use crate::schema::{SlackAvatarPreview, SlackAvatarPreviewCreate, SlackBotAppCreate};
+use crate::schema::{SlackAvatarPreview, SlackAvatarPreviewCreate, SlackBotAppCreate, SlackConnectedApp};
 use crate::workspaces::Workspaces;
 
 pub const CONNECT_SLACK_APP: &str = "connect_slack_app";
@@ -17,12 +17,12 @@ pub fn declared() -> Vec<Tool> {
     vec![
         tool::<SlackBotAppCreate>(
             CONNECT_SLACK_APP,
-            "Create a bot's own Slack app, or return the one it already has, in a workspace Tanuki has \
-            been granted. Leave team_id out to use the workspace this conversation is in. In a Slack \
-            conversation the install link goes to the person who asked, as a message only they can see, once \
-            the app is ready. Elsewhere it's the result's install_url; while the status is pending, call this \
-            again in a moment to get it. A Slack admin must open the link within 30 minutes. Until the app is \
-            installed the bot can't read or post in Slack.",
+            "Create a bot's own Slack app, or return the one it already has, in a workspace Tanuki has been \
+            granted. Leave team_id out to use the workspace this conversation is in. Someone who can edit \
+            the bot finishes it in Tanuki's dashboard, at dashboard_url: they install the app in Slack and \
+            paste its token there. Never ask for a token in chat. In a Slack conversation the person who \
+            asked is told once the app is ready. Until it's installed, or while needs_app_token is true, \
+            the bot can't read Slack.",
         ),
         tool::<SlackAvatarPreviewCreate>(
             PREVIEW_AVATAR,
@@ -58,7 +58,9 @@ impl SlackAppTool<'_> {
             origin.map(|message| reply_to(&message, context.bot.id, context.speaker_user_id)).transpose()?;
 
         let (app, events) = Apps { desk: self.desk }.connect(bot.id, &team_id, reply).await?;
-        Ok(ToolAnswer { events, ..ToolAnswer::new(&app)? })
+        let dashboard_url = self.desk.dashboard_url(&app.team_id);
+        let connected = SlackConnectedApp { app, dashboard_url };
+        Ok(ToolAnswer { events, ..ToolAnswer::new(&connected)? })
     }
 
     async fn preview_avatar(
@@ -116,7 +118,7 @@ fn reply_to(
     }
 
     let asker = message.user_id.clone().filter(|_| !message.author_is_bot).ok_or(SlackError::Target {
-        reason: "a Slack app's install link only goes to a person, and a bot asked for this one",
+        reason: "news about a Slack app only goes to a person, and a bot asked for this one",
     })?;
 
     Ok(SlackReply { place: message.aside(bot_id), initiator_user_id, visible_to: Some(asker) })
@@ -142,7 +144,7 @@ mod tests {
     }
 
     #[test]
-    fn an_install_link_reaches_only_the_person_who_asked() {
+    fn news_about_an_app_reaches_only_the_person_who_asked() {
         let visible = |message| reply_to(&message, Uuid::nil(), None).map(|reply| reply.visible_to).ok();
 
         assert_eq!(visible(asked("channel", false)), Some(Some("U1".to_owned())));

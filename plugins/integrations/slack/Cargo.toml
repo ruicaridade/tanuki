@@ -35,11 +35,13 @@ strum.workspace = true
 tanuki-plugin = { workspace = true, features = ["database"] }
 thiserror.workspace = true
 tokio.workspace = true
+tokio-tungstenite.workspace = true
+tower.workspace = true
 tracing.workspace = true
 unicode-normalization.workspace = true
 url.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
-hmac.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 tanuki-testing.workspace = true

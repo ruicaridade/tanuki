@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE slack_apps\n        SET connection_error = $2, needs_person_since = coalesce(needs_person_since, now())\n        WHERE id = $1 AND NOT socket_mode AND status <> 'AWAITING_DELETION'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "56c2b6b84366c66d4035863a7bc92181d3215bb1ef8e4ca1f2c56ebe5b70b291"
+}

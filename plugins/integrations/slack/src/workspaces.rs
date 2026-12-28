@@ -8,9 +8,9 @@ use uuid::Uuid;
 use crate::desk::Desk;
 use crate::errors::{Result, SlackError};
 use crate::events::{Event, SlackMessageReceived, SlackWorkspaceConnected, SlackWorkspaceRemovalRequested};
-use crate::models::{Workspace, WorkspaceTokens};
+use crate::models::{App, Workspace, WorkspaceTokens};
 use crate::queries;
-use crate::schema::{SlackUndeletedAppListItem, SlackWorkspaceCreate, SlackWorkspaceListItem};
+use crate::schema::{SlackWorkspaceCreate, SlackWorkspaceListItem};
 use crate::wire::TokenRotation;
 
 const TOKEN_MARGIN: TimeDelta = TimeDelta::minutes(5);
@@ -54,17 +54,16 @@ impl Workspaces<'_> {
     }
 
     pub async fn list(&self) -> Result<Vec<SlackWorkspaceListItem>> {
-        let mut undeleted: HashMap<Uuid, Vec<SlackUndeletedAppListItem>> = HashMap::new();
+        let mut apps: HashMap<Uuid, Vec<App>> = HashMap::new();
 
-        for app in queries::list_undeleted_apps(&self.desk.db).await? {
-            undeleted.entry(app.workspace_id).or_default().push(app.undeleted());
+        for app in queries::list_apps(&self.desk.db).await? {
+            apps.entry(app.workspace_id).or_default().push(app);
         }
 
-        let found = queries::list_workspaces(&self.desk.db).await?;
+        let found = queries::list_workspaces(&self.desk.db).await?.into_iter();
         Ok(found
-            .into_iter()
             .map(|workspace| {
-                let apps = undeleted.remove(&workspace.id).unwrap_or_default();
+                let apps = apps.remove(&workspace.id).unwrap_or_default();
                 workspace.list_item(apps)
             })
             .collect())

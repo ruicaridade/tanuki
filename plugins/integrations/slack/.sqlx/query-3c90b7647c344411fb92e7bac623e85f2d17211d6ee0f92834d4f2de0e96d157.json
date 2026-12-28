@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT app.id, app.bot_id, app.workspace_id, workspace.team_id, app.status AS \"status: _\",\n                app.failure_reason, app.app_id, app.client_id, app.client_secret_sealed,\n                app.signing_secret_sealed, app.manifest_digest, app.icon_digest, app.bot_token_sealed,\n                app.bot_user_id, app.install_id, app.updated_at\n            FROM slack_apps AS app\n            JOIN slack_workspaces AS workspace ON workspace.id = app.workspace_id ORDER BY app.created_at",
+  "query": "SELECT app.id, app.bot_id, app.workspace_id, workspace.team_id, app.status AS \"status: _\",\n                app.failure_reason, app.app_id, app.app_token_sealed, app.socket_mode, app.connected_at,\n                app.connection_error, app.needs_person_since, app.manifest_digest, app.icon_digest, app.bot_token_sealed,\n                app.bot_user_id, app.updated_at\n            FROM slack_apps AS app\n            JOIN slack_workspaces AS workspace ON workspace.id = app.workspace_id WHERE app.id = $1",
   "describe": {
     "columns": [
       {
@@ -82,39 +82,61 @@
       },
       {
         "ordinal": 7,
-        "name": "client_id",
-        "type_info": "Varchar",
+        "name": "app_token_sealed",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "slack_apps",
-            "name": "client_id"
+            "name": "app_token_sealed"
           }
         }
       },
       {
         "ordinal": 8,
-        "name": "client_secret_sealed",
-        "type_info": "Text",
+        "name": "socket_mode",
+        "type_info": "Bool",
         "origin": {
           "Table": {
             "table": "slack_apps",
-            "name": "client_secret_sealed"
+            "name": "socket_mode"
           }
         }
       },
       {
         "ordinal": 9,
-        "name": "signing_secret_sealed",
-        "type_info": "Text",
+        "name": "connected_at",
+        "type_info": "Timestamptz",
         "origin": {
           "Table": {
             "table": "slack_apps",
-            "name": "signing_secret_sealed"
+            "name": "connected_at"
           }
         }
       },
       {
         "ordinal": 10,
+        "name": "connection_error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "connection_error"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "needs_person_since",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "needs_person_since"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
         "name": "manifest_digest",
         "type_info": "Varchar",
         "origin": {
@@ -125,7 +147,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "icon_digest",
         "type_info": "Varchar",
         "origin": {
@@ -136,7 +158,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "bot_token_sealed",
         "type_info": "Text",
         "origin": {
@@ -147,7 +169,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "bot_user_id",
         "type_info": "Varchar",
         "origin": {
@@ -158,18 +180,7 @@
         }
       },
       {
-        "ordinal": 14,
-        "name": "install_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "slack_apps",
-            "name": "install_id"
-          }
-        }
-      },
-      {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -181,7 +192,9 @@
       }
     ],
     "parameters": {
-      "Left": []
+      "Left": [
+        "Uuid"
+      ]
     },
     "nullable": [
       false,
@@ -192,15 +205,16 @@
       true,
       true,
       true,
-      true,
-      true,
-      true,
-      true,
-      true,
-      true,
       false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
       false
     ]
   },
-  "hash": "098a22d459649ee31f4940cbf667b197665f1efdacebbbf4d9f06c834c4b6ea0"
+  "hash": "3c90b7647c344411fb92e7bac623e85f2d17211d6ee0f92834d4f2de0e96d157"
 }

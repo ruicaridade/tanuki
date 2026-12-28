@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO slack_received_events (key, event) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Json"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "511c65b79aae756c103e52aaf57a445313091abd34e3888c0fe9c8d85aa544a1"
+}

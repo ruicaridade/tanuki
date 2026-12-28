@@ -5,12 +5,12 @@
     "tanuki-slack"
   ],
   "database": true,
-  "webhook": true,
+  "listens": true,
   "subscription_check": true,
   "tools": [
     {
       "name": "connect_slack_app",
-      "description": "Create a bot's own Slack app, or return the one it already has, in a workspace Tanuki has been granted. Leave team_id out to use the workspace this conversation is in. In a Slack conversation the install link goes to the person who asked, as a message only they can see, once the app is ready. Elsewhere it's the result's install_url; while the status is pending, call this again in a moment to get it. A Slack admin must open the link within 30 minutes. Until the app is installed the bot can't read or post in Slack.",
+      "description": "Create a bot's own Slack app, or return the one it already has, in a workspace Tanuki has been granted. Leave team_id out to use the workspace this conversation is in. Someone who can edit the bot finishes it in Tanuki's dashboard, at dashboard_url: they install the app in Slack and paste its token there. Never ask for a token in chat. In a Slack conversation the person who asked is told once the app is ready. Until it's installed, or while needs_app_token is true, the bot can't read Slack.",
       "external_write": false,
       "result_schema": {
         "$defs": {
@@ -40,17 +40,33 @@
               "null"
             ]
           },
+          "connected_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "connection_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "dashboard_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "failure_reason": {
             "type": [
               "string",
               "null"
             ]
           },
-          "install_url": {
-            "type": [
-              "string",
-              "null"
-            ]
+          "needs_app_token": {
+            "type": "boolean"
           },
           "status": {
             "$ref": "#/$defs/SlackAppStatus"
@@ -69,8 +85,11 @@
           "failure_reason",
           "app_id",
           "bot_user_id",
-          "install_url",
-          "updated_at"
+          "needs_app_token",
+          "connected_at",
+          "connection_error",
+          "updated_at",
+          "dashboard_url"
         ],
         "type": "object"
       }
@@ -824,6 +843,88 @@
       }
     },
     {
+      "type": "slack.app_switch.requested",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "slack_app_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "slack_app_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "type": "slack.app.disconnected",
+      "schema": {
+        "properties": {
+          "app_id": {
+            "type": "string"
+          },
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "app_id",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "activity": true
+    },
+    {
+      "type": "slack.disconnection_notice.requested",
+      "schema": {
+        "properties": {
+          "bot_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "team_id": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "app_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "bot_id",
+          "team_id",
+          "user_id",
+          "app_ids"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "type": "slack.app.installed",
       "schema": {
         "properties": {
@@ -1070,6 +1171,16 @@
       "external_write": true
     },
     {
+      "name": "switch_app",
+      "event": "slack.app_switch.requested",
+      "partition": "slack-workspace:{team_id}"
+    },
+    {
+      "name": "post_disconnection_notice",
+      "event": "slack.disconnection_notice.requested",
+      "external_write": true
+    },
+    {
       "name": "post_preview",
       "event": "slack.avatar_preview.requested",
       "external_write": true
@@ -1176,11 +1287,20 @@
       "dashboard": true
     },
     {
-      "method": "GET",
-      "path": "/oauth/callback",
+      "method": "PUT",
+      "path": "/bots/{name}/apps/{team_id}/bot-token",
       "access": [
-        "public"
-      ]
+        "editable_bot"
+      ],
+      "dashboard": true
+    },
+    {
+      "method": "PUT",
+      "path": "/bots/{name}/apps/{team_id}/app-token",
+      "access": [
+        "editable_bot"
+      ],
+      "dashboard": true
     }
   ],
   "chat": {

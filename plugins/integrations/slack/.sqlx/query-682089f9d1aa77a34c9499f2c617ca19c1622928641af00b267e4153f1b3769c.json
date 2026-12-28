@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE slack_apps SET needs_person_since = now()\n        WHERE needs_person_since IS NULL AND app_token_sealed IS NULL\n            AND status IN ('INSTALLED', 'OUTDATED')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "682089f9d1aa77a34c9499f2c617ca19c1622928641af00b267e4153f1b3769c"
+}

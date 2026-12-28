@@ -10,11 +10,20 @@ use uuid::Uuid;
 pub type Result<T = (), E = Failure> = std::result::Result<T, E>;
 
 const UNCERTAIN: [&str; 3] = ["fatal_error", "internal_error", "service_unavailable"];
-const PASSING: [&str; 4] = ["ratelimited", "rate_limited", "request_timeout", "team_added_to_org"];
+const DEAD: [&str; 3] = ["token_revoked", "token_expired", "account_inactive"];
+const INVALID: &str = "invalid_auth";
+const PASSING: [&str; 6] = [
+    "ratelimited",
+    "rate_limited",
+    "request_timeout",
+    "team_added_to_org",
+    "org_login_required",
+    "not_authed",
+];
 
 #[derive(Debug, thiserror::Error)]
 pub enum SlackError {
-    #[error("Slack isn't configured: set TANUKI_PUBLIC_URL and TANUKI_SECRET_KEY")]
+    #[error("Slack isn't configured: set TANUKI_SECRET_KEY")]
     NotConfigured,
     #[error("no Slack workspace '{team_id}' has been granted")]
     WorkspaceNotFound { team_id: String },
@@ -27,17 +36,21 @@ pub enum SlackError {
     #[error("Slack refused the configuration token: {reason}")]
     Grant { reason: String },
     #[error("{reason}")]
-    Install { reason: String },
-    #[error("the request isn't a Slack event Tanuki understands")]
+    Token { reason: String },
+    #[error("that app token belongs to another Slack app")]
+    ForeignAppToken,
+    #[error("Slack rejected the bot token.")]
+    RejectedBotToken,
+    #[error("the Slack app has no app token yet")]
+    AppTokenMissing,
+    #[error("the bot has no Slack app in workspace '{team_id}' yet")]
+    BotAppNotFound { team_id: String },
+    #[error("it isn't a Slack event Tanuki understands")]
     Event,
-    #[error("the request's Slack signature is missing or invalid")]
-    Signature,
     #[error("no Slack workspace has been granted to Tanuki yet")]
     NoWorkspace,
     #[error("Tanuki has {workspaces} Slack workspaces; say which one by its team id")]
     TeamRequired { workspaces: usize },
-    #[error("the request body is larger than {limit} bytes")]
-    TooLarge { limit: usize },
     #[error("no bot is named '{name}', or the person asking has no access to it")]
     BotNotFound { name: String },
     #[error("{email} has use access to bot '{bot}', and edit is needed: ask one of its owners for access")]
@@ -51,23 +64,27 @@ pub enum SlackError {
 }
 
 impl SlackError {
-    pub fn install(reason: impl Into<String>) -> Self {
-        Self::Install { reason: reason.into() }
+    pub fn token(reason: impl Into<String>) -> Self {
+        Self::Token { reason: reason.into() }
     }
 
     fn status(&self) -> Option<StatusCode> {
         match self {
             Self::NotConfigured => Some(StatusCode::SERVICE_UNAVAILABLE),
-            Self::WorkspaceNotFound { .. } | Self::AppNotFound { .. } | Self::BotNotFound { .. } => {
-                Some(StatusCode::NOT_FOUND)
-            }
+            Self::WorkspaceNotFound { .. }
+            | Self::AppNotFound { .. }
+            | Self::BotNotFound { .. }
+            | Self::BotAppNotFound { .. } => Some(StatusCode::NOT_FOUND),
             Self::WorkspaceRemoving { .. } | Self::WorkspaceInUse { .. } => Some(StatusCode::CONFLICT),
-            Self::Grant { .. } | Self::Install { .. } | Self::Event => Some(StatusCode::BAD_REQUEST),
-            Self::Signature => Some(StatusCode::UNAUTHORIZED),
+            Self::Grant { .. } | Self::Token { .. } | Self::ForeignAppToken => Some(StatusCode::BAD_REQUEST),
             Self::NoWorkspace | Self::TeamRequired { .. } => Some(StatusCode::UNPROCESSABLE_ENTITY),
-            Self::TooLarge { .. } => Some(StatusCode::PAYLOAD_TOO_LARGE),
             Self::BotNotEditable { .. } => Some(StatusCode::FORBIDDEN),
-            Self::ReplyOrigin { .. } | Self::AppMissing { .. } | Self::Target { .. } => None,
+            Self::Event
+            | Self::RejectedBotToken
+            | Self::AppTokenMissing
+            | Self::ReplyOrigin { .. }
+            | Self::AppMissing { .. }
+            | Self::Target { .. } => None,
         }
     }
 }
@@ -91,6 +108,31 @@ impl SlackApiError {
         Self::Refused { reason: reason.into() }
     }
 
+    pub fn unavailable(reason: impl Into<String>) -> Self {
+        Self::Unavailable { reason: reason.into() }
+    }
+
+    pub fn rejects_token(&self) -> bool {
+        self.kills_token() || matches!(self, Self::Refused { reason } if code(reason) == INVALID)
+    }
+
+    pub fn kills_token(&self) -> bool {
+        matches!(self, Self::Refused { reason } if DEAD.contains(&code(reason)))
+    }
+
+    pub fn explain(&self, credential: &str) -> String {
+        let reason = self.to_string();
+
+        match code(&reason) {
+            _ if self.rejects_token() => format!("Slack rejected the {credential}."),
+            "not_authed" => format!("Slack didn't get the {credential}."),
+            "missing_scope" | "no_permission" => format!("The {credential} lacks a permission."),
+            "not_allowed_token_type" => format!("Slack doesn't accept that as the {credential}."),
+            "ratelimited" | "rate_limited" => "Slack limits how often Tanuki may ask.".to_owned(),
+            _ => reason,
+        }
+    }
+
     pub fn before_posting(self) -> Self {
         match self {
             Self::Uncertain { reason } => Self::Unavailable { reason },
@@ -98,7 +140,7 @@ impl SlackApiError {
         }
     }
 
-    fn answer(status: StatusCode, body: Option<&str>) -> Self {
+    pub fn answer(status: StatusCode, body: Option<&str>) -> Self {
         let Some(detail) = body.and_then(|body| serde_json::from_str::<ErrorDetail>(body).ok()) else {
             let reason = "Slack returned an error".to_owned();
             return match status {
@@ -120,6 +162,10 @@ impl SlackApiError {
             Self::Refused { reason }
         }
     }
+}
+
+fn code(reason: &str) -> &str {
+    reason.split_once(':').map_or(reason, |(code, _)| code)
 }
 
 impl From<SlackClientError> for SlackApiError {
@@ -212,6 +258,23 @@ impl Failure {
             Self::Core(Refusal(failure)) => Self::Core(Refusal(PluginFailure { unwritten: true, ..failure })),
             failure @ Self::Database(_) => Self::Core(Refusal::unwritten(failure)),
             failure => failure,
+        }
+    }
+
+    pub fn needs_person(&self) -> bool {
+        matches!(
+            self,
+            Self::Api(SlackApiError::Refused { .. })
+                | Self::Slack(
+                    SlackError::ForeignAppToken | SlackError::RejectedBotToken | SlackError::Grant { .. }
+                )
+        )
+    }
+
+    pub fn explain(&self, credential: &str) -> String {
+        match self {
+            Self::Api(error) => error.explain(credential),
+            error => error.to_string(),
         }
     }
 

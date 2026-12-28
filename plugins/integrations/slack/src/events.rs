@@ -226,6 +226,29 @@ pub struct SlackAppFailed {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SlackAppSwitchRequested {
+    pub bot_id: Uuid,
+    pub team_id: String,
+    pub slack_app_id: Uuid,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SlackAppDisconnected {
+    pub bot_id: Uuid,
+    pub team_id: String,
+    pub app_id: String,
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SlackDisconnectionNoticeRequested {
+    pub bot_id: Uuid,
+    pub team_id: String,
+    pub user_id: String,
+    pub app_ids: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SlackAppInstalled {
     pub bot_id: Uuid,
     pub team_id: String,
@@ -322,6 +345,9 @@ events!(
     SlackAppRequested => "slack.app.requested",
     SlackAppCreated => "slack.app.created",
     SlackAppFailed => "slack.app.failed",
+    SlackAppSwitchRequested => "slack.app_switch.requested",
+    SlackAppDisconnected => "slack.app.disconnected",
+    SlackDisconnectionNoticeRequested => "slack.disconnection_notice.requested",
     SlackAppInstalled => "slack.app.installed",
     SlackAppUninstalled => "slack.app.uninstalled",
     SlackAppDeleted => "slack.app.deleted",

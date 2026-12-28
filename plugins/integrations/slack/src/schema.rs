@@ -14,7 +14,8 @@ use crate::text::text;
 text!(RefreshToken(1..=2048, trim: true) matching r"^xoxe-[\w.-]+$");
 text!(TeamId(1..=32, trim: false) matching r"^[TE][A-Z0-9]+$");
 text!(AppId(1..=32, trim: false) matching r"^A[A-Z0-9]+$");
-text!(Challenge(1..=128, trim: false) matching r"^[A-Za-z0-9_-]+$");
+text!(BotToken(1..=512, trim: true) matching r"^xoxb-[\w-]+$");
+text!(AppToken(1..=512, trim: true) matching r"^xapp-[\w-]+$");
 text!(BotName(1..=32, trim: false) matching r"^[a-z][a-z0-9_]{0,31}$");
 text!(BotDisplayName(1..=35, trim: true));
 
@@ -35,10 +36,6 @@ pub enum SlackAppStatus {
 impl SlackAppStatus {
     pub fn usable(self) -> bool {
         matches!(self, Self::Installed | Self::Outdated)
-    }
-
-    pub fn installable(self) -> bool {
-        matches!(self, Self::Created | Self::Outdated)
     }
 }
 
@@ -85,6 +82,7 @@ pub struct SlackWorkspaceListItem {
     pub user_id: String,
     pub created_at: DateTime<Utc>,
     pub removing: bool,
+    pub unreachable_apps: usize,
     pub undeleted_apps: Vec<SlackUndeletedAppListItem>,
 }
 
@@ -100,6 +98,18 @@ pub struct SlackUndeletedAppListItem {
 #[garde(allow_unvalidated)]
 pub struct SlackAppCreate {
     pub team_id: TeamId,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SlackBotTokenUpdate {
+    pub bot_token: BotToken,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SlackAppTokenUpdate {
+    pub app_token: AppToken,
 }
 
 #[derive(Deserialize, JsonSchema, Validate)]
@@ -118,8 +128,17 @@ pub struct SlackAppDetail {
     pub failure_reason: Option<String>,
     pub app_id: Option<String>,
     pub bot_user_id: Option<String>,
-    pub install_url: Option<String>,
+    pub needs_app_token: bool,
+    pub connected_at: Option<DateTime<Utc>>,
+    pub connection_error: Option<String>,
     pub updated_at: DateTime<Utc>,
+}
+
+#[derive(Serialize)]
+pub struct SlackConnectedApp {
+    #[serde(flatten)]
+    pub app: SlackAppDetail,
+    pub dashboard_url: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema, Validate)]
@@ -134,9 +153,4 @@ pub struct SlackAvatarPreviewCreate {
 pub struct SlackAvatarPreview {
     pub channel_id: String,
     pub thread_ts: Option<String>,
-}
-
-#[derive(Serialize)]
-pub struct SlackChallengeDetail {
-    pub challenge: Challenge,
 }

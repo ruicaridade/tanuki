@@ -1,0 +1,221 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT app.id, app.bot_id, app.workspace_id, workspace.team_id, app.status AS \"status: _\",\n                app.failure_reason, app.app_id, app.app_token_sealed, app.socket_mode, app.connected_at,\n                app.connection_error, app.needs_person_since, app.manifest_digest, app.icon_digest, app.bot_token_sealed,\n                app.bot_user_id, app.updated_at\n            FROM slack_apps AS app\n            JOIN slack_workspaces AS workspace ON workspace.id = app.workspace_id WHERE app.bot_id = $1 AND workspace.team_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "workspace_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "workspace_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "team_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "status: _",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "failure_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "failure_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "app_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "app_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "app_token_sealed",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "app_token_sealed"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "socket_mode",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "socket_mode"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "connected_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "connected_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "connection_error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "connection_error"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "needs_person_since",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "needs_person_since"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "manifest_digest",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "manifest_digest"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "icon_digest",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "icon_digest"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "bot_token_sealed",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "bot_token_sealed"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "bot_user_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "bot_user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "updated_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "4f9b5609979edbb22e88766e8ce92ed3e4415ef2854ef68e3a253018af92297f"
+}

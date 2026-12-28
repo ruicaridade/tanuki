@@ -3,32 +3,37 @@ use std::sync::Arc;
 use backon::{ExponentialBuilder, Retryable};
 use sqlx::PgPool;
 use tanuki_plugin::Core;
-use tokio::sync::OnceCell;
+use tokio::sync::{Notify, OnceCell};
 
 use crate::api::SlackApi;
 use crate::errors::{Failure, Result, SlackError};
 
-pub const EVENTS_PATH: &str = "/events/slack";
-pub const CALLBACK_PATH: &str = "/plugins/slack/oauth/callback";
+const PROBE: &str = "probe";
+const DASHBOARD_PATH: &str = "/plugins/dashboard/#/connections/slack/";
 const MISSING_KEY: &str = "TANUKI_SECRET_KEY is not set";
+
+#[derive(Default)]
+pub struct Signals {
+    pub apps: Notify,
+    pub inbox: Notify,
+}
 
 pub struct Desk {
     pub api: Arc<SlackApi>,
     pub db: PgPool,
     pub core: Core,
+    pub signals: Arc<Signals>,
     configured: OnceCell<bool>,
 }
 
 impl Desk {
-    pub fn new(api: Arc<SlackApi>, db: PgPool, core: Core) -> Self {
-        Self { api, db, core, configured: OnceCell::new() }
+    pub fn new(api: Arc<SlackApi>, db: PgPool, core: Core, signals: Arc<Signals>) -> Self {
+        Self { api, db, core, signals, configured: OnceCell::new() }
     }
 
-    pub fn url(&self, path: &str) -> Result<String> {
-        match self.core.public_url().trim_end_matches('/') {
-            "" => Err(SlackError::NotConfigured.into()),
-            public => Ok(format!("{public}{path}")),
-        }
+    pub fn dashboard_url(&self, team_id: &str) -> Option<String> {
+        let public = self.core.public_url().trim_end_matches('/');
+        (!public.is_empty()).then(|| format!("{public}{DASHBOARD_PATH}{team_id}"))
     }
 
     pub async fn configured(&self) -> Result<bool> {
@@ -48,19 +53,8 @@ impl Desk {
         Ok(self.core.open(sealed).await?)
     }
 
-    pub async fn try_open(&self, sealed: &str) -> Result<Option<String>> {
-        match self.core.open(sealed).await {
-            Err(refusal) if refusal.0.permanent => Ok(None),
-            opened => Ok(Some(opened?)),
-        }
-    }
-
     async fn check_setup(&self) -> Result<bool> {
-        if self.core.public_url().is_empty() {
-            return Ok(false);
-        }
-
-        match self.core.seal(EVENTS_PATH).await {
+        match self.core.seal(PROBE).await {
             Err(refusal) if refusal.to_string().contains(MISSING_KEY) => Ok(false),
             sealed => Ok(sealed.map(|_| true)?),
         }

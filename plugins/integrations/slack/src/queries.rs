@@ -5,7 +5,10 @@ use tanuki_plugin::protocol::PluginEvent;
 use uuid::Uuid;
 
 use crate::errors::Result;
-use crate::models::{App, AppCredentials, KnownMember, ReplyTarget, TurnMessage, Workspace, WorkspaceTokens};
+use crate::models::{
+    App, CreatedApp, DisconnectedApp, KnownMember, ListeningApp, ReceivedEvent, ReplyTarget, TurnMessage,
+    Workspace, WorkspaceTokens,
+};
 use crate::schema::SlackAppStatus;
 
 macro_rules! query_apps {
@@ -13,9 +16,9 @@ macro_rules! query_apps {
         query_as!(
             App,
             r#"SELECT app.id, app.bot_id, app.workspace_id, workspace.team_id, app.status AS "status: _",
-                app.failure_reason, app.app_id, app.client_id, app.client_secret_sealed,
-                app.signing_secret_sealed, app.manifest_digest, app.icon_digest, app.bot_token_sealed,
-                app.bot_user_id, app.install_id, app.updated_at
+                app.failure_reason, app.app_id, app.app_token_sealed, app.socket_mode, app.connected_at,
+                app.connection_error, app.needs_person_since, app.manifest_digest, app.icon_digest, app.bot_token_sealed,
+                app.bot_user_id, app.updated_at
             FROM slack_apps AS app
             JOIN slack_workspaces AS workspace ON workspace.id = app.workspace_id "# + $rest
             $(, $value)*
@@ -158,11 +161,6 @@ pub async fn list_workspace_apps(db: impl PgExecutor<'_>, workspace_id: Uuid) ->
     Ok(query_apps!("WHERE app.workspace_id = $1 ORDER BY app.created_at", workspace_id).fetch_all(db).await?)
 }
 
-pub async fn list_undeleted_apps(db: impl PgExecutor<'_>) -> Result<Vec<App>> {
-    let query = query_apps!("WHERE app.status = 'AWAITING_DELETION' ORDER BY app.created_at");
-    Ok(query.fetch_all(db).await?)
-}
-
 pub async fn exists_workspace_app(db: impl PgExecutor<'_>, workspace_id: Uuid) -> Result<bool> {
     let query = query_scalar!(
         r#"SELECT EXISTS (SELECT FROM slack_apps WHERE workspace_id = $1) AS "exists!""#,
@@ -171,22 +169,15 @@ pub async fn exists_workspace_app(db: impl PgExecutor<'_>, workspace_id: Uuid) -
     Ok(query.fetch_one(db).await?)
 }
 
-pub async fn list_signing_secrets(db: impl PgExecutor<'_>) -> Result<Vec<String>> {
-    let query = query_scalar!(
-        r#"SELECT signing_secret_sealed AS "sealed!" FROM slack_apps WHERE signing_secret_sealed IS NOT NULL"#
+pub async fn list_listening_apps(db: impl PgExecutor<'_>) -> Result<Vec<ListeningApp>> {
+    let query = query_as!(
+        ListeningApp,
+        r#"SELECT id, app_id AS "app_id!", app_token_sealed AS "app_token_sealed!" FROM slack_apps
+        WHERE status IN ('INSTALLED', 'OUTDATED') AND socket_mode AND app_id IS NOT NULL
+            AND app_token_sealed IS NOT NULL AND bot_token_sealed IS NOT NULL
+        ORDER BY created_at"#
     );
     Ok(query.fetch_all(db).await?)
-}
-
-pub async fn exists_app_awaiting_secret(db: impl PgExecutor<'_>) -> Result<bool> {
-    let query = query_scalar!(
-        r#"SELECT EXISTS (
-            SELECT FROM slack_apps
-            WHERE signing_secret_sealed IS NULL AND status = 'PENDING'
-                AND updated_at > now() - interval '10 minutes'
-        ) AS "exists!""#
-    );
-    Ok(query.fetch_one(db).await?)
 }
 
 pub async fn create_pending_app(db: impl PgExecutor<'_>, bot_id: Uuid, workspace_id: Uuid) -> Result {
@@ -204,22 +195,16 @@ pub async fn create_pending_app(db: impl PgExecutor<'_>, bot_id: Uuid, workspace
     Ok(())
 }
 
-pub async fn update_app_credentials(
-    db: impl PgExecutor<'_>,
-    id: Uuid,
-    credentials: &AppCredentials,
-) -> Result<bool> {
+pub async fn update_app_created(db: impl PgExecutor<'_>, id: Uuid, created: &CreatedApp) -> Result<bool> {
     let query = query!(
         "UPDATE slack_apps
-        SET status = 'CREATED', failure_reason = NULL, app_id = $2, client_id = $3,
-            client_secret_sealed = $4, signing_secret_sealed = $5, manifest_digest = $6, updated_at = now()
+        SET status = 'CREATED', failure_reason = NULL, app_id = $2, app_token_sealed = $3,
+            manifest_digest = $4, socket_mode = true, updated_at = now()
         WHERE id = $1",
         id,
-        credentials.app_id,
-        credentials.client_id,
-        credentials.client_secret_sealed,
-        credentials.signing_secret_sealed,
-        credentials.manifest_digest
+        created.app_id,
+        created.app_token_sealed,
+        created.manifest_digest
     );
     Ok(query.execute(db).await?.rows_affected() > 0)
 }
@@ -238,8 +223,9 @@ pub async fn update_app_awaiting_deletion(db: impl PgExecutor<'_>, id: Uuid, rea
     let query = query!(
         "UPDATE slack_apps
         SET status = 'AWAITING_DELETION', failure_reason = coalesce($2, failure_reason),
-            client_secret_sealed = NULL, signing_secret_sealed = NULL, bot_token_sealed = NULL,
-            updated_at = now()
+            client_secret_sealed = NULL, signing_secret_sealed = NULL, app_token_sealed = NULL,
+            bot_token_sealed = NULL, connected_at = NULL, connection_error = NULL,
+            needs_person_since = NULL, disconnection_reported = false, updated_at = now()
         WHERE id = $1",
         id,
         reason
@@ -255,7 +241,11 @@ pub async fn update_app_manifest(
     status: SlackAppStatus,
 ) -> Result {
     let query = query!(
-        "UPDATE slack_apps SET manifest_digest = $2, status = $3, updated_at = now()
+        "UPDATE slack_apps
+        SET manifest_digest = $2, status = $3, socket_mode = true, client_secret_sealed = NULL,
+            signing_secret_sealed = NULL,
+            connection_error = CASE WHEN socket_mode THEN connection_error END,
+            needs_person_since = CASE WHEN socket_mode THEN needs_person_since END, updated_at = now()
         WHERE id = $1 AND status <> 'AWAITING_DELETION'",
         id,
         digest,
@@ -272,14 +262,171 @@ pub async fn update_app_icon(db: impl PgExecutor<'_>, id: Uuid, digest: &str) ->
     Ok(())
 }
 
-pub async fn update_app_install(db: impl PgExecutor<'_>, id: Uuid, install_id: Uuid) -> Result<bool> {
+pub async fn update_app_token(db: impl PgExecutor<'_>, id: Uuid, app_token_sealed: &str) -> Result<bool> {
     let query = query!(
-        "UPDATE slack_apps SET install_id = gen_random_uuid()
-        WHERE id = $1 AND install_id = $2 AND status <> 'AWAITING_DELETION'",
+        "UPDATE slack_apps
+        SET app_token_sealed = $2, connected_at = NULL, connection_error = NULL,
+            needs_person_since = NULL, disconnection_reported = false, updated_at = now()
+        WHERE id = $1 AND status <> 'AWAITING_DELETION'",
         id,
-        install_id
+        app_token_sealed
     );
     Ok(query.execute(db).await?.rows_affected() > 0)
+}
+
+pub async fn update_app_token_refused(
+    db: impl PgExecutor<'_>,
+    app: &ListeningApp,
+    connection_error: &str,
+) -> Result {
+    let query = query!(
+        "UPDATE slack_apps SET app_token_sealed = NULL, connected_at = NULL, connection_error = $3,
+            needs_person_since = coalesce(needs_person_since, now())
+        WHERE id = $1 AND app_token_sealed = $2",
+        app.id,
+        app.app_token_sealed,
+        connection_error
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_app_connected(db: impl PgExecutor<'_>, app: &ListeningApp) -> Result {
+    let query = query!(
+        "UPDATE slack_apps SET connected_at = now(), connection_error = NULL
+        WHERE id = $1 AND app_token_sealed = $2",
+        app.id,
+        app.app_token_sealed
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_app_disconnected(
+    db: impl PgExecutor<'_>,
+    app: &ListeningApp,
+    connection_error: &str,
+    needs_person: bool,
+) -> Result {
+    let query = query!(
+        "UPDATE slack_apps SET connected_at = NULL, connection_error = $3,
+            needs_person_since = CASE WHEN $4 THEN coalesce(needs_person_since, now()) END
+        WHERE id = $1 AND app_token_sealed = $2 AND status IN ('INSTALLED', 'OUTDATED')",
+        app.id,
+        app.app_token_sealed,
+        connection_error,
+        needs_person
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_app_switch_failed(db: impl PgExecutor<'_>, id: Uuid, connection_error: &str) -> Result {
+    let query = query!(
+        "UPDATE slack_apps
+        SET connection_error = $2, needs_person_since = coalesce(needs_person_since, now())
+        WHERE id = $1 AND NOT socket_mode AND status <> 'AWAITING_DELETION'",
+        id,
+        connection_error
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_apps_disconnected(db: impl PgExecutor<'_>) -> Result {
+    let query = query!(
+        "UPDATE slack_apps
+        SET connected_at = NULL,
+            needs_person_since = CASE WHEN connected_at IS NULL THEN needs_person_since END"
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_apps_missing_token(db: impl PgExecutor<'_>) -> Result {
+    let query = query!(
+        "UPDATE slack_apps SET needs_person_since = now()
+        WHERE needs_person_since IS NULL AND app_token_sealed IS NULL
+            AND status IN ('INSTALLED', 'OUTDATED')"
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn update_apps_recovered(db: impl PgExecutor<'_>, connected_before: DateTime<Utc>) -> Result {
+    let query = query!(
+        "UPDATE slack_apps SET needs_person_since = NULL, disconnection_reported = false
+        WHERE connected_at < $1 AND (needs_person_since IS NOT NULL OR disconnection_reported)",
+        connected_before
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn list_disconnected_apps(
+    db: impl PgExecutor<'_>,
+    needed_before: DateTime<Utc>,
+) -> Result<Vec<DisconnectedApp>> {
+    let query = query_as!(
+        DisconnectedApp,
+        r#"SELECT app.id, app.bot_id, workspace.team_id, app.app_id AS "app_id!", app.connection_error,
+            coalesce(app.installer_user_id, workspace.user_id) AS "responsible_user_id!",
+            app.needs_person_since AS "needs_person_since!"
+        FROM slack_apps AS app
+        JOIN slack_workspaces AS workspace ON workspace.id = app.workspace_id
+        WHERE app.needs_person_since < $1 AND NOT app.disconnection_reported
+            AND app.connected_at IS NULL AND app.app_id IS NOT NULL
+        ORDER BY app.created_at"#,
+        needed_before
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn list_installed_apps(db: impl PgExecutor<'_>, team_id: &str) -> Result<Vec<App>> {
+    let query = query_apps!(
+        "WHERE workspace.team_id = $1 AND app.status IN ('INSTALLED', 'OUTDATED')
+            AND app.bot_token_sealed IS NOT NULL
+        ORDER BY app.created_at",
+        team_id
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn list_apps_by_app_ids(db: impl PgExecutor<'_>, app_ids: &[String]) -> Result<Vec<App>> {
+    let query = query_apps!("WHERE app.app_id = ANY($1) ORDER BY app.created_at", app_ids);
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn update_app_disconnection_reported(
+    db: impl PgExecutor<'_>,
+    app: &DisconnectedApp,
+) -> Result<bool> {
+    let query = query!(
+        "UPDATE slack_apps SET disconnection_reported = true
+        WHERE id = $1 AND needs_person_since = $2 AND connected_at IS NULL AND NOT disconnection_reported",
+        app.id,
+        app.needs_person_since
+    );
+    Ok(query.execute(db).await?.rows_affected() > 0)
+}
+
+pub async fn update_app_bot_token_refused(
+    db: impl PgExecutor<'_>,
+    id: Uuid,
+    bot_token_sealed: &str,
+    connection_error: &str,
+) -> Result {
+    let query = query!(
+        "UPDATE slack_apps
+        SET status = 'CREATED', bot_token_sealed = NULL, connected_at = NULL, connection_error = $3,
+            needs_person_since = coalesce(needs_person_since, now()), updated_at = now()
+        WHERE id = $1 AND bot_token_sealed = $2 AND status IN ('INSTALLED', 'OUTDATED')",
+        id,
+        bot_token_sealed,
+        connection_error
+    );
+    query.execute(db).await?;
+    Ok(())
 }
 
 pub async fn update_app_installed(
@@ -287,22 +434,29 @@ pub async fn update_app_installed(
     id: Uuid,
     bot_token_sealed: &str,
     bot_user_id: &str,
-) -> Result {
+    installer_user_id: Option<&str>,
+) -> Result<bool> {
     let query = query!(
         "UPDATE slack_apps
-        SET status = 'INSTALLED', failure_reason = NULL, bot_token_sealed = $2, bot_user_id = $3, updated_at = now()
-        WHERE id = $1",
+        SET status = 'INSTALLED', failure_reason = NULL, bot_token_sealed = $2, bot_user_id = $3,
+            installer_user_id = $4,
+            connection_error = CASE WHEN status <> 'CREATED' THEN connection_error END,
+            needs_person_since = CASE WHEN status <> 'CREATED' THEN needs_person_since END,
+            disconnection_reported = disconnection_reported AND status <> 'CREATED', updated_at = now()
+        WHERE id = $1 AND status <> 'AWAITING_DELETION'",
         id,
         bot_token_sealed,
-        bot_user_id
+        bot_user_id,
+        installer_user_id
     );
-    query.execute(db).await?;
-    Ok(())
+    Ok(query.execute(db).await?.rows_affected() > 0)
 }
 
 pub async fn update_app_uninstalled(db: impl PgExecutor<'_>, app_id: &str) -> Result {
     let query = query!(
-        "UPDATE slack_apps SET status = 'CREATED', bot_token_sealed = NULL, updated_at = now()
+        "UPDATE slack_apps
+        SET status = 'CREATED', bot_token_sealed = NULL, connected_at = NULL, connection_error = NULL,
+            needs_person_since = NULL, disconnection_reported = false, updated_at = now()
         WHERE app_id = $1 AND status <> 'AWAITING_DELETION'",
         app_id
     );
@@ -440,5 +594,29 @@ pub async fn create_answered_call(
 
 pub async fn delete_answered_calls(db: impl PgExecutor<'_>, before: DateTime<Utc>) -> Result {
     query!("DELETE FROM slack_answered_calls WHERE answered_at < $1", before).execute(db).await?;
+    Ok(())
+}
+
+pub async fn create_received_event(db: impl PgExecutor<'_>, key: &str, event: &PluginEvent) -> Result {
+    let query = query!(
+        "INSERT INTO slack_received_events (key, event) VALUES ($1, $2) ON CONFLICT (key) DO NOTHING",
+        key,
+        Json(event) as _
+    );
+    query.execute(db).await?;
+    Ok(())
+}
+
+pub async fn list_received_events(db: impl PgExecutor<'_>, limit: i64) -> Result<Vec<ReceivedEvent>> {
+    let query = query_as!(
+        ReceivedEvent,
+        r#"SELECT id, event AS "event: _" FROM slack_received_events ORDER BY id LIMIT $1"#,
+        limit
+    );
+    Ok(query.fetch_all(db).await?)
+}
+
+pub async fn delete_received_events(db: impl PgExecutor<'_>, ids: &[i64]) -> Result {
+    query!("DELETE FROM slack_received_events WHERE id = ANY($1)", ids).execute(db).await?;
     Ok(())
 }

@@ -1,16 +1,18 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use axum::http::header;
+use axum::http::uri::Scheme;
+use axum::http::{Uri, header};
 use backon::{ExponentialBuilder, Retryable};
-use hyper_rustls::HttpsConnectorBuilder;
+use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::rt::TokioIo;
 use moka::future::Cache;
 use regex::Regex;
 use reqwest::Url;
 use reqwest::redirect::Policy;
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 use slack_morphism::api::*;
 use slack_morphism::errors::{SlackClientError, SlackClientHttpProtocolError};
@@ -24,6 +26,7 @@ use slack_morphism::{
 };
 use tanuki_plugin::{Refusal, Result};
 use tokio::time::timeout;
+use tower::Service;
 use tracing::Span;
 use uuid::Uuid;
 
@@ -32,9 +35,11 @@ use crate::events::Place;
 use crate::files::{FILE_LIMIT, describe_size};
 use crate::installations::Installation;
 use crate::manifest::Manifest;
+use crate::socket::Socket;
 use crate::wire::{
-    Acknowledged, AppCreation, Channel, ChannelInfo, File, FileInfo, ManifestUpdate, Member, MemberInfo,
-    PostedMessage, ThreadMessage, ThreadPage, TokenRotation, UploadSlot,
+    Acknowledged, AppCreation, BotInfo, Channel, ChannelInfo, File, FileInfo, ManifestUpdate, Member,
+    MemberInfo, OpenedConnection, PostedMessage, ThreadMessage, ThreadPage, TokenOwner, TokenRotation,
+    UploadSlot,
 };
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -47,7 +52,8 @@ const KNOWN_CHANNELS: u64 = 10_000;
 const REPLIES_PAGE_SIZE: &str = "200";
 const REPLIES_PAGE_LIMIT: usize = 10;
 const REDIRECTS: usize = 5;
-const FILE_HOST: &str = "slack.com";
+const SCOPES_HEADER: &str = "x-oauth-scopes";
+const SLACK_HOST: &str = "slack.com";
 const FILE_PATH: &str = "/files-pri/";
 const ABSENT_APP: [&str; 2] = ["app_not_found", "invalid_app_id"];
 const ABSENT_MEMBER: [&str; 3] = ["user_not_found", "users_not_found", "user_not_visible"];
@@ -66,7 +72,21 @@ enum Call {
     Write,
 }
 
+pub struct TokenIdentity {
+    pub owner: TokenOwner,
+    pub scopes: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct Verdict {
+    ok: bool,
+    #[serde(flatten)]
+    owner: TokenOwner,
+}
+
 pub struct SlackApi {
+    address: String,
+    streams: HttpsConnector<HttpConnector>,
     client: SlackHyperClient,
     downloads: reqwest::Client,
     channels: Cache<(Uuid, String), Channel>,
@@ -82,13 +102,16 @@ impl SlackApi {
         http.enforce_http(false);
         http.set_connect_timeout(Some(CONNECT_TIMEOUT));
 
-        let secured = HttpsConnectorBuilder::new()
-            .with_provider_and_native_roots(rustls::crypto::aws_lc_rs::default_provider())
-            .map_err(Refusal::permanent)?;
-        let secured =
-            if address.starts_with("https://") { secured.https_only() } else { secured.https_or_http() };
+        let secured = || {
+            let secured = HttpsConnectorBuilder::new()
+                .with_provider_and_native_roots(rustls::crypto::aws_lc_rs::default_provider())
+                .map_err(Refusal::permanent)?;
+            let encrypted = address.starts_with("https://");
+            Ok::<_, Refusal>(if encrypted { secured.https_only() } else { secured.https_or_http() })
+        };
+        let streams = secured()?.enable_http1().wrap_connector(http.clone());
         let connector =
-            SlackClientHyperConnector::with_connector(secured.enable_all_versions().wrap_connector(http));
+            SlackClientHyperConnector::with_connector(secured()?.enable_all_versions().wrap_connector(http));
         let within_slack = Policy::custom(|attempt| {
             if attempt.previous().len() > REDIRECTS || !is_slack(attempt.url()) {
                 return attempt.stop();
@@ -99,6 +122,8 @@ impl SlackApi {
         let downloads = reqwest::Client::builder().timeout(DOWNLOAD_TIMEOUT).redirect(within_slack).build();
 
         Ok(Self {
+            address: address.to_owned(),
+            streams,
             client: SlackClient::new(connector.with_slack_api_url(address)),
             downloads: downloads.map_err(Refusal::permanent)?,
             channels: Cache::builder().max_capacity(KNOWN_CHANNELS).time_to_live(CHANNEL_LIFETIME).build(),
@@ -122,7 +147,7 @@ impl SlackApi {
     }
 
     pub async fn create_app(&self, token: &SlackApiToken, manifest: &Manifest) -> Answer<AppCreation> {
-        let body = json!({ "manifest": manifest.json() });
+        let body = json!({ "manifest": manifest.json(), "generate_app_token": true });
         Ok(self.post(token, "apps.manifest.create", &body).await?)
     }
 
@@ -156,11 +181,40 @@ impl SlackApi {
         Ok(())
     }
 
-    pub async fn exchange_code(
-        &self,
-        request: &SlackOAuthV2AccessTokenRequest,
-    ) -> Answer<SlackOAuthV2AccessTokenResponse> {
-        Ok(call(Call::Write, || self.client.oauth2_access(request)).await?)
+    pub async fn identify(&self, token: &str) -> Answer<TokenIdentity> {
+        let location = format!("{}/auth.test", self.address);
+        let response = self.downloads.post(location).bearer_auth(token).send().await.map_err(interrupted)?;
+        let status = response.status();
+        let scopes = response.headers().get(SCOPES_HEADER).and_then(|scopes| scopes.to_str().ok());
+        let scopes = scopes.unwrap_or_default().split(',').map(|scope| scope.trim().to_owned()).collect();
+        let body = response.text().await.map_err(interrupted)?;
+
+        match serde_json::from_str::<Verdict>(&body) {
+            Ok(Verdict { ok: true, owner }) => Ok(TokenIdentity { owner, scopes }),
+            _ => Err(SlackApiError::answer(status, Some(&body))),
+        }
+    }
+
+    pub async fn find_app_of_bot(&self, token: &SlackApiToken, bot_id: &str) -> Answer<String> {
+        let found: BotInfo = self.get(token, "bots.info", [("bot", Some(bot_id))]).await?;
+        Ok(found.bot.app_id)
+    }
+
+    pub async fn open_socket(&self, app_token: &SlackApiToken) -> Answer<Socket> {
+        let opened: OpenedConnection = self.post(app_token, "apps.connections.open", &json!({})).await?;
+        let address =
+            opened.url.parse().map_err(|_| SlackApiError::unavailable("Slack sent no usable link"))?;
+        let place = as_http(&address)?;
+
+        if self.address.starts_with("https://") && !is_slack_host(place.host().unwrap_or_default()) {
+            return Err(SlackApiError::unavailable("Slack sent a link to another site"));
+        }
+
+        let stream = timeout(CONNECT_TIMEOUT, self.streams.clone().call(place)).await;
+        let stream = stream
+            .map_err(|_| SlackApiError::unavailable("Slack didn't accept the connection in time"))?
+            .map_err(|error| SlackApiError::unavailable(format!("Slack can't be reached: {error}")))?;
+        Socket::open(address, TokioIo::new(stream)).await
     }
 
     pub async fn post_message(&self, token: &SlackApiToken, place: &Place, text: &str) -> Answer<String> {
@@ -224,6 +278,11 @@ impl SlackApi {
             Err(SlackClientError::ApiError(answer)) if ABSENT_MEMBER.contains(&&*answer.code) => Ok(None),
             found => Ok(Some(found?.user)),
         }
+    }
+
+    pub async fn find_member_by_email(&self, token: &SlackApiToken, email: &str) -> Answer<Member> {
+        let found: MemberInfo = self.get(token, "users.lookupByEmail", [("email", Some(email))]).await?;
+        Ok(found.user)
     }
 
     pub async fn read_file(&self, token: &SlackApiToken, file_id: &str) -> Answer<File> {
@@ -405,6 +464,16 @@ where
         .await
 }
 
+fn as_http(address: &Uri) -> Answer<Uri> {
+    let mut parts = address.clone().into_parts();
+    parts.scheme = Some(match address.scheme_str() {
+        Some("wss") => Scheme::HTTPS,
+        Some("ws") => Scheme::HTTP,
+        _ => return Err(SlackApiError::unavailable("Slack sent no link to a WebSocket")),
+    });
+    Uri::from_parts(parts).map_err(|_| SlackApiError::unavailable("Slack sent no usable link"))
+}
+
 fn icon_form(app_id: &str, image: &[u8]) -> ClientResult<(String, Vec<u8>)> {
     let boundary = generate_multipart_boundary();
     let file =
@@ -428,13 +497,17 @@ fn quiet(text: &str) -> String {
 }
 
 fn interrupted(error: reqwest::Error) -> SlackApiError {
-    SlackApiError::Unavailable { reason: format!("the download was interrupted: {}", error.without_url()) }
+    SlackApiError::Unavailable {
+        reason: format!("the connection to Slack was interrupted: {}", error.without_url()),
+    }
 }
 
 fn is_slack(location: &Url) -> bool {
-    let host = location.host_str().unwrap_or_default();
-    let trusted = host == FILE_HOST || host.strip_suffix(FILE_HOST).is_some_and(|rest| rest.ends_with('.'));
-    trusted && location.scheme() == "https"
+    is_slack_host(location.host_str().unwrap_or_default()) && location.scheme() == "https"
+}
+
+fn is_slack_host(host: &str) -> bool {
+    host == SLACK_HOST || host.strip_suffix(SLACK_HOST).is_some_and(|rest| rest.ends_with('.'))
 }
 
 fn is_sign_in_page(requested: &Url, response: &reqwest::Response) -> bool {
@@ -449,7 +522,7 @@ fn is_sign_in_page(requested: &Url, response: &reqwest::Response) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::quiet;
+    use super::{is_slack_host, quiet};
 
     #[test]
     fn a_bot_never_notifies_a_whole_channel_or_group() {
@@ -462,5 +535,11 @@ mod tests {
 
         let kept = "<@U1> see <#C1>, <https://example.org|here> and <!date^1^{date}|then>";
         assert_eq!(quiet(kept), kept);
+    }
+
+    #[test]
+    fn only_slack_hosts_count_as_slack() {
+        assert!(["slack.com", "wss-primary.slack.com"].into_iter().all(is_slack_host));
+        assert!(!["example.org", "notslack.com", "slack.com.example.org", ""].into_iter().any(is_slack_host));
     }
 }

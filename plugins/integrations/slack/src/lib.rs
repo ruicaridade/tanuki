@@ -16,9 +16,11 @@ mod members;
 mod messenger;
 mod models;
 mod queries;
+mod reception;
 mod replies;
 mod routes;
 mod schema;
+mod socket;
 #[cfg(test)]
 mod tests;
 mod text;
@@ -38,18 +40,19 @@ use tanuki_plugin::protocol::{
     ReplyRequest, SubscriptionCheck, TurnOffer, WebAnswer, WebRequest,
 };
 use tanuki_plugin::{
-    Core, Plugin, Refusal, Result, Tool, ToolAnswer, ToolCall, async_trait, database, render,
+    Core, Listener, Plugin, Refusal, Result, Tool, ToolAnswer, ToolCall, async_trait, database, render,
 };
 use tracing::warn;
 
 use crate::api::SlackApi;
 use crate::channels::{ChannelDirectory, Target};
 use crate::conversations::Conversations;
-use crate::desk::Desk;
+use crate::desk::{Desk, Signals};
 use crate::errors::SlackError;
 use crate::events::{Event, SlackMessageReceived};
 use crate::hooks::Hooks;
 use crate::messenger::Messenger;
+use crate::reception::Reception;
 use crate::replies::Replies;
 use crate::routes::Routes;
 use crate::tools::{CONNECT_SLACK_APP, PREVIEW_AVATAR, SlackAppTool};
@@ -64,15 +67,16 @@ const NO_WORKSPACE: &str = "you have no workspace to save files in";
 pub struct Slack {
     api: Arc<SlackApi>,
     db: PgPool,
+    signals: Arc<Signals>,
 }
 
 impl Slack {
     pub fn connect() -> Result<Self> {
-        Ok(Self { api: Arc::new(SlackApi::connect()?), db: database()? })
+        Ok(Self { api: Arc::new(SlackApi::connect()?), db: database()?, signals: Arc::default() })
     }
 
     fn desk(&self, core: impl Into<Core>) -> Desk {
-        Desk::new(self.api.clone(), self.db.clone(), core.into())
+        Desk::new(self.api.clone(), self.db.clone(), core.into(), self.signals.clone())
     }
 }
 
@@ -114,10 +118,9 @@ impl Plugin for Slack {
         Ok(Hooks { desk: &desk }.run(&call).await?)
     }
 
-    async fn receive(&self, request: WebRequest) -> Result<WebAnswer> {
-        let desk = self.desk(request.core.clone());
-        let received = Routes { desk: &desk }.receive(&request).await;
-        Ok(received.unwrap_or_else(|failure| routes::refuse(&failure)))
+    async fn listen(&self, listener: Listener) -> Result {
+        let (api, db, signals) = (self.api.clone(), self.db.clone(), self.signals.clone());
+        Reception { api, db, signals, listener }.run().await
     }
 
     async fn request(&self, request: WebRequest) -> Result<WebAnswer> {

@@ -1,17 +1,55 @@
+use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
-use crate::schema::Challenge;
-
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-pub enum Envelope {
-    UrlVerification { challenge: Challenge },
-    EventCallback(Box<Callback>),
-    AppRateLimited { api_app_id: String, team_id: String },
+pub enum SocketMessage {
+    Hello {
+        connection_info: ConnectionInfo,
+        #[serde(default)]
+        debug_info: DebugInfo,
+    },
+    Disconnect {
+        reason: String,
+    },
+    EventsApi {
+        envelope_id: String,
+        payload: Payload,
+    },
+    Interactive {
+        envelope_id: String,
+    },
+    SlashCommands {
+        envelope_id: String,
+    },
+    #[serde(other)]
+    Unknown,
 }
 
 #[derive(Deserialize)]
+pub struct ConnectionInfo {
+    pub app_id: String,
+}
+
+#[derive(Default, Deserialize)]
+pub struct DebugInfo {
+    pub approximate_connection_time: Option<u64>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum Payload {
+    Event(Box<Callback>),
+    Unread(IgnoredAny),
+}
+
+#[derive(Serialize)]
+pub struct Acknowledgement<'a> {
+    pub envelope_id: &'a str,
+}
+
+#[derive(Clone, Deserialize)]
 pub struct Callback {
     pub api_app_id: String,
     pub team_id: String,
@@ -19,7 +57,7 @@ pub struct Callback {
     pub event: EventBody,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct EventBody {
     #[serde(rename = "type")]
     pub kind: String,
@@ -40,7 +78,7 @@ pub struct EventBody {
     pub files: Vec<File>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct ReactionItem {
     #[serde(rename = "type")]
     pub kind: String,
@@ -48,13 +86,13 @@ pub struct ReactionItem {
     pub ts: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct RevokedTokens {
     #[serde(default)]
     pub bot: Vec<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct File {
     pub id: String,
     pub name: Option<String>,
@@ -87,14 +125,30 @@ pub struct TokenRotation {
 #[derive(Deserialize)]
 pub struct AppCreation {
     pub app_id: String,
-    pub credentials: AppSecrets,
+    pub app_token: Option<String>,
 }
 
 #[derive(Deserialize)]
-pub struct AppSecrets {
-    pub client_id: String,
-    pub client_secret: String,
-    pub signing_secret: String,
+pub struct OpenedConnection {
+    pub url: String,
+}
+
+#[derive(Deserialize)]
+pub struct TokenOwner {
+    pub team_id: Option<String>,
+    pub user_id: Option<String>,
+    pub bot_id: Option<String>,
+    pub app_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct BotInfo {
+    pub bot: Bot,
+}
+
+#[derive(Deserialize)]
+pub struct Bot {
+    pub app_id: String,
 }
 
 #[derive(Deserialize)]
@@ -110,6 +164,7 @@ pub struct PostedMessage {
 
 #[derive(Deserialize)]
 pub struct Member {
+    pub id: String,
     team_id: Option<String>,
     is_bot: Option<bool>,
     deleted: Option<bool>,
@@ -123,7 +178,7 @@ pub struct Member {
 }
 
 impl Member {
-    pub fn confirmed_email(self, team_id: &str) -> Option<String> {
+    pub fn confirmed_email(&self, team_id: &str) -> Option<String> {
         let barred =
             [self.is_bot, self.deleted, self.is_restricted, self.is_ultra_restricted, self.is_stranger];
         let full = !barred.contains(&Some(true)) && self.is_email_confirmed != Some(false);

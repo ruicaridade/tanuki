@@ -1,10 +1,15 @@
 use chrono::{DateTime, Utc};
+use sqlx::types::Json;
+use tanuki_plugin::protocol::PluginEvent;
 use uuid::Uuid;
 
-use crate::events::SlackAppDeletionRequested;
+use crate::errors::Result;
+use crate::events::{Event, SlackAppDeletionRequested, SlackAppDisconnected};
 use crate::schema::{
-    SlackAppStatus, SlackUndeletedAppListItem, SlackWorkspaceDetail, SlackWorkspaceListItem,
+    SlackAppDetail, SlackAppStatus, SlackUndeletedAppListItem, SlackWorkspaceDetail, SlackWorkspaceListItem,
 };
+
+pub const MISSING_APP_TOKEN: &str = "The Slack app needs an app token.";
 
 pub struct Workspace {
     pub id: Uuid,
@@ -28,13 +33,17 @@ impl Workspace {
         }
     }
 
-    pub fn list_item(self, undeleted_apps: Vec<SlackUndeletedAppListItem>) -> SlackWorkspaceListItem {
+    pub fn list_item(self, apps: Vec<App>) -> SlackWorkspaceListItem {
+        let unreachable_apps = apps.iter().filter(|app| app.is_unreachable()).count();
+        let undeleted = apps.into_iter().filter(App::awaits_deletion);
+
         SlackWorkspaceListItem {
             team_id: self.team_id,
             user_id: self.user_id,
             created_at: self.created_at,
             removing: self.removing,
-            undeleted_apps,
+            unreachable_apps,
+            undeleted_apps: undeleted.map(App::undeleted).collect(),
         }
     }
 }
@@ -55,14 +64,15 @@ pub struct App {
     pub status: SlackAppStatus,
     pub failure_reason: Option<String>,
     pub app_id: Option<String>,
-    pub client_id: Option<String>,
-    pub client_secret_sealed: Option<String>,
-    pub signing_secret_sealed: Option<String>,
+    pub app_token_sealed: Option<String>,
+    pub socket_mode: bool,
+    pub connected_at: Option<DateTime<Utc>>,
+    pub connection_error: Option<String>,
+    pub needs_person_since: Option<DateTime<Utc>>,
     pub manifest_digest: Option<String>,
     pub icon_digest: Option<String>,
     pub bot_token_sealed: Option<String>,
     pub bot_user_id: Option<String>,
-    pub install_id: Uuid,
     pub updated_at: DateTime<Utc>,
 }
 
@@ -73,6 +83,33 @@ impl App {
 
     pub fn manageable_id(&self) -> Option<&String> {
         self.app_id.as_ref().filter(|_| !self.awaits_deletion())
+    }
+
+    pub fn needs_app_token(&self) -> bool {
+        self.manageable_id().is_some() && self.app_token_sealed.is_none()
+    }
+
+    pub fn is_unreachable(&self) -> bool {
+        let unready = self.app_token_sealed.is_none() || !self.socket_mode;
+        self.connection_error.is_some() || (self.status.usable() && unready)
+    }
+
+    pub fn needs_person(&self) -> bool {
+        self.needs_person_since.is_some() && self.connected_at.is_none()
+    }
+
+    pub fn detail(self) -> SlackAppDetail {
+        SlackAppDetail {
+            needs_app_token: self.needs_app_token(),
+            team_id: self.team_id,
+            status: self.status,
+            failure_reason: self.failure_reason,
+            app_id: self.app_id,
+            bot_user_id: self.bot_user_id,
+            connected_at: self.connected_at,
+            connection_error: self.connection_error,
+            updated_at: self.updated_at,
+        }
     }
 
     pub fn deletion(&self) -> SlackAppDeletionRequested {
@@ -98,12 +135,46 @@ pub struct KnownMember {
     pub recheck_at: DateTime<Utc>,
 }
 
-pub struct AppCredentials {
+pub struct CreatedApp {
     pub app_id: String,
-    pub client_id: String,
-    pub client_secret_sealed: String,
-    pub signing_secret_sealed: String,
+    pub app_token_sealed: Option<String>,
     pub manifest_digest: String,
+}
+
+#[derive(Clone, PartialEq)]
+pub struct ListeningApp {
+    pub id: Uuid,
+    pub app_id: String,
+    pub app_token_sealed: String,
+}
+
+pub struct DisconnectedApp {
+    pub id: Uuid,
+    pub bot_id: Uuid,
+    pub team_id: String,
+    pub app_id: String,
+    pub responsible_user_id: String,
+    pub connection_error: Option<String>,
+    pub needs_person_since: DateTime<Utc>,
+}
+
+impl DisconnectedApp {
+    pub fn event(self) -> Result<(String, PluginEvent)> {
+        let since = self.needs_person_since.timestamp_micros();
+        let key = format!("{}:{}:{since}", SlackAppDisconnected::NAME, self.id);
+        let disconnected = SlackAppDisconnected {
+            bot_id: self.bot_id,
+            team_id: self.team_id,
+            app_id: self.app_id,
+            reason: self.connection_error.unwrap_or_else(|| MISSING_APP_TOKEN.to_owned()),
+        };
+        Ok((key.clone(), PluginEvent { key: Some(key), ..disconnected.event()? }))
+    }
+}
+
+pub struct ReceivedEvent {
+    pub id: i64,
+    pub event: Json<PluginEvent>,
 }
 
 pub struct TurnMessage<'a> {

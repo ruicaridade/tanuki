@@ -1,0 +1,95 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT app.id, app.bot_id, workspace.team_id, app.app_id AS \"app_id!\", app.connection_error,\n            coalesce(app.installer_user_id, workspace.user_id) AS \"responsible_user_id!\",\n            app.needs_person_since AS \"needs_person_since!\"\n        FROM slack_apps AS app\n        JOIN slack_workspaces AS workspace ON workspace.id = app.workspace_id\n        WHERE app.needs_person_since < $1 AND NOT app.disconnection_reported\n            AND app.connected_at IS NULL AND app.app_id IS NOT NULL\n        ORDER BY app.created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "bot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "team_id",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "slack_workspaces",
+            "name": "team_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "app_id!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "app_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "connection_error",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "connection_error"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "responsible_user_id!",
+        "type_info": "Varchar",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "needs_person_since!",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "slack_apps",
+            "name": "needs_person_since"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      null,
+      true
+    ]
+  },
+  "hash": "0f58b2a99b4c71a05f4d345e27a02fa47b4f332ff4d05bc13bc22d99bffe6a58"
+}

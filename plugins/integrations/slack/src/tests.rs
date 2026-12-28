@@ -19,7 +19,7 @@ use crate::events::{
     Event, SlackAppDeleted, SlackAppDeletionFailed, SlackAppDeletionRequested, SlackAppForgotten,
     SlackMessageReceived, SlackWorkspaceRemovalRequested, SlackWorkspaceRemoved,
 };
-use crate::models::{App, AppCredentials, WorkspaceTokens};
+use crate::models::{App, CreatedApp, WorkspaceTokens};
 use crate::schema::SlackAppStatus;
 use crate::{Slack, queries};
 
@@ -44,7 +44,7 @@ impl Office {
         let db = Database::migrated(concat!(env!("CARGO_MANIFEST_DIR"), "/migrations")).await;
         let slack = StandIn::open().await;
         let api = Arc::new(SlackApi::reach(&slack.address).unwrap());
-        let program = Program::start(Slack { api, db: db.clone() }).await;
+        let program = Program::start(Slack { api, db: db.clone(), signals: Arc::default() }).await;
         let bot = plugin_bot("scout");
 
         let tokens = WorkspaceTokens {
@@ -58,15 +58,13 @@ impl Office {
         queries::create_pending_app(&db, bot.id, workspace.id).await.unwrap();
 
         let app = queries::get_bot_app(&db, bot.id, TEAM).await.unwrap();
-        let credentials = AppCredentials {
+        let created = CreatedApp {
             app_id: APP.to_owned(),
-            client_id: "client".to_owned(),
-            client_secret_sealed: sealed("client secret"),
-            signing_secret_sealed: sealed("signing secret"),
+            app_token_sealed: Some(sealed("app token")),
             manifest_digest: "digest".to_owned(),
         };
-        assert!(queries::update_app_credentials(&db, app.id, &credentials).await.unwrap());
-        queries::update_app_installed(&db, app.id, &sealed("bot"), "UB").await.unwrap();
+        assert!(queries::update_app_created(&db, app.id, &created).await.unwrap());
+        queries::update_app_installed(&db, app.id, &sealed("bot"), "UB", None).await.unwrap();
 
         Self { slack, program, db, bot }
     }
@@ -154,14 +152,13 @@ fn find<E: Event>(events: &[PluginEvent]) -> Option<E> {
 }
 
 fn person(deleted: bool) -> Value {
-    json!({ "ok": true, "user": { "team_id": TEAM, "deleted": deleted, "profile": { "email": EMAIL } } })
+    json!({ "ok": true, "user": { "id": PERSON, "team_id": TEAM, "deleted": deleted, "profile": { "email": EMAIL } } })
 }
 
 fn assert_locked_out(app: &App) {
     assert_eq!(app.status, SlackAppStatus::AwaitingDeletion);
     assert_eq!(app.app_id.as_deref(), Some(APP));
-    assert_eq!((&app.bot_token_sealed, &app.signing_secret_sealed), (&None, &None));
-    assert_eq!(app.client_secret_sealed, None);
+    assert_eq!((&app.bot_token_sealed, &app.app_token_sealed), (&None, &None));
 }
 
 #[tokio::test]
