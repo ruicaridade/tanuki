@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-chart=charts/tanuki
+chart=deploy/helm/tanuki
 digest=sha256:$(printf '0%.0s' {1..64})
 peers='networkPolicy.from=[{"podSelector":{"matchLabels":{"app":"ingress"}}}]'
 worker='workers=[{"name":"one","image":"worker:1","provider":"example","url":"https://core.example","secretName":"one","models":["model"]}]'

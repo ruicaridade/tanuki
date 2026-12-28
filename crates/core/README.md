@@ -28,7 +28,7 @@ sha256sum --check --ignore-missing SHA256SUMS
 gh attestation verify "tanuki-<version>-linux-$(uname --machine).tar.gz" --repo ruicaridade/tanuki
 ```
 
-Run one Core replica. Stop it before applying migrations. Deploy workers separately and keep model credentials on the workers. Deploy with [Docker Compose](../../compose) on one server, or with the [Helm chart](../../charts/tanuki) in a cluster. Each release publishes both together with their images. Without an [adapter](../../adapters/README.md) for their [computers](../../plugins/infrastructure/computers/README.md) bots still answer, but have no shell and no files.
+Run one Core replica. Stop it before applying migrations. Deploy workers separately and keep model credentials on the workers. Deploy with [Docker Compose](../../deploy/compose) on one server, or with the [Helm chart](../../deploy/helm/tanuki) in a cluster. Each release publishes both together with their images. Without an [adapter](../adapter/README.md) for their [computers](../../plugins/infrastructure/computers/README.md) bots still answer, but have no shell and no files.
 
 ## Settings
 
@@ -285,12 +285,12 @@ Tanuki turns messages, schedules and changes in connected services into durable 
 | [`crates/provider`](../provider) | What a [model provider](../../plugins/README.md#adding-a-model-provider) is built from. A provider runs in the worker, never in Core |
 | [`crates/worker`](../worker/README.md) | Claims a turn that fits its models and runs the agent loop on Rig. It calls tools through Core over MCP and runs no command for a bot |
 | [`crates/computer`](../computer) | The program inside a bot's computer. It runs commands, serves files and keeps the browser |
-| [`crates/adapter`](../adapter), [`adapters`](../../adapters/README.md) | What an adapter is built from, and one program per place that computers can run |
+| [`crates/adapter`](../adapter), [`crates/docker`](../docker), [`crates/kubernetes`](../kubernetes) | What an adapter is built from, and one program per place that computers can run |
 | [`crates/protocol`](../protocol) | The messages between Core, plugins, workers, computers and adapters |
 | [`crates/macros`](../macros) | The attributes that `crates/tanuki` re-exports |
 | [`crates/server`](../server) | The default binaries, `tanuki` and `tanuki-worker`, with one Cargo feature per plugin |
 | [`plugins`](../../plugins/README.md) | One crate per plugin |
-| [`compose`](../../compose/README.md), [`charts/tanuki`](../../charts/tanuki/README.md) | Running everything on one machine with Docker, or in a cluster |
+| [`deploy/compose`](../../deploy/compose/README.md), [`deploy/helm/tanuki`](../../deploy/helm/tanuki/README.md) | Running everything on one machine with Docker, or in a cluster |
 | [`examples/folder`](../../examples/folder/README.md) | What a user keeps outside this repository |
 
 In `crates/core/src`, `engine` runs hooks for events, `turns` holds what a bot turn needs, `policy` decides what a bot may do and `mcp` serves and calls tools. `routers`, `services`, `queries`, `hooks` and `tools` hold one file per feature.
@@ -304,7 +304,7 @@ In `crates/core/src`, `engine` runs hooks for events, `turns` holds what a bot t
 
 ## Development
 
-To run a release, [install the published chart](../../charts/tanuki/README.md#install). To try Tanuki from a checkout, install Docker, [k3d](https://k3d.io), `kubectl` and [Helm](https://helm.sh), and run `make develop`. It creates a cluster named `tanuki` with a kubeconfig of its own under `data/`, builds both images, installs the chart with a local sign-in and prints how to open it and the password. Run it again after a change. Set `TANUKI_CLUSTER` for a second cluster, and pass Helm options to `scripts/develop`.
+To run a release, [install the published chart](../../deploy/helm/tanuki/README.md#install). To try Tanuki from a checkout, install Docker, [k3d](https://k3d.io), `kubectl` and [Helm](https://helm.sh), and run `make develop`. It creates a cluster named `tanuki` with a kubeconfig of its own under `data/`, builds both images, installs the chart with a local sign-in and prints how to open it and the password. Run it again after a change. Set `TANUKI_CLUSTER` for a second cluster, and pass Helm options to `scripts/develop`.
 
 To work on the code, also install Rust, Node.js 24, the PostgreSQL client `psql`, [prek](https://prek.j178.dev) and the sqlx command line:
 

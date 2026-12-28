@@ -2,7 +2,7 @@
 
 `computers` gives every bot its own computer: an isolated container or virtual machine with a disk that outlives it. A bot keeps its files and tools there, and all its conversations share them. Whoever may use a bot can reach what other people left on its computer, so make a private bot for private work.
 
-Core doesn't run computers itself. It asks an [adapter](../../../adapters/README.md), a separate program that knows the platform, and connects to each computer only through it. The [chart](../../../charts/tanuki/README.md#computers) sets one up. The plugin also needs `TANUKI_SECRET_KEY`, which seals each computer's token.
+Core doesn't run computers itself. It asks an [adapter](../../../crates/adapter/README.md), a separate program that knows the platform, and connects to each computer only through it. The [chart](../../../deploy/helm/tanuki/README.md#computers) sets one up. The plugin also needs `TANUKI_SECRET_KEY`, which seals each computer's token.
 
 ## Life of a computer
 
@@ -60,7 +60,7 @@ Chromium runs headless and says so. Some sites refuse it or ask for a captcha, a
 
 ## Settings
 
-Each name starts with `TANUKI_COMPUTERS_`. The image, the limits of a computer and the kinds of isolation are [settings of the adapter](../../../adapters/README.md).
+Each name starts with `TANUKI_COMPUTERS_`. The image, the limits of a computer and the kinds of isolation are [settings of the adapter](../../../crates/adapter/README.md).
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -108,4 +108,4 @@ A code step in a workflow runs on a new computer with no network and an empty di
 
 ## Another platform
 
-[Write an adapter](../../../adapters/README.md#write-one). Nothing in Core changes. The tests bring one that runs the program as a local process.
+[Write an adapter](../../../crates/adapter/README.md#write-one). Nothing in Core changes. The tests bring one that runs the program as a local process.

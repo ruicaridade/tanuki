@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-sources=(adapters crates plugins)
+sources=(crates plugins)
 known=target/checksum-of-sources
 checksum=$(find "${sources[@]}" -path plugins/own -prune -o -path '*/node_modules' -prune -o -type f -print0 | LC_ALL=C sort --zero-terminated | xargs --null sha256sum | sha256sum)
 

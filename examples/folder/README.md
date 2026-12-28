@@ -13,7 +13,7 @@ Everything you write for Tanuki lives in one folder outside this repository: ski
 | [`plugins/<name>/`](plugins) with a `plugin.json` | A [plugin in any language](#plugins-in-any-language) | No |
 | [`plugins/<name>/`](plugins) with a `Cargo.toml` | A Rust crate with a plugin or a model provider | Yes |
 
-[Docker](../../compose/README.md) uses `~/tanuki`, or the folder you name with `--folder`. In a [cluster](#in-a-cluster), settings and workers are values of the chart, and the rest comes from this folder.
+[Docker](../../deploy/compose/README.md) uses `~/tanuki`, or the folder you name with `--folder`. In a [cluster](#in-a-cluster), settings and workers are values of the chart, and the rest comes from this folder.
 
 ## Skills and MCP servers
 
@@ -102,7 +102,7 @@ The installer takes the skills, the templates, the plugins with a `plugin.json` 
 ./install --context <name> --folder ~/tanuki
 ```
 
-Give `--folder` again after a change. Without it, the cluster keeps what it has. The same as [values](../../charts/tanuki/values.yaml), for Helm or a GitOps pipeline:
+Give `--folder` again after a change. Without it, the cluster keeps what it has. The same as [values](../../deploy/helm/tanuki/values.yaml), for Helm or a GitOps pipeline:
 
 ```yaml
 folder:

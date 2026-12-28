@@ -122,4 +122,4 @@ On SIGTERM Core stops assigning turns and keeps serving workers until the claime
 
 Managed MCP calls can wait for approval within the turn deadline. The worker reserves requests through core. It also reports what each request cost, so core stops a bot that reached its spending limit. The request that crosses the limit still finishes. A model without a [known price](../../../crates/worker/README.md#prices) can't be limited in dollars, and its turn stops after the first request.
 
-See [worker deployment](../../../charts/tanuki/README.md) for draining and revoking a worker.
+See [worker deployment](../../../deploy/helm/tanuki/README.md) for draining and revoking a worker.

@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 
 action=${1:-}
 folder=${2:-}
-image=$(sed -n 's/^FROM \(debian:.*\) AS tanuki$/\1/p' images/Dockerfile)
+image=$(sed -n 's/^FROM \(debian:.*\) AS tanuki$/\1/p' deploy/docker/Dockerfile)
 caches="--mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,id=tanuki-own,target=/source/target,sharing=locked"
 
 if [ -z "$folder" ]; then

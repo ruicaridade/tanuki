@@ -1,0 +1,16 @@
+*
+!.sqlx
+!Cargo.lock
+!Cargo.toml
+!deploy/compose
+!crates
+!examples
+!deploy/docker/build-own-plugins
+!deploy/docker/confined
+!deploy/docker/distrust-cache
+!deploy/docker/link-own-plugins
+!plugins
+!rust-toolchain.toml
+**/dist
+**/node_modules
+**/target

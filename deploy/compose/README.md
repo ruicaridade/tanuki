@@ -1,6 +1,6 @@
 # Tanuki with Docker
 
-This runs a whole Tanuki on one Linux server or laptop: Core, its PostgreSQL, the workers, a sign-in, a proxy that gets the certificate, and the [computers](../plugins/infrastructure/computers/README.md) of bots. It needs Docker and nothing else. For a cluster, use the [chart](../charts/tanuki/README.md).
+This runs a whole Tanuki on one Linux server or laptop: Core, its PostgreSQL, the workers, a sign-in, a proxy that gets the certificate, and the [computers](../../plugins/infrastructure/computers/README.md) of bots. It needs Docker and nothing else. For a cluster, use the [chart](../helm/tanuki/README.md).
 
 [Install](#install) · [Your folder](#your-folder) · [Workers](#workers) · [The way in](#the-way-in) · [Computers](#computers) · [Upgrade](#upgrade) · [Back up and restore](#back-up-and-restore) · [Remove](#remove) · [Memory and disk](#memory-and-disk)
 
@@ -35,7 +35,7 @@ If a proxy of your own already uses these ports, add [`--behind-proxy`](#behind-
 - **Opens only the proxy.** PostgreSQL, Core and everything else have no port on the machine. The proxy passes on the dashboard and the sign-in, and nothing else until you [add it](#the-way-in).
 - **Creates a password** for the administrator. `~/.tanuki/tanuki/tanuki password` shows it.
 
-The images come from `ghcr.io/ruicaridade` in the version you install. `--registry` names a mirror, which has to hold `tanuki`, `tanuki-plugins`, `tanuki-worker`, `tanuki-docker` and `tanuki-computer-slim`, or `tanuki-computer` when the browser is on. `./install --help` lists every option, and you can [check the script first](../charts/tanuki/README.md#check-the-script-first).
+The images come from `ghcr.io/ruicaridade` in the version you install. `--registry` names a mirror, which has to hold `tanuki`, `tanuki-plugins`, `tanuki-worker`, `tanuki-docker` and `tanuki-computer-slim`, or `tanuki-computer` when the browser is on. `./install --help` lists every option, and you can [check the script first](../helm/tanuki/README.md#check-the-script-first).
 
 ## Look after it
 
@@ -45,7 +45,7 @@ The images come from `ghcr.io/ruicaridade` in the version you install. `--regist
 | --- | --- |
 | `tanuki apply` | Reads [your folder](#your-folder) again and restarts what changed |
 | `tanuki password` | Shows who can sign in, with their passwords |
-| `tanuki build` | Builds images with [plugins of your own](../examples/folder/README.md#plugins-and-model-providers) |
+| `tanuki build` | Builds images with [plugins of your own](../../examples/folder/README.md#plugins-and-model-providers) |
 | `tanuki backup`, `tanuki restore <folder>` | [Saves and goes back](#back-up-and-restore) |
 | `tanuki remove` | [Removes it](#remove) |
 
@@ -60,9 +60,9 @@ Everything else goes to `docker compose` with the right files, such as `tanuki p
 | `tanuki.env` | Settings of Core and its plugins, one `NAME=value` on each line |
 | `secrets.env` | The same, for secrets |
 | `workers/<name>.env` | One [worker](#workers) for each file, with secrets in `workers/<name>.secrets.env` |
-| `skills/<name>/`, `mcp.json` | [Skills for every bot and third-party MCP servers](../examples/folder/README.md#skills-and-mcp-servers) |
-| `templates/<name>/` | [Templates for new bots](../examples/folder/README.md#bot-templates) |
-| `plugins/<name>/` | [Plugins and model providers](../examples/folder/README.md#plugins-and-model-providers) of your own, in any language or in Rust |
+| `skills/<name>/`, `mcp.json` | [Skills for every bot and third-party MCP servers](../../examples/folder/README.md#skills-and-mcp-servers) |
+| `templates/<name>/` | [Templates for new bots](../../examples/folder/README.md#bot-templates) |
+| `plugins/<name>/` | [Plugins and model providers](../../examples/folder/README.md#plugins-and-model-providers) of your own, in any language or in Rust |
 | `compose.yaml` | Optional. Merged over the shipped [Compose files](.), for anything else |
 
 Run `tanuki apply` after a change. It first checks the settings, skills, templates, plugins and servers, and restarts nothing when something is wrong with them. Put a value with a `$` in single quotes. These settings matter most:
@@ -72,22 +72,22 @@ Run `tanuki apply` after a change. It first checks the settings, skills, templat
 | `TANUKI_PUBLIC_URL` | The address people use |
 | `TANUKI_ADMIN_EMAILS` | Administrators, separated by commas. Each gets a password |
 | `TANUKI_SIGN_IN_EMAILS` | Other people who get a password |
-| `TANUKI_MORE_PLUGINS` | Plugins to enable besides the [default ones](defaults.env), separated by commas, such as `slack,notes`. You can also [turn them on in the dashboard](../crates/core/README.md#settings-in-the-dashboard) |
+| `TANUKI_MORE_PLUGINS` | Plugins to enable besides the [default ones](defaults.env), separated by commas, such as `slack,notes`. You can also [turn them on in the dashboard](../../crates/core/README.md#settings-in-the-dashboard) |
 | `TANUKI_PLUGINS` | Every plugin to enable. It replaces the default list |
 | `TANUKI_PUBLIC_PATHS` | [More paths](#the-way-in) to publish |
 | `TANUKI_COMPUTERS_BROWSER` | `true` gives bots a browser |
 | `TANUKI_COMPUTERS_AWAKE_LIMIT` | How many computers can be awake at once |
 | `TANUKI_MEMORY_LIMIT`, `TANUKI_WORKER_MEMORY_LIMIT` | The limits of Core, `512m`, and of each worker, `768m` |
 
-The settings of a plugin are in its README, and those of [Core](../crates/core/README.md) and [computers](../adapters/docker/README.md#settings) in theirs.
+The settings of a plugin are in its README, and those of [Core](../../crates/core/README.md) and [computers](../../crates/docker/README.md#settings) in theirs.
 
 ### People
 
-The built-in sign-in fits a few people. To take someone's access away, remove the address and apply. A token they already hold works for up to eight hours. To use an identity provider of your own, set `TANUKI_OIDC_ISSUER`, `TANUKI_OIDC_AUDIENCE` and `TANUKI_OIDC_BROWSER_CLIENT_ID` as for [`oidc`](../plugins/identity/oidc/README.md). The built-in one then doesn't run.
+The built-in sign-in fits a few people. To take someone's access away, remove the address and apply. A token they already hold works for up to eight hours. To use an identity provider of your own, set `TANUKI_OIDC_ISSUER`, `TANUKI_OIDC_AUDIENCE` and `TANUKI_OIDC_BROWSER_CLIENT_ID` as for [`oidc`](../../plugins/identity/oidc/README.md). The built-in one then doesn't run.
 
 ## Workers
 
-Each `workers/<name>.env` runs one [worker](../crates/worker/README.md), and its name is the name of its runtime. The installer writes `claude` and `codex`. Delete a file to stop that worker. `/data` is a volume that survives upgrades, where providers with accounts keep their logins.
+Each `workers/<name>.env` runs one [worker](../../crates/worker/README.md), and its name is the name of its runtime. The installer writes `claude` and `codex`. Delete a file to stop that worker. `/data` is a volume that survives upgrades, where providers with accounts keep their logins.
 
 An OpenAI-compatible service, as `workers/openrouter.env` with `TANUKI_OPENAI_COMPATIBLE_API_KEY` in `workers/openrouter.secrets.env`:
 
@@ -116,7 +116,7 @@ The proxy, Caddy, passes on `/plugins/dashboard`, `/plugins/oidc/browser` and `/
 TANUKI_PUBLIC_PATHS="/events/slack /plugins/slack/oauth/callback /plugins/agent_access/mcp"
 ```
 
-Before the hostname becomes public, read the [checklist](../charts/tanuki/README.md#exposing-tanuki-to-the-internet). `--acme-server` names another certificate authority than Let's Encrypt.
+Before the hostname becomes public, read the [checklist](../helm/tanuki/README.md#exposing-tanuki-to-the-internet). `--acme-server` names another certificate authority than Let's Encrypt.
 
 ### Behind your own proxy
 
@@ -151,11 +151,11 @@ To change the way in later, run `tanuki remove`, which keeps all data, edit `TAN
 
 ## Computers
 
-Each bot gets a container with a volume of its own, made by the [Docker adapter](../adapters/docker/README.md). That is the only program with access to Docker, and nothing but Core can reach it. A computer reaches public addresses, and neither your server nor your network.
+Each bot gets a container with a volume of its own, made by the [Docker adapter](../../crates/docker/README.md). That is the only program with access to Docker, and nothing but Core can reach it. A computer reaches public addresses, and neither your server nor your network.
 
 The browser is off. Set `TANUKI_COMPUTERS_BROWSER=true` and apply to turn it on, which downloads a larger image. `./install --browser on` does it from the start.
 
-A container shares the server's kernel. With [gVisor](https://gvisor.dev/docs/user_guide/install/) installed in Docker, computers use it without further settings. See [Isolation](../adapters/docker/README.md#isolation) before you let people you don't trust write to your bots.
+A container shares the server's kernel. With [gVisor](https://gvisor.dev/docs/user_guide/install/) installed in Docker, computers use it without further settings. See [Isolation](../../crates/docker/README.md#isolation) before you let people you don't trust write to your bots.
 
 ### On another machine
 
@@ -199,7 +199,7 @@ Check it from a third machine: `curl -k https://computers.example.com:7437` has 
 
 Run the installer again. It backs up, gets the new images and restarts what changed. It refuses a release older than the one you run. Tanuki is offline for a moment, and first finishes the turns that are running, for up to ten minutes. A computer that is awake keeps running.
 
-With plugins of your own, [build them for the new release](../examples/folder/README.md#upgrade) first. The installer says so if you forget.
+With plugins of your own, [build them for the new release](../../examples/folder/README.md#upgrade) first. The installer says so if you forget.
 
 If the upgrade fails, the installer shows the last log lines and prints the command that goes back.
 
@@ -239,4 +239,4 @@ Commands that a bot runs come on top, up to the limit of its computer, 1.5 GiB. 
 
 Use a machine with 2 GB of free memory. The installer lets one computer be awake at once on a machine with 4 GB, and more on a larger one. When all places are taken, a bot waits for one, and an unused computer makes room.
 
-The images take about 4.9 GB of disk, and 1 GB more with the browser. Claude Code takes another 350 MB, because its worker [downloads it](../charts/tanuki/README.md#claude-code-is-downloaded). Each bot's disk can grow to 10 GB.
+The images take about 4.9 GB of disk, and 1 GB more with the browser. Claude Code takes another 350 MB, because its worker [downloads it](../helm/tanuki/README.md#claude-code-is-downloaded). Each bot's disk can grow to 10 GB.

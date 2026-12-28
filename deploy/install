@@ -7,8 +7,8 @@ helm_version=v3.22.2
 kubectl_version=v1.37.4
 
 repository=https://github.com/ruicaridade/tanuki
-chart_guide=$repository/blob/main/charts/tanuki/README.md
-compose_guide=$repository/blob/main/compose/README.md
+chart_guide=$repository/blob/main/deploy/helm/tanuki/README.md
+compose_guide=$repository/blob/main/deploy/compose/README.md
 download=$repository/releases/latest/download/install
 
 mode=server
@@ -905,7 +905,9 @@ check_own_images() {
   local variable image built
 
   if [ -n "$(ls "$home/images" 2> /dev/null)" ] && [ ! -f "$home/images/$version" ]; then
-    fail "Your Tanuki has plugins of your own, and they aren't built for $version yet. I changed nothing.
+    fetch_release
+    cp "$work/release/build" "$home/build"
+    fail "Your Tanuki has plugins of your own, and they aren't built for $version yet. It runs as before.
 Build them first, while Tanuki keeps running, and then run this again:
   $home/tanuki build $version
 To go on without them, delete $home/images."
@@ -931,6 +933,7 @@ find_version() {
 fetch_release() {
   local image=${registry:-ghcr.io/ruicaridade}/tanuki-docker:$version container log
 
+  [ ! -d "$work/release" ] || return 0
   if ! docker image inspect "$image" > /dev/null 2>&1; then
     log=$(docker pull --quiet "$image" 2>&1 < /dev/null) || fail "I can't get $image.
 $log"
