@@ -10,7 +10,6 @@ use tanuki::schema::subscription::{EventTypeName, SubscriptionCondition, Subscri
 use tanuki::schema::workflow::StepId;
 use tanuki_schedules::schema::ScheduleTiming;
 use tanuki_workflows::schema::{Automation, ConnectionCondition};
-use utoipa::IntoParams;
 
 pub const MAX_FIELDS: usize = 20;
 
@@ -331,8 +330,6 @@ impl HealthWindow {
 }
 
 #[schema]
-#[derive(IntoParams)]
-#[into_params(parameter_in = Query)]
 pub struct HealthQuery {
     #[serde(default)]
     pub days: HealthWindow,

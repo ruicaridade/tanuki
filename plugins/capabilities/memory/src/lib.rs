@@ -15,7 +15,7 @@ use std::sync::LazyLock;
 use include_dir::{Dir, include_dir};
 use rust_embed::Embed;
 use serde_json::json;
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::memory::PUBLIC_MEMORY_ACTOR;
 use tanuki::prelude::*;
 use tanuki::prompts::Prompts;
@@ -50,7 +50,7 @@ impl Plugin for Memory {
         Some(&MIGRATIONS)
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router()
     }
 

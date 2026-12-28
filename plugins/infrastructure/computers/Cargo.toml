@@ -38,7 +38,6 @@ tokio.workspace = true
 tokio-util.workspace = true
 tower.workspace = true
 url.workspace = true
-utoipa.workspace = true
 
 [dev-dependencies]
 axum-server.workspace = true

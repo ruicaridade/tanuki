@@ -4,7 +4,6 @@ use tanuki::protocol::ActivityEntry;
 use tanuki::schema::control::{TaskStatus, WaitingApproval};
 use tanuki::schema::text::text;
 use tanuki::stored_by_name;
-use utoipa::IntoParams;
 
 text!(pub ChatText(1..=50000, trim));
 
@@ -20,8 +19,6 @@ pub enum ThreadStatus {
 stored_by_name!(ThreadStatus);
 
 #[schema]
-#[derive(IntoParams)]
-#[into_params(parameter_in = Query)]
 pub struct ThreadPlace {
     pub audience: MessageAudience,
     #[garde(inner(length(chars, max = 100)))]
@@ -29,8 +26,6 @@ pub struct ThreadPlace {
 }
 
 #[schema]
-#[derive(IntoParams)]
-#[into_params(parameter_in = Query)]
 pub struct ThreadPage {
     pub audience: MessageAudience,
     #[garde(inner(length(chars, max = 100)))]
@@ -39,8 +34,6 @@ pub struct ThreadPage {
 }
 
 #[schema]
-#[derive(IntoParams)]
-#[into_params(parameter_in = Query)]
 pub struct PreviousPage {
     pub before: Option<Uuid>,
 }

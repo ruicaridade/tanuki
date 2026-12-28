@@ -21,7 +21,7 @@ use std::time::Duration;
 use indexmap::IndexSet;
 use secrecy::SecretString;
 use tanuki::hooks::Owner;
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::prelude::*;
 use tanuki::protocol::{HarnessResult, IsolationPolicy};
 use tanuki::settings::from_env;
@@ -98,7 +98,7 @@ impl Plugin for RemoteHarness {
         Some(&MIGRATIONS)
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router(self.dispatcher.clone())
     }
 }

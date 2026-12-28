@@ -12,7 +12,6 @@ pub struct SimulationResult {
     #[serde(default)]
     pub text: String,
     #[serde(default)]
-    #[schema(value_type = Object)]
     pub data: Value,
 }
 
@@ -20,7 +19,6 @@ pub struct SimulationResult {
 pub struct SimulationCase {
     #[garde(length(chars, min = 1, max = 120))]
     #[schemars(length(min = 1, max = 120))]
-    #[schema(min_length = 1, max_length = 120)]
     pub name: String,
     #[serde(default)]
     #[garde(length(max = 128))]
@@ -29,12 +27,10 @@ pub struct SimulationCase {
     #[serde(default)]
     #[garde(length(max = 128))]
     #[schemars(length(max = 128))]
-    #[schema(max_items = 128)]
     pub blocked: Vec<StepId>,
     #[serde(default)]
     #[garde(length(max = 128))]
     #[schemars(length(max = 128))]
-    #[schema(max_items = 128)]
     pub expected_outputs: Option<Vec<StepId>>,
 }
 
@@ -51,7 +47,6 @@ pub struct SimulationCreate {
     #[serde(default)]
     #[garde(length(max = 24), dive)]
     #[schemars(length(max = 24))]
-    #[schema(max_items = 24)]
     pub cases: Vec<SimulationCase>,
 }
 

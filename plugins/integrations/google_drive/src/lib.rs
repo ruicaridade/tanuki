@@ -19,7 +19,7 @@ use chrono::TimeDelta;
 use include_dir::{Dir, include_dir};
 use regex::Regex;
 use serde_json::json;
-use tanuki::http::{OpenApiRouter, RequestError, StatusCode, header, read_body};
+use tanuki::http::{RequestError, Router, StatusCode, header, read_body};
 use tanuki::prelude::*;
 use tanuki::prompts::Prompts;
 use tanuki::schema::access::TurnInitiator;
@@ -98,7 +98,7 @@ impl Plugin for GoogleDrive {
         vec![Schedule::new(RENEWAL, "0 0 * * * *"), Schedule::new(POLL, "0 * * * * *")]
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router()
     }
 
@@ -229,8 +229,8 @@ impl IntegrationAction for GoogleDrive {
 }
 
 impl DashboardRoutes for GoogleDrive {
-    fn dashboard_routes(&self) -> OpenApiRouter {
-        OpenApiRouter::new().nest("/google_drive", routes::router())
+    fn dashboard_routes(&self) -> Router {
+        Router::new().nest("/google_drive", routes::router())
     }
 }
 

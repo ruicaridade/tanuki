@@ -1,4 +1,4 @@
-use tanuki::http::{CurrentUser, Json, OpenApiRouter, Path, Query, StatusCode, UsableBot, routes};
+use tanuki::http::{CurrentUser, Json, Path, Query, Router, StatusCode, UsableBot, delete, get};
 use tanuki::memory::{PUBLIC_MEMORY_ACTOR, private_memory_actor};
 use tanuki::prelude::*;
 
@@ -9,17 +9,13 @@ use crate::schema::{FactDetail, MemoryFilter, MemoryListItem};
 
 const PAGE: i64 = 30;
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new().routes(routes!(messages)).routes(routes!(list_facts)).routes(routes!(forget_fact))
+pub fn router() -> Router {
+    Router::new()
+        .route("/bots/{name}/messages", get(messages))
+        .route("/bots/{name}/facts", get(list_facts))
+        .route("/bots/{name}/facts/{fact_id}", delete(forget_fact))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/messages",
-    tag = "memory",
-    params(("name" = String, Path), MemoryFilter),
-    responses((status = OK, body = Vec<MemoryListItem>))
-)]
 async fn messages(
     user: CurrentUser,
     bot: UsableBot,
@@ -31,25 +27,11 @@ async fn messages(
     Ok(Json(found.into_iter().map(Message::list_item).collect()))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/facts",
-    tag = "memory",
-    params(("name" = String, Path)),
-    responses((status = OK, body = Vec<FactDetail>))
-)]
 async fn list_facts(user: CurrentUser, bot: UsableBot, db: Db) -> Result<Json<Vec<FactDetail>>> {
     let facts = queries::list_own_facts(&db, bot.id, user.id).await?;
     Ok(Json(facts.into_iter().map(Fact::detail).collect()))
 }
 
-#[utoipa::path(
-    delete,
-    path = "/bots/{name}/facts/{fact_id}",
-    tag = "memory",
-    params(("name" = String, Path), ("fact_id" = Uuid, Path)),
-    responses((status = NO_CONTENT))
-)]
 async fn forget_fact(
     user: CurrentUser,
     bot: UsableBot,

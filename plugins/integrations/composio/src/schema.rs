@@ -96,7 +96,6 @@ pub struct ToolDetail {
     #[schemars(description = "Whether you may run it, need an owner's approval each time, or can't")]
     pub rule: Decision,
     #[schemars(description = "JSON schema of the arguments that composio_run_tool takes for it")]
-    #[schema(value_type = Object)]
     pub input_schema: JsonObject,
 }
 
@@ -108,7 +107,6 @@ pub struct ToolRun {
     pub account: Option<AccountName>,
     #[serde(default)]
     #[schemars(description = "Arguments that match the input_schema from composio_read_tool")]
-    #[schema(value_type = Object)]
     pub arguments: JsonObject,
 }
 
@@ -118,7 +116,6 @@ pub struct ResolvedRun {
     pub tool: ToolSlug,
     pub account: String,
     pub account_name: Option<String>,
-    #[schema(value_type = Object)]
     pub arguments: JsonObject,
 }
 

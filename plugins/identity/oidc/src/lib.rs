@@ -8,7 +8,7 @@ mod verifier;
 
 use reqwest::Url;
 use tanuki::axum::http::request::Parts;
-use tanuki::http::{OpenApiRouter, header};
+use tanuki::http::{Router, header};
 use tanuki::prelude::*;
 use tanuki::schema::identity::VerifiedIdentity;
 use tanuki::settings::from_env;
@@ -21,7 +21,7 @@ pub struct Oidc;
 
 #[async_trait]
 impl Plugin for Oidc {
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router()
     }
 

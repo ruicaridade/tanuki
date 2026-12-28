@@ -195,7 +195,7 @@ async fn an_address_is_limited_by_what_the_trusted_proxy_wrote() {
 async fn every_answer_carries_protective_headers() {
     let site = Site::open(|_| ()).await;
 
-    for path in ["/livez", "/bots", "/nowhere", "/docs/", "/openapi.json"] {
+    for path in ["/livez", "/bots", "/nowhere"] {
         let answer = site.get(path, &[]).await;
         assert_eq!(answer.header("x-content-type-options"), "nosniff", "{path}");
         assert_eq!(answer.header("x-frame-options"), "DENY", "{path}");
@@ -207,19 +207,6 @@ async fn every_answer_carries_protective_headers() {
         assert!(answer.headers.contains_key("permissions-policy"), "{path}");
     }
 
-    assert_eq!(site.get("/docs/", &[]).await.status, StatusCode::NOT_FOUND);
-    assert_eq!(site.get("/openapi.json", &[]).await.status, StatusCode::NOT_FOUND);
-    site.close().await;
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_api_reference_opens_only_when_asked_for() {
-    let site = Site::open(|settings| settings.api_docs = true).await;
-    let page = site.get("/docs/", &[]).await;
-    assert_eq!(page.status, StatusCode::OK);
-    assert!(page.header("content-security-policy").contains("script-src 'self'"));
-    assert!(!String::from_utf8(page.body).unwrap().contains("<script>"));
-    assert!(site.get("/openapi.json", &[]).await.json()["paths"]["/bots"].is_object());
     site.close().await;
 }
 

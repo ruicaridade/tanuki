@@ -48,7 +48,6 @@ pub struct SentryConnectionSettings {
         description = "Sentry's address: https://sentry.io, a regional URL such as https://de.sentry.io, \
             or a self-hosted server"
     )]
-    #[schema(value_type = String)]
     pub base_url: Url,
     #[serde(default = "yes")]
     #[schemars(description = "Offer only read tools, even when the token could change issues")]

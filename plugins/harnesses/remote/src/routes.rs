@@ -9,8 +9,8 @@ use axum::routing::{any, post};
 use bytes::Bytes;
 use serde::de::DeserializeOwned;
 use tanuki::http::{
-    AdminUser, CurrentUser, Json, OpenApiRouter, OwnedBot, Path, RequestError, StatusCode, UsableBot,
-    read_body, read_body_within, routes,
+    AdminUser, CurrentUser, Json, OwnedBot, Path, RequestError, Router, StatusCode, UsableBot, get, patch,
+    read_body, read_body_within,
 };
 use tanuki::plugin::ModelOffer;
 use tanuki::prelude::*;
@@ -36,11 +36,14 @@ const COMPUTER_PATHS: [&str; 3] = ["jobs", "skills", "tools"];
 
 type Workers = State<Arc<Dispatcher>>;
 
-pub fn router(dispatcher: Arc<Dispatcher>) -> OpenApiRouter {
-    OpenApiRouter::new()
-        .routes(routes!(list_workers))
-        .routes(routes!(update_worker))
-        .routes(routes!(read_account, start_sign_in, answer_sign_in, sign_out))
+pub fn router(dispatcher: Arc<Dispatcher>) -> Router {
+    Router::new()
+        .route("/workers", get(list_workers))
+        .route("/workers/{identifier}", patch(update_worker))
+        .route(
+            "/bots/{name}/account",
+            get(read_account).post(start_sign_in).put(answer_sign_in).delete(sign_out),
+        )
         .route("/claim", post(claim))
         .route("/accounts/claim", post(claim_account))
         .route("/accounts/tasks/{id}", post(follow_account))
@@ -196,7 +199,6 @@ fn computer(dispatcher: &Dispatcher, execution: Uuid, credential: &Credential) -
     Ok(line.computer.ok_or(WorkerError::NoComputer)?)
 }
 
-#[utoipa::path(get, path = "/workers", responses((status = OK, body = Vec<WorkerDetail>)))]
 async fn list_workers(
     State(dispatcher): Workers,
     _admin: AdminUser,
@@ -206,13 +208,6 @@ async fn list_workers(
     Ok(Json(dispatcher.list_workers()))
 }
 
-#[utoipa::path(
-    patch,
-    path = "/workers/{identifier}",
-    params(("identifier" = Uuid, Path)),
-    request_body = WorkerUpdate,
-    responses((status = NO_CONTENT))
-)]
 async fn update_worker(
     State(dispatcher): Workers,
     admin: AdminUser,
@@ -236,12 +231,6 @@ async fn update_worker(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/account",
-    params(("name" = String, Path)),
-    responses((status = OK, body = AccountDetail))
-)]
 async fn read_account(
     State(dispatcher): Workers,
     bot: UsableBot,
@@ -251,13 +240,6 @@ async fn read_account(
     Ok(Json(accounts.detail(&dispatcher.settings.name, &bot, &user, dispatcher.account()).await?))
 }
 
-#[utoipa::path(
-    post,
-    path = "/bots/{name}/account",
-    params(("name" = String, Path)),
-    request_body = SignInCreate,
-    responses((status = NO_CONTENT))
-)]
 async fn start_sign_in(
     State(dispatcher): Workers,
     bot: OwnedBot,
@@ -270,13 +252,6 @@ async fn start_sign_in(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(
-    put,
-    path = "/bots/{name}/account",
-    params(("name" = String, Path)),
-    request_body = SignInAnswer,
-    responses((status = NO_CONTENT))
-)]
 async fn answer_sign_in(
     State(dispatcher): Workers,
     bot: OwnedBot,
@@ -289,12 +264,6 @@ async fn answer_sign_in(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(
-    delete,
-    path = "/bots/{name}/account",
-    params(("name" = String, Path)),
-    responses((status = NO_CONTENT))
-)]
 async fn sign_out(
     State(dispatcher): Workers,
     bot: OwnedBot,

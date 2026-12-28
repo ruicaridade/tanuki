@@ -340,8 +340,7 @@ Work through this list before a hostname becomes public. The examples use Cloudf
 5. **Give workers their own route.** They send their pool's token and can't pass a browser sign-in. Use a private address, or a rule that admits `/plugins/<runtime>/` only from their networks.
 6. **Set `clientAddressHeader`** to the header in which the edge writes the caller's address, `cf-connecting-ip` at Cloudflare. Set it only when the edge overwrites that header and step 4 is done, because a direct caller can write any address in it.
 7. **Turn on the firewall's managed rules in blocking mode, and rate limits.** Count requests per token where the edge can, and per address elsewhere. Webhooks from one service share a few addresses, so give event paths a higher limit. Exempt the worker routes from content rules, since turns carry code and shell commands.
-8. **Keep the API documentation off.** `apiDocs` is `false` by default. When it's on, `/docs` and `/openapi.json` list every route.
-9. **Protect staging and preview hosts the same way.** They often hold real credentials.
+8. **Protect staging and preview hosts the same way.** They often hold real credentials.
 
 ### Notice abuse
 

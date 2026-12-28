@@ -20,7 +20,7 @@ use axum::response::IntoResponse;
 use include_dir::{Dir, include_dir};
 use serde_json::json;
 use tanuki::hooks::HookError;
-use tanuki::http::{OpenApiRouter, StatusCode, read_body};
+use tanuki::http::{Router, StatusCode, read_body};
 use tanuki::prelude::*;
 use tanuki::prompts::Prompts;
 use tanuki::schema::access::TurnInitiator;
@@ -232,8 +232,8 @@ impl Channels for Imessage {
 }
 
 impl DashboardRoutes for Imessage {
-    fn dashboard_routes(&self) -> OpenApiRouter {
-        OpenApiRouter::new().nest("/imessage", routes::router())
+    fn dashboard_routes(&self) -> Router {
+        Router::new().nest("/imessage", routes::router())
     }
 }
 

@@ -1,20 +1,13 @@
-use tanuki::http::{CurrentUser, Json, OpenApiRouter, Query, routes};
+use tanuki::http::{CurrentUser, Json, Query, Router, get};
 use tanuki::prelude::*;
 
 use crate::schema::{EventFilter, EventListItem, TurnFilter, TurnListItem, UsageDetail, UsageFilter};
 use crate::service::ActivityService;
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new().routes(routes!(usage)).routes(routes!(turns)).routes(routes!(events))
+pub fn router() -> Router {
+    Router::new().route("/usage", get(usage)).route("/turns", get(turns)).route("/events", get(events))
 }
 
-#[utoipa::path(
-    get,
-    path = "/usage",
-    tag = "activity",
-    params(UsageFilter),
-    responses((status = OK, body = UsageDetail))
-)]
 async fn usage(
     user: CurrentUser,
     activity: Dep<ActivityService>,
@@ -23,13 +16,6 @@ async fn usage(
     Ok(Json(activity.usage(&user, &filter).await?))
 }
 
-#[utoipa::path(
-    get,
-    path = "/turns",
-    tag = "activity",
-    params(TurnFilter),
-    responses((status = OK, body = Vec<TurnListItem>))
-)]
 async fn turns(
     user: CurrentUser,
     activity: Dep<ActivityService>,
@@ -38,13 +24,6 @@ async fn turns(
     Ok(Json(activity.turns(&user, &filter).await?))
 }
 
-#[utoipa::path(
-    get,
-    path = "/events",
-    tag = "activity",
-    params(EventFilter),
-    responses((status = OK, body = Vec<EventListItem>))
-)]
 async fn events(
     user: CurrentUser,
     activity: Dep<ActivityService>,

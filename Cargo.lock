@@ -3872,13 +3872,11 @@ dependencies = [
 name = "notes"
 version = "0.1.0"
 dependencies = [
- "axum",
  "chrono",
  "garde",
  "rust-embed",
  "sqlx",
  "tanuki",
- "utoipa",
 ]
 
 [[package]]
@@ -6520,8 +6518,6 @@ dependencies = [
  "tracing",
  "tracing-opentelemetry",
  "url",
- "utoipa",
- "utoipa-axum",
  "uuid",
 ]
 
@@ -6548,7 +6544,6 @@ dependencies = [
 name = "tanuki-activity"
 version = "0.1.0"
 dependencies = [
- "axum",
  "chrono",
  "garde",
  "rust_decimal",
@@ -6556,7 +6551,6 @@ dependencies = [
  "tanuki",
  "tanuki-testing",
  "tokio",
- "utoipa",
 ]
 
 [[package]]
@@ -6599,7 +6593,6 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
- "utoipa",
 ]
 
 [[package]]
@@ -6644,13 +6637,11 @@ dependencies = [
 name = "tanuki-chat"
 version = "0.1.0"
 dependencies = [
- "axum",
  "chrono",
  "garde",
  "sqlx",
  "tanuki",
  "thiserror",
- "utoipa",
 ]
 
 [[package]]
@@ -6707,7 +6698,6 @@ dependencies = [
 name = "tanuki-composio"
 version = "0.1.0"
 dependencies = [
- "axum",
  "futures",
  "garde",
  "include_dir",
@@ -6720,7 +6710,6 @@ dependencies = [
  "tanuki",
  "thiserror",
  "url",
- "utoipa",
 ]
 
 [[package]]
@@ -6795,7 +6784,6 @@ dependencies = [
  "tokio-util",
  "tower",
  "url",
- "utoipa",
 ]
 
 [[package]]
@@ -6837,8 +6825,6 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "url",
- "utoipa",
- "utoipa-swagger-ui",
  "uuid",
  "zip",
 ]
@@ -6861,7 +6847,6 @@ dependencies = [
  "tanuki",
  "thiserror",
  "tower",
- "utoipa",
 ]
 
 [[package]]
@@ -6881,7 +6866,6 @@ dependencies = [
  "strum 0.28.0",
  "tanuki",
  "thiserror",
- "utoipa",
 ]
 
 [[package]]
@@ -6923,7 +6907,6 @@ dependencies = [
  "thiserror",
  "tokio",
  "url",
- "utoipa",
 ]
 
 [[package]]
@@ -6955,7 +6938,6 @@ dependencies = [
  "tanuki-testing",
  "thiserror",
  "tokio",
- "utoipa",
  "zip",
 ]
 
@@ -6982,7 +6964,6 @@ dependencies = [
  "tanuki",
  "thiserror",
  "url",
- "utoipa",
 ]
 
 [[package]]
@@ -7051,14 +7032,12 @@ dependencies = [
  "thiserror",
  "tokio",
  "tower",
- "utoipa",
 ]
 
 [[package]]
 name = "tanuki-memory"
 version = "0.1.0"
 dependencies = [
- "axum",
  "chrono",
  "garde",
  "include_dir",
@@ -7071,7 +7050,6 @@ dependencies = [
  "tanuki-testing",
  "thiserror",
  "tokio",
- "utoipa",
 ]
 
 [[package]]
@@ -7092,7 +7070,6 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
- "utoipa",
 ]
 
 [[package]]
@@ -7123,7 +7100,6 @@ dependencies = [
  "tanuki-testing",
  "thiserror",
  "tokio",
- "utoipa",
 ]
 
 [[package]]
@@ -7176,7 +7152,6 @@ dependencies = [
  "serde_json",
  "thiserror",
  "url",
- "utoipa",
  "uuid",
 ]
 
@@ -7225,14 +7200,12 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-util",
- "utoipa",
 ]
 
 [[package]]
 name = "tanuki-schedules"
 version = "0.1.0"
 dependencies = [
- "axum",
  "chrono",
  "chrono-tz",
  "croner",
@@ -7241,7 +7214,6 @@ dependencies = [
  "serde_json",
  "tanuki",
  "thiserror",
- "utoipa",
 ]
 
 [[package]]
@@ -7267,7 +7239,6 @@ dependencies = [
  "thiserror",
  "tokio",
  "url",
- "utoipa",
 ]
 
 [[package]]
@@ -7326,7 +7297,6 @@ dependencies = [
  "thiserror",
  "tokio",
  "url",
- "utoipa",
  "zip",
 ]
 
@@ -7360,7 +7330,6 @@ dependencies = [
  "tokio",
  "unicode-normalization",
  "url",
- "utoipa",
 ]
 
 [[package]]
@@ -7386,7 +7355,6 @@ dependencies = [
  "tanuki",
  "thiserror",
  "url",
- "utoipa",
 ]
 
 [[package]]
@@ -7403,7 +7371,6 @@ dependencies = [
  "tokio",
  "tower",
  "url",
- "utoipa",
 ]
 
 [[package]]
@@ -7471,7 +7438,6 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
- "utoipa",
 ]
 
 [[package]]
@@ -8101,68 +8067,6 @@ name = "utf_types"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3a3b425286980a367278453f3b6d28cdcb134b574e5a35824a6ff5eebad50bb6"
-
-[[package]]
-name = "utoipa"
-version = "6.0.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8765fe27aeff71012a3f90fa474cf1df863a7d0dd81ed25de4e63fff2544994f"
-dependencies = [
- "indexmap 2.15.0",
- "serde",
- "serde_json",
- "utoipa-gen",
-]
-
-[[package]]
-name = "utoipa-axum"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "865319162dc3d0032e1e40ed11bd49d5b78e8ef576740589fd6823e2e9977423"
-dependencies = [
- "axum",
- "pastey",
- "tower-layer",
- "tower-service",
- "utoipa",
-]
-
-[[package]]
-name = "utoipa-gen"
-version = "6.0.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d935f1c83fdf8b88f09bbe050d0cea78ea4afee6d7b0317403228c1200b2c8ab"
-dependencies = [
- "proc-macro2",
- "quote",
- "regex",
- "syn 3.0.10",
- "uuid",
-]
-
-[[package]]
-name = "utoipa-swagger-ui"
-version = "10.0.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f1fd2f9615838885c6ff4115fde8a2b58825dc7b4617f78d29c167377a15c92"
-dependencies = [
- "axum",
- "base64 0.23.1",
- "mime_guess",
- "regex",
- "serde",
- "serde_json",
- "url",
- "utoipa",
- "utoipa-swagger-ui-vendored",
- "zip",
-]
-
-[[package]]
-name = "utoipa-swagger-ui-vendored"
-version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "552a64d6a0d251ae28bc021838800943cce60c9ec2e60ff331f54e79f696268f"
 
 [[package]]
 name = "uuid"

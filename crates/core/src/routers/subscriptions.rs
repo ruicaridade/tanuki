@@ -1,30 +1,15 @@
-use tanuki::http::{
-    CurrentUser, EditableBot, ErrorDetail, InvalidDetail, Json, OpenApiRouter, Path, StatusCode, UsableBot,
-    routes,
-};
+use tanuki::http::{CurrentUser, EditableBot, Json, Path, Router, StatusCode, UsableBot, delete, get};
 use tanuki::models::Subscription;
 use tanuki::prelude::*;
 use tanuki::schema::subscription::{SubscriptionCreate, SubscriptionDetail};
 use tanuki::services::{Author, Subscriptions};
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new()
-        .routes(routes!(list_subscriptions, create_subscription))
-        .routes(routes!(delete_subscription))
+pub fn router() -> Router {
+    Router::new()
+        .route("/bots/{name}/subscriptions", get(list_subscriptions).post(create_subscription))
+        .route("/bots/{name}/subscriptions/{subscription_id}", delete(delete_subscription))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/subscriptions",
-    tag = "subscriptions",
-    params(("name" = String, Path)),
-    responses(
-        (status = OK, body = Vec<SubscriptionDetail>),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-    )
-)]
 async fn list_subscriptions(
     bot: UsableBot,
     subscriptions: Dep<dyn Subscriptions>,
@@ -35,21 +20,6 @@ async fn list_subscriptions(
     Ok(Json(found.iter().map(Subscription::detail).collect()))
 }
 
-#[utoipa::path(
-    post,
-    path = "/bots/{name}/subscriptions",
-    tag = "subscriptions",
-    params(("name" = String, Path)),
-    request_body = SubscriptionCreate,
-    responses(
-        (status = CREATED, body = SubscriptionDetail),
-        (status = BAD_REQUEST, body = ErrorDetail),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
-    )
-)]
 async fn create_subscription(
     bot: EditableBot,
     user: CurrentUser,
@@ -62,18 +32,6 @@ async fn create_subscription(
     Ok((StatusCode::CREATED, Json(created.detail())))
 }
 
-#[utoipa::path(
-    delete,
-    path = "/bots/{name}/subscriptions/{subscription_id}",
-    tag = "subscriptions",
-    params(("name" = String, Path), ("subscription_id" = Uuid, Path)),
-    responses(
-        (status = NO_CONTENT),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-    )
-)]
 async fn delete_subscription(
     bot: EditableBot,
     Path((_name, subscription_id)): Path<(String, Uuid)>,

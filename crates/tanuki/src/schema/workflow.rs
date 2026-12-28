@@ -41,7 +41,6 @@ pub struct WorkflowResult {
     #[serde(default)]
     pub text: String,
     #[serde(default)]
-    #[schema(value_type = Object)]
     pub data: Value,
     #[serde(default)]
     pub files: Vec<WorkflowFile>,
@@ -164,7 +163,6 @@ pub struct WorkflowCodePolicy {
     #[serde(default = "default_timeout")]
     #[garde(range(min = 1, max = 600))]
     #[schemars(range(min = 1, max = 600))]
-    #[schema(minimum = 1, maximum = 600)]
     pub timeout_seconds: u32,
 }
 

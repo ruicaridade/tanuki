@@ -1,29 +1,20 @@
-use tanuki::http::{CurrentUser, Json, OpenApiRouter, Path, StatusCode, UsableBot, routes};
+use tanuki::http::{CurrentUser, Json, Path, Router, StatusCode, UsableBot, delete, get, post};
 use tanuki::prelude::*;
 
 use crate::accounts::Accounts;
 use crate::schema::{ImessageDetail, ImessageLinkCreate, ImessageLinkDetail};
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new()
-        .routes(routes!(read_imessage))
-        .routes(routes!(create_link))
-        .routes(routes!(unlink_account))
+pub fn router() -> Router {
+    Router::new()
+        .route("/", get(read_imessage))
+        .route("/bots/{name}/links", post(create_link))
+        .route("/accounts/{handle}", delete(unlink_account))
 }
 
-#[utoipa::path(get, path = "/", tag = "imessage", responses((status = OK, body = ImessageDetail)))]
 async fn read_imessage(user: CurrentUser, accounts: Dep<Accounts>) -> Result<Json<ImessageDetail>> {
     Ok(Json(accounts.read(&user).await?))
 }
 
-#[utoipa::path(
-    post,
-    path = "/bots/{name}/links",
-    tag = "imessage",
-    params(("name" = String, Path)),
-    request_body = ImessageLinkCreate,
-    responses((status = CREATED, body = ImessageLinkDetail))
-)]
 async fn create_link(
     user: CurrentUser,
     bot: UsableBot,
@@ -36,13 +27,6 @@ async fn create_link(
     Ok((StatusCode::CREATED, Json(link)))
 }
 
-#[utoipa::path(
-    delete,
-    path = "/accounts/{handle}",
-    tag = "imessage",
-    params(("handle" = String, Path)),
-    responses((status = NO_CONTENT))
-)]
 async fn unlink_account(
     user: CurrentUser,
     accounts: Dep<Accounts>,

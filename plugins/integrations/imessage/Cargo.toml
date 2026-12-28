@@ -31,4 +31,3 @@ sqlx.workspace = true
 tanuki.workspace = true
 thiserror.workspace = true
 url.workspace = true
-utoipa.workspace = true

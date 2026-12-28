@@ -8,7 +8,7 @@ mod schema;
 mod service;
 mod tracker;
 
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::prelude::*;
 
 use crate::tracker::ThreadTracker;
@@ -25,7 +25,7 @@ impl Plugin for Chat {
         Some(&MIGRATIONS)
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router()
     }
 
@@ -46,7 +46,7 @@ impl Plugin for Chat {
 }
 
 impl DashboardRoutes for Chat {
-    fn dashboard_routes(&self) -> OpenApiRouter {
+    fn dashboard_routes(&self) -> Router {
         routes::router()
     }
 }

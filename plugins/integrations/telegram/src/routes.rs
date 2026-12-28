@@ -1,28 +1,20 @@
-use tanuki::http::{CurrentUser, Json, OpenApiRouter, Path, StatusCode, UsableBot, routes};
+use tanuki::http::{CurrentUser, Json, Path, Router, StatusCode, UsableBot, delete, get, post};
 use tanuki::prelude::*;
 
 use crate::accounts::Accounts;
 use crate::schema::{TelegramDetail, TelegramLinkDetail};
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new()
-        .routes(routes!(read_telegram))
-        .routes(routes!(create_link))
-        .routes(routes!(unlink_account))
+pub fn router() -> Router {
+    Router::new()
+        .route("/", get(read_telegram))
+        .route("/bots/{name}/links", post(create_link))
+        .route("/accounts/{telegram_id}", delete(unlink_account))
 }
 
-#[utoipa::path(get, path = "/", tag = "telegram", responses((status = OK, body = TelegramDetail)))]
 async fn read_telegram(user: CurrentUser, accounts: Dep<Accounts>) -> Result<Json<TelegramDetail>> {
     Ok(Json(accounts.read(&user).await?))
 }
 
-#[utoipa::path(
-    post,
-    path = "/bots/{name}/links",
-    tag = "telegram",
-    params(("name" = String, Path)),
-    responses((status = CREATED, body = TelegramLinkDetail))
-)]
 async fn create_link(
     user: CurrentUser,
     bot: UsableBot,
@@ -34,13 +26,6 @@ async fn create_link(
     Ok((StatusCode::CREATED, Json(link)))
 }
 
-#[utoipa::path(
-    delete,
-    path = "/accounts/{telegram_id}",
-    tag = "telegram",
-    params(("telegram_id" = i64, Path)),
-    responses((status = NO_CONTENT))
-)]
 async fn unlink_account(
     user: CurrentUser,
     accounts: Dep<Accounts>,

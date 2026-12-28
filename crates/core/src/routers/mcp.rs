@@ -11,7 +11,7 @@ use tanuki::context::Context;
 use tanuki::error::Failure;
 use tanuki::event::{Emit, Event};
 use tanuki::events::{McpCallCompleted, McpCallReceived};
-use tanuki::http::{ErrorDetail, HeaderMap, Json, OpenApiRouter, RequestError, StatusCode, header, routes};
+use tanuki::http::{HeaderMap, Json, RequestError, Router, StatusCode, header, post};
 use tanuki::memory::private_memory_actor;
 use tanuki::models::{Bot, User};
 use tanuki::quota::PersonQuota;
@@ -63,21 +63,10 @@ struct McpCaller {
     limit: ToolLimit,
 }
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new().routes(routes!(mcp))
+pub fn router() -> Router {
+    Router::new().route("/mcp", post(mcp))
 }
 
-#[utoipa::path(
-    post,
-    path = "/mcp",
-    request_body = McpRequest,
-    responses(
-        (status = OK, body = McpResponse),
-        (status = ACCEPTED),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-    )
-)]
 async fn mcp(caller: McpCaller, scope: Scope, Json(request): Json<McpRequest>) -> Result<Response> {
     if request.id.is_none() {
         return Ok(StatusCode::ACCEPTED.into_response());

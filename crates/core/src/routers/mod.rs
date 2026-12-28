@@ -14,12 +14,12 @@ mod teams;
 mod templates;
 mod users;
 
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 
 pub use health::{PROBES, router as probes};
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new()
+pub fn router() -> Router {
+    Router::new()
         .merge(bots::router())
         .merge(connections::router())
         .merge(controls::router())

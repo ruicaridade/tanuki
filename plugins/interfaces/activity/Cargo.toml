@@ -11,13 +11,11 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-axum.workspace = true
 chrono.workspace = true
 garde.workspace = true
 rust_decimal.workspace = true
 sqlx.workspace = true
 tanuki.workspace = true
-utoipa.workspace = true
 
 [dev-dependencies]
 tanuki-testing.workspace = true

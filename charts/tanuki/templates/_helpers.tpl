@@ -236,10 +236,6 @@ true
 - name: TANUKI_CLIENT_ADDRESS_HEADER
   value: {{ . | quote }}
 {{- end }}
-{{- if .Values.apiDocs }}
-- name: TANUKI_API_DOCS
-  value: "true"
-{{- end }}
 {{- with .Values.adminEmails }}
 - name: TANUKI_ADMIN_EMAILS
   value: {{ join "," . | quote }}

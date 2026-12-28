@@ -148,7 +148,6 @@ pub struct WorkflowMetadata {
     #[serde(default = "default_positions")]
     #[garde(inner(range(min = -100_000, max = 100_000)))]
     #[schemars(inner(range(min = -100_000, max = 100_000)))]
-    #[schema(minimum = -100_000, maximum = 100_000)]
     pub positions: [i32; 6],
     #[serde(default)]
     pub destination: Option<WorkflowDestinationName>,

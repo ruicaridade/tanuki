@@ -2,7 +2,7 @@ use std::borrow::Cow;
 
 use rust_embed::RustEmbed;
 
-use crate::http::OpenApiRouter;
+use crate::http::Router;
 
 #[derive(Clone, Copy)]
 pub struct DashboardAssets {
@@ -25,7 +25,7 @@ impl DashboardAssets {
 }
 
 pub trait DashboardRoutes: Send + Sync {
-    fn dashboard_routes(&self) -> OpenApiRouter;
+    fn dashboard_routes(&self) -> Router;
 }
 
 pub trait DashboardFrontend: Send + Sync {

@@ -25,4 +25,3 @@ sqlx.workspace = true
 tanuki.workspace = true
 thiserror.workspace = true
 tower.workspace = true
-utoipa.workspace = true

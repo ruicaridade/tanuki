@@ -1,6 +1,4 @@
-use tanuki::http::{
-    AdminUser, EditableBot, ErrorDetail, InvalidDetail, Json, OpenApiRouter, Path, StatusCode, routes,
-};
+use tanuki::http::{AdminUser, EditableBot, Json, Path, Router, StatusCode, get, post, put};
 use tanuki::prelude::*;
 use tanuki::schema::connection::{
     BotConnectionDetail, BotConnectionUpdate, ConnectionCreate, ConnectionDetail, ConnectionListItem,
@@ -8,26 +6,19 @@ use tanuki::schema::connection::{
 };
 use tanuki::services::{Bots, Connections};
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new()
-        .routes(routes!(list_connection_types))
-        .routes(routes!(list_connections, create_connection))
-        .routes(routes!(read_connection, update_connection, delete_connection))
-        .routes(routes!(check_connection))
-        .routes(routes!(list_bot_connections))
-        .routes(routes!(put_bot_connection, delete_bot_connection))
+pub fn router() -> Router {
+    Router::new()
+        .route("/connections/types", get(list_connection_types))
+        .route("/connections", get(list_connections).post(create_connection))
+        .route(
+            "/connections/{plugin}/{name}",
+            get(read_connection).patch(update_connection).delete(delete_connection),
+        )
+        .route("/connections/{plugin}/{name}/check", post(check_connection))
+        .route("/bots/{name}/connections", get(list_bot_connections))
+        .route("/bots/{name}/connections/{plugin}", put(put_bot_connection).delete(delete_bot_connection))
 }
 
-#[utoipa::path(
-    get,
-    path = "/connections/types",
-    tag = "connections",
-    responses(
-        (status = OK, body = Vec<ConnectionTypeListItem>),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-    )
-)]
 async fn list_connection_types(
     _admin: AdminUser,
     connections: Dep<dyn Connections>,
@@ -35,16 +26,6 @@ async fn list_connection_types(
     Json(connections.list_types())
 }
 
-#[utoipa::path(
-    get,
-    path = "/connections",
-    tag = "connections",
-    responses(
-        (status = OK, body = Vec<ConnectionListItem>),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-    )
-)]
 async fn list_connections(
     _admin: AdminUser,
     connections: Dep<dyn Connections>,
@@ -55,20 +36,6 @@ async fn list_connections(
     Ok(Json(found))
 }
 
-#[utoipa::path(
-    post,
-    path = "/connections",
-    tag = "connections",
-    request_body = ConnectionCreate,
-    responses(
-        (status = CREATED, body = ConnectionDetail),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = CONFLICT, body = ErrorDetail),
-        (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
-    )
-)]
 async fn create_connection(
     admin: AdminUser,
     connections: Dep<dyn Connections>,
@@ -80,18 +47,6 @@ async fn create_connection(
     Ok((StatusCode::CREATED, Json(created)))
 }
 
-#[utoipa::path(
-    get,
-    path = "/connections/{plugin}/{name}",
-    tag = "connections",
-    params(("plugin" = PluginName, Path), ("name" = ConnectionName, Path)),
-    responses(
-        (status = OK, body = ConnectionDetail),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-    )
-)]
 async fn read_connection(
     _admin: AdminUser,
     Path((plugin, name)): Path<(PluginName, ConnectionName)>,
@@ -103,20 +58,6 @@ async fn read_connection(
     Ok(Json(found))
 }
 
-#[utoipa::path(
-    patch,
-    path = "/connections/{plugin}/{name}",
-    tag = "connections",
-    params(("plugin" = PluginName, Path), ("name" = ConnectionName, Path)),
-    request_body = ConnectionPatch,
-    responses(
-        (status = OK, body = ConnectionDetail),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
-    )
-)]
 async fn update_connection(
     admin: AdminUser,
     Path((plugin, name)): Path<(PluginName, ConnectionName)>,
@@ -129,19 +70,6 @@ async fn update_connection(
     Ok(Json(updated))
 }
 
-#[utoipa::path(
-    delete,
-    path = "/connections/{plugin}/{name}",
-    tag = "connections",
-    params(("plugin" = PluginName, Path), ("name" = ConnectionName, Path)),
-    responses(
-        (status = NO_CONTENT),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = CONFLICT, body = ErrorDetail),
-    )
-)]
 async fn delete_connection(
     admin: AdminUser,
     Path((plugin, name)): Path<(PluginName, ConnectionName)>,
@@ -153,18 +81,6 @@ async fn delete_connection(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(
-    post,
-    path = "/connections/{plugin}/{name}/check",
-    tag = "connections",
-    params(("plugin" = PluginName, Path), ("name" = ConnectionName, Path)),
-    responses(
-        (status = NO_CONTENT),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = UNPROCESSABLE_ENTITY, body = ErrorDetail),
-    )
-)]
 async fn check_connection(
     _admin: AdminUser,
     Path((plugin, name)): Path<(PluginName, ConnectionName)>,
@@ -174,18 +90,6 @@ async fn check_connection(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/connections",
-    tag = "bots",
-    params(("name" = String, Path)),
-    responses(
-        (status = OK, body = Vec<BotConnectionDetail>),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-    )
-)]
 async fn list_bot_connections(
     bot: EditableBot,
     connections: Dep<dyn Connections>,
@@ -196,20 +100,6 @@ async fn list_bot_connections(
     Ok(Json(found))
 }
 
-#[utoipa::path(
-    put,
-    path = "/bots/{name}/connections/{plugin}",
-    tag = "bots",
-    params(("name" = String, Path), ("plugin" = PluginName, Path)),
-    request_body = BotConnectionUpdate,
-    responses(
-        (status = OK, body = BotConnectionDetail),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
-    )
-)]
 async fn put_bot_connection(
     admin: AdminUser,
     Path((name, plugin)): Path<(String, PluginName)>,
@@ -224,18 +114,6 @@ async fn put_bot_connection(
     Ok(Json(assigned))
 }
 
-#[utoipa::path(
-    delete,
-    path = "/bots/{name}/connections/{plugin}",
-    tag = "bots",
-    params(("name" = String, Path), ("plugin" = PluginName, Path)),
-    responses(
-        (status = NO_CONTENT),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-    )
-)]
 async fn delete_bot_connection(
     admin: AdminUser,
     Path((name, plugin)): Path<(String, PluginName)>,

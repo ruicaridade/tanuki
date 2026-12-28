@@ -1,7 +1,6 @@
 use chrono::{DateTime, Utc};
 use tanuki::prelude::*;
 use tanuki::schema::text::text;
-use utoipa::IntoParams;
 
 use crate::schema::{FileName, GoogleDriveComment, GoogleId, ID, WorkspacePath};
 
@@ -52,8 +51,6 @@ impl GoogleDriveSearch {
 }
 
 #[schema]
-#[derive(IntoParams)]
-#[into_params(parameter_in = Query)]
 pub struct FolderFilter {
     #[serde(default)]
     #[garde(length(chars, max = 200))]

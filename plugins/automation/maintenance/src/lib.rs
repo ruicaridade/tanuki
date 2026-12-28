@@ -25,7 +25,7 @@ mod verifier;
 mod watchdog;
 
 use tanuki::hooks::Hook;
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::prelude::*;
 use tanuki::schema::access::TurnInitiator;
 use tanuki::schema::turn::TurnInput;
@@ -90,7 +90,7 @@ impl Plugin for Maintenance {
         Some(&MIGRATIONS)
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router()
     }
 

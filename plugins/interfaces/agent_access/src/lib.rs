@@ -8,7 +8,7 @@ mod schema;
 mod server;
 mod tokens;
 
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::prelude::*;
 
 use crate::server::AgentEndpoint;
@@ -25,7 +25,7 @@ impl Plugin for AgentAccess {
         Some(&MIGRATIONS)
     }
 
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router()
     }
 
@@ -36,7 +36,7 @@ impl Plugin for AgentAccess {
 }
 
 impl DashboardRoutes for AgentAccess {
-    fn dashboard_routes(&self) -> OpenApiRouter {
+    fn dashboard_routes(&self) -> Router {
         routes::tokens()
     }
 }

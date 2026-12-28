@@ -20,7 +20,7 @@ use crate::error::{Failure, Result};
 use crate::event::Kind;
 use crate::events::BotTurnRequested;
 use crate::hooks::{Owner, Schedule};
-use crate::http::OpenApiRouter;
+use crate::http::Router;
 use crate::schema::permission::ToolPermission;
 use crate::scope::Scope;
 use crate::tool::{ToolContext, ToolSpec};
@@ -132,8 +132,8 @@ pub trait Plugin: Owner + Roles {
         Ok(Vec::new())
     }
 
-    fn routes(&self) -> OpenApiRouter {
-        OpenApiRouter::new()
+    fn routes(&self) -> Router {
+        Router::new()
     }
 
     async fn start(&self, _starting: &mut Starting) -> Result {

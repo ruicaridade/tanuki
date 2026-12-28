@@ -7,7 +7,7 @@ mod schema;
 mod service;
 mod shell;
 
-use tanuki::http::OpenApiRouter;
+use tanuki::http::Router;
 use tanuki::prelude::*;
 
 use crate::extensions::Extensions;
@@ -18,7 +18,7 @@ pub struct Dashboard;
 
 #[async_trait]
 impl Plugin for Dashboard {
-    fn routes(&self) -> OpenApiRouter {
+    fn routes(&self) -> Router {
         routes::router().merge(shell::router()).merge(extensions::router()).fallback(management::forward)
     }
 
@@ -29,12 +29,10 @@ impl Plugin for Dashboard {
 }
 
 impl RouterHost for Dashboard {
-    fn collect_routes(&self, plugins: &[Arc<dyn Plugin>]) -> OpenApiRouter {
+    fn collect_routes(&self, plugins: &[Arc<dyn Plugin>]) -> Router {
         let offered = plugins.iter().filter_map(|plugin| plugin.dashboard_routes());
 
-        let routes =
-            offered.fold(OpenApiRouter::new(), |routes, plugin| routes.merge(plugin.dashboard_routes()));
-        routes.split_for_parts().0.into()
+        offered.fold(Router::new(), |routes, plugin| routes.merge(plugin.dashboard_routes()))
     }
 
     fn approvals_path(&self, _bot: &str) -> Option<String> {

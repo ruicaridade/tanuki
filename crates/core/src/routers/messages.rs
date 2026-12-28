@@ -1,28 +1,17 @@
 use tanuki::Result;
 use tanuki::db::Db;
-use tanuki::http::{CurrentUser, ErrorDetail, Json, OpenApiRouter, Path, StatusCode, UsableBot, routes};
+use tanuki::http::{CurrentUser, Json, Path, Router, StatusCode, UsableBot, get, post};
 use tanuki::schema::bot::{BotMessageCreate, BotMessageDetail};
 use tanuki::scope::Dep;
 use tanuki::services::BotConversation;
 use uuid::Uuid;
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new().routes(routes!(send_message)).routes(routes!(read_message))
+pub fn router() -> Router {
+    Router::new()
+        .route("/bots/{name}/messages", post(send_message))
+        .route("/bots/{name}/messages/{message_id}", get(read_message))
 }
 
-#[utoipa::path(
-    post,
-    path = "/bots/{name}/messages",
-    tag = "bots",
-    params(("name" = String, Path)),
-    request_body = BotMessageCreate,
-    responses(
-        (status = ACCEPTED, body = BotMessageDetail),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-    )
-)]
 async fn send_message(
     bot: UsableBot,
     user: CurrentUser,
@@ -35,18 +24,6 @@ async fn send_message(
     Ok((StatusCode::ACCEPTED, Json(accepted)))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/messages/{message_id}",
-    tag = "bots",
-    params(("name" = String, Path), ("message_id" = Uuid, Path)),
-    responses(
-        (status = OK, body = BotMessageDetail),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-    )
-)]
 async fn read_message(
     bot: UsableBot,
     user: CurrentUser,

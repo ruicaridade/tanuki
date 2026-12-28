@@ -2,19 +2,18 @@ use std::ops::Deref;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::Json as JsonBody;
 use axum::body::{Body, HttpBody};
 use axum::extract::rejection::{BytesRejection, PathRejection, QueryRejection};
 use axum::extract::{FromRequest, FromRequestParts, RawPathParams, Request};
 use axum::http::request::Parts;
 use axum::response::{IntoResponse, Response};
-use axum::{Json as JsonBody, Router};
 use bytes::{Bytes, BytesMut};
 use garde::Validate;
 use http_body_util::{BodyExt, LengthLimitError, Limited};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::time::timeout;
-use utoipa::ToSchema;
 
 use crate::context::Context;
 use crate::db::Db;
@@ -27,9 +26,9 @@ use crate::schema::{Problem, parse, validate};
 use crate::scope::{Dep, Key, Scope, ScopeError};
 use crate::services::{Access, Bots, Identities};
 
+pub use axum::Router;
 pub use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header};
-pub use utoipa_axum::router::OpenApiRouter;
-pub use utoipa_axum::routes;
+pub use axum::routing::{any, delete, get, patch, post, put};
 
 const BODY_DEADLINE: Duration = Duration::from_secs(30);
 
@@ -37,7 +36,7 @@ pub struct CoreRoutes(pub Router);
 
 pub struct LogoutPath(pub &'static str);
 
-#[derive(Clone, Debug, Serialize, ToSchema)]
+#[derive(Clone, Debug, Serialize)]
 pub struct ErrorDetail {
     pub detail: String,
 }
@@ -48,7 +47,7 @@ impl ErrorDetail {
     }
 }
 
-#[derive(Clone, Debug, Serialize, ToSchema)]
+#[derive(Clone, Debug, Serialize)]
 pub struct InvalidDetail {
     pub detail: Vec<Problem>,
 }

@@ -9,8 +9,6 @@ use regex::Regex;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tanuki::clock::utc_now;
-use utoipa::openapi::{RefOr, Schema};
-use utoipa::{PartialSchema, ToSchema};
 
 const EXPECTED: &str = "'now', 'now-<n><s|m|h|d|w>' such as 'now-15m', or an ISO 8601 time";
 
@@ -106,14 +104,6 @@ impl From<Moment> for String {
         moment.to_string()
     }
 }
-
-impl PartialSchema for Moment {
-    fn schema() -> RefOr<Schema> {
-        String::schema()
-    }
-}
-
-impl ToSchema for Moment {}
 
 fn relative(text: &str) -> Option<Moment> {
     let (_, [amount, unit]) = AGO.captures(text)?.extract();

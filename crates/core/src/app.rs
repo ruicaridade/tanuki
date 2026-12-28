@@ -7,7 +7,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use axum::extract::{DefaultBodyLimit, State};
-use axum::http::{HeaderValue, Request};
+use axum::http::Request;
 use axum::middleware::{Next, from_fn, from_fn_with_state, map_response};
 use axum::response::Response;
 use dbos::{Client, ClientConfig};
@@ -20,7 +20,7 @@ use tanuki::db::Db;
 use tanuki::event::{Event, EventLog};
 use tanuki::events::TanukiStarted;
 use tanuki::hooks::Schedule;
-use tanuki::http::{CoreRoutes, header};
+use tanuki::http::CoreRoutes;
 use tanuki::plugin::{ModelOffer, Plugin, PluginRegistry, Starting, linked, load};
 use tanuki::quota::PersonQuota;
 use tanuki::schema::mcp::McpDeployment;
@@ -35,8 +35,6 @@ use tokio::task::JoinSet;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::normalize_path::NormalizePath;
 use tower_http::timeout::RequestBodyTimeoutLayer;
-use utoipa::openapi::{Info, OpenApi};
-use utoipa_swagger_ui::SwaggerUi;
 use uuid::Uuid;
 
 use crate::additions::{Additions, Chosen, Fixed};
@@ -50,11 +48,8 @@ use crate::telemetry::{Telemetry, answer_panic, log_access};
 use crate::templates::Templates;
 use crate::{edge, hooks, migrations, routers, server};
 
-const TITLE: &str = "Tanuki";
 const BODY_LIMIT: usize = 1024 * 1024;
 const BODY_TIMEOUT: Duration = Duration::from_secs(30);
-const DOCS_POLICY: &str = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
-    img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 const PROBE_CONNECTIONS: NonZeroU32 = NonZeroU32::new(64).expect("64 is not zero");
 const SPARE_CONNECTIONS: u32 = 10;
 
@@ -407,12 +402,9 @@ fn router(context: &Arc<Context>) -> Router {
         routes = routes.nest(&format!("/plugins/{}", plugin.name()), offered);
     }
 
-    let (router, mut api) = routes.split_for_parts();
-    context.container.supply(Arc::new(CoreRoutes(router.clone())));
-    api.info = Info::new(TITLE, context.version.as_str());
-    let router = router.layer(from_fn_with_state(context.container.clone(), open_scope));
-    let docs = if context.settings.api_docs { docs(api) } else { Router::new() };
-    let router = docs
+    context.container.supply(Arc::new(CoreRoutes(routes.clone())));
+    let router = routes.layer(from_fn_with_state(context.container.clone(), open_scope));
+    let router = Router::new()
         .fallback_service(NormalizePath::trim_trailing_slash(router))
         .layer(DefaultBodyLimit::max(BODY_LIMIT))
         .layer(RequestBodyTimeoutLayer::new(BODY_TIMEOUT));
@@ -424,17 +416,7 @@ fn router(context: &Arc<Context>) -> Router {
 }
 
 fn probes(context: &Arc<Context>) -> Router {
-    let router: Router = routers::probes().into();
-    router.layer(from_fn_with_state(context.container.clone(), open_scope))
-}
-
-fn docs(api: OpenApi) -> Router {
-    let allow_scripts = async |mut response: Response| {
-        let policy = HeaderValue::from_static(DOCS_POLICY);
-        response.headers_mut().insert(header::CONTENT_SECURITY_POLICY, policy);
-        response
-    };
-    Router::from(SwaggerUi::new("/docs").url("/openapi.json", api)).layer(map_response(allow_scripts))
+    routers::probes().layer(from_fn_with_state(context.container.clone(), open_scope))
 }
 
 async fn open_scope(

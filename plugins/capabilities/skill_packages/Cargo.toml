@@ -24,7 +24,6 @@ tanuki.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 url.workspace = true
-utoipa.workspace = true
 zip.workspace = true
 
 [dev-dependencies]

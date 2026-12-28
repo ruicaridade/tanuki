@@ -1,6 +1,5 @@
 use tanuki::http::{
-    CurrentUser, EditableBot, ErrorDetail, InvalidDetail, Json, OpenApiRouter, OwnedBot, Path, StatusCode,
-    UsableBot, routes,
+    CurrentUser, EditableBot, Json, OwnedBot, Path, Router, StatusCode, UsableBot, delete, get, put,
 };
 use tanuki::prelude::*;
 use tanuki::schema::access::{BotGrantCreate, BotGrantListItem, BotOpennessUpdate};
@@ -8,21 +7,15 @@ use tanuki::schema::bot::{BotCreate, BotDetail, BotListItem, BotPatch};
 use tanuki::schema::identity::UserEmail;
 use tanuki::services::{Access, Bots};
 
-pub fn router() -> OpenApiRouter {
-    OpenApiRouter::new()
-        .routes(routes!(list_bots, create_bot))
-        .routes(routes!(read_bot, update_bot, delete_bot))
-        .routes(routes!(list_grants, put_grant))
-        .routes(routes!(delete_grant))
-        .routes(routes!(update_openness))
+pub fn router() -> Router {
+    Router::new()
+        .route("/bots", get(list_bots).post(create_bot))
+        .route("/bots/{name}", get(read_bot).patch(update_bot).delete(delete_bot))
+        .route("/bots/{name}/grants", get(list_grants).put(put_grant))
+        .route("/bots/{name}/grants/{email}", delete(delete_grant))
+        .route("/bots/{name}/openness", put(update_openness))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots",
-    tag = "bots",
-    responses((status = OK, body = Vec<BotListItem>), (status = UNAUTHORIZED, body = ErrorDetail))
-)]
 async fn list_bots(
     user: CurrentUser,
     bots: Dep<dyn Bots>,
@@ -34,19 +27,6 @@ async fn list_bots(
     Ok(Json(allowed.iter().map(Bot::list_item).collect()))
 }
 
-#[utoipa::path(
-    post,
-    path = "/bots",
-    tag = "bots",
-    request_body = BotCreate,
-    responses(
-        (status = CREATED, body = BotDetail),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = CONFLICT, body = ErrorDetail),
-        (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
-    )
-)]
 async fn create_bot(
     user: CurrentUser,
     bots: Dep<dyn Bots>,
@@ -58,38 +38,11 @@ async fn create_bot(
     Ok((StatusCode::CREATED, Json(bot.detail())))
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}",
-    tag = "bots",
-    params(("name" = String, Path)),
-    responses(
-        (status = OK, body = BotDetail),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-    )
-)]
 async fn read_bot(bot: UsableBot, db: Db) -> Result<Json<BotDetail>> {
     db.commit().await?;
     Ok(Json(bot.detail()))
 }
 
-#[utoipa::path(
-    patch,
-    path = "/bots/{name}",
-    tag = "bots",
-    params(("name" = String, Path)),
-    request_body = BotPatch,
-    responses(
-        (status = OK, body = BotDetail),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = CONFLICT, body = ErrorDetail),
-        (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
-    )
-)]
 async fn update_bot(
     bot: EditableBot,
     user: CurrentUser,
@@ -102,37 +55,12 @@ async fn update_bot(
     Ok(Json(updated.detail()))
 }
 
-#[utoipa::path(
-    delete,
-    path = "/bots/{name}",
-    tag = "bots",
-    params(("name" = String, Path)),
-    responses(
-        (status = NO_CONTENT),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = CONFLICT, body = ErrorDetail),
-    )
-)]
 async fn delete_bot(bot: OwnedBot, bots: Dep<dyn Bots>, db: Db) -> Result<StatusCode> {
     bots.delete(&bot).await?;
     db.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(
-    get,
-    path = "/bots/{name}/grants",
-    tag = "bots",
-    params(("name" = String, Path)),
-    responses(
-        (status = OK, body = Vec<BotGrantListItem>),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-    )
-)]
 async fn list_grants(
     bot: EditableBot,
     access: Dep<dyn Access>,
@@ -143,21 +71,6 @@ async fn list_grants(
     Ok(Json(found))
 }
 
-#[utoipa::path(
-    put,
-    path = "/bots/{name}/grants",
-    tag = "bots",
-    params(("name" = String, Path)),
-    request_body = BotGrantCreate,
-    responses(
-        (status = OK, body = Vec<BotGrantListItem>),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = CONFLICT, body = ErrorDetail),
-        (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
-    )
-)]
 async fn put_grant(
     bot: OwnedBot,
     user: CurrentUser,
@@ -171,19 +84,6 @@ async fn put_grant(
     Ok(Json(found))
 }
 
-#[utoipa::path(
-    delete,
-    path = "/bots/{name}/grants/{email}",
-    tag = "bots",
-    params(("name" = String, Path), ("email" = UserEmail, Path)),
-    responses(
-        (status = NO_CONTENT),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = CONFLICT, body = ErrorDetail),
-    )
-)]
 async fn delete_grant(
     bot: OwnedBot,
     Path((_name, email)): Path<(String, UserEmail)>,
@@ -196,20 +96,6 @@ async fn delete_grant(
     Ok(StatusCode::NO_CONTENT)
 }
 
-#[utoipa::path(
-    put,
-    path = "/bots/{name}/openness",
-    tag = "bots",
-    params(("name" = String, Path)),
-    request_body = BotOpennessUpdate,
-    responses(
-        (status = OK, body = BotDetail),
-        (status = UNAUTHORIZED, body = ErrorDetail),
-        (status = FORBIDDEN, body = ErrorDetail),
-        (status = NOT_FOUND, body = ErrorDetail),
-        (status = UNPROCESSABLE_ENTITY, body = InvalidDetail),
-    )
-)]
 async fn update_openness(
     bot: OwnedBot,
     user: CurrentUser,
