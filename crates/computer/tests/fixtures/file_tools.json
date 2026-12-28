@@ -169,10 +169,10 @@
         "code": null,
         "http_status": null,
         "kind": "invalid_args",
-        "message": "failed to parse tool arguments: invalid type: null, expected struct ReadArgs at line 1 column 4",
+        "message": "failed to parse tool arguments: invalid type: null, expected struct ReadArguments at line 1 column 4",
         "model_output": [
           {
-            "text": "failed to parse tool arguments: invalid type: null, expected struct ReadArgs at line 1 column 4",
+            "text": "failed to parse tool arguments: invalid type: null, expected struct ReadArguments at line 1 column 4",
             "type": "text"
           }
         ],
@@ -1922,10 +1922,10 @@
         "code": null,
         "http_status": null,
         "kind": "invalid_args",
-        "message": "`unseen.txt` has not been read by you since rig started, so nothing was written: read it, then write it again from what it holds now, or change part of it with `edit`",
+        "message": "`unseen.txt` has not been read by you yet, so nothing was written: read it, then write it again from what it holds now, or change part of it with `edit`",
         "model_output": [
           {
-            "text": "`unseen.txt` has not been read by you since rig started, so nothing was written: read it, then write it again from what it holds now, or change part of it with `edit`",
+            "text": "`unseen.txt` has not been read by you yet, so nothing was written: read it, then write it again from what it holds now, or change part of it with `edit`",
             "type": "text"
           }
         ],
