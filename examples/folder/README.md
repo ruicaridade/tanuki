@@ -59,7 +59,7 @@ With Docker, this builds for the release you run, and starts it:
 ~/.tanuki/tanuki/tanuki apply
 ```
 
-Turn a plugin on with `TANUKI_MORE_PLUGINS=notes` in `tanuki.env`. A model provider needs a worker that names it, as in [`workers/parrot.env`](workers/parrot.env).
+Turn a plugin on under **Settings → General** in the dashboard, or with `TANUKI_MORE_PLUGINS=notes` in `tanuki.env`. A model provider needs a worker that names it, as in [`workers/parrot.env`](workers/parrot.env).
 
 Anywhere else, such as in CI or on a laptop, take the script from the release. It needs only Docker, `curl` and `tar`:
 
@@ -87,7 +87,7 @@ Build for the new release while the old one runs, and then upgrade:
 
 If a plugin doesn't fit the new release, the build fails and nothing changes. The installer refuses to upgrade past images that were built for another release, and says what to run.
 
-To go back to the released images, remove the crates from `plugins`, take their names out of `TANUKI_MORE_PLUGINS`, and run `tanuki build` and `tanuki apply`. The tables of a plugin stay.
+To go back to the released images, remove the crates from `plugins`, turn them off in the dashboard or take their names out of `TANUKI_MORE_PLUGINS`, and run `tanuki build` and `tanuki apply`. The tables of a plugin stay.
 
 ## In a cluster
 

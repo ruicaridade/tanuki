@@ -130,7 +130,7 @@ async fn main() -> tanuki::Result {
 }
 ```
 
-Plugins listed in `TANUKI_PLUGINS` or `TANUKI_MORE_PLUGINS` load by name. Pass one that needs configuration in code to `Tanuki::plugin`. Plugin crates run with Core's privileges, including its database and secrets, so link only code you trust.
+Plugins listed in `TANUKI_PLUGINS` or `TANUKI_MORE_PLUGINS`, or [turned on in the dashboard](../crates/core/README.md#settings-in-the-dashboard), load by name. Pass one that needs configuration in code to `Tanuki::plugin`. Plugin crates run with Core's privileges, including its database and secrets, so link only code you trust.
 
 ## Trying it out
 
@@ -515,7 +515,7 @@ Omitting `constraints` preserves existing limits. An empty list clears the owner
 
 ## Third-party MCP integrations
 
-Run code you don't trust outside Core. List approved HTTPS endpoints and their tool declarations in `mcp.json` in [your own folder](../examples/folder/README.md#skills-and-mcp-servers), or as the same JSON in `TANUKI_MCP_SERVERS`. Use a unique plugin name and upstream tool names without the server prefix.
+Run code you don't trust outside Core. An admin adds an HTTPS endpoint and picks its tools under **Settings → General** in the dashboard. To keep them in files instead, or to set constraints on arguments, list endpoints and their tool declarations in `mcp.json` in [your own folder](../examples/folder/README.md#skills-and-mcp-servers), or as the same JSON in `TANUKI_MCP_SERVERS`. Use a unique plugin name and upstream tool names without the server prefix.
 
 ```json
 [

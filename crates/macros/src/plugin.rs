@@ -8,16 +8,24 @@ pub struct Arguments {
     name: Option<LitStr>,
     previous_names: Vec<LitStr>,
     roles: Vec<Ident>,
+    built_in: bool,
 }
 
 impl Parse for Arguments {
     fn parse(input: ParseStream) -> syn::Result<Self> {
         let name = if input.peek(LitStr) { Some(input.parse()?) } else { None };
-        let mut found = Self { name, previous_names: Vec::new(), roles: Vec::new() };
+        let mut found = Self { name, previous_names: Vec::new(), roles: Vec::new(), built_in: false };
         input.parse::<Option<Token![,]>>()?;
 
         while !input.is_empty() {
             let key: Ident = input.parse()?;
+
+            if key == "built_in" {
+                found.built_in = true;
+                input.parse::<Option<Token![,]>>()?;
+                continue;
+            }
+
             let content;
             parenthesized!(content in input);
 
@@ -26,7 +34,7 @@ impl Parse for Arguments {
             } else if key == "previous_names" {
                 found.previous_names.extend(Punctuated::<LitStr, Token![,]>::parse_terminated(&content)?);
             } else {
-                return Err(syn::Error::new(key.span(), "expected roles or previous_names"));
+                return Err(syn::Error::new(key.span(), "expected built_in, roles or previous_names"));
             }
 
             input.parse::<Option<Token![,]>>()?;
@@ -37,7 +45,7 @@ impl Parse for Arguments {
 }
 
 pub fn expand(arguments: Arguments, item: ItemStruct) -> syn::Result<TokenStream> {
-    let Arguments { name, previous_names, roles } = arguments;
+    let Arguments { name, previous_names, roles, built_in } = arguments;
     let ident = &item.ident;
     let mut accessors = Vec::new();
     let mut additions = Vec::new();
@@ -121,6 +129,7 @@ pub fn expand(arguments: Arguments, item: ItemStruct) -> syn::Result<TokenStream
             ::tanuki::inventory::submit! {
                 ::tanuki::plugin::Discovered {
                     name: #name,
+                    built_in: #built_in,
                     load: || Ok(::std::sync::Arc::new(<#ident as ::tanuki::plugin::Load>::load()?)),
                 }
             }

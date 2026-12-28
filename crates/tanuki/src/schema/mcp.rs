@@ -187,7 +187,7 @@ pub struct McpDeployment {
     pub tools: Vec<McpToolDeclaration>,
 }
 
-fn plain_https(url: &Url, (): &()) -> garde::Result {
+pub(crate) fn plain_https(url: &Url, (): &()) -> garde::Result {
     let plain = url.scheme() == "https"
         && url.username().is_empty()
         && url.password().is_none()

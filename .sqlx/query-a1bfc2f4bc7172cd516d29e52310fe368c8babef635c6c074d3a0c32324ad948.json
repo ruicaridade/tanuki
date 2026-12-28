@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT deployment AS \"deployment: Json<McpDeployment>\" FROM added_mcp_servers ORDER BY name",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "deployment: Json<McpDeployment>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "added_mcp_servers",
+            "name": "deployment"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a1bfc2f4bc7172cd516d29e52310fe368c8babef635c6c074d3a0c32324ad948"
+}

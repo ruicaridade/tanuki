@@ -252,7 +252,7 @@ async fn a_bot_someone_cannot_reach_looks_like_no_bot() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_person_makes_a_limited_number_of_bots() {
-    let site = Site::open(|settings| settings.bots_per_person = 1).await;
+    let site = Site::open(|settings| settings.bots_per_person = Some(1)).await;
     assert_eq!(site.create_bot(PERSON, "first").await.status, StatusCode::CREATED);
     assert_eq!(site.create_bot(PERSON, "second").await.status, StatusCode::CONFLICT);
 
@@ -291,8 +291,8 @@ async fn only_an_admin_takes_a_name_an_mcp_client_uses() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_bot_without_limits_of_its_own_gets_the_defaults() {
     let site = Site::open(|settings| {
-        settings.default_hourly_requests = few(2);
-        settings.default_daily_usd = 1.into();
+        settings.default_hourly_requests = Some(few(2));
+        settings.default_daily_usd = Some(1.into());
     })
     .await;
     site.create_bot(ADMIN, "spender").await;

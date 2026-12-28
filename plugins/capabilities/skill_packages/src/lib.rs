@@ -23,7 +23,7 @@ const REFRESH: &str = "skill_packages.refresh";
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 
-#[plugin("skill_packages", roles(DashboardRoutes, SkillProvider))]
+#[plugin("skill_packages", built_in, roles(DashboardRoutes, SkillProvider))]
 #[derive(Default)]
 pub struct SkillPackages;
 

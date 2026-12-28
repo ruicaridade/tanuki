@@ -7,6 +7,7 @@ pub mod replies;
 mod roles;
 pub mod workflow;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -156,10 +157,19 @@ impl<T: Default> Load for T {
 
 pub struct Discovered {
     pub name: &'static str,
+    pub built_in: bool,
     pub load: fn() -> Result<Arc<dyn Plugin>>,
 }
 
 inventory::collect!(Discovered);
+
+pub fn linked() -> BTreeSet<&'static str> {
+    inventory::iter::<Discovered>().map(|found| found.name).collect()
+}
+
+pub fn optional() -> BTreeSet<&'static str> {
+    inventory::iter::<Discovered>().filter(|found| !found.built_in).map(|found| found.name).collect()
+}
 
 pub fn load(names: &[String]) -> Result<Vec<Arc<dyn Plugin>>> {
     names

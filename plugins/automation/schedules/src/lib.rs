@@ -21,7 +21,7 @@ use crate::tools::ScheduleTool;
 
 pub use crate::recurrence::Recurrence;
 
-#[plugin("schedules", roles(Observer, TurnSource))]
+#[plugin("schedules", built_in, roles(Observer, TurnSource))]
 #[derive(Default)]
 pub struct Schedules;
 

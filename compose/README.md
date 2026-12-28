@@ -72,7 +72,7 @@ Run `tanuki apply` after a change. It first checks the settings, skills, templat
 | `TANUKI_PUBLIC_URL` | The address people use |
 | `TANUKI_ADMIN_EMAILS` | Administrators, separated by commas. Each gets a password |
 | `TANUKI_SIGN_IN_EMAILS` | Other people who get a password |
-| `TANUKI_MORE_PLUGINS` | Plugins to enable besides the [default ones](defaults.env), separated by commas, such as `slack,notes` |
+| `TANUKI_MORE_PLUGINS` | Plugins to enable besides the [default ones](defaults.env), separated by commas, such as `slack,notes`. You can also [turn them on in the dashboard](../crates/core/README.md#settings-in-the-dashboard) |
 | `TANUKI_PLUGINS` | Every plugin to enable. It replaces the default list |
 | `TANUKI_PUBLIC_PATHS` | [More paths](#the-way-in) to publish |
 | `TANUKI_COMPUTERS_BROWSER` | `true` gives bots a browser |

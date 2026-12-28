@@ -7,7 +7,7 @@ mod service;
 use tanuki::http::OpenApiRouter;
 use tanuki::prelude::*;
 
-#[plugin("activity", roles(DashboardRoutes))]
+#[plugin("activity", built_in, roles(DashboardRoutes))]
 #[derive(Default)]
 pub struct Activity;
 

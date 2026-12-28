@@ -9,6 +9,7 @@ pub mod health;
 pub mod message_file;
 pub mod model;
 pub mod session;
+pub mod settings;
 pub mod skill;
 pub mod status;
 pub mod subscription;

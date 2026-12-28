@@ -1,3 +1,4 @@
+use std::future::pending;
 use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -15,17 +16,19 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tanuki::Result;
 use tanuki::context::Context;
+use tanuki::db::Db;
 use tanuki::event::{Event, EventLog};
 use tanuki::events::TanukiStarted;
 use tanuki::hooks::Schedule;
 use tanuki::http::{CoreRoutes, header};
-use tanuki::plugin::{ModelOffer, Plugin, PluginRegistry, Starting, load};
+use tanuki::plugin::{ModelOffer, Plugin, PluginRegistry, Starting, linked, load};
 use tanuki::quota::PersonQuota;
+use tanuki::schema::mcp::McpDeployment;
 use tanuki::scope::{Container, Scope};
 use tanuki::services::Models;
 use tanuki::settings::Settings;
 use tanuki::skills::{GlobalSkills, SkillDirectory};
-use tanuki::tracing::info;
+use tanuki::tracing::{error, info};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -36,10 +39,12 @@ use utoipa::openapi::{Info, OpenApi};
 use utoipa_swagger_ui::SwaggerUi;
 use uuid::Uuid;
 
+use crate::additions::{Additions, Chosen, Fixed};
 use crate::engine::store::unexpected;
 use crate::engine::{APPLICATION, Capacity, CronScheduler, EventStore, Execution, HookRegistry, Shutdown};
 use crate::folder::Folder;
 use crate::mcp::McpIntegration;
+use crate::restart::{Restart, replace_process};
 use crate::telemetry::{Telemetry, answer_panic, log_access};
 use crate::templates::Templates;
 use crate::{edge, hooks, migrations, routers, server};
@@ -54,11 +59,35 @@ const SPARE_CONNECTIONS: u32 = 10;
 
 static SKILLS: Dir = include_dir!("$CARGO_MANIFEST_DIR/skills");
 
+struct Prepared {
+    settings: Settings,
+    plugins: Vec<Arc<dyn Plugin>>,
+    skills: Vec<SkillDirectory>,
+    templates: Templates,
+    mcp_servers: Vec<McpDeployment>,
+}
+
 struct Assembled {
     settings: Settings,
     registry: PluginRegistry,
     skills: GlobalSkills,
     templates: Templates,
+}
+
+impl Prepared {
+    fn fixed(&self) -> Fixed {
+        Fixed {
+            plugins: self.plugins.iter().map(|plugin| plugin.name().to_owned()).collect(),
+            mcp_servers: self.mcp_servers.clone(),
+        }
+    }
+
+    async fn assemble(&self, added: Vec<Arc<dyn Plugin>>) -> Result<Assembled> {
+        let registry = PluginRegistry::new(self.plugins.iter().cloned().chain(added).collect())?;
+        let skills = GlobalSkills::load(&self.skills, registry.plugins()).await?;
+        let templates = self.templates.clone().without_skills(&skills.names);
+        Ok(Assembled { settings: self.settings.clone(), registry, skills, templates })
+    }
 }
 
 pub struct Tanuki {
@@ -71,12 +100,7 @@ impl Tanuki {
     pub fn new(settings: Settings) -> Result<Self> {
         let more = settings.more_plugins.iter().filter(|name| !settings.plugins.contains(name));
         let names: Vec<_> = settings.plugins.iter().chain(more).cloned().collect();
-        let mut plugins = load(&names)?;
-
-        for deployment in &settings.mcp_servers {
-            plugins.push(Arc::new(McpIntegration::new(deployment.clone())));
-        }
-
+        let plugins = load(&names)?;
         Ok(Self { settings, plugins, skills: vec![SkillDirectory::embedded(&SKILLS)] })
     }
 
@@ -95,31 +119,46 @@ impl Tanuki {
     }
 
     pub async fn check(self) -> Result {
-        self.assemble().await.map(|_| ())
+        self.prepare().await?.assemble(Vec::new()).await.map(|_| ())
     }
 
     pub async fn migrate(self) -> Result {
-        let Assembled { settings, registry, .. } = self.assemble().await?;
-        migrations::migrate(&connect(&settings).await?, &registry).await
-    }
+        let prepared = self.prepare().await?;
+        let mut plugins = prepared.assemble(Vec::new()).await?.registry.plugins().to_vec();
 
-    async fn assemble(mut self) -> Result<Assembled> {
-        let mut templates = Templates::bundled().await?;
+        for name in linked() {
+            if plugins.iter().any(|plugin| plugin.name() == name) {
+                continue;
+            }
 
-        if let Some(root) = &self.settings.folder {
-            let folder = Folder::read(root).await?;
-            self.skills.extend(folder.skills);
-            templates.extend(folder.templates);
-
-            for deployment in folder.mcp_servers {
-                self.plugins.push(Arc::new(McpIntegration::new(deployment)));
+            match load(&[name.to_owned()]) {
+                Ok(found) => plugins.extend(found),
+                Err(error) => {
+                    info!(plugin = name, %error, "left out the migrations of a plugin that can't run")
+                }
             }
         }
 
-        let registry = PluginRegistry::new(self.plugins)?;
-        let skills = GlobalSkills::load(&self.skills, registry.plugins()).await?;
-        let templates = templates.without_skills(&skills.names);
-        Ok(Assembled { settings: self.settings, registry, skills, templates })
+        migrations::migrate(&connect(&prepared.settings).await?, &plugins).await
+    }
+
+    async fn prepare(self) -> Result<Prepared> {
+        let Self { settings, mut plugins, mut skills } = self;
+        let mut templates = Templates::bundled().await?;
+        let mut mcp_servers = settings.mcp_servers.clone();
+
+        if let Some(root) = &settings.folder {
+            let folder = Folder::read(root).await?;
+            skills.extend(folder.skills);
+            templates.extend(folder.templates);
+            mcp_servers.extend(folder.mcp_servers);
+        }
+
+        for deployment in &mcp_servers {
+            plugins.push(Arc::new(McpIntegration::new(deployment.clone())));
+        }
+
+        Ok(Prepared { settings, plugins, skills, templates, mcp_servers })
     }
 
     pub async fn run(mut self) -> Result {
@@ -127,92 +166,157 @@ impl Tanuki {
         let telemetry = Telemetry::start(&version)?;
         let served = self.serve().await;
         telemetry.stop().await;
-        served
+
+        match served? {
+            Shutdown::Restarting => replace_process(),
+            Shutdown::Drained | Shutdown::Interrupted => Ok(()),
+        }
     }
 
-    async fn serve(self) -> Result {
+    async fn serve(self) -> Result<Shutdown> {
         let running = self.start().await?;
         let settings = &running.context.settings;
         let listener = TcpListener::bind((settings.host.as_str(), settings.port)).await?;
         info!(address = %listener.local_addr()?, version = running.context.version, "tanuki listening");
 
-        let (stop, stopped) = watch::channel(false);
+        let (stop, mut stopped) = watch::channel(false);
         let mut serving = JoinSet::new();
-        let stopping = |mut stopped: watch::Receiver<bool>| async move {
+        let stopping = async move {
             let _ = stopped.wait_for(|stopped| *stopped).await;
         };
 
         if let Some(port) = settings.health_port {
             let listener = TcpListener::bind((settings.host.as_str(), port)).await?;
             let probes = probes(&running.context);
-            serving.spawn(server::serve(listener, probes, PROBE_CONNECTIONS, stopping(stopped.clone())));
+            serving.spawn(server::serve(listener, probes, PROBE_CONNECTIONS, pending()));
         }
 
         let router = running.router.clone();
-        serving.spawn(server::serve(listener, router, settings.connection_limit, stopping(stopped)));
+        serving.spawn(server::serve(listener, router, settings.connection_limit, stopping));
 
-        let shutdown = Shutdown::requested(&running.context.registry).await?;
+        let restart = running.context.container.find::<Restart>().expect("Core supplies it");
+        let shutdown = Shutdown::requested(&running.context.registry, &restart).await?;
         let _ = stop.send(true);
         running.stop(shutdown).await;
         serving.abort_all();
-        Ok(())
+        Ok(shutdown)
     }
 
     pub async fn start(self) -> Result<Running> {
-        let Assembled { settings, registry, skills, templates } = self.assemble().await?;
-        let registry = Arc::new(registry);
-        let pool = connect(&settings).await?;
+        let prepared = self.prepare().await?;
+        let pool = connect(&prepared.settings).await?;
         migrations::migrate_engine(&pool).await?;
 
-        let client = Client::connect(ClientConfig {
-            app_name: Some(APPLICATION.to_owned()),
-            ..ClientConfig::new(&settings.database_url)
-        })
-        .await
-        .map_err(unexpected)?;
-        let hooks =
-            Arc::new(HookRegistry::new(hooks::owners(), hooks::sources(&registry), registry.clone())?);
-        let store = Arc::new(EventStore::new(registry.clone(), hooks.clone(), client.clone()));
-        let container = Arc::new(Container::new(pool, store.clone())?);
-        migrations::check_applied(Scope::open(container.clone(), None).db(), &registry).await?;
+        let db = Db::new(pool.clone());
+        migrations::check_applied(&db, &prepared.plugins).await?;
+        let fixed = prepared.fixed();
+        let chosen = Chosen::read(&db, &fixed).await?;
+        db.commit().await?;
 
-        let context = Arc::new(Context {
-            version: settings.version.clone().unwrap_or_else(development_version),
-            skills,
-            scheduler: Arc::new(CronScheduler::new(client.clone())),
-            settings,
-            registry,
-            container: container.clone(),
-        });
-        container.supply(context.clone());
-        container.supply(Arc::new(PersonQuota::new(&context.settings)));
-        container.supply(Arc::new(templates));
-        container.supply(hooks.clone());
-        container.supply(store.clone());
-        container.supply(Arc::new(client.clone()));
+        let (added, mut problems) = chosen.load();
 
-        let mut starting = Starting::new(context.clone());
+        if !added.is_empty() {
+            let additions = Additions { fixed, chosen: chosen.clone(), problems: problems.clone() };
 
-        for plugin in context.registry.plugins() {
-            plugin.start(&mut starting).await?;
+            match launch(&prepared, added, additions, pool.clone()).await {
+                Ok(running) => return Ok(running),
+                Err(error) => {
+                    error!(?error, "starting without the plugins and MCP servers added in the app");
+                    problems
+                        .push(format!("Tanuki runs without the plugins and MCP servers added here: {error}"));
+                }
+            }
         }
 
-        hooks.check(&container)?;
-        context.scheduler.reconcile(&schedules(&context).await?, None).await?;
-
-        let execution = Execution::start(context.clone(), hooks).await?;
-        let started = Scope::open(container.clone(), None);
-        let announcement = TanukiStarted { version: context.version.clone() }.keyed(format!(
-            "{}:{}",
-            TanukiStarted::NAME,
-            context.version
-        ));
-        offer_own_models(&started, &context).await?;
-        started.events().emit(announcement).await?;
-        started.db().commit().await?;
-
-        Ok(Running { router: router(&context), context, store, client, execution, starting })
+        let additions = Additions { fixed: prepared.fixed(), chosen, problems };
+        launch(&prepared, Vec::new(), additions, pool).await
     }
+}
+
+async fn launch(
+    prepared: &Prepared,
+    added: Vec<Arc<dyn Plugin>>,
+    additions: Additions,
+    pool: PgPool,
+) -> Result<Running> {
+    let Assembled { settings, registry, skills, templates } = prepared.assemble(added).await?;
+    let registry = Arc::new(registry);
+    let client = Client::connect(ClientConfig {
+        app_name: Some(APPLICATION.to_owned()),
+        ..ClientConfig::new(&settings.database_url)
+    })
+    .await
+    .map_err(unexpected)?;
+    let hooks = Arc::new(HookRegistry::new(hooks::owners(), hooks::sources(&registry), registry.clone())?);
+    let store = Arc::new(EventStore::new(registry.clone(), hooks.clone(), client.clone()));
+    let container = Arc::new(Container::new(pool, store.clone())?);
+
+    let context = Arc::new(Context {
+        version: settings.version.clone().unwrap_or_else(development_version),
+        skills,
+        scheduler: Arc::new(CronScheduler::new(client.clone())),
+        settings,
+        registry,
+        container: container.clone(),
+    });
+    container.supply(context.clone());
+    container.supply(Arc::new(PersonQuota::new(&context.settings)));
+    container.supply(Arc::new(templates));
+    container.supply(Arc::new(additions));
+    container.supply(Arc::new(Restart::default()));
+    container.supply(hooks.clone());
+    container.supply(store.clone());
+    container.supply(Arc::new(client.clone()));
+
+    let mut starting = Starting::new(context.clone());
+
+    match execute(&context, hooks, &mut starting).await {
+        Ok(execution) => {
+            Ok(Running { router: router(&context), context, store, client, execution, starting })
+        }
+        Err(error) => {
+            starting.stop().await;
+            client.close().await;
+            Err(error)
+        }
+    }
+}
+
+async fn execute(
+    context: &Arc<Context>,
+    hooks: Arc<HookRegistry>,
+    starting: &mut Starting,
+) -> Result<Arc<Execution>> {
+    let scope = Scope::open(context.container.clone(), None);
+    migrations::check_applied(scope.db(), context.registry.plugins()).await?;
+
+    for plugin in context.registry.plugins() {
+        plugin.start(starting).await?;
+    }
+
+    hooks.check(&context.container)?;
+    context.scheduler.reconcile(&schedules(context).await?, None).await?;
+    let execution = Execution::start(context.clone(), hooks).await?;
+
+    if let Err(error) = announce(context).await {
+        execution.stop(Shutdown::Interrupted.patience()).await;
+        return Err(error);
+    }
+
+    Ok(execution)
+}
+
+async fn announce(context: &Context) -> Result {
+    let scope = Scope::open(context.container.clone(), None);
+    let announcement = TanukiStarted { version: context.version.clone() }.keyed(format!(
+        "{}:{}",
+        TanukiStarted::NAME,
+        context.version
+    ));
+
+    offer_own_models(&scope, context).await?;
+    scope.events().emit(announcement).await?;
+    scope.db().commit().await
 }
 
 pub struct Running {

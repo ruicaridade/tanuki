@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE settings\n        SET bots_per_person = $1, default_hourly_requests = $2, default_daily_usd = $3, daily_usd = $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int4",
+        "Numeric",
+        "Numeric"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "35b009e2a0fe4c145689637609c4ad08691fc21029f31b523499c8b1b9b207fd"
+}

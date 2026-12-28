@@ -45,7 +45,7 @@ const GIGABYTE: f64 = 1_073_741_824.0;
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 
-#[plugin("computers", roles(Computers, Sandbox, DashboardRoutes))]
+#[plugin("computers", built_in, roles(Computers, Sandbox, DashboardRoutes))]
 pub struct BotComputers {
     settings: ComputersSettings,
 }

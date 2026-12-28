@@ -13,7 +13,7 @@ pub use crate::settings::ArchiveSettings;
 const NAME: &str = "archive";
 const HOURLY: &str = "0 0 * * * *";
 
-#[plugin("archive")]
+#[plugin("archive", built_in)]
 pub struct Archive {
     settings: ArchiveSettings,
 }

@@ -36,7 +36,7 @@ static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATE
 #[allow_missing = true]
 struct Dashboard;
 
-#[plugin("memory", roles(DashboardFrontend))]
+#[plugin("memory", built_in, roles(DashboardFrontend))]
 #[derive(Default)]
 pub struct Memory;
 

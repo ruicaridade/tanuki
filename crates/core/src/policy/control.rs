@@ -16,6 +16,7 @@ use tanuki::turn::{Budget, ControlStopped};
 use uuid::Uuid;
 
 use crate::engine::WAIT_LIMIT;
+use crate::limits::Limits;
 use crate::models::Approval;
 use crate::policy::Approver;
 use crate::queries::control as queries;
@@ -133,10 +134,10 @@ impl Budget for TurnControl {
         let Some(control) = running(queries::find_control_for_update(self.db(), self.bot_id).await?)? else {
             return Err(ControlStopped::new("The bot was deleted").into());
         };
-        let settings = &self.context.settings;
+        let limits = Limits::read(self.db(), &self.context.settings).await?;
         let hourly_requests =
-            control.hourly_requests.map_or(settings.default_hourly_requests.get().into(), i64::from);
-        let daily_usd = control.daily_usd.unwrap_or(settings.default_daily_usd);
+            control.hourly_requests.map_or(limits.default_hourly_requests.get().into(), i64::from);
+        let daily_usd = control.daily_usd.unwrap_or(limits.default_daily_usd);
         let now = utc_now();
 
         for (period, requests, dollars) in [
@@ -154,7 +155,7 @@ impl Budget for TurnControl {
             }
         }
 
-        if let Some(limit) = settings.daily_usd
+        if let Some(limit) = limits.daily_usd
             && queries::get_total_cost(self.db(), now - DAY).await? >= limit
         {
             return Err(ControlStopped::new("All bots together reached the daily spending limit").into());

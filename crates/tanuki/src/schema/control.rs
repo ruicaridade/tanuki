@@ -38,7 +38,7 @@ pub struct ControlUpdate {
     pub approval_tools: Vec<ToolName>,
 }
 
-fn positive(limit: &Option<Decimal>, (): &()) -> garde::Result {
+pub(crate) fn positive(limit: &Option<Decimal>, (): &()) -> garde::Result {
     limit.as_ref().map_or(Ok(()), |limit| amount(limit, &()))
 }
 

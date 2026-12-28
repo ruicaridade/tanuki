@@ -15,7 +15,7 @@ use crate::server::AgentEndpoint;
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 
-#[plugin("agent_access", roles(DashboardRoutes))]
+#[plugin("agent_access", built_in, roles(DashboardRoutes))]
 #[derive(Default)]
 pub struct AgentAccess;
 

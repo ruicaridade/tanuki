@@ -15,7 +15,7 @@ pub use crate::schema::AccessApplication;
 const NAME: &str = "cloudflare_access";
 const LOGOUT: &str = "/cdn-cgi/access/logout";
 
-#[plugin("cloudflare_access", roles(IdentitySource))]
+#[plugin("cloudflare_access", built_in, roles(IdentitySource))]
 pub struct CloudflareAccess {
     application: AccessApplication,
 }

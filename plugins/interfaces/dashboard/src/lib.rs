@@ -12,7 +12,7 @@ use tanuki::prelude::*;
 
 use crate::extensions::Extensions;
 
-#[plugin("dashboard", roles(RouterHost))]
+#[plugin("dashboard", built_in, roles(RouterHost))]
 #[derive(Default)]
 pub struct Dashboard;
 

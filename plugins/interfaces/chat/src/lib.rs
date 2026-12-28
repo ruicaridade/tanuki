@@ -15,7 +15,7 @@ use crate::tracker::ThreadTracker;
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 
-#[plugin("chat", roles(DashboardRoutes))]
+#[plugin("chat", built_in, roles(DashboardRoutes))]
 #[derive(Default)]
 pub struct Chat;
 

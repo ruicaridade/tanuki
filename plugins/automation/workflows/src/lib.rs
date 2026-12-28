@@ -66,7 +66,7 @@ static PROMPTS: LazyLock<Prompts> = LazyLock::new(|| Prompts::embedded(&TEMPLATE
 
 const UNEXPLAINED: &str = "it wasn't allowed or couldn't deliver";
 
-#[plugin("workflows", previous_names("dashboard"), roles(TurnSource, HookSource, DashboardRoutes))]
+#[plugin("workflows", built_in, previous_names("dashboard"), roles(TurnSource, HookSource, DashboardRoutes))]
 #[derive(Clone, Default)]
 pub struct Workflows {
     runners: Runners,

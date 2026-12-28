@@ -1,15 +1,18 @@
+mod additions;
 mod app;
 
 mod edge;
 pub mod engine;
 mod folder;
 mod hooks;
+mod limits;
 mod mcp;
 pub mod migrations;
 pub mod models;
 mod policy;
 mod prompts;
 pub mod queries;
+mod restart;
 mod routers;
 mod server;
 pub mod services;

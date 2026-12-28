@@ -32,7 +32,7 @@ Run one Core replica. Stop it before applying migrations. Deploy workers separat
 
 ## Settings
 
-Core reads these environment variables, and a `.env` file in the working directory.
+Admins change limits, plugins and MCP servers [in the dashboard](#settings-in-the-dashboard). Core reads the rest from these environment variables, and from a `.env` file in the working directory.
 
 | Variable | Value |
 | --- | --- |
@@ -40,7 +40,7 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_SECRET_KEY` | A persistent random key of at least 32 characters that seals connection credentials. Losing it makes them unreadable. |
 | `TANUKI_PUBLIC_URL` | The address people and services use to reach Core. |
 | `TANUKI_ADMIN_EMAILS` | The admins' email addresses, separated by commas. |
-| `TANUKI_PLUGINS` | The linked plugins to enable, separated by commas. |
+| `TANUKI_PLUGINS` | The linked plugins to enable, separated by commas. Admins can add others, but not turn these off. |
 | `TANUKI_MORE_PLUGINS` | More of them, for a deployment that already sets a default list. |
 | `TANUKI_FOLDER` | A folder with [`skills` and `mcp.json`](../../examples/folder/README.md#skills-and-mcp-servers) of your own. Core reads it when it starts, and doesn't start when something in it is wrong. |
 | `TANUKI_HOST`, `TANUKI_PORT` | Where Core listens, `127.0.0.1` and `7434` by default. |
@@ -48,7 +48,7 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_TURN_TIMEOUT` | The longest a turn may run, in seconds. 900 by default. |
 | `TANUKI_TURN_REQUEST_LIMIT` | The most model requests in one turn. 50 by default. |
 | `TANUKI_HOP_LIMIT` | How many times bots may trigger one another in a row. 4 by default. |
-| `TANUKI_BOTS_PER_PERSON` | How many bots made by someone who isn't an admin may exist at once, whoever owns them now. 20 by default. |
+| `TANUKI_BOTS_PER_PERSON` | How many bots made by someone who isn't an admin may exist at once, whoever owns them now. 20 by default. Setting this or one of the next three locks it in the dashboard. |
 | `TANUKI_DEFAULT_HOURLY_REQUESTS` | The model requests an hour for a bot whose owner set no such limit. 1000 by default. |
 | `TANUKI_DEFAULT_DAILY_USD` | The dollars a day for a bot whose owner set no such limit. 50 by default. |
 | `TANUKI_DAILY_USD` | The dollars a day all bots may spend together. Unset by default. |
@@ -63,6 +63,30 @@ Core reads these environment variables, and a `.env` file in the working directo
 | `TANUKI_MCP_GRANTS` | A JSON array of [direct client grants](#direct-mcp-clients). |
 
 Each plugin's README lists its own.
+
+### Settings in the dashboard
+
+Admins find these under **Settings → General**. Anything also set by an environment variable, `mcp.json` or `Tanuki::plugin` shows a lock and keeps that value.
+
+| Setting | Takes effect |
+| --- | --- |
+| Limits on spending, model requests and bots | At once |
+| Integrations and your own plugins that the binary links. The `built_in` ones, such as `memory`, are chosen only in `TANUKI_PLUGINS` | After a restart |
+| [MCP servers](../../plugins/README.md#third-party-mcp-integrations) and the tools bots may use | After a restart |
+
+**Restart** waits for running turns and starts Core again in the same process, so nothing needs a deploy. A plugin that lacks its environment variables can't be turned on. If the added plugins and servers keep Core from starting, it starts without them and shows why on that page.
+
+`tanuki migrate` creates the tables of every linked plugin whose environment variables are set, so turning one on needs no migration.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /settings` | Returns the settings, what is locked and whether a restart is needed. |
+| `PATCH /settings/limits` | Changes the limits you send. `null` removes `daily_usd`. |
+| `PUT /settings/plugins/{name}` | Takes `enabled`. |
+| `POST /settings/mcp-servers` | Adds a server from `name`, `url` and `tools`. |
+| `PUT`, `DELETE /settings/mcp-servers/{name}` | Changes or removes it. |
+| `POST /settings/mcp-servers/tools` | Lists the tools of a server from `name`, `url` and an optional `token`, which isn't stored. |
+| `POST /settings/restart` | Restarts Core once the running turns finish. |
 
 ### Client addresses
 
@@ -109,7 +133,7 @@ The `geppetto` template is a bot that makes other bots, and can use the template
 
 ### Spending
 
-An owner's own limits always win over the defaults. A model without a known price counts towards the request limit, and stops the bot only when its owner set a limit in dollars. Workers that don't report each model request aren't covered by the defaults.
+An owner's own limits always win over the [defaults](#settings-in-the-dashboard). A model without a known price counts towards the request limit, and stops the bot only when its owner set a limit in dollars. Workers that don't report each model request aren't covered by the defaults.
 
 ### Delegated work
 
