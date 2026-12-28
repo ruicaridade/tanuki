@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
-use rig_core::tool::{Tool, ToolContext, ToolExecutionError, args_schema};
+use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::Value;
-use tanuki_provider::Session;
+use tanuki_provider::{Session, ToolCall, ToolContent, ToolDefinition};
 
 use super::Kit;
+use super::tool::{Tool, ToolError, arguments, define};
 use crate::harness::turn::Turn;
 
 pub struct DelegateTask {
@@ -20,27 +20,23 @@ pub struct Task {
     task: String,
 }
 
+#[async_trait]
 impl Tool for DelegateTask {
-    const NAME: &'static str = "delegate_task";
-    type Args = Task;
-    type Output = String;
-    type Error = ToolExecutionError;
-
-    fn description(&self) -> String {
-        "Give a self-contained task to another agent with your instructions and tools, and get its answer. It \
-         sees nothing of this conversation, so include everything it needs."
-            .to_owned()
+    fn definition(&self) -> ToolDefinition {
+        define::<Task>(
+            "delegate_task",
+            "Give a self-contained task to another agent with your instructions and tools, and get its answer. It \
+         sees nothing of this conversation, so include everything it needs.",
+        )
     }
 
-    fn parameters(&self) -> Value {
-        args_schema::<Task>()
-    }
+    async fn call(&self, call: &ToolCall) -> Result<Vec<ToolContent>, ToolError> {
+        let task: Task = arguments(call)?;
+        let agent = self.kit.agent(self.depth, None).map_err(ToolError::hidden)?;
 
-    async fn call(&self, _: &mut ToolContext, task: Task) -> Result<String, ToolExecutionError> {
-        let agent = self.kit.agent(self.depth, None).map_err(ToolExecutionError::from_error)?;
+        let mut turn = Turn::start(Session::default(), &task.task);
 
-        let mut turn = Turn::start(Session::default(), &task.task).map_err(ToolExecutionError::from_error)?;
-
-        agent.run(&mut turn).await.map_err(ToolExecutionError::from_error)
+        let answer = agent.run(&mut turn).await.map_err(ToolError::hidden)?;
+        Ok(vec![ToolContent::text(answer)])
     }
 }

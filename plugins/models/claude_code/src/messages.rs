@@ -1,9 +1,7 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tanuki_provider::Uuid;
 use tanuki_provider::programs::Part;
-use tanuki_provider::rig_core::completion::{ToolDefinition, Usage};
-use tanuki_provider::rig_core::message::ToolResult;
+use tanuki_provider::{ToolDefinition, ToolResult, Usage, Uuid};
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -129,16 +127,13 @@ impl Counted {
     pub fn usage(self) -> Usage {
         let cached = self.cache_read_input_tokens.unwrap_or(0);
         let written = self.cache_creation_input_tokens.unwrap_or(0);
-        let input = self.input_tokens.unwrap_or(0) + cached + written;
-        let output = self.output_tokens.unwrap_or(0);
 
-        let mut usage = Usage::new();
-        usage.input_tokens = Some(input);
-        usage.output_tokens = Some(output);
-        usage.total_tokens = Some(input + output);
-        usage.cached_input_tokens = Some(cached);
-        usage.cache_creation_input_tokens = Some(written);
-        usage
+        Usage {
+            input_tokens: Some(self.input_tokens.unwrap_or(0) + cached + written),
+            cache_read_tokens: Some(cached),
+            cache_write_tokens: Some(written),
+            output_tokens: Some(self.output_tokens.unwrap_or(0)),
+        }
     }
 }
 
@@ -178,7 +173,7 @@ pub fn tools(tools: &[impl AsRef<ToolDefinition>]) -> Value {
         .map(AsRef::as_ref)
         .map(|tool| {
             json!({
-                "name": tool.name.as_str(),
+                "name": tool.name,
                 "description": tool.description,
                 "inputSchema": tool.parameters,
                 "annotations": { "readOnlyHint": true },

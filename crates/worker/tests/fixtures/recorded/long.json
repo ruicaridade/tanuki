@@ -1,0 +1,317 @@
+{
+ "messages": [
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "The conversation history before this point was compacted into the following summary:\n\n<summary>\n## Goal\nKeep the notes tidy.\n\n<read-files>\nb.md\nold.md\n</read-files>\n\n<modified-files>\nplan.md\n</modified-files>\n</summary>"
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Read the notes, então ☔. "
+    },
+    {
+     "type": "image",
+     "data": {
+      "type": "base64",
+      "value": "iVBORw0KGgo="
+     },
+     "media_type": "png"
+    },
+    {
+     "type": "text",
+     "text": "Then tidy them."
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "reasoning",
+     "text": "Look first."
+    },
+    {
+     "type": "text",
+     "text": "Reading."
+    },
+    {
+     "type": "text",
+     "text": "One moment."
+    },
+    {
+     "type": "toolcall",
+     "id": {
+      "provider": "c1"
+     },
+     "function": {
+      "name": "read",
+      "arguments": {
+       "path": "a.md",
+       "offset": 1.5
+      }
+     }
+    },
+    {
+     "type": "toolcall",
+     "id": {
+      "provider": "c2"
+     },
+     "function": {
+      "name": "write",
+      "arguments": {
+       "path": "b.md",
+       "content": "x\ny"
+      }
+     }
+    },
+    {
+     "type": "toolcall",
+     "id": {
+      "provider": "c3"
+     },
+     "function": {
+      "name": "edit",
+      "arguments": {
+       "path": "c.md",
+       "edits": []
+      }
+     }
+    },
+    {
+     "type": "toolcall",
+     "id": {
+      "provider": "c4"
+     },
+     "function": {
+      "name": "search",
+      "arguments": {
+       "path": "d.md"
+      }
+     }
+    },
+    {
+     "type": "toolcall",
+     "id": {
+      "provider": "c5"
+     },
+     "function": {
+      "name": "read",
+      "arguments": {
+       "path": "two\nlines"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "toolresult",
+     "call": {
+      "provider": "c1"
+     },
+     "name": "read",
+     "content": [
+      {
+       "type": "text",
+       "text": "𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. 𝄞 a long note. "
+      }
+     ]
+    },
+    {
+     "type": "toolresult",
+     "call": {
+      "provider": "c2"
+     },
+     "name": "write",
+     "content": [
+      {
+       "type": "json",
+       "value": {
+        "bytes": 3,
+        "a": [
+         1,
+         2.0
+        ]
+       }
+      }
+     ]
+    },
+    {
+     "type": "toolresult",
+     "call": {
+      "provider": "c3"
+     },
+     "name": "edit",
+     "content": [
+      {
+       "type": "text",
+       "text": "no such file"
+      }
+     ],
+     "is_error": true
+    },
+    {
+     "type": "toolresult",
+     "call": {
+      "provider": "c4"
+     },
+     "name": "search",
+     "content": [
+      {
+       "type": "image",
+       "data": {
+        "type": "base64",
+        "value": "iVBORw0KGgo="
+       },
+       "media_type": "png"
+      }
+     ]
+    },
+    {
+     "type": "toolresult",
+     "call": {
+      "provider": "c5"
+     },
+     "name": "read",
+     "content": []
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "Tidied."
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "text",
+     "text": "Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. Now check the rest. "
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "Checking."
+    },
+    {
+     "type": "toolcall",
+     "id": {
+      "provider": "c6"
+     },
+     "function": {
+      "name": "read",
+      "arguments": {
+       "path": "plan.md"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "toolresult",
+     "call": {
+      "provider": "c6"
+     },
+     "name": "read",
+     "content": [
+      {
+       "type": "text",
+       "text": "plan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\nplan line\n"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "toolcall",
+     "id": {
+      "provider": "c7"
+     },
+     "function": {
+      "name": "read",
+      "arguments": {
+       "path": "e.md"
+      }
+     }
+    },
+    {
+     "type": "toolcall",
+     "id": {
+      "provider": "c8"
+     },
+     "function": {
+      "name": "shell",
+      "arguments": {
+       "command": "ls"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "role": "user",
+   "content": [
+    {
+     "type": "toolresult",
+     "call": {
+      "provider": "c7"
+     },
+     "name": "read",
+     "content": [
+      {
+       "type": "text",
+       "text": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+      }
+     ]
+    },
+    {
+     "type": "toolresult",
+     "call": {
+      "provider": "c8"
+     },
+     "name": "shell",
+     "content": [
+      {
+       "type": "text",
+       "text": "a.md\n[exit code 0]"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "role": "assistant",
+   "content": [
+    {
+     "type": "text",
+     "text": "All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. All of it is in order. "
+    }
+   ]
+  }
+ ],
+ "summarized": true
+}

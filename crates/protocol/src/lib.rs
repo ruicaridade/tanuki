@@ -8,6 +8,7 @@ pub mod isolation;
 pub mod models;
 pub mod plugin;
 pub mod runtime;
+pub mod tools;
 pub mod turns;
 
 pub use accounts::*;
@@ -20,4 +21,5 @@ pub use isolation::*;
 pub use models::*;
 pub use plugin::*;
 pub use runtime::*;
+pub use tools::*;
 pub use turns::*;

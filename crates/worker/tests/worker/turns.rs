@@ -2,16 +2,13 @@ use std::fs;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use axum::http::StatusCode;
 use base64::prelude::{BASE64_STANDARD, Engine};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tanuki_protocol::{Assignment, ComputerReadiness, HarnessResult, Progress, TurnUsage};
-use tanuki_provider::rig_core::message::{AssistantContent, ToolCall, ToolFunction, ToolName};
-use tanuki_provider::{Checkpoint, Session};
+use tanuki_provider::{AssistantContent, Checkpoint, ModelError, Session};
 use tanuki_worker::Result;
-use tanuki_worker::harness::Harness;
-use tanuki_worker::harness::RigHarness;
+use tanuki_worker::harness::{AgentHarness, Harness};
 
 use crate::fake_core::FakeCore;
 use crate::fake_provider::FakeProvider;
@@ -30,7 +27,7 @@ impl Turn {
     async fn run(&self, tools: &[&str], change: impl FnOnce(&mut Assignment)) -> Result<HarnessResult> {
         let mut job = assignment("example", tools);
         change(&mut job);
-        let harness = RigHarness::new(Arc::new(self.provider.clone()));
+        let harness = AgentHarness::new(Arc::new(self.provider.clone()));
 
         harness.run(&self.core.channel(job)).await
     }
@@ -121,7 +118,7 @@ async fn progress_is_checkpointed_before_every_request_and_call() {
         ["steer", "checkpoint", "request", "usage", "checkpoint", "steer", "checkpoint", "request", "usage"]
     );
     let checkpoints = turn.core.checkpoints();
-    assert_eq!(checkpoints[1]["session"]["messages"][1]["content"][0]["id"]["provider"], "tooluse_1");
+    assert_eq!(checkpoints[1]["session"]["messages"][1]["content"][0]["id"], "tooluse_1");
     assert_eq!(checkpoints[2]["usage"]["tool_calls"], 1);
 }
 
@@ -146,7 +143,7 @@ async fn a_saved_conversation_continues() {
     assert_eq!(messages[0]["content"][1]["media_type"], "png");
 
     let answers = &messages[2]["content"];
-    assert_eq!(answers[0]["call"]["provider"], "tooluse_1");
+    assert_eq!(answers[0]["call"], "tooluse_1");
     assert_eq!(answers[1]["content"][0]["media_type"], "png");
     assert_eq!(answers[2]["is_error"], true);
     assert_eq!(texts(&messages[4]), ["And tomorrow?"]);
@@ -407,7 +404,7 @@ async fn an_empty_answer_is_asked_for_once_more() {
 #[tokio::test]
 async fn a_failure_that_repeats_is_reported_as_final() {
     let turn = Turn::prepare().await;
-    turn.provider.refuses(StatusCode::BAD_REQUEST, "no such model");
+    turn.provider.fails(ModelError::Rejected("no such model".to_owned()));
 
     assert!(turn.run(&[], |_| {}).await.is_err());
     assert!(turn.core.has(&Progress::Failed { reason: None }));
@@ -425,15 +422,11 @@ async fn the_request_limit_ends_the_turn() {
 }
 
 fn think_and_call(turn: &Turn) {
-    let call = |id: &str, name: &str, input: Value| {
-        let function = ToolFunction::new(ToolName::new(name).unwrap(), input);
-        AssistantContent::ToolCall(ToolCall::from_wire(id, function))
-    };
     turn.provider.replies([
-        AssistantContent::reasoning("Look first."),
+        AssistantContent::Reasoning { text: "Look first.".to_owned(), redacted: false, vendor: None },
         AssistantContent::text("Checking."),
-        call("tooluse_1", "forecast", json!({"city": "Porto", "days": 2.5})),
-        call("tooluse_2", "photo", json!({})),
+        AssistantContent::tool_call("tooluse_1", "forecast", json!({"city": "Porto", "days": 2.5})),
+        AssistantContent::tool_call("tooluse_2", "photo", json!({})),
     ]);
     turn.provider.says("Rain, então pack a coat ☔.");
 }
@@ -446,14 +439,14 @@ async fn saved_turns_keep_the_recorded_format() {
     let result = turn.run(&[], |_| {}).await.unwrap();
 
     let written = json!({"checkpoint": turn.core.checkpoints()[1], "state": result.state});
-    assert_eq!(written, fixture("saved.json"), "{written:#}");
+    assert_eq!(written, fixture("versioned.json"), "{written:#}");
     let checkpoint = Checkpoint::deserialize(&written["checkpoint"]).unwrap();
     let session = Session::deserialize(&written["state"]).unwrap();
     assert_eq!(json!({"checkpoint": checkpoint, "state": session}), written);
 }
 
 #[tokio::test]
-async fn a_checkpoint_resumes_whatever_format_rig_gives_its_runs() {
+async fn a_checkpoint_of_an_earlier_release_resumes() {
     let turn = Turn::prepare().await;
     turn.provider.says("Rain.");
     let mut checkpoint = fixture("saved.json")["checkpoint"].take();
@@ -511,4 +504,99 @@ async fn the_model_is_told_when_core_refuses_a_call() {
     let answer = &turn.answers(1)[0];
     assert_eq!(answer["is_error"], true);
     assert!(answer["content"][0]["text"].as_str().unwrap().contains("not allowed"));
+}
+
+#[tokio::test]
+async fn several_calls_are_answered_in_order_and_together() {
+    let turn = Turn::prepare().await;
+    think_and_call(&turn);
+
+    let result = turn.run(&[], |_| {}).await.unwrap();
+
+    let called: Vec<String> = turn.core.records().calls.iter().map(|call| call.name.clone()).collect();
+    assert_eq!(called, ["forecast", "photo"]);
+    let answers = turn.answers(1);
+    assert_eq!([&answers[0]["call"], &answers[1]["call"]], ["tooluse_1", "tooluse_2"]);
+    assert_eq!(result.usage.tool_calls, 2);
+}
+
+#[tokio::test]
+async fn a_call_with_malformed_arguments_is_explained_and_not_made() {
+    let turn = Turn::prepare().await;
+    let text = format!("{{\"city\": {}", "é".repeat(300));
+    turn.provider.replies([
+        AssistantContent::tool_call("tooluse_1", "forecast", text.into()),
+        AssistantContent::tool_call("tooluse_2", "forecast", json!({"city": "Porto"})),
+    ]);
+    turn.provider.says("Rain.");
+
+    let result = turn.run(&[], |_| {}).await.unwrap();
+
+    let answers = turn.answers(1);
+    let told = answers[0]["content"][0]["text"].as_str().unwrap();
+    assert!(told.starts_with("The arguments for tool `forecast` are not a JSON object: {\"city\": éé"));
+    assert!(told.contains("é… (109 more characters). Call the tool again"), "{told}");
+    assert_eq!(answers[0]["is_error"], true);
+    assert_eq!(turn.core.records().calls.len(), 1);
+    assert_eq!(result.usage.tool_calls, 1);
+    assert!(result.messages[1].parts[0].text.contains("INVALID_JSON"));
+}
+
+#[tokio::test]
+async fn a_turn_the_provider_dropped_goes_on_from_its_last_checkpoint() {
+    let turn = Turn::prepare().await;
+    turn.provider.calls("forecast", "tooluse_1", json!({}));
+    turn.provider.fails(ModelError::Unavailable("overloaded".to_owned()));
+
+    assert!(turn.run(&[], |_| {}).await.is_err());
+    assert!(!turn.core.has(&Progress::Failed { reason: None }));
+    let checkpoint = turn.core.checkpoints().last().unwrap().clone();
+
+    let resumed = Turn::prepare().await;
+    resumed.provider.says("Rain.");
+    let result = resumed.run(&[], |job| job.resume = checkpoint).await.unwrap();
+
+    assert_eq!(result.output, "Rain.");
+    assert!(resumed.core.records().calls.is_empty());
+    assert_eq!(resumed.request(0)["messages"], turn.request(1)["messages"]);
+    assert_eq!(result.usage.requests, 2);
+}
+
+#[tokio::test]
+async fn an_empty_answer_leaves_nothing_behind_and_a_second_one_ends_the_attempt() {
+    let turn = Turn::prepare().await;
+    turn.provider.replies([AssistantContent::text(" ")]);
+    turn.provider.replies([]);
+
+    let failure = turn.run(&[], |_| {}).await.unwrap_err();
+
+    let messages = turn.request(1)["messages"].as_array().unwrap().clone();
+    assert_eq!(messages.len(), 2);
+    assert_eq!(texts(&messages[1]), ["Your last message was empty. Answer now, or call a tool."]);
+    assert!(failure.to_string().contains("no answer"), "{failure}");
+}
+
+#[tokio::test]
+async fn a_conversation_that_cannot_be_shortened_is_refused() {
+    let turn = Turn::prepare().await;
+    turn.provider.fails(ModelError::Overflow("prompt is too long".to_owned()));
+    turn.provider.replies([AssistantContent::text("")]);
+
+    let failure = turn.run(&[], |job| job.state = fixture("long.json")).await.unwrap_err();
+
+    assert!(failure.to_string().contains("too long for the model"), "{failure}");
+}
+
+#[tokio::test]
+async fn a_conversation_of_a_newer_release_is_left_alone() {
+    let turn = Turn::prepare().await;
+
+    let failure = turn
+        .run(&[], |job| job.state = json!({"version": 2, "messages": [], "summarized": false}))
+        .await
+        .unwrap_err();
+
+    assert!(failure.to_string().contains("saved in format 2"), "{failure}");
+    assert!(!turn.core.has(&Progress::Failed { reason: None }));
+    assert!(turn.provider.requests().is_empty());
 }

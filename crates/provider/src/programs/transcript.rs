@@ -1,10 +1,10 @@
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
-use rig_core::message::{AssistantContent, Message, ToolResult, UserContent};
 use serde_json::{Value, json};
 
 use super::parts::Part;
+use crate::message::{AssistantContent, Message, ToolResult, UserContent};
 
 const OPENING: &str = "The conversation so far is between the markers, one JSON object a line. What is \
                        marked as yours is what you wrote and called yourself.";
@@ -24,7 +24,6 @@ impl Item {
         let read = |message: &Arc<Message>| match message.as_ref() {
             Message::User { content } => content.iter().filter_map(Self::of_user).collect(),
             Message::Assistant(reply) => Self::of_reply(&reply.content),
-            _ => Vec::new(),
         };
 
         messages.iter().flat_map(read).collect()
@@ -32,13 +31,11 @@ impl Item {
 
     pub fn of_reply(content: &[AssistantContent]) -> Vec<Self> {
         let item = |content: &AssistantContent| match content {
-            AssistantContent::Text(said) if !said.text.trim().is_empty() => {
-                Some(Self::Said(said.text.clone()))
-            }
+            AssistantContent::Text { text, .. } if !text.trim().is_empty() => Some(Self::Said(text.clone())),
             AssistantContent::ToolCall(call) => Some(Self::Called {
-                id: call.id.wire().into_owned(),
-                name: call.function.name.as_str().to_owned(),
-                arguments: Value::Object(call.function.arguments.clone()),
+                id: call.id.clone(),
+                name: call.name.clone(),
+                arguments: Value::Object(call.arguments.clone()),
             }),
             _ => None,
         };
@@ -59,7 +56,7 @@ impl Item {
         match self {
             Self::Said(text) => (0, text).hash(&mut hasher),
             Self::Called { id, name, arguments } => (1, id, name, arguments.to_string()).hash(&mut hasher),
-            Self::Answered(result) => (2, result.call.wire(), Part::of_result(result)).hash(&mut hasher),
+            Self::Answered(result) => (2, &result.call, Part::of_result(result)).hash(&mut hasher),
             Self::Told(part) => (3, part).hash(&mut hasher),
         }
 
@@ -76,7 +73,7 @@ impl Item {
                 let parts = Part::of_result(result);
                 let content: Vec<_> = parts.into_iter().map(|part| describe(part, images)).collect();
                 let outcome = if result.is_error { "failed" } else { "returned" };
-                json!({ "result_of": result.name.as_str(), "id": result.call.wire(), outcome: content.join("\n") })
+                json!({ "result_of": result.name, "id": result.call, outcome: content.join("\n") })
             }
             Self::Told(part) => json!({ "user_wrote": describe(part.clone(), images) }),
         }

@@ -1,25 +1,32 @@
 mod accounts;
+mod chat;
+mod error;
 mod history;
 mod linked;
+mod message;
 mod model;
 mod price;
 #[cfg(feature = "programs")]
 pub mod programs;
-mod thinking;
+mod summary;
+mod unversioned;
 
 pub use accounts::{Accounts, SignInError, SignInPage};
+pub use chat::{Chat, ChatReply, ChatRequest, Stop, ToolAnnotations, ToolDefinition, Usage};
+pub use error::ModelError;
 pub use history::{Checkpoint, Session};
 pub use linked::{LinkedProvider, SetupError};
-pub use model::{Chat, ChatModel, ModelError, UNKNOWN_CONTEXT_WINDOW};
+pub use message::{AssistantContent, AssistantMessage, Message, ToolCall, ToolResult, UserContent};
+pub use model::{ChatModel, UNKNOWN_CONTEXT_WINDOW};
 pub use price::Price;
-pub use thinking::{effort, with_efforts};
+pub use summary::Summary;
 
 pub use async_trait::async_trait;
 pub use inventory;
-pub use rig_core;
 pub use rust_decimal::Decimal;
 pub use tanuki_protocol::{
-    AccountKind, ModelChoice, OFFERED_MODELS, SignInMethod, SignInStep, ThinkingLevel, TurnUsage,
+    AccountKind, Image, ImageData, ImageType, ModelChoice, OFFERED_MODELS, SignInMethod, SignInStep,
+    ThinkingLevel, ToolContent, TurnUsage,
 };
 pub use uuid::Uuid;
 

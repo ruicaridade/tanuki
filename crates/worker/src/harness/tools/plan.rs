@@ -1,7 +1,9 @@
-use rig_core::tool::{Tool, ToolContext, ToolExecutionError, args_schema};
+use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::Value;
+use tanuki_provider::{ToolCall, ToolContent, ToolDefinition};
+
+use super::tool::{Tool, ToolError, arguments, define};
 
 pub struct WritePlan;
 
@@ -36,26 +38,21 @@ impl Status {
     }
 }
 
+#[async_trait]
 impl Tool for WritePlan {
-    const NAME: &'static str = "write_plan";
-    type Args = Plan;
-    type Output = String;
-    type Error = ToolExecutionError;
-
-    fn description(&self) -> String {
-        "Write down the plan for work that takes several steps, and replace it as steps start and finish. \
-         Send every step each time and keep one step in progress."
-            .to_owned()
+    fn definition(&self) -> ToolDefinition {
+        define::<Plan>(
+            "write_plan",
+            "Write down the plan for work that takes several steps, and replace it as steps start and finish. \
+         Send every step each time and keep one step in progress.",
+        )
     }
 
-    fn parameters(&self) -> Value {
-        args_schema::<Plan>()
-    }
-
-    async fn call(&self, _: &mut ToolContext, plan: Plan) -> Result<String, ToolExecutionError> {
+    async fn call(&self, call: &ToolCall) -> Result<Vec<ToolContent>, ToolError> {
+        let plan: Plan = arguments(call)?;
         let lines: Vec<String> =
             plan.steps.iter().map(|step| format!("{} {}", step.status.mark(), step.content)).collect();
 
-        Ok(lines.join("\n"))
+        Ok(vec![ToolContent::text(lines.join("\n"))])
     }
 }

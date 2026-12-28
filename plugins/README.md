@@ -366,51 +366,188 @@ A model provider connects the worker's agent loop to a service that hosts models
 ```rust
 use std::env::{VarError, var};
 
-use tanuki_provider::rig_core::providers::openai::{OpenAI, OpenAIConfig};
-use tanuki_provider::rig_core::providers::openai::wire::Dialect;
+use reqwest::{Client, StatusCode};
+use serde::Deserialize;
+use serde_json::{Value, json};
 use tanuki_provider::{
-    ChatModel, ModelChoice, ModelError, ModelRequest, Provider, SetupError, async_trait,
+    AssistantContent, Chat, ChatModel, ChatReply, ChatRequest, Message, ModelChoice, ModelError,
+    ModelRequest, Provider, SetupError, Usage, UserContent, async_trait,
 };
 
-const EXAMPLE: Dialect = Dialect::gateway("example", "https://models.example/v1", "EXAMPLE_API_KEY");
+const ADDRESS: &str = "https://models.example/v1/chat/completions";
 
 tanuki_provider::provider!("example", Example::from_environment);
 
-pub struct Example(OpenAI);
+#[derive(Clone)]
+pub struct Example {
+    client: Client,
+    key: String,
+}
 
 impl Example {
     async fn from_environment() -> Result<Self, VarError> {
-        Ok(Self(OpenAIConfig::with_key(&EXAMPLE, var(EXAMPLE.api_key_env)?).client()))
+        Ok(Self { client: Client::new(), key: var("EXAMPLE_API_KEY")? })
     }
 }
 
 #[async_trait]
 impl Provider for Example {
     async fn models(&self) -> Result<Vec<ModelChoice>, SetupError> {
-        let listed = self.0.list_models().await.map_err(SetupError::new)?;
-        Ok(listed.data.into_iter().map(|model| model.id.into()).collect())
+        Ok(vec!["example-large".to_owned().into()])
     }
 
     fn select(&self, wanted: ModelRequest<'_>) -> Result<ChatModel, ModelError> {
-        Ok(ChatModel::new(wanted.model, self.0.chat(wanted.model)))
+        let chat = ExampleChat { service: self.clone(), model: wanted.model.to_owned() };
+        Ok(ChatModel::new(wanted.model, chat).with_context_window(128_000))
+    }
+}
+
+struct ExampleChat {
+    service: Example,
+    model: String,
+}
+
+#[derive(Deserialize)]
+struct Answer {
+    choices: Vec<Choice>,
+    usage: Tokens,
+}
+
+#[derive(Deserialize)]
+struct Choice {
+    message: Said,
+}
+
+#[derive(Deserialize)]
+struct Said {
+    content: Option<String>,
+    #[serde(default)]
+    tool_calls: Vec<Called>,
+}
+
+#[derive(Deserialize)]
+struct Called {
+    id: String,
+    function: Function,
+}
+
+#[derive(Deserialize)]
+struct Function {
+    name: String,
+    arguments: Value,
+}
+
+#[derive(Deserialize)]
+struct Tokens {
+    prompt_tokens: u64,
+    completion_tokens: u64,
+}
+
+#[async_trait]
+impl Chat for ExampleChat {
+    async fn ask(&self, request: ChatRequest) -> Result<ChatReply, ModelError> {
+        let unavailable = |error: reqwest::Error| ModelError::Unavailable(error.to_string());
+        let Example { client, key } = &self.service;
+
+        let sent = client.post(ADDRESS).bearer_auth(key).json(&body(&self.model, &request)).send();
+        let response = sent.await.map_err(unavailable)?;
+        match response.status() {
+            StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS => {
+                return Err(ModelError::Unavailable("it is busy".to_owned()));
+            }
+            StatusCode::PAYLOAD_TOO_LARGE => return Err(ModelError::Overflow("it is too long".to_owned())),
+            status if status.is_client_error() => return Err(ModelError::Rejected(status.to_string())),
+            _ => {}
+        }
+
+        let answer = response.error_for_status().map_err(unavailable)?.json().await;
+        let Answer { mut choices, usage } = answer.map_err(unavailable)?;
+        let said = choices.pop().ok_or_else(|| ModelError::Answer("it has no choices".to_owned()))?.message;
+
+        let calls = said.tool_calls.into_iter().map(|Called { id, function }| {
+            AssistantContent::tool_call(id, function.name, function.arguments)
+        });
+        let usage = Usage {
+            input_tokens: Some(usage.prompt_tokens),
+            output_tokens: Some(usage.completion_tokens),
+            ..Usage::default()
+        };
+        let content = said.content.map(AssistantContent::text).into_iter().chain(calls).collect();
+        Ok(ChatReply { content, usage, ..ChatReply::default() })
+    }
+}
+
+fn body(model: &str, request: &ChatRequest) -> Value {
+    let mut messages = vec![json!({"role": "system", "content": request.instructions})];
+    messages.extend(request.messages.iter().flat_map(|message| sent(message)));
+    let mut body = json!({"model": model, "messages": messages});
+
+    if !request.tools.is_empty() {
+        let tools = request.tools.iter().map(|tool| {
+            let function =
+                json!({"name": tool.name, "description": tool.description, "parameters": tool.parameters});
+            json!({"type": "function", "function": function})
+        });
+        body["tools"] = tools.collect();
+    }
+    if let Some(tokens) = request.max_output_tokens {
+        body["max_tokens"] = tokens.into();
+    }
+    body
+}
+
+fn sent(message: &Message) -> Vec<Value> {
+    let reply = match message {
+        Message::User { content } => return content.iter().map(asked).collect(),
+        Message::Assistant(reply) => reply,
+    };
+
+    let text: String = reply.content.iter().filter_map(AssistantContent::as_text).collect();
+    let mut said = json!({"role": "assistant", "content": text});
+    let calls = reply.tool_calls().map(|call| {
+        let function = json!({"name": call.name, "arguments": json!(call.arguments).to_string()});
+        json!({"id": call.id, "type": "function", "function": function})
+    });
+    let calls: Vec<_> = calls.collect();
+    if !calls.is_empty() {
+        said["tool_calls"] = calls.into();
+    }
+    vec![said]
+}
+
+fn asked(content: &UserContent) -> Value {
+    match content {
+        UserContent::Text { text } => json!({"role": "user", "content": text}),
+        UserContent::Image(_) => json!({"role": "user", "content": "[an image]"}),
+        UserContent::ToolResult(result) => {
+            let content = json!(result.content).to_string();
+            json!({"role": "tool", "tool_call_id": result.call, "content": content})
+        }
     }
 }
 ```
 
-This is a whole provider for a service with OpenAI's chat API. The bundled [OpenAI-compatible provider](models/openai_compatible/README.md) already covers most of them, so write one only for what it can't do. The example needs `rig-core` as a dependency with the features `reqwest` and `rustls`, which add the HTTP client.
+This is a whole provider for a service with OpenAI's chat API. It depends on `tanuki-provider`, `reqwest`, `serde` and `serde_json`. The bundled [OpenAI-compatible provider](models/openai_compatible/README.md) already covers most of these services, so write one only for what it can't do.
 
-`select` returns a `ChatModel` around any [Rig](https://github.com/0xPlaygrounds/rig) completion model, one of Rig's own or yours. To stream an answer, or to change a request or an error, implement `Chat` and pass it to `ChatModel::from_chat`, as the [OpenAI-compatible provider](models/openai_compatible/src/chat.rs) does. Add what Rig doesn't know:
+`select` returns a `ChatModel` around your `Chat`. `ask` gets the whole conversation, the tools and the instructions, and returns a whole reply. The types are plain data:
+
+- A `Message` is a `User` with text, images and tool results, or an `Assistant` with text, reasoning, tool calls and `Opaque` blocks.
+- Anything the service needs back unchanged, such as the signature of its reasoning, goes into the `vendor` field of a block or a reply. It can be any JSON. The worker stores it with the conversation and never reads it. A conversation can move to another model, so ignore `vendor` data you don't know.
+- Leave out what your service has no use for. `redacted` marks reasoning whose text was withheld.
+- `ToolCall::new` accepts arguments as an object or as the text a model wrote. Text that isn't a JSON object is kept, and the worker tells the model.
+- Leave token counts at `None` when the service doesn't say. Set `stop` to `Stop::OutOfTokens` when the reply was cut off.
+- `input_tokens` includes the tokens read from and written to a cache.
+
+Set what Tanuki can't know on the `ChatModel`:
 
 | Call | To set |
 | --- | --- |
-| `with_fields` | The provider's own request fields, such as one that depends on `wanted.thinking` |
-| `with_effort` | How hard the model thinks. `effort` turns `wanted.thinking` into Rig's value |
 | `with_context_window` | The context window, 200,000 tokens when nobody knows it |
+| `with_output_limit` | The most tokens a reply can have, so summaries fit |
 | `with_price` | Dollars per million tokens. Without a price, a bot can't be limited in dollars |
 | `with_price_catalogue`, `priced_like` | A provider in the [genai-prices](https://github.com/pydantic/genai-prices) catalogue, and a similar model to price a new one by |
-| `with_cache` | How long prompts are cached, `Short` by default |
 
-The worker calls `models` once, when it starts, and stops if that fails. Return at most `OFFERED_MODELS`, each with an ID and a name of up to 200 characters, and only models that can call tools. The summary is what admins choose by, so keep it short. `ModelChoice::with_thinking` lists the thinking levels a model accepts and its default, and `with_efforts` reads them from Rig's catalogue. A model without levels offers no choice, and `wanted.thinking` is then empty.
+The worker calls `models` once, when it starts, and stops if that fails. Return at most `OFFERED_MODELS`, each with an ID and a name of up to 200 characters, and only models that can call tools. The summary is what admins choose by, so keep it short. `ModelChoice::with_thinking` lists the thinking levels a model accepts and its default. A model without levels offers no choice, and `wanted.thinking` is then empty.
 
 Return `true` from `takes_unlisted` when `select` accepts IDs that `models` didn't list, so admins can type one. When the list is empty and `takes_unlisted` is `false`, the operator has to name the models in `TANUKI_WORKER_MODELS`.
 
@@ -418,7 +555,9 @@ The error decides what happens to the turn:
 
 | Return | For | What happens |
 | --- | --- | --- |
-| `ModelError::Provider` | An error from Rig | A rate limit, an outage or a dropped connection is tried again after 10 seconds, a minute and five minutes. When it says that the conversation is too long, the worker summarizes the conversation and asks once more. Any other refusal ends the turn |
+| `ModelError::Unavailable` | A rate limit, an outage or a dropped connection | The turn is tried again after 10 seconds, a minute and five minutes |
+| `ModelError::Overflow` | A conversation that is too long | The worker summarizes the conversation and asks once more |
+| `ModelError::Rejected` | Any other refusal of the request | The turn ends |
 | `ModelError::Unknown` | A model you don't have | The person is told to choose another |
 | `ModelError::Refused` | Anything else that trying again can't help, such as a rejected key | The person reads your sentence |
 | `ModelError::Disconnected`, `ModelError::Answer` | A program that stopped, or an answer that can't be used | The turn is tried again |

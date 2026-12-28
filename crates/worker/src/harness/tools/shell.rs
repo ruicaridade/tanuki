@@ -1,15 +1,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use rig_core::tool::{Tool, ToolContext, ToolExecutionError, args_schema};
+use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::Value;
 use tanuki_protocol::{JobKind, JobRead, JobStart, JobState, JobStatus, LONGEST_WAIT_SECONDS};
+use tanuki_provider::{ToolCall, ToolContent, ToolDefinition};
 use tokio::time::sleep;
 use uuid::Uuid;
 
 use super::files::explain;
+use super::tool::{Tool, ToolError, arguments, define};
 use crate::computer::{Computer, ComputerError};
 
 const USUAL_SECONDS: u32 = 120;
@@ -124,25 +125,20 @@ fn describe_end(state: &JobState, seconds: u32) -> String {
     }
 }
 
+#[async_trait]
 impl Tool for Shell {
-    const NAME: &'static str = "shell";
-    type Args = ShellCommand;
-    type Output = String;
-    type Error = ToolExecutionError;
-
-    fn description(&self) -> String {
-        "Run a command on your own computer, starting in your home folder. Each call is a fresh shell without \
+    fn definition(&self) -> ToolDefinition {
+        define::<ShellCommand>(
+            "shell",
+            "Run a command on your own computer, starting in your home folder. Each call is a fresh shell without \
          input, and returns the output and exit code. Long output is cut in the middle, and the result names \
          the file that holds all of it. Set `background` for servers and for work that takes longer than you \
-         want to wait."
-            .to_owned()
+         want to wait.",
+        )
     }
 
-    fn parameters(&self) -> Value {
-        args_schema::<ShellCommand>()
-    }
-
-    async fn call(&self, _: &mut ToolContext, wanted: ShellCommand) -> Result<String, ToolExecutionError> {
-        self.run(wanted).await.map_err(explain)
+    async fn call(&self, call: &ToolCall) -> Result<Vec<ToolContent>, ToolError> {
+        let wanted: ShellCommand = arguments(call)?;
+        self.run(wanted).await.map(|output| vec![ToolContent::text(output)]).map_err(explain)
     }
 }

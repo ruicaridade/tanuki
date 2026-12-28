@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use base64::prelude::{BASE64_STANDARD, Engine};
-use rig_core::tool::{Tool, ToolContext, ToolExecutionError, args_schema};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::Value;
+use tanuki_provider::{ToolCall, ToolContent, ToolDefinition};
 
+use super::tool::{Tool, ToolError, arguments, define};
 use crate::skills::SkillError;
 
 const MANUAL: &str = "SKILL.md";
@@ -80,32 +81,29 @@ fn description(manual: &str) -> String {
         .description
 }
 
+#[async_trait]
 impl Tool for SkillLibrary {
-    const NAME: &'static str = "read_skill";
-    type Args = SkillFile;
-    type Output = String;
-    type Error = ToolExecutionError;
-
-    fn description(&self) -> String {
-        "Read a skill's instructions, or with `path` another file of the skill.".to_owned()
+    fn definition(&self) -> ToolDefinition {
+        define::<SkillFile>(
+            "read_skill",
+            "Read a skill's instructions, or with `path` another file of the skill.",
+        )
     }
 
-    fn parameters(&self) -> Value {
-        args_schema::<SkillFile>()
-    }
-
-    async fn call(&self, _: &mut ToolContext, wanted: SkillFile) -> Result<String, ToolExecutionError> {
-        let skill = self.skills.get(&wanted.name).ok_or_else(|| {
-            ToolExecutionError::not_found(format!("There is no skill named {}", wanted.name))
-        })?;
+    async fn call(&self, call: &ToolCall) -> Result<Vec<ToolContent>, ToolError> {
+        let wanted: SkillFile = arguments(call)?;
+        let skill = self
+            .skills
+            .get(&wanted.name)
+            .ok_or_else(|| ToolError::told(format!("There is no skill named {}", wanted.name)))?;
         let path = wanted.path.as_deref().unwrap_or(MANUAL);
         let content = skill
             .files
             .get(path)
-            .ok_or_else(|| ToolExecutionError::not_found(format!("{} has no file {path}", wanted.name)))?;
+            .ok_or_else(|| ToolError::told(format!("{} has no file {path}", wanted.name)))?;
 
         let mut text = String::from_utf8(content.clone())
-            .map_err(|_| ToolExecutionError::invalid_args(format!("{path} isn't a text file")))?;
+            .map_err(|_| ToolError::told(format!("{path} isn't a text file")))?;
         if path == MANUAL {
             let others: Vec<&str> =
                 skill.files.keys().map(String::as_str).filter(|file| *file != MANUAL).collect();
@@ -119,6 +117,6 @@ impl Tool for SkillLibrary {
             }
         }
 
-        Ok(text)
+        Ok(vec![ToolContent::text(text)])
     }
 }

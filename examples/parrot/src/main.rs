@@ -1,14 +1,12 @@
 use std::convert::Infallible;
 use std::process::ExitCode;
 
-use serde_json::{Value, json};
-use tanuki_provider::rig_core::completion::{CompletionRequest, CompletionResponse, Usage};
-use tanuki_provider::rig_core::message::{Api, AssistantContent, Message, Origin, UserContent};
+use serde_json::json;
 use tanuki_provider::{
-    Chat, ChatModel, ModelChoice, ModelError, ModelRequest, Provider, SetupError, Uuid, async_trait,
+    AssistantContent, Chat, ChatModel, ChatReply, ChatRequest, Message, ModelChoice, ModelError,
+    ModelRequest, Provider, SetupError, UserContent, Uuid, async_trait,
 };
 
-const NAME: &str = "parrot";
 const MODEL: &str = "polly";
 const SEND_MESSAGE: &str = "send_message";
 
@@ -38,7 +36,7 @@ impl Provider for Parrot {
             return Err(ModelError::Unknown(wanted.model.to_owned()));
         }
 
-        Ok(ChatModel::from_chat(MODEL, Polly))
+        Ok(ChatModel::new(MODEL, Polly))
     }
 }
 
@@ -46,25 +44,20 @@ struct Polly;
 
 #[async_trait]
 impl Chat for Polly {
-    fn name(&self) -> &str {
-        NAME
-    }
-
-    async fn ask(&self, request: CompletionRequest) -> Result<CompletionResponse, ModelError> {
-        let heard = request.chat_history.iter().rev().find_map(|message| last_words(message.as_ref()));
+    async fn ask(&self, request: ChatRequest) -> Result<ChatReply, ModelError> {
+        let heard = request.messages.iter().rev().find_map(|message| last_words(message.as_ref()));
         let heard = heard.unwrap_or("Hello?");
 
         let answer = match request.tools.iter().find(|tool| tool.name == SEND_MESSAGE) {
-            Some(tool) => AssistantContent::tool_call(
+            Some(_) => AssistantContent::tool_call(
                 Uuid::now_v7().to_string(),
-                tool.name.clone(),
+                SEND_MESSAGE,
                 json!({ "text": heard, "end_turn": true }),
             ),
             None => AssistantContent::text(heard),
         };
 
-        let origin = Origin::new(Api::from_static(NAME), NAME, MODEL);
-        Ok(CompletionResponse::new(vec![answer], Usage::default(), origin, Value::Null))
+        Ok(ChatReply { content: vec![answer], ..ChatReply::default() })
     }
 }
 
@@ -74,7 +67,7 @@ fn last_words(message: &Message) -> Option<&str> {
     };
 
     content.iter().rev().find_map(|part| match part {
-        UserContent::Text(text) => Some(text.text.as_str()),
+        UserContent::Text { text } => Some(text.as_str()),
         _ => None,
     })
 }

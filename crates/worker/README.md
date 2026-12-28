@@ -13,7 +13,7 @@ export TANUKI_WORKER_PROVIDER=bedrock
 cargo run --release --package tanuki-server --bin tanuki-worker
 ```
 
-Every turn runs on one agent loop, built on [Rig](https://github.com/0xPlaygrounds/rig), whichever provider answers it. Give the provider's credentials to the worker only. The worker tells Core which models it offers when it connects, and admins [create the models](../core/README.md#models) that bots use from them. Start a new conversation when you switch runtimes.
+Every turn runs on the worker's own agent loop, whichever provider answers it. Give the provider's credentials to the worker only. The worker tells Core which models it offers when it connects, and admins [create the models](../core/README.md#models) that bots use from them. Start a new conversation when you switch runtimes.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -104,15 +104,19 @@ tanuki_worker::serve(settings, provider).await
 
 ## Conversations and recovery
 
-The worker drives Rig's `AgentRun` and stores conversations as Rig messages. A checkpoint holds those messages and the worker's own counters, never the `AgentRun` itself, because Rig only reads a run saved by the same run format. The worker rebuilds the run from the messages instead, so a turn survives a worker upgrade.
+A conversation is stored as the messages of [`tanuki-provider`](../provider/src/message.rs), with the `version` of their format. A checkpoint holds the conversation so far and the worker's own counters, so a turn survives a worker upgrade.
 
-Rig's message format has no version number and has changed between releases. `tests/fixtures/rig/saved.json` records the format in use. If a Rig upgrade fails the test that reads it, keep the file and convert the old format when a conversation is loaded.
+Releases before the version was added stored [Rig](https://github.com/0xPlaygrounds/rig)'s messages. They are converted when they are read and saved in the current format after the turn. A worker doesn't read a newer version than its own: the attempt fails, and the saved conversation stays as it is.
+
+That protection starts with the first release that stores a version. Upgrade all workers to it together: an older worker fails on many conversations saved since, and loses parts of the ones it can read. Rolling back has the same effect.
+
+To change the format, raise `VERSION` in [`history.rs`](../provider/src/history.rs), convert the old one there and keep its recorded files in `tests/fixtures`.
 
 A provider can read an older format itself through `open_session` and `open_checkpoint`, as [Bedrock](../../plugins/models/bedrock/README.md#python-conversations) does for conversations of the Python worker.
 
 The worker sends Core a checkpoint before each model request and after each response that calls tools. Another worker can then continue the turn. On resume, it repeats an unfinished call to a Core tool with the same call ID, so Core can return the result it already has. Any other unfinished tool is reported to the model as interrupted. See [recovery](../features/remote/README.md#recovery) for Core's side. Core rejects a tool call without a checkpoint or a call ID.
 
-A conversation that fills 70% of the model's context window is summarized, and its latest messages are kept as they are. The same happens when the provider refuses a request as too long. If it still doesn't fit, the person is asked to start a new conversation or choose another model.
+A conversation that fills 70% of the model's context window is summarized, and its latest messages are kept as they are. The same happens when the provider refuses a request as too long. If it still doesn't fit, the person is asked to start a new conversation or choose another model. The way it is summarized is ported from [Rig](https://github.com/0xPlaygrounds/rig), which took it from [pi](https://github.com/badlogic/pi-mono), under [their licenses](licenses/compaction.txt).
 
 ## Prices
 

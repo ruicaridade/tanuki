@@ -12,11 +12,10 @@ use axum::{Json, Router};
 use futures::future::join_all;
 use serde_json::{Value, json};
 use tanuki_codex::{Codex, CodexSettings};
-use tanuki_provider::rig_core::completion::{CompletionRequest, CompletionResponse, ToolDefinition};
-use tanuki_provider::rig_core::message::{
-    AssistantContent, ImageMediaType, Message, ToolName, ToolResultContent, UserContent,
+use tanuki_provider::{
+    AssistantContent, ChatReply, ChatRequest, Image, ImageType, Message, ModelRequest, Provider,
+    ToolAnnotations, ToolContent, ToolDefinition, ToolResult, UserContent, Uuid,
 };
-use tanuki_provider::{ModelRequest, Provider, Uuid};
 use tempfile::{TempDir, tempdir};
 use tokio::net::TcpListener;
 
@@ -95,21 +94,23 @@ impl Worker {
         ]
     }
 
-    async fn ask(&self, bot: Uuid, messages: &[Message]) -> CompletionResponse {
+    async fn ask(&self, bot: Uuid, messages: &[Message]) -> ChatReply {
         let home = self.homes.path().join(bot.to_string());
         fs::create_dir_all(&home).unwrap();
         fs::write(home.join("auth.json"), r#"{"OPENAI_API_KEY":"example"}"#).unwrap();
 
-        let (last, earlier) = messages.split_last().unwrap();
-        let tool = ToolDefinition::new(
-            ToolName::new("forecast").unwrap(),
-            "Forecasts rain",
-            json!({ "type": "object" }),
-        );
-        let request = CompletionRequest::new(last.clone())
-            .messages(earlier.iter().cloned().map(Arc::new))
-            .preamble(format!("Be brief. {}", self.mentions().join(" ")))
-            .tools([tool]);
+        let tool = ToolDefinition {
+            name: "forecast".into(),
+            description: "Forecasts rain".into(),
+            parameters: json!({ "type": "object" }),
+            annotations: ToolAnnotations::default(),
+        };
+        let request = ChatRequest {
+            instructions: format!("Be brief. {}", self.mentions().join(" ")),
+            messages: messages.iter().cloned().map(Arc::new).collect(),
+            tools: vec![Arc::new(tool)],
+            max_output_tokens: None,
+        };
         let wanted = ModelRequest { model: &self.model, thinking: None, bot };
 
         self.codex.select(wanted).unwrap().ask(request).await.unwrap()
@@ -179,17 +180,22 @@ async fn tool_results_and_steering_arrive_without_reading_a_file() {
     }));
 
     let reply = worker.ask(bot, &messages).await;
-    let Some(AssistantContent::ToolCall(call)) = reply.choice.first() else {
-        panic!("the tool wasn't called: {:?}", reply.choice);
+    let Some(AssistantContent::ToolCall(call)) = reply.content.first() else {
+        panic!("the tool wasn't called: {:?}", reply.content);
     };
-    let result = vec![ToolResultContent::text(format!("Read: {mentions}"))];
+    let result = ToolResult {
+        call: call.id.clone(),
+        name: call.name.clone(),
+        content: vec![ToolContent::text(format!("Read: {mentions}"))],
+        is_error: false,
+    };
     let content = [
-        UserContent::tool_result(call.id.clone(), call.function.name.clone(), result),
+        UserContent::ToolResult(result),
         UserContent::text(format!("Steered: {mentions}")),
-        UserContent::image_base64(PIXEL, Some(ImageMediaType::PNG), None),
+        UserContent::Image(Image::base64(ImageType::Png, PIXEL)),
     ];
     let expected = ["Read: @", "Steered: @", PIXEL];
-    messages.push(reply.message().unwrap());
+    messages.push(reply.message());
 
     for (asking, given) in [(bot, 3), (Uuid::new_v4(), 1), (Uuid::new_v4(), 2), (Uuid::new_v4(), 3)] {
         worker.records.requests.lock().unwrap().clear();

@@ -3,8 +3,7 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 use tanuki_provider::programs::Part;
-use tanuki_provider::rig_core::completion::ToolDefinition;
-use tanuki_provider::rig_core::message::{AssistantContent, ToolResult};
+use tanuki_provider::{AssistantContent, ToolDefinition, ToolResult};
 
 pub struct Tools {
     definitions: BTreeMap<String, Arc<ToolDefinition>>,
@@ -40,7 +39,7 @@ impl Tools {
             _ => Map::new(),
         };
 
-        let call = AssistantContent::tool_call(&id, tool.name.clone(), arguments.into());
+        let call = AssistantContent::tool_call(&id, &tool.name, arguments.into());
         Some((id, call))
     }
 }
@@ -60,7 +59,7 @@ pub fn result(result: &ToolResult) -> Value {
 }
 
 fn alias(place: usize, tool: &ToolDefinition) -> String {
-    let name = tool.name.as_str();
+    let name = &tool.name;
     let is_plain = |next: char| next.is_ascii_alphanumeric() || "_-".contains(next);
 
     if name.chars().all(is_plain) && !name.starts_with("mcp__") {

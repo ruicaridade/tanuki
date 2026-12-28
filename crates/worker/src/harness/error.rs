@@ -1,6 +1,5 @@
-use rig_agent::run::PromptError;
-use rig_core::tool::ToolExecutionError;
-use rig_rmcp::McpClientError;
+use rmcp::ServiceError;
+use rmcp::service::ClientInitializeError;
 use tanuki_provider::ModelError;
 use thiserror::Error;
 
@@ -18,30 +17,22 @@ pub enum AgentError {
     Model(#[from] ModelError),
     #[error(transparent)]
     Skill(#[from] SkillError),
+    #[error("Core's tools couldn't be reached: {0}")]
+    Connection(#[from] Box<ClientInitializeError>),
     #[error("Core's tools couldn't be listed: {0}")]
-    Tools(#[from] Box<McpClientError>),
+    Tools(#[from] Box<ServiceError>),
     #[error("a call to one of Core's tools was cut off: {0}")]
     ToolCall(String),
     #[error("a tool couldn't be prepared: {0}")]
-    Toolbox(#[from] Box<ToolExecutionError>),
-    #[error("the turn couldn't go on: {0}")]
-    Run(Box<PromptError>),
+    Toolbox(#[from] reqwest::Error),
     #[error("the saved conversation can't be read or written: {0}")]
     History(#[from] serde_json::Error),
     #[error("the turn reached its limit of {0} model requests")]
     RequestLimit(u64),
     #[error("the turn has nothing to answer")]
     NoPrompt,
-    #[error("Rig returned a kind of tool call this worker doesn't know")]
-    UnknownCall,
     #[error("the model gave no answer")]
     Silent,
-}
-
-impl From<PromptError> for AgentError {
-    fn from(error: PromptError) -> Self {
-        Self::Run(Box::new(error))
-    }
 }
 
 impl AgentError {

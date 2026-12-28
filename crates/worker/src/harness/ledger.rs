@@ -1,7 +1,5 @@
-use rig_core::completion::CompletionResponse;
-use rig_core::message::AssistantContent;
 use tanuki_protocol::{Progress, TurnUsage};
-use tanuki_provider::ChatModel;
+use tanuki_provider::{AssistantContent, ChatModel, ChatReply};
 use tokio::sync::Mutex;
 
 use super::error::AgentError;
@@ -32,12 +30,12 @@ impl Ledger {
         Ok(())
     }
 
-    pub async fn record(&self, reply: &CompletionResponse) -> Result<(), AgentError> {
+    pub async fn record(&self, reply: &ChatReply) -> Result<(), AgentError> {
         let mut usage = TurnUsage {
             requests: 1,
             input_tokens: reply.usage.input_tokens.unwrap_or_default(),
-            cache_read_tokens: reply.usage.cached_input_tokens.unwrap_or_default(),
-            cache_write_tokens: reply.usage.cache_creation_input_tokens.unwrap_or_default(),
+            cache_read_tokens: reply.usage.cache_read_tokens.unwrap_or_default(),
+            cache_write_tokens: reply.usage.cache_write_tokens.unwrap_or_default(),
             output_tokens: reply.usage.output_tokens.unwrap_or_default(),
             ..TurnUsage::ZERO
         };
@@ -45,7 +43,7 @@ impl Ledger {
         *spent = *spent + usage;
         drop(spent);
 
-        usage.tool_calls = reply.choice.iter().filter_map(AssistantContent::as_tool_call).count() as u64;
+        usage.tool_calls = reply.content.iter().filter_map(AssistantContent::as_tool_call).count() as u64;
         usage.cost_usd = reply.usage.input_tokens.and_then(|_| self.model.cost(&usage));
         self.channel.send(Progress::UsageUpdated(usage)).await?;
         Ok(())

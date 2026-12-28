@@ -10,11 +10,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Json, Router};
 use bytes::Bytes;
-use rig_core::tool::ToolResult;
 use subtle::ConstantTimeEq;
 use tanuki_protocol::{
-    BrowserAction, BrowserPage, COMPUTER_VERSION, ComputerHealth, FileRead, FileToolCall, FileWrite,
-    HealthRead, JOB_HEADER, JobEnd, JobRead, JobStart, JobState, JobStatus, JobWrite,
+    BrowserAction, BrowserPage, COMPUTER_VERSION, ComputerHealth, FileRead, FileToolCall, FileToolReply,
+    FileWrite, HealthRead, JOB_HEADER, JobEnd, JobRead, JobStart, JobState, JobStatus, JobWrite,
     LARGEST_BROWSER_MESSAGE, LARGEST_FILE,
 };
 use uuid::Uuid;
@@ -141,7 +140,7 @@ async fn call_tool(
     State(computer): Here,
     Path(name): Path<String>,
     Json(call): Json<FileToolCall>,
-) -> Result<Json<ToolResult>> {
+) -> Result<Json<FileToolReply>> {
     computer.jobs.touch();
     Ok(Json(computer.tools.call(&name, call).await?))
 }

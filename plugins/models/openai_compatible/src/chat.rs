@@ -1,14 +1,12 @@
-use tanuki_provider::rig_core::completion::{
-    CompletionRequest, CompletionResponse, Effort, GenerationOptions,
-};
-use tanuki_provider::rig_core::driver::Model;
-use tanuki_provider::rig_core::error::ProviderError;
-use tanuki_provider::rig_core::http_client::DynHttpClient;
-use tanuki_provider::rig_core::providers::openai::wire::OpenAiWire;
-use tanuki_provider::{Chat, ModelError, async_trait};
+use rig_core::completion::{CacheRetention, Effort, OnUnsupported};
+use rig_core::driver::Model;
+use rig_core::error::ProviderError;
+use rig_core::http_client::DynHttpClient;
+use rig_core::providers::openai::wire::OpenAiWire;
+use tanuki_provider::{Chat, ChatReply, ChatRequest, ModelError, async_trait};
 use tracing::warn;
 
-use crate::provider::NAME;
+use tanuki_rig as rig;
 
 const SPENT: &[&str] = &["insufficient_quota", "billing_hard_limit_reached", "insufficient_credits"];
 const IMAGES: &[&str] = &["image", "multimodal"];
@@ -22,30 +20,28 @@ pub struct StreamedChat {
 
 #[async_trait]
 impl Chat for StreamedChat {
-    fn name(&self) -> &str {
-        NAME
-    }
-
-    async fn ask(&self, mut request: CompletionRequest) -> Result<CompletionResponse, ModelError> {
-        if !self.takes_options {
-            request = request.options(GenerationOptions::new());
-        } else if let Some(effort) = self.effort {
-            request = request.reasoning(effort);
+    async fn ask(&self, request: ChatRequest) -> Result<ChatReply, ModelError> {
+        let mut request = rig::request(request)?;
+        if self.takes_options {
+            request = request.cache(CacheRetention::Short).on_unsupported(OnUnsupported::Ignore);
+            if let Some(effort) = self.effort {
+                request = request.reasoning(effort);
+            }
         }
 
         let answer = match self.model.stream(request) {
             Ok(stream) => stream.finish().await,
             Err(error) => Err(error),
         };
-        answer.map_err(|error| self.explain(error))
+        rig::reply(&answer.map_err(|error| self.explain(&error))?)
     }
 }
 
 impl StreamedChat {
-    fn explain(&self, error: ProviderError) -> ModelError {
+    fn explain(&self, error: &ProviderError) -> ModelError {
         let report = error.report();
         if report.is_context_overflow() {
-            return Box::new(error).into();
+            return rig::failure(error);
         }
 
         let code = report.code.as_deref().unwrap_or_default();
@@ -75,7 +71,7 @@ impl StreamedChat {
             _ if code == "model_not_found" || said.contains("is not a valid model") => {
                 return self.unknown(status, code);
             }
-            _ => return Box::new(error).into(),
+            _ => return rig::failure(error),
         };
 
         warn!(status, code, model, "the model provider refused a request");

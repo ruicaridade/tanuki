@@ -1,14 +1,15 @@
 use std::time::Duration;
 
 use reqwest::{Client, StatusCode};
+use rig_core::catalog::{ModelSpec, ReasoningSupport};
 use serde::{Deserialize, Deserializer};
 use serde_json::Value;
-use tanuki_provider::rig_core::catalog::{ModelSpec, ReasoningSupport};
-use tanuki_provider::{Decimal, ModelChoice, Price, with_efforts};
+use tanuki_provider::{Decimal, ModelChoice, Price};
 use thiserror::Error;
 use tracing::warn;
 
 use crate::settings::OpenAiCompatibleSettings;
+use tanuki_rig::with_efforts;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const LARGEST: usize = 16 * 1024 * 1024;

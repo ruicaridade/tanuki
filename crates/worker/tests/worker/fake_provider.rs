@@ -1,52 +1,83 @@
-use std::sync::{Arc, Mutex, OnceLock};
+use std::collections::VecDeque;
+use std::sync::{Arc, Mutex};
 
-use axum::http::StatusCode;
 use serde_json::{Value, json};
-use tanuki_provider::rig_core::completion::{CompletionRequest, Usage};
-use tanuki_provider::rig_core::message::{AssistantContent, Message};
-use tanuki_provider::rig_core::test_utils::{MockCompletionModel, MockTurn};
-use tanuki_provider::{ChatModel, ModelChoice, ModelError, ModelRequest, Provider, SetupError, async_trait};
+use tanuki_provider::{
+    AssistantContent, Chat, ChatModel, ChatReply, ChatRequest, Message, ModelChoice, ModelError,
+    ModelRequest, Provider, SetupError, Usage, async_trait,
+};
 
 use crate::fakes::MODEL;
 
 #[derive(Clone, Default)]
 pub struct FakeProvider {
-    turns: Arc<Mutex<Vec<MockTurn>>>,
-    model: Arc<OnceLock<MockCompletionModel>>,
+    replies: Arc<Mutex<VecDeque<Result<ChatReply, ModelError>>>>,
+    requests: Arc<Mutex<Vec<ChatRequest>>>,
+    limits: Option<(u32, u32)>,
 }
 
 impl FakeProvider {
+    pub fn with_limits(window: u32, output: u32) -> Self {
+        Self { limits: Some((window, output)), ..Self::default() }
+    }
+
     pub fn says(&self, text: &str) {
         self.replies([AssistantContent::text(text)]);
     }
 
     pub fn calls(&self, name: &str, call: &str, input: Value) {
-        self.answers(MockTurn::tool_call(call, name, input));
+        self.replies([AssistantContent::tool_call(call, name, input)]);
     }
 
     pub fn replies(&self, content: impl IntoIterator<Item = AssistantContent>) {
-        self.answers(MockTurn::from_contents(content));
+        self.answers(ChatReply { content: content.into_iter().collect(), ..ChatReply::default() });
     }
 
-    pub fn refuses(&self, status: StatusCode, message: &str) {
-        self.turns.lock().unwrap().push(MockTurn::provider_response_error(status, message, "request-1"));
+    pub fn answers(&self, reply: ChatReply) {
+        let usage = Usage {
+            input_tokens: Some(100),
+            cache_read_tokens: Some(60),
+            cache_write_tokens: Some(10),
+            output_tokens: Some(20),
+        };
+        self.replies.lock().unwrap().push_back(Ok(ChatReply { usage, ..reply }));
+    }
+
+    pub fn fails(&self, error: ModelError) {
+        self.replies.lock().unwrap().push_back(Err(error));
     }
 
     pub fn requests(&self) -> Vec<Value> {
-        self.model().requests().iter().map(shown).collect()
+        self.requests.lock().unwrap().iter().map(shown).collect()
     }
 
-    fn answers(&self, turn: MockTurn) {
-        let mut usage = Usage::default();
-        usage.input_tokens = Some(100);
-        usage.output_tokens = Some(20);
-        usage.cached_input_tokens = Some(60);
-        usage.cache_creation_input_tokens = Some(10);
-        self.turns.lock().unwrap().push(turn.with_usage(usage));
+    pub fn definitions(&self) -> Value {
+        json!(self.requests.lock().unwrap()[0].tools)
     }
 
-    fn model(&self) -> &MockCompletionModel {
-        self.model.get_or_init(|| MockCompletionModel::from_turns(self.turns.lock().unwrap().drain(..)))
+    pub fn asked(&self) -> Vec<Value> {
+        self.requests
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|request| {
+                let messages: Vec<Value> = request.messages.iter().map(|message| texts(message)).collect();
+                json!({
+                    "system": request.instructions,
+                    "messages": messages,
+                    "max_output_tokens": request.max_output_tokens,
+                })
+            })
+            .collect()
+    }
+}
+
+#[async_trait]
+impl Chat for FakeProvider {
+    async fn ask(&self, request: ChatRequest) -> Result<ChatReply, ModelError> {
+        self.requests.lock().unwrap().push(request);
+        let reply = self.replies.lock().unwrap().pop_front();
+        reply.unwrap_or_else(|| Err(ModelError::Unavailable("nothing is left to say".to_owned())))
     }
 }
 
@@ -57,21 +88,24 @@ impl Provider for FakeProvider {
     }
 
     fn select(&self, wanted: ModelRequest<'_>) -> Result<ChatModel, ModelError> {
-        Ok(ChatModel::new(wanted.model, self.model().clone()))
+        let model = ChatModel::new(wanted.model, self.clone());
+
+        Ok(match self.limits {
+            Some((window, output)) => model.with_context_window(window).with_output_limit(output),
+            None => model,
+        })
     }
 }
 
-fn shown(request: &CompletionRequest) -> Value {
-    let mut system = Vec::new();
-    let mut messages = Vec::new();
-
-    for message in &request.chat_history {
-        match &**message {
-            Message::System { content } => system.push(content.as_str()),
-            message => messages.push(json!(message)),
-        }
-    }
-
+fn shown(request: &ChatRequest) -> Value {
     let tools: Vec<_> = request.tools.iter().map(|tool| tool.name.as_str()).collect();
-    json!({"system": system.join("\n"), "messages": messages, "tools": tools})
+    json!({"system": request.instructions, "messages": request.messages, "tools": tools})
+}
+
+fn texts(message: &Message) -> Value {
+    let message = json!(message);
+    let content = message["content"].as_array().unwrap();
+    let texts: Vec<_> = content.iter().filter_map(|part| part["text"].as_str()).collect();
+
+    json!({"role": message["role"], "texts": texts})
 }

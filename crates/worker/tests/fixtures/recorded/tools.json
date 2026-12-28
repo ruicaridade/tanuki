@@ -1,0 +1,333 @@
+[
+  {
+    "description": "The forecast tool",
+    "name": "forecast",
+    "parameters": {
+      "properties": {
+        "city": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "description": "The broken tool",
+    "name": "broken",
+    "parameters": {
+      "properties": {
+        "city": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "description": "The photo tool",
+    "name": "photo",
+    "parameters": {
+      "properties": {
+        "city": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Read a text file (up to 16 MB) or a PNG, JPEG, GIF, or WebP image (up to 3840 KB). Returns at most 2000 lines or 50 KB; use `offset` (from 1) and `limit` for a range, and `rg -n` in `shell` to locate lines. Prefer `read` over `cat`, `head`, or `sed`, and batch independent `read` calls in one turn.",
+    "name": "read",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "limit": {
+          "description": "How many lines to read.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "offset": {
+          "description": "The first line to read, from 1.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "path": {
+          "description": "The file to read.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "List the files under a directory, sorted, one path per line below it. Skips files ignored by git, target directories and, unless hidden is set or the glob names one, hidden files. With depth, directories below that depth are listed once as `dir/`. At most 2000 lines or 50 KB. Use it to see what files a directory holds, not `ls` or `find` in `shell`.",
+    "name": "list",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "depth": {
+          "description": "How many levels down to list: 1 lists the directory's own entries; default every level.",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "glob": {
+          "description": "Only files matching this glob, such as `*.rs`.",
+          "type": "string"
+        },
+        "hidden": {
+          "description": "Also hidden files and directories (named with a leading `.`), such as `.github/`; files git ignores stay out.",
+          "type": "boolean"
+        },
+        "path": {
+          "description": "The directory to list; default the current directory.",
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  {
+    "annotations": {
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Search file contents with a regular expression (Rust regex syntax). Skips files ignored by git, target directories and, unless hidden is set or the glob names one, hidden files. Returns `path:line: text`, at most 200 matches; with files, only the paths of the files with a match, one per line, at most 1000, and with files and an empty pattern every file. Each path is one `read` takes: relative to the current directory when path is relative or not given, absolute when path is absolute or starts with `~`. Use it to find code, not `grep` or `rg` in `shell`, and with files and an empty pattern to list files, not `ls` or `find`.",
+    "name": "search",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "files": {
+          "description": "Only the paths of the files with a match, one per line.",
+          "type": "boolean"
+        },
+        "glob": {
+          "description": "Only files matching this glob, such as `*.rs`.",
+          "type": "string"
+        },
+        "hidden": {
+          "description": "Also hidden files and directories (named with a leading `.`), such as `.github/`; files git ignores stay out.",
+          "type": "boolean"
+        },
+        "path": {
+          "description": "The directory or file to search; default the current directory.",
+          "type": "string"
+        },
+        "pattern": {
+          "description": "The regular expression; with `files`, empty lists every file.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pattern"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "description": "Write a file with the given content, creating parent directories. An existing file is replaced only if you read it and it has not changed since. Use it for new files and complete rewrites only; change part of a file with `edit`.",
+    "name": "write",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "content": {
+          "description": "The whole new content.",
+          "type": "string"
+        },
+        "path": {
+          "description": "The file to write.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "content"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "annotations": {
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "description": "Replace text in one file. Copy each `old_text` exactly from `read` with enough surrounding lines to match one place, or set `replace_all` to replace every exact match. Batch all edits to one file in one call; all apply or none. The result shows the changed lines with context, so do not re-read the file after.",
+    "name": "edit",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "edits": {
+          "description": "The replacements, in order: each matches the text the ones before it left.",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "new_text": {
+                "description": "The replacement.",
+                "type": "string"
+              },
+              "old_text": {
+                "description": "The text to replace, copied from the file.",
+                "type": "string"
+              },
+              "replace_all": {
+                "description": "Replace every match instead of exactly one.",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "old_text",
+              "new_text"
+            ],
+            "type": "object"
+          },
+          "minItems": 1,
+          "type": "array"
+        },
+        "path": {
+          "description": "The file to edit.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "edits"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "description": "Run a command on your own computer, starting in your home folder. Each call is a fresh shell without input, and returns the output and exit code. Long output is cut in the middle, and the result names the file that holds all of it. Set `background` for servers and for work that takes longer than you want to wait.",
+    "name": "shell",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "background": {
+          "description": "Start it, return at once and leave it running after this turn",
+          "type": "boolean"
+        },
+        "command": {
+          "description": "The command line, run with `bash -c`.",
+          "type": "string"
+        },
+        "cwd": {
+          "description": "The folder to run it in, relative to your home folder",
+          "type": "string"
+        },
+        "timeout_seconds": {
+          "description": "Seconds before the command is stopped, 120 by default",
+          "maximum": 3600,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "command"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "description": "Read a public web page as Markdown.",
+    "name": "web_fetch",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "description": "Write down the plan for work that takes several steps, and replace it as steps start and finish. Send every step each time and keep one step in progress.",
+    "name": "write_plan",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "content": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "pending",
+                  "in_progress",
+                  "completed"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "content",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "description": "Give a self-contained task to another agent with your instructions and tools, and get its answer. It sees nothing of this conversation, so include everything it needs.",
+    "name": "delegate_task",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "task": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "task"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "description": "Read a skill's instructions, or with `path` another file of the skill.",
+    "name": "read_skill",
+    "parameters": {
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "type": "object"
+    }
+  }
+]

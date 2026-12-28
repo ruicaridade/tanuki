@@ -1,0 +1,461 @@
+{
+  "request": {
+    "input": [
+      {
+        "content": [
+          {
+            "text": "Will it rain here?",
+            "type": "input_text"
+          }
+        ],
+        "role": "user",
+        "type": "message"
+      },
+      {
+        "content": [
+          {
+            "detail": "auto",
+            "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            "type": "input_image"
+          }
+        ],
+        "role": "user",
+        "type": "message"
+      },
+      {
+        "encrypted_content": "ZW5jcnlwdGVk",
+        "id": "rs_1",
+        "summary": [
+          {
+            "text": "Look first.",
+            "type": "summary_text"
+          }
+        ],
+        "type": "reasoning"
+      },
+      {
+        "action": {
+          "query": "rain",
+          "type": "search"
+        },
+        "id": "ws_1",
+        "status": "completed",
+        "type": "web_search_call"
+      },
+      {
+        "content": [
+          {
+            "annotations": [
+              {
+                "end_index": 8,
+                "start_index": 0,
+                "title": "Example",
+                "type": "url_citation",
+                "url": "https://example.com/"
+              }
+            ],
+            "text": "Checking.",
+            "type": "output_text"
+          }
+        ],
+        "id": "msg_1",
+        "role": "assistant",
+        "status": "completed",
+        "type": "message"
+      },
+      {
+        "arguments": "{\"days\": 2.0, \"city\": \"Porto\"}",
+        "call_id": "call_1",
+        "id": "fc_1",
+        "name": "forecast",
+        "status": "completed",
+        "type": "function_call"
+      },
+      {
+        "arguments": "{}",
+        "call_id": "call_2",
+        "id": "fc_2",
+        "name": "photo",
+        "status": "completed",
+        "type": "function_call"
+      },
+      {
+        "call_id": "call_1",
+        "output": [
+          {
+            "text": "{\"at\":[1,2.0],\"rain\":0.5}",
+            "type": "input_text"
+          },
+          {
+            "text": "Likely",
+            "type": "input_text"
+          }
+        ],
+        "status": "completed",
+        "type": "function_call_output"
+      },
+      {
+        "call_id": "call_2",
+        "output": [
+          {
+            "text": "{\"at\":[1,2.0],\"rain\":0.5}",
+            "type": "input_text"
+          },
+          {
+            "text": "Likely",
+            "type": "input_text"
+          }
+        ],
+        "status": "completed",
+        "type": "function_call_output"
+      },
+      {
+        "content": [
+          {
+            "text": "Hurry",
+            "type": "input_text"
+          }
+        ],
+        "role": "user",
+        "type": "message"
+      },
+      {
+        "encrypted_content": "c2Vjb25k",
+        "id": "rs_2",
+        "summary": [],
+        "type": "reasoning"
+      },
+      {
+        "content": [
+          {
+            "annotations": [],
+            "text": "Rain, então ☔.",
+            "type": "output_text"
+          }
+        ],
+        "id": "msg_2",
+        "role": "assistant",
+        "status": "completed",
+        "type": "message"
+      },
+      {
+        "content": [
+          {
+            "text": "And tomorrow?",
+            "type": "input_text"
+          }
+        ],
+        "role": "user",
+        "type": "message"
+      }
+    ],
+    "instructions": "Be brief.",
+    "model": "example",
+    "stream": true,
+    "tools": [
+      {
+        "description": "Forecasts rain",
+        "name": "forecast",
+        "parameters": {
+          "properties": {
+            "city": {
+              "type": "string"
+            },
+            "days": {
+              "type": "number"
+            }
+          },
+          "type": "object"
+        },
+        "strict": false,
+        "type": "function"
+      },
+      {
+        "description": "Takes a photo",
+        "name": "photo",
+        "parameters": {
+          "properties": {
+            "city": {
+              "type": "string"
+            },
+            "days": {
+              "type": "number"
+            }
+          },
+          "type": "object"
+        },
+        "strict": false,
+        "type": "function"
+      }
+    ]
+  },
+  "session": {
+    "messages": [
+      {
+        "content": [
+          {
+            "text": "Will it rain here?",
+            "type": "text"
+          },
+          {
+            "data": {
+              "type": "base64",
+              "value": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+            },
+            "media_type": "png",
+            "type": "image"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "content": [
+          {
+            "native": {
+              "blob_slot": "/encrypted_content",
+              "fingerprint": "8c1a73b1130322a0",
+              "item": {
+                "encrypted_content": "ZW5jcnlwdGVk",
+                "id": "rs_1",
+                "summary": [
+                  {
+                    "text": "Look first.",
+                    "type": "summary_text"
+                  }
+                ],
+                "type": "reasoning"
+              }
+            },
+            "text": "Look first.",
+            "type": "reasoning"
+          },
+          {
+            "item": {
+              "action": {
+                "query": "rain",
+                "type": "search"
+              },
+              "id": "ws_1",
+              "status": "completed",
+              "type": "web_search_call"
+            },
+            "replay": true,
+            "type": "opaque"
+          },
+          {
+            "citations": {
+              "fingerprint": "477d32a36169af5d",
+              "list": [
+                {
+                  "sources": [
+                    {
+                      "location": {
+                        "type": "url",
+                        "url": "https://example.com/"
+                      },
+                      "title": "Example"
+                    }
+                  ]
+                }
+              ]
+            },
+            "native": {
+              "fingerprint": "80fe4e763f4702d3",
+              "item": {
+                "content": [
+                  {
+                    "annotations": [
+                      {
+                        "end_index": 8,
+                        "start_index": 0,
+                        "title": "Example",
+                        "type": "url_citation",
+                        "url": "https://example.com/"
+                      }
+                    ],
+                    "text": "Checking.",
+                    "type": "output_text"
+                  }
+                ],
+                "id": "msg_1",
+                "role": "assistant",
+                "status": "completed",
+                "type": "message"
+              }
+            },
+            "text": "Checking.",
+            "type": "text"
+          },
+          {
+            "function": {
+              "arguments": {
+                "city": "Porto",
+                "days": 2.0
+              },
+              "name": "forecast"
+            },
+            "id": {
+              "provider": "call_1"
+            },
+            "native": {
+              "baseline": [
+                "s:v1",
+                "s:call",
+                "s:call_1",
+                "s:forecast",
+                {
+                  "city": "s:Porto",
+                  "days": 2.0
+                },
+                null
+              ],
+              "fingerprint": "badc60a0a244b74e",
+              "item": {
+                "arguments": "{\"days\": 2.0, \"city\": \"Porto\"}",
+                "call_id": "call_1",
+                "id": "fc_1",
+                "name": "forecast",
+                "status": "completed",
+                "type": "function_call"
+              }
+            },
+            "type": "toolcall"
+          },
+          {
+            "function": {
+              "arguments": {},
+              "name": "photo"
+            },
+            "id": {
+              "provider": "call_2"
+            },
+            "native": {
+              "fingerprint": "7d5bbf79b7874702",
+              "item": {
+                "arguments": "{}",
+                "call_id": "call_2",
+                "id": "fc_2",
+                "name": "photo",
+                "status": "completed",
+                "type": "function_call"
+              }
+            },
+            "type": "toolcall"
+          }
+        ],
+        "origin": {
+          "api": "openai.responses",
+          "model": "example",
+          "provider": "openai_compatible",
+          "response_id": "resp_1",
+          "response_model": "example-1"
+        },
+        "role": "assistant",
+        "stop": "tool_use"
+      },
+      {
+        "content": [
+          {
+            "call": {
+              "provider": "call_1"
+            },
+            "content": [
+              {
+                "type": "json",
+                "value": {
+                  "at": [
+                    1,
+                    2.0
+                  ],
+                  "rain": 0.5
+                }
+              },
+              {
+                "text": "Likely",
+                "type": "text"
+              }
+            ],
+            "name": "forecast",
+            "type": "toolresult"
+          },
+          {
+            "call": {
+              "provider": "call_2"
+            },
+            "content": [
+              {
+                "type": "json",
+                "value": {
+                  "at": [
+                    1,
+                    2.0
+                  ],
+                  "rain": 0.5
+                }
+              },
+              {
+                "text": "Likely",
+                "type": "text"
+              }
+            ],
+            "name": "photo",
+            "type": "toolresult"
+          },
+          {
+            "text": "Hurry",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "content": [
+          {
+            "native": {
+              "blob_slot": "/encrypted_content",
+              "fingerprint": "82b6ea64ef91009f",
+              "item": {
+                "encrypted_content": "c2Vjb25k",
+                "id": "rs_2",
+                "summary": [],
+                "type": "reasoning"
+              }
+            },
+            "text": "",
+            "type": "reasoning"
+          },
+          {
+            "native": {
+              "fingerprint": "03466346fc2f9ce7",
+              "item": {
+                "content": [
+                  {
+                    "annotations": [],
+                    "text": "Rain, então ☔.",
+                    "type": "output_text"
+                  }
+                ],
+                "id": "msg_2",
+                "role": "assistant",
+                "status": "completed",
+                "type": "message"
+              }
+            },
+            "text": "Rain, então ☔.",
+            "type": "text"
+          }
+        ],
+        "origin": {
+          "api": "openai.responses",
+          "model": "example",
+          "provider": "openai_compatible",
+          "response_id": "resp_2",
+          "response_model": "example-1"
+        },
+        "role": "assistant",
+        "stop": "stop"
+      }
+    ],
+    "summarized": false
+  }
+}
