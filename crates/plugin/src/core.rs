@@ -1,0 +1,148 @@
+use std::sync::LazyLock;
+use std::time::Duration;
+
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use reqwest::redirect::Policy;
+use reqwest::{Client, StatusCode};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use tanuki_protocol::{
+    CoreAccess, PluginBot, PluginConnection, PluginContext, PluginEvent, PluginFailure, PluginOccurrence,
+    PluginUser,
+};
+use uuid::Uuid;
+
+use crate::refusal::{Refusal, Result};
+
+const CALL_LIMIT: Duration = Duration::from_secs(60);
+
+static CLIENT: LazyLock<Client> = LazyLock::new(|| {
+    let client = Client::builder().timeout(CALL_LIMIT).redirect(Policy::none()).no_proxy().build();
+    client.expect("the platform's certificates can be read")
+});
+
+#[derive(Clone)]
+pub struct Core(CoreAccess);
+
+impl From<CoreAccess> for Core {
+    fn from(access: CoreAccess) -> Self {
+        Self(access)
+    }
+}
+
+impl Core {
+    pub fn of(context: &PluginContext) -> Result<Self> {
+        let access = context.core.clone();
+        access.map(Self).ok_or_else(|| Refusal::unwritten("this call can't ask Tanuki anything"))
+    }
+
+    pub fn public_url(&self) -> &str {
+        &self.0.public_url
+    }
+
+    pub fn turn_timeout(&self) -> Duration {
+        Duration::from_secs(self.0.turn_timeout_seconds)
+    }
+
+    pub async fn find_bot(&self, bot_id: Uuid) -> Result<Option<PluginBot>> {
+        self.ask("bots/find", &json!({ "bot_id": bot_id })).await
+    }
+
+    pub async fn list_bots(&self, usable_by: Option<Uuid>) -> Result<Vec<PluginBot>> {
+        self.ask("bots/list", &json!({ "usable_by": usable_by })).await
+    }
+
+    pub async fn may_use(&self, bot_id: Uuid, user_id: Uuid) -> Result<bool> {
+        self.ask("bots/may-use", &json!({ "bot_id": bot_id, "user_id": user_id })).await
+    }
+
+    pub async fn find_user(&self, email: &str) -> Result<Option<PluginUser>> {
+        self.ask("users/find", &json!({ "email": email })).await
+    }
+
+    pub async fn get_user(&self, user_id: Uuid) -> Result<Option<PluginUser>> {
+        self.ask("users/find", &json!({ "user_id": user_id })).await
+    }
+
+    pub async fn bot_connection(&self, bot_id: Uuid) -> Result<Option<PluginConnection>> {
+        self.ask("connections/of-bot", &json!({ "bot_id": bot_id })).await
+    }
+
+    pub async fn list_connections(&self) -> Result<Vec<PluginConnection>> {
+        self.ask("connections/list", &json!({})).await
+    }
+
+    pub async fn get_event(&self, event_id: Uuid) -> Result<Option<PluginOccurrence>> {
+        self.ask("events/get", &json!({ "event_id": event_id })).await
+    }
+
+    pub async fn caused(&self, causation_id: Uuid, types: &[&str]) -> Result<Vec<PluginOccurrence>> {
+        self.ask("events/caused", &json!({ "causation_id": causation_id, "types": types })).await
+    }
+
+    pub async fn emit(&self, events: Vec<PluginEvent>) -> Result {
+        self.ask("events/emit", &json!({ "events": events })).await
+    }
+
+    pub async fn ensure_subscription(&self, bot_id: Uuid, subscription: &Value) -> Result {
+        self.ask("subscriptions/ensure", &json!({ "bot_id": bot_id, "subscription": subscription })).await
+    }
+
+    pub async fn list_subscriptions(&self, event_types: &[&str]) -> Result<Vec<Value>> {
+        self.ask("subscriptions/list", &json!({ "event_types": event_types })).await
+    }
+
+    pub async fn find_last_turn(
+        &self,
+        bot_id: Uuid,
+        conversation_key: &str,
+    ) -> Result<Option<PluginOccurrence>> {
+        self.ask("turns/last", &json!({ "bot_id": bot_id, "conversation_key": conversation_key })).await
+    }
+
+    pub async fn tell_requester(&self, event_id: Uuid, text: &str, topic: &str) -> Result {
+        self.ask("notices/tell-requester", &json!({ "event_id": event_id, "text": text, "topic": topic }))
+            .await
+    }
+
+    pub async fn seal(&self, value: &str) -> Result<String> {
+        self.ask("secrets/seal", &json!({ "value": value })).await
+    }
+
+    pub async fn open(&self, sealed: &str) -> Result<String> {
+        self.ask("secrets/open", &json!({ "sealed": sealed })).await
+    }
+
+    pub async fn read_message_file(&self, file: &Value) -> Result<Vec<u8>> {
+        let content: String = self.ask("files/read", &json!({ "file": file })).await?;
+        STANDARD.decode(content).map_err(|_| Refusal::new("Tanuki sent a file that can't be read"))
+    }
+
+    pub async fn read_workspace_file(&self, path: &str, limit: usize) -> Result<Vec<u8>> {
+        let content: String = self.ask("workspace/read", &json!({ "path": path, "limit": limit })).await?;
+        STANDARD.decode(content).map_err(|_| Refusal::new("Tanuki sent a file that can't be read"))
+    }
+
+    pub async fn write_workspace_file(&self, path: &str, content: &[u8]) -> Result {
+        let content = STANDARD.encode(content);
+        self.ask("workspace/write", &json!({ "path": path, "content_base64": content })).await
+    }
+
+    pub async fn ask<T: DeserializeOwned>(&self, question: &str, body: &impl Serialize) -> Result<T> {
+        let url = format!("{}/plugin-api/{question}", self.0.url.trim_end_matches('/'));
+        let sent = CLIENT.post(url).bearer_auth(&self.0.token).json(body).send().await;
+        let response = sent.map_err(|_| Refusal::new("Tanuki couldn't be reached"))?;
+        let status = response.status();
+        let body = response.bytes().await.map_err(|_| Refusal::new("Tanuki's answer was lost"))?;
+
+        if status == StatusCode::OK {
+            return serde_json::from_slice(&body)
+                .map_err(|_| Refusal::new("Tanuki sent something unexpected"));
+        }
+
+        let failure: Option<PluginFailure> = serde_json::from_slice(&body).ok();
+        Err(failure.map_or_else(|| Refusal::new(format!("Tanuki answered HTTP {status}")), Refusal))
+    }
+}

@@ -7095,6 +7095,7 @@ version = "0.1.0"
 dependencies = [
  "async-trait",
  "axum",
+ "base64 0.22.1",
  "garde",
  "minijinja",
  "reqwest",
@@ -7103,11 +7104,13 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_path_to_error",
+ "sqlx",
  "tanuki-protocol",
  "thiserror",
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "uuid",
 ]
 
 [[package]]
@@ -7133,6 +7136,7 @@ dependencies = [
 name = "tanuki-protocol"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "ip_network",
  "rust_decimal",
  "schemars 1.2.3",

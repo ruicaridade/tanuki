@@ -10,9 +10,13 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+database = ["dep:sqlx"]
+
 [dependencies]
 async-trait.workspace = true
 axum.workspace = true
+base64.workspace = true
 garde.workspace = true
 minijinja.workspace = true
 reqwest.workspace = true
@@ -21,8 +25,10 @@ schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 serde_path_to_error.workspace = true
+sqlx = { workspace = true, optional = true }
 tanuki-protocol.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+uuid.workspace = true

@@ -34,7 +34,7 @@ impl ToolAnswer {
 
     pub fn event(mut self, event_type: &str, data: Value) -> Self {
         let data = data.as_object().cloned().unwrap_or_default();
-        self.events.push(PluginEvent { event_type: event_type.to_owned(), key: None, data });
+        self.events.push(PluginEvent { event_type: event_type.to_owned(), data, ..PluginEvent::default() });
         self
     }
 }
