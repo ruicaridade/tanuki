@@ -63,6 +63,7 @@ tanuki-plugin = { path = "crates/plugin" }
 tanuki-protocol = { path = "crates/protocol" }
 tanuki-provider = { path = "crates/provider" }
 tanuki-remote = { path = "crates/features/remote" }
+tanuki-rig = { path = "plugins/models/rig" }
 tanuki-schedules = { path = "crates/features/schedules" }
 tanuki-sentry = { path = "plugins/integrations/sentry" }
 tanuki-skill-packages = { path = "crates/features/skill_packages" }

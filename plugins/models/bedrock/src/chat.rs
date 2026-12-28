@@ -5,7 +5,7 @@ use rig_core::driver::Model;
 use serde_json::{Map, Value};
 use tanuki_provider::{Chat, ChatReply, ChatRequest, ModelError, async_trait};
 
-use crate::rig;
+use tanuki_rig as rig;
 
 pub struct ConverseChat {
     pub model: Model<Converse, BedrockRuntime>,

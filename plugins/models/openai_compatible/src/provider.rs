@@ -17,8 +17,8 @@ use tracing::warn;
 
 use crate::chat::StreamedChat;
 use crate::listing::{ListedModel, ListingError, list};
-use crate::rig::effort;
 use crate::settings::{Api, OpenAiCompatibleSettings, SettingsError};
+use tanuki_rig::effort;
 
 pub const NAME: &str = "openai_compatible";
 const ANY_SERVICE: Dialect = Dialect::gateway(NAME, "", "");

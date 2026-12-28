@@ -6,7 +6,7 @@ use rig_core::providers::openai::wire::OpenAiWire;
 use tanuki_provider::{Chat, ChatReply, ChatRequest, ModelError, async_trait};
 use tracing::warn;
 
-use crate::rig;
+use tanuki_rig as rig;
 
 const SPENT: &[&str] = &["insufficient_quota", "billing_hard_limit_reached", "insufficient_credits"];
 const IMAGES: &[&str] = &["image", "multimodal"];

@@ -8,8 +8,8 @@ use tanuki_provider::{Decimal, ModelChoice, Price};
 use thiserror::Error;
 use tracing::warn;
 
-use crate::rig::with_efforts;
 use crate::settings::OpenAiCompatibleSettings;
+use tanuki_rig::with_efforts;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 const LARGEST: usize = 16 * 1024 * 1024;

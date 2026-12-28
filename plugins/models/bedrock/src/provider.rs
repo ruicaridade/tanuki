@@ -15,9 +15,9 @@ use crate::chat::ConverseChat;
 use crate::choices::BedrockChoice;
 use crate::listing::list;
 use crate::python_sessions;
-use crate::rig::effort;
 use crate::settings::{BedrockSettings, SettingsError, aws_configuration};
 use crate::thinking::drop_outdated_thinking;
+use tanuki_rig::effort;
 
 const PRICES: &str = "aws";
 const UNCACHED: &str = "amazon.nova-micro-v1:0";

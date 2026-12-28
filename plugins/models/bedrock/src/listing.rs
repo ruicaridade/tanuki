@@ -15,7 +15,7 @@ use tokio::time::error::Elapsed;
 use tokio::time::timeout;
 use tracing::warn;
 
-use crate::rig::with_efforts;
+use tanuki_rig::with_efforts;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 

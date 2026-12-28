@@ -14,7 +14,7 @@ use tanuki_provider::{
     Checkpoint, Image, ImageType, Message, Session, Summary, ToolContent, ToolResult, TurnUsage, UserContent,
 };
 
-use crate::rig;
+use tanuki_rig as rig;
 
 const CONVERSE: Api = Api::from_static("bedrock.converse");
 const BEDROCK: &str = "bedrock";

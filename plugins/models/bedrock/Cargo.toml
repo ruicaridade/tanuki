@@ -21,6 +21,7 @@ rig-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tanuki-provider.workspace = true
+tanuki-rig.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

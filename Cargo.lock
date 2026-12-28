@@ -6493,6 +6493,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tanuki-provider",
+ "tanuki-rig",
  "thiserror",
  "tokio",
  "tracing",
@@ -6930,6 +6931,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tanuki-provider",
+ "tanuki-rig",
  "thiserror",
  "tokio",
  "tracing",
@@ -7056,6 +7058,16 @@ dependencies = [
  "thiserror",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "tanuki-rig"
+version = "0.1.0"
+dependencies = [
+ "rig-core",
+ "serde",
+ "serde_json",
+ "tanuki-provider",
 ]
 
 [[package]]
