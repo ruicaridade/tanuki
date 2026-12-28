@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+use std::env::var_os;
 use std::io;
 use std::net::Ipv4Addr;
 use std::process::Stdio;
@@ -10,11 +12,31 @@ use tokio::time::{Instant, sleep, timeout};
 use tracing::{info, warn};
 
 use crate::manifest::Program;
-use crate::settings::TOKEN;
 
 const START_LIMIT: Duration = Duration::from_secs(60);
 const STOP_LIMIT: Duration = Duration::from_secs(10);
 const PAUSE: Duration = Duration::from_millis(50);
+const INHERITED: [&str; 17] = [
+    "PATH",
+    "HOME",
+    "USER",
+    "LANG",
+    "LC_ALL",
+    "TZ",
+    "TMPDIR",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "RUST_LOG",
+    "RUST_BACKTRACE",
+];
+
+pub type Environment = BTreeMap<String, String>;
 
 #[derive(Debug, thiserror::Error)]
 pub enum StartError {
@@ -35,12 +57,14 @@ pub struct Process {
 }
 
 impl Process {
-    pub async fn start(name: &str, program: &Program) -> Result<Self, StartError> {
+    pub async fn start(name: &str, program: &Program, environment: &Environment) -> Result<Self, StartError> {
         let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?.local_addr()?.port();
         let child = Command::new(&program.command)
             .args(&program.arguments)
             .current_dir(&program.folder)
-            .env_remove(TOKEN)
+            .env_clear()
+            .envs(INHERITED.iter().filter_map(|name| Some((name, var_os(name)?))))
+            .envs(environment)
             .env("PORT", port.to_string())
             .stdin(Stdio::null())
             .process_group(0)

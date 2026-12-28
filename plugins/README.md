@@ -82,9 +82,9 @@ Copy the feature or bundled plugin closest to yours.
 | To build | Copy |
 | --- | --- |
 | Tools, storage and a dashboard page | [Memory](../crates/features/memory) |
-| A connected service | [Datadog](integrations/datadog), [a program of its own](#a-plugin-as-its-own-program). [Sentry](integrations/sentry) if it needs hooks or routes |
+| A connected service | [Datadog](integrations/datadog), [a program of its own](#a-plugin-as-its-own-program) |
 | A model provider | [Bedrock](models/bedrock), or [Codex](models/codex) for one that drives a program |
-| A chat service or anything that replies | The [pager example](../crates/testing/examples/pager.rs), then [Slack](integrations/slack) |
+| A chat service or anything that replies | The [pager example](../crates/testing/examples/pager.rs), and [`chat`](#chatting-from-a-program) for a program |
 
 ## A plugin as its own program
 
@@ -102,30 +102,135 @@ A plugin can also run outside Core, in any language and without a build. It is a
 | Field | Meaning |
 | --- | --- |
 | `run` | The command, started in the plugin's folder. The image has Python, `uv` and Node.js |
-| `tools` | Every tool a bot can be granted. `read_only`, `confirm` and `external_write` work as in [Tool permissions](#tool-permissions). `server` marks a tool of an upstream MCP server, named as `<server>_<tool>` |
+| `tools` | Every tool a bot can be granted. `read_only`, `confirm` and `external_write` work as in [Tool permissions](#tool-permissions), `requires_workspace` as in [Using the workspace](#using-the-workspace). `server` marks a tool of an upstream MCP server, named as `<server>_<tool>`. `result_schema` describes the answer of a read-only tool, so workflows can be tested without calling it |
 | `connection` | JSON Schemas for `credential`, `settings` and `bot_settings`, which become the forms in the dashboard. `checkable` calls `/check` before a connection is saved. A change to a field in `credential_bound_fields` asks for the credential again |
-| `events` | The events the plugin emits: `type`, which starts with `<name>.`, `schema`, `trigger_fields` and `starts_workflows`. Core fills in `bot_id` and `connection_id` when the schema has them |
-| `action` | Lets a workflow deliver its result here: `label`, `target_hint`, the `tool` that writes and the event that is its `receipt` |
+| `events` | [The events the plugin emits](#events-and-hooks-of-a-program) |
+| `hooks`, `schedules` | [Work it does when something happens](#events-and-hooks-of-a-program), or at set times |
+| `webhook`, `routes` | [What it serves over HTTP](#webhooks-and-routes-of-a-program) |
+| `action` | Lets a workflow deliver its result here: `label`, `title_label`, `target_hint`, the `tool` that writes and the event that is its `receipt` |
+| `external_delivery` | `true` lets a workflow that the plugin's events start deliver to other services |
+| `chat` | [Answers and channels](#chatting-from-a-program) |
+| `database` | `true` for [tables of its own](#storing-data-from-a-program) |
+| `environment` | The variables the program reads, such as `TANUKI_DICE_SIDES`. Set them on Core, which passes them on. The program sees no others of Tanuki's |
+| `open_permissions` | [Permissions with names that aren't known in advance](#running-tools-that-arent-known-in-advance), as `{ "pattern", "except", "description", "external_write", "read_only", "group" }`. A named group in the pattern fills `{name}` in the description and the group |
 
 A `skills/` folder next to it works as in any plugin.
 
-One program, the plugin host, runs all of them. It starts a plugin at its first call, starts it again if it ends, and stops it after an hour without use. The plugin listens on `127.0.0.1` at `PORT` and answers these requests. Only `/mcp` is required, and a 404 means that the plugin doesn't offer the rest.
+One program, the plugin host, runs all of them. It starts a plugin at its first call, starts it again if it ends or its settings change, and stops it after an hour without use. Nothing in its memory lasts, and neither does a background task. The plugin listens on `127.0.0.1` at `PORT` and answers these requests. Only `/mcp` is required, and a 404 means that the plugin doesn't offer the rest.
 
 | Path | Asked | Answers |
 | --- | --- | --- |
-| `/mcp` | MCP over Streamable HTTP, without sessions | The tools |
+| `/mcp` | MCP over Streamable HTTP, without sessions | The tools. A result can be an image |
 | `POST /turn` | Before a turn, with the context | `instructions` for the bot, the names of the `tools` it gets this turn, and upstream `servers` with `name`, `url` and `read_prefixes` |
 | `POST /check` | `credential` and `settings` | `{}` when they work |
 | `POST /token` | `context`, the `server`, and in `refused` the last token if the server refused it | The `token` for an upstream server |
-| `POST /deliver` | `context` without the credential, `target`, `text` and `title` | The `arguments` for the tool of `action`, or none when the bot may not write there |
+| `POST /deliver` | `context`, `target`, `text` and `title` | The `arguments` for the tool of `action`, or none when the bot may not write there |
+| `POST /resolve` | `context`, `tool` and `arguments`, for a tool with `resolves` | `resolved` with the `permission` and `arguments` of the real call, as in [Running tools that aren't known in advance](#running-tools-that-arent-known-in-advance) |
 
-The context is `bot`, `connection` with its credential and settings, and `operation_id`, which stays the same when a call is retried. A tool call carries it in `_meta["tanuki/context"]`. A tool returns its events in `_meta["tanuki/events"]` as `{ "type", "key", "data" }`, and Core stores them in the same transaction as the result. A failure is `{ "message", "permanent", "unwritten" }`, in `_meta["tanuki/failure"]` of a tool's error or as the body of any other status than 200. `unwritten` promises that the service did nothing, so Core may try again.
+The context is `bot`, `connection` with its credential and settings, the `origin` event the turn answers, `speaker_user_id` and `participants`, and `operation_id`, which stays the same when a call is retried. A tool that checks people checks every one of `participants`. It refuses an empty list and the nil UUID, which stands for someone Tanuki doesn't know. A tool call carries the context in `_meta["tanuki/context"]`. A tool returns its events in `_meta["tanuki/events"]`, and Core stores them in the same transaction as the result. A failure is `{ "message", "permanent", "unwritten" }`, in `_meta["tanuki/failure"]` of a tool's error or as the body of any other status than 200. `unwritten` promises that the service did nothing, so Core may try again.
 
-The plugin itself enforces what its settings allow, on every call. In Rust, [`tanuki-plugin`](../crates/plugin/src) does the wire format: implement `Plugin` and call `serve`. `parse` reads and checks settings, and `render` fills in a prompt template.
+The plugin itself enforces what its settings allow, on every call. In Rust, [`tanuki-plugin`](../crates/plugin/src) does the wire format: implement `Plugin` and call `serve`. `parse` reads and checks settings, and `render` fills in a prompt template. The [messages](../crates/protocol/src/plugin.rs) list every field.
 
-To bundle one with Tanuki, put it in `plugins/<category>/<name>` and name its crate and program `tanuki-<name>`. The images and releases include every folder there with a `plugin.json`.
+### Events and hooks of a program
 
-A plugin like this has no hooks, routes, tables or dashboard pages yet. Write it as a crate when it needs one.
+```json
+{
+  "events": [{ "type": "dice.roll.requested", "schema": { "type": "object", "properties": { "bot_id": { "type": "string" }, "sides": { "type": "integer" } } } }],
+  "hooks": [{ "name": "roll", "event": "dice.roll.requested", "partition": "dice:{bot_id}", "external_write": true }],
+  "schedules": [{ "name": "dice.clean", "cron": "0 0 4 * * *" }]
+}
+```
+
+An event's `type` starts with `<name>.`. Core fills in `bot_id` and `connection_id` when the schema has them, and an event with `bot_id` acts for that bot. `$ref` works inside the schema only.
+
+| Field of an event | Meaning |
+| --- | --- |
+| `trigger_fields` | The fields a workflow can filter on, such as `file.id` |
+| `starts_workflows` | `false` hides the event from workflows |
+| `store_unmatched` | `false` drops the event when nothing listens |
+| `conversational` | Bots can be subscribed to it, and it [carries a conversation](#chatting-from-a-program) |
+| `personal` | Only the person in `user_id` may start workflows from it |
+| `activity` | [Activity](../crates/features/activity/README.md) lists it |
+| `signal` | Reported by a connected service, with a `message` and the `binding` it came through. Workflows act on it while that connection is assigned |
+| `reaction` | A person's reaction to an answer, with `bot_id`, `request_id`, `actor_id`, `emoji` and `added` |
+| `narrows` | A conversation became private: `conversation_prefix` and `memory_actor_id`, as templates |
+| `needs` | A name from `environment`. The event isn't offered while it is unset |
+
+A hook works as [in a crate](#following-a-request) and can name the plugin's own events, its schedules and Core's. `when` compares fields of the event, as in `{ "credential_changed": true }`, and a list means any of its values. `partition` is a template over the fields. `external_write` and `silent_failure` mean the same as in Rust.
+
+`POST /hook` gets `hook`, `event`, `operation_id`, `attempt` and `final_attempt`, and answers `{ "events": [] }`. Each event is `{ "type", "key", "data" }`, and can have `occurred_at`, `delay_seconds`, `bot_id`, `connection_id`, `subscription_ids`, which limits who it reaches, and `result` for a workflow that waits for it. The program commits its own work before it answers. When the answer is lost, Core calls again with the same `operation_id`, so make the work safe to repeat and give events a `key`.
+
+### Webhooks and routes of a program
+
+With `"webhook": true`, `POST /events/<name>` reaches the program as `POST /receive`, with every header and the raw body in `body_base64`. Check the signature there. The answer is `{ "status", "headers", "body_base64", "events" }`.
+
+```json
+"routes": [{ "method": "GET", "path": "/bots/{name}/rolls", "access": ["usable_bot"], "dashboard": true }]
+```
+
+A route answers at `/plugins/<name><path>`, and with `dashboard` for the dashboard too. Core checks `access` before it calls `POST /request`, and passes `user`, `bot` and `parameters`. All of the list must hold: `user`, `admin`, `usable_bot`, `editable_bot`, `owned_bot` or `public`. A `public` route returns nothing worth reading. The program checks everything else, and can answer with events too.
+
+### Chatting from a program
+
+`chat` makes a plugin somewhere people talk to bots. Read [Replying to events](#replying-to-events) and [Offering channels](#offering-channels) first: the same rules hold, and the paths below stand for the methods there.
+
+```json
+"chat": {
+  "origin": "pager.message.received",
+  "receipt": "pager.message.posted",
+  "target_hint": "A pager number",
+  "channels": { "permission": { "name": "send_page", "description": "Page someone" }, "max_characters": 500 }
+}
+```
+
+`origin` is the event that starts a conversation. It is `conversational`, and every one is emitted with `conversation`: `key`, `actor_id`, `memory_actor_id`, `starts_turn`, the `target` for writing there later, and `author_bot_id` when a bot wrote it. Core uses `author_bot_id` and a `receipt` with the same key to stop bots from answering each other forever. `channels` can have `files` with a `permission` and an `ability`.
+
+| Path | Does |
+| --- | --- |
+| `POST /compose` | Writes the turn's input from the event: `context`, `text`, `steerable` and `addressed`, or nothing to stay out |
+| `POST /initiator` | Says who is behind the event |
+| `POST /conversation` | Gives the conversation of an event stored before it had one. Needed only for a plugin that was once a crate |
+| `POST /reply` | One `step`: `post_message`, `end_turn`, `post_notice`, `mark_hop_limit` or `refuse_access` |
+| `POST /channels/list`, `/describe`, `/open`, `/post` | The channels. `open` answers the `target` in its normal form, `arguments` and `requirements` |
+| `POST /subscription` | With `subscription_check`: `refused` says why a bot can't subscribe |
+| `POST /related` | With `related_events`: the event that this one belongs to |
+
+Declare no hooks for these. A call that was lost after it was sent counts as posted, so nobody gets a message twice.
+
+### Storing data from a program
+
+With `"database": true` the program gets `DATABASE_URL`, a login of its own that reaches only its schema `plugin_<name>`. Put numbered SQL files in `migrations/` next to `plugin.json` and name tables without a schema. `tanuki migrate` creates the login and applies the files, and the startup probe fails while one is missing. In Rust, the feature `database` of `tanuki-plugin` has `database()`, and `cargo xtask prepare` covers the queries.
+
+Tables that the plugin had as a crate move there the first time, with their history. So never rename or edit a migration when you turn a crate into a program.
+
+Core needs `TANUKI_SECRET_KEY`, from which it derives the passwords, and [a login that may create others](../crates/core/README.md#plugins-with-data-of-their-own).
+
+### Asking Core
+
+Each request holds `core`: a `url`, a `token` for the time of the call, the `public_url` people use, and `turn_timeout_seconds`. In a tool call it is in the context. Send `POST <url>/plugin-api/<question>` with the token as a bearer token and a JSON body. In Rust it is `Core`.
+
+| Question | Answers |
+| --- | --- |
+| `bots/find`, `bots/list`, `bots/describe`, `bots/may-use`, `bots/may-edit` | Bots and who may use them |
+| `users/find`, `users/linked` | A person, by email, ID or the ID in the plugin's service |
+| `connections/of-bot`, `connections/list`, `connections/assignments` | The plugin's own connections |
+| `connections/create` | Adds one, only while answering `/request` for an admin |
+| `events/get`, `events/find`, `events/caused` | The plugin's own events and what they led to |
+| `events/emit` | Stores events before the call ends. A key that exists is ignored |
+| `subscriptions/list`, `subscriptions/ensure` | Who listens to the plugin's events |
+| `turns/last`, `notices/tell-requester` | The last turn of a conversation, and a note to whoever asked |
+| `permissions/granted`, `permissions/decide`, `deliveries/require` | What a bot may do with the plugin |
+| `secrets/seal`, `secrets/open` | Encrypts a value before the plugin stores it |
+| `avatars/draw`, `files/read` | A bot's picture, and a file of a message |
+| `workspace/read`, `workspace/write` | Files on the bot's computer, in `/turn` and tools with `requires_workspace` |
+
+A plugin sees only what is its own. Prefer answering with events to `events/emit`.
+
+### Bundling and running it
+
+To bundle one with Tanuki, put it in `plugins/<category>/<name>` and name its crate and program `tanuki-<name>`. The images and releases include every folder there with a `plugin.json`, its `skills` and its `migrations`.
+
+The dashboard shows pages of bundled programs, from a [`dashboard/` folder](#adding-dashboard-pages). It can't show pages of a program in your own folder.
 
 To run one from a checkout, start the host next to Core with the same token and folders:
 
@@ -385,7 +490,7 @@ A channel's address is `<plugin>:<target>`. You define the target, and Core and 
 
 Messages carry files as `MessageFile`. Core keeps the content in the database, so a retry or a restart still finds it. Read each file with `Dep<dyn MessageFiles>` when you need it, one at a time. Core deletes them once the message is posted, or after 7 days if it never was. A bot can have 100 files and 200 MB waiting, and more are refused until some are posted.
 
-`target_hint` from `ActionInfo` describes a target to people who set up a workflow, and to a bot that gave a wrong one. [Telegram](integrations/telegram/src/lib.rs) is a short example, and [Slack](integrations/slack/src/channels.rs) adds a list, files and requirements.
+`target_hint` from `ActionInfo` describes a target to people who set up a workflow, and to a bot that gave a wrong one. A program gives it in [`chat`](#chatting-from-a-program).
 
 ## Writing to an outside service
 

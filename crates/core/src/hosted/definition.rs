@@ -1,7 +1,9 @@
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde_json::Value;
+use sqlx::migrate::Migrator;
 use tanuki::event::Registered;
 use tanuki::http::Method;
 use tanuki::inventory;
@@ -12,6 +14,7 @@ use tanuki::skills::SkillDirectory;
 use tanuki::tool::{ToolScope, ToolSpec};
 use tokio::fs;
 
+use crate::hosted::database::RECORD;
 use crate::hosted::events::{self, HostedKind, Role};
 use crate::hosted::fields::Fields;
 use crate::hosted::manifest::{
@@ -66,7 +69,7 @@ pub struct Definition {
     pub open_permissions: OpenPermissions,
     pub simulated: Vec<ToolSpec>,
     pub skills: Option<SkillDirectory>,
-    pub migrations: Option<PathBuf>,
+    pub migrator: Option<&'static Migrator>,
 }
 
 impl Definition {
@@ -96,16 +99,19 @@ impl Definition {
             return Err(unusable(reason).into());
         }
 
-        let migrations = has_migrations.then_some(migrations);
+        let migrator = match has_migrations {
+            true => Some(read_migrations(&manifest.name, &migrations).await.map_err(unusable)?),
+            false => None,
+        };
         let manifest: &'static Manifest = Box::leak(Box::new(manifest));
-        let definition = Self::new(manifest, skills, migrations).map_err(unusable)?;
+        let definition = Self::new(manifest, skills, migrator).map_err(unusable)?;
         Ok(Some(Box::leak(Box::new(definition))))
     }
 
     fn new(
         manifest: &'static Manifest,
         skills: Option<SkillDirectory>,
-        migrations: Option<PathBuf>,
+        migrator: Option<&'static Migrator>,
     ) -> Result<Self, String> {
         check_tools(manifest)?;
         check_action(manifest)?;
@@ -135,7 +141,7 @@ impl Definition {
             manifest,
             connection,
             kinds,
-            migrations,
+            migrator,
         })
     }
 
@@ -190,6 +196,12 @@ impl Definition {
     pub fn channels(&self) -> Option<&'static ChannelsManifest> {
         self.chat()?.channels.as_ref()
     }
+}
+
+async fn read_migrations(plugin: &str, folder: &Path) -> Result<&'static Migrator, String> {
+    let read = Migrator::new(folder).await.map_err(|error| error.to_string())?;
+    let table_name = Cow::Owned(format!("{RECORD}{plugin}"));
+    Ok(Box::leak(Box::new(Migrator { migrations: read.migrations, table_name, ..Migrator::DEFAULT })))
 }
 
 fn declare_events(manifest: &'static Manifest) -> Result<Vec<HostedKind>, String> {

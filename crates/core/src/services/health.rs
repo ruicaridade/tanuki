@@ -70,7 +70,7 @@ impl HealthService {
     }
 
     async fn probe_migrations(&self) -> Result<Option<CheckFailure>> {
-        for (table, migrator) in migrations::owned(self.context.registry.plugins()) {
+        for (table, migrator) in migrations::all(self.context.registry.plugins()) {
             let applied = queries::list_applied_migrations(&self.db, &table).await?;
             let expected = migrations::expected(&migrator);
 

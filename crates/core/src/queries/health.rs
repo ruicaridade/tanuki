@@ -17,7 +17,7 @@ pub async fn list_applied_migrations(db: &Db, table: &str) -> Result<BTreeSet<i6
     }
 
     let versions: Vec<i64> =
-        query_scalar(AssertSqlSafe(format!(r#"SELECT version FROM "{table}" WHERE success"#)))
+        query_scalar(AssertSqlSafe(format!("SELECT version FROM {table} WHERE success")))
             .fetch_all(db)
             .await?;
     Ok(versions.into_iter().collect())

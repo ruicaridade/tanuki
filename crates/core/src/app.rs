@@ -138,7 +138,7 @@ impl Tanuki {
             }
         }
 
-        migrations::migrate(&connect(&prepared.settings).await?, &plugins).await
+        migrations::migrate(&connect(&prepared.settings).await?, &plugins, &prepared.catalog).await
     }
 
     async fn prepare(self) -> Result<Prepared> {
@@ -197,7 +197,7 @@ impl Tanuki {
 
         if running.context.container.find::<Access>().is_some() {
             let listener = TcpListener::bind(settings.plugin_api_address).await?;
-            let questions = questions(&running.context);
+            let questions = running.questions.clone();
             serving.spawn(server::serve(listener, questions, settings.connection_limit, pending()));
         }
 
@@ -292,9 +292,15 @@ async fn launch(
     let mut starting = Starting::new(context.clone());
 
     match execute(&context, hooks, &mut starting).await {
-        Ok(execution) => {
-            Ok(Running { router: router(&context), context, store, client, execution, starting })
-        }
+        Ok(execution) => Ok(Running {
+            router: router(&context),
+            questions: questions(&context),
+            context,
+            store,
+            client,
+            execution,
+            starting,
+        }),
         Err(error) => {
             starting.stop().await;
             client.close().await;
@@ -343,6 +349,7 @@ async fn announce(context: &Context) -> Result {
 pub struct Running {
     pub context: Arc<Context>,
     pub router: Router,
+    pub questions: Router,
     pub store: Arc<EventStore>,
     client: Client,
     execution: Arc<Execution>,

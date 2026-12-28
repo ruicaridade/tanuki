@@ -20,6 +20,7 @@ dbos.workspace = true
 futures.workspace = true
 garde.workspace = true
 hex.workspace = true
+hmac.workspace = true
 hyper-util.workspace = true
 include_dir.workspace = true
 jsonschema.workspace = true

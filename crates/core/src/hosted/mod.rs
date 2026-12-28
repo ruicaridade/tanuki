@@ -3,6 +3,7 @@ mod action;
 mod avatars;
 mod catalog;
 mod chat;
+mod database;
 mod definition;
 mod events;
 mod fields;
@@ -20,5 +21,7 @@ mod web;
 
 pub use access::Access;
 pub use catalog::Catalog;
+pub use database::{RECORD, schema_of};
+pub use plugin::HostedPlugin;
 pub use questions::router;
 pub use recall::recall;

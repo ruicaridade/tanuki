@@ -6813,6 +6813,7 @@ dependencies = [
  "futures",
  "garde",
  "hex",
+ "hmac 0.13.0",
  "hyper-util",
  "include_dir",
  "jsonschema",
@@ -7125,6 +7126,7 @@ name = "tanuki-plugin-host"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "base64 0.22.1",
  "envy",
  "reqwest",
  "rustix",

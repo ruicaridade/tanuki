@@ -29,7 +29,7 @@ use tanuki::schema::connection::{
     BotConnectionUpdate, BotConnectionVersion, ConnectionCreate, ConnectionName,
 };
 use tanuki::schema::subscription::{SubscriptionCreate, SubscriptionFilter};
-use tanuki::secrets::SecretSeal;
+use tanuki::secrets::{SecretError, SecretSeal};
 use tanuki::services::{
     Access as BotAccess, Author, Bots, ConnectionResolver, Connections, Deliveries, DeliveryCheck,
     MessageFiles, Notices, Subscriptions, TurnHistory, WorkspaceError, WorkspaceFiles,
@@ -63,6 +63,9 @@ enum QuestionError {
     #[error("this call can't {0}")]
     #[failure(status = FORBIDDEN, permanent, unwritten, name = "PluginQuestionRefusedError")]
     NotNow(&'static str),
+    #[error("the sealed value can't be read with this key")]
+    #[failure(permanent, unwritten, name = "PluginValueUnreadableError")]
+    Unreadable,
 }
 
 #[derive(Clone)]
@@ -645,7 +648,12 @@ async fn seal(caller: Caller, asked: SealValue) -> Result<String> {
 }
 
 async fn open(caller: Caller, asked: OpenValue) -> Result<String> {
-    caller.scope.get::<SecretSeal>().await?.open(&asked.sealed)
+    let opened = caller.scope.get::<SecretSeal>().await?.open(&asked.sealed);
+
+    opened.map_err(|error| match error.find() {
+        Some(SecretError::Unreadable) => QuestionError::Unreadable.into(),
+        _ => error,
+    })
 }
 
 async fn require_delivery(caller: Caller, asked: RequireDelivery) -> Result<JsonObject> {

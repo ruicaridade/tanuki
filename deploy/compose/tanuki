@@ -431,7 +431,7 @@ restore_commands() {
 export PGUSER=tanuki
 dropdb --maintenance-db postgres --if-exists --force tanuki_restoring
 createdb --maintenance-db postgres tanuki_restoring
-pg_restore --dbname tanuki_restoring --exit-on-error
+pg_restore --dbname tanuki_restoring --no-owner --exit-on-error
 dropdb --maintenance-db postgres --if-exists --force tanuki_replaced
 psql --dbname postgres --quiet --single-transaction --set ON_ERROR_STOP=1 \
   --command "ALTER DATABASE tanuki RENAME TO tanuki_replaced" \
@@ -454,12 +454,12 @@ restore() {
   confirm
 
   step "Stopping Tanuki. It first finishes what its bots are doing."
-  compose --progress quiet stop tanuki
+  compose --progress quiet stop tanuki plugins
   compose up --detach --no-recreate --wait postgres > /dev/null 2>&1 || fail "The database doesn't start."
 
   step "Restoring the database"
   if ! log=$(in_database "$(restore_commands)" < "$backup/database.dump" 2>&1); then
-    compose start tanuki || true
+    compose start plugins tanuki || true
     fail "The database couldn't be restored, and is as it was before.
 $log"
   fi

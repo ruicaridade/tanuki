@@ -17,6 +17,7 @@ use tanuki::turn::McpServer;
 
 use crate::hosted::definition::specify;
 use crate::hosted::events::About;
+use crate::hosted::fields::Fields;
 use crate::hosted::host::{HostError, PluginRefusal, QUESTION_LIMIT, WORK_LIMIT};
 use crate::hosted::plugin::HostedPlugin;
 use crate::mcp::{Called, call_tool, list_tools};
@@ -32,6 +33,9 @@ pub enum HostedToolError {
     #[error("{plugin} named a permission that isn't its own: {name:?}")]
     #[failure(permanent, unwritten, name = "PluginPermissionError")]
     Permission { plugin: String, name: String },
+    #[error("{plugin} describes the arguments of {tool} wrongly: {reason}")]
+    #[failure(permanent, unwritten, name = "PluginSchemaError")]
+    Schema { plugin: String, tool: String, reason: String },
 }
 
 pub struct HostedTools {
@@ -141,6 +145,16 @@ impl Toolset for HostedTools {
         let Value::Object(arguments) = arguments else {
             return Err(HostedToolError::Arguments.into());
         };
+
+        if let Some(offered) = self.specs.iter().find(|spec| spec.name == name) {
+            Fields::new(&offered.input_schema)
+                .map_err(|reason| HostedToolError::Schema {
+                    plugin: self.name(),
+                    tool: name.to_owned(),
+                    reason,
+                })?
+                .check(&arguments)?;
+        }
 
         let (described, _) =
             self.plugin.describe_call(context, self.connection.clone(), false, QUESTION_LIMIT)?;
