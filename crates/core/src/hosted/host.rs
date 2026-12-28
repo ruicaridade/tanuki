@@ -10,7 +10,9 @@ use secrecy::{ExposeSecret, SecretString};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tanuki::prelude::*;
-use tanuki::protocol::{CoreAccess, LARGEST_PLUGIN_MESSAGE, PROGRAM_ENVIRONMENT, PluginFailure};
+use tanuki::protocol::{
+    CoreAccess, LARGEST_PLUGIN_MESSAGE, PROGRAM_ENVIRONMENT, PluginFailure, ProgramState,
+};
 use tanuki::turn::McpServer;
 use tokio::time::{Instant, sleep};
 use url::Url;
@@ -48,6 +50,13 @@ pub enum HostError {
     #[error("{plugin} may have done this, but its answer was lost")]
     #[failure(permanent, name = "PluginAnswerLostError")]
     Lost { plugin: String },
+}
+
+pub enum ProgramProblem {
+    Unreachable,
+    Refused,
+    Missing,
+    Unreadable,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -102,6 +111,21 @@ impl Program {
 
     pub fn is_set(&self, variable: &str) -> bool {
         self.environment.contains_key(variable)
+    }
+
+    pub async fn state(&self) -> Result<ProgramState, ProgramProblem> {
+        let sent = self.client.get(&self.url).send().await;
+        let response = sent.map_err(|_| ProgramProblem::Unreachable)?;
+
+        match response.status() {
+            StatusCode::OK => {
+                let body = read(response).await.ok_or(ProgramProblem::Unreadable)?;
+                serde_json::from_slice(&body).map_err(|_| ProgramProblem::Unreadable)
+            }
+            StatusCode::UNAUTHORIZED => Err(ProgramProblem::Refused),
+            StatusCode::NOT_FOUND => Err(ProgramProblem::Missing),
+            _ => Err(ProgramProblem::Unreadable),
+        }
     }
 
     pub fn tools(&self) -> McpServer {

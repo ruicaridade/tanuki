@@ -44,6 +44,7 @@ use crate::folder::Folder;
 use crate::hosted::{Access, Catalog};
 use crate::mcp::McpIntegration;
 use crate::restart::{Restart, replace_process};
+use crate::services::SystemService;
 use crate::telemetry::{Telemetry, answer_panic, log_access};
 use crate::templates::Templates;
 use crate::{edge, hooks, hosted, migrations, routers, server};
@@ -277,6 +278,7 @@ async fn launch(
     });
     container.supply(context.clone());
     container.supply(Arc::new(PersonQuota::new(&context.settings)));
+    container.supply(Arc::new(SystemService::new(&context.settings)?));
     container.supply(Arc::new(templates));
 
     if let Some(access) = prepared.catalog.access() {

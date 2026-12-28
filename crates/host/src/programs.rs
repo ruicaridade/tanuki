@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
+use tanuki_protocol::ProgramState;
 use tokio::sync::Mutex;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, interval};
@@ -57,6 +58,27 @@ impl Programs {
 
         let slot = self.slots.lock().await.entry(name.to_owned()).or_default().clone();
         self.open(name, &slot, environment).await
+    }
+
+    pub async fn state(&self, name: &str) -> Option<ProgramState> {
+        let Some(slot) = self.slots.lock().await.get(name).cloned() else {
+            return manifest::find(&self.folders, name).await.map(|_| ProgramState::Stopped);
+        };
+        let Ok(mut slot) = slot.try_lock() else {
+            return Some(ProgramState::Starting);
+        };
+
+        Some(match &mut *slot {
+            Slot::Stopped => ProgramState::Stopped,
+            Slot::Running { process, .. } => {
+                if process.is_running() {
+                    ProgramState::Running
+                } else {
+                    ProgramState::Failed
+                }
+            }
+            Slot::Failed { .. } => ProgramState::Failed,
+        })
     }
 
     pub async fn retire(&self) {
@@ -154,4 +176,29 @@ impl Programs {
 
 fn missing(name: &str) -> Unavailable {
     Unavailable(format!("the plugin host has no plugin named {name:?}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use tempfile::tempdir;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn asking_for_the_state_starts_nothing() {
+        let folder = tempdir().unwrap();
+        let plugin = folder.path().join("broken");
+        fs::create_dir(&plugin).unwrap();
+        fs::write(plugin.join("plugin.json"), r#"{ "name": "broken", "run": ["false"] }"#).unwrap();
+        let programs = Programs::new(vec![folder.path().to_owned()]);
+
+        assert_eq!(programs.state("broken").await, Some(ProgramState::Stopped));
+        assert!(programs.slots.lock().await.is_empty());
+        assert_eq!(programs.state("unknown").await, None);
+
+        assert!(programs.port("broken", Environment::new()).await.is_err());
+        assert_eq!(programs.state("broken").await, Some(ProgramState::Failed));
+    }
 }

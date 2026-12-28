@@ -1,6 +1,7 @@
 mod catalog;
 pub mod channels;
 mod dashboard;
+mod health;
 pub mod integration;
 mod registry;
 pub mod replies;
@@ -29,6 +30,7 @@ pub use crate::protocol::{ModelChoice, ThinkingLevel};
 pub use catalog::{CatalogEntry, ModelCatalog, ModelOffer};
 pub use channels::{Channel, Channels, FilePosting, OpenedChannel, Posting};
 pub use dashboard::{DashboardAssets, DashboardFrontend, DashboardRoutes};
+pub use health::{HealthSource, Part, PartHealth, PartKind, PartState};
 pub use integration::{ActiveConnection, ConnectedPlugin, Integration, IntegrationAction, NoSettings};
 pub use registry::PluginRegistry;
 pub use replies::{AnswersPeople, Replies, ReplyChannel};

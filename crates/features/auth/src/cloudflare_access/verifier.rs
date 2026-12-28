@@ -70,6 +70,10 @@ impl AccessVerifier {
         Ok(Some(assertion))
     }
 
+    pub async fn is_answered(&self) -> bool {
+        self.keys.are_readable(&self.keys_url).await
+    }
+
     pub async fn verify(&self, assertion: &str) -> Result<AccessClaims> {
         let rules = TokenRules {
             issuers: &[&self.issuer],

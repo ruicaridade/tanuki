@@ -196,6 +196,10 @@ impl Roles for HostedPlugin {
         env!("CARGO_CRATE_NAME")
     }
 
+    fn health_source(&self) -> Option<&dyn HealthSource> {
+        Some(self)
+    }
+
     fn event_source(&self) -> Option<&dyn EventSource> {
         self.definition.manifest.webhook.then_some(self)
     }

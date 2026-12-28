@@ -8,6 +8,7 @@ mod verifier;
 
 use reqwest::Url;
 use tanuki::axum::http::request::Parts;
+use tanuki::hooks::Owner;
 use tanuki::http::{Router, header};
 use tanuki::prelude::*;
 use tanuki::schema::identity::VerifiedIdentity;
@@ -15,7 +16,7 @@ use tanuki::settings::from_env;
 
 use crate::oidc::verifier::OidcVerifier;
 
-#[plugin("oidc", built_in, roles(IdentitySource))]
+#[plugin("oidc", built_in, roles(IdentitySource, HealthSource))]
 #[derive(Default)]
 pub struct Oidc;
 
@@ -48,6 +49,24 @@ impl IdentitySource for Oidc {
             Some(token) => Ok(Some(scope.get::<OidcVerifier>().await?.identify(token).await?)),
             None => Ok(None),
         }
+    }
+}
+
+#[async_trait]
+impl HealthSource for Oidc {
+    fn part(&self) -> Part {
+        Part::named(PartKind::SignIn, self.name())
+    }
+
+    async fn health(&self, scope: &Scope) -> Result<PartHealth> {
+        if scope.get::<OidcVerifier>().await?.is_answered().await {
+            return Ok(PartHealth::working());
+        }
+
+        Ok(PartHealth::not_working(
+            "The provider gives no usable answer.",
+            "Check that it's running and that its issuer matches.",
+        ))
     }
 }
 

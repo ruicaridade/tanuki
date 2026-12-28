@@ -40,8 +40,24 @@ pub fn router(programs: Arc<Programs>, token: SecretString) -> reqwest::Result<R
 
     Ok(Router::new()
         .route("/livez", get(async || StatusCode::NO_CONTENT))
+        .route("/{plugin}", get(read_state))
         .route("/{plugin}/{*path}", any(pass))
         .with_state(passage))
+}
+
+async fn read_state(
+    State(passage): State<Arc<Passage>>,
+    Path(plugin): Path<String>,
+    headers: HeaderMap,
+) -> Response {
+    if !passage.admits(&headers) {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+
+    match passage.programs.state(&plugin).await {
+        Some(state) => Json(state).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn pass(

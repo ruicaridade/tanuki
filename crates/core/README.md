@@ -224,6 +224,10 @@ Stopping a message stops the teammates that are answering in its thread too. Bot
 
 A bot writes one line about its work with `set_status`, and people see the latest one next to its name on the dashboard's Home page. `GET /statuses` lists them for the bots you can use, newest first. A line written in a private conversation is `private` and only that person sees it. One from a conversation that turns private later is deleted. Deny `set_status` in the bot's permissions to turn this off.
 
+### System status
+
+Admins see each part of Tanuki on the dashboard's **System** page: the database, the plugin host, every plugin, the workers, the computers and the sign-in. Each is working, not working or not set up, with the next step. `GET /system` returns the same list. Core checks the parts when someone asks, all at once, gives each 3 seconds and keeps the answer for 10. A stopped plugin stays stopped. While the database is down nobody can sign in, so use the health probes then.
+
 ### Retention
 
 Every hour Core deletes the execution records of hooks that finished more than 7 days ago. Files of a message that was never posted go after 7 days too. It also drops tasks that ended more than 90 days ago, hook failures that nobody retried or resolved for 90 days, and the deduplication keys of events that were [archived](../features/archive/README.md) and are older than 90 days. The events themselves stay until they are archived.

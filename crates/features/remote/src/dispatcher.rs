@@ -130,6 +130,32 @@ impl Dispatcher {
             .collect()
     }
 
+    pub fn health(&self) -> PartHealth {
+        let workers = self.list_workers();
+
+        if workers.iter().any(|worker| worker.online && worker.state == WorkerState::Ready) {
+            return PartHealth::working();
+        }
+
+        if workers.iter().any(|worker| worker.online) {
+            return PartHealth::not_working(
+                "Its workers are draining or revoked.",
+                "Resume one on the Profile tab of a bot that uses it.",
+            );
+        }
+
+        match workers.iter().map(|worker| worker.seen).max() {
+            Some(seen) => {
+                PartHealth::not_working("Its worker stopped answering.", "Start it, then check its logs.")
+                    .since(seen)
+            }
+            None => PartHealth::not_working(
+                "No worker has connected since Tanuki started.",
+                "Start one, then check its logs.",
+            ),
+        }
+    }
+
     pub fn check_updatable(&self, identifier: Uuid) -> Result {
         match self.board().workers.get(&identifier).map(|worker| worker.state) {
             None => Err(WorkerError::NotFound.into()),
@@ -393,6 +419,25 @@ mod tests {
         let worker = registration.worker;
         dispatcher.register(&credential(&TOKEN.into()), registration).unwrap();
         worker
+    }
+
+    #[test]
+    fn a_silent_worker_is_reported_since_it_was_last_seen() {
+        let dispatcher = dispatcher();
+        assert!(matches!(dispatcher.health().state, PartState::NotWorking { .. }));
+
+        let worker = register(&dispatcher);
+        assert_eq!(dispatcher.health(), PartHealth::working());
+
+        dispatcher.update_worker(worker, WorkerState::Draining);
+        assert!(matches!(dispatcher.health().state, PartState::NotWorking { .. }));
+
+        dispatcher.update_worker(worker, WorkerState::Ready);
+        let seen = utc_now() - SILENCE_LIMIT;
+        dispatcher.board().workers.get_mut(&worker).unwrap().seen = seen;
+        let health = dispatcher.health();
+        assert!(matches!(health.state, PartState::NotWorking { .. }));
+        assert_eq!(health.since, Some(seen));
     }
 
     #[tokio::test]

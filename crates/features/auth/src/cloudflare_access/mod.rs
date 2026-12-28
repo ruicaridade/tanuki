@@ -3,6 +3,7 @@ mod schema;
 mod verifier;
 
 use tanuki::axum::http::request::Parts;
+use tanuki::hooks::Owner;
 use tanuki::http::LogoutPath;
 use tanuki::prelude::*;
 use tanuki::schema::identity::VerifiedIdentity;
@@ -15,7 +16,7 @@ pub use crate::cloudflare_access::schema::AccessApplication;
 const NAME: &str = "cloudflare_access";
 const LOGOUT: &str = "/cdn-cgi/access/logout";
 
-#[plugin("cloudflare_access", built_in, roles(IdentitySource))]
+#[plugin("cloudflare_access", built_in, roles(IdentitySource, HealthSource))]
 pub struct CloudflareAccess {
     application: AccessApplication,
 }
@@ -56,5 +57,23 @@ impl IdentitySource for CloudflareAccess {
             external_id: claims.sub,
             email: claims.email,
         }))
+    }
+}
+
+#[async_trait]
+impl HealthSource for CloudflareAccess {
+    fn part(&self) -> Part {
+        Part::named(PartKind::SignIn, self.name())
+    }
+
+    async fn health(&self, scope: &Scope) -> Result<PartHealth> {
+        if scope.get::<AccessVerifier>().await?.is_answered().await {
+            return Ok(PartHealth::working());
+        }
+
+        Ok(PartHealth::not_working(
+            "The signing keys can't be read.",
+            "Check the team's name and that Tanuki can reach it.",
+        ))
     }
 }

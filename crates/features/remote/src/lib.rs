@@ -44,7 +44,7 @@ const SESSION_FORMAT: &str = "pydantic-ai";
 
 static MIGRATIONS: Migrator = sqlx::migrate!();
 
-#[plugin(roles(Runtime))]
+#[plugin(roles(Runtime, HealthSource))]
 pub struct RemoteHarness {
     dispatcher: Arc<Dispatcher>,
 }
@@ -164,6 +164,17 @@ impl Runtime for RemoteHarness {
     async fn drain(&self) -> Result {
         self.dispatcher.drain().await;
         Ok(())
+    }
+}
+
+#[async_trait]
+impl HealthSource for RemoteHarness {
+    fn part(&self) -> Part {
+        Part::named(PartKind::Worker, &self.settings().name)
+    }
+
+    async fn health(&self, _scope: &Scope) -> Result<PartHealth> {
+        Ok(self.dispatcher.health())
     }
 }
 

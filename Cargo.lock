@@ -7135,6 +7135,7 @@ dependencies = [
  "serde_json",
  "subtle",
  "tanuki-protocol",
+ "tempfile",
  "thiserror",
  "tokio",
  "tracing",

@@ -10,6 +10,7 @@ mod settings;
 mod skills;
 mod statuses;
 mod subscriptions;
+mod system;
 mod teams;
 mod templates;
 mod users;
@@ -32,6 +33,7 @@ pub fn router() -> Router {
         .merge(skills::router())
         .merge(statuses::router())
         .merge(subscriptions::router())
+        .merge(system::router())
         .merge(teams::router())
         .merge(templates::router())
         .merge(users::router())
