@@ -291,8 +291,8 @@ Tanuki turns messages, schedules and changes in connected services into durable 
 | [`crates/plugin`](../plugin) | What a [plugin that runs as a program](../../plugins/README.md) is built from in Rust |
 | [`crates/host`](../host) | `tanuki-plugins`, the program that starts those plugins and passes calls on to them |
 | [`crates/provider`](../provider) | What a [model provider](../../plugins/README.md#adding-a-model-provider) is built from. A provider runs in the worker, never in Core |
-| [`crates/worker`](../worker/README.md) | Claims a turn that fits its models and runs the agent loop on Rig. It calls tools through Core over MCP and runs no command for a bot |
-| [`crates/computer`](../computer) | The program inside a bot's computer. It runs commands, serves files and keeps the browser |
+| [`crates/worker`](../worker/README.md) | Claims a turn that fits its models and runs the agent loop. It calls tools through Core over MCP and runs no command for a bot |
+| [`crates/computer`](../computer) | The program inside a bot's computer. It runs commands, serves files and keeps the browser. Its file tools come from [Rig](https://github.com/0xPlaygrounds/rig), under [its license](../computer/licenses/file-tools.txt) |
 | [`crates/adapter`](../adapter), [`crates/docker`](../docker), [`crates/kubernetes`](../kubernetes) | What an adapter is built from, and one program per place that computers can run |
 | [`crates/protocol`](../protocol) | The messages between Core, plugins, workers, computers and adapters |
 | [`crates/macros`](../macros) | The attributes that `crates/tanuki` re-exports |
