@@ -35,6 +35,7 @@ pub const WORKFLOWS: &str = "/plugins/workflows/bots/clerk";
 
 const HOST_TOKEN: &str = "a token that only the plugin host and Tanuki know";
 const PLUGINS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../plugins/integrations");
+const PROGRAMS: [&str; 4] = ["github", "google_drive", "linear", "sentry"];
 const PATIENCE: Duration = Duration::from_secs(20);
 const PAUSE: Duration = Duration::from_millis(50);
 
@@ -54,26 +55,22 @@ impl Office {
         let (database, posted) = (Database::create().await, Posted::default());
         let (outside, services) = serve(services::router(posted.clone())).await;
         let hosted = Router::new()
+            .nest("/github", tanuki_plugin::router(services::github(&outside)))
             .nest("/google_drive", tanuki_plugin::router(services::google_drive(&outside)))
-            .nest("/linear", tanuki_plugin::router(services::linear(&outside)));
+            .nest("/linear", tanuki_plugin::router(services::linear(&outside)))
+            .nest("/sentry", tanuki_plugin::router(sentry::plugin()));
         let (host, plugins) = serve(hosted).await;
         let assemble = || {
             let settings = Settings {
                 admin_emails: vec![ADMIN.to_owned()],
-                plugins: vec!["google_drive".to_owned(), "linear".to_owned()],
+                plugins: PROGRAMS.map(str::to_owned).to_vec(),
                 bundled_plugins: Some(PathBuf::from(PLUGINS)),
                 plugin_host_url: Some(host.parse().unwrap()),
                 plugin_host_token: Some(HOST_TOKEN.to_owned().into()),
                 secret_key: Some(Uuid::now_v7().to_string().into()),
                 ..settings(&database.url)
             };
-            Tanuki::new(settings)
-                .unwrap()
-                .plugin(services::github(&outside))
-                .plugin(sentry::plugin())
-                .plugin(Schedules)
-                .plugin(Workflows::default())
-                .plugin(Desk)
+            Tanuki::new(settings).unwrap().plugin(Schedules).plugin(Workflows::default()).plugin(Desk)
         };
         assemble().migrate().await.unwrap();
         let running = assemble().start().await.unwrap();
