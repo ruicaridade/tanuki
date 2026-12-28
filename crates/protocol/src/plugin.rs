@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -35,6 +35,10 @@ pub struct PluginConnection {
     pub bots: Vec<String>,
     #[serde(default)]
     pub others: Vec<OtherConnection>,
+    #[serde(default)]
+    pub updated_at: Option<DateTime<Utc>>,
+    #[serde(default)]
+    pub assigned_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -140,6 +144,10 @@ pub struct PluginEvent {
     pub connection_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversation: Option<PluginConversation>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subscription_ids: Option<BTreeSet<Uuid>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<Value>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -185,6 +193,8 @@ pub struct PluginOccurrence {
     pub causation_id: Option<Uuid>,
     #[serde(default)]
     pub correlation_id: Option<Uuid>,
+    #[serde(default)]
+    pub subscription_ids: Option<BTreeSet<Uuid>>,
     #[serde(default)]
     pub data: JsonObject,
 }

@@ -1,10 +1,9 @@
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use base64::Engine;
-use base64::engine::general_purpose::STANDARD;
+use reqwest::header::CONTENT_TYPE;
 use reqwest::redirect::Policy;
-use reqwest::{Client, StatusCode};
+use reqwest::{Client, RequestBuilder, StatusCode};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -16,7 +15,7 @@ use uuid::Uuid;
 
 use crate::refusal::{Refusal, Result};
 
-const CALL_LIMIT: Duration = Duration::from_secs(60);
+const CALL_LIMIT: Duration = Duration::from_secs(300);
 
 static CLIENT: LazyLock<Client> = LazyLock::new(|| {
     let client = Client::builder().timeout(CALL_LIMIT).redirect(Policy::none()).no_proxy().build();
@@ -115,34 +114,45 @@ impl Core {
         self.ask("secrets/open", &json!({ "sealed": sealed })).await
     }
 
+    pub async fn find_event(&self, key: &str) -> Result<Option<PluginOccurrence>> {
+        self.ask("events/find", &json!({ "key": key })).await
+    }
+
     pub async fn read_message_file(&self, file: &Value) -> Result<Vec<u8>> {
-        let content: String = self.ask("files/read", &json!({ "file": file })).await?;
-        STANDARD.decode(content).map_err(|_| Refusal::new("Tanuki sent a file that can't be read"))
+        let request = self.post("files/read").json(&json!({ "file": file }));
+        answered(request).await
     }
 
     pub async fn read_workspace_file(&self, path: &str, limit: usize) -> Result<Vec<u8>> {
-        let content: String = self.ask("workspace/read", &json!({ "path": path, "limit": limit })).await?;
-        STANDARD.decode(content).map_err(|_| Refusal::new("Tanuki sent a file that can't be read"))
+        let request = self.post("workspace/read").json(&json!({ "path": path, "limit": limit }));
+        answered(request).await
     }
 
-    pub async fn write_workspace_file(&self, path: &str, content: &[u8]) -> Result {
-        let content = STANDARD.encode(content);
-        self.ask("workspace/write", &json!({ "path": path, "content_base64": content })).await
+    pub async fn write_workspace_file(&self, path: &str, content: Vec<u8>) -> Result {
+        let request = self.post("workspace/write").query(&[("path", path)]);
+        answered(request.header(CONTENT_TYPE, "application/octet-stream").body(content)).await.map(drop)
     }
 
     pub async fn ask<T: DeserializeOwned>(&self, question: &str, body: &impl Serialize) -> Result<T> {
-        let url = format!("{}/plugin-api/{question}", self.0.url.trim_end_matches('/'));
-        let sent = CLIENT.post(url).bearer_auth(&self.0.token).json(body).send().await;
-        let response = sent.map_err(|_| Refusal::new("Tanuki couldn't be reached"))?;
-        let status = response.status();
-        let body = response.bytes().await.map_err(|_| Refusal::new("Tanuki's answer was lost"))?;
-
-        if status == StatusCode::OK {
-            return serde_json::from_slice(&body)
-                .map_err(|_| Refusal::new("Tanuki sent something unexpected"));
-        }
-
-        let failure: Option<PluginFailure> = serde_json::from_slice(&body).ok();
-        Err(failure.map_or_else(|| Refusal::new(format!("Tanuki answered HTTP {status}")), Refusal))
+        let answer = answered(self.post(question).json(body)).await?;
+        serde_json::from_slice(&answer).map_err(|_| Refusal::new("Tanuki sent something unexpected"))
     }
+
+    fn post(&self, question: &str) -> RequestBuilder {
+        let url = format!("{}/plugin-api/{question}", self.0.url.trim_end_matches('/'));
+        CLIENT.post(url).bearer_auth(&self.0.token)
+    }
+}
+
+async fn answered(request: RequestBuilder) -> Result<Vec<u8>> {
+    let response = request.send().await.map_err(|_| Refusal::new("Tanuki couldn't be reached"))?;
+    let status = response.status();
+    let body = response.bytes().await.map_err(|_| Refusal::new("Tanuki's answer was lost"))?;
+
+    if status == StatusCode::OK {
+        return Ok(body.into());
+    }
+
+    let failure: Option<PluginFailure> = serde_json::from_slice(&body).ok();
+    Err(failure.map_or_else(|| Refusal::new(format!("Tanuki answered HTTP {status}")), Refusal))
 }

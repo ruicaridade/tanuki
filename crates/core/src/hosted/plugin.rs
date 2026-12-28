@@ -145,6 +145,8 @@ impl HostedPlugin {
             bot_settings: assigned.settings.0,
             bots: Vec::new(),
             others: Vec::new(),
+            updated_at: Some(assigned.connection_updated_at),
+            assigned_at: Some(assigned.updated_at),
         };
         let request = DeliveryRequest {
             context: plain_context(
@@ -266,6 +268,8 @@ impl ConnectedPlugin for HostedPlugin {
             bot_settings: connection.bot_settings,
             bots: Vec::new(),
             others: Vec::new(),
+            updated_at: Some(connection.binding.connection_updated_at),
+            assigned_at: Some(connection.binding.updated_at),
         };
         let context = plain_context(
             self.describe_bot(scope, &context.bot).await?,
