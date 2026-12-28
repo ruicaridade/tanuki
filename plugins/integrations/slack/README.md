@@ -1,6 +1,6 @@
 # Slack
 
-Turn Slack on in the dashboard, or list `slack` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md). Set `TANUKI_PUBLIC_URL` and `TANUKI_SECRET_KEY`, then grant access to a workspace with a Slack app configuration refresh token, connect the bot to that workspace and finish installing its Slack app. Tanuki receives signed Slack events at `POST /events/slack`.
+Turn Slack on in the dashboard, or list `slack` in `TANUKI_PLUGINS`. It runs as [a program of its own](../../README.md). Set `TANUKI_SECRET_KEY`. Tanuki needs no public address for Slack, because it connects to Slack over [Socket Mode](https://docs.slack.dev/apis/events-api/using-socket-mode).
 
 ## Who a bot answers
 
@@ -18,13 +18,44 @@ Some history stays where it was:
 - A channel that became private before Tanuki had the `narrowed_conversations` table keeps its earlier outcomes and turns public. Its messages moved only if the version running then already handled the event.
 - A channel that becomes public again keeps the history from its private time private, and so does anything said there later.
 
-## Installing and removing apps
+## Installing an app
 
-An install link works once and for 30 minutes. Reload the bot's Slack settings, or ask the bot again, for a new one.
+Each bot has its own Slack app. An admin adds the workspace, and anyone who can edit the bot does the rest in the dashboard:
 
-Finish creating an app within ten minutes, because Slack checks the events address during that time. A bot asked in a channel to connect another one sends the install link as a message that only the person who asked can see.
+1. Under **Connections**, add a Slack workspace with the refresh token of an app configuration token. Slack hands those out at the bottom of [api.slack.com/apps](https://api.slack.com/apps).
+2. Next to the bot, click **Create Slack app**.
+3. Click **Install in Slack**. On the page **OAuth & Permissions**, click **Install to Workspace** and allow it.
+4. Copy the **Bot User OAuth Token** from the same page and paste it in the dashboard.
 
-Removing a bot or a workspace also deletes its apps in Slack. Tanuki drops each app's token and secrets at once, so the bot stops reading and posting there, and then asks Slack to delete the app. The workspace disappears from **Connections** when its last app is gone.
+Install the app as the person who made the configuration token, since the app belongs to them. They can add others as collaborators in Slack. When an app needs new permissions it shows as outdated. Install it again and paste its token once more.
+
+Tanuki checks that the token belongs to this app and workspace and has every permission. A bot that is asked to connect another one points to the dashboard. Never paste a token in a conversation.
+
+## Moving an app to Socket Mode
+
+Apps from before Socket Mode received events over a public address, which Tanuki no longer offers. Such a bot can still write, but reads nothing until it has an app token. **Connections** counts these bots, and Tanuki [tells someone](#receiving-events) after five minutes.
+
+1. Open the workspace under **Connections** and click **Open in Slack** next to the bot.
+2. Under **Basic Information**, go to **App-Level Tokens** and generate one with the scope `connections:write`.
+3. Paste it in the dashboard.
+
+Tanuki then turns Socket Mode on, at about one app a minute, because Slack limits how often apps change. The app needs no new installation. You can remove `slack` from `ingress.eventPlugins` and Slack's paths from your proxy.
+
+Going back to an older release takes the database from before the upgrade. Then turn Socket Mode off in the settings of each app you moved, update the workspace grant, and create the apps again that you made since.
+
+## Receiving events
+
+Tanuki keeps one connection open per app and opens the next before Slack ends one. It stores each event in `slack_received_events` before it acknowledges it, and removes it once Core has it, so nothing it received is lost in a crash. When an app can't connect, the dashboard shows why, the others carry on, and Tanuki tries again after at most a minute. When only a person can fix it, such as a missing or rejected token or Socket Mode turned off, the bot emits `slack.app.disconnected` after five minutes, which can start a workflow. An outage of Slack only shows in the dashboard.
+
+A bot of the workspace that can still write then sends one direct message that names the affected bots. It goes to the person who pasted the bot token when their Tanuki and Slack addresses match, and otherwise to the person whose configuration token added the workspace. Tanuki never writes to a channel instead. If the bot it picks is paused, nobody gets the message.
+
+Each time it connects, Tanuki also checks the bot token. When Slack says that the token was revoked or expired, as after someone removed the app, the bot needs installing again. Any other refusal keeps the token.
+
+While nothing is connected, as when Tanuki is down and for about 45 seconds after Core crashed, it depends on Slack to send events again. Slack [tries three times within about five minutes](https://docs.slack.dev/apis/events-api#retries) for apps with a public address and doesn't say whether that holds for Socket Mode. Messages from a longer outage may never arrive.
+
+## Removing apps
+
+Removing a bot or a workspace also deletes its apps in Slack. Tanuki drops each app's tokens at once, so the bot stops reading and posting there, and then asks Slack to delete the app. The workspace disappears from **Connections** when its last app is gone.
 
 When Slack is unreachable, Tanuki tries again after a minute, ten minutes, an hour and six hours. When Slack refuses, or still can't be reached after that, Tanuki emits `slack.app_deletion.failed`, tells the person who asked if they did so in a conversation, and lists the app under **Connections** with the reason. It tries again each time Tanuki starts, when an admin updates the workspace's grant and when someone removes the workspace again. Until then the bot can't get a new app in that workspace.
 

@@ -225,7 +225,7 @@ Core keeps the files of a message until it is posted, for up to 7 days. Read the
 
 ## Connecting a chat service
 
-- **Credentials.** Declare a `connection` when an admin pastes a token for each bot. Core then stores, seals and checks it. Keep your own tables only when the service creates its credentials itself, as Slack does when it installs an app, and seal those with `secrets/seal`.
+- **Credentials.** Declare a `connection` when an admin pastes a token for each bot. Core then stores, seals and checks it. Keep your own tables only when the service creates its credentials itself, as Slack does when it creates an app, and seal those with `secrets/seal`.
 - **Receiving.** [Listen](#listening) when the service offers long polling or a WebSocket, because that works without a public address. Otherwise take a webhook. A plugin has one address, `POST /events/<name>`. Put the bot's ID in the query string when each bot needs its own.
 - **One bot per account.** A connection can be assigned to several bots. When the service allows one receiver per token, refuse the second in a hook on `bot.connection.assigned`.
 - **People.** Answer `/initiator` with an email address only when the service vouches for it. Otherwise let people link their account from the dashboard.
@@ -655,7 +655,7 @@ Prefer the official MCP tool when the upstream identity, scope and result fit. U
 | [Composio](https://docs.composio.dev/docs/composio-connect) | One server offers search and a general tool that runs any other. | Finding the real app and tool of each call, the owner's rules, one tool per call and sign-in links. |
 | [Datadog](https://docs.datadoghq.com/mcp_server/) | Log and trace searches overlap. Verify [authentication](https://docs.datadoghq.com/mcp_server/setup/) and service filtering before switching. | Bounded summaries scoped to configured services and workflow simulation. |
 | [Sentry](https://github.com/getsentry/toolkit/blob/main/plugins/sentry-mcp/agents/sentry-mcp.md) | Issue queries and notes overlap. An issue ID alone does not prove project access. | Resolve project membership, receive webhooks and emit write events. |
-| [Slack](https://docs.slack.dev/ai/slack-mcp-server/) | Posting messages and sharing files overlap. | Per-bot app identity, signed ingress, thread routing and durable delivery. |
+| [Slack](https://docs.slack.dev/ai/slack-mcp-server/) | Posting messages and sharing files overlap. | Per-bot app identity, Socket Mode, thread routing and durable delivery. |
 | [Google Drive](https://developers.google.com/workspace/guides/mcp-server-tools) | File operations overlap. Check service-account support and shared drive scope before switching. | Drive restrictions, watches, change events and document processing. |
 | [AWS](https://docs.aws.amazon.com/agent-toolkit/latest/userguide/mcp-server.html) | An IAM-authenticated server could provide API operations. The existing plugin only assumes roles. | Role selection and credential lifetime. Remote shells receive no STS credentials from Core. |
 
