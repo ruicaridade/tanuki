@@ -1,19 +1,21 @@
 use aws_config::SdkConfig;
 use rig_bedrock::client::BedrockRuntime;
 use rig_bedrock::completion::Converse;
+use rig_core::catalog::ModelFacts;
+use rig_core::completion::CacheRetention;
+use rig_core::driver::Model;
 use serde::Deserialize;
-use serde_json::Value;
-use tanuki_provider::rig_core::catalog::ModelFacts;
-use tanuki_provider::rig_core::completion::CacheRetention;
-use tanuki_provider::rig_core::driver::Model;
+use serde_json::{Map, Value};
 use tanuki_provider::{
-    ChatModel, Checkpoint, ModelChoice, ModelError, ModelRequest, Provider, Session, SetupError, async_trait,
-    effort,
+    ChatModel, Checkpoint, ModelChoice, ModelError, ModelRequest, Provider, Session, SetupError,
+    UNKNOWN_CONTEXT_WINDOW, async_trait,
 };
 
+use crate::chat::ConverseChat;
 use crate::choices::BedrockChoice;
 use crate::listing::list;
 use crate::python_sessions;
+use crate::rig::effort;
 use crate::settings::{BedrockSettings, SettingsError, aws_configuration};
 use crate::thinking::drop_outdated_thinking;
 
@@ -71,29 +73,34 @@ impl Provider for Bedrock {
         let facts = like.and_then(|like| facts(model, like)).unwrap_or_default();
 
         let wire = Converse::new(model).with_facts(facts);
-        let mut chosen =
-            ChatModel::new(model, Model::new(wire, self.runtime.clone())).with_price_catalogue(PRICES);
+        let spec = wire.spec(model);
+        let window = spec.and_then(|spec| spec.input_limit()).unwrap_or(UNKNOWN_CONTEXT_WINDOW);
+        let output = spec.and_then(|spec| spec.output_limit());
 
+        let mut fields = Map::new();
+        let chosen = choice.and_then(|choice| choice.request_fields(wanted.thinking));
+        for more in [drop_outdated_thinking(model), chosen].into_iter().flatten() {
+            if let Value::Object(more) = more {
+                fields.extend(more);
+            }
+        }
+
+        let chat = ConverseChat {
+            model: Model::new(wire, self.runtime.clone()),
+            cache: if model.ends_with(UNCACHED) { CacheRetention::None } else { CacheRetention::Short },
+            effort: wanted.thinking.filter(|_| choice.is_none()).and_then(effort),
+            fields,
+        };
+
+        let mut chosen = ChatModel::new(model, chat).with_price_catalogue(PRICES).with_context_window(window);
+        if let Some(tokens) = output {
+            chosen = chosen.with_output_limit(tokens);
+        }
         if let Some(like) = like {
             chosen = chosen.priced_like(like);
         }
         if let Some(price) = choice.and_then(|choice| choice.price) {
             chosen = chosen.with_price(price);
-        }
-
-        if model.ends_with(UNCACHED) {
-            chosen = chosen.with_cache(CacheRetention::None);
-        }
-        if let Some(fields) = drop_outdated_thinking(model) {
-            chosen = chosen.with_fields(fields);
-        }
-        match choice {
-            None => chosen = chosen.with_effort(wanted.thinking.and_then(effort)),
-            Some(choice) => {
-                if let Some(fields) = choice.request_fields(wanted.thinking) {
-                    chosen = chosen.with_fields(fields);
-                }
-            }
         }
 
         Ok(chosen)

@@ -132,13 +132,9 @@ rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "
 regex = "1"
 reqwest = { version = "0.13", default-features = false, features = ["http2", "json", "query", "form", "rustls", "stream"] }
 resvg = { version = "0.51", default-features = false }
-rig-agent = { version = "0.47", default-features = false }
 rig-bedrock = "0.47"
 rig-core = { version = "0.47", default-features = false }
-rig-memory = "0.47"
 rig-reqwest = { version = "0.47", default-features = false }
-rig-rmcp = "0.47"
-rig-tools = "0.47"
 rmcp = { version = "3.9", default-features = false }
 roxmltree = "0.21"
 rusqlite = { version = "0.39", features = ["bundled", "functions", "hooks", "limits"] }

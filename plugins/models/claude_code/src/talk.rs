@@ -3,9 +3,7 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tanuki_provider::programs::{Input, Lines, Reply, Talk};
-use tanuki_provider::rig_core::completion::ToolDefinition;
-use tanuki_provider::rig_core::message::AssistantContent;
-use tanuki_provider::{ModelError, Uuid, async_trait};
+use tanuki_provider::{AssistantContent, ModelError, ToolDefinition, Uuid, async_trait};
 use tempfile::TempDir;
 
 use crate::command::SERVER;
@@ -78,7 +76,7 @@ impl ClaudeTalk {
         }
 
         for answer in input.answers {
-            if let Some(pending) = self.open.remove(answer.call.wire().as_ref()) {
+            if let Some(pending) = self.open.remove(&answer.call) {
                 let line = served(&pending.request, &pending.message, tool_result(&answer));
                 self.lines.write(&line).await?;
             }
@@ -181,13 +179,13 @@ impl ClaudeTalk {
     async fn receive(&mut self, request: String, message: ServerRequest) -> Result<(), ModelError> {
         let id = message.params["_meta"]["claudecode/toolUseId"].as_str().map(str::to_owned);
         let name = message.params["name"].as_str().unwrap_or_default();
-        let tool = self.tools.iter().find(|tool| tool.name.as_str() == name);
+        let tool = self.tools.iter().find(|tool| tool.name == name);
 
         let (Some(id), Some(tool)) = (id, tool) else {
             return self.lines.write(&refused(&request)).await;
         };
         let arguments = message.params["arguments"].as_object().cloned().unwrap_or_default();
-        let content = AssistantContent::tool_call(&id, tool.name.clone(), arguments.into());
+        let content = AssistantContent::tool_call(&id, &tool.name, arguments.into());
 
         self.arrived.insert(id, Call { pending: Pending { request, message: message.id }, content });
         Ok(())

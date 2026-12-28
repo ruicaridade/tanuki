@@ -11,15 +11,13 @@ license.workspace = true
 workspace = true
 
 [features]
-programs = ["dep:base64", "dep:rustix", "dep:tokio", "dep:tokio-util", "dep:tracing"]
+programs = ["dep:rustix", "dep:tokio", "dep:tokio-util", "dep:tracing"]
 
 [dependencies]
 async-trait.workspace = true
-base64 = { workspace = true, optional = true }
 futures.workspace = true
 genai-prices.workspace = true
 inventory.workspace = true
-rig-core.workspace = true
 rust_decimal.workspace = true
 rustix = { workspace = true, optional = true }
 serde.workspace = true

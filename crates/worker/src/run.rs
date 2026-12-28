@@ -13,7 +13,7 @@ use tracing_subscriber::EnvFilter;
 use crate::accounts::AccountKeeper;
 use crate::channel::http_client;
 use crate::error::Result;
-use crate::harness::RigHarness;
+use crate::harness::AgentHarness;
 use crate::selection::select;
 use crate::settings::WorkerSettings;
 use crate::worker::{RuntimeWorker, Shutdown};
@@ -40,7 +40,7 @@ async fn serve_until(
     settings: WorkerSettings,
     provider: Arc<dyn Provider>,
 ) -> Result<()> {
-    let harness = Arc::new(RigHarness::new(provider.clone()));
+    let harness = Arc::new(AgentHarness::new(provider.clone()));
     let worker = RuntimeWorker::new(settings.clone(), harness).await?;
     let workers: Vec<_> = (0..settings.turns.get()).map(|_| worker.twin()).collect();
     let keeper = AccountKeeper {

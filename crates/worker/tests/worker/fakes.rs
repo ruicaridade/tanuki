@@ -50,6 +50,6 @@ pub fn assignment(runtime: &str, tools: &[&str]) -> Assignment {
 }
 
 pub fn fixture(name: &str) -> Value {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rig").join(name);
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/recorded").join(name);
     serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
 }

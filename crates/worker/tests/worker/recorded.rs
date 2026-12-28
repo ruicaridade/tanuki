@@ -1,9 +1,9 @@
 use std::sync::Arc;
 
-use axum::http::StatusCode;
 use serde_json::{Value, json};
 use tanuki_protocol::Assignment;
-use tanuki_worker::harness::{Harness, RigHarness};
+use tanuki_provider::ModelError;
+use tanuki_worker::harness::{AgentHarness, Harness};
 
 use crate::fake_core::FakeCore;
 use crate::fake_provider::FakeProvider;
@@ -16,7 +16,7 @@ async fn run(provider: &FakeProvider, tools: &[&str], change: impl FnOnce(&mut A
     let mut job = assignment("example", tools);
     change(&mut job);
 
-    let harness = RigHarness::new(Arc::new(provider.clone()));
+    let harness = AgentHarness::new(Arc::new(provider.clone()));
     harness.run(&core.channel(job)).await.unwrap().state
 }
 
@@ -57,7 +57,7 @@ async fn a_long_conversation_is_compacted_as_recorded() {
 #[tokio::test]
 async fn a_refused_conversation_is_shortened_as_recorded() {
     let provider = FakeProvider::default();
-    provider.refuses(StatusCode::BAD_REQUEST, "prompt is too long: 250000 tokens");
+    provider.fails(ModelError::Overflow("prompt is too long: 250000 tokens".to_owned()));
     provider.says("They read the notes.");
     provider.says("They check the rest.");
     provider.says("Sun.");

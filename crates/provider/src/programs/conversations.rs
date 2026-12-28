@@ -3,9 +3,6 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use rig_core::completion::{CompletionRequest, CompletionResponse, ToolDefinition, Usage};
-use rig_core::message::{Api, AssistantContent, Message, Origin, ToolResult};
-use serde_json::Value;
 use tanuki_protocol::ThinkingLevel;
 use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 use tokio::time::{Instant, sleep};
@@ -15,7 +12,9 @@ use uuid::Uuid;
 
 use super::parts::Part;
 use super::transcript::{Item, write_out};
-use crate::{Chat, ModelError, ModelRequest};
+use crate::chat::{Chat, ChatReply, ChatRequest, ToolDefinition, Usage};
+use crate::message::{AssistantContent, ToolResult};
+use crate::{ModelError, ModelRequest};
 
 const KEPT_FOR: Duration = Duration::from_mins(30);
 const MOST_KEPT: usize = 16;
@@ -234,7 +233,7 @@ impl<T> Kept<T> {
         let answered: HashSet<_> = added
             .iter()
             .filter_map(|item| match item {
-                Item::Answered(result) => Some(result.call.wire()),
+                Item::Answered(result) => Some(result.call.as_str()),
                 _ => None,
             })
             .collect();
@@ -248,32 +247,18 @@ impl<T> Kept<T> {
 
 #[async_trait]
 impl<P: Program> Chat for Conversation<P> {
-    fn name(&self) -> &str {
-        self.pool.program.name()
-    }
-
-    async fn ask(&self, request: CompletionRequest) -> Result<CompletionResponse, ModelError> {
-        let instructions: Vec<_> = request
-            .chat_history
-            .iter()
-            .filter_map(|message| match message.as_ref() {
-                Message::System { content } => Some(content.as_str()),
-                _ => None,
-            })
-            .collect();
+    async fn ask(&self, request: ChatRequest) -> Result<ChatReply, ModelError> {
         let opening = Opening {
             bot: self.bot,
             model: self.model.clone(),
             thinking: self.thinking.clone(),
-            instructions: instructions.join("\n\n"),
+            instructions: request.instructions,
             tools: request.tools,
         };
-        let items = Item::read(&request.chat_history);
-        let reply = self.pool.ask(opening, &items).await?;
-        let name = self.pool.program.name();
-        let origin = Origin::new(Api::from_static(name), name, &self.model);
+        let items = Item::read(&request.messages);
+        let Reply { content, usage } = self.pool.ask(opening, &items).await?;
 
-        Ok(CompletionResponse::new(reply.content, reply.usage, origin, Value::Null))
+        Ok(ChatReply { content, usage, ..ChatReply::default() })
     }
 }
 

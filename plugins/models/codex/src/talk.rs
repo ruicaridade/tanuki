@@ -4,9 +4,7 @@ use std::time::Duration;
 use base64::prelude::{BASE64_STANDARD, Engine};
 use serde_json::{Value, json};
 use tanuki_provider::programs::{Input, Opening, Part, Reply, Stay, Talk};
-use tanuki_provider::rig_core::completion::Usage;
-use tanuki_provider::rig_core::message::AssistantContent;
-use tanuki_provider::{ModelError, ThinkingLevel, Uuid, async_trait};
+use tanuki_provider::{AssistantContent, ModelError, ThinkingLevel, Usage, Uuid, async_trait};
 use tempfile::TempDir;
 use tokio::fs;
 use tokio::process::Command;
@@ -83,7 +81,7 @@ impl CodexTalk {
         }
 
         for answer in input.answers {
-            if let Some(request) = self.open.remove(answer.call.wire().as_ref()) {
+            if let Some(request) = self.open.remove(&answer.call) {
                 self.server.answer(&request, result(&answer)).await?;
             }
         }
@@ -173,13 +171,13 @@ impl Talk for CodexTalk {
 
 fn usage(counted: &Value) -> Usage {
     let count = |name: &str| counted[name].as_u64();
-    let mut usage = Usage::new();
-    usage.input_tokens = count("inputTokens").or(Some(0));
-    usage.output_tokens = count("outputTokens").or(Some(0));
-    usage.total_tokens = count("totalTokens");
-    usage.cached_input_tokens = count("cachedInputTokens");
-    usage.reasoning_tokens = count("reasoningOutputTokens");
-    usage
+
+    Usage {
+        input_tokens: count("inputTokens").or(Some(0)),
+        cache_read_tokens: count("cachedInputTokens"),
+        cache_write_tokens: None,
+        output_tokens: count("outputTokens").or(Some(0)),
+    }
 }
 
 fn unnamed() -> ModelError {

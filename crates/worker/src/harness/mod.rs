@@ -13,7 +13,6 @@ pub use transcript::transcript;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use rig_agent::tool::ToolSet;
 use serde_json::Value;
 use tanuki_protocol::{AccountKind, HarnessResult, ModelChoice, Progress, TurnUsage};
 use tanuki_provider::{ModelRequest, Provider, Session};
@@ -56,11 +55,11 @@ pub async fn run_monitored(harness: &dyn Harness, channel: &Channel) -> Result<H
     }
 }
 
-pub struct RigHarness {
+pub struct AgentHarness {
     provider: Arc<dyn Provider>,
 }
 
-impl RigHarness {
+impl AgentHarness {
     pub fn new(provider: Arc<dyn Provider>) -> Self {
         Self { provider }
     }
@@ -75,7 +74,7 @@ impl RigHarness {
         let folder = computer.as_ref().and_then(|computer| Some(computer.skills.as_ref()?.root()));
         let skills = SkillLibrary::open(&job.skills, folder)?;
         let managed = match job.isolated {
-            true => ToolSet::default(),
+            true => Vec::new(),
             false => core_tools(channel).await?,
         };
 
@@ -98,7 +97,7 @@ impl RigHarness {
         Ok(HarnessResult {
             output,
             usage: kit.ledger.spent().await,
-            messages: transcript(&turn.own_messages())?,
+            messages: transcript(turn.own_messages())?,
             state: serde_json::to_value(turn.close())?,
         })
     }
@@ -116,12 +115,12 @@ impl RigHarness {
             Value::Null => Session::default(),
             saved => self.provider.open_session(saved)?,
         };
-        Ok((Turn::start(session, &job.text)?, TurnUsage { cost_usd: None, ..TurnUsage::ZERO }))
+        Ok((Turn::start(session, &job.text), TurnUsage { cost_usd: None, ..TurnUsage::ZERO }))
     }
 }
 
 #[async_trait]
-impl Harness for RigHarness {
+impl Harness for AgentHarness {
     async fn models(&self) -> Result<Vec<ModelChoice>> {
         Ok(self.provider.models().await?)
     }

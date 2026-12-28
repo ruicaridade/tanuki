@@ -96,7 +96,7 @@ impl Provider for ClaudeCode {
     }
 
     fn select(&self, wanted: ModelRequest<'_>) -> Result<ChatModel, ModelError> {
-        Ok(ChatModel::from_chat(wanted.model, self.conversations.chat(wanted)).with_price_catalogue(PRICES))
+        Ok(ChatModel::new(wanted.model, self.conversations.chat(wanted)).with_price_catalogue(PRICES))
     }
 
     fn accounts(&self) -> Option<&dyn Accounts> {

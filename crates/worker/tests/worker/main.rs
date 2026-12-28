@@ -4,7 +4,7 @@ mod fake_core;
 mod fake_provider;
 mod fakes;
 mod recorded;
-mod rig;
 mod settings;
 mod transcript;
+mod turns;
 mod worker;

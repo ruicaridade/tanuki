@@ -8,9 +8,9 @@ use axum::extract::{Request, State};
 use axum::response::IntoResponse;
 use serde_json::{Value, json};
 use tanuki_openai_compatible::{Api, OpenAiCompatible, OpenAiCompatibleSettings};
-use tanuki_provider::rig_core::completion::{CompletionRequest, CompletionResponse, ToolDefinition};
-use tanuki_provider::rig_core::message::{Message, ToolName};
-use tanuki_provider::{ModelRequest, Provider, Uuid};
+use tanuki_provider::{
+    ChatReply, ChatRequest, Message, ModelRequest, Provider, Session, ToolDefinition, Uuid,
+};
 use tokio::net::TcpListener;
 
 const PIXEL: &str =
@@ -31,15 +31,23 @@ async fn answer(State(service): State<Service>, request: Request) -> impl IntoRe
     ([("content-type", "text/event-stream")], service.replies.lock().unwrap().pop_front().unwrap())
 }
 
-async fn ask(provider: &OpenAiCompatible, messages: &[Arc<Message>]) -> CompletionResponse {
-    let mut messages = messages.to_vec();
-    let last = Arc::unwrap_or_clone(messages.pop().unwrap());
+async fn ask(provider: &OpenAiCompatible, messages: &[Arc<Message>]) -> ChatReply {
     let schema =
         json!({"type": "object", "properties": {"city": {"type": "string"}, "days": {"type": "number"}}});
-    let request = CompletionRequest::new(last).messages(messages).preamble("Be brief.").tools([
-        ToolDefinition::new(ToolName::new("forecast").unwrap(), "Forecasts rain", schema.clone()),
-        ToolDefinition::new(ToolName::new("photo").unwrap(), "Takes a photo", schema),
-    ]);
+    let tool = |name: &str, description: &str| {
+        Arc::new(ToolDefinition {
+            name: name.to_owned(),
+            description: description.to_owned(),
+            parameters: schema.clone(),
+            annotations: Default::default(),
+        })
+    };
+    let request = ChatRequest {
+        instructions: "Be brief.".to_owned(),
+        messages: messages.to_vec(),
+        tools: vec![tool("forecast", "Forecasts rain"), tool("photo", "Takes a photo")],
+        max_output_tokens: None,
+    };
     provider
         .select(ModelRequest { model: "example", thinking: None, bot: Uuid::nil() })
         .unwrap()
@@ -178,7 +186,8 @@ async fn opened(api: Api) {
 async fn continued(api: Api, replies: Vec<String>) {
     let (service, provider) = start(api, replies).await;
     let saved = |messages: &Vec<Arc<Message>>| {
-        provider.open_session(&json!({"messages": messages})).unwrap().messages
+        let session = Session { messages: messages.clone(), summarized: false };
+        provider.open_session(&json!(session)).unwrap().messages
     };
     let image = json!({"type": "image", "data": {"type": "base64", "value": PIXEL}, "media_type": "png"});
 
@@ -186,10 +195,10 @@ async fn continued(api: Api, replies: Vec<String>) {
         {"type": "text", "text": "Will it rain here?"},
         image,
     ]}))];
-    messages.push(Arc::new(ask(&provider, &messages).await.message().unwrap()));
+    messages.push(Arc::new(ask(&provider, &messages).await.message()));
     messages.push(results(&messages[1]));
     messages = saved(&messages);
-    messages.push(Arc::new(ask(&provider, &messages).await.message().unwrap()));
+    messages.push(Arc::new(ask(&provider, &messages).await.message()));
     messages = saved(&messages);
     messages.push(Arc::new(Message::user("And tomorrow?")));
     ask(&provider, &messages).await;
@@ -204,12 +213,12 @@ fn results(reply: &Arc<Message>) -> Arc<Message> {
         json!({
             "type": "toolresult",
             "call": call["id"],
-            "name": call["function"]["name"],
+            "name": call["name"],
             "content": [
                 {"type": "json", "value": {"rain": 0.5, "at": [1, 2.0]}},
                 {"type": "text", "text": "Likely"},
             ],
-            "is_error": !call["function"]["invalid_arguments"].is_null(),
+            "is_error": !call["invalid_arguments"].is_null(),
         })
     };
     let mut content: Vec<Value> = calls.map(answer).collect();

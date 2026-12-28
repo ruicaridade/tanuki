@@ -1,0 +1,143 @@
+{
+  "checkpoint": {
+    "earlier": 0,
+    "session": {
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "What's the weather?",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        },
+        {
+          "content": [
+            {
+              "text": "Look first.",
+              "type": "reasoning"
+            },
+            {
+              "text": "Checking.",
+              "type": "text"
+            },
+            {
+              "arguments": {
+                "city": "Porto",
+                "days": 2.5
+              },
+              "id": "tooluse_1",
+              "name": "forecast",
+              "type": "toolcall"
+            },
+            {
+              "arguments": {},
+              "id": "tooluse_2",
+              "name": "photo",
+              "type": "toolcall"
+            }
+          ],
+          "role": "assistant"
+        }
+      ],
+      "summarized": false,
+      "version": 1
+    },
+    "usage": {
+      "cache_read_tokens": 60,
+      "cache_write_tokens": 10,
+      "cost_usd": null,
+      "input_tokens": 100,
+      "output_tokens": 20,
+      "requests": 1,
+      "tool_calls": 0
+    },
+    "version": 1
+  },
+  "state": {
+    "messages": [
+      {
+        "content": [
+          {
+            "text": "What's the weather?",
+            "type": "text"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "content": [
+          {
+            "text": "Look first.",
+            "type": "reasoning"
+          },
+          {
+            "text": "Checking.",
+            "type": "text"
+          },
+          {
+            "arguments": {
+              "city": "Porto",
+              "days": 2.5
+            },
+            "id": "tooluse_1",
+            "name": "forecast",
+            "type": "toolcall"
+          },
+          {
+            "arguments": {},
+            "id": "tooluse_2",
+            "name": "photo",
+            "type": "toolcall"
+          }
+        ],
+        "role": "assistant"
+      },
+      {
+        "content": [
+          {
+            "call": "tooluse_1",
+            "content": [
+              {
+                "type": "json",
+                "value": {
+                  "rain": 0.5
+                }
+              }
+            ],
+            "name": "forecast",
+            "type": "toolresult"
+          },
+          {
+            "call": "tooluse_2",
+            "content": [
+              {
+                "data": {
+                  "type": "base64",
+                  "value": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
+                },
+                "media_type": "png",
+                "type": "image"
+              }
+            ],
+            "name": "photo",
+            "type": "toolresult"
+          }
+        ],
+        "role": "user"
+      },
+      {
+        "content": [
+          {
+            "text": "Rain, então pack a coat ☔.",
+            "type": "text"
+          }
+        ],
+        "role": "assistant"
+      }
+    ],
+    "summarized": false,
+    "version": 1
+  }
+}

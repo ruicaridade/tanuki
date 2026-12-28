@@ -1,7 +1,9 @@
+mod chat;
 mod choices;
 mod listing;
 mod provider;
 mod python_sessions;
+mod rig;
 mod settings;
 mod thinking;
 

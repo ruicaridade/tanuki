@@ -84,7 +84,7 @@ impl Provider for Codex {
 
     fn select(&self, wanted: ModelRequest<'_>) -> Result<ChatModel, ModelError> {
         let model =
-            ChatModel::from_chat(wanted.model, self.conversations.chat(wanted)).with_price_catalogue(PRICES);
+            ChatModel::new(wanted.model, self.conversations.chat(wanted)).with_price_catalogue(PRICES);
 
         Ok(match self.launcher.catalogue.window(wanted.model) {
             Some(window) => model.with_context_window(window),

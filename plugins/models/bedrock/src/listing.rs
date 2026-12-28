@@ -9,11 +9,13 @@ use aws_sdk_bedrock::types::{
     InferenceType, ModelModality,
 };
 use rig_bedrock::completion::Converse;
-use tanuki_provider::{ModelChoice, OFFERED_MODELS, with_efforts};
+use tanuki_provider::{ModelChoice, OFFERED_MODELS};
 use thiserror::Error;
 use tokio::time::error::Elapsed;
 use tokio::time::timeout;
 use tracing::warn;
+
+use crate::rig::with_efforts;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
 

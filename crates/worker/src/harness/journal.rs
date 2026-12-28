@@ -1,5 +1,6 @@
-use rig_core::message::{AssistantContent, ToolCall};
+use serde_json::Value;
 use tanuki_protocol::Progress;
+use tanuki_provider::{AssistantContent, ToolCall};
 
 use super::error::AgentError;
 use super::ledger::Ledger;
@@ -34,7 +35,7 @@ impl Journal {
         let receipt = self.channel.send(Progress::Steer).await?;
 
         if !receipt.steering.is_empty() {
-            turn.steer(receipt.steering)?;
+            turn.steer(receipt.steering);
         }
 
         Ok(if receipt.ended { Course::Ended } else { Course::Ahead })
@@ -43,26 +44,19 @@ impl Journal {
     pub fn tell(&self, reply: &[AssistantContent]) {
         let narrator = self.channel.narrator();
 
-        for content in reply {
-            if let AssistantContent::Text(said) = content {
-                narrator.start_text();
-                narrator.write(&said.text);
-            }
+        for text in reply.iter().filter_map(AssistantContent::as_text) {
+            narrator.start_text();
+            narrator.write(text);
         }
     }
 
     pub fn start(&self, call: &ToolCall) {
-        let function = &call.function;
-        let arguments = serde_json::from_str(&function.arguments_json()).unwrap_or_default();
-        self.channel.narrator().start_tool(
-            call.id.wire().as_ref(),
-            function.name.as_str(),
-            detail(&arguments),
-        );
+        let arguments = Value::Object(call.arguments.clone());
+        self.channel.narrator().start_tool(&call.id, &call.name, detail(&arguments));
     }
 
     pub fn finish(&self, call: &ToolCall, succeeded: bool) {
-        self.channel.narrator().finish_tool(call.id.wire().as_ref(), succeeded);
+        self.channel.narrator().finish_tool(&call.id, succeeded);
     }
 
     pub async fn checkpoint(&self, turn: &Turn, ledger: &Ledger) -> Result<(), AgentError> {

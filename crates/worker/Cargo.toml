@@ -19,11 +19,6 @@ futures.workspace = true
 hex.workspace = true
 htmd.workspace = true
 reqwest.workspace = true
-rig-agent.workspace = true
-rig-core.workspace = true
-rig-memory.workspace = true
-rig-rmcp.workspace = true
-rig-tools.workspace = true
 rmcp = { workspace = true, features = ["client", "reqwest", "transport-streamable-http-client-reqwest"] }
 schemars.workspace = true
 secrecy.workspace = true
@@ -43,6 +38,5 @@ uuid.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
-rig-core = { workspace = true, features = ["test-utils"] }
 tanuki-computer.workspace = true
 tempfile.workspace = true

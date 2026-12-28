@@ -3,9 +3,9 @@ use std::sync::Arc;
 use axum::http::StatusCode;
 use serde_json::{Value, json};
 use tanuki_bedrock::{Bedrock, BedrockChoice, ReasoningStyle};
-use tanuki_provider::rig_core::completion::{CompletionRequest, CompletionResponse, ToolDefinition};
-use tanuki_provider::rig_core::message::{Message, ToolName};
-use tanuki_provider::{ModelError, ModelRequest, Provider, Session, Uuid};
+use tanuki_provider::{
+    ChatReply, ChatRequest, Message, ModelError, ModelRequest, Provider, Session, ToolDefinition, Uuid,
+};
 
 use crate::fake_aws::FakeAws;
 use crate::python_sessions::fixture;
@@ -15,11 +15,21 @@ const MODEL: &str = "eu.anthropic.claude-sonnet-5-v1:0";
 async fn ask(
     bedrock: &Bedrock,
     model: &str,
-    earlier: Vec<Arc<Message>>,
-) -> Result<CompletionResponse, ModelError> {
-    let request = CompletionRequest::new("And tomorrow?").messages(earlier).preamble("Be brief.").tools([
-        ToolDefinition::new(ToolName::new("forecast").unwrap(), "Forecasts rain", json!({"type": "object"})),
-    ]);
+    mut messages: Vec<Arc<Message>>,
+) -> Result<ChatReply, ModelError> {
+    messages.push(Arc::new(Message::user("And tomorrow?")));
+    let forecast = ToolDefinition {
+        name: "forecast".to_owned(),
+        description: "Forecasts rain".to_owned(),
+        parameters: json!({"type": "object"}),
+        annotations: Default::default(),
+    };
+    let request = ChatRequest {
+        instructions: "Be brief.".to_owned(),
+        messages,
+        tools: vec![Arc::new(forecast)],
+        max_output_tokens: None,
+    };
     bedrock
         .select(ModelRequest { model, thinking: Some(&"high".parse().unwrap()), bot: Uuid::nil() })?
         .ask(request)
@@ -71,8 +81,8 @@ async fn thinking_is_sent_back_signed_after_it_was_saved() {
     let bedrock = Bedrock::new(&aws.configuration());
 
     let reply = ask(&bedrock, MODEL, Vec::new()).await.unwrap();
-    let saved = json!({"messages": [Message::user("Now?"), reply.message()]});
-    let session = bedrock.open_session(&saved).unwrap();
+    let messages = vec![Arc::new(Message::user("Now?")), Arc::new(reply.message())];
+    let session = bedrock.open_session(&json!(Session { messages, summarized: false })).unwrap();
     ask(&bedrock, MODEL, session.messages).await.unwrap();
 
     let sent = &aws.records().requests[1]["messages"][1]["content"];

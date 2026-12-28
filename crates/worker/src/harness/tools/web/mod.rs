@@ -3,17 +3,18 @@ mod resolver;
 use std::sync::Arc;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use futures::StreamExt;
 use reqwest::header::{ACCEPT, CONTENT_TYPE};
 use reqwest::redirect::Policy;
 use reqwest::{Client, Response};
-use rig_core::tool::{Tool, ToolContext, ToolExecutionError, args_schema};
 use schemars::JsonSchema;
 use serde::Deserialize;
-use serde_json::Value;
 use tanuki_protocol::is_public_page;
+use tanuki_provider::{ToolCall, ToolContent, ToolDefinition};
 use url::Url;
 
+use super::tool::{Tool, ToolError, arguments, define};
 use resolver::PublicResolver;
 
 const TIME_LIMIT: Duration = Duration::from_secs(30);
@@ -33,7 +34,7 @@ pub struct Page {
 }
 
 impl WebFetch {
-    pub fn new() -> Result<Self, ToolExecutionError> {
+    pub fn new() -> Result<Self, reqwest::Error> {
         let redirects = Policy::custom(|attempt| {
             if attempt.previous().len() > MOST_REDIRECTS {
                 attempt.error("too many redirects")
@@ -48,31 +49,24 @@ impl WebFetch {
             .timeout(TIME_LIMIT)
             .redirect(redirects)
             .dns_resolver(Arc::new(PublicResolver))
-            .build()
-            .map_err(ToolExecutionError::from_error)?;
+            .build()?;
 
         Ok(Self { client })
     }
 }
 
+#[async_trait]
 impl Tool for WebFetch {
-    const NAME: &'static str = "web_fetch";
-    type Args = Page;
-    type Output = String;
-    type Error = ToolExecutionError;
-
-    fn description(&self) -> String {
-        "Read a public web page as Markdown.".to_owned()
+    fn definition(&self) -> ToolDefinition {
+        define::<Page>("web_fetch", "Read a public web page as Markdown.")
     }
 
-    fn parameters(&self) -> Value {
-        args_schema::<Page>()
-    }
-
-    async fn call(&self, _: &mut ToolContext, page: Page) -> Result<String, ToolExecutionError> {
-        let url = Url::parse(&page.url).ok().filter(is_public_page).ok_or_else(|| {
-            ToolExecutionError::invalid_args("The URL must be a public HTTP or HTTPS address")
-        })?;
+    async fn call(&self, call: &ToolCall) -> Result<Vec<ToolContent>, ToolError> {
+        let page: Page = arguments(call)?;
+        let url = Url::parse(&page.url)
+            .ok()
+            .filter(is_public_page)
+            .ok_or_else(|| ToolError::told("The URL must be a public HTTP or HTTPS address"))?;
 
         let response = self
             .client
@@ -81,7 +75,7 @@ impl Tool for WebFetch {
             .send()
             .await
             .and_then(Response::error_for_status)
-            .map_err(ToolExecutionError::from_error)?;
+            .map_err(ToolError::hidden)?;
         let is_html = response
             .headers()
             .get(CONTENT_TYPE)
@@ -90,31 +84,31 @@ impl Tool for WebFetch {
         let body = String::from_utf8_lossy(&body(response).await?).into_owned();
 
         let text = if is_html { markdown(body).await? } else { body };
-        Ok(shortened(text))
+        Ok(vec![ToolContent::text(shortened(text))])
     }
 }
 
-async fn body(response: Response) -> Result<Vec<u8>, ToolExecutionError> {
+async fn body(response: Response) -> Result<Vec<u8>, ToolError> {
     let mut content = Vec::new();
     let mut chunks = response.bytes_stream();
 
     while let Some(chunk) = chunks.next().await {
-        content.extend_from_slice(&chunk.map_err(ToolExecutionError::from_error)?);
+        content.extend_from_slice(&chunk.map_err(ToolError::hidden)?);
         if content.len() > LARGEST_PAGE {
-            return Err(ToolExecutionError::other("The page is too large"));
+            return Err(ToolError::told("The page is too large"));
         }
     }
 
     Ok(content)
 }
 
-async fn markdown(html: String) -> Result<String, ToolExecutionError> {
+async fn markdown(html: String) -> Result<String, ToolError> {
     tokio::task::spawn_blocking(move || {
         htmd::HtmlToMarkdown::builder().skip_tags(vec!["script", "style", "noscript"]).build().convert(&html)
     })
     .await
-    .map_err(ToolExecutionError::from_error)?
-    .map_err(ToolExecutionError::from_error)
+    .map_err(ToolError::hidden)?
+    .map_err(ToolError::hidden)
 }
 
 fn shortened(text: String) -> String {

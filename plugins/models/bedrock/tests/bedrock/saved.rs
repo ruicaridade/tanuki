@@ -4,11 +4,9 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use tanuki_bedrock::Bedrock;
-use tanuki_provider::rig_core::completion::{
-    CompletionRequest, CompletionResponse, ToolAnnotations, ToolDefinition,
+use tanuki_provider::{
+    ChatReply, ChatRequest, Message, ModelRequest, Provider, Session, ToolAnnotations, ToolDefinition, Uuid,
 };
-use tanuki_provider::rig_core::message::{Message, ToolName};
-use tanuki_provider::{ModelRequest, Provider, Uuid};
 
 use crate::fake_aws::FakeAws;
 
@@ -16,20 +14,31 @@ const FILES: [&str; 2] = ["signed.json", "bound.json"];
 const PIXEL: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
 
-async fn ask(bedrock: &Bedrock, model: &str, messages: &[Arc<Message>]) -> CompletionResponse {
-    let mut messages = messages.to_vec();
-    let last = Arc::unwrap_or_clone(messages.pop().unwrap());
+async fn ask(bedrock: &Bedrock, model: &str, messages: &[Arc<Message>]) -> ChatReply {
     let schema =
         json!({"type": "object", "properties": {"city": {"type": "string"}, "days": {"type": "number"}}});
-    let request = CompletionRequest::new(last).messages(messages).preamble("Be brief.").tools([
-        ToolDefinition::new(ToolName::new("forecast").unwrap(), "Forecasts rain", schema.clone())
-            .with_annotations(ToolAnnotations {
-                read_only_hint: Some(true),
-                title: Some("Forecast".into()),
-                ..Default::default()
-            }),
-        ToolDefinition::new(ToolName::new("photo").unwrap(), "Takes a photo", schema),
-    ]);
+    let tool = |name: &str, description: &str, annotations| {
+        Arc::new(ToolDefinition {
+            name: name.to_owned(),
+            description: description.to_owned(),
+            parameters: schema.clone(),
+            annotations,
+        })
+    };
+    let hints = ToolAnnotations {
+        read_only_hint: Some(true),
+        title: Some("Forecast".to_owned()),
+        ..Default::default()
+    };
+    let request = ChatRequest {
+        instructions: "Be brief.".to_owned(),
+        messages: messages.to_vec(),
+        tools: vec![
+            tool("forecast", "Forecasts rain", hints),
+            tool("photo", "Takes a photo", Default::default()),
+        ],
+        max_output_tokens: None,
+    };
     bedrock
         .select(ModelRequest { model, thinking: Some(&"high".parse().unwrap()), bot: Uuid::nil() })
         .unwrap()
@@ -98,22 +107,23 @@ async fn a_conversation_is_sent_back_as_it_was_after_every_save() {
         let bedrock = Bedrock::new(&aws.configuration());
         let image = conversation(&aws);
         let saved = |messages: &Vec<Arc<Message>>| {
-            bedrock.open_session(&json!({"messages": messages})).unwrap().messages
+            let session = Session { messages: messages.clone(), summarized: false };
+            bedrock.open_session(&json!(session)).unwrap().messages
         };
 
         let mut messages = vec![message(json!({"role": "user", "content": [
             {"type": "text", "text": "Will it rain here?"},
             image,
         ]}))];
-        messages.push(Arc::new(ask(&bedrock, model, &messages).await.message().unwrap()));
+        messages.push(Arc::new(ask(&bedrock, model, &messages).await.message()));
         messages.push(message(json!({"role": "user", "content": [
-            {"type": "toolresult", "call": {"provider": "tooluse_1"}, "name": "forecast", "content": [
+            {"type": "toolresult", "call": "tooluse_1", "name": "forecast", "content": [
                 {"type": "json", "value": {"rain": 0.5, "at": [1, 2.0]}},
                 {"type": "text", "text": "Likely"},
             ]},
             {
                 "type": "toolresult",
-                "call": {"provider": "tooluse_2"},
+                "call": "tooluse_2",
                 "name": "photo",
                 "content": [image],
                 "is_error": true,
@@ -121,7 +131,7 @@ async fn a_conversation_is_sent_back_as_it_was_after_every_save() {
             {"type": "text", "text": "Hurry"},
         ]})));
         messages = saved(&messages);
-        messages.push(Arc::new(ask(&bedrock, model, &messages).await.message().unwrap()));
+        messages.push(Arc::new(ask(&bedrock, model, &messages).await.message()));
         messages = saved(&messages);
         messages.push(Arc::new(Message::user("And tomorrow?")));
         ask(&bedrock, model, &messages).await;

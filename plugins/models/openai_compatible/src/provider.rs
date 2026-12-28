@@ -4,20 +4,20 @@ use std::time::Duration;
 
 use reqwest::Client;
 use reqwest::redirect::Policy;
+use rig_core::catalog::{Catalog, ModelFacts, ModelSpec, ReasoningSupport};
+use rig_core::providers::openai::wire::{Auth, Dialect, OPENAI, OPENROUTER, OpenAiWire};
+use rig_core::providers::openai::{OpenAI, OpenAIConfig, Route};
+use rig_core::providers::registry::ProviderId;
 use rig_reqwest::ReqwestClient;
-use tanuki_provider::rig_core::catalog::{Catalog, ModelFacts, ModelSpec, ReasoningSupport};
-use tanuki_provider::rig_core::providers::openai::wire::{Auth, Dialect, OPENAI, OPENROUTER, OpenAiWire};
-use tanuki_provider::rig_core::providers::openai::{OpenAI, OpenAIConfig, Route};
-use tanuki_provider::rig_core::providers::registry::ProviderId;
 use tanuki_provider::{
     ChatModel, ModelChoice, ModelError, ModelRequest, OFFERED_MODELS, Provider, SetupError, async_trait,
-    effort,
 };
 use thiserror::Error;
 use tracing::warn;
 
 use crate::chat::StreamedChat;
 use crate::listing::{ListedModel, ListingError, list};
+use crate::rig::effort;
 use crate::settings::{Api, OpenAiCompatibleSettings, SettingsError};
 
 pub const NAME: &str = "openai_compatible";
@@ -159,7 +159,7 @@ impl Provider for OpenAiCompatible {
             effort: wanted.thinking.and_then(effort),
         };
 
-        let mut chosen = ChatModel::from_chat(wanted.model, chat);
+        let mut chosen = ChatModel::new(wanted.model, chat);
         if self.service == Service::OpenAi {
             chosen = chosen.with_price_catalogue("openai");
         }
